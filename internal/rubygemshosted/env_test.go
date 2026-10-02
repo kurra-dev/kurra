@@ -21,6 +21,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -150,8 +153,9 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrVersionRemoved
 	}
 	if prev, ok := f.versions[k][v.VersionKey]; ok {
+		state := prev.State
 		f.mu.Unlock()
-		switch prev.State {
+		switch state {
 		case rubygemspackage.StatePending:
 			return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrVersionPending
 		case rubygemspackage.StateReady:
@@ -170,6 +174,7 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 	claim := v
 	claim.Platform = rubygemspackage.NormalizePlatform(v.Platform)
 	claim.State, claim.CreatedAt = rubygemspackage.StatePending, time.Now()
+	claim.PendingSince = &claim.CreatedAt
 	f.versions[k][v.VersionKey] = &claim
 	f.mu.Unlock()
 
@@ -192,29 +197,6 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 	cur.State = rubygemspackage.StateReady
 	pkg.UpdatedAt = time.Now()
 	return *pkg, *cur, nil
-}
-
-func (f *fakeStore) RemoveVersion(_ context.Context, tenantID, registryID, name, version, platform, by, _ string) (rubygemspackage.Package, rubygemspackage.Version, error) {
-	versionKey, err := rubygemspackage.ParseVersion(version, platform)
-	if err != nil {
-		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	k := key(tenantID, registryID, name)
-	v, ok := f.versions[k][versionKey]
-	switch {
-	case !ok || v.State == rubygemspackage.StatePending:
-		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
-	case v.State != rubygemspackage.StateReady:
-		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrRemoved
-	}
-	now := time.Now()
-	v.State, v.RemovedAt, v.RemovedBy = rubygemspackage.StateRemoved, &now, by
-	f.tombs[k+"|"+versionKey] = true
-	pkg := f.packages[k]
-	pkg.UpdatedAt = now
-	return *pkg, *v, nil
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {
@@ -369,6 +351,28 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	return r
 }
 
+func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id && r.State == registries.StateActive {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -401,6 +405,7 @@ const (
 	otherSlug   = "second"
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	publicBase  = "https://kurra.example.com"
 )
 
@@ -428,6 +433,11 @@ type env struct {
 	tombstone func(name, version, platform string)
 	// removeRegistry soft-removes the hosted registry.
 	removeRegistry func()
+	// ageRemovals moves the removal time of a gem's removed versions back by
+	// d, to pass a retention period.
+	ageRemovals func(name string, d time.Duration)
+	// database is set by newPostgresEnv only.
+	database *bun.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -438,6 +448,7 @@ func newEnv(t *testing.T) *env {
 	e.packages = e.fake
 	e.tombstone = func(name, version, platform string) { e.fake.tombstone(e.tenant, e.hosted, name, version, platform) }
 	e.removeRegistry = func() { e.regs.remove(e.hosted) }
+	e.ageRemovals = func(name string, d time.Duration) { e.fake.backdateRemovals(e.tenant, e.hosted, name, d) }
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
@@ -474,14 +485,19 @@ func newEnv(t *testing.T) *env {
 			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
+		Registries:           e.regs,
 		BaseURL:              publicBase,
 		RubyGemsHosted:       e.handler,
 		Usage:                &fakeUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+			e.handler.RegisterRoutes(admin, d.Registries)
+		},
 	}
 	return e
 }
@@ -529,10 +545,20 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
 		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A member of a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
+	e.deps.Registries = regStore
+	e.database = database
+	e.ageRemovals = func(name string, d time.Duration) {
+		_, err := database.NewRaw("UPDATE rubygems_package_versions SET removed_at = removed_at - make_interval(secs => ?) WHERE removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ? AND package_id IN (SELECT id FROM rubygems_packages WHERE name_key = ?)",
+			d.Seconds(), tenant.ID, hostedReg.ID, rubygemspackage.NameKey(name)).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age removals: %v", err)
+		}
+	}
 	e.packages = rubygemspackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages

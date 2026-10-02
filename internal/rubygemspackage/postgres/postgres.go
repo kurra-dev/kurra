@@ -13,7 +13,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
-	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -208,6 +207,10 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 	var verRow dbVersion
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			if errors.Is(err, rubygemspackage.ErrNotFound) {
+				// The reaper took the claim and, with nothing else in it, the gem.
+				return rubygemspackage.ErrClaimLost
+			}
 			return err
 		}
 		res, err := tx.NewUpdate().Model(&verRow).
@@ -257,6 +260,9 @@ func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, name str
 
 func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, name string, v rubygemspackage.Version) (claim dbVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Name: name, NameKey: rubygemspackage.NameKey(name)}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, name_key) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -337,70 +343,25 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", rubygemspackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM rubygems_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "rubygems push: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
 }
 
-func (s *Store) RemoveVersion(ctx context.Context, tenantID, registryID, name, version, platform, by, reason string) (rubygemspackage.Package, rubygemspackage.Version, error) {
-	key, err := rubygemspackage.ParseVersion(version, platform)
-	if err != nil {
-		return rubygemspackage.Package{}, rubygemspackage.Version{}, rubygemspackage.ErrNotFound
-	}
-	var pkg dbPackage
-	var out dbVersion
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkg); err != nil {
-			return err
-		}
-		var row dbVersion
-		err := tx.NewSelect().Model(&row).
-			Where("package_id = ?", pkg.ID).
-			Where("version_key = ?", key).
-			For("UPDATE").Scan(ctx)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			return rubygemspackage.ErrNotFound
-		case err != nil:
-			return err
-		}
-		switch row.State {
-		case rubygemspackage.StateReady:
-		case rubygemspackage.StateRemoved, rubygemspackage.StatePurged:
-			return rubygemspackage.ErrRemoved
-		default:
-			return rubygemspackage.ErrNotFound
-		}
-		if _, err := tx.NewUpdate().Model(&row).
-			Set("state = ?", rubygemspackage.StateRemoved).
-			Set("removed_at = now()").
-			Set("removed_by = ?", by).
-			Where("id = ?", row.ID).
-			Returning("*").Exec(ctx); err != nil {
-			return err
-		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.RubyGems, pkg.Name,
-			rubygemspackage.TombstoneVersion(row.Version, row.Platform), tombstones.KindRemoved, reason, by); err != nil {
-			return err
-		}
-		out = row
-		_, err = tx.NewUpdate().Model(&pkg).Set("updated_at = now()").Where("id = ?", pkg.ID).Returning("*").Exec(ctx)
+// deleteClaim deletes a pending version row, and its gem row when nothing else
+// is left in it. The caller holds the gem lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", rubygemspackage.StatePending).Exec(ctx); err != nil {
 		return err
-	})
-	if err != nil {
-		return rubygemspackage.Package{}, rubygemspackage.Version{}, err
 	}
-	return pkg.toDomain(), out.toDomain(), nil
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM rubygems_package_versions WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
