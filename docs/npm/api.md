@@ -55,6 +55,30 @@ JSON `error` that names the missing permission. npm's read path (and
 `npm audit`'s POST) stay gated purely by token validity, matching every other
 ecosystem's fetch path.
 
+A publish is also refused, with a JSON `error` the client prints, when:
+
+| Status | When |
+|---|---|
+| `403` (`forbidden`) | The registry is in strict mode and no reservation of it covers the name. |
+| `409` (`conflict`) | A mirror of the tenant already serves the name publicly and no `shadow_public_override` exists for it (or the mirror's upstream could not be asked and kurra's cache holds a record of the name). The message names the mirror. |
+
+A successful publish may carry `"warnings"` (guardrail warnings, see
+README.md's "Namespace and trust"); the client ignores them.
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared
+with the other ecosystems; see the swagger for the full schemas):
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a scope, name or glob. `409` when it overlaps an existing reservation of the organisation, covers a package another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "npm", "name": "left-pad"}`: records the override (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=npm` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=npm&name=left-pad` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=npm` | Lists the names ever published. |
+| `DELETE` | `/ever-hosted?ecosystem=npm&name=left-pad[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |
+
 ## Removal admin API (hosted registries)
 
 Under `/api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/`, next to the

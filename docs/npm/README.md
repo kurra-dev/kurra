@@ -483,6 +483,85 @@ version or the whole package) or from an administrator:
   `hosted.restore`, `hosted.purge`.
 - Purging a whole registry also deletes its npm packages and versions
   (`registries.PurgeHook`; the tombstones stay).
+
+### Namespace and trust
+
+Which names a hosted registry accepts, and what that does to the tenant's
+mirrors:
+
+- **Strict mode.** A hosted registry has strict mode on by default: a publish
+  of a name that no reservation of that registry covers is refused with `403`
+  and the JSON `error` npm prints (naming the name, saying no reservation
+  covers it and that a `registries:admin` user must reserve it or turn strict
+  mode off); nothing is stored or recorded. A reservation is a scope
+  (`@acme`, which covers every `@acme/x`), an exact name (`left-pad`,
+  `@acme/widget`) or an unscoped glob (`acme-*`). With strict mode off every
+  name is accepted. Reservations are explicit (publishing never reserves) and
+  unique across the organisation. The check runs before the body is
+  inspected and needs the hosted-registry license like the rest of publish.
+- **Ever-hosted record.** Every published name enters the tenant's
+  ever-hosted record (see the admin API), and the tenant's npm mirrors answer
+  `403` for it on every route: the packument, a version, the tarball (also a
+  copy cached before) and `npm audit`, which drops the name before anything
+  is sent upstream. The record is written after the version becomes `ready`,
+  not inside its transaction, because it lives in another store and a failed
+  publish must not leave a name behind. Recording is idempotent, so it is
+  retried (three attempts) and repeated by every later publish of the name;
+  if it still fails the publish stands, the failure is logged and audited as
+  `ever_hosted.record_failed`, and the name is covered by the reservation
+  that strict mode required in the meantime. The same name in two hosted
+  registries of one tenant is fine: the record holds it once, against the
+  registry that published it first.
+- **Guardrail against shadowing a public package.** Publishing or reserving a
+  name that a mirror serves would make every mirror of the tenant refuse it
+  from then on. So a publish of a name that is not yet in the ever-hosted
+  record, and the creation of an exact-name reservation, first ask every npm
+  mirror of the tenant whether its upstream has the name: `GET
+  {upstream}/{name}` (a scoped name as `@scope%2fname`) with the abbreviated
+  packument `Accept`, using the mirror's own credential, the same upstream
+  client and private-network checks as the mirror, the per-upstream rate
+  limiter and backoff, a 5 second timeout and a bounded body read; read
+  traffic only. Mirrors that share an upstream and a credential are asked
+  once. `200` means found, `404` means not found, anything else (an error, a
+  timeout, a throttled upstream, a credential that cannot be resolved) means
+  that upstream could not answer.
+  - Found on any mirror: `409` with a JSON `error` naming the mirror and
+    saying a `registries:admin` user must record a `shadow_public_override`
+    for the name first. npm 11.19 prints the body of this `409` just as it
+    does for a `403` (`npm error 409 Conflict - PUT <url> - <error>`).
+  - Not found everywhere: it goes ahead.
+  - An upstream could not answer: kurra's own records of that mirror decide,
+    a packument it fetched (held in memory) or any artifact it cached under
+    the mirror's prefix. A record means refusal as above (the message says the
+    upstream could not be reached); no record means the guardrail fails open:
+    the publish or reservation goes ahead, the response carries a
+    `warnings` entry and a `guardrail.probe_unavailable` audit event names the
+    name and the mirrors that failed.
+  - A scope or glob reservation has no exact name to ask about, so it only
+    warns (`guardrail.public_prefix`, in the response and the audit log) and
+    is created. A scoped name published under a scope reservation is still an
+    exact name and is checked at publish.
+  - The override is a per-name setting (`shadow_public_override`: who set it
+    and when) that only `registries:admin` can record, through the admin API
+    or with `shadow_public_override: true` on an exact-name reservation. A
+    name with an override is not asked about again, so later publishes (which
+    npm cannot annotate) go through. It is audited, needs the hosted-registry
+    license to set, and can be removed whatever the license state.
+- **Releasing a name.** `DELETE .../ever-hosted` removes a name from the
+  record so the mirrors can serve it again. It needs no confirmation when
+  every version of the name is purged in every hosted npm registry of the
+  tenant (`internal/npmpackage`'s `AllVersionsPurged`: a ready, pending or
+  merely removed version counts as left); otherwise it needs `confirm=true`.
+  A reservation that still covers the name keeps denying it. It works during
+  a license lapse.
+- **Cross-registry rules.** A reservation is refused (`409`) when it covers a
+  package another hosted registry of the organisation already holds (a
+  package whose versions are all purged no longer holds its name); the
+  message names the registry only when it belongs to the same tenant.
+- **License lapse.** Publish, reservation edits, strict mode changes and
+  overrides need the hosted-registry license; removal, restore, purge, ever-
+  hosted release, override removal and reservation removal do not.
+
 ### Audit
 
 Every hosted write is recorded through `internal/hosted` (the governance
@@ -491,8 +570,11 @@ seam) with the registry id, package, version, actor and an `outcome`
 `hosted.deprecate`, `hosted.dist_tag`, `hosted.delete` (version or whole
 package), `hosted.restore`, `hosted.purge`, `hosted.unpublish_ack`, and
 `hosted.refused` for an attempt that changed nothing (owner, star, access,
-stage, missing permission, stale revision, license). The reaper records
-`hosted.pending_reaped` (see data-model.md).
+stage, missing permission, stale revision, license, strict mode, the
+guardrail). The reaper records `hosted.pending_reaped` (see data-model.md).
+The namespace rules add `guardrail.probe_unavailable`,
+`guardrail.public_prefix`, `shadow_override.set`, `shadow_override.remove`,
+`ever_hosted.release` and `ever_hosted.record_failed`.
 
 ## Missing features / known gaps
 
