@@ -258,6 +258,25 @@ func NormalizePattern(ecosystem, pattern string) (string, error) {
 	return n, err
 }
 
+// Globs expands a reservation pattern to the globs it covers names with
+// ("*" matches any run of characters), for callers that search stored names.
+// Match keys are not names for ecosystems that match a leading unit of the
+// name (Maven, Composer), so use it where a pattern is matched against the
+// whole name, as npm does.
+func Globs(ecosystem, pattern string) ([]string, error) {
+	_, globs, err := compile(ecosystem, pattern)
+	return globs, err
+}
+
+// IsExactName reports whether the pattern names exactly one package rather
+// than a namespace or a glob: a single glob without a wildcard. It is the
+// kind of reservation whose name a mirror upstream can be asked about; an npm
+// scope expands to two globs and is not exact.
+func IsExactName(ecosystem, pattern string) bool {
+	_, globs, err := compile(ecosystem, pattern)
+	return err == nil && len(globs) == 1 && !strings.Contains(globs[0], "*")
+}
+
 // NormalizeName returns a package name in the ecosystem's canonical form
 // (PyPI's PEP 503 name, a lowercase npm name, ...). An unknown ecosystem
 // leaves the name unchanged.

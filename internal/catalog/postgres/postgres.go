@@ -354,6 +354,17 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 	return row.toDomain(), nil
 }
 
+// HasPrefix implements catalog.PrefixChecker. starts_with, not LIKE, so a
+// package name's underscores and percent signs are not wildcards.
+func (s *Store) HasPrefix(ctx context.Context, tenantID, prefix string) (bool, error) {
+	return s.db.NewSelect().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("starts_with(storage_key, ?)", prefix).
+		Exists(ctx)
+}
+
+var _ catalog.PrefixChecker = (*Store)(nil)
+
 // applyListFilter ANDs every set field of filter onto q except
 // size/download bounds — shared by List, ListPackages, and ListVersions so
 // the package-browser search qualifiers (web/src/lib/search-query.ts)

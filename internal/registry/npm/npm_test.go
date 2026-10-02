@@ -2,6 +2,7 @@ package npm
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -375,5 +376,60 @@ func TestNew(t *testing.T) {
 	}
 	if a.Client != http.DefaultClient {
 		t.Fatal("expected New to use http.DefaultClient")
+	}
+}
+
+func TestAdapterExists(t *testing.T) {
+	var gotRawPath, gotAccept, gotAuth string
+	var status int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRawPath, gotAccept, gotAuth = r.URL.EscapedPath(), r.Header.Get("Accept"), r.Header.Get("Authorization")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"name":"x"}`))
+	}))
+	defer srv.Close()
+	a := NewForUpstream(srv.URL, srv.Client())
+	cred := &registry.Credential{Scheme: "bearer", Token: "tok"}
+
+	for _, tc := range []struct {
+		status    int
+		wantFound bool
+		wantErr   bool
+	}{
+		{http.StatusOK, true, false},
+		{http.StatusNotFound, false, false},
+		{http.StatusInternalServerError, false, true},
+		{http.StatusTooManyRequests, false, true},
+		{http.StatusForbidden, false, true},
+	} {
+		status = tc.status
+		found, err := a.Exists(context.Background(), registry.Artifact{Name: "@acme/widget"}, cred)
+		if found != tc.wantFound || (err != nil) != tc.wantErr {
+			t.Fatalf("status %d: found=%v err=%v", tc.status, found, err)
+		}
+		if tc.wantErr {
+			var st *registry.ErrUpstreamStatus
+			if !errors.As(err, &st) || st.StatusCode != tc.status {
+				t.Fatalf("status %d: err = %v, want ErrUpstreamStatus", tc.status, err)
+			}
+		}
+	}
+	if gotRawPath != "/@acme%2fwidget" {
+		t.Errorf("path = %q, want a scoped name escaped as @scope%%2fname", gotRawPath)
+	}
+	if gotAccept != "application/vnd.npm.install-v1+json" {
+		t.Errorf("Accept = %q, want the abbreviated packument", gotAccept)
+	}
+	if gotAuth != "Bearer tok" {
+		t.Errorf("Authorization = %q", gotAuth)
+	}
+}
+
+func TestAdapterExists_UnreachableUpstream(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	url := srv.URL
+	srv.Close()
+	if _, err := NewForUpstream(url, nil).Exists(context.Background(), registry.Artifact{Name: "x"}, nil); err == nil {
+		t.Fatal("a refused connection is an error, not a not-found")
 	}
 }

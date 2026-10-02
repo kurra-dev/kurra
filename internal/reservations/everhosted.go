@@ -82,9 +82,9 @@ type EverHostedStore interface {
 // PurgeChecker answers whether every version of a name has been purged from
 // every hosted registry of the tenant. It guards the release of an
 // ever-hosted name: releasing is allowed outright when nothing is left to
-// serve. The version stores that can answer it do not exist yet, so the
-// admin API treats an absent checker as "not purged" and asks for an
-// explicit confirmation instead.
+// serve. Each ecosystem answers it from its own version store (see
+// PurgeCheckers); the admin API treats an ecosystem without a checker as
+// "not purged" and asks for an explicit confirmation instead.
 type PurgeChecker interface {
 	AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error)
 }

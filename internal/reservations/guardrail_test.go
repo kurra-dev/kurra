@@ -1,0 +1,166 @@
+package reservations
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+type fakeProber struct {
+	res   ProbeResult
+	err   error
+	calls int
+}
+
+func (f *fakeProber) Probe(context.Context, string, string, string, string) (ProbeResult, error) {
+	f.calls++
+	return f.res, f.err
+}
+
+type memOverrides struct {
+	OverrideStore
+	names map[string]bool
+}
+
+func (m *memOverrides) Get(_ context.Context, tenantID, ecosystem, name string) (Override, bool, error) {
+	return Override{}, m.names[tenantID+"|"+ecosystem+"|"+name], nil
+}
+
+func newGuardrail(p Prober) (*Guardrail, *memEverHosted, *memOverrides) {
+	eh, ov := &memEverHosted{}, &memOverrides{names: map[string]bool{}}
+	return &Guardrail{Probers: map[string]Prober{registries.NPM: p}, Overrides: ov, EverHosted: eh}, eh, ov
+}
+
+func TestGuardrail_CheckName(t *testing.T) {
+	mirror := MirrorRef{ID: "m1", Slug: "npmjs"}
+	ctx := context.Background()
+
+	tests := []struct {
+		name         string
+		res          ProbeResult
+		probeErr     error
+		hosted       bool
+		overridden   bool
+		ecosystem    string
+		wantRefused  bool
+		wantProbed   bool
+		wantWarning  WarningKind
+		wantReasonIn string
+		wantErr      bool
+	}{
+		{name: "public refuses", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}}, wantRefused: true, wantProbed: true, wantReasonIn: "mirror npmjs serves it"},
+		{name: "public from cache refuses", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}, FromCache: true}, wantRefused: true, wantProbed: true, wantReasonIn: "its cache holds a record"},
+		{name: "not public proceeds", res: ProbeResult{Outcome: ProbeNotPublic}, wantProbed: true},
+		{name: "unavailable fails open with a warning", res: ProbeResult{Outcome: ProbeUnavailable, Failed: []MirrorRef{mirror}}, wantProbed: true, wantWarning: WarnProbeUnavailable},
+		{name: "ever hosted names are not probed", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}}, hosted: true},
+		{name: "overridden names are not probed", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}}, overridden: true},
+		{name: "an ecosystem without a prober is not checked", res: ProbeResult{Outcome: ProbePublic}, ecosystem: registries.PyPI},
+		{name: "a probe error is an error", probeErr: errors.New("db down"), wantProbed: true, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &fakeProber{res: tt.res, err: tt.probeErr}
+			g, eh, ov := newGuardrail(p)
+			if tt.hosted {
+				_, _, _ = eh.RecordPublish(ctx, "t1", registries.NPM, "left-pad", "r1")
+			}
+			if tt.overridden {
+				ov.names["t1|npm|left-pad"] = true
+			}
+			ecosystem := tt.ecosystem
+			if ecosystem == "" {
+				ecosystem = registries.NPM
+			}
+			v, err := g.CheckName(ctx, "org", "t1", ecosystem, "Left-Pad")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			if v.Refused != tt.wantRefused {
+				t.Fatalf("Refused = %v, want %v (%+v)", v.Refused, tt.wantRefused, v)
+			}
+			if probed := p.calls > 0; probed != tt.wantProbed {
+				t.Fatalf("probed = %v, want %v", probed, tt.wantProbed)
+			}
+			if tt.wantReasonIn != "" && !strings.Contains(v.Reason, tt.wantReasonIn) {
+				t.Fatalf("reason = %q, want it to contain %q", v.Reason, tt.wantReasonIn)
+			}
+			if tt.wantRefused && (!strings.Contains(v.Reason, "registries:admin") || !strings.Contains(v.Reason, "shadow_public_override")) {
+				t.Fatalf("a refusal must say a registries:admin override is needed: %q", v.Reason)
+			}
+			if tt.wantWarning != "" {
+				if len(v.Warnings) != 1 || v.Warnings[0].Kind != tt.wantWarning || v.Warnings[0].Name != "left-pad" || len(v.Warnings[0].MirrorRegistryIDs) != 1 {
+					t.Fatalf("warnings = %+v", v.Warnings)
+				}
+			} else if len(v.Warnings) != 0 {
+				t.Fatalf("unexpected warnings: %+v", v.Warnings)
+			}
+		})
+	}
+}
+
+func TestGuardrail_CheckReservation(t *testing.T) {
+	ctx := context.Background()
+	public := ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{{ID: "m1", Slug: "npmjs"}}}
+
+	t.Run("an exact name is probed like a publish", func(t *testing.T) {
+		p := &fakeProber{res: public}
+		g, _, _ := newGuardrail(p)
+		v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, "left-pad")
+		if err != nil || !v.Refused || p.calls != 1 {
+			t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
+		}
+	})
+	for _, pattern := range []string{"@acme", "acme-*"} {
+		t.Run(pattern+" only warns and is never probed", func(t *testing.T) {
+			p := &fakeProber{res: public}
+			g, _, _ := newGuardrail(p)
+			v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, pattern)
+			if err != nil || v.Refused || p.calls != 0 {
+				t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
+			}
+			if len(v.Warnings) != 1 || v.Warnings[0].Kind != WarnPublicPrefix || v.Warnings[0].Name != pattern {
+				t.Fatalf("warnings = %+v", v.Warnings)
+			}
+		})
+	}
+	t.Run("a scoped exact name is probed", func(t *testing.T) {
+		p := &fakeProber{res: ProbeResult{Outcome: ProbeNotPublic}}
+		g, _, _ := newGuardrail(p)
+		if v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, "@acme/widget"); err != nil || v.Refused || p.calls != 1 {
+			t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
+		}
+	})
+}
+
+func TestIsExactName(t *testing.T) {
+	for pattern, want := range map[string]bool{
+		"left-pad": true, "@acme/widget": true,
+		"@acme": false, "acme-*": false, "acme-*-x": false,
+	} {
+		if got := IsExactName(registries.NPM, pattern); got != want {
+			t.Errorf("IsExactName(npm, %q) = %v, want %v", pattern, got, want)
+		}
+	}
+	if IsExactName(registries.NPM, "") || IsExactName("nope", "x") {
+		t.Error("an invalid pattern is not an exact name")
+	}
+}
+
+func TestPurgeCheckers_RouteByEcosystem(t *testing.T) {
+	m := PurgeCheckers{registries.NPM: stubPurge(true)}
+	if ok, err := m.AllVersionsPurged(context.Background(), "t1", registries.NPM, "x"); err != nil || !ok {
+		t.Fatalf("npm = %v, %v", ok, err)
+	}
+	if ok, err := m.AllVersionsPurged(context.Background(), "t1", registries.PyPI, "x"); err != nil || ok {
+		t.Fatalf("an ecosystem without a checker must report not purged: %v, %v", ok, err)
+	}
+}
+
+type stubPurge bool
+
+func (s stubPurge) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
+	return bool(s), nil
+}

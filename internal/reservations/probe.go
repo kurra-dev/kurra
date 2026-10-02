@@ -6,40 +6,53 @@ import "context"
 // exact name is reserved or first published, the tenant's mirror upstreams
 // are asked whether they already serve it. Publishing or reserving a public
 // name makes every mirror of the tenant refuse it, which is rarely what the
-// admin meant.
-//
-// Only the seam exists so far: ecosystems provide Probers, and nothing
-// calls one yet.
+// admin meant. Guardrail (guardrail.go) applies the answer; ecosystems
+// provide the Probers.
 
 // ProbeOutcome is what a Prober learned about a name.
 type ProbeOutcome string
 
 const (
-	// ProbePublic: at least one mirror upstream serves the name.
+	// ProbePublic: at least one mirror upstream serves the name, or, for
+	// an upstream that could not be asked, the mirror's own cache holds a
+	// record of it.
 	ProbePublic ProbeOutcome = "public"
-	// ProbeNotPublic: every mirror upstream answered and none has it.
+	// ProbeNotPublic: every mirror upstream answered and none has it, or
+	// the tenant has no mirror to ask.
 	ProbeNotPublic ProbeOutcome = "not_public"
-	// ProbeUnavailable: no upstream could be asked and the cache holds no
-	// record of the name. The guardrail fails open: the action goes ahead
-	// and a warning is audited.
+	// ProbeUnavailable: an upstream could not be asked and the cache holds
+	// no record of the name, and no upstream was found to serve it. The
+	// guardrail fails open: the action goes ahead and a warning is
+	// audited.
 	ProbeUnavailable ProbeOutcome = "unavailable"
 )
+
+// MirrorRef identifies a mirror registry in a probe result.
+type MirrorRef struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+}
 
 // ProbeResult is a Prober's answer.
 type ProbeResult struct {
 	Outcome ProbeOutcome
-	// MirrorRegistryIDs are the mirrors whose upstream (or whose own cache
-	// records, when the upstream was unreachable) has the name.
-	MirrorRegistryIDs []string
-	// FromCache is true when the answer came from the mirror's own cache
+	// Found are the mirrors whose upstream (or, when the upstream could not
+	// be asked, whose own cache records) has the name.
+	Found []MirrorRef
+	// Failed are the mirrors whose upstream could not be asked. A failed
+	// mirror with a cache record of the name is also in Found.
+	Failed []MirrorRef
+	// FromCache is true when a Found mirror was found through the cache
 	// records because its upstream could not be asked.
 	FromCache bool
 }
 
 // Prober asks the tenant's mirror upstreams, for one ecosystem, whether an
 // exact name exists. Implementations are per ecosystem and read-only.
+// organizationID is the tenant's organisation, which selects the
+// private-network allowlist the upstream requests are checked against.
 type Prober interface {
-	Probe(ctx context.Context, tenantID, ecosystem, name string) (ProbeResult, error)
+	Probe(ctx context.Context, organizationID, tenantID, ecosystem, name string) (ProbeResult, error)
 }
 
 // WarningKind classifies a guardrail warning, and is the suffix of its
@@ -51,7 +64,7 @@ const (
 	// ahead.
 	WarnProbeUnavailable WarningKind = "probe_unavailable"
 	// WarnPublicName: an exact name that a mirror serves was reserved or
-	// published with an override.
+	// published under an override.
 	WarnPublicName WarningKind = "public_name"
 	// WarnPublicPrefix: a prefix reservation covers names a mirror serves.
 	// Prefixes only warn; they are never refused.
