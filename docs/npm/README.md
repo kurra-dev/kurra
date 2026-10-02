@@ -159,10 +159,12 @@ not fall back to another registry.
   (`<registry-id>/npm/<name>/<file>`), so removing a registry's content is
   one prefix delete. Each package carries a `rev` that every write bumps in
   the same transaction. A tarball's `dist` object
-  (`shasum`/`integrity`) is always computed server-side from the bytes
-  actually stored, never trusted from the publish payload's own claims,
-  same "verify, don't trust" posture as OCI manifest push's
-  referenced-blob check.
+  (`shasum` sha1 hex, which yarn classic needs, and `integrity` sha512) is
+  always computed server-side from the bytes actually stored and is what the
+  packument serves. The `dist.shasum` and `dist.integrity` a client sends are
+  compared with the decoded tarball first: a mismatch (or a malformed value)
+  is a `400` naming the field, and nothing is stored. Same "verify, don't
+  trust" posture as OCI manifest push's referenced-blob check.
 - Writes are classified before they are acted on (see "Write
   classification" below) and each class needs its own permission: publish,
   deprecate and dist-tag add/rm need `npm:publish`; unpublishing a version
@@ -375,6 +377,41 @@ request is answered `400` with the same message, since npm retries a `5xx`
 for over a minute before printing it. npm also retries a `501` to a `PUT` or
 `DELETE` (`npm star`, `npm access grant`), so those print their message
 after about 70 seconds.
+
+### Hosted metadata
+
+A hosted packument is built from the package's `ready` versions only. The
+full document carries `_id`, `_rev`, `name`, `dist-tags`, `versions`, `time`
+(`created`, `modified` and the publish time of every version, which `npm
+install --before` and npm 11's `min-release-age` read: without it they
+silently do nothing), `maintainers` (what the published manifests declare;
+kurra has no owner model), `readme` and the `description`, `license`,
+`homepage`, `repository`, `bugs`, `keywords` and `author` of the latest
+version. Each version is its stored manifest with the server-derived `dist`,
+`deprecated` and `hasInstallScript` (set when the manifest has a
+preinstall, install or postinstall script); the readme lives only at the top
+level.
+
+`Accept: application/vnd.npm.install-v1+json` gets the abbreviated document
+(`name`, `modified`, `dist-tags` and per-version install fields only, no
+`time`, `_rev` or readme); everything else, and always `?write=true`, gets
+the full one. Responses carry `Vary: Accept`.
+
+The `ETag` is derived from the package row's id, revision and update time,
+the registry's public URL (the tarball links depend on it) and the variant.
+It is computed from the package row alone, before any version is read, so a
+matching `If-None-Match` is a `304` after one indexed read. Rendered
+documents are kept in a bounded in-process cache (32 MiB) keyed by that same
+row identity, so a write makes older entries unreachable and nothing needs
+invalidating; a miss reads the versions once.
+
+`GET {pkg}/{version}` returns one version's document, and `{pkg}/latest` (or
+any dist-tag) the version it names. `GET -/package/{pkg}/visibility` answers
+`{"public": true}` for every name: `npm publish --provenance` without
+`--access public` asks it (libnpmpublish's `publish.js`) and refuses
+provenance for a package that is not public, and a hosted registry's content
+is only reachable with a token anyway. Provenance bundles are verified and
+recorded, but `dist.attestations` is not served yet.
 
 ### Revisions
 

@@ -17,8 +17,11 @@ if the mirror cached it earlier.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/npm/{slug}/{pkg}` | `pkg` with no `/-/` segment: the packument. Hosted: built from the registry's own packages. Mirror: the upstream's metadata document (live-proxied, `dist.tarball` rewritten to `<base URL>/npm/{slug}/...`). |
-| `GET` | `/npm/{slug}/{name}/{version}` | Mirror: one version's document from the upstream (top-level `dist.tarball` rewritten). Any other path shape is a 404. |
+| `GET` | `/npm/{slug}/{pkg}` | `pkg` with no `/-/` segment: the packument. Hosted: built from the registry's ready versions (see README.md's "Hosted metadata"); `Accept: application/vnd.npm.install-v1+json` gets the abbreviated install document, anything else the full one, `Vary: Accept`, an `ETag` and `304` on a matching `If-None-Match`. Mirror: the upstream's metadata document (live-proxied, `dist.tarball` rewritten to `<base URL>/npm/{slug}/...`). |
+| `GET` | `/npm/{slug}/{name}/{version}` | One version's document. Hosted: the version, or a dist-tag naming one (`.../latest`); `404` JSON error otherwise. Mirror: from the upstream (top-level `dist.tarball` rewritten). Any other path shape is a 404. |
+| `GET` | `/npm/{slug}/-/ping` | `npm ping`. Hosted: `200 {}`. Mirror: proxied to the upstream. |
+| `GET` | `/npm/{slug}/-/whoami` | `npm whoami`: `{"username": ...}` for the kurra token in use (the user's login or display name, else `user:<id>` or `token:<id>`), on hosted registries and mirrors alike; a mirror never reports its upstream credential's identity. |
+| `GET` | `/npm/{slug}/-/package/{pkg}/visibility` | What `npm publish --provenance` reads: `{"public": true}` for every name of a hosted registry, published or not. |
 | `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`, stored under the registry's own prefix. |
 | `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
 | `GET` | `/npm/{slug}/{pkg}?write=true` | The full packument with `_rev` whatever `Accept` says; what `npm unpublish`, `deprecate` and `owner` read before they write. |

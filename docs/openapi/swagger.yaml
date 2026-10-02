@@ -9416,6 +9416,27 @@ paths:
       summary: mvn deploy
       tags:
       - maven
+  /npm/{slug}/-/whoami:
+    get:
+      description: |-
+        Served at /npm/{slug}/-/whoami as part of the npm registry protocol
+        route; answers {"username": ...} for the calling token.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{username}'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: npm whoami
+      tags:
+      - npm
   /npm/{slug}/{pkg}:
     delete:
       description: |-
@@ -9465,8 +9486,13 @@ paths:
     get:
       description: |-
         Package metadata when pkg has no "/-/" tarball segment, or a tarball
-        fetch when it does; name/version returns one version's document. A
-        hosted registry serves what was published to it; a mirror proxies the
+        fetch when it does; name/version returns one version's document (on a
+        hosted registry a dist-tag such as latest works too). A hosted registry
+        serves what was published to it: the full packument with publish times,
+        or the abbreviated install document for the application/vnd.npm.install-v1+json
+        Accept (Vary: Accept), with an ETag and 304 for If-None-Match. It also
+        answers -/ping, -/package/{name}/visibility and -/package/{name}/dist-tags.
+        A mirror proxies the
         upstream URL of its registry row (with the registry's upstream
         credential, if any) and rewrites dist.tarball URLs to point back here.
         A mirror answers 403 for a name reserved by a hosted registry or ever
