@@ -112,6 +112,17 @@ up() {
     -d '{"bucket":"kurra-dev","region":"us-east-1","auth_mode":"static","endpoint":"http://host.docker.internal:9000","public_endpoint":"http://localhost:9000","force_path_style":true,"allow_private_endpoint":true,"access_key_id":"kurra","secret_access_key":"kurra123"}' \
     "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket"
 
+  # The upstream fetchers refuse private addresses; allow the host
+  # gateway (where the throwaway registry and rustfs listen) for the org.
+  local org ip
+  org="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .organization.id)"
+  for ip in $(docker exec "$APP" getent ahosts host.docker.internal | awk '{print $1}' | sort -u); do
+    case "$ip" in *:*) ip="${ip}/128" ;; *) ip="${ip}/32" ;; esac
+    api -X POST -o /dev/null -w "allowlist ${ip}: %{http_code}\n" \
+      -d "{\"prefix\":\"${ip}\",\"description\":\"kurra-matrix host gateway\"}" \
+      "https://localhost:${API_PORT}/api/v1/organizations/${org}/network-allowlist"
+  done
+
   # Throwaway OCI mirror upstream (hostname localhost, same shape as the
   # dev stack's local-dev-registry) with a hello-world image to pull.
   # Inserted directly into this stack's own database, like cmd/devseed:

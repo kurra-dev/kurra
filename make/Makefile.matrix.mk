@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -42,3 +42,7 @@ test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignature
 .PHONY: test-clients-go
 test-clients-go: ## go: Basic via netrc, GOAUTH Basic/Bearer, 404/410 fall-through with GOPROXY=a,b (UP-GO-01/03)
 	./tests/scripts/matrix/go.sh
+
+.PHONY: test-clients-oci
+test-clients-oci: ## crane: HEAD on mirror manifests/blobs, digest check, push refusal, kurra-owned challenge
+	./tests/scripts/matrix/oci.sh
