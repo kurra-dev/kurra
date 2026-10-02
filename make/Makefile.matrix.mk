@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -38,3 +38,7 @@ test-clients-maven: ## Maven 3.9 + Gradle 8: 401 Basic challenge, credentialed r
 .PHONY: test-clients-nuget
 test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignatures, push/duplicate/restore (UP-NUGET-01/05)
 	./tests/scripts/matrix/nuget.sh
+
+.PHONY: test-clients-go
+test-clients-go: ## go: Basic via netrc, GOAUTH Basic/Bearer, 404/410 fall-through with GOPROXY=a,b (UP-GO-01/03)
+	./tests/scripts/matrix/go.sh

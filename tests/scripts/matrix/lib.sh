@@ -61,6 +61,16 @@ mx_api() {
     "${args[@]+"${args[@]}"}" "${MX_HOST_BASE}${path}"
 }
 
+# mx_api_form CURL_ARGS... PATH: like mx_api but without a JSON content type
+# (for -F multipart uploads).
+mx_api_form() {
+  local args=("$@") path
+  path="${args[${#args[@]} - 1]}"
+  unset 'args[${#args[@]}-1]'
+  curl -sk -H "Authorization: Bearer ${KURRA_ADMIN_TOKEN}" \
+    "${args[@]+"${args[@]}"}" "${MX_HOST_BASE}${path}"
+}
+
 # mx_curl ARGS...: curl inside the holder's namespace, trusting the dev cert.
 mx_curl() {
   docker exec "$MX_CURL_CT" curl -sS --cacert /kurra-cert.pem "$@"
