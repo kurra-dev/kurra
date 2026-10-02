@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -22,6 +23,11 @@ var (
 	terraformProvidersUpstream = "https://registry.terraform.io/v1/providers"
 	terraformModulesUpstream   = "https://registry.terraform.io/v1/modules"
 )
+
+// terraformMetadataMaxBytes caps a buffered metadata response (UP-TF-02). The
+// 8 MiB figure is the plan's, not measured against a real registry (UNVERIFIED).
+// A var so tests can lower it.
+var terraformMetadataMaxBytes int64 = 8 << 20
 
 // publishedModuleMarkerPrefix is an unexported copy of
 // enterprise/tfmodulepublish.PublishedModuleMarkerPrefix's own value —
@@ -526,8 +532,9 @@ func terraformProxyJSON(c *gin.Context, upstreamURL string, rewrite func(doc map
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, terraformMetadataMaxBytes)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "terraform metadata read failed", "url", upstreamURL, "err", err)
 		c.String(http.StatusBadGateway, "upstream read failed")
 		return
 	}

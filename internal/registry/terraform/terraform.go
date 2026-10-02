@@ -63,6 +63,22 @@ type Adapter struct {
 	// build until cmd/kurra wires a concrete recorder; a provider archive
 	// still verifies and still blocks a failed check either way.
 	Attestations AttestationRecorder
+
+	// MaxFetchBytes caps each small upstream read (download-metadata,
+	// SHASUMS, its signature); zero means DefaultMaxFetchBytes.
+	MaxFetchBytes int64
+}
+
+// DefaultMaxFetchBytes is the plan's 1 MiB cap on download-metadata,
+// SHASUMS and signature reads (UP-TF-03); not measured against a real
+// registry (UNVERIFIED), though a SHASUMS file is a few KB.
+const DefaultMaxFetchBytes int64 = 1 << 20
+
+func (a *Adapter) fetchLimit() int64 {
+	if a.MaxFetchBytes > 0 {
+		return a.MaxFetchBytes
+	}
+	return DefaultMaxFetchBytes
 }
 
 // New returns an Adapter using http.DefaultClient. There's no single
