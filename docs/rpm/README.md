@@ -98,7 +98,8 @@ extension-point seam this plugs into.
   (A real improvement over apt, where a `.deb` has no comparable
   per-file signature.)
 - NEVRA (name, epoch, version, release, arch) is immutable once
-  published: re-uploading the same one is a 409.
+  published: re-uploading the same one is a 409, and so is one that
+  differs only in epoch (it would share the package's filename).
 
 ## Missing features / known gaps
 
@@ -125,9 +126,6 @@ extension-point seam this plugs into.
 - **Published primary.xml has no `header-range`**, so tooling that
   range-fetches just the RPM header can't do so; a normal install is
   unaffected.
-- **`GetPackage` ignores epoch** (a real repo's package path doesn't
-  encode it). Uploads differing only in epoch share a filename and would
-  collide at serve time, although the DB accepts both.
 - **Published repos are unsigned** (see above): no `repomd.xml.asc`, so
   `GET .../repodata/repomd.xml.asc` on a published upstream is a 404.
 - **Mirror `upstream_base` served through a redirecting host**
