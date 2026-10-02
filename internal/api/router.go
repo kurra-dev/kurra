@@ -38,6 +38,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -376,6 +377,8 @@ type Deps struct {
 	// cached mirror deny decisions are dropped at once. Nil is fine when
 	// nothing caches.
 	DenyInvalidator reservations.Invalidator
+	// Tombstones backs the tombstone listing of a registry.
+	Tombstones tombstones.Store
 	// RegistryContent resolves the blob store holding a tenant's registry
 	// content, for purging a removed registry. Nil makes purge fail with
 	// 501, as does a store without storage.PrefixStore.
@@ -1191,6 +1194,8 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listReservationsHandler(deps))
 	tenants.POST("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addReservationHandler(deps))
 	tenants.DELETE("/registries/:registry_id/reservations/:reservation_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeReservationHandler(deps))
+	// Permanent record of removed versions; read like the registry itself.
+	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionUpstreamsRead), listTombstonesHandler(deps))
 	// The tenant's record of every name ever published to a hosted
 	// registry. Names (npm scopes, Maven coordinates) do not fit a path
 	// segment, so they travel as query parameters.

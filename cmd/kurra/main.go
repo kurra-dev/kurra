@@ -197,6 +197,7 @@ import (
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
@@ -1042,6 +1043,7 @@ func main() {
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
 		DenyInvalidator:       mirrorDenier,
+		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,

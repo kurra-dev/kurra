@@ -1885,6 +1885,33 @@ definitions:
       state:
         type: string
     type: object
+  Tombstone:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      ecosystem:
+        type: string
+      id:
+        type: string
+      kind:
+        allOf:
+        - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_tombstones.Kind'
+        enum:
+        - removed
+        - purged
+      name_key:
+        type: string
+      reason:
+        type: string
+      registry_id:
+        type: string
+      tenant_id:
+        type: string
+      version_key:
+        type: string
+    type: object
   UpdateOrganizationRequest:
     properties:
       name:
@@ -2125,6 +2152,14 @@ definitions:
     - StateActive
     - StateRemoved
     - StatePurged
+  github_com_kurra-dev_kurra_internal_tombstones.Kind:
+    enum:
+    - removed
+    - purged
+    type: string
+    x-enum-varnames:
+    - KindRemoved
+    - KindPurged
 info:
   contact: {}
   description: |
@@ -6947,6 +6982,85 @@ paths:
       security:
       - BearerAuth: []
       summary: Restore a removed registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones:
+    get:
+      description: |-
+        Requires the `upstreams:read` permission on `tenant_id`, like reading the registry. A
+        tombstone is the permanent record that a name and version were removed: the registry
+        refuses to publish that version again. `name_key` and `version_key` are the
+        ecosystem's canonical forms (for example PyPI `1.0` and `1.0.0` are both `1`), so
+        another spelling of the same release is the same tombstone. `kind` is `removed` while
+        the version can still be restored, `purged` once its content is gone; a purged
+        tombstone is never cleared. Works for removed registries and whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Only this kind
+        enum:
+        - removed
+        - purged
+        in: query
+        name: kind
+        type: string
+      - description: Only this package (any spelling)
+        in: query
+        name: name
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/Tombstone'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid kind'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a registry's tombstones
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/roles:
