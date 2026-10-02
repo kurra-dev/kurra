@@ -227,6 +227,14 @@ type Reader interface {
 	Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (Record, error)
 }
 
+// PrefixChecker answers whether the tenant has any cached object whose
+// storage key starts with prefix. A mirror registry keeps everything it
+// cached under its own key prefix, so it tells whether that mirror ever
+// fetched a package.
+type PrefixChecker interface {
+	HasPrefix(ctx context.Context, tenantID, prefix string) (bool, error)
+}
+
 // Store combines Recorder and Reader.
 type Store interface {
 	Recorder

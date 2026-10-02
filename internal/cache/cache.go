@@ -1205,6 +1205,42 @@ func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, ar
 	return err
 }
 
+// ProbeExists asks art's upstream, through adapter, whether it serves art's
+// package name. It is read traffic charged like any other upstream request:
+// it waits for the per-upstream rate-limit budget, stays away while the
+// upstream is backing off, attaches the artifact's credential (failing closed
+// when one is configured but cannot be resolved) and feeds the outcome back
+// into the backoff window. An error means the upstream could not say.
+func (g *Gateway) ProbeExists(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (bool, error) {
+	prober, ok := adapter.(registry.ExistenceAdapter)
+	if !ok {
+		return false, fmt.Errorf("cache: adapter %s does not support existence probes", adapter.Name())
+	}
+	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
+	ctx = registry.WithTenantID(ctx, principal.TenantID)
+	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
+		return false, err
+	}
+	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
+		return false, fmt.Errorf("cache: rate limit: %w", err)
+	}
+	cred, err := g.ResolveCredential(ctx, principal, art)
+	if err != nil {
+		return false, err
+	}
+	found, err := prober.Exists(ctx, art, cred)
+	g.observeUpstream(principal.TenantID, art, adapter, err)
+	return found, err
+}
+
+// MetadataCached reports whether this gateway still holds the last
+// live-proxied metadata document it fetched for art in the tenant's name. It
+// is a record that the upstream served the name, kept in memory only.
+func (g *Gateway) MetadataCached(principal auth.Principal, art registry.Artifact) bool {
+	_, ok := g.metaCache.get(principal.TenantID + ":" + art.CacheKey())
+	return ok
+}
+
 // FetchMetadataLive fetches art's metadata document straight from adapter
 // — rate-limited against the same per-upstream budget as a cache miss and
 // credentialed the same way (see ResolveCredential) — but never touches

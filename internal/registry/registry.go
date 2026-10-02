@@ -347,6 +347,17 @@ type MetadataAdapter interface {
 	FetchMetadata(ctx context.Context, a Artifact, cred *Credential, etag string) (MetadataResult, error)
 }
 
+// ExistenceAdapter is implemented by adapters that can ask an upstream
+// whether it serves a package name, without downloading it.
+type ExistenceAdapter interface {
+	Adapter
+	// Exists reports whether the upstream serves the artifact's package name:
+	// (true, nil) when it does, (false, nil) when it answers that it does
+	// not, and an error (an *ErrUpstreamStatus for any other status) when it
+	// cannot say. Read-only; cred is nil for an anonymous request.
+	Exists(ctx context.Context, a Artifact, cred *Credential) (bool, error)
+}
+
 // Manager routes requests to the adapter registered for an ecosystem.
 type Manager struct {
 	adapters map[string]Adapter
