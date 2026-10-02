@@ -56,6 +56,32 @@ error envelope:
 | `413` | the zip (or a form field) is over the limit |
 | `424` | the tenant has no storage bucket configured |
 
+### Removal, restore and purge
+
+Three more routes act on the content of a hosted Go registry. Each takes a JSON
+body: `module` (the module path as the go command spells it), `version` (any
+spelling of the release; required by restore, optional for the others, where
+empty means every version of the module) and, for remove, `reason`. None of
+them checks the license, and each is audited.
+
+| Route | Permission | Result |
+|---|---|---|
+| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/remove` | `registries:admin` | the version, or every published version, becomes `removed` |
+| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/restore` | `registries:admin` | a removed version becomes `ready` again |
+| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/purge` | `registries:hard_delete` | removed versions become `purged` and their zips are deleted |
+
+Each answers `200` with `{"module", "state", "versions"}`, `state` being the
+state the listed (canonical) versions are in now. Errors use the shared error
+envelope:
+
+| Status | When |
+|---|---|
+| `400` | the body is not valid JSON |
+| `403` | tenant mismatch or missing permission |
+| `404` | the registry does not exist, is not a Go registry or (except for purge) was removed; or the module or version does not exist, or is not published (a remove of a removed version) |
+| `409` | the registry is a mirror; restore of a version that is not removed, past its retention or purged; purge of a version that is still published |
+| `422` | `module` is not a valid module path, `version` is not a module version, or restore has no `version` |
+
 Registries themselves are managed with the shared registries API
 (`/api/v1/tenants/{tenant_id}/registries`); upstream credentials of a mirror
 with the upstream credentials API. See `docs/openapi`.
