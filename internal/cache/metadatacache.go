@@ -3,6 +3,7 @@ package cache
 import (
 	"container/list"
 	"sync"
+	"time"
 )
 
 // defaultMetadataCacheSize bounds how many distinct live-proxied metadata
@@ -19,6 +20,9 @@ type cachedMetadata struct {
 	etag        string
 	body        []byte
 	contentType string
+	// fetchedAt is when upstream last confirmed this body (a 200 or a
+	// 304); stale-serve is bounded by its age.
+	fetchedAt time.Time
 }
 
 // metadataCache is a small in-process, size-bounded LRU that
@@ -30,7 +34,9 @@ type cachedMetadata struct {
 // backs a live proxy that revalidates with upstream on every single
 // request — a miss here (a cold replica, or an evicted entry) costs one
 // extra full fetch, never staleness, so there's no correctness reason to
-// pay for cross-replica coordination. See docs/npm/README.md.
+// pay for cross-replica coordination. The same entry doubles as the
+// stale-if-error copy during an upstream outage (see staleServable), where
+// a miss just means no stale copy on that replica. See docs/npm/README.md.
 type metadataCache struct {
 	mu      sync.Mutex
 	cap     int
@@ -62,6 +68,16 @@ func (c *metadataCache) get(key string) (cachedMetadata, bool) {
 	}
 	c.order.MoveToFront(el)
 	return el.Value.(*metadataCacheEntry).value, true
+}
+
+func (c *metadataCache) delete(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if el, ok := c.entries[key]; ok {
+		c.order.Remove(el)
+		delete(c.entries, key)
+	}
 }
 
 func (c *metadataCache) set(key string, value cachedMetadata) {

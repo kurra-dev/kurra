@@ -153,12 +153,13 @@ func aptProxyMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art r
 		return
 	}
 
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+	res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "apt metadata fetch failed", "path", art.Path, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 
-	c.Data(statusCode, contentType, body)
+	setStaleHeaders(c, res)
+	c.Data(res.StatusCode, res.ContentType, res.Body)
 }

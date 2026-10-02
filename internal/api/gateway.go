@@ -18,6 +18,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
+// setStaleHeaders marks a stale-if-error metadata response (RFC 9111):
+// Warning 110, Age, and X-Kurra-Stale. No-op for a fresh response.
+func setStaleHeaders(c *gin.Context, res cache.MetadataResponse) {
+	if !res.Stale {
+		return
+	}
+	c.Header("Warning", `110 - "Response is Stale"`)
+	c.Header("Age", strconv.FormatInt(int64(res.Age/time.Second), 10))
+	c.Header("X-Kurra-Stale", "true")
+}
+
 // serveArtifact resolves art through deps.Gateway, streams it to c, and
 // records usage. Uses FetchWithMode so a tenant's configured fetch_mode
 // (see cache.ResolveFetchMode) is honored — cache_first (the default) or

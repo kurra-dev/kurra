@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -222,6 +224,8 @@ type Gateway struct {
 	// tenant+artifact, so a later call can send If-None-Match — see
 	// metadataCache's doc comment.
 	metaCache *metadataCache
+	// metaStaleTTL bounds stale-if-error serving — see WithMetadataStaleTTL.
+	metaStaleTTL time.Duration
 
 	// Credentials resolves a tenant's own upstream credential, if they've
 	// configured one, so populate can fetch authenticated instead of
@@ -1139,6 +1143,35 @@ func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, ar
 // but its span still nests as a real child of the triggering request's
 // span (same trace ID), since WithoutCancel keeps ctx's trace context.
 func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
+	res, err := g.FetchMetadataLiveStale(ctx, principal, art, adapter)
+	if err != nil {
+		return 0, nil, "", err
+	}
+	return res.StatusCode, res.Body, res.ContentType, nil
+}
+
+// MetadataResponse is FetchMetadataLiveStale's result. Stale is true when
+// upstream was failing and Body is the last good copy for this tenant,
+// Age old (RFC 9111 stale-if-error).
+type MetadataResponse struct {
+	StatusCode  int
+	Body        []byte
+	ContentType string
+	Stale       bool
+	Age         time.Duration
+}
+
+// FetchMetadataLiveStale is FetchMetadataLive plus stale-if-error: when
+// the upstream connection fails, times out, or answers 429/5xx and this
+// tenant+artifact has a body older fetches left in metaCache no older than
+// the stale TTL (WithMetadataStaleTTL, default defaultMetadataStaleTTL),
+// that body is returned as a 200 with Stale set instead of the failure.
+// Never stale for a 4xx: 404/410/401/403 drop the cached copy (the
+// content was removed or access revoked). The key is tenant-scoped, so a
+// copy never crosses tenants. Callers run their reputation/deny gate
+// before this, so a denied name never reaches here. Handlers that want
+// the RFC 9111 headers use SetStaleHeaders in internal/api.
+func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
 	// See fetchMode's identical comment: this is FetchMetadataLive's own
 	// adapter-touching entry point, not funneled through fetchMode, so it
 	// needs the same org tag applied independently.
@@ -1146,7 +1179,7 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 	g.markEcosystemActive(art.Ecosystem)
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {
-		return 0, nil, "", fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())
+		return MetadataResponse{}, fmt.Errorf("cache: adapter %s does not support live metadata fetch", adapter.Name())
 	}
 
 	key := principal.TenantID + ":" + art.CacheKey()
@@ -1181,11 +1214,35 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 		}
 		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		if err != nil {
+			var st *registry.ErrUpstreamStatus
+			if errors.As(err, &st) {
+				if staleStatus(st.StatusCode) {
+					if r, ok := g.serveStale(ctx, key, art, cached, hasCached, st.StatusCode, err); ok {
+						return r, nil
+					}
+				} else if goneStatus(st.StatusCode) {
+					g.metaCache.delete(key)
+				}
+			} else if staleTransportErr(err) {
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, 0, err); ok {
+					return r, nil
+				}
+			}
 			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
+		}
+
+		if staleStatus(fetched.StatusCode) {
+			if r, ok := g.serveStale(ctx, key, art, cached, hasCached, fetched.StatusCode, nil); ok {
+				return r, nil
+			}
+		} else if goneStatus(fetched.StatusCode) {
+			g.metaCache.delete(key)
 		}
 
 		if fetched.NotModified {
 			if hasCached {
+				cached.fetchedAt = time.Now()
+				g.metaCache.set(key, cached)
 				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType}, nil
 			}
 			// Upstream shouldn't 304 an unconditional request, but if it
@@ -1194,15 +1251,16 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			return metaFetchResult{statusCode: http.StatusOK}, nil
 		}
 
-		if fetched.StatusCode == http.StatusOK && fetched.ETag != "" {
-			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType})
+		// Cached even without an ETag: it is the stale-if-error copy.
+		if fetched.StatusCode == http.StatusOK {
+			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, fetchedAt: time.Now()})
 		}
 		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType}, nil
 	})
 	if err != nil {
-		return 0, nil, "", err
+		return MetadataResponse{}, err
 	}
-	return res.statusCode, res.body, res.contentType, nil
+	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Stale: res.stale, Age: res.age}, nil
 }
 
 // metaFetchResult is FetchMetadataLive's singleflight-coalesced value —
@@ -1211,6 +1269,64 @@ type metaFetchResult struct {
 	statusCode  int
 	body        []byte
 	contentType string
+	stale       bool
+	age         time.Duration
+}
+
+// defaultMetadataStaleTTL is how old a last-good metadata copy may be and
+// still be served when upstream is failing (WithMetadataStaleTTL).
+const defaultMetadataStaleTTL = 24 * time.Hour
+
+// WithMetadataStaleTTL sets the maximum age of a metadata copy served
+// stale-if-error during an upstream outage. Zero uses
+// defaultMetadataStaleTTL (24h); negative disables stale-serve.
+func WithMetadataStaleTTL(d time.Duration) Option {
+	return func(g *Gateway) {
+		g.metaStaleTTL = d
+	}
+}
+
+// staleStatus reports upstream statuses that mean "upstream is unwell":
+// 429 and every 5xx.
+func staleStatus(code int) bool {
+	return code == http.StatusTooManyRequests || code >= 500
+}
+
+// goneStatus reports statuses meaning the document was removed or access
+// revoked; any cached copy must not be served afterwards.
+func goneStatus(code int) bool {
+	return code == http.StatusNotFound || code == http.StatusGone ||
+		code == http.StatusUnauthorized || code == http.StatusForbidden
+}
+
+// staleTransportErr reports connection-level failures: refused/reset
+// dials, DNS errors, timeouts, truncated reads.
+func staleTransportErr(err error) bool {
+	var opErr *net.OpError
+	var dnsErr *net.DNSError
+	return errors.As(err, &opErr) || errors.As(err, &dnsErr) ||
+		errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// serveStale returns the last good copy for key when one exists within
+// the stale TTL, logging why upstream was bypassed.
+func (g *Gateway) serveStale(ctx context.Context, key string, art registry.Artifact, cached cachedMetadata, hasCached bool, status int, cause error) (metaFetchResult, bool) {
+	ttl := g.metaStaleTTL
+	if ttl == 0 {
+		ttl = defaultMetadataStaleTTL
+	}
+	if ttl < 0 || !hasCached || cached.fetchedAt.IsZero() {
+		return metaFetchResult{}, false
+	}
+	age := time.Since(cached.fetchedAt)
+	if age > ttl {
+		g.metaCache.delete(key)
+		return metaFetchResult{}, false
+	}
+	slog.WarnContext(ctx, "upstream metadata unavailable, serving stale copy",
+		"ecosystem", art.Ecosystem, "name", art.Name, "upstream_status", status, "age", age.Round(time.Second), "err", cause)
+	return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, stale: true, age: age}, true
 }
 
 // quotaKey scopes an upstream quota observation to one tenant+upstream —
