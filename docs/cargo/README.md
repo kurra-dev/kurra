@@ -382,7 +382,7 @@ Caused by:
   unable to update registry `kurra`
 
 Caused by:
-  failed to get successful HTTP response from `http://127.0.0.1:62590/cargo/crates/ku/rr/kurra-ns-demo` (127.0.0.1), got 403
+  failed to get successful HTTP response from `http://127.0.0.1:62590/cargo/crates-io/ku/rr/kurra-ns-demo` (127.0.0.1), got 403
   body:
   crate "kurra-ns-demo" is reserved by a hosted registry and is not served by mirror registries
 ```
@@ -425,6 +425,12 @@ are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and
   admin removal with restore and purge, the pending-claim reaper, strict
   mode, the ever-hosted record that feeds the mirrors' deny list, the
   public-name guardrail with admin overrides, and release of names.
+- Verified against real `cargo` for hosted registries and mirrors, with and
+  without an upstream credential, in the real-client matrix
+  (`make test-clients-cargo`, `tests/scripts/matrix/cargo.sh`): publish,
+  `cargo add`, builds with pinned lockfiles on a clean cache, yank and
+  `--undo`, a renamed dependency, removal and restore, strict mode and the
+  403 on a mirror for a hosted name.
 
 ## SLSA/in-toto build provenance
 

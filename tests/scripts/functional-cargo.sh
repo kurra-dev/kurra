@@ -8,8 +8,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-# Every Cargo URL carries a registry slug; "crates" is the default mirror.
-cargo_base="${KURRA_BASE_URL}/cargo/crates"
+# Every Cargo URL carries a registry slug; "crates-io" is the default mirror.
+cargo_base="${KURRA_BASE_URL}/cargo/crates-io"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
   "${cargo_base}/config.json"
