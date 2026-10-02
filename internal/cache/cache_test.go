@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // fakeAdapter counts how many times it's asked to fetch, so tests can
@@ -543,6 +545,103 @@ func TestResolveCredential_UnknownSchemeFailsClosed(t *testing.T) {
 	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
 		t.Fatalf("ResolveCredential = (%v, %v), want (nil, ErrCredentialUnavailable)", cred, err)
 	}
+}
+
+// fakeUpstreamCredentials resolves registry credentials by tenant and id.
+type fakeUpstreamCredentials struct {
+	byKey map[[2]string]upstreamcred.Resolved
+	err   error
+	gets  int
+}
+
+func (s *fakeUpstreamCredentials) Resolve(_ context.Context, tenantID, id string) (upstreamcred.Resolved, error) {
+	s.gets++
+	if s.err != nil {
+		return upstreamcred.Resolved{}, s.err
+	}
+	r, ok := s.byKey[[2]string{tenantID, id}]
+	if !ok {
+		return upstreamcred.Resolved{}, upstreamcred.ErrNotFound
+	}
+	return r, nil
+}
+
+// TestResolveCredential_RegistryCredential checks a mirror registry's
+// referenced credential is resolved for its own tenant, an absent reference is
+// anonymous without consulting the per-ecosystem store, and a reference that
+// cannot be resolved fails closed.
+func TestResolveCredential_RegistryCredential(t *testing.T) {
+	ctx := context.Background()
+	legacy := newFakeCredentialStore()
+	legacy.set("t1", "npm", "reg-1", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "legacy"})
+	up := &fakeUpstreamCredentials{byKey: map[[2]string]upstreamcred.Resolved{
+		{"t1", "c1"}: {Credential: upstreamcred.Credential{Scheme: "basic", Username: "bob"}, Secret: "pw"},
+		{"t2", "c2"}: {Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "other-tenant"},
+	}}
+	gw := New(registry.NewManager(), nil)
+	gw.Credentials = legacy
+	gw.UpstreamCredentials = up
+	p := auth.Principal{TenantID: "t1"}
+
+	cred, err := gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"})
+	if err != nil || cred == nil || cred.Scheme != "basic" || cred.Username != "bob" || cred.Password != "pw" {
+		t.Fatalf("ResolveCredential = (%+v, %v), want the basic credential", cred, err)
+	}
+
+	legacy.gets = 0
+	cred, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1"})
+	if err != nil || cred != nil {
+		t.Fatalf("no credential reference: (%+v, %v), want anonymous", cred, err)
+	}
+	if legacy.gets != 0 {
+		t.Fatal("a registry with no credential consulted the per-ecosystem store")
+	}
+
+	// A credential of another tenant is not found, and that fails closed.
+	cred, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c2"})
+	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
+		t.Fatalf("other tenant's credential: (%+v, %v), want ErrCredentialUnavailable", cred, err)
+	}
+
+	up.err = errors.New("decrypt failed")
+	if _, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
+		t.Fatalf("store error: %v, want ErrCredentialUnavailable", err)
+	}
+
+	gw.UpstreamCredentials = nil
+	if _, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
+		t.Fatalf("no store: %v, want ErrCredentialUnavailable", err)
+	}
+}
+
+// TestGatewayFetchMetadataLive_KeyIncludesRegistry checks two registries
+// asking for the same package never share a cached packument.
+func TestGatewayFetchMetadataLive_KeyIncludesRegistry(t *testing.T) {
+	gw := New(registry.NewManager(), memstore.New())
+	p := auth.Principal{TenantID: "t1"}
+	a := &fakeMetadataAdapter{}
+	a.body = `{"from":"a"}`
+
+	artA := registry.Artifact{Ecosystem: "npm", Name: "lodash", RegistryID: "reg-a"}
+	artB := registry.Artifact{Ecosystem: "npm", Name: "lodash", RegistryID: "reg-b"}
+	if _, _, _, err := gw.FetchMetadataLive(context.Background(), p, artA, a); err != nil {
+		t.Fatal(err)
+	}
+	// b's upstream is down: it must not fall back to a's cached copy.
+	if _, body, _, err := gw.FetchMetadataLive(context.Background(), p, artB, &downMetadataAdapter{}); err == nil {
+		t.Fatalf("registry b was served %q from registry a's cache", body)
+	}
+	// Registry a's own copy is the one served stale.
+	if _, body, _, err := gw.FetchMetadataLive(context.Background(), p, artA, &downMetadataAdapter{}); err != nil || string(body) != `{"from":"a"}` {
+		t.Fatalf("registry a stale copy = (%q, %v)", body, err)
+	}
+}
+
+// downMetadataAdapter is a metadata adapter whose upstream is unreachable.
+type downMetadataAdapter struct{ fakeAdapter }
+
+func (*downMetadataAdapter) FetchMetadata(context.Context, registry.Artifact, *registry.Credential, string) (registry.MetadataResult, error) {
+	return registry.MetadataResult{}, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 }
 
 // TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous checks that a

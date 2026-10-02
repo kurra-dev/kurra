@@ -37,6 +37,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/telemetry"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // ErrUnknownEcosystem is returned when no adapter is registered for the
@@ -261,6 +262,13 @@ type Gateway struct {
 	// always anonymously. Nil (the default) means always anonymous —
 	// every existing caller/test is unaffected.
 	Credentials credential.Store
+
+	// UpstreamCredentials resolves the shared credential a mirror
+	// registry references (Artifact.UpstreamCredentialID). A mirror that
+	// names a credential while this is nil fails closed.
+	UpstreamCredentials interface {
+		Resolve(ctx context.Context, tenantID, id string) (upstreamcred.Resolved, error)
+	}
 
 	// Counters records which ecosystems are actively fetched, read by
 	// internal/telemetry.Reporter once a day and reset after each
@@ -1135,6 +1143,9 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 // resolve a tenant's upstream credential the exact same way before
 // running registry/oci.Adapter's own challenge-response fetch.
 func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
+	if art.RegistryID != "" {
+		return g.resolveRegistryCredential(ctx, principal, art)
+	}
 	if g.Credentials == nil {
 		return nil, nil
 	}
@@ -1145,18 +1156,40 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
 	}
+	return toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
+}
+
+// resolveRegistryCredential resolves the credential a mirror registry
+// references: none configured is an anonymous fetch, but a configured one
+// that cannot be resolved (missing, deleted, store or decrypt error) fails
+// closed.
+func (g *Gateway) resolveRegistryCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
+	if art.UpstreamCredentialID == "" {
+		return nil, nil
+	}
+	if g.UpstreamCredentials == nil {
+		return nil, fmt.Errorf("%w: no upstream credential store", ErrCredentialUnavailable)
+	}
+	resolved, err := g.UpstreamCredentials.Resolve(ctx, principal.TenantID, art.UpstreamCredentialID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
+	}
+	return toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
+}
+
+func toRegistryCredential(scheme, username, secret string) (*registry.Credential, error) {
 	// registry.ApplyCredential silently sends nothing for an unknown
 	// scheme, which would be an anonymous fetch in disguise.
-	switch resolved.Scheme {
+	switch scheme {
 	case "bearer", "basic", "raw":
 	default:
-		return nil, fmt.Errorf("%w: unsupported scheme %q", ErrCredentialUnavailable, resolved.Scheme)
+		return nil, fmt.Errorf("%w: unsupported scheme %q", ErrCredentialUnavailable, scheme)
 	}
 	return &registry.Credential{
-		Scheme:   resolved.Scheme,
-		Token:    resolved.Secret,
-		Username: resolved.Username,
-		Password: resolved.Secret,
+		Scheme:   scheme,
+		Token:    secret,
+		Username: username,
+		Password: secret,
 	}, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -37,17 +38,26 @@ func New() *Adapter {
 	return &Adapter{Upstream: defaultUpstream, Client: http.DefaultClient}
 }
 
+// NewForUpstream returns an Adapter fetching from a mirror registry's own
+// upstream through client. The adapter holds no state beyond those two
+// values, so callers build one per request.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(upstream, "/"), Client: client}
+}
+
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "npm" }
 
 // UpstreamHost implements cache.upstreamHoster: the real upstream host,
-// parsed out of Upstream, so a tenant's configured private registry (see
-// resolveNpmAdapter, internal/api/npm.go) gets its own per-upstream
-// rate-limit bucket distinct from the shared registry.npmjs.org one —
-// same reason registry/oci.Adapter implements this. Falls back to the
-// raw Upstream string if it doesn't parse as a URL — defensive only:
-// Upstream is always kurra's own config or a tenant's own settings
-// value, never attacker-controlled input.
+// parsed out of Upstream, so each mirror registry's upstream (see
+// NewForUpstream) gets its own per-upstream rate-limit bucket distinct
+// from the registry.npmjs.org one — same reason registry/oci.Adapter
+// implements this. Falls back to the raw Upstream string if it doesn't
+// parse as a URL — defensive only: Upstream is a registry row's URL,
+// validated when the registry was written.
 func (a *Adapter) UpstreamHost() string {
 	u, err := url.Parse(a.Upstream)
 	if err != nil || u.Host == "" {
@@ -75,9 +85,13 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // rather than an error. Any other status code (including error statuses
 // like 404) is returned as-is in the result, not treated as a Go error —
 // kurra relays upstream's response rather than interpreting it, same
-// as the metadata proxy this replaces.
+// as the metadata proxy this replaces. A non-empty art.Version asks for
+// that one version's document instead of the whole packument.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
 	url := fmt.Sprintf("%s/%s", a.Upstream, art.Name)
+	if art.Version != "" {
+		url += "/" + art.Version
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

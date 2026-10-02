@@ -84,6 +84,16 @@ type Artifact struct {
 	// all their objects under the registry's own prefix, so deleting the
 	// registry deletes them. Not part of CacheKey.
 	StorageKey string
+	// RegistryID is the mirror registry this artifact is fetched through.
+	// It scopes the cache key, so two mirrors never share an entry, and
+	// switches credential lookup to the registry's own credential
+	// (UpstreamCredentialID, possibly none) instead of the per-ecosystem
+	// one.
+	RegistryID string
+	// UpstreamCredentialID is the shared upstream credential the registry
+	// references. Used only when RegistryID is set; empty fetches
+	// anonymously.
+	UpstreamCredentialID string
 }
 
 // CacheKey returns the storage key an Artifact should be cached under. A
@@ -122,6 +132,9 @@ func (a Artifact) CacheKey() string {
 	segments = append(segments, a.Ecosystem)
 	if a.UpstreamID != "" {
 		segments = append(segments, a.UpstreamID)
+	}
+	if a.RegistryID != "" {
+		segments = append(segments, a.RegistryID)
 	}
 	if a.Name != "" {
 		segments = append(segments, a.Name)
