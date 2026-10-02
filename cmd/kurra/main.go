@@ -718,6 +718,20 @@ func main() {
 		}
 	}()
 
+	// Removes pending hosted-PyPI file rows that crashed uploads left
+	// behind. No entitlement check.
+	stopPyPIReaper, err := newPyPIReaperExtension(ctx, jobqueuePool, pypiPackages, gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire pypi pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopPyPIReaper(stopCtx); err != nil {
+			slog.Error("pypi pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// The proactive twin of advisoryQuarantineChecker's own compute-on-
 	// miss path: a periodic sweep that re-evaluates every cached
 	// cargo/go/maven/nuget (name, version) against kurra's own OSV.dev
@@ -837,6 +851,7 @@ func main() {
 		MaxUploadBytes: cfg.PublishLimits.PyPI,
 		BaseURL:        publicBaseURL,
 	}
+	everHostedPurgeCheck[registries.PyPI] = pypiHosted
 	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		pypiHosted.RegisterRoutes(admin, d.Registries)
 	}

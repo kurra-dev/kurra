@@ -211,6 +211,11 @@ type Config struct {
 	NpmPendingGrace   time.Duration
 	NpmReaperInterval time.Duration
 
+	// PyPIPendingGrace and PyPIReaperInterval are the same for pending
+	// hosted-PyPI file rows (internal/pypipackage/reaper).
+	PyPIPendingGrace   time.Duration
+	PyPIReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -498,6 +503,8 @@ func Load() Config {
 		RegistryRetentionInterval:  getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
 		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
 		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
+		PyPIPendingGrace:           getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),
+		PyPIReaperInterval:         getEnvDuration("KURRA_PYPI_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

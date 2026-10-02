@@ -272,6 +272,10 @@ func (s *Store) PutFile(ctx context.Context, tenantID, registryID, normalizedNam
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		releaseRemoved = false
 		pkgRow, err := lockPackageByID(ctx, tx, claim.PackageID)
+		if errors.Is(err, pypipackage.ErrNotFound) {
+			// The reaper took the claim and, with nothing else in it, the project.
+			return pypipackage.ErrClaimLost
+		}
 		if err != nil {
 			return err
 		}
@@ -326,6 +330,9 @@ func (s *Store) PutFile(ctx context.Context, tenantID, registryID, normalizedNam
 func (s *Store) claimFile(ctx context.Context, tenantID, registryID, normalizedName, displayName string, f pypipackage.File) (claim dbFile, pkg dbPackage, existing *dbFile, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		existing = nil
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, NormalizedName: normalizedName, DisplayName: displayName}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, normalized_name) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -446,25 +453,31 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbFile) {
 			}
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbFile)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", pypipackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*dbRelease)(nil)).
-			Where("id = ?", claim.ReleaseID).
-			Where("NOT EXISTS (SELECT 1 FROM pypi_package_files WHERE release_id = ?)", claim.ReleaseID).
-			Exec(ctx); err != nil {
-			return err
-		}
-		_, err := tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM pypi_releases WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "pypi upload: abandon claim failed", "file_id", claim.ID, "err", err)
 	}
+}
+
+// deleteClaim deletes a pending file row, and its release and project rows
+// when nothing else is left in them. The caller holds the project lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbFile) error {
+	if _, err := tx.NewDelete().Model((*dbFile)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", pypipackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := tx.NewDelete().Model((*dbRelease)(nil)).
+		Where("id = ?", claim.ReleaseID).
+		Where("NOT EXISTS (SELECT 1 FROM pypi_package_files WHERE release_id = ?)", claim.ReleaseID).
+		Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM pypi_releases WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) RemoveRelease(ctx context.Context, tenantID, registryID, normalizedName, version, by, reason string) (int, error) {
@@ -490,34 +503,10 @@ func (s *Store) RemoveRelease(ctx context.Context, tenantID, registryID, normali
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewUpdate().Model(&rel).
-			Set("state = ?", pypipackage.ReleaseRemoved).
-			Set("removed_at = now()").
-			Set("removed_by = ?", by).
-			Set("updated_at = now()").
-			Where("id = ?", rel.ID).Exec(ctx); err != nil {
+		if removed, err = removeReleaseTx(ctx, tx, tenantID, registryID, normalizedName, &rel, by, reason); err != nil {
 			return err
 		}
-		res, err := tx.NewUpdate().Model((*dbFile)(nil)).
-			Set("state = ?", pypipackage.StateRemoved).
-			Set("removed_at = now()").
-			Set("removed_by = ?", by).
-			Where("release_id = ?", rel.ID).
-			Where("state = ?", pypipackage.StateReady).
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		removed = int(n)
-		if err := bumpRevision(ctx, tx, pkg.ID); err != nil {
-			return err
-		}
-		_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, rel.Version, tombstones.KindRemoved, reason, by)
-		return err
+		return bumpRevision(ctx, tx, pkg.ID)
 	})
 	return removed, err
 }
