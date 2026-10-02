@@ -96,6 +96,30 @@ func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 	}
 }
 
+// TestCargoConfigHandler_RewriteFailureIs502 checks that a config.json
+// kurra can't rewrite is a 502, never the raw upstream body
+// (UP-CARGO-02): its "dl"/"api" would send cargo straight upstream.
+func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"`))
+	}))
+	defer upstream.Close()
+	prev := cargoIndexUpstream
+	cargoIndexUpstream = upstream.URL
+	defer func() { cargoIndexUpstream = prev }()
+
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil))
+	callHandler(c, cargoConfigHandler)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "crates.io") {
+		t.Fatalf("response leaked the upstream URL: %s", rec.Body.String())
+	}
+}
+
 // TestCargoParseDownloadPath_RejectsTraversal is a regression test for
 // the path-traversal fix (Finding 10, the 2026-09-22 security audit):
 // Cut only splits on the *first* "/", so version could otherwise absorb

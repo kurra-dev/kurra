@@ -14,7 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 )
 
-const cargoIndexUpstream = "https://index.crates.io"
+var cargoIndexUpstream = "https://index.crates.io" // var so tests can point it at a fake upstream
 
 // withCargoAuth requires a token as cargo's raw Authorization header value
 // — see cargoAuthToken for why this isn't bearerToken.
@@ -234,11 +234,11 @@ func cargoConfigHandler(c *gin.Context) {
 		return
 	}
 
-	rewritten, err := rewriteCargoConfig(body, c)
-	if err != nil {
-		// Fall back to the unmodified upstream body rather than failing
-		// the request outright over a rewrite issue.
-		rewritten = body
+	rewritten, ok := rewriteOrFail(c, "cargo", body, func(b []byte) ([]byte, error) {
+		return rewriteCargoConfig(b, c)
+	})
+	if !ok {
+		return
 	}
 
 	c.Data(http.StatusOK, "application/json", rewritten)
