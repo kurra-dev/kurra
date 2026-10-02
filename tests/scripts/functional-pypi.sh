@@ -13,7 +13,8 @@ hostport="${KURRA_BASE_URL#*://}"
 cd tests/pypi
 echo "1. Configuring venv and pip index url"
 python3 -m venv venv
-export PIP_INDEX_URL="${proto}://x:${KURRA_TOKEN}@${hostport}/pypi/simple/"
+# "pypi" is the slug of the tenant's default PyPI mirror registry.
+export PIP_INDEX_URL="${proto}://x:${KURRA_TOKEN}@${hostport}/pypi/pypi/simple/"
 
 echo "2. Installing requirements via pip - cache miss"
 venv/bin/pip install --no-cache-dir --trusted-host "${hostport%%:*}" -r requirements.txt # cache miss

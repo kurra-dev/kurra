@@ -1,25 +1,77 @@
 # PyPI: data model
 
-No PyPI-specific table. Same shape as [npm](../npm/data-model.md): the
-only per-tenant state is a generic outbound-credential row keyed by
-tenant + `ecosystem:"pypi"`.
+A mirror registry has no PyPI-specific table: the only per-tenant state is a
+generic outbound-credential row keyed by tenant + `ecosystem:"pypi"`, and the
+registry row itself (`registries`, see the registries docs). A hosted registry
+owns three tables, all carrying `tenant_id` and `registry_id`.
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure"
+    TENANTS ||--o{ REGISTRIES : "has"
+    REGISTRIES ||--o{ PYPI_PACKAGES : "hosted registry owns"
+    PYPI_PACKAGES ||--o{ PYPI_RELEASES : "has"
+    PYPI_RELEASES ||--o{ PYPI_PACKAGE_FILES : "has"
 
-    UPSTREAM_CREDENTIALS {
+    PYPI_PACKAGES {
         uuid id PK
         uuid tenant_id FK
-        text ecosystem "pypi"
-        text upstream_id "empty — one fixed upstream"
-        text scheme "bearer / basic / raw"
-        text username "basic only"
-        bytea secret_encrypted "AES-256-GCM"
-        timestamptz created_at
+        uuid registry_id FK
+        text normalized_name "PEP 503 form; unique per registry"
+        text display_name "as the first upload spelled it"
+    }
+    PYPI_RELEASES {
+        uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
+        uuid package_id FK
+        text version "first-seen spelling"
+        text canonical_version "PEP 440 canonical; unique per package"
+        text state "active / removed / purged"
+        timestamptz removed_at
+        text removed_by
+    }
+    PYPI_PACKAGE_FILES {
+        uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
+        uuid package_id FK
+        uuid release_id FK
+        text filename "unique per package"
+        text filetype "sdist / bdist_wheel"
+        text pyversion
+        jsonb metadata "upload form fields"
+        text sha256 "stored bytes; also the blob key"
+        text md5
+        text blake2b_256
+        bigint size_bytes
+        text requires_python
+        timestamptz upload_time
+        bool yanked "flag only"
+        text yanked_reason
+        bool has_metadata "wheel METADATA stored"
+        text metadata_sha256 "its blob key"
+        text uploaded_by
+        text state "pending / ready / removed / purged"
+        timestamptz pending_since
     }
 ```
 
-Cached file bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"pypi", Name:<package>, Path:<hash>/<file>}.
-CacheKey()`.
+Names are unique per registry, releases per project and canonical version, and
+files per project and filename. A release has at most one live (`pending` or
+`ready`) sdist, enforced by a partial unique index. Every read sees `ready`
+files only. The `pending` row is the claim on a filename while an upload
+writes its content; see the upload order in the README. A removal sets the
+release and its ready files `removed` and writes a permanent tombstone
+(`internal/tombstones`) on the canonical version; the project row stays, so
+the registry keeps the name. Every write locks the project row, then the
+release row.
+
+File contents live in `storage.Store` at content-addressed keys under the
+registry's storage prefix: `<registry-id>/pypi/blobs/sha256/<sha256>` for a
+file and `.../<metadata_sha256>` for a wheel's METADATA. The catalog row of a
+file records `registry.Artifact{Ecosystem:"pypi-published", Name:<project>,
+Version:<version>, Path:<filename>, StorageKey:<that key>}`.
+
+Mirror files are cached under
+`registry.Artifact{Ecosystem:"pypi", Name:<package>, Path:<hash>/<file>}.CacheKey()`
+in the tenant's bucket, as before.
