@@ -57,3 +57,4 @@ test-clients-npm: ## npm 10 + 11: hosted publish/install/unpublish/restore, stri
 
 .PHONY: test-clients-publish
 test-clients-publish: ## pip/cargo hosted publish: duplicate keeps the original, oversize is 413
+	./tests/scripts/matrix/publish.sh
