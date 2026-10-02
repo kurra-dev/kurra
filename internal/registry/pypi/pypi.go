@@ -1,43 +1,87 @@
-// Package pypi is a registry.Adapter for PyPI package files
-// (files.pythonhosted.org), plus a registry.MetadataAdapter for the
-// live-proxied PEP 691 simple-index document (pypi.org — a different host
-// entirely from the file CDN, see IndexUpstream). Request parsing lives in
-// internal/api's pypi.go instead.
+// Package pypi is a registry.Adapter for the files of a PyPI mirror and a
+// registry.MetadataAdapter for its simple-index pages. A mirror's index lives
+// at the registry's upstream URL, but the files an index lists can be on any
+// host (pypi.org lists files.pythonhosted.org), so a file artifact's Path
+// carries its own origin: "<scheme>/<host>/<path on that host>". Request
+// parsing and the rewriting of index pages live in internal/api's pypi.go.
 package pypi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-const (
-	defaultUpstream      = "https://files.pythonhosted.org"
-	defaultIndexUpstream = "https://pypi.org"
-)
+const defaultUpstream = "https://pypi.org"
 
-// Adapter fetches package files from files.pythonhosted.org and simple-index
-// documents from pypi.org — two independent upstream hosts under real
-// PyPI, unlike npm/Maven/Go's single shared host for both.
+// indexAccept asks for PEP 691 JSON first, then either HTML form: an upstream
+// that only speaks PEP 503 (GitLab, devpi) answers in HTML.
+const indexAccept = "application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html;q=0.2, text/html;q=0.1"
+
+// ErrFileHostNotAllowed is returned for a file on a host other than the
+// upstream's that the upstream's own index does not name.
+var ErrFileHostNotAllowed = errors.New("pypi: file host is not served by this registry")
+
+// Adapter fetches simple-index pages from Upstream and package files from
+// the hosts those pages name.
 type Adapter struct {
+	// Upstream is the registry's upstream URL; its index is
+	// <Upstream>/simple/<name>/.
 	Upstream string
-	// IndexUpstream is the simple-index host FetchMetadata calls — see
-	// package doc. Independent of Upstream: PyPI serves index metadata
-	// and package files from different hosts by design.
-	IndexUpstream string
-	Client        *http.Client
+	Client   *http.Client
+	// MaxMetadataBytes caps a buffered index page; zero means registry.DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+	// AllowFileHost decides whether a file on origin ("scheme://host") may be
+	// fetched when it is not on the upstream's own host: the mirror checks
+	// that the project's index names it. Nil refuses every such host.
+	AllowFileHost func(ctx context.Context, origin string) (bool, error)
 }
 
-// New returns an Adapter pointed at the public PyPI file host and index.
+// New returns an Adapter pointed at the public PyPI.
 func New() *Adapter {
-	return &Adapter{Upstream: defaultUpstream, IndexUpstream: defaultIndexUpstream, Client: http.DefaultClient}
+	return &Adapter{Upstream: defaultUpstream, Client: http.DefaultClient}
+}
+
+// NewForUpstream returns an Adapter for a mirror registry's own upstream,
+// fetching through client.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(upstream, "/"), Client: client}
+}
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return registry.DefaultMaxMetadataBytes
 }
 
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "pypi" }
+
+// UpstreamHost implements cache.upstreamHoster: the upstream's host, so each
+// mirror's upstream has its own rate-limit bucket instead of one shared by
+// every PyPI registry.
+func (a *Adapter) UpstreamHost() string {
+	u, err := url.Parse(a.Upstream)
+	if err != nil || u.Host == "" {
+		return a.Upstream
+	}
+	return u.Host
+}
+
+// IndexURL is the upstream URL of name's index page.
+func (a *Adapter) IndexURL(name string) string {
+	return fmt.Sprintf("%s/simple/%s/", a.Upstream, name)
+}
 
 // Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
@@ -50,10 +94,52 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
-func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	url := fmt.Sprintf("%s/%s", a.Upstream, art.Path)
+// splitFilePath splits "<scheme>/<host>/<path>" into the file's origin and
+// its URL path.
+func splitFilePath(p string) (scheme, host, rest string, ok bool) {
+	scheme, p, ok = strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	if !ok || (scheme != "http" && scheme != "https") {
+		return "", "", "", false
+	}
+	host, rest, ok = strings.Cut(p, "/")
+	if !ok || host == "" || rest == "" {
+		return "", "", "", false
+	}
+	for _, seg := range strings.Split(rest, "/") {
+		if seg == ".." || seg == "." {
+			return "", "", "", false
+		}
+	}
+	return scheme, host, rest, true
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	scheme, host, rest, ok := splitFilePath(art.Path)
+	if !ok {
+		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: http.StatusNotFound}
+	}
+	target := url.URL{Scheme: scheme, Host: host, Path: "/" + rest}
+	upstream, err := url.Parse(a.Upstream)
+	if err != nil {
+		return nil, err
+	}
+	sameHost := strings.EqualFold(scheme, upstream.Scheme) && strings.EqualFold(host, upstream.Host)
+	if !sameHost {
+		allowed := false
+		if a.AllowFileHost != nil {
+			if allowed, err = a.AllowFileHost(ctx, strings.ToLower(scheme+"://"+host)); err != nil {
+				return nil, err
+			}
+		}
+		if !allowed {
+			return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: http.StatusNotFound}
+		}
+		// The credential belongs to the index host; a file host the index
+		// names is fetched without it.
+		cred = nil
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -72,19 +158,15 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	return resp.Body, nil
 }
 
-// FetchMetadata implements registry.MetadataAdapter, live-proxying art.Name's
-// PEP 691 JSON simple-index document from IndexUpstream (not Upstream —
-// see the package doc). HTML-only clients aren't supported, matching
-// pypiSimpleHandler's existing behavior, which this replaces: only
-// application/vnd.pypi.simple.v1+json is requested.
+// FetchMetadata implements registry.MetadataAdapter, fetching art.Name's
+// simple-index page in whichever of the PEP 691 JSON or PEP 503 HTML forms
+// the upstream offers; the response's content type says which.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	url := fmt.Sprintf("%s/simple/%s/", a.IndexUpstream, art.Name)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.IndexURL(art.Name), nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	req.Header.Set("Accept", "application/vnd.pypi.simple.v1+json")
+	req.Header.Set("Accept", indexAccept)
 	if cred != nil {
 		registry.ApplyCredential(req, *cred)
 	}
@@ -102,7 +184,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}

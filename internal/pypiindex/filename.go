@@ -61,8 +61,6 @@ func FilenameProjects(filename string) (projects []string, ok bool) {
 // startsVersion reports whether s begins like a version: a digit, or "v" and
 // a digit.
 func startsVersion(s string) bool {
-	if strings.HasPrefix(s, "v") {
-		s = s[1:]
-	}
+	s = strings.TrimPrefix(s, "v")
 	return s != "" && s[0] >= '0' && s[0] <= '9'
 }

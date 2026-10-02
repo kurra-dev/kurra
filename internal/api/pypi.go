@@ -1,17 +1,22 @@
 package api
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/pypiindex"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 )
 
 // pypiPep503NonAlnum is an unexported copy of pypipackage.NormalizeName's
@@ -39,11 +44,9 @@ func pypiValidNormalizedName(name string) (string, bool) {
 	return normalized, pypiNormalizedNamePattern.MatchString(normalized)
 }
 
-// pypiFilesUpstream is the real upstream file CDN — rewritePypiFileURLs
-// matches simple-index file urls against it to rewrite them at kurra's
-// own /pypi/<slug>/files/ route. The index host itself (pypi.org) lives on
-// internal/registry/pypi.Adapter.IndexUpstream now, not here.
-const pypiFilesUpstream = "https://files.pythonhosted.org"
+// pypiFileHostPattern is a host (and optional port) a rewritten file URL may
+// name: no userinfo, brackets or anything else that is not a plain host.
+var pypiFileHostPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$`)
 
 // withPypiAuth requires a token as the HTTP Basic password — pip's
 // user:token@host index-url syntax; pip has no native bearer support.
@@ -87,25 +90,28 @@ func pypiUploadHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol
-// through cache.Gateway.FetchMetadataLive — credentialed, rate-limited
-// against the same per-upstream budget as a file download, coalesced, and
-// reputation-checked, same as every other ecosystem's metadata path (see
-// the gateway standardisation plan). HTML-only clients (pip
-// before 21.2) aren't supported.
+// pypiSimpleHandler serves a project's simple index. A mirror proxies its
+// upstream's page through cache.Gateway.FetchMetadataLiveStale — credentialed,
+// rate-limited against the upstream's own budget, coalesced, reputation-checked
+// and served stale when the upstream is down.
 //
 // @Summary		PyPI simple index
-// @Description	On a mirror registry, live-proxies PyPI's PEP 691 JSON simple-index document for
-// @Description	name, with every file's url rewritten to the registry's own files route. On a
-// @Description	hosted registry, builds the index (PEP 691 JSON or PEP 503 HTML per Accept) from
-// @Description	the files uploaded to it; a project it does not have is a 404 and never reaches pypi.org.
+// @Description	On a mirror registry, live-proxies the upstream's simple-index page for name
+// @Description	(PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the
+// @Description	representation Accept selects (q-values honoured, JSON by default, 406 when none is
+// @Description	acceptable, Vary: Accept), converting between the two when needed. Every file's url
+// @Description	is rewritten to the registry's own files route; yanked, requires-python and
+// @Description	core-metadata information is kept. On a hosted registry, builds the index from the
+// @Description	files uploaded to it; a project it does not have is a 404 and never reaches an
+// @Description	upstream.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
-// @Success		200	{object}	object	"PEP 691 simple-index JSON document"
+// @Success		200	{object}	object	"PEP 691 simple-index JSON document, or the PEP 503 HTML page"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		404	{string}	string	"unknown registry or project"
+// @Failure		406	{string}	string	"no acceptable representation"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/pypi/{slug}/simple/{name}/ [get]
 func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
@@ -135,82 +141,199 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		principal := PrincipalFrom(c)
-		art := registry.Artifact{Ecosystem: "pypi", Name: name}
-		if !checkEcosystemEnabled(c, deps, principal, art) {
-			return
-		}
-		if !checkReputationGate(c, deps, principal, art) {
-			return
-		}
-
-		adapter, ok := deps.Registry.Adapter("pypi")
-		if !ok {
-			c.String(http.StatusNotFound, "unknown ecosystem")
-			return
-		}
-
-		res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
-		if err != nil {
-			slog.WarnContext(c.Request.Context(), "pypi simple-index fetch failed", "name", name, "err", err)
-			c.String(http.StatusBadGateway, "upstream unavailable")
-			return
-		}
-
-		if res.StatusCode != http.StatusOK {
-			c.Data(res.StatusCode, res.ContentType, res.Body)
-			return
-		}
-
-		rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
-			return rewritePypiFileURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), name)
-		})
-		if !ok {
-			return
-		}
-		setStaleHeaders(c, res)
-
-		c.Data(http.StatusOK, "application/vnd.pypi.simple.v1+json", rewritten)
+		serveMirrorIndex(c, deps, reg, name)
 	}
 }
 
-// rewritePypiFileURLs points every file's url at the registry's own files
-// route (registryURL is its public URL), carrying name as its own path
-// segment — see the architecture doc.
-func rewritePypiFileURLs(body []byte, registryURL, name string) ([]byte, error) {
-	var doc map[string]any
-	if err := json.Unmarshal(body, &doc); err != nil {
+// pypiMirrorArtifact is the artifact a mirror fetches name's index through:
+// scoped to the registry for the cache key and the registry's own upstream
+// credential.
+func pypiMirrorArtifact(reg registries.Registry, name string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:            "pypi",
+		Name:                 name,
+		RegistryID:           reg.ID,
+		UpstreamCredentialID: reg.UpstreamCredentialID,
+	}
+}
+
+// pypiMirrorAdapter builds the adapter for reg's own upstream. The upstream
+// URL was validated when the registry was written and again at dial time by
+// the upstream HTTP client.
+func pypiMirrorAdapter(deps Deps, reg registries.Registry) (*pypireg.Adapter, bool) {
+	upstream := strings.TrimRight(reg.UpstreamURL, "/")
+	if upstream == "" {
+		return nil, false
+	}
+	return pypireg.NewForUpstream(upstream, deps.UpstreamHTTPClient), true
+}
+
+// serveMirrorIndex answers a mirror registry's project page: the upstream's
+// page (PEP 691 JSON or PEP 503 HTML, whichever it offers) converted to the
+// representation the client asked for, with every file's url rewritten to the
+// registry's own files route.
+func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name string) {
+	principal := PrincipalFrom(c)
+	format, ok := pypiindex.Negotiate(c.GetHeader("Accept"))
+	c.Header("Vary", "Accept")
+	if !ok {
+		c.String(http.StatusNotAcceptable, pypiindex.NotAcceptableMessage)
+		return
+	}
+
+	art := pypiMirrorArtifact(reg, name)
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
+	}
+	if !checkReputationGate(c, deps, principal, art) {
+		return
+	}
+	adapter, ok := pypiMirrorAdapter(deps, reg)
+	if !ok {
+		c.String(http.StatusBadGateway, "mirror has no upstream")
+		return
+	}
+
+	res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "pypi simple-index fetch failed", "name", name, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+		return
+	}
+	if res.StatusCode != http.StatusOK {
+		c.Data(res.StatusCode, res.ContentType, res.Body)
+		return
+	}
+
+	rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
+		return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format)
+	})
+	if !ok {
+		return
+	}
+	setStaleHeaders(c, res)
+	c.Data(http.StatusOK, format.ContentType, rewritten)
+}
+
+// renderPypiMirrorIndex converts an upstream page (body, fetched from
+// pageURL) to format with every file url pointing at the registry's files
+// route. A file on a host that is not http(s) is dropped.
+func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format) ([]byte, error) {
+	page, err := url.Parse(pageURL)
+	if err != nil {
 		return nil, err
 	}
+	doc, err := pypiindex.Parse(contentType, body, page, name)
+	if err != nil {
+		return nil, err
+	}
+	pypiindex.RewriteFiles(doc, page, func(abs *url.URL) (string, bool) {
+		return pypiMirrorFileURL(registryURL, name, abs)
+	})
+	if format.IsJSON() {
+		return pypiindex.Marshal(doc)
+	}
+	return pypiindex.RenderHTML(doc, name), nil
+}
 
-	base := registryURL + "/files/" + name + "/"
+// pypiMirrorFileURL is the files-route URL for an upstream file URL. The route
+// carries the file's origin (scheme and host) because an index can list files
+// on any host, and name because the path alone often has no project in it.
+// A query string on the upstream URL is not carried.
+func pypiMirrorFileURL(registryURL, name string, abs *url.URL) (string, bool) {
+	scheme := strings.ToLower(abs.Scheme)
+	path := strings.TrimPrefix(abs.EscapedPath(), "/")
+	if (scheme != "http" && scheme != "https") || !pypiFileHostPattern.MatchString(abs.Host) || path == "" {
+		return "", false
+	}
+	return registryURL + "/files/" + name + "/" + scheme + "/" + strings.ToLower(abs.Host) + "/" + path, true
+}
 
-	if files, ok := doc["files"].([]any); ok {
-		for _, f := range files {
-			file, ok := f.(map[string]any)
-			if !ok {
-				continue
-			}
-			url, ok := file["url"].(string)
-			if !ok {
-				continue
-			}
-			if rel, found := strings.CutPrefix(url, pypiFilesUpstream+"/"); found {
-				file["url"] = base + rel
-			}
-		}
+// pypiMirrorFileName is the file name a files-route path
+// ("/<scheme>/<host>/<path>") ends in.
+func pypiMirrorFileName(path string) (filename string, ok bool) {
+	parts := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 3)
+	if len(parts) != 3 || (parts[0] != "http" && parts[0] != "https") || !pypiFileHostPattern.MatchString(parts[1]) || parts[2] == "" {
+		return "", false
+	}
+	return parts[2][strings.LastIndex(parts[2], "/")+1:], true
+}
+
+// errPypiIndexUnavailable is a lookup of a project's index that failed, as
+// opposed to one that did not list the host.
+var errPypiIndexUnavailable = errors.New("pypi: project index unavailable")
+
+// pypiAllowFileHost reports whether name's upstream index names origin as a
+// file host. It reads the same cached, revalidated page the index route
+// serves, and runs only when a file is not already cached.
+func pypiAllowFileHost(ctx context.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *pypireg.Adapter, name, origin string) (bool, error) {
+	res, err := deps.Gateway.FetchMetadataLiveStale(ctx, principal, pypiMirrorArtifact(reg, name), adapter)
+	if err != nil {
+		return false, errors.Join(errPypiIndexUnavailable, err)
+	}
+	switch {
+	case res.StatusCode == http.StatusOK:
+	case res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests:
+		return false, errPypiIndexUnavailable
+	default:
+		return false, nil
+	}
+	page, err := url.Parse(adapter.IndexURL(name))
+	if err != nil {
+		return false, err
+	}
+	doc, err := pypiindex.Parse(res.ContentType, res.Body, page, name)
+	if err != nil {
+		return false, errors.Join(errPypiIndexUnavailable, err)
+	}
+	return pypiindex.FileOrigins(doc, page)[origin], nil
+}
+
+// serveMirrorFile serves a file of a mirror registry through the cache. The
+// project in the path must be the project the filename belongs to, so the
+// route cannot be used to fetch one project's file under another's name.
+func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, path string) {
+	principal := PrincipalFrom(c)
+	filename, ok := pypiMirrorFileName(path)
+	if !ok {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	projects, ok := pypiindex.FilenameProjects(filename)
+	if !ok || !slices.Contains(projects, name) {
+		c.String(http.StatusNotFound, "not found")
+		return
 	}
 
-	return json.Marshal(doc)
+	adapter, ok := pypiMirrorAdapter(deps, reg)
+	if !ok {
+		c.String(http.StatusBadGateway, "mirror has no upstream")
+		return
+	}
+	adapter.AllowFileHost = func(ctx context.Context, o string) (bool, error) {
+		return pypiAllowFileHost(ctx, deps, principal, reg, adapter, name, o)
+	}
+
+	art := pypiMirrorArtifact(reg, name)
+	art.Path = strings.TrimPrefix(path, "/")
+	// The object lives under the registry's own prefix, so removing the
+	// registry removes it.
+	cacheKey := registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Path: art.Path}.CacheKey()
+	art.StorageKey = registries.StoragePrefix(reg.ID) + cacheKey
+	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound)
 }
 
 // pypiFileHandler serves a package file through the cache.
 //
 // @Summary		Fetch a PyPI package file
-// @Description	On a mirror registry, a cache-through fetch of an immutable package file from
-// @Description	files.pythonhosted.org. On a hosted registry, serves a ready file uploaded to it
-// @Description	(or its `.metadata` core metadata when it has one); a removed or unknown file is a
-// @Description	404 and never reaches pypi.org. path captures the whole remaining path segment.
+// @Description	On a mirror registry, a cache-through fetch of an immutable package file (or its
+// @Description	`.metadata` core metadata) from the host named in the rewritten index url:
+// @Description	path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
+// @Description	host or a host its own index for the project names is served. The file name must
+// @Description	belong to the project in the path (404 otherwise). On a hosted registry, serves a
+// @Description	ready file uploaded to it (or its `.metadata` core metadata when it has one); a
+// @Description	removed or unknown file is a 404 and never reaches an upstream. path captures the
+// @Description	whole remaining path.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -237,7 +360,8 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 
 		// A hosted registry serves only its own files, as the index route
 		// above does.
-		if reg := RegistryFrom(c); reg.Kind == registries.KindHosted {
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted {
 			if deps.PyPIHosted == nil {
 				c.String(http.StatusNotFound, "file not found")
 				return
@@ -246,10 +370,6 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		serveArtifact(c, deps, registry.Artifact{
-			Ecosystem: "pypi",
-			Name:      name,
-			Path:      path,
-		})
+		serveMirrorFile(c, deps, reg, name, path)
 	}
 }
