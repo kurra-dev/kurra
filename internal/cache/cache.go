@@ -340,6 +340,8 @@ type Gateway struct {
 	tracer                trace.Tracer
 	cacheRequests         metric.Int64Counter
 	upstreamFetchDuration metric.Float64Histogram
+	rateLimitWait         metric.Float64Histogram
+	backoffEvents         metric.Int64Counter
 }
 
 // Option configures optional Gateway behavior. See New.
@@ -606,7 +608,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
 		return err
 	}
-	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
+	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		return fmt.Errorf("cache: rate limit: %w", err)
 	}
 
@@ -905,7 +907,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
 		return nil, err
 	}
-	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
+	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
 
@@ -1104,7 +1106,10 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 // security-advisory endpoints (internal/api/npm.go) are the first
 // caller.
 func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
-	return g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter))
+	start := time.Now()
+	err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter))
+	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	return err
 }
 
 // FetchMetadataLive fetches art's metadata document straight from adapter
@@ -1160,7 +1165,7 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			span.End()
 		}()
 
-		if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
+		if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
 		}
 

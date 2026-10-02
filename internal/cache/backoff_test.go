@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -85,6 +89,49 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 	throttle.Store(false)
 	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art("c")); err != nil {
 		t.Fatalf("other tenant fetch: %v", err)
+	}
+}
+
+func TestGateway_RecordsBackoffAndRateLimitMetrics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	defer func() { _ = mp.Shutdown(context.Background()) }()
+
+	reg := registry.NewManager()
+	reg.Register(&httpAdapter{url: srv.URL})
+	gw := New(reg, memstore.New(), WithObservability(sdktrace.NewTracerProvider(), mp))
+	p := auth.Principal{TenantID: "t1"}
+	for _, n := range []string{"a", "b"} {
+		_, _, _ = gw.Fetch(context.Background(), p, registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"})
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	events := map[string]int64{}
+	for _, dp := range sumDataPoints(t, &rm, "cache.upstream_backoff") {
+		ev, _ := attrString(dp, "event")
+		events[ev] += dp.Value
+	}
+	if events["opened"] != 1 || events["rejected"] != 1 {
+		t.Fatalf("backoff events = %v, want one opened and one rejected", events)
+	}
+	found := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "cache.upstream_rate_limit.wait" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("cache.upstream_rate_limit.wait not recorded")
 	}
 }
 
