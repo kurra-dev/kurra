@@ -1,14 +1,31 @@
 ##@ Client matrix (real clients in containers)
 
 # Phase 0 regressions driven by real clients (mvn, gradle, dotnet, go,
-# crane, terraform, npm, ...) in containers against the running dev
-# stack. Containers and networks are named kurra-matrix-* and removed on
-# exit. Needs `make dev-up-ee` (or the equivalent compose stack) already
-# running; nothing here starts, resets or restarts it. See
-# tests/scripts/matrix/lib.sh and tests/README.md.
+# crane, terraform, npm, ...) in containers. Containers and networks are
+# named kurra-matrix-* and removed on exit. By default the matrix runs
+# against an isolated stack built from the committed tree
+# (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
+# already-running `make dev-up-ee` stack instead (which may be older than
+# the branch). Nothing here starts, resets or restarts the dev stack.
+# See tests/scripts/matrix/lib.sh and tests/README.md.
+
+MX_CLIENT_TARGETS := test-clients-smoke
 
 .PHONY: test-clients
-test-clients: test-clients-smoke ## Run the whole real-client matrix against the running dev stack
+test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
+	@./tests/scripts/matrix/stack.sh up
+	@rc=0; $(MAKE) --no-print-directory test-clients-run || rc=$$?; ./tests/scripts/matrix/stack.sh down; exit $$rc
+
+.PHONY: test-clients-run
+test-clients-run: $(MX_CLIENT_TARGETS)
+
+.PHONY: test-clients-stack-up
+test-clients-stack-up: ## Build and start the isolated matrix stack (kurra-matrix-*; API :18080)
+	./tests/scripts/matrix/stack.sh up
+
+.PHONY: test-clients-stack-down
+test-clients-stack-down: ## Remove the isolated matrix stack
+	./tests/scripts/matrix/stack.sh down
 
 .PHONY: test-clients-smoke
 test-clients-smoke: ## Matrix harness self-check (container reaches the stack over TLS, token works)
