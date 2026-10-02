@@ -677,7 +677,7 @@ func main() {
 	// capability — nil/no-op in the OSS build. See
 	// newHelmRegistryExtension's _oss.go/_enterprise.go twins and
 	// api.HelmRegistryExtension's doc.
-	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker)
+	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
 
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in

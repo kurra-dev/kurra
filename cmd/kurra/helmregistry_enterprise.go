@@ -35,12 +35,38 @@ import (
 func newHelmRegistryExtension(
 	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
 	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
-	entitlementChecker entitlement.Checker,
+	entitlementChecker entitlement.Checker, permissionResolver *api.PermissionResolver,
 ) (api.HelmRegistryExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
-	base := helmvirtual.Deps{
+	base := helmVirtualDeps(database, gateway, tokens, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
+	ext := helmvirtual.NewExtension(base)
+
+	// A second copy whose embedded Deps.HelmRegistries is ext itself, so
+	// HostnameQuotaOK (called from inside the admin handlers via
+	// deps.Deps) counts this tenant's virtual registries correctly,
+	// including the one a concurrent request might be creating right now.
+	forRoutes := base
+	forRoutes.Deps.HelmRegistries = ext
+
+	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		helmvirtual.RegisterAdminRoutes(admin, forRoutes)
+	}
+	return ext, extendRoutes
+}
+
+// helmVirtualDeps assembles the hosted Helm registries' deps. The
+// PermissionResolver must be set: the OCI/classic auth middleware resolves
+// each token's permissions through it, and a nil resolver denies every push
+// (VT-HELM-00).
+func helmVirtualDeps(
+	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
+	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
+	entitlementChecker entitlement.Checker, permissionResolver *api.PermissionResolver,
+) helmvirtual.Deps {
+	return helmvirtual.Deps{
 		Deps: api.Deps{
 			Gateway:                     gateway,
 			Tokens:                      tokens,
+			PermissionResolver:          permissionResolver,
 			Usage:                       usageStore,
 			Tenancy:                     tenancyStore,
 			Upstreams:                   upstreamStore,
@@ -56,17 +82,4 @@ func newHelmRegistryExtension(
 		HelmCharts:     helmchartpg.New(database),
 		ManifestTags:   manifesttagpg.New(database),
 	}
-	ext := helmvirtual.NewExtension(base)
-
-	// A second copy whose embedded Deps.HelmRegistries is ext itself, so
-	// HostnameQuotaOK (called from inside the admin handlers via
-	// deps.Deps) counts this tenant's virtual registries correctly,
-	// including the one a concurrent request might be creating right now.
-	forRoutes := base
-	forRoutes.Deps.HelmRegistries = ext
-
-	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		helmvirtual.RegisterAdminRoutes(admin, forRoutes)
-	}
-	return ext, extendRoutes
 }
