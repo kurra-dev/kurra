@@ -53,6 +53,9 @@ type NpmPublishExtension interface {
 	ServeDistTagsList(c *gin.Context, principal auth.Principal, name string) (served bool)
 	HandlePublish(c *gin.Context)
 	HandleDelete(c *gin.Context)
+	// HostedNames reports which of names tenantID hosts, so npm audit
+	// never forwards them upstream (UP-NPM-20).
+	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
 // MavenPublishExtension optionally serves a tenant's own deployed Maven

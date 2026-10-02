@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -272,12 +273,133 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 		return
 	}
 
+	if deps.NpmPublish != nil {
+		body, err = stripNpmHostedAuditNames(ctx, deps.NpmPublish, principal.TenantID, subpath, body)
+		if err != nil {
+			slog.WarnContext(ctx, "npm audit hosted-name filter failed", "subpath", subpath, "err", err)
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+	}
+
 	if deps.Advisory != nil && isDefault {
 		proxyNpmSecurityCached(c, deps.Advisory, subpath, body)
 		return
 	}
 
 	proxyNpmSecurityLive(c, deps, principal, adapter, subpath, body)
+}
+
+// stripNpmHostedAuditNames removes the tenant's own hosted package names
+// from an audit body before it reaches any upstream or the shared
+// advisory cache (UP-NPM-20): npm sends every name in the tree to the
+// audit registry. Hosted names are answered with no advisories by
+// omission. body is returned unchanged when nothing is hosted.
+func stripNpmHostedAuditNames(ctx context.Context, ext NpmPublishExtension, tenantID, subpath string, body []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("parse audit body: %w", err)
+	}
+
+	names := make(map[string]bool)
+	switch subpath {
+	case "advisories/bulk":
+		for name := range doc {
+			names[name] = true
+		}
+	case "audits/quick":
+		collectNpmQuickNames(doc, names)
+	}
+	if len(names) == 0 {
+		return body, nil
+	}
+	list := make([]string, 0, len(names))
+	for name := range names {
+		list = append(list, name)
+	}
+	hosted, err := ext.HostedNames(ctx, tenantID, list)
+	if err != nil {
+		return nil, err
+	}
+	if len(hosted) == 0 {
+		return body, nil
+	}
+
+	switch subpath {
+	case "advisories/bulk":
+		for name := range hosted {
+			delete(doc, name)
+		}
+	case "audits/quick":
+		pruneNpmQuickNode(doc, hosted)
+	}
+	return json.Marshal(doc)
+}
+
+// collectNpmQuickNames gathers every "requires" and "dependencies" key
+// in an audits/quick tree, at any depth.
+func collectNpmQuickNames(node map[string]any, names map[string]bool) {
+	if req, ok := node["requires"].(map[string]any); ok {
+		for name := range req {
+			names[name] = true
+		}
+	}
+	deps, _ := node["dependencies"].(map[string]any)
+	for name, child := range deps {
+		names[name] = true
+		if m, ok := child.(map[string]any); ok {
+			collectNpmQuickNames(m, names)
+		}
+	}
+}
+
+// pruneNpmQuickNode drops hosted names from node's "requires" and
+// "dependencies". A dropped dependency's own nested dependencies are
+// lifted into its parent (where no sibling of that name exists), so
+// public packages below a hosted one are still audited.
+func pruneNpmQuickNode(node map[string]any, hosted map[string]bool) {
+	if req, ok := node["requires"].(map[string]any); ok {
+		for name := range req {
+			if hosted[name] {
+				delete(req, name)
+			}
+		}
+	}
+	deps, ok := node["dependencies"].(map[string]any)
+	if !ok {
+		return
+	}
+	for {
+		lifted := make(map[string]any)
+		for name, child := range deps {
+			if !hosted[name] {
+				continue
+			}
+			delete(deps, name)
+			m, _ := child.(map[string]any)
+			nested, _ := m["dependencies"].(map[string]any)
+			for k, v := range nested {
+				if _, exists := deps[k]; !exists {
+					lifted[k] = v
+				}
+			}
+		}
+		if len(lifted) == 0 {
+			break
+		}
+		for k, v := range lifted {
+			if _, exists := deps[k]; !exists {
+				deps[k] = v
+			}
+		}
+	}
+	for _, child := range deps {
+		if m, ok := child.(map[string]any); ok {
+			pruneNpmQuickNode(m, hosted)
+		}
+	}
 }
 
 // errGzipBodyTooLarge is gunzipBounded's sentinel for a decompressed body
