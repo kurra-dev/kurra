@@ -362,8 +362,8 @@ type Config struct {
 
 // PublishLimits holds each ecosystem's largest accepted artifact in bytes
 // (decoded npm tarball, PyPI file, .crate, Maven file, .nupkg, Go module
-// zip). Handlers add their own framing allowance on top for the request
-// body and answer 413 past either.
+// zip, Terraform module archive). Handlers add their own framing allowance
+// on top for the request body and answer 413 past either.
 type PublishLimits struct {
 	Npm   int64
 	PyPI  int64
@@ -371,6 +371,8 @@ type PublishLimits struct {
 	Maven int64
 	NuGet int64
 	Go    int64
+
+	TerraformModule int64
 }
 
 const (
@@ -394,6 +396,10 @@ const (
 	// DefaultGoMaxUploadBytes matches golang.org/x/mod/zip.MaxZipFile, the
 	// largest module zip the go command accepts (https://go.dev/ref/mod#zip-files).
 	DefaultGoMaxUploadBytes int64 = 500 << 20
+	// DefaultTerraformModuleMaxUploadBytes: neither the module registry
+	// protocol nor HCP Terraform documents an archive limit (UNVERIFIED);
+	// 100 MiB, in line with the npm and PyPI defaults.
+	DefaultTerraformModuleMaxUploadBytes int64 = 100 << 20
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -439,6 +445,8 @@ func Load() Config {
 			Maven: getEnvBytes("KURRA_MAVEN_MAX_DEPLOY_BYTES", DefaultMavenMaxDeployBytes),
 			NuGet: getEnvBytes("KURRA_NUGET_MAX_PUSH_BYTES", DefaultNuGetMaxPushBytes),
 			Go:    getEnvBytes("KURRA_GO_MAX_UPLOAD_BYTES", DefaultGoMaxUploadBytes),
+
+			TerraformModule: getEnvBytes("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", DefaultTerraformModuleMaxUploadBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),

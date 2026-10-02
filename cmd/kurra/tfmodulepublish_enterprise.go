@@ -26,8 +26,9 @@ import (
 // endpoint (enterprise/tfmodulepublish.RegisterRoutes) — the module
 // registry protocol has no public write API at all, so unlike Maven/
 // NuGet/Cargo/PyPI this is the *only* write path this extension has;
-// see the package doc.
-func newTerraformModulePublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) (api.TerraformModulePublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// see the package doc. maxUploadBytes is
+// config.PublishLimits.TerraformModule.
+func newTerraformModulePublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxUploadBytes int64) (api.TerraformModulePublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := tfmodulepackagepg.New(database)
 	ext := &tfmodulepublish.Extension{
 		Store:       store,
@@ -37,7 +38,7 @@ func newTerraformModulePublishExtension(database *bun.DB, gateway *cache.Gateway
 	}
 
 	extend := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		tfmodulepublish.RegisterRoutes(admin, store, gateway, entitlementChecker)
+		tfmodulepublish.RegisterRoutes(admin, store, gateway, entitlementChecker, maxUploadBytes)
 	}
 
 	return ext, extend

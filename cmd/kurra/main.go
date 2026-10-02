@@ -741,7 +741,7 @@ func main() {
 	// and api.TerraformModulePublishExtension's doc. Same admin-API-only
 	// write side as Go modules — the module registry protocol has no
 	// public write protocol either.
-	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker)
+	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.TerraformModule)
 
 	// Hosting a tenant's own published Composer packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See
