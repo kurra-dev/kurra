@@ -11,7 +11,7 @@ an unknown or removed slug is a 404.
 | `GET` | `/pypi/{slug}/simple/` | no | Hosted: the registry's projects (PEP 691 `projects`, or HTML), same negotiation, ETag and 304; a mirror answers 404. |
 | `GET` | `/pypi/{slug}/integrity/{name}/{version}/{filename}/provenance` | no | Hosted: the PEP 740 provenance object (`application/vnd.pypi.integrity.v1+json`) holding the attestations the file's upload carried; 404 when it has none, was removed, or the version isn't its release, and on a mirror. Strong ETag. |
 | `GET` | `/pypi/{slug}/files/{name}/{path}` | mirror: yes | Mirror: cache-through file fetch (also `<file>.metadata` and `<file>.asc`); `path` is `<scheme>/<host>/<path on that host>`, served only for the upstream's own host or a host the project's index names (else 404), and only when the file name belongs to `{name}` (else 404); a reserved name is a 403. Hosted: a ready file (yanked or not) by filename, or `<filename>.metadata` for a wheel's core metadata; anything else is a 404 and never a fetch from pypi.org. Hosted files support `HEAD`, `Content-Length`, a strong ETag (the sha256, 304 on `If-None-Match`), `Accept-Ranges: bytes` and `Range`/`If-Range` (206, 416). |
-| `POST` | `/pypi/{slug}/legacy/` | n/a | Hosted only (a mirror answers 405): `twine upload`/`uv publish`, multipart per Warehouse's legacy upload API. Needs `pypi:publish` and the hosted-registry license. 200 on success and for the same file again; 400 for an invalid upload, a digest mismatch, different bytes under an existing filename, an existing sdist or a removed filename; 403 for a removed release or an unlicensed organization; 413 over the size limit; 503 with `Retry-After` while another upload of the file is in flight. |
+| `POST` | `/pypi/{slug}/legacy/` | n/a | Hosted only (a mirror answers 405): `twine upload`/`uv publish`, multipart per Warehouse's legacy upload API. Needs `pypi:publish` and the hosted-registry license. 200 on success and for the same file again; 400 for an invalid upload, a digest mismatch, different bytes under an existing filename, an existing sdist or a removed filename; 403 for a removed release, an unlicensed organization, or a registry in strict mode with no reservation covering the project; 409 when a mirror of the tenant already serves the project and no override exists for it (the plain-text body names the mirror); 413 over the size limit; 503 with `Retry-After` while another upload of the file is in flight. |
 
 There are no unprefixed `/pypi/simple/...`, `/pypi/files/...` or
 `/pypi/legacy/` routes.
@@ -42,6 +42,22 @@ release and `POST .../unyank` clears it: the files stay listed (with
 with `{name, version, yanked, reason}`, 404 for an unknown registry or a
 release that isn't active, 409 for a mirror, 422 for a bad reason. Needs
 `pypi:publish`; never license-gated.
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared
+with the other ecosystems; see the swagger for the full schemas, and the
+README's "Namespace and trust" for the rules). Names are PEP 503 normalized.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact name or a glob. `409` when it overlaps an existing reservation of the organisation, covers a project another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "pypi", "name": "requests"}`: records the override (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=pypi` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=pypi&name=requests` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=pypi` | Lists the names ever uploaded. |
+| `DELETE` | `/ever-hosted?ecosystem=pypi&name=requests[&confirm=true]` | Releases a name: `204` when every file is purged (or with `confirm=true`), `409` otherwise. |
 
 A hosted registry's `settings` take one key, `attestations`: `ignore`,
 `accept` (default) or `require-valid`; see the README. Set it on create or
