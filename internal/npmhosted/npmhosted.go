@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"strings"
 
@@ -63,6 +62,9 @@ type Handler struct {
 	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the
 	// tarball URLs in a packument are built on it.
 	BaseURL string
+
+	// docs holds rendered packuments by revision; see servePackument.
+	docs docCache
 }
 
 const (
@@ -175,19 +177,6 @@ func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, ta
 	}
 }
 
-// ServeMetadata serves name's packument from the hosted registry reg.
-func (e *Handler) ServeMetadata(c *gin.Context, reg registries.Registry, name string) {
-	pkg, err := e.Store.GetPackage(c.Request.Context(), reg.TenantID, reg.ID, name)
-	switch {
-	case errors.Is(err, npmpackage.ErrNotFound):
-		notFound(c, "Not found")
-	case err != nil:
-		lookupFailed(c, name, err)
-	default:
-		e.servePackument(c, reg, pkg)
-	}
-}
-
 // ServeDistTagsList serves `npm dist-tag ls` (GET
 // -/package/{pkg}/dist-tags) for a package of the hosted registry reg.
 func (e *Handler) ServeDistTagsList(c *gin.Context, reg registries.Registry, name string) {
@@ -205,51 +194,6 @@ func (e *Handler) ServeDistTagsList(c *gin.Context, reg registries.Registry, nam
 		tags = map[string]string{}
 	}
 	c.JSON(http.StatusOK, tags)
-}
-
-// servePackument builds and serves the npm packument for a package of the
-// hosted registry reg, from npmpackage rather than fetched from anywhere. It
-// is always the full document, whatever the Accept header says: the "_rev"
-// that `npm unpublish`, `npm deprecate` and `npm owner` read through
-// `?write=true` (sent with the abbreviated Accept) lives in it.
-func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg npmpackage.Package) {
-	versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, pkg.Name)
-	if err != nil {
-		lookupFailed(c, pkg.Name, err)
-		return
-	}
-
-	base := api.RegistryPublicURL(c, e.BaseURL, reg)
-	versionsDoc := make(map[string]any, len(versions))
-	for _, v := range versions {
-		manifest := maps.Clone(v.Manifest)
-		if manifest == nil {
-			manifest = map[string]any{}
-		}
-		manifest["name"] = pkg.Name
-		manifest["version"] = v.Version
-		manifest["_id"] = pkg.Name + "@" + v.Version
-		manifest["dist"] = npmDistObject(base, pkg.Name, v.Version, v)
-		if v.Deprecated != "" {
-			manifest["deprecated"] = v.Deprecated
-		} else {
-			delete(manifest, "deprecated")
-		}
-		versionsDoc[v.Version] = manifest
-	}
-
-	distTags := pkg.DistTags
-	if distTags == nil {
-		distTags = map[string]string{}
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"_id":       pkg.Name,
-		"name":      pkg.Name,
-		"dist-tags": distTags,
-		"versions":  versionsDoc,
-		"_rev":      npmpackage.RevString(pkg),
-	})
 }
 
 // npmDistObject builds a published version's "dist" object — always
