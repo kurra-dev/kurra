@@ -843,6 +843,7 @@ func main() {
 		Gateway:         gateway,
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,
+		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
 		MaxPublishBytes: cfg.PublishLimits.Cargo,
 	}
 

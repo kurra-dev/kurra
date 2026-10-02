@@ -94,7 +94,7 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 	created := false
 	pkg, ok := f.packages[k]
 	if !ok {
-		pkg = &cargopackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Name: name, CreatedAt: time.Now()}
+		pkg = &cargopackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Name: name, Revision: 1, CreatedAt: time.Now()}
 		f.packages[k] = pkg
 		f.versions[k] = map[string]*cargopackage.Version{}
 		created = true
@@ -121,7 +121,9 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, na
 		return cargopackage.Package{}, cargopackage.Version{}, cargopackage.ErrClaimLost
 	}
 	cur.State = cargopackage.StateReady
+	cur.PublishedAt = time.Now()
 	pkg.UpdatedAt = time.Now()
+	pkg.Revision++
 	return *pkg, *cur, nil
 }
 
@@ -153,28 +155,34 @@ func (f *fakeStore) ListVersions(_ context.Context, tenantID, registryID, name s
 	if len(out) == 0 {
 		return cargopackage.Package{}, nil, cargopackage.ErrNotFound
 	}
-	sortByCreated(out)
+	sortByPublished(out)
 	return *pkg, out, nil
 }
 
-func sortByCreated(vs []cargopackage.Version) {
+func sortByPublished(vs []cargopackage.Version) {
 	for i := 1; i < len(vs); i++ {
-		for j := i; j > 0 && vs[j].CreatedAt.Before(vs[j-1].CreatedAt); j-- {
+		for j := i; j > 0 && vs[j].PublishedAt.Before(vs[j-1].PublishedAt); j-- {
 			vs[j], vs[j-1] = vs[j-1], vs[j]
 		}
 	}
 }
 
-func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, version string, yanked bool) (cargopackage.Version, error) {
+func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, version string, yanked bool) (cargopackage.Version, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, v := range f.versions[key(tenantID, registryID, name)] {
+	k := key(tenantID, registryID, name)
+	for _, v := range f.versions[k] {
 		if v.Version == version && v.State == cargopackage.StateReady {
+			if v.Yanked == yanked {
+				return *v, false, nil
+			}
 			v.Yanked = yanked
-			return *v, nil
+			f.packages[k].Revision++
+			f.packages[k].UpdatedAt = time.Now()
+			return *v, true, nil
 		}
 	}
-	return cargopackage.Version{}, cargopackage.ErrNotFound
+	return cargopackage.Version{}, false, cargopackage.ErrNotFound
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {

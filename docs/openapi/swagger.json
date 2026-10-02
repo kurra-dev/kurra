@@ -10835,6 +10835,49 @@
                 }
             }
         },
+        "/cargo/{slug}/api/v1/crates": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Not supported on hosted registries: answers 501 in Cargo's error shape, which\ncargo prints. A mirror answers an empty result list.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#search",
+                "tags": [
+                    "cargo"
+                ],
+                "summary": "cargo search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search terms",
+                        "name": "q",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{crates: [], meta: {total: 0}} on a mirror",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "501": {
+                        "description": "{errors: [{detail}]}: search is not supported",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
         "/cargo/{slug}/api/v1/crates/new": {
             "put": {
                 "security": [
@@ -10870,7 +10913,7 @@
                         }
                     },
                     "403": {
-                        "description": "{errors: [{detail}]}: not licensed",
+                        "description": "{errors: [{detail}]}: not licensed, or missing the cargo:publish permission",
                         "schema": {
                             "type": "object"
                         }
@@ -10909,6 +10952,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "https://doc.rust-lang.org/cargo/reference/registry-web-api.html#owners-list",
                 "tags": [
                     "cargo"
                 ],
@@ -10935,6 +10979,12 @@
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    "404": {
+                        "description": "{errors: [{detail}]}: unknown registry or crate",
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 }
             },
@@ -10944,6 +10994,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Not supported: who may publish is managed with kurra's roles, not per crate.\nAnswers 501 and changes nothing.",
                 "tags": [
                     "cargo"
                 ],
@@ -10965,8 +11016,14 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "{ok: true, msg}",
+                    "403": {
+                        "description": "{errors: [{detail}]}: missing the cargo:publish permission",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "501": {
+                        "description": "{errors: [{detail}]}: owners are managed in kurra RBAC",
                         "schema": {
                             "type": "object"
                         }
@@ -10981,6 +11038,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Clears a version's yanked flag. Needs the cargo:publish permission and is not\ngated by the license.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank",
                 "tags": [
                     "cargo"
                 ],
@@ -11015,6 +11073,12 @@
                             "type": "object"
                         }
                     },
+                    "403": {
+                        "description": "{errors: [{detail}]}: missing the cargo:publish permission",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
                     "404": {
                         "description": "{errors: [{detail}]}: unknown registry or version",
                         "schema": {
@@ -11037,7 +11101,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Marks a version yanked: it stays downloadable and listed in the index with\nyanked set, so existing lockfiles keep building. Not gated by the license.",
+                "description": "Marks a version yanked: it stays downloadable and listed in the index with\nyanked set, so existing lockfiles keep building and new resolution skips it.\nReversible with unyank, never removed or purged, and not gated by the license.\nNeeds the cargo:publish permission. Yanking a yanked version answers ok.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank",
                 "tags": [
                     "cargo"
                 ],
@@ -11068,6 +11132,12 @@
                 "responses": {
                     "200": {
                         "description": "{ok: true}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "{errors: [{detail}]}: missing the cargo:publish permission",
                         "schema": {
                             "type": "object"
                         }

@@ -327,7 +327,7 @@ func TestStore_RegistryAndTenantScoping(t *testing.T) {
 	e.publish(t, tenantID, regB, "left-pad", "1.0.0") // not a duplicate: another registry
 	e.publish(t, otherTenant, otherReg, "left-pad", "1.0.0")
 
-	if _, err := e.store.SetYanked(ctx, tenantID, regA, "left-pad", "1.0.0", true); err != nil {
+	if _, _, err := e.store.SetYanked(ctx, tenantID, regA, "left-pad", "1.0.0", true); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := e.store.GetVersion(ctx, tenantID, regB, "left-pad", "1.0.0"); err != nil || v.Yanked {
@@ -343,7 +343,7 @@ func TestStore_RegistryAndTenantScoping(t *testing.T) {
 	if _, err := e.store.GetPackage(ctx, otherTenant, regA, "left-pad"); !errors.Is(err, cargopackage.ErrNotFound) {
 		t.Fatalf("GetPackage of A's registry as another tenant: err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.store.SetYanked(ctx, otherTenant, regA, "left-pad", "1.0.0", true); !errors.Is(err, cargopackage.ErrNotFound) {
+	if _, _, err := e.store.SetYanked(ctx, otherTenant, regA, "left-pad", "1.0.0", true); !errors.Is(err, cargopackage.ErrNotFound) {
 		t.Fatalf("SetYanked of A's registry as another tenant: err = %v, want ErrNotFound", err)
 	}
 }
@@ -355,17 +355,38 @@ func TestStore_YankAndUnyank(t *testing.T) {
 	ctx := context.Background()
 
 	e.publish(t, tenantID, registryID, "left-pad", "1.0.0")
-	if v, err := e.store.SetYanked(ctx, tenantID, registryID, "left-pad", "1.0.0", true); err != nil || !v.Yanked {
-		t.Fatalf("yank: %+v, %v", v, err)
+	revision := func() int64 {
+		t.Helper()
+		pkg, err := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pkg.Revision
+	}
+	published := revision()
+	if v, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "left-pad", "1.0.0", true); err != nil || !v.Yanked || !changed {
+		t.Fatalf("yank: %+v, %v, %v", v, changed, err)
+	}
+	if got := revision(); got != published+1 {
+		t.Fatalf("revision after yank = %d, want %d", got, published+1)
+	}
+	if v, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "left-pad", "1.0.0", true); err != nil || !v.Yanked || changed {
+		t.Fatalf("yank again: %+v, %v, %v; want no change", v, changed, err)
+	}
+	if got := revision(); got != published+1 {
+		t.Fatalf("a no-op yank changed the revision to %d", got)
 	}
 	if v, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "1.0.0"); err != nil || !v.Yanked {
 		t.Fatalf("a yanked version is still served: %+v, %v", v, err)
 	}
-	if v, err := e.store.SetYanked(ctx, tenantID, registryID, "left-pad", "1.0.0", false); err != nil || v.Yanked {
-		t.Fatalf("unyank: %+v, %v", v, err)
+	if v, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "left-pad", "1.0.0", false); err != nil || v.Yanked || !changed {
+		t.Fatalf("unyank: %+v, %v, %v", v, changed, err)
+	}
+	if got := revision(); got != published+2 {
+		t.Fatalf("revision after unyank = %d, want %d", got, published+2)
 	}
 	for _, c := range []struct{ name, version string }{{"left-pad", "9.9.9"}, {"nope", "1.0.0"}} {
-		if _, err := e.store.SetYanked(ctx, tenantID, registryID, c.name, c.version, true); !errors.Is(err, cargopackage.ErrNotFound) {
+		if _, _, err := e.store.SetYanked(ctx, tenantID, registryID, c.name, c.version, true); !errors.Is(err, cargopackage.ErrNotFound) {
 			t.Fatalf("yank %s %s: err = %v, want ErrNotFound", c.name, c.version, err)
 		}
 	}

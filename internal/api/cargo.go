@@ -2,17 +2,21 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
@@ -20,8 +24,22 @@ import (
 
 // withCargoAuth requires a token as cargo's raw Authorization header value
 // — see cargoAuthToken for why this isn't bearerToken.
-func withCargoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, cargoAuthToken)
+//
+// Every 401 carries `WWW-Authenticate: Cargo login_url="<base URL>"`, the
+// challenge Cargo's authenticated registries answer with: cargo hands it to
+// the credential provider, which can show the URL where a token is obtained.
+// https://doc.rust-lang.org/cargo/reference/credential-provider-protocol.html
+func withCargoAuth(tokens auth.TokenStore, resolver *PermissionResolver, baseURL string) gin.HandlerFunc {
+	return withTokenChallenge(tokens, resolver, cargoAuthToken, cargoChallenge(baseURL))
+}
+
+// cargoChallenge is the WWW-Authenticate value of a 401, naming baseURL as
+// where a token is obtained when one is configured.
+func cargoChallenge(baseURL string) string {
+	if baseURL == "" {
+		return "Cargo"
+	}
+	return `Cargo login_url="` + strings.TrimRight(baseURL, "/") + `/"`
 }
 
 // cargoAuthToken extracts cargo's Authorization header verbatim, with no
@@ -63,18 +81,20 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asCargo := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { cargoError(c, status, message) })
+	// Writes check the cargo:publish permission in the handler, so a refused
+	// attempt is audited with the crate it named; the hosted-registry license
+	// is checked per publish there too.
 	cargo := engine.Group("/cargo/:slug",
-		withCargoAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo),
+		withCargoAuth(deps.Tokens, deps.PermissionResolver, deps.BaseURL),
+		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo, WithHandlerPermissions()),
 		TenantRateLimit(deps))
 	// The registry root itself is a route too, so a request for a path of the
 	// earlier unprefixed scheme (/cargo/config.json) is answered by the slug
 	// lookup, not redirected to a trailing-slash path.
 	cargo.GET("", cargoHandler(deps))
 	cargo.GET("/*path", cargoHandler(deps))
-	// ResolveRegistry has already checked the cargo:publish permission for
-	// these; the hosted-registry license is checked per publish inside the
-	// handler.
+	cargo.HEAD("", cargoHandler(deps))
+	cargo.HEAD("/*path", cargoHandler(deps))
 	cargo.PUT("/*path", cargoWriteHandler(deps))
 	cargo.DELETE("/*path", cargoDeleteHandler(deps))
 }
@@ -83,6 +103,12 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 // registry this build can serve writes for; otherwise it has answered 405.
 func requireHostedCargo(c *gin.Context, deps Deps) bool {
 	if RegistryFrom(c).Kind != registries.KindHosted || deps.CargoHosted == nil {
+		// Nothing is audited for a mirror, but the permission still decides
+		// between 403 and 405. A hosted registry's handler checks it itself.
+		if !HasPermission(PrincipalFrom(c), rbac.PermissionCargoPublish) {
+			cargoError(c, http.StatusForbidden, "this token lacks the "+string(rbac.PermissionCargoPublish)+" permission")
+			return false
+		}
 		cargoError(c, http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
 		return false
 	}
@@ -127,7 +153,25 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 			cargoError(c, http.StatusNotFound, "not found")
 			return
 		}
+		if c.Request.Method == http.MethodHead && !hosted {
+			// A mirror's answers come from the upstream; a HEAD would fetch
+			// the whole object just to discard it.
+			c.Header("Allow", http.MethodGet)
+			c.Status(http.StatusMethodNotAllowed)
+			return
+		}
 		registryURL := RegistryPublicURL(c, deps.BaseURL, reg)
+
+		if path == "api/v1/crates" {
+			// `cargo search`: hosted registries keep no search index and a
+			// mirror proxies none, so a mirror answers an empty result.
+			if hosted {
+				deps.CargoHosted.HandleSearch(c)
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"crates": []any{}, "meta": gin.H{"total": 0}})
+			return
+		}
 
 		if path == "config.json" {
 			if hosted {
@@ -526,7 +570,7 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 	segments := strings.Split(path, "/")
 	name := segments[len(segments)-1]
 	if name == "" || cargoreg.IndexPath(name) != path {
-		c.AbortWithStatus(http.StatusNotFound)
+		cargoError(c, http.StatusNotFound, "not found")
 		return
 	}
 
@@ -571,7 +615,13 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 		c.String(http.StatusBadGateway, "upstream refused the request")
 		return
 	case http.StatusOK:
+		// The upstream's own ETag is not passed through, so one derived from
+		// the bytes lets cargo's If-None-Match be answered with a 304.
 		setStaleHeaders(c, res)
+		sum := sha256.Sum256(res.Body)
+		c.Header("Cache-Control", "private, no-cache")
+		ServeBuffered(c, res.ContentType, `"`+hex.EncodeToString(sum[:16])+`"`, time.Time{}, res.Body)
+		return
 	}
 	c.Data(res.StatusCode, res.ContentType, res.Body)
 }

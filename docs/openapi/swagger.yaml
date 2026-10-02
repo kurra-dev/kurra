@@ -10172,8 +10172,42 @@ paths:
       summary: Cargo sparse registry protocol
       tags:
       - cargo
+  /cargo/{slug}/api/v1/crates:
+    get:
+      description: |-
+        Not supported on hosted registries: answers 501 in Cargo's error shape, which
+        cargo prints. A mirror answers an empty result list.
+        https://doc.rust-lang.org/cargo/reference/registry-web-api.html#search
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Search terms
+        in: query
+        name: q
+        type: string
+      responses:
+        "200":
+          description: '{crates: [], meta: {total: 0}} on a mirror'
+          schema:
+            type: object
+        "501":
+          description: '{errors: [{detail}]}: search is not supported'
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: cargo search
+      tags:
+      - cargo
   /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank:
     put:
+      description: |-
+        Clears a version's yanked flag. Needs the cargo:publish permission and is not
+        gated by the license.
+        https://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank
       parameters:
       - description: Registry slug
         in: path
@@ -10193,6 +10227,10 @@ paths:
       responses:
         "200":
           description: '{ok: true}'
+          schema:
+            type: object
+        "403":
+          description: '{errors: [{detail}]}: missing the cargo:publish permission'
           schema:
             type: object
         "404":
@@ -10212,7 +10250,10 @@ paths:
     delete:
       description: |-
         Marks a version yanked: it stays downloadable and listed in the index with
-        yanked set, so existing lockfiles keep building. Not gated by the license.
+        yanked set, so existing lockfiles keep building and new resolution skips it.
+        Reversible with unyank, never removed or purged, and not gated by the license.
+        Needs the cargo:publish permission. Yanking a yanked version answers ok.
+        https://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank
       parameters:
       - description: Registry slug
         in: path
@@ -10234,6 +10275,10 @@ paths:
           description: '{ok: true}'
           schema:
             type: object
+        "403":
+          description: '{errors: [{detail}]}: missing the cargo:publish permission'
+          schema:
+            type: object
         "404":
           description: '{errors: [{detail}]}: unknown registry or version'
           schema:
@@ -10249,6 +10294,7 @@ paths:
       - cargo
   /cargo/{slug}/api/v1/crates/{crate}/owners:
     get:
+      description: https://doc.rust-lang.org/cargo/reference/registry-web-api.html#owners-list
       parameters:
       - description: Registry slug
         in: path
@@ -10265,12 +10311,19 @@ paths:
           description: '{users: [{id, login, name}]}'
           schema:
             type: object
+        "404":
+          description: '{errors: [{detail}]}: unknown registry or crate'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: cargo owner --list
       tags:
       - cargo
     put:
+      description: |-
+        Not supported: who may publish is managed with kurra's roles, not per crate.
+        Answers 501 and changes nothing.
       parameters:
       - description: Registry slug
         in: path
@@ -10283,8 +10336,12 @@ paths:
         required: true
         type: string
       responses:
-        "200":
-          description: '{ok: true, msg}'
+        "403":
+          description: '{errors: [{detail}]}: missing the cargo:publish permission'
+          schema:
+            type: object
+        "501":
+          description: '{errors: [{detail}]}: owners are managed in kurra RBAC'
           schema:
             type: object
       security:
@@ -10318,7 +10375,8 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]}: not licensed'
+          description: '{errors: [{detail}]}: not licensed, or missing the cargo:publish
+            permission'
           schema:
             type: object
         "404":

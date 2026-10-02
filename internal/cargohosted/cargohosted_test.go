@@ -223,22 +223,6 @@ func TestYankUnyank_FlipsIndexLine(t *testing.T) {
 	})
 }
 
-func TestOwners_GetAndMutateStub(t *testing.T) {
-	e := newEnv(t)
-	router := e.router()
-
-	rec := get(router, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test")
-	requireStatus(t, rec, http.StatusOK)
-	var doc struct {
-		Users []map[string]any `json:"users"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || len(doc.Users) != 1 {
-		t.Fatalf("expected exactly one synthetic owner, got %s", rec.Body.String())
-	}
-	requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`)), http.StatusOK)
-	requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`)), http.StatusOK)
-}
-
 // config.json of a hosted registry is generated: dl and api sit under the
 // registry's own URL, built on the configured base URL and never the request's
 // Host, and auth-required keeps cargo sending its token.

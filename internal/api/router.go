@@ -131,6 +131,7 @@ type CargoHosted interface {
 	HandleUnyank(c *gin.Context, crate, version string)
 	HandleOwnersGet(c *gin.Context, crate string)
 	HandleOwnersMutate(c *gin.Context, crate string)
+	HandleSearch(c *gin.Context)
 }
 
 // PyPIHosted serves the PyPI registries of kind hosted — see

@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -156,6 +157,16 @@ type publishFailure struct {
 	message string
 }
 
+// auditText is a metadata string as an audit line may carry it: what a refused
+// publish named, cut to a length that cannot flood the log.
+func auditText(v any) string {
+	s, _ := v.(string)
+	if len(s) > 128 {
+		s = s[:128]
+	}
+	return s
+}
+
 // validateMetadata checks the publish metadata and returns its crate name and
 // version key. raw is the metadata object; only the shapes the sparse index is
 // built from are checked.
@@ -228,22 +239,22 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200	{object}	object	"{warnings: {...}}"
 // @Failure		400	{object}	object	"{errors: [{detail}]}: invalid payload, name or version"
-// @Failure		403	{object}	object	"{errors: [{detail}]}: not licensed"
+// @Failure		403	{object}	object	"{errors: [{detail}]}: not licensed, or missing the cargo:publish permission"
 // @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry"
 // @Failure		405	{object}	object	"{errors: [{detail}]}: the registry is a mirror"
 // @Failure		409	{object}	object	"{errors: [{detail}]}: version already published, or removed earlier, or being published"
 // @Failure		413	{object}	object	"{errors: [{detail}]}: crate or metadata too large"
 // @Router			/cargo/{slug}/api/v1/crates/new [put]
 func (e *Handler) HandlePublish(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
+	w := e.newWrite(c, opPublish, "", "")
+	reg, principal := w.reg, w.principal
+	if !w.requirePublishPermission() || !e.requireHostedLicensed(c, w) {
 		return
 	}
-	reg := api.RegistryFrom(c)
-	principal := api.PrincipalFrom(c)
 
 	maxCrate := e.maxCrateBytes()
 	tooLarge := func() {
-		cargoError(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("max upload size is: %d", maxCrate))
+		w.fail(http.StatusRequestEntityTooLarge, hosted.OutcomeRefused, fmt.Sprintf("max upload size is: %d", maxCrate))
 	}
 	// Two u32 length prefixes frame the metadata and the .crate.
 	bodyLimit := 8 + cargoMaxMetadataBytes + maxCrate
@@ -257,7 +268,7 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 			tooLarge()
 			return
 		}
-		cargoError(c, http.StatusBadRequest, fmt.Sprintf("invalid publish payload: %v", err))
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid publish payload: %v", err))
 	}
 
 	metaLen, err := body.length("metadata", cargoMaxMetadataBytes)
@@ -278,16 +289,17 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 
 	var raw map[string]any
 	if err := json.Unmarshal(metaJSON, &raw); err != nil {
-		cargoError(c, http.StatusBadRequest, fmt.Sprintf("invalid metadata JSON: %v", err))
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid metadata JSON: %v", err))
 		return
 	}
 	name, version, versionKey, fail := validateMetadata(raw)
+	w.name, w.version = auditText(raw["name"]), auditText(raw["vers"])
 	if fail != nil {
-		cargoError(c, fail.status, fail.message)
+		w.fail(fail.status, hosted.OutcomeRefused, fail.message)
 		return
 	}
 	if crateLen == 0 {
-		cargoError(c, http.StatusBadRequest, "the crate file is empty")
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "the crate file is empty")
 		return
 	}
 	delete(raw, "cksum") // not part of the publish payload; never trusted either way
@@ -334,27 +346,30 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, cargopackage.ErrVersionExists):
-		cargoError(c, http.StatusConflict, fmt.Sprintf("crate version `%s` is already uploaded", version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("crate version `%s` is already uploaded", version))
 		return
 	case errors.Is(err, cargopackage.ErrVersionPending):
 		c.Header("Retry-After", cargoPublishRetryAfter)
-		cargoError(c, http.StatusConflict, fmt.Sprintf("another publish of crate version `%s` is in progress; retry shortly", version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("another publish of crate version `%s` is in progress; retry shortly", version))
 		return
 	case errors.Is(err, cargopackage.ErrVersionRemoved):
-		cargoError(c, http.StatusConflict, fmt.Sprintf("crate version `%s` was removed and cannot be published again; publish a new version", version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("crate version `%s` was removed and cannot be published again; publish a new version", version))
 		return
 	case errors.Is(err, cargopackage.ErrClaimLost):
 		c.Header("Retry-After", cargoPublishRetryAfter)
-		cargoError(c, http.StatusConflict, "the publish took too long and was abandoned; nothing was published, run it again")
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, "the publish took too long and was abandoned; nothing was published, run it again")
 		return
 	case api.IsBucketNotConfigured(err):
-		cargoError(c, api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		w.fail(api.BucketNotConfiguredStatus, hosted.OutcomeFailed, api.BucketNotConfiguredMessage)
 		return
 	default:
 		slog.WarnContext(c.Request.Context(), "cargo publish failed", "name", name, "version", version, "err", err)
-		cargoError(c, http.StatusBadGateway, "publish failed")
+		w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "publish failed")
 		return
 	}
 
+	e.report(c.Request.Context(), reg, principal, hosted.Event{
+		Kind: hosted.EventPublish, Name: name, Version: version, Outcome: hosted.OutcomeSuccess, Bytes: crate.size,
+	})
 	c.JSON(http.StatusOK, gin.H{"warnings": gin.H{"invalid_categories": []string{}, "invalid_badges": []string{}, "other": []string{}}})
 }

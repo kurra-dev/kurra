@@ -152,7 +152,12 @@ type Package struct {
 	RegistryID string
 	// Name is the spelling of the first publish; the sparse index names the
 	// crate by it. Lookups use NameKey(Name).
-	Name      string
+	Name string
+	// Revision counts the changes to what the crate's index file shows:
+	// every publish and every yank or unyank that changed a flag. The
+	// index's ETag derives from it, so a conditional request is answered
+	// from the crate row alone.
+	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -182,6 +187,9 @@ type Version struct {
 	RemovedAt    *time.Time
 	RemovedBy    string
 	CreatedAt    time.Time
+	// PublishedAt is when the version became ready: the index's pubtime,
+	// which no later change (yank, unyank) alters.
+	PublishedAt time.Time
 }
 
 // Store persists the crates of hosted Cargo registries. Every method is
@@ -216,8 +224,10 @@ type Store interface {
 
 	// SetYanked flips the yanked flag of a ready version (cargo yank and
 	// unyank, the one change crates.io allows on a published version).
-	// ErrNotFound if the version doesn't exist or isn't ready.
-	SetYanked(ctx context.Context, tenantID, registryID, name, version string, yanked bool) (Version, error)
+	// changed is false when the flag already had that value, and then the
+	// crate's revision is left alone. ErrNotFound if the version doesn't
+	// exist or isn't ready.
+	SetYanked(ctx context.Context, tenantID, registryID, name, version string, yanked bool) (v Version, changed bool, err error)
 
 	// DeleteRegistryRows deletes every crate and version row of the registry,
 	// for a purged registry. It is idempotent.
