@@ -1,10 +1,11 @@
 # Docker / OCI: API flows
 
 The auth handshake (`GET /v2/` → `401` challenge → `GET /v2/token` → real
-pull/push) is identical to Helm's mirror path. See
+pull) is identical to Helm's mirror path. See
 [docs/helm/flows.md](../helm/flows.md#auth-handshake-mirror-and-virtual-registry-both)
-rather than repeating it here. The two flows below are Docker-specific:
-a pull with the Docker Hub quota short-circuit, and a push.
+rather than repeating it here. The flow below is Docker-specific: a
+pull with the Docker Hub quota short-circuit. A mirror accepts no
+pushes: every write answers `405` `UNSUPPORTED` and writes nothing.
 
 ## Pull, with Docker Hub quota short-circuit
 
@@ -36,31 +37,3 @@ sequenceDiagram
 Manifest GET is shown; blob GET follows the same shape and additionally
 307-redirects to a presigned bucket URL when the resolved store supports
 it, same as Helm's mirror blob path.
-
-## Push (monolithic blob, digest-addressed manifest)
-
-```mermaid
-sequenceDiagram
-    participant Docker as docker CLI
-    participant CG as kurra
-    participant St as storage / tenant bucket
-
-    Docker->>CG: POST /v2/library/alpine/blobs/uploads/
-    CG-->>Docker: 202 Location: blobs/uploads/<uuid>
-
-    Docker->>CG: PUT .../uploads/<uuid>?digest=sha256:<layer> (layer bytes)
-    alt presigning store configured (tenant bucket / default S3)
-        CG-->>Docker: 307 Location: <presigned bucket URL>
-        Note over Docker,St: client replays the PUT body against the bucket directly — not yet verified against every real client's HTTP stack
-    else
-        CG->>St: kurra reads + verifies the digest itself, then writes
-    end
-    CG-->>Docker: 201
-
-    Docker->>CG: PUT /v2/library/alpine/manifests/sha256:<digest> (digest-addressed)
-    CG->>St: verify every referenced blob digest exists
-    CG->>St: write manifest
-    CG-->>Docker: 201 Docker-Content-Digest, Location
-
-    Note over Docker,CG: a tag-addressed PUT here (the shape `docker push image:tag`<br/>actually sends after the digest push) gets 400 — out of scope, see README.md
-```

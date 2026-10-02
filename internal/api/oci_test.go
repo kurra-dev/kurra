@@ -1376,13 +1376,91 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	}
 }
 
-func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
+// TestNewHostRouter_MirrorRefusesPush covers UP-OCI-15: a mirror accepts
+// no pushes. Every write answers 405 UNSUPPORTED, issues no Location (in
+// particular no 307 to a presigned PUT into the mirror's cache key space)
+// and writes nothing, even for a principal allowed to push.
+func TestNewHostRouter_MirrorRefusesPush(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
+	store := newPresigningMemStore()
+	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
+	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
+	body := "blob-bytes"
+	digest := "sha256:" + sha256Hex(body)
+	cases := []struct{ method, path string }{
+		{http.MethodPost, "/v2/library/alpine/blobs/uploads/"},
+		{http.MethodPost, "/v2/library/alpine/blobs/uploads/?digest=" + digest},
+		{http.MethodPatch, "/v2/library/alpine/blobs/uploads/upload-1"},
+		{http.MethodPut, "/v2/library/alpine/blobs/uploads/upload-1?digest=" + digest},
+		{http.MethodGet, "/v2/library/alpine/blobs/uploads/upload-1"},
+		{http.MethodDelete, "/v2/library/alpine/blobs/uploads/upload-1"},
+		{http.MethodPut, "/v2/library/alpine/manifests/latest"},
+		{http.MethodPut, "/v2/library/alpine/manifests/" + digest},
+		{http.MethodDelete, "/v2/library/alpine/manifests/" + digest},
+		{http.MethodDelete, "/v2/library/alpine/blobs/" + digest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(body))
+			req.Host = "mirror.test"
+			req.Header.Set("Authorization", "Bearer cg_test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("status = %d, want 405 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), `"code":"UNSUPPORTED"`) {
+				t.Fatalf("body = %s, want OCI error code UNSUPPORTED", rec.Body.String())
+			}
+			if loc := rec.Header().Get("Location"); loc != "" {
+				t.Fatalf("unexpected Location %q on a refused push", loc)
+			}
+		})
+	}
+	if len(store.data) != 0 {
+		t.Fatalf("expected nothing written to storage, got keys %v", store.data)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected no upstream call, got %d", adapter.calls)
+	}
+}
+
+// hostedOCIPushRouter routes the exported push handlers the way a hosted
+// OCI registry (enterprise/helmvirtual) does, so they stay covered now
+// that the mirror no longer serves them.
+func hostedOCIPushRouter(deps Deps) *gin.Engine {
+	engine := gin.New()
+	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), func(c *gin.Context) {
+		parsed, ok := OCIParsePath(strings.TrimPrefix(c.Request.URL.Path, "/v2/"))
+		if !ok {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		if !OCIRequirePush(c) {
+			return
+		}
+		switch parsed.Kind {
+		case OCIKindUploadInit:
+			OCIUploadInitHandler(c, parsed.Repo)
+		case OCIKindUploadFinalize:
+			OCIUploadFinalizeHandler(c, deps, "helm", "reg-1", parsed)
+		default:
+			c.AbortWithStatus(http.StatusNotFound)
+		}
+	})
+	return engine
+}
+
+func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
+	deps, _ := pushOCITestDeps(t)
+	router := hostedOCIPushRouter(deps)
+
 	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
-	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1400,14 +1478,12 @@ func TestOCI_BlobUploadInit_ReturnsLocationAndUuid(t *testing.T) {
 }
 
 func TestOCI_BlobUploadFinalize_RedirectsToPresignedURLWhenSupported(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
+	deps, _ := pushOCITestDeps(t)
 	deps.Gateway.Buckets = fakeOCIBucketResolver{store: newPresigningMemStore()}
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := hostedOCIPushRouter(deps)
 
 	digest := "sha256:" + strings.Repeat("a", 64)
 	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/v2/library/alpine/blobs/uploads/upload-1?digest=%s", digest), nil)
-	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1422,15 +1498,13 @@ func TestOCI_BlobUploadFinalize_RedirectsToPresignedURLWhenSupported(t *testing.
 }
 
 func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	deps, _ := pushOCITestDeps(t)
+	router := hostedOCIPushRouter(deps)
 
 	body := "blob-bytes"
 	sum := sha256Hex(body)
 	digest := "sha256:" + sum
 	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/v2/library/alpine/blobs/uploads/upload-1?digest=%s", digest), bytes.NewBufferString(body))
-	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1443,20 +1517,18 @@ func TestOCI_BlobUploadFinalize_AcceptsBodyDirectlyWhenNoPresigningStore(t *test
 	}
 
 	// Verify the bytes actually landed in storage under the digest.
-	exists, err := deps.Gateway.ExistsDirect(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + digest})
+	exists, err := deps.Gateway.ExistsDirect(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "helm", Name: "library/alpine", Path: "blobs/" + digest, UpstreamID: "reg-1"})
 	if err != nil || !exists {
 		t.Fatalf("expected the uploaded blob to exist in storage: exists=%v err=%v", exists, err)
 	}
 }
 
 func TestOCI_BlobUploadFinalize_RejectsMissingOrMalformedDigest(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	deps, _ := pushOCITestDeps(t)
+	router := hostedOCIPushRouter(deps)
 
 	for _, digest := range []string{"", "not-a-digest", "sha256:tooshort"} {
 		req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/blobs/uploads/upload-1?digest="+digest, bytes.NewBufferString("x"))
-		req.Host = "mirror.test"
 		req.Header.Set("Authorization", "Bearer cg_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -1467,78 +1539,11 @@ func TestOCI_BlobUploadFinalize_RejectsMissingOrMalformedDigest(t *testing.T) {
 	}
 }
 
-func TestOCI_ManifestPut_AcceptsDigestAddressedWhenBlobsExist(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-
-	principal := auth.Principal{TenantID: "t1"}
-	blobDigest := "sha256:" + strings.Repeat("b", 64)
-	blobArt := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + blobDigest}
-	if _, err := deps.Gateway.PutDirect(context.Background(), principal, blobArt, bytes.NewBufferString("layer-bytes")); err != nil {
-		t.Fatalf("PutDirect: %v", err)
-	}
-
-	manifest := fmt.Sprintf(`{"schemaVersion":2,"config":{"digest":%q},"layers":[]}`, blobDigest)
-	manifestDigest := "sha256:" + sha256Hex(manifest)
-
-	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/"+manifestDigest, bytes.NewBufferString(manifest))
-	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201, body = %s", rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Docker-Content-Digest"); got != manifestDigest {
-		t.Fatalf("Docker-Content-Digest = %q, want %q", got, manifestDigest)
-	}
-}
-
-func TestOCI_ManifestPut_RejectsWhenReferencedBlobMissing(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-
-	missingDigest := "sha256:" + strings.Repeat("c", 64)
-	manifest := fmt.Sprintf(`{"schemaVersion":2,"config":{"digest":%q},"layers":[]}`, missingDigest)
-	manifestDigest := "sha256:" + sha256Hex(manifest)
-
-	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/"+manifestDigest, bytes.NewBufferString(manifest))
-	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400, body = %s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestOCI_ManifestPut_RejectsTagAddressed(t *testing.T) {
-	deps, upstreams := pushOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-
-	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/manifests/latest", bytes.NewBufferString(`{}`))
-	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400 (tag-addressed manifest push isn't supported)", rec.Code)
-	}
-}
-
 func TestOCI_Push_ReadOnlyTokenForbidden(t *testing.T) {
-	deps, upstreams, _ := newOCITestDeps(t) // default fakeOCITokenStore principal has no Role set (ranks as read-only)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	deps, _, _ := newOCITestDeps(t) // default fakeOCITokenStore principal has no Role set (ranks as read-only)
+	router := hostedOCIPushRouter(deps)
 
 	req := httptest.NewRequest(http.MethodPost, "/v2/library/alpine/blobs/uploads/", nil)
-	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
