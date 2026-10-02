@@ -29,6 +29,22 @@ func TestLoad_RegistryBaseDomain(t *testing.T) {
 	}
 }
 
+func TestLoad_RegistryListener(t *testing.T) {
+	for _, k := range []string{"KURRA_REGISTRY_LISTEN_ADDR", "KURRA_REGISTRY_TLS_CERT_FILE", "KURRA_REGISTRY_TLS_KEY_FILE"} {
+		t.Setenv(k, "")
+	}
+	if c := Load(); c.RegistryListenAddr != "" || c.RegistryTLSCertFile != "" || c.RegistryTLSKeyFile != "" {
+		t.Fatalf("registry listener must default to disabled: %+v", c)
+	}
+	t.Setenv("KURRA_REGISTRY_LISTEN_ADDR", ":8443")
+	t.Setenv("KURRA_REGISTRY_TLS_CERT_FILE", "/c.pem")
+	t.Setenv("KURRA_REGISTRY_TLS_KEY_FILE", "/k.pem")
+	c := Load()
+	if c.RegistryListenAddr != ":8443" || c.RegistryTLSCertFile != "/c.pem" || c.RegistryTLSKeyFile != "/k.pem" {
+		t.Fatalf("registry listener = %q %q %q", c.RegistryListenAddr, c.RegistryTLSCertFile, c.RegistryTLSKeyFile)
+	}
+}
+
 func TestLoad_PublishLimitsOverride(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "1234")
 	t.Setenv("KURRA_PYPI_MAX_UPLOAD_BYTES", "0")       // non-positive falls back
