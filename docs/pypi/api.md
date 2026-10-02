@@ -21,7 +21,19 @@ There are no unprefixed `/pypi/simple/...`, `/pypi/files/...` or
 `DELETE /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}`
 soft-removes a release of a hosted registry (any spelling of the version):
 204, 404 for an unknown registry or a release that isn't active, 409 for a
-mirror. Needs `pypi:publish`; never license-gated.
+mirror. `DELETE .../{name}` removes every active release of the project and
+`DELETE .../{name}/files/{filename}` removes one file (its filename can never
+be uploaded again). Need `pypi:publish`; never license-gated.
+
+`POST .../{name}/{version}/restore` and `POST .../{name}/files/{filename}/restore`
+bring removed content back within the registry's `retention_days` (needs
+`registries:admin`); `POST .../{name}/{version}/purge`, `POST .../{name}/purge`
+and `POST .../{name}/files/{filename}/purge` delete removed content for good
+and keep a permanent tombstone (needs `registries:hard_delete`). They answer
+200 with `{name, state, versions, files}`, 404 for an unknown registry or
+content, 409 for a mirror, for content in the wrong state, after retention or
+after a purge (restore), or when a project still has an active release
+(project purge). Never license-gated. See the README for the semantics.
 
 `POST .../pypi-packages/{name}/{version}/yank` (optional body
 `{"reason": "..."}`, at most 1024 bytes) sets PEP 592's yank flag on the

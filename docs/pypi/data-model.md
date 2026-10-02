@@ -65,10 +65,18 @@ files per project and filename. A release has at most one live (`pending` or
 `ready`) sdist, enforced by a partial unique index. Every read sees `ready`
 files only. The `pending` row is the claim on a filename while an upload
 writes its content; see the upload order in the README. A removal sets the
-release and its ready files `removed` and writes a permanent tombstone
-(`internal/tombstones`) on the canonical version; the project row stays, so
-the registry keeps the name. Every write locks the project row, then the
-release row.
+release and its ready files `removed` (sharing one `removed_at`, which is how a
+restore finds the files the release's removal took) and writes a permanent
+tombstone (`internal/tombstones`) on the canonical version; the project row
+stays, so the registry keeps the name. A file removed on its own is `removed`
+with its own `removed_at`. Purge turns removed rows `purged` and upgrades the
+tombstone to `purged`; the rows are never deleted by it, so a removed or
+purged filename stays recorded and is never reused. Every write locks the
+project row, then the release row. A pending row must carry `pending_since`
+(a check constraint, indexed for the reaper). An upload's claim takes a
+shared advisory lock on the registry's content, and a purge or reap takes it
+exclusively while it decides which objects no live row references and deletes
+them.
 
 File contents live in `storage.Store` at content-addressed keys under the
 registry's storage prefix: `<registry-id>/pypi/blobs/sha256/<sha256>` for a
