@@ -384,6 +384,15 @@ ran with Ruby 4.0.6 (RubyGems and Bundler 4.0.16); an install and an update
 through the cached index also run in a `ruby:3.3-slim` container (Bundler 2.5.22),
 which reads the `created_at` field without trouble.
 
+The real-client matrix (`make test-clients-rubygems`,
+`tests/scripts/matrix/rubygems.sh`) runs `gem` and Bundler 2.5 in containers
+against the full stack: two hosted registries and two mirrors, with and without
+an upstream credential, covering push, `bundle install` and `bundle lock` with
+the registry address in the lockfile, a pinned install on a clean cache,
+duplicate pushes, strict mode, yank and administrator removal with restore, the
+same name in two hosted registries, the `403` on a mirror for a hosted name and
+the oversize push limit.
+
 ## Missing features / known gaps
 
 - `gem install --source https://.../rubygems/<slug>` does not work: the real
