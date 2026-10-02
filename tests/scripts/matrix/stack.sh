@@ -7,7 +7,8 @@
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
 # The shared dev stack is never touched; only its rustfs (:9000) is reused
-# as blob storage. Ports: API/TLS 18080, OCI 18081.
+# as blob storage. Ports: API/TLS 18080, OCI 18081. npm/PyPI/Cargo publish
+# limits are 1 MiB so the oversize checks need only a 2 MiB body.
 #
 # State (admin token, build rev) lives in $MX_STATE (default
 # ${TMPDIR:-/tmp}/kurra-matrix), mode 0700.
@@ -89,6 +90,7 @@ up() {
     -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
     -e KURRA_TENANT_BUCKETS_REQUIRED=true \
     -e KURRA_LICENSE_FILE=/dev-license/license \
+    -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 \
     -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token \
     "$IMAGE" >/dev/null
 
