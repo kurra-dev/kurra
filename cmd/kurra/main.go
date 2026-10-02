@@ -163,6 +163,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/composerhosted"
+	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
@@ -965,14 +967,21 @@ func main() {
 	// public write protocol either.
 	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.TerraformModule)
 
-	// Hosting a tenant's own published Composer packages is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newComposerPublishExtension's _oss.go/_enterprise.go twins and
-	// api.ComposerPublishExtension's doc. Same admin-API-only write side
-	// as Go/Terraform modules — Composer has no public write protocol at
-	// all — but scoped to one specific Kind=="published" upstream row
-	// rather than the whole ecosystem, hence composerUpstreamStore.
-	composerPublish, extendComposerRoutes := newComposerPublishExtension(database, composerUpstreamStore, gateway, usageStore, entitlementChecker)
+	// A tenant's own published Composer packages. The admin upload checks
+	// the hosted-registry entitlement per request. Composer has no public
+	// write protocol, and the content is scoped to one specific
+	// Kind=="published" upstream row, hence composerUpstreamStore.
+	composerPackageStore := composerpackagepg.New(database)
+	composerHosted := &composerhosted.Handler{
+		Store:             composerPackageStore,
+		ComposerUpstreams: composerUpstreamStore,
+		Gateway:           gateway,
+		Usage:             usageStore,
+		Entitlement:       entitlementChecker,
+	}
+	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		composerhosted.RegisterRoutes(admin, composerPackageStore, composerUpstreamStore, gateway, entitlementChecker)
+	}
 
 	// Hosting a tenant's own published RPM packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See
@@ -1305,7 +1314,7 @@ func main() {
 		PyPIHosted:             pypiHosted,
 		GoModuleHosted:         goModuleHosted,
 		TerraformModulePublish: terraformModulePublish,
-		ComposerPublish:        composerPublish,
+		ComposerHosted:         composerHosted,
 		RPMPublish:             rpmPublish,
 		RubyGemsHosted:         rubygemsHosted,
 		RubyGemsVersions:       api.NewRubyGemsVersionsCache(2*time.Minute, 32),

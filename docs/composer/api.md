@@ -11,7 +11,7 @@ Under `/api/v1/tenants/{tenantID}`, `withAdminAuth` (Bearer) + RBAC:
 | `DELETE` | `/composer-upstreams/{upstreamID}` | `upstreams:write` | Drops the row, then best-effort deletes any credential configured for it (`ecosystem:"composer"` + this `upstream_id`): logged, not fatal. For a `published` row, its stored packages and versions cascade-delete with it (real FK). Does not GC cached mirror content. |
 | `POST` | `/credentials` | `credentials:write` | `{"ecosystem":"composer","upstream_id":"<composer_upstreams.id>","scheme","secret"}`: see `internal/credential`. `upstream_id` is required, as for `docker`/`helm`/`apt`. |
 | `GET`/`DELETE` | `/credentials[/{id}]` | | Shared with every ecosystem. |
-| `POST` | `/composer-upstreams/{upstreamID}/packages` | `composer_packages:write` | **Enterprise only.** Multipart form: `version` (e.g. `1.2.3`) and `zip` (package source with `composer.json` at the root or exactly one directory deep). 201 `{"ok":true}`. |
+| `POST` | `/composer-upstreams/{upstreamID}/packages` | `composer_packages:write` | Needs the hosted-registry license. Multipart form: `version` (e.g. `1.2.3`) and `zip` (package source with `composer.json` at the root or exactly one directory deep). 201 `{"ok":true}`. |
 
 Publish upload errors (all in the standard error envelope, see
 `contributing/api.md`):
@@ -19,7 +19,7 @@ Publish upload errors (all in the standard error envelope, see
 | Status | Code | When |
 |---|---|---|
 | 400 | `bad_request` | missing `version`/`zip`; zip unreadable or has no `composer.json`; `composer.json` `name` missing or not a valid `vendor/name` |
-| 403 | `forbidden` | the organization is not licensed for private registry hosting |
+| 403 | `forbidden` | the organization is not licensed for hosted registries |
 | 409 | `conflict` | that `(package, version)` is already published |
 | 422 | `validation_error` | `upstreamID` is not one of this tenant's Composer upstreams, or its `kind` is not `published` |
 
@@ -35,8 +35,10 @@ Mirror upstreams (`kind: "mirror"`):
 | `p2/{vendor}/{package}.json`, `p2/{vendor}/{package}~dev.json` | no | Live-proxied; every `dist.url` rewritten to `dist/{token}`. Non-200 upstream responses are relayed as-is. |
 | `dist/{token}` | yes | Cache-through. Dispatched **before** any slug lookup: the token alone identifies what to fetch. 401 for an invalid/expired token, 403 if minted for a different tenant. |
 
-Published upstreams (`kind: "published"`, enterprise): every `rest` goes
-to `ComposerPublish.ServePath`; a shape it does not recognize is a 404.
+Published upstreams (`kind: "published"`): every `rest` goes to
+`ComposerHosted.ServePath`; a shape it does not recognize is a 404. Reads
+are never license-gated, so a lapsed organization keeps serving what it
+published.
 
 | `rest` shape | Cached? | Notes |
 |---|---|---|

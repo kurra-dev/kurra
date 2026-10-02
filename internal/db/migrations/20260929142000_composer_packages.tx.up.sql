@@ -3,15 +3,14 @@ SET statement_timeout = 0;
 -- A tenant's own published Composer packages, scoped to one specific
 -- Kind=="published" composer_upstreams row (a tenant can have several
 -- Composer upstreams, only some of which are self-hosted rather than
--- mirrors) — see enterprise/composerpackage and
--- docs/composer/README.md.
+-- mirrors) — see internal/composerpackage and docs/composer/README.md.
 --
 -- Unlike upstream_credentials.upstream_id (polymorphic across
 -- oci_upstreams/apt_upstreams/composer_upstreams/rpm_upstreams, so it
 -- can't carry a real FK — see the apt_upstreams migration's comment),
 -- this table only ever belongs to composer_upstreams, so it gets a real
 -- FK, same as any single-parent child table.
-CREATE TABLE composer_packages (
+CREATE TABLE IF NOT EXISTS composer_packages (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     upstream_id uuid NOT NULL REFERENCES composer_upstreams(id) ON DELETE CASCADE,
@@ -26,13 +25,13 @@ CREATE TABLE composer_packages (
     UNIQUE (upstream_id, vendor, name)
 );
 
-CREATE INDEX idx_composer_packages_tenant ON composer_packages(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_composer_packages_tenant ON composer_packages(tenant_id);
 
 -- One uploaded version of a composer_packages row. Immutable once
 -- published — a re-upload of the same (package, version) is rejected
 -- (ErrVersionExists), same posture as Go modules, not npm/Cargo's
 -- yankable-but-immutable-content model.
-CREATE TABLE composer_package_versions (
+CREATE TABLE IF NOT EXISTS composer_package_versions (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     package_id     uuid NOT NULL REFERENCES composer_packages(id) ON DELETE CASCADE,
     version        text NOT NULL,

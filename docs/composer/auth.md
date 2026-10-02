@@ -64,8 +64,8 @@ The admin upload requires all of:
 - the `composer_packages:write` RBAC permission (seeded onto the global
   `admin` and `member` roles; no `<eco>:publish` key since there is no
   client write protocol to mimic);
-- `entitlement.FeaturePrivateRegistry` on the tenant's organization
-  (403 `forbidden` otherwise);
+- `entitlement.FeatureHostedRegistry` on the tenant's organization
+  (403 `forbidden` otherwise; checked per upload, never on reads);
 - the caller's admin tenant matching `{tenant}` (`SameAdminTenant`).
 
 Reads of a published upstream go through the same Basic auth as a mirror.

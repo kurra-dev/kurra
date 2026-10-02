@@ -60,13 +60,13 @@ type Upstream struct {
 	// but still required and stored as given: there's no clean "N/A"
 	// sentinel worth inventing for one column on one row kind, and
 	// internal/api/composer.go never reads it once Kind routes to
-	// enterprise/composerpublish instead.
+	// internal/composerhosted instead.
 	UpstreamBase string `json:"upstream_base"`
 	// Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
 	// existed before this field did — every pre-existing row backfilled
 	// to it) or KindPublished (kurra is the origin: internal/api/composer.go
 	// dispatches every request for this upstream to
-	// Deps.ComposerPublish.ServePath instead of proxying anything — see
+	// Deps.ComposerHosted.ServePath instead of proxying anything — see
 	// that method's doc and docs/composer/README.md). One upstream row, one admin resource, dispatched by this
 	// column — unlike a fixed-upstream ecosystem's publish extension,
 	// there's no separate shadow-check-then-fall-through-to-the-mirror

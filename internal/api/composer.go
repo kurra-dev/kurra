@@ -61,7 +61,7 @@ func withComposerAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.
 // handler itself minted while rewriting a p2 document's dist.url fields.
 // A resolved upstream with Kind=="published" (see
 // composerupstream.Upstream.Kind's doc) skips all of that and dispatches
-// unconditionally to Deps.ComposerPublish.ServePath instead — there's no
+// unconditionally to Deps.ComposerHosted.ServePath instead — there's no
 // mirror to proxy for that row at all. dist/{token} is dispatched before
 // any upstream lookup since the token alone (not a slug) already
 // identifies exactly what to fetch — see composerServeDist's doc; a
@@ -123,7 +123,7 @@ func composerHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if up.Kind == composerupstream.KindPublished {
-			if deps.ComposerPublish == nil || !deps.ComposerPublish.ServePath(c, principal, up.ID, slug, rest) {
+			if deps.ComposerHosted == nil || !deps.ComposerHosted.ServePath(c, principal, up.ID, slug, rest) {
 				c.String(http.StatusNotFound, "unknown composer route")
 			}
 			return
@@ -210,8 +210,8 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 		}
 	}
 
-	if deps.ComposerPublish != nil && len(names) > 0 {
-		hosted, err := deps.ComposerPublish.HostedNames(ctx, principal.TenantID, names)
+	if deps.ComposerHosted != nil && len(names) > 0 {
+		hosted, err := deps.ComposerHosted.HostedNames(ctx, principal.TenantID, names)
 		if err != nil {
 			slog.WarnContext(ctx, "composer advisory hosted-name lookup failed", "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")

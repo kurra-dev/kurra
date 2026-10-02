@@ -3,7 +3,7 @@
 Validates kurra's Composer (Packagist "provider v2") pull-through cache
 (`internal/registry/composer`, `internal/api/composer.go`), its
 tenant-configured upstream admin API (`internal/composerupstream`), and
-the enterprise self-hosted publish flow (`enterprise/composerpublish`).
+the self-hosted publish flow (`internal/composerhosted`).
 See [docs/composer/README.md](../../docs/composer/README.md) for the full
 design.
 
