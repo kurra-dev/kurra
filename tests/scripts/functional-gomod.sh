@@ -9,16 +9,19 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/go/github.com/pkg/errors/@v/list"
+# The seeded mirror of proxy.golang.org is the registry "go-proxy".
+mirror="${KURRA_BASE_URL}/go/go-proxy"
 
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/go/github.com/pkg/errors/@latest"
+  "${mirror}/github.com/pkg/errors/@v/list"
 
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/go/github.com/pkg/errors/@v/v0.9.1.zip" # cache miss
+  "${mirror}/github.com/pkg/errors/@latest"
 
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/go/github.com/pkg/errors/@v/v0.9.1.zip" # cache hit
+  "${mirror}/github.com/pkg/errors/@v/v0.9.1.zip" # cache miss
+
+assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
+  "${mirror}/github.com/pkg/errors/@v/v0.9.1.zip" # cache hit
 
 assert_cache_hit go

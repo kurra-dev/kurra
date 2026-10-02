@@ -1,92 +1,157 @@
 # Go modules
 
-A pull-through cache implementing the [GOPROXY
-protocol](https://go.dev/ref/mod#goproxy-protocol) in front of
-`proxy.golang.org`. `internal/registry/gomod` fetches a specific version's
-content; `internal/api/gomod.go` owns the protocol under one catch-all
-route, since gin's wildcard can't be followed by a literal segment the
-way `@latest`/`@v/list`/`@v/{version}.{ext}` would need.
-
-Go modules make a stronger immutability guarantee than npm/PyPI/NuGet:
-once published, a specific version's `.info`/`.mod`/`.zip` can never
-change; only `@latest` and `@v/list` (which versions *exist*) are
-mutable. So all three per-version files are cached, not just the zip,
-while `@latest`/`@v/list` are still live-proxied. Ecosystem label is
-`"go"`, not `"gomod"`: matches the wire route and `Artifact.Ecosystem`;
-`gomod` is only the internal Go package/test-directory name.
-
-A tenant can also use kurra as the *origin* for its own Go modules
-(`api.Deps.GoModuleHosted`, implemented by `internal/gomodhosted`, open
-source like the mirror), with a structurally different write side from
-every other ecosystem here: GOPROXY has no public write protocol at all
-(modules are "published" by pushing to VCS; proxy.golang.org only ever
-mirrors, it never accepts uploads), so instead of an ecosystem route,
-uploading is a plain `POST /api/v1/tenants/{tenant_id}/go-modules` admin
-endpoint (multipart: `module`, `version`, and the module source `zip`).
-Uploads need the hosted-registry license
-(`entitlement.FeatureHostedRegistry`), checked per request: an
-unlicensed organization's upload is answered `403`. Reading uploaded
-modules is never license-gated, so a lapsed organization keeps serving
-what it uploaded. Every GOPROXY read route checks a tenant's own
-uploaded module first, falling through to the mirror only if nothing's
-been uploaded by that path. Upload validates the zip for real against
-[`golang.org/x/mod/zip`](https://pkg.go.dev/golang.org/x/mod/zip)'s own
-module-zip rules (the `<module>@<version>/` layout, size limits, no
-symlinks, `go.mod` naming).
+kurra serves Go modules through the [GOPROXY
+protocol](https://go.dev/ref/mod#goproxy-protocol). A tenant has any number of
+Go **registries**, each either a mirror of a module proxy or a hosted origin
+for its own modules, never both. A registry's URL is `/go/<slug>/`, which is
+what a client puts in `GOPROXY`; every tenant starts with a mirror of
+`proxy.golang.org` whose slug is `go-proxy`.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
+## Registries
+
+| Kind | What it does |
+|---|---|
+| `mirror` | Pull-through cache in front of a module proxy. `internal/registry/gomod` fetches a version's content; `internal/api/gomod.go` owns the protocol under one catch-all route, since gin's wildcard can't be followed by a literal segment the way `@latest`/`@v/list`/`@v/{version}.{ext}` would need. |
+| `hosted` | kurra is the origin. Modules are uploaded to it through an admin API and served from it by `internal/gomodhosted`; a miss is a 404 and never a fetch from `proxy.golang.org`. |
+
+Create a hosted registry with the registries admin API
+(`POST /api/v1/tenants/{tenant}/registries`, `{"ecosystem":"go",
+"kind":"hosted","slug":"corp"}`); its slug is permanent. Every request is
+authenticated, then resolved to the tenant's registry with that slug: an
+unknown or removed slug is a 404 (plain text, `registry not found`), and a
+path without a slug, such as `/go/github.com/...`, is not served (the first
+path element is read as a slug).
+
+Creating a hosted registry and uploading to it need the license's
+hosted-registry feature, checked per request. Reading never does, so an
+organization whose license lapses keeps serving what it uploaded.
+
+## Using a registry
+
+```sh
+# a hosted registry first, the public mirror for everything else
+export GOPROXY=https://kurra.example.com/go/corp,https://kurra.example.com/go/go-proxy
+```
+
+With a comma, `go` moves on to the next entry only after a `404` or `410`. A
+hosted registry answers `404` for a module or version it does not have, so a
+module that exists only in the public proxy falls through to the mirror, and a
+module the hosted registry has is never looked up publicly. The mirror relays
+its upstream's `404`/`410` for the same reason and answers `502` for any other
+upstream failure.
+
+`go` sends credentials only to `https` proxies. Put the kurra token in
+`~/.netrc` (any user name, the token as the password) or supply a `Bearer`
+header through `GOAUTH`; see [auth.md](auth.md). A module served by a hosted
+registry is not in the public checksum database, so a client lists its path in
+`GONOSUMDB` (or `GOPRIVATE`) and relies on `go.sum` pinning.
+
+## Hosted registries
+
+GOPROXY has no public write protocol (modules are normally published by
+pushing a version-control tag, and `proxy.golang.org` only mirrors), so
+uploading is an admin API route: `POST
+/api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`, a multipart
+form with `module`, `version` and the module source `zip`. The upload needs
+the `go_modules:write` permission and the hosted-registry license (`403`
+otherwise); a mirror is `409` and an unknown registry `404`.
+
+What an upload must satisfy:
+
+- The module path and version are valid for each other
+  ([`module.Check`](https://pkg.go.dev/golang.org/x/mod/module#Check)): a
+  `v2` or later version needs the `/vN` path suffix, except a `+incompatible`
+  version, which needs none and is only valid from `v2` on.
+- The version is canonical: `v1.2.3`, not `v1.2` or `v1.2.3+build`. Only
+  `+incompatible` build metadata is kept.
+- The zip passes
+  [`zip.CheckZip`](https://pkg.go.dev/golang.org/x/mod/zip#CheckZip): every
+  file under `<module>@<version>/`, the module zip's size limits, no symlinks,
+  no nested modules, `go.mod` spelled in lower case and only at the top.
+- The zip's `go.mod` parses and declares the module path the zip is uploaded
+  under. A zip without `go.mod` is accepted only for a `+incompatible`
+  version; it is then served the `module <path>` file `go` would synthesize.
+
+The zip is streamed to a temporary file while it is hashed, so memory use does
+not depend on its size. `KURRA_GO_MAX_UPLOAD_BYTES` (default 500 MiB) bounds
+it, checked against `Content-Length` and again as bytes arrive (`413`). The
+temporary file is removed on every outcome.
+
+A version is immutable: uploading a version that exists answers `409`, whatever
+its bytes. The version row is a claim made before the zip is written, so a
+concurrent upload of the same version is refused before it touches storage
+(`409`, with `Retry-After` while the claim is held), a failed write releases
+the claim, and one winner's bytes are the only ones ever served. A version
+that was removed earlier is never uploaded again (`409`): `go.sum` files may
+pin it.
+
+The zip is stored at `<registry-id>/go/blobs/sha256/<digest>` under the
+registry's storage prefix, so removing the registry deletes it with the rest.
+The `.info` and `.mod` documents come from the database; the zip is streamed
+from storage. A storage failure on a download is a `502`, never a `404` that
+`go` would answer by asking the next proxy.
+
+Served from `/go/<slug>/`:
+
+- `{module}/@v/list`: the ready versions, one per line, in semantic version
+  order.
+- `{module}/@latest`: the highest release by semver precedence, or the highest
+  prerelease if there is no release (`golang.org/x/mod/semver`; proxy.golang.org's
+  own selection is more involved).
+- `{module}/@v/{version}.info`: `{"Version", "Time"}`; `Time` is the upload
+  time, since kurra has no commit time to report.
+- `{module}/@v/{version}.mod` and `.zip`.
+
+Module paths in the URL are in the wire's escaped form (an uppercase letter is
+`!` and its lower-case letter, in versions too: `v1.0.0-RC1` is
+`v1.0.0-!r!c1`) and module paths are case sensitive. A branch or commit query
+(`@v/master.info`) is a `404`: a hosted registry serves only the versions
+uploaded to it, so a team that depends on branch pseudo-versions keeps
+`GOPRIVATE` pointing direct to version control.
+
+## Mirror
+
+A mirror keeps its existing behaviour: `@latest` and `@v/list` are
+live-proxied (credentialed, rate-limited, coalesced, reputation-checked),
+`.info`, `.mod` and `.zip` are cached through the gateway (a version's files
+never change once published). Neither document contains upstream URLs, so
+nothing is rewritten. A mirror takes no uploads.
+
 ## Current features
 
-- `@latest`/`@v/list` live-proxy (no URL rewriting needed: neither
-  document contains upstream URLs).
-- Cache-through `.info`/`.mod`/`.zip` fetch for a specific version, with
-  the same coalescing/fetch-mode/credential support every fixed-upstream
-  ecosystem gets.
-- Inbound auth (`withGoAuth`): Bearer, or HTTP Basic with the token as
-  the password (netrc); see the auth caveat below.
-- Self-hosted publish (hosted-registry license): a tenant's own
-  uploaded modules, kurra as origin rather than a mirror, via an
-  admin-API upload endpoint (GOPROXY itself has no write protocol). See
-  the paragraph above and `internal/gomodhosted`.
+- Registry-addressed GOPROXY routes for hosted and mirror registries.
+- Inbound auth: Bearer (`GOAUTH`) or HTTP Basic with the token as the
+  password (netrc); see [auth.md](auth.md).
+- Hosted modules: validated, claim-first uploads; tombstone check on every
+  upload; rows carry the tenant and registry; purging a registry deletes its
+  rows (and its storage prefix).
 
 ## SLSA/in-toto build provenance
 
-GOPROXY has no publish protocol whatsoever to carry an attestation in:
-a module is "published" by pushing a VCS tag, and `proxy.golang.org`
-only ever mirrors, never accepts an upload (see the upload endpoint
-above, which is entirely kurra's own admin-API invention with no
-upstream protocol to match). There's no wire slot to recognize the way
-npm/PyPI/Maven have, for the same reason kurra's own upload endpoint
-had to be invented rather than implementing something real GOPROXY
-defines. The generic fallback API (`POST/GET
-/api/v1/tenants/{tenant_id}/artifacts/provenance`; see
-`docs/npm/README.md`) still works against a self-published module today;
-nothing populates it automatically yet.
+GOPROXY has no publish protocol to carry an attestation in: a module is
+"published" by pushing a version-control tag, and `proxy.golang.org` only ever
+mirrors. The upload endpoint above is kurra's own admin API, with no upstream
+protocol to match, so there is no wire slot to recognise the way npm, PyPI and
+Maven have. The generic fallback API (`POST/GET
+/api/v1/tenants/{tenant_id}/artifacts/provenance`; see `docs/npm/README.md`)
+still works against a hosted module; nothing populates it automatically.
 
 ## Missing features / known gaps
 
-- **`go`'s own HTTP client refuses to send *any* credentials (bearer,
-  Basic, or netrc/`GOAUTH`) to a plain-`http://` `GOPROXY`.** Confirmed
-  by reading the toolchain source (`cmd/go/internal/web/http.go` rejects
-  URL-embedded userinfo outright; `cmd/go/internal/auth.AddCredentials`
-  panics if the scheme isn't `https`) and reproducing the error live.
-  This isn't a wrong scheme (`withGoAuth` accepts both Bearer and
-  Basic); it's a structural gap: auth against `/go/*` is unverifiable with a real `go`
-  binary until kurra sits behind TLS. `KURRA_TLS_CERT_FILE`/
-  `_KEY_FILE` is the fix; full loop-closure still needs a CA-trusted
-  cert, not just any TLS termination.
-- The `@latest`/`@v/list` live-proxy goes through
-  `cache.Gateway.FetchMetadataLive`: credentialed, rate-limited against the
-  per-upstream budget, coalesced, and revalidated with conditional requests.
-- No `GONOSUMCHECK`/`GOSUMDB` mirroring (`sum.golang.org`): a client has
-  to set `GOSUMDB=off` or otherwise route around kurra for checksum
-  verification; only the module proxy protocol itself is implemented.
-- Single fixed upstream: no per-tenant private-module-host hostname.
-- **Self-hosted publish's own documented approximation**: `@latest`
-  picks the highest non-prerelease version by semver precedence
-  (`golang.org/x/mod/semver`), falling back to the highest prerelease if
-  nothing else exists. Real proxy.golang.org's own selection is more
-  involved. The served `.info` document's `Time` field is the upload
-  time, not a real VCS tag timestamp (kurra has no VCS to ask).
+- **`go` sends credentials only to `https` proxies.** The `go` command refuses
+  to pass userinfo in a `GOPROXY` URL over plain `http`, and
+  `cmd/go/internal/auth.AddCredentials` panics if the request is not `https`.
+  Authenticating a real `go` against kurra therefore needs TLS in front of it
+  (`KURRA_TLS_CERT_FILE`/`_KEY_FILE`), with a certificate the client trusts.
+- No `sum.golang.org` mirroring: a client routes around the public checksum
+  database for private paths (`GONOSUMDB`, `GOPRIVATE`) and relies on `go.sum`.
+- A mirror fetches from the one built-in upstream; the upstream URL and
+  credential reference of its registry row are not read yet, and there is no
+  per-tenant private-module-host hostname.
+- The `.info` `Time` of a hosted module is the upload time, and `@latest` is
+  the approximation described above.
+- No removal, restore or purge of a hosted version yet, and no namespace
+  controls (reservations, strict mode, the deny list on mirrors).

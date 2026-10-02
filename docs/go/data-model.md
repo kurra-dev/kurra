@@ -1,26 +1,55 @@
 # Go modules: data model
 
-No Go-modules-specific table. Same shape as [npm](../npm/data-model.md):
-the only per-tenant state is a generic outbound-credential row keyed by
-tenant + `ecosystem:"go"`.
+A mirror keeps no Go-specific rows: its only per-tenant state is a generic
+outbound-credential row keyed by tenant and `ecosystem:"go"`, and its cached
+bytes live in `storage.Store`, keyed by `registry.Artifact{Ecosystem:"go",
+Name:<module path>, Version:<version>, Path:"info"|"mod"|"zip"}.CacheKey()`:
+three separate storage entries per version.
+
+A hosted registry owns two tables, both carrying `tenant_id` and `registry_id`
+so every query is scoped to one registry of one tenant and purging the registry
+deletes them with it:
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure"
+    REGISTRIES ||--o{ GO_MODULES : "hosted registry holds"
+    GO_MODULES ||--o{ GO_MODULE_VERSIONS : "has"
 
-    UPSTREAM_CREDENTIALS {
+    GO_MODULES {
         uuid id PK
         uuid tenant_id FK
-        text ecosystem "go"
-        text upstream_id "empty — one fixed upstream"
-        text scheme "bearer / basic / raw"
-        text username "basic only"
-        bytea secret_encrypted "AES-256-GCM"
-        timestamptz created_at
+        uuid registry_id FK
+        text escaped_module "GOPROXY-escaped path; unique per registry"
+    }
+    GO_MODULE_VERSIONS {
+        uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
+        uuid module_id FK
+        text version "canonical, e.g. v1.2.3 or v2.0.0+incompatible"
+        text version_key "tombstones.CanonicalVersion"
+        text go_mod_content "the .mod served"
+        text content_digest "sha256 of the zip"
+        bigint size_bytes
+        text published_by
+        text state "pending | ready | removed | purged"
+        timestamptz pending_since
+        timestamptz removed_at
+        text removed_by
     }
 ```
 
-Cached bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"go", Name:<module path>,
-Version:<version>, Path:"info"|"mod"|"zip"}.CacheKey()`: three separate
-storage entries per version.
+- **Key.** A module is keyed by its path in the GOPROXY wire-escaped form
+  (`module.EscapePath`), so paths that differ in letter case are distinct
+  modules. A version is unique per module by its text and by its canonical key.
+- **State.** A version is `pending` while its upload is in flight (the row is the
+  claim on the version), `ready` once published, and `removed` or `purged`
+  after a removal. Readers see only `ready` versions. Rows are never deleted by
+  a removal; a removed or purged version, and any tombstone on the module path
+  and version, makes an upload of it a `409`.
+- **Storage.** The zip is written once, content-addressed, to
+  `<registry-id>/go/blobs/sha256/<digest>`, under the registry's storage prefix
+  (`registries.StoragePrefix`). Nothing is ever written to a key that could hold
+  other bytes, and a failed write never deletes one.
+- **Purging a registry** deletes both tables' rows for it through a purge hook
+  (`gomodpackage.NewPurgeHook`) and its storage prefix.
