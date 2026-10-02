@@ -22,12 +22,13 @@ import (
 // that decides per-organization, not this constructor. Owners endpoints
 // are ungated stubs (see cargopublish.Extension.HandleOwnersGet's doc),
 // so there's no separate admin-route registration needed here, unlike
-// Maven.
-func newCargoPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker) api.CargoPublishExtension {
+// Maven. maxPublishBytes is config.PublishLimits.Cargo.
+func newCargoPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, maxPublishBytes int64) api.CargoPublishExtension {
 	return &cargopublish.Extension{
-		Store:       cargopackagepg.New(database),
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
+		Store:           cargopackagepg.New(database),
+		Gateway:         gateway,
+		Usage:           usageStore,
+		Entitlement:     entitlementChecker,
+		MaxPublishBytes: maxPublishBytes,
 	}
 }

@@ -717,7 +717,7 @@ func main() {
 	// enterprise-only capability — nil in the OSS build. See
 	// newCargoPublishExtension's _oss.go/_enterprise.go twins and
 	// api.CargoPublishExtension's doc.
-	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker)
+	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Cargo)
 
 	// Uploading a tenant's own PyPI releases is likewise an
 	// enterprise-only capability — nil in the OSS build. See
