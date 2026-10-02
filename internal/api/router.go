@@ -30,6 +30,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/rpmupstream"
@@ -351,7 +352,10 @@ type Deps struct {
 	// mirror registries reference (internal/upstreamcred), as opposed to
 	// Credentials above, the per-ecosystem credential.
 	UpstreamCredentials upstreamcred.Store
-	Usage               usage.Store
+	// Registries backs the registries admin API (internal/registries).
+	// Nil leaves those routes unable to serve; cmd/kurra always wires it.
+	Registries registries.Store
+	Usage      usage.Store
 
 	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
 	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
@@ -1145,6 +1149,15 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsRead), getUpstreamCredentialHandler(deps))
 	tenants.PATCH("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), updateUpstreamCredentialHandler(deps))
 	tenants.DELETE("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), deleteUpstreamCredentialHandler(deps))
+
+	// A tenant's mirror and hosted registries — see internal/registries.
+	// Reads use upstreams:read, the permission that gates listing a
+	// tenant's upstreams; writes need registries:admin.
+	tenants.POST("/registries", RequireAdminPermission(rbac.PermissionRegistriesAdmin), createRegistryHandler(deps))
+	tenants.GET("/registries", RequireAdminPermission(rbac.PermissionUpstreamsRead), listRegistriesHandler(deps))
+	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionUpstreamsRead), getRegistryHandler(deps))
+	tenants.PATCH("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), updateRegistryHandler(deps))
+	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

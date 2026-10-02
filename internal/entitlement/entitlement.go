@@ -76,6 +76,12 @@ const (
 	// already published while licensed, same posture as FeatureSBOM
 	// leaving already-generated documents visible.
 	FeaturePrivateRegistry Feature = "private_registry"
+	// FeatureHostedRegistry gates creating a hosted registry (kurra as the
+	// origin of a tenant's own packages) and publishing to or deleting
+	// from one. Reading, removing, restoring and purging hosted
+	// registries stay available when the license lapses, so a downgraded
+	// organization can still serve and clean up what it already has.
+	FeatureHostedRegistry Feature = "hosted_registry"
 	// FeatureDistributedRuntime gates whether an organization's tenant
 	// rate limiting (enterprise/ratelimit) and Docker Hub quota tracking
 	// (enterprise/quota) get the Valkey-backed implementation — correct

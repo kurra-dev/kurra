@@ -97,9 +97,21 @@ func (s *Store) GetByHostname(ctx context.Context, hostname string) (registries.
 	return s.one(ctx, "addressing = 'hostname' AND hostname = ?", hostname)
 }
 
+func (s *Store) GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	return s.find(ctx, false, "id = ? AND tenant_id = ?", id, tenantID)
+}
+
 func (s *Store) one(ctx context.Context, where string, args ...any) (registries.Registry, error) {
+	return s.find(ctx, true, where, args...)
+}
+
+func (s *Store) find(ctx context.Context, liveOnly bool, where string, args ...any) (registries.Registry, error) {
 	row := new(dbRegistry)
-	err := s.db.NewSelect().Model(row).Where(where, args...).Where("deleted_at IS NULL").Scan(ctx)
+	q := s.db.NewSelect().Model(row).Where(where, args...)
+	if liveOnly {
+		q = q.Where("deleted_at IS NULL")
+	}
+	err := q.Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return registries.Registry{}, registries.ErrNotFound
 	}
@@ -112,7 +124,11 @@ func (s *Store) one(ctx context.Context, where string, args ...any) (registries.
 func (s *Store) List(ctx context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 
-	q := s.db.NewSelect().Model((*dbRegistry)(nil)).Where("tenant_id = ? AND deleted_at IS NULL", tenantID)
+	state := filter.State
+	if state == "" {
+		state = registries.StateActive
+	}
+	q := s.db.NewSelect().Model((*dbRegistry)(nil)).Where("tenant_id = ? AND state = ?", tenantID, string(state))
 	if filter.Ecosystem != "" {
 		q = q.Where("ecosystem = ?", filter.Ecosystem)
 	}
@@ -203,6 +219,27 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 		return nil
 	})
 	return out, err
+}
+
+func (s *Store) Remove(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	row := new(dbRegistry)
+	res, err := s.db.NewUpdate().Model(row).
+		Set("state = ?", string(registries.StateRemoved)).
+		Set("deleted_at = now()").
+		Set("updated_at = now()").
+		Where("id = ? AND tenant_id = ? AND state = ?", id, tenantID, string(registries.StateActive)).
+		Returning("*").Exec(ctx)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Nothing matched: absent, another tenant's, or not active.
+		if _, err := s.GetAny(ctx, tenantID, id); err != nil {
+			return registries.Registry{}, err
+		}
+		return registries.Registry{}, registries.ErrState
+	}
+	return row.toDomain(), nil
 }
 
 func isPgError(err error, code string) bool {

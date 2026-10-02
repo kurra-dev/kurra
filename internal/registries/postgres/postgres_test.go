@@ -340,6 +340,61 @@ func TestTenantIsolation(t *testing.T) {
 	}
 }
 
+func TestRemoveKeepsRowAndSlug(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	a, b := e.tenant(t), e.tenant(t)
+
+	r, err := e.store.Create(ctx, mirror(a, registries.NPM, "main"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := e.store.Remove(ctx, b, r.ID); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("Remove other tenant: got %v, want ErrNotFound", err)
+	}
+	if _, err := e.store.Remove(ctx, a, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("Remove unknown id: got %v, want ErrNotFound", err)
+	}
+
+	removed, err := e.store.Remove(ctx, a, r.ID)
+	if err != nil || removed.State != registries.StateRemoved || removed.DeletedAt == nil || removed.Slug != "main" {
+		t.Fatalf("Remove: %+v, %v", removed, err)
+	}
+	if _, err := e.store.Remove(ctx, a, r.ID); !errors.Is(err, registries.ErrState) {
+		t.Fatalf("second Remove: got %v, want ErrState", err)
+	}
+
+	// Resolution paths no longer see it; GetAny and the removed list do.
+	if _, err := e.store.Get(ctx, a, r.ID); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("Get removed: got %v", err)
+	}
+	if _, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("GetBySlug removed: got %v", err)
+	}
+	name := "x"
+	if _, err := e.store.Update(ctx, a, r.ID, registries.Update{DisplayName: &name}); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("Update removed: got %v", err)
+	}
+	if got, err := e.store.GetAny(ctx, a, r.ID); err != nil || got.State != registries.StateRemoved {
+		t.Fatalf("GetAny: %+v, %v", got, err)
+	}
+	if _, err := e.store.GetAny(ctx, b, r.ID); !errors.Is(err, registries.ErrNotFound) {
+		t.Fatalf("GetAny other tenant: got %v", err)
+	}
+	if page, err := e.store.List(ctx, a, registries.ListFilter{}); err != nil || len(page.Records) != 0 {
+		t.Fatalf("List active: %+v, %v", page, err)
+	}
+	page, err := e.store.List(ctx, a, registries.ListFilter{State: registries.StateRemoved})
+	if err != nil || len(page.Records) != 1 || page.Records[0].ID != r.ID {
+		t.Fatalf("List removed: %+v, %v", page, err)
+	}
+
+	// The slug is never reused.
+	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
+		t.Fatalf("Create with removed slug: got %v, want ErrConflict", err)
+	}
+}
+
 // The store has no slug update path; the database must also refuse one.
 func TestIdentityColumnsImmutableInDB(t *testing.T) {
 	e := setup(t)

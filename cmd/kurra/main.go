@@ -174,6 +174,8 @@ import (
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/registry/gomod"
@@ -455,6 +457,11 @@ func main() {
 		slog.Warn("KURRA_CREDENTIAL_ENCRYPTION_KEY not set — using a random per-process key; " +
 			"fine for a single instance, but multiple instances behind a load balancer " +
 			"won't be able to decrypt each other's stored upstream credentials")
+	}
+
+	registryBaseDomain, err := registries.ParseBaseDomain(cfg.RegistryBaseDomain)
+	if err != nil {
+		log.Fatalf("KURRA_REGISTRY_BASE_DOMAIN: %v", err)
 	}
 
 	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
@@ -1019,6 +1026,7 @@ func main() {
 		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
 		UpstreamCredentials:   upstreamcredpg.New(database),
+		Registries:            registriespg.New(database, registryBaseDomain),
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
