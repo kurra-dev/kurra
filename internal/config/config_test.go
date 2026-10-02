@@ -18,6 +18,17 @@ func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	}
 }
 
+func TestLoad_RegistryBaseDomain(t *testing.T) {
+	t.Setenv("KURRA_REGISTRY_BASE_DOMAIN", "")
+	if got := Load().RegistryBaseDomain; got != "" {
+		t.Fatalf("default RegistryBaseDomain = %q, want empty", got)
+	}
+	t.Setenv("KURRA_REGISTRY_BASE_DOMAIN", "registry.example.com")
+	if got := Load().RegistryBaseDomain; got != "registry.example.com" {
+		t.Fatalf("RegistryBaseDomain = %q", got)
+	}
+}
+
 func TestLoad_PublishLimitsOverride(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "1234")
 	t.Setenv("KURRA_PYPI_MAX_UPLOAD_BYTES", "0")       // non-positive falls back

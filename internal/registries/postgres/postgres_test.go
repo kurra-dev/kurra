@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func setup(t *testing.T) env {
 	}
 	return env{
 		db:    database,
-		store: registriespg.New(database),
+		store: registriespg.New(database, registries.BaseDomain(baseDomain)),
 		org:   orgpg.New(database),
 		ten:   tenancypg.New(database, rbacpg.New(database)),
 	}
@@ -74,10 +75,12 @@ func mirror(tenantID, ecosystem, slug string) registries.Registry {
 	}
 }
 
+const baseDomain = "registry.example.com"
+
+// hostMirror is a mirror of a hostname-addressed ecosystem; the store
+// derives its hostname.
 func hostMirror(tenantID, ecosystem, slug string) registries.Registry {
-	r := mirror(tenantID, ecosystem, slug)
-	r.Hostname = slug + ".registry.example.com"
-	return r
+	return mirror(tenantID, ecosystem, slug)
 }
 
 func TestCreateGetListUpdate(t *testing.T) {
@@ -138,19 +141,99 @@ func TestCreateValidation(t *testing.T) {
 	tenantID := e.tenant(t)
 
 	cases := map[string]registries.Registry{
-		"unknown ecosystem":        mirror(tenantID, "oci", uniq("a")),
-		"unknown kind":             {TenantID: tenantID, Ecosystem: registries.NPM, Kind: "both", Slug: uniq("a"), DisplayName: "x"},
-		"mirror without upstream":  {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "x"},
-		"hosted with upstream":     {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x", UpstreamURL: "https://x.example.com"},
-		"hostname on path":         {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x", Hostname: "a.example.com"},
-		"hostname missing on host": {TenantID: tenantID, Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x"},
-		"slug uppercase":           mirror(tenantID, registries.NPM, "Bad"),
-		"slug leading hyphen":      mirror(tenantID, registries.NPM, "-bad"),
+		"unknown ecosystem":       mirror(tenantID, "oci", uniq("a")),
+		"unknown kind":            {TenantID: tenantID, Ecosystem: registries.NPM, Kind: "both", Slug: uniq("a"), DisplayName: "x"},
+		"mirror without upstream": {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "x"},
+		"hosted with upstream":    {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x", UpstreamURL: "https://x.example.com"},
 	}
 	for name, r := range cases {
 		if _, err := e.store.Create(ctx, r); !errors.Is(err, registries.ErrInvalid) {
 			t.Errorf("%s: got %v, want ErrInvalid", name, err)
 		}
+	}
+
+	slugCases := map[string]registries.Registry{
+		"uppercase":              mirror(tenantID, registries.NPM, "Bad"),
+		"leading hyphen":         mirror(tenantID, registries.NPM, "-bad"),
+		"too long":               mirror(tenantID, registries.NPM, strings.Repeat("a", 64)),
+		"reserved host label":    hostMirror(tenantID, registries.Docker, "www"),
+		"punycode host label":    hostMirror(tenantID, registries.Terraform, "xn--abc"),
+		"double hyphen position": hostMirror(tenantID, registries.Docker, "ab--cd"),
+	}
+	for name, r := range slugCases {
+		if _, err := e.store.Create(ctx, r); !errors.Is(err, registries.ErrInvalidSlug) {
+			t.Errorf("slug %s: got %v, want ErrInvalidSlug", name, err)
+		}
+	}
+	// The hostname-only rules do not apply to path-addressed slugs.
+	for _, slug := range []string{"www", "ab--cd"} {
+		if _, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, slug)); err != nil {
+			t.Errorf("path slug %q: %v", slug, err)
+		}
+	}
+}
+
+func TestHostnameDerivedAndBaseDomainRequired(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tenantID := e.tenant(t)
+
+	slug := uniq("img")
+	in := hostMirror(tenantID, registries.Docker, slug)
+	in.Hostname = "ignored.example.org"
+	r, err := e.store.Create(ctx, in)
+	if err != nil || r.Hostname != slug+"."+baseDomain {
+		t.Fatalf("Create: hostname %q, %v", r.Hostname, err)
+	}
+
+	noBase := registriespg.New(e.db, "")
+	if _, err := noBase.Create(ctx, hostMirror(tenantID, registries.Docker, uniq("img"))); !errors.Is(err, registries.ErrBaseDomainNotConfigured) {
+		t.Fatalf("no base domain: got %v, want ErrBaseDomainNotConfigured", err)
+	}
+	if _, err := noBase.Create(ctx, mirror(tenantID, registries.NPM, uniq("npm"))); err != nil {
+		t.Fatalf("path registry without base domain: %v", err)
+	}
+}
+
+// Many creators race for one global slug: exactly one wins and the rest get
+// a clean conflict, not a database error.
+func TestConcurrentCreateSameGlobalSlug(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	slug := uniq("race")
+
+	const n = 12
+	tenants := make([]string, n)
+	for i := range tenants {
+		tenants[i] = e.tenant(t)
+	}
+	errs := make([]error, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = e.store.Create(ctx, hostMirror(tenants[i], registries.Docker, slug))
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	wins, conflicts := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			wins++
+		case errors.Is(err, registries.ErrConflict):
+			conflicts++
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	if wins != 1 || conflicts != n-1 {
+		t.Fatalf("wins=%d conflicts=%d, want 1 and %d", wins, conflicts, n-1)
 	}
 }
 

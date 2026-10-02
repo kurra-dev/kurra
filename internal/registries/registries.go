@@ -109,7 +109,7 @@ type Registry struct {
 	Slug        string
 	DisplayName string
 	// Hostname is the full public host for hostname-addressed registries,
-	// empty otherwise.
+	// empty otherwise. Create derives it from the slug and base domain.
 	Hostname string
 	Settings map[string]any
 	// UpstreamURL is set for mirrors only.
@@ -167,8 +167,11 @@ type Update struct {
 // Store persists registries. Every tenant-scoped method takes the tenant id
 // and treats another tenant's registry as absent.
 type Store interface {
-	// Create inserts r (ID, Addressing, timestamps and State are filled in)
-	// and returns the stored row.
+	// Create validates the slug, inserts r (ID, Addressing, Hostname,
+	// timestamps and State are filled in) and returns the stored row.
+	// Concurrent creates of the same slug are safe: one wins, the rest get
+	// ErrConflict. A hostname-addressed registry without a configured base
+	// domain gets ErrBaseDomainNotConfigured.
 	Create(ctx context.Context, r Registry) (Registry, error)
 
 	Get(ctx context.Context, tenantID, id string) (Registry, error)

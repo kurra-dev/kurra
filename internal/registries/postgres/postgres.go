@@ -19,12 +19,15 @@ import (
 // Store implements registries.Store against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
-	db *bun.DB
+	db   *bun.DB
+	base registries.BaseDomain
 }
 
-// New wraps an already-connected, already-migrated database.
-func New(database *bun.DB) *Store {
-	return &Store{db: database}
+// New wraps an already-connected, already-migrated database. base is the
+// domain hostname-addressed registries are created under; the zero value
+// disables creating them.
+func New(database *bun.DB, base registries.BaseDomain) *Store {
+	return &Store{db: database, base: base}
 }
 
 func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.Registry, error) {
@@ -44,8 +47,16 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 	default:
 		return registries.Registry{}, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
 	}
-	if (addressing == registries.AddressingHostname) != (r.Hostname != "") {
-		return registries.Registry{}, fmt.Errorf("%w: hostname is required for, and only for, hostname-addressed registries", registries.ErrInvalid)
+	if err := registries.ValidateSlugFor(addressing, r.Slug); err != nil {
+		return registries.Registry{}, err
+	}
+	r.Hostname = ""
+	if addressing == registries.AddressingHostname {
+		host, err := s.base.Hostname(r.Slug)
+		if err != nil {
+			return registries.Registry{}, err
+		}
+		r.Hostname = host
 	}
 
 	row := &dbRegistry{
