@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 
@@ -31,6 +32,32 @@ func mavenIsMetadataPath(path string) bool {
 		filename = path[i+1:]
 	}
 	return filename == "maven-metadata.xml" || strings.HasPrefix(filename, "maven-metadata.xml.")
+}
+
+// mavenUnsafeChars are Maven's illegal version characters
+// (DefaultModelValidator.ILLEGAL_VERSION_CHARS, `\/:"<>|?*`, minus the "/"
+// separator) plus the URL delimiters "#" and "%". groupId and artifactId
+// ([A-Za-z0-9_\-.]+, DefaultModelValidator.ID_REGEX) never contain them.
+const mavenUnsafeChars = `\:"<>|?*#%`
+
+// mavenValidPath reports whether path is safe to use as an upstream URL
+// path and a storage key: no empty, "." or ".." segments, and no
+// whitespace, control or unsafe characters.
+func mavenValidPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+		for _, r := range seg {
+			if unicode.IsControl(r) || unicode.IsSpace(r) || strings.ContainsRune(mavenUnsafeChars, r) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // mavenParsePath splits a Maven 2 layout path (groupPath/artifactId/version/
@@ -69,7 +96,7 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 func mavenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := strings.Trim(c.Param("path"), "/")
-		if path == "" || strings.Contains(path, "..") {
+		if !mavenValidPath(path) {
 			c.String(http.StatusBadRequest, "invalid maven path")
 			return
 		}
