@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -13,12 +14,15 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -60,7 +64,7 @@ func (f *fakeNpmPackageStore) GetPackage(ctx context.Context, tenantID, registry
 	return *p, nil
 }
 
-func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, registryID, name string, v npmpackage.Version, store func(ctx context.Context) error) (npmpackage.Package, npmpackage.Version, error) {
+func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, registryID, name string, v npmpackage.Version, distTags map[string]string, store func(ctx context.Context) error) (npmpackage.Package, npmpackage.Version, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -68,18 +72,26 @@ func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, regi
 	if _, exists := f.versions[key][v.Version]; exists {
 		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrVersionExists
 	}
+	for _, target := range distTags {
+		if _, ok := f.versions[key][target]; !ok && target != v.Version {
+			return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrInvalidDistTag
+		}
+	}
 	// Holding f.mu across store stands in for the claim's row lock.
 	if err := store(ctx); err != nil {
 		return npmpackage.Package{}, npmpackage.Version{}, err
 	}
 	p, ok := f.packages[key]
 	if !ok {
-		p = &npmpackage.Package{ID: key, TenantID: tenantID, RegistryID: registryID, Name: name, DistTags: map[string]string{}, CreatedAt: time.Now()}
+		p = &npmpackage.Package{ID: key, TenantID: tenantID, RegistryID: registryID, Name: name, DistTags: map[string]string{}, Rev: 1, CreatedAt: time.Now()}
 		f.packages[key] = p
 		f.versions[key] = map[string]npmpackage.Version{}
+	} else {
+		p.Rev++
 	}
 	v.CreatedAt = time.Now()
 	f.versions[key][v.Version] = v
+	maps.Copy(p.DistTags, distTags)
 	p.UpdatedAt = time.Now()
 	return *p, v, nil
 }
@@ -112,20 +124,29 @@ func (f *fakeNpmPackageStore) ListVersions(ctx context.Context, tenantID, regist
 	return out, nil
 }
 
-func (f *fakeNpmPackageStore) SetDeprecated(ctx context.Context, tenantID, registryID, name, version, message string) error {
+func (f *fakeNpmPackageStore) SetDeprecations(ctx context.Context, tenantID, registryID, name string, rev int64, messages map[string]string) (npmpackage.Package, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := npmPkgKey(tenantID, registryID, name)
-	if _, ok := f.packages[key]; !ok {
-		return npmpackage.ErrNotFound
-	}
-	v, ok := f.versions[key][version]
+	p, ok := f.packages[key]
 	if !ok {
-		return npmpackage.ErrNotFound
+		return npmpackage.Package{}, npmpackage.ErrNotFound
 	}
-	v.Deprecated = message
-	f.versions[key][version] = v
-	return nil
+	if p.Rev != rev {
+		return npmpackage.Package{}, npmpackage.ErrRevConflict
+	}
+	for version := range messages {
+		if _, ok := f.versions[key][version]; !ok {
+			return npmpackage.Package{}, npmpackage.ErrNotFound
+		}
+	}
+	for version, message := range messages {
+		v := f.versions[key][version]
+		v.Deprecated = message
+		f.versions[key][version] = v
+	}
+	p.Rev++
+	return *p, nil
 }
 
 func (f *fakeNpmPackageStore) SetDistTag(ctx context.Context, tenantID, registryID, name, tag, version string) (npmpackage.Package, error) {
@@ -143,6 +164,7 @@ func (f *fakeNpmPackageStore) SetDistTag(ctx context.Context, tenantID, registry
 		p.DistTags = map[string]string{}
 	}
 	p.DistTags[tag] = version
+	p.Rev++
 	p.UpdatedAt = time.Now()
 	return *p, nil
 }
@@ -159,34 +181,66 @@ func (f *fakeNpmPackageStore) DeleteDistTag(ctx context.Context, tenantID, regis
 		return npmpackage.Package{}, npmpackage.ErrNotFound
 	}
 	delete(p.DistTags, tag)
+	p.Rev++
 	p.UpdatedAt = time.Now()
 	return *p, nil
 }
 
-func (f *fakeNpmPackageStore) UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string) error {
+func (f *fakeNpmPackageStore) UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string, rev int64, distTags map[string]string) (npmpackage.Package, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := npmPkgKey(tenantID, registryID, name)
-	if _, ok := f.packages[key]; !ok {
-		return npmpackage.ErrNotFound
+	p, ok := f.packages[key]
+	if !ok {
+		return npmpackage.Package{}, npmpackage.ErrNotFound
+	}
+	if p.Rev != rev {
+		return npmpackage.Package{}, npmpackage.ErrRevConflict
 	}
 	if _, ok := f.versions[key][version]; !ok {
-		return npmpackage.ErrNotFound
+		return npmpackage.Package{}, npmpackage.ErrNotFound
 	}
-	delete(f.versions[key], version)
-	if len(f.versions[key]) == 0 {
+	remaining := map[string]bool{}
+	for v := range f.versions[key] {
+		if v != version {
+			remaining[v] = true
+		}
+	}
+	if len(remaining) == 0 {
 		delete(f.packages, key)
 		delete(f.versions, key)
+		return *p, nil
 	}
-	return nil
+	tags := distTags
+	if tags == nil {
+		tags = map[string]string{}
+		for tag, target := range p.DistTags {
+			if target != version {
+				tags[tag] = target
+			}
+		}
+	}
+	for _, target := range tags {
+		if !remaining[target] {
+			return npmpackage.Package{}, npmpackage.ErrInvalidDistTag
+		}
+	}
+	delete(f.versions[key], version)
+	p.DistTags = tags
+	p.Rev++
+	return *p, nil
 }
 
-func (f *fakeNpmPackageStore) UnpublishPackage(ctx context.Context, tenantID, registryID, name string) error {
+func (f *fakeNpmPackageStore) UnpublishPackage(ctx context.Context, tenantID, registryID, name string, rev int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := npmPkgKey(tenantID, registryID, name)
-	if _, ok := f.packages[key]; !ok {
+	p, ok := f.packages[key]
+	if !ok {
 		return npmpackage.ErrNotFound
+	}
+	if p.Rev != rev {
+		return npmpackage.ErrRevConflict
 	}
 	delete(f.packages, key)
 	delete(f.versions, key)
@@ -220,6 +274,8 @@ var _ npmpackage.Store = (*fakeNpmPackageStore)(nil)
 type fakeTokenStore struct {
 	validToken string
 	principal  auth.Principal
+	// others are further valid tokens and their principals.
+	others map[string]auth.Principal
 }
 
 func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
@@ -227,6 +283,9 @@ func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string,
 }
 
 func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
+	if p, ok := f.others[plaintext]; ok {
+		return p, nil
+	}
 	if plaintext != f.validToken {
 		return auth.Principal{}, auth.ErrInvalidToken
 	}
@@ -331,6 +390,22 @@ type npmEnv struct {
 	regs     *fakeRegistries
 	resolver *registries.Resolver
 	blobs    *memstore.Store
+	audits   *recordingAudit
+
+	// Set only by newPostgresNpmEnv: the real store and the ids packages
+	// are written under.
+	pgStore    npmpackage.Store
+	tenantID   string
+	registryID string
+}
+
+// store is the package store holding the env's packages and the tenant and
+// registry they live under.
+func (e *npmEnv) store() (npmpackage.Store, string, string) {
+	if e.pgStore != nil {
+		return e.pgStore, e.tenantID, e.registryID
+	}
+	return e.packages, "t1", hostedID
 }
 
 // addHosted creates another hosted npm registry.
@@ -351,6 +426,13 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: "https://registry.npmjs.org"})
 	resolver := registries.NewResolver(regs)
 
+	rbacStore := rbactest.NewStore()
+	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMUnpublish)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	audits := &recordingAudit{}
+
 	deps := api.Deps{
 		Registry: reg,
 		Gateway:  gw,
@@ -359,17 +441,51 @@ func newNpmEnv(t *testing.T) *npmEnv {
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is
 			// just the role's name (see its doc).
-			principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal: auth.Principal{TenantID: "t1", UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			others: map[string]auth.Principal{
+				// An administrator holds every permission, npm:unpublish included.
+				tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+				// A token with npm:unpublish and nothing else.
+				tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
+				tokenReadOnly:  {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			},
 		},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(rbacStore, nil),
 		RegistryResolver:     resolver,
 		BaseURL:              "https://kurra.example.com",
-		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: true}, BaseURL: "https://kurra.example.com"},
+		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: true}, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
 		Usage:                &fakeUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	return &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs}
+	return &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits}
+}
+
+// Tokens of newNpmEnv besides cg_test (a member: it can publish, deprecate
+// and tag, but not unpublish).
+const (
+	tokenAdmin     = "cg_admin"
+	tokenUnpublish = "cg_unpublish"
+	tokenReadOnly  = "cg_read"
+)
+
+// recordingAudit is the audit sink of the hosted governance seam.
+type recordingAudit struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recordingAudit) Record(_ context.Context, e audit.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+	return nil
+}
+
+func (r *recordingAudit) all() []audit.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]audit.Event(nil), r.events...)
 }
 
 func buildNpmPublishBody(name, version, tarballContent string) []byte {
@@ -605,6 +721,7 @@ func TestNpmDeprecate_SetsAndClearsMessage(t *testing.T) {
 
 	deprecateBody, _ := json.Marshal(map[string]any{
 		"name": "left-pad",
+		"_rev": currentRev(t, router, "left-pad"),
 		"versions": map[string]any{
 			"1.0.0": map[string]any{"name": "left-pad", "version": "1.0.0", "deprecated": "no longer maintained"},
 		},
@@ -628,7 +745,7 @@ func TestNpmUnpublish_WholePackage(t *testing.T) {
 	router := api.NewRouter(deps)
 	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 
-	rec := doNpmRequest(router, http.MethodDelete, "/npm/main/left-pad/-rev/1-kurra", "cg_test", nil)
+	rec := doNpmRequest(router, http.MethodDelete, "/npm/main/left-pad/-rev/"+currentRev(t, router, "left-pad"), tokenAdmin, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -654,7 +771,7 @@ func TestNpmUnpublish_OneOfSeveralVersions_ViaPublishPayload(t *testing.T) {
 			"1.1.0": map[string]any{"name": "left-pad", "version": "1.1.0"},
 		},
 	})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/1-kurra", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/"+currentRev(t, router, "left-pad"), tokenAdmin, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish-via-PUT status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -717,7 +834,7 @@ func TestNpmUnpublish_ViaPublishPayload_MultipleRemovalsConflict(t *testing.T) {
 		"name":     "left-pad",
 		"versions": map[string]any{"1.2.0": map[string]any{"name": "left-pad", "version": "1.2.0"}},
 	})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/1-kurra", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/"+currentRev(t, router, "left-pad"), tokenAdmin, body)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409, body = %s", rec.Code, rec.Body.String())
 	}
@@ -828,7 +945,7 @@ func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 		"dist-tags": map[string]string{"latest": "1.1.0"},
 		"versions":  map[string]any{"1.1.0": map[string]any{"name": "left-pad", "version": "1.1.0"}},
 	})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/1-kurra", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/"+currentRev(t, router, "left-pad"), tokenAdmin, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish one version status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -836,7 +953,7 @@ func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 		t.Fatal("expected 1.0.0 to be unpublished")
 	}
 
-	rec = doNpmRequest(router, http.MethodDelete, "/npm/main/right-pad/-rev/1-kurra", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodDelete, "/npm/main/right-pad/-rev/"+currentRev(t, router, "right-pad"), tokenAdmin, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish package status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}

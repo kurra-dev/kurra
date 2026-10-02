@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
@@ -22,14 +21,20 @@ import (
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
 
-// newPostgresNpmPublishRouter is newNpmPublishTestDeps backed by the real
-// npmpackage/postgres store, so the unique index arbitrates concurrent
-// publishes. KURRA_TEST_DATABASE_URL unset self-skips.
+// newPostgresNpmPublishRouter is newPostgresNpmEnv's router.
 func newPostgresNpmPublishRouter(t *testing.T) http.Handler {
+	t.Helper()
+	return api.NewRouter(newPostgresNpmEnv(t).deps)
+}
+
+// newPostgresNpmEnv is newNpmEnv backed by the real npmpackage/postgres
+// store, so the unique index and the row lock arbitrate concurrent writes,
+// with a new tenant (all the env's tokens belong to it) holding a real
+// hosted registry. KURRA_TEST_DATABASE_URL unset self-skips.
+func newPostgresNpmEnv(t *testing.T) *npmEnv {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -59,20 +64,26 @@ func newPostgresNpmPublishRouter(t *testing.T) http.Handler {
 
 	// A real hosted registry, so the package rows' foreign keys hold.
 	registryStore := registriespg.New(database, "")
-	if _, err := registryStore.Create(ctx, registries.Registry{
+	hostedReg, err := registryStore.Create(ctx, registries.Registry{
 		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
 
-	deps, _ := newNpmPublishTestDeps(t)
-	deps.Tokens = &fakeTokenStore{
-		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: tenant.ID, Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+	env := newNpmEnv(t)
+	tokens := env.deps.Tokens.(*fakeTokenStore)
+	tokens.principal.TenantID = tenant.ID
+	for token, p := range tokens.others {
+		p.TenantID = tenant.ID
+		tokens.others[token] = p
 	}
-	deps.RegistryResolver = registries.NewResolver(registryStore)
-	deps.NpmHosted.(*npmhosted.Handler).Store = npmpackagepg.New(database)
-	return api.NewRouter(deps)
+	env.deps.RegistryResolver = registries.NewResolver(registryStore)
+	env.deps.NpmHosted.(*npmhosted.Handler).Store = npmpackagepg.New(database)
+	env.registryID = hostedReg.ID
+	env.tenantID = tenant.ID
+	env.pgStore = npmpackagepg.New(database)
+	return env
 }
 
 // TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball checks

@@ -79,7 +79,8 @@ func TestHostedRegistries_RealNpmClient(t *testing.T) {
 	hostPort := strings.TrimPrefix(srv.URL, "http://")
 	registry := srv.URL + "/npm/" + hostedSlug + "/"
 	rc := filepath.Join(root, "npmrc")
-	writeFile(t, rc, "registry="+registry+"\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken=cg_test\n")
+	// An administrator's token: it publishes and unpublishes.
+	writeFile(t, rc, "registry="+registry+"\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken="+tokenAdmin+"\n")
 	client := &npmClient{t: t, home: filepath.Join(root, "home"), rc: rc}
 
 	pkgDir := filepath.Join(root, "pkg")

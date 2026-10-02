@@ -166,6 +166,7 @@ import (
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
@@ -752,6 +753,7 @@ func main() {
 		Gateway:         gateway,
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,
+		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
 		Provenance:      npmProvenanceIngester(provenanceIngester),
 		MaxPublishBytes: cfg.PublishLimits.Npm,
 	}

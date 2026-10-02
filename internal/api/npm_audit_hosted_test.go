@@ -29,6 +29,8 @@ func (fakeHostedNpmPublish) ServeMetadata(*gin.Context, registries.Registry, str
 func (fakeHostedNpmPublish) ServeDistTagsList(*gin.Context, registries.Registry, string)    {}
 func (fakeHostedNpmPublish) HandlePublish(*gin.Context)                                     {}
 func (fakeHostedNpmPublish) HandleDelete(*gin.Context)                                      {}
+func (fakeHostedNpmPublish) HandlePost(*gin.Context)                                        {}
+func (fakeHostedNpmPublish) HandleUserLookup(*gin.Context)                                  {}
 
 func (f fakeHostedNpmPublish) HostedNames(_ context.Context, _ string, names []string) (map[string]bool, error) {
 	if f.err != nil {
