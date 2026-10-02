@@ -6688,6 +6688,116 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `upstreams:read` permission on `tenant_id`, like reading the registry. A\ntombstone is the permanent record that a name and version were removed: the registry\nrefuses to publish that version again. `name_key` and `version_key` are the\necosystem's canonical forms (for example PyPI `1.0` and `1.0.0` are both `1`), so\nanother spelling of the same release is the same tombstone. `kind` is `removed` while\nthe version can still be restored, `purged` once its content is gone; a purged\ntombstone is never cleared. Works for removed registries and whatever the license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List a registry's tombstones",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "removed",
+                            "purged"
+                        ],
+                        "type": "string",
+                        "description": "Only this kind",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this package (any spelling)",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/Tombstone"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/PaginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid kind",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/roles": {
             "get": {
                 "security": [
@@ -14214,6 +14324,49 @@
                 }
             }
         },
+        "Tombstone": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "enum": [
+                        "removed",
+                        "purged"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_tombstones.Kind"
+                        }
+                    ]
+                },
+                "name_key": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "registry_id": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "version_key": {
+                    "type": "string"
+                }
+            }
+        },
         "UpdateOrganizationRequest": {
             "type": "object",
             "properties": {
@@ -14561,6 +14714,17 @@
                 "StateActive",
                 "StateRemoved",
                 "StatePurged"
+            ]
+        },
+        "github_com_kurra-dev_kurra_internal_tombstones.Kind": {
+            "type": "string",
+            "enum": [
+                "removed",
+                "purged"
+            ],
+            "x-enum-varnames": [
+                "KindRemoved",
+                "KindPurged"
             ]
         }
     },
