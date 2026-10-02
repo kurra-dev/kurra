@@ -27,6 +27,35 @@ aggregate for the same reason: `make test-functional-publish` (or
 Terraform *provider* publish isn't implemented — modules only, see
 `tests/terraform/README.md`.
 
+## Real-client matrix (`make test-clients`)
+
+Containerised real clients (Maven, Gradle, dotnet, go, crane, terraform,
+npm, ...) driven against the **already running** dev stack, one script per
+client group under [`scripts/matrix/`](scripts/matrix), each printing one
+`PASS:`/`FAIL:` line per check and exiting non-zero on any failure. They
+cover Phase 0 regressions that `curl` cannot prove (client challenge
+behaviour, HEAD, archive URLs, publish semantics). Run all with `make
+test-clients` or one with `make test-clients-<name>`; `make help` lists them.
+
+- Needs the dev stack up (`make dev-up-ee` for the hosted-publish checks;
+  the matrix never starts, resets or restarts it) and Docker.
+- [`scripts/matrix/lib.sh`](scripts/matrix/lib.sh) is the harness: it mints
+  a throwaway admin token on the dev tenant (revoked at exit), starts a
+  `kurra-matrix-ns-*` socat container forwarding `localhost:8080/8081/9000`
+  to `host.docker.internal`, and runs each client in that network namespace
+  so `https://localhost:8080` validates against `deploy/dev-tls/cert.pem`
+  (no verification skipped). Everything it creates is named `kurra-matrix-*`,
+  labelled, and removed on exit.
+- Mirror checks that need real package bytes pull a tiny public package
+  through the dev stack's mirror (the only external traffic besides image
+  pulls); each script says which.
+- Images are pulled on demand and left in place; remove big ones yourself
+  (`docker image rm`) if disk is tight.
+
+| Target | Client(s) | What it checks |
+|---|---|---|
+| `test-clients-smoke` | curl | harness self-check |
+
 ## Prerequisites
 
 ```sh
