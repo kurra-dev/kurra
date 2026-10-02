@@ -6597,7 +6597,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (canonical, e.g. \"v1.0.0\" or\n\"v2.0.0+incompatible\"), \"zip\" (the module source zip, following the standard Go\nmodule zip layout: files rooted under \"\u003cmodule\u003e@\u003cversion\u003e/\"). The module path and\nversion must be valid for each other, the zip must pass the checks `go` itself\napplies (size limits, no symlinks, no nested modules), and its go.mod must\ndeclare the module path; a +incompatible version may omit go.mod. A version\ncannot be uploaded twice, nor again after it was removed.",
+                "description": "Requires the `go_modules:write` permission on `tenant_id`, and a license that\nincludes hosted registries for the organization. Every attempt, refused ones\nincluded, is audited. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (canonical, e.g. \"v1.0.0\" or\n\"v2.0.0+incompatible\"), \"zip\" (the module source zip, following the standard Go\nmodule zip layout: files rooted under \"\u003cmodule\u003e@\u003cversion\u003e/\"), and optionally\n\"time\" (an RFC 3339 commit time, reported as the Time of the version's .info;\nthe upload time when omitted) and \"allow_pseudo\" (\"true\" to accept a\npseudo-version, which is otherwise refused because a module proxy does not list\nthem). The module path and\nversion must be valid for each other, the zip must pass the checks `go` itself\napplies (size limits, no symlinks, no nested modules), and its go.mod must\ndeclare the module path; a +incompatible version may omit go.mod. A version\ncannot be uploaded twice, nor again after it was removed.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -6643,6 +6643,18 @@
                         "name": "zip",
                         "in": "formData",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Commit time, RFC 3339",
+                        "name": "time",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "true to accept a pseudo-version",
+                        "name": "allow_pseudo",
+                        "in": "formData"
                     }
                 ],
                 "responses": {
@@ -6659,7 +6671,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: not licensed",
+                        "description": "forbidden: missing the go_modules:write permission, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12138,7 +12150,61 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list,\n{module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted\nregistry answers from its uploaded modules, and a module or version it does\nnot have is a 404 that never reaches an upstream. A mirror live-proxies\n@latest and @v/list (served stale when the upstream is down) and serves a\nversion's files cache-through, from its own upstream with its own upstream\ncredential. An upstream 404 or 410 is relayed as that status so a GOPROXY\nlist moves on to its next entry. A module path reserved by a hosted registry\nof the organisation, or ever published to one by the tenant, is a 403 on a\nmirror (not a 404, which would let a GOPROXY list fall through to the next\nentry), also when a copy is cached; golang.org/toolchain is never denied. A\nmirror proxies the checksum databases sum.golang.org and\nsum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and\ntile requests) without sending any credential. Accepts Bearer (GOAUTH) and\nBasic (netrc, any user name) credentials.",
+                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list,\n{module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted\nregistry answers from its uploaded modules, and a module or version it does\nnot have is a 404 that never reaches an upstream. A mirror live-proxies\n@latest and @v/list (served stale when the upstream is down) and serves a\nversion's files cache-through, from its own upstream with its own upstream\ncredential. An upstream 404 or 410 is relayed as that status so a GOPROXY\nlist moves on to its next entry. A hosted registry also answers HEAD, conditional\n(If-None-Match, If-Modified-Since) and Range requests, with a strong ETag on\nevery document and Cache-Control private, no-cache. A module path reserved by a hosted registry\nof the organisation, or ever published to one by the tenant, is a 403 on a\nmirror (not a 404, which would let a GOPROXY list fall through to the next\nentry), also when a copy is cached; golang.org/toolchain is never denied. A\nmirror proxies the checksum databases sum.golang.org and\nsum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and\ntile requests) without sending any credential. Accepts Bearer (GOAUTH) and\nBasic (netrc, any user name) credentials.",
+                "tags": [
+                    "go"
+                ],
+                "summary": "Go module proxy (GOPROXY protocol)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}; or sumdb/{name}/{request}",
+                        "name": "module",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "module .info JSON, a newline-separated version list, .mod text, .zip bytes, or a checksum database response",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "module path reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, module or version, or a malformed @v path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable, or the upstream credential could not be resolved",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list,\n{module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted\nregistry answers from its uploaded modules, and a module or version it does\nnot have is a 404 that never reaches an upstream. A mirror live-proxies\n@latest and @v/list (served stale when the upstream is down) and serves a\nversion's files cache-through, from its own upstream with its own upstream\ncredential. An upstream 404 or 410 is relayed as that status so a GOPROXY\nlist moves on to its next entry. A hosted registry also answers HEAD, conditional\n(If-None-Match, If-Modified-Since) and Range requests, with a strong ETag on\nevery document and Cache-Control private, no-cache. A module path reserved by a hosted registry\nof the organisation, or ever published to one by the tenant, is a 403 on a\nmirror (not a 404, which would let a GOPROXY list fall through to the next\nentry), also when a copy is cached; golang.org/toolchain is never denied. A\nmirror proxies the checksum databases sum.golang.org and\nsum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and\ntile requests) without sending any credential. Accepts Bearer (GOAUTH) and\nBasic (netrc, any user name) credentials.",
                 "tags": [
                     "go"
                 ],

@@ -172,6 +172,10 @@ func (goHostedStub) ServeContent(c *gin.Context, _ registries.Registry, _, _, _ 
 	c.String(http.StatusNotFound, "hosted")
 }
 
+func (goHostedStub) ServeUnsupported(c *gin.Context, _ registries.Registry) {
+	c.String(http.StatusMethodNotAllowed, "hosted")
+}
+
 func goMirrorURLs(slug, module string) []string {
 	base := "/go/" + slug + "/" + module
 	return []string{base + "/@latest", base + "/@v/list", base + "/@v/v1.0.0.info", base + "/@v/v1.0.0.mod", base + "/@v/v1.0.0.zip"}

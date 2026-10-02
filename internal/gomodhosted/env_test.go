@@ -146,6 +146,7 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, es
 		return gomodpackage.Package{}, gomodpackage.Version{}, gomodpackage.ErrClaimLost
 	}
 	cur.State = gomodpackage.StateReady
+	cur.PublishedAt = time.Now()
 	pkg.UpdatedAt = time.Now()
 	return *pkg, *cur, nil
 }

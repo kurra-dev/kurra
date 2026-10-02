@@ -115,6 +115,19 @@ type Version struct {
 	RemovedAt    *time.Time
 	RemovedBy    string
 	CreatedAt    time.Time
+	// PublishedAt is when the version became ready; zero until then.
+	PublishedAt time.Time
+	// CommitTime is the commit time the uploader recorded, nil if none.
+	CommitTime *time.Time
+}
+
+// Time is the time the version's .info reports: the recorded commit time,
+// else the time it was published.
+func (v Version) Time() time.Time {
+	if v.CommitTime != nil {
+		return *v.CommitTime
+	}
+	return v.PublishedAt
 }
 
 // Store persists the modules of hosted Go registries. Every method is scoped
