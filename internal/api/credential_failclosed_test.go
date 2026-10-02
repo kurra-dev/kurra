@@ -14,11 +14,13 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // failingCredentialStore stands in for a credential store whose lookup
@@ -27,6 +29,14 @@ type failingCredentialStore struct{ *fakeCredentialStore }
 
 func (failingCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
 	return credential.Resolved{}, errors.New("credential: decrypt: cipher: message authentication failed")
+}
+
+// failingUpstreamCredentials is an upstream credential store whose lookup
+// fails.
+type failingUpstreamCredentials struct{}
+
+func (failingUpstreamCredentials) Resolve(context.Context, string, string) (upstreamcred.Resolved, error) {
+	return upstreamcred.Resolved{}, errors.New("upstreamcred: decrypt: cipher: message authentication failed")
 }
 
 // countingUpstream is a fake upstream that counts every request it gets.
@@ -81,13 +91,14 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 		srv, calls := countingUpstream(t)
 		adapter := &npmreg.Adapter{Upstream: srv.URL, Client: srv.Client()}
 		gw := cache.New(registry.NewManager(), nil)
-		gw.Credentials = failing
+		gw.UpstreamCredentials = failingUpstreamCredentials{}
 		deps := Deps{Gateway: gw}
+		reg := registries.Registry{ID: "r1", UpstreamCredentialID: "cred1"}
 
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, httptest.NewRequest(http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", nil))
 		withTestPrincipal(c)
-		proxyNpmSecurityLive(c, deps, PrincipalFrom(c), adapter, "advisories/bulk", []byte("{}"))
+		proxyNpmSecurityLive(c, deps, PrincipalFrom(c), reg, adapter, "advisories/bulk", []byte("{}"))
 		c.Writer.WriteHeaderNow()
 		assertCredentialFailure(t, rec, calls)
 	})

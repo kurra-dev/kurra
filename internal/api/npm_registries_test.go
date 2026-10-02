@@ -17,9 +17,18 @@ const (
 // withNpmRegistries gives deps a registry resolver holding a mirror and a
 // hosted npm registry for tenant t1, so /npm/<slug>/... routes resolve.
 func withNpmRegistries(deps Deps) Deps {
+	return withNpmMirrorUpstream(deps, "")
+}
+
+// withNpmMirrorUpstream is withNpmRegistries with the npm mirror pointing at
+// upstreamURL (the public registry when empty).
+func withNpmMirrorUpstream(deps Deps, upstreamURL string) Deps {
+	if upstreamURL == "" {
+		upstreamURL = "https://registry.npmjs.org"
+	}
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
-		{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: npmTestMirror, DisplayName: "npmjs", UpstreamURL: "https://registry.npmjs.org"},
+		{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: npmTestMirror, DisplayName: "npmjs", UpstreamURL: upstreamURL},
 		{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: npmTestHosted, DisplayName: "team"},
 	} {
 		if _, err := store.Create(context.Background(), r); err != nil {

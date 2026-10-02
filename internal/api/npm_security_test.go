@@ -18,8 +18,9 @@ import (
 
 // npmSecurityTestDeps builds a Deps wired against a fake npm registry
 // wired the same way npm_upstream_test.go's tests are, for the
-// npmSecurityHandler tests below.
-func npmSecurityTestDeps(settings map[string]any) Deps {
+// npmSecurityHandler tests below. A non-empty upstreamURL is the upstream
+// of tenant t1's npm mirror; empty keeps the public one.
+func npmSecurityTestDeps(upstreamURL string) Deps {
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	deps := Deps{
@@ -33,10 +34,7 @@ func npmSecurityTestDeps(settings map[string]any) Deps {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	if settings != nil {
-		deps.Gateway.Settings = fakeSettingsResolver{settings: settings}
-	}
-	return withNpmRegistries(deps)
+	return withNpmMirrorUpstream(deps, upstreamURL)
 }
 
 // TestNpmSecurityAdvisoriesBulk_PassesThroughVerbatim checks a 200 from
@@ -53,7 +51,7 @@ func TestNpmSecurityAdvisoriesBulk_PassesThroughVerbatim(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: upstream.URL})
+	deps := npmSecurityTestDeps(upstream.URL)
 	router := NewRouter(deps)
 
 	reqBody := []byte(`{"lodash":["4.17.4"]}`)
@@ -84,7 +82,7 @@ func TestNpmSecurityAuditsQuick_PassesThroughVerbatim(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: upstream.URL})
+	deps := npmSecurityTestDeps(upstream.URL)
 	router := NewRouter(deps)
 
 	reqBody := []byte(`{"name":"test","version":"1.0.0","requires":{"left-pad":"1.3.0"},"dependencies":{"left-pad":{"version":"1.3.0"}}}`)
@@ -106,7 +104,7 @@ func TestNpmSecurity_UpstreamNonOKRelayedAsIs(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: upstream.URL})
+	deps := npmSecurityTestDeps(upstream.URL)
 	router := NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{}`))
@@ -128,7 +126,7 @@ func TestNpmSecurity_BodyTooLargeReturns413(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: upstream.URL})
+	deps := npmSecurityTestDeps(upstream.URL)
 	router := NewRouter(deps)
 
 	oversized := bytes.Repeat([]byte("a"), npmSecurityMaxBodyBytes+1)
@@ -158,7 +156,7 @@ func TestNpmSecurity_UsesTenantConfiguredUpstream(t *testing.T) {
 	}))
 	defer private.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: private.URL})
+	deps := npmSecurityTestDeps(private.URL)
 	router := NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
@@ -174,7 +172,7 @@ func TestNpmSecurity_UsesTenantConfiguredUpstream(t *testing.T) {
 // withNpmAuth like every other npm route — not retesting withNpmAuth's own
 // behavior, just that it's wired in here.
 func TestNpmSecurity_MissingAuthReturns401(t *testing.T) {
-	deps := npmSecurityTestDeps(nil)
+	deps := npmSecurityTestDeps("")
 	router := NewRouter(deps)
 
 	req := httptest.NewRequest(http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", bytes.NewReader([]byte(`{}`)))
@@ -188,7 +186,7 @@ func TestNpmSecurity_MissingAuthReturns401(t *testing.T) {
 // TestNpmSecurity_UnknownSubpathReturns404 checks an unrecognized POST
 // path under /npm/ (not one of the two known security subpaths) 404s.
 func TestNpmSecurity_UnknownSubpathReturns404(t *testing.T) {
-	deps := npmSecurityTestDeps(nil)
+	deps := npmSecurityTestDeps("")
 	router := NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/something-else", "cg_test", []byte(`{}`))

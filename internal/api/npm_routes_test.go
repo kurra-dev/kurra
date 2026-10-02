@@ -14,9 +14,9 @@ import (
 
 // npmRoutesRouter is npmSecurityTestDeps with tokens for each role of
 // tenant t1 and one for tenant t2.
-func npmRoutesRouter(t *testing.T, settings map[string]any, baseURL string) http.Handler {
+func npmRoutesRouter(t *testing.T, upstreamURL, baseURL string) http.Handler {
 	t.Helper()
-	deps := npmSecurityTestDeps(settings)
+	deps := npmSecurityTestDeps(upstreamURL)
 	tokens := newFakeTokenStore()
 	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
@@ -40,7 +40,7 @@ func npmErrorBody(t *testing.T, rec *httptest.ResponseRecorder) string {
 }
 
 func TestNpmRoutes_UnknownSlugIs404InNpmShape(t *testing.T) {
-	router := npmRoutesRouter(t, nil, "")
+	router := npmRoutesRouter(t, "", "")
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		rec := doNpmRequest(router, method, "/npm/nope/left-pad", "tok-admin", nil)
 		if rec.Code != http.StatusNotFound {
@@ -57,7 +57,7 @@ func TestNpmRoutes_UnknownSlugIs404InNpmShape(t *testing.T) {
 }
 
 func TestNpmRoutes_UnprefixedPathIsGone(t *testing.T) {
-	router := npmRoutesRouter(t, nil, "")
+	router := npmRoutesRouter(t, "", "")
 	// With no registry segment, "left-pad" is read as the slug, which names
 	// no registry, so an old-style tarball URL reaches nothing.
 	rec := doNpmRequest(router, http.MethodGet, "/npm/left-pad/-/left-pad-1.0.0.tgz", "tok-admin", nil)
@@ -67,7 +67,7 @@ func TestNpmRoutes_UnprefixedPathIsGone(t *testing.T) {
 }
 
 func TestNpmRoutes_SlugOfAnotherTenantIs404(t *testing.T) {
-	router := npmRoutesRouter(t, nil, "")
+	router := npmRoutesRouter(t, "", "")
 	rec := doNpmRequest(router, http.MethodGet, "/npm/"+npmTestMirror+"/left-pad", "tok-other", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for a slug that exists only in tenant t1", rec.Code)
@@ -75,7 +75,7 @@ func TestNpmRoutes_SlugOfAnotherTenantIs404(t *testing.T) {
 }
 
 func TestNpmRoutes_MissingTokenIs401BeforeSlugLookup(t *testing.T) {
-	router := npmRoutesRouter(t, nil, "")
+	router := npmRoutesRouter(t, "", "")
 	req := httptest.NewRequest(http.MethodGet, "/npm/nope/left-pad", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -87,7 +87,7 @@ func TestNpmRoutes_MissingTokenIs401BeforeSlugLookup(t *testing.T) {
 // Writes need npm:publish on every registry; a mirror cannot be published to
 // whoever asks.
 func TestNpmRoutes_WritePermissionAndMirrorRefusal(t *testing.T) {
-	router := npmRoutesRouter(t, nil, "")
+	router := npmRoutesRouter(t, "", "")
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		rec := doNpmRequest(router, method, "/npm/"+npmTestMirror+"/left-pad", "tok-read_only", []byte(`{}`))
 		if rec.Code != http.StatusForbidden {
@@ -112,7 +112,7 @@ func TestNpmRoutes_AuditNeedsOnlyReadAccess(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer upstream.Close()
-	router := npmRoutesRouter(t, map[string]any{npmUpstreamSettingsKey: upstream.URL}, "")
+	router := npmRoutesRouter(t, upstream.URL, "")
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/advisories/bulk", "tok-read_only", []byte(`{"lodash":["4.17.4"]}`))
 	if rec.Code != http.StatusOK {
@@ -129,7 +129,7 @@ func TestNpmRoutes_HostedRegistryNeverFallsThroughToMirror(t *testing.T) {
 		_, _ = w.Write([]byte(`{"name":"left-pad","versions":{}}`))
 	}))
 	defer upstream.Close()
-	router := npmRoutesRouter(t, map[string]any{npmUpstreamSettingsKey: upstream.URL}, "")
+	router := npmRoutesRouter(t, upstream.URL, "")
 
 	for _, path := range []string{
 		"/npm/" + npmTestHosted + "/left-pad",
@@ -156,7 +156,7 @@ func TestNpmRoutes_MirrorTarballURLUsesConfiguredBaseURL(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(doc)
 	}))
 	defer upstream.Close()
-	router := npmRoutesRouter(t, map[string]any{npmUpstreamSettingsKey: upstream.URL}, "https://kurra.example.com/")
+	router := npmRoutesRouter(t, upstream.URL, "https://kurra.example.com/")
 
 	req := httptest.NewRequest(http.MethodGet, "/npm/"+npmTestMirror+"/left-pad", nil)
 	req.Host = "evil.example"

@@ -77,7 +77,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 	t.Run("live bulk", func(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{"lodash":[{"id":1,"severity":"low"}]}`)
-		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
+		deps := npmSecurityTestDeps(srv.URL)
 		deps.NpmHosted = hosted
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
@@ -97,7 +97,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 	t.Run("live quick", func(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{"actions":[],"advisories":{},"muted":[],"metadata":{}}`)
-		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
+		deps := npmSecurityTestDeps(srv.URL)
 		deps.NpmHosted = hosted
 
 		body := `{"name":"app","version":"1.0.0","requires":{"lodash":"^4","@acme/secret":"^1"},` +
@@ -124,7 +124,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 			fetched = append(fetched, pairs...)
 			return map[advisory.NameVersion]json.RawMessage{}, nil
 		}
-		deps := npmAdvisoryTestDeps(store, fetch, nil)
+		deps := npmAdvisoryTestDeps(store, fetch, "")
 		deps.NpmHosted = hosted
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
@@ -145,7 +145,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 	t.Run("lookup error fails closed", func(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{}`)
-		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
+		deps := npmSecurityTestDeps(srv.URL)
 		deps.NpmHosted = fakeHostedNpmPublish{err: errors.New("db down")}
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",

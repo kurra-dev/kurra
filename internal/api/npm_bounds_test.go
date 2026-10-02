@@ -15,20 +15,18 @@ import (
 
 func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 	reg := registry.NewManager()
-	reg.Register(&npm.Adapter{
-		Upstream:         "http://upstream.invalid",
-		Client:           fakeUpstreamClient(body, http.Header{"Content-Type": {"application/json"}}),
-		MaxMetadataBytes: limit,
-	})
+	reg.Register(npm.New())
 	deps := Deps{
 		Registry:             reg,
 		Gateway:              cache.New(reg, memstore.New()),
+		UpstreamHTTPClient:   fakeUpstreamClient(body, http.Header{"Content-Type": {"application/json"}}),
+		NpmMaxMetadataBytes:  limit,
 		Tokens:               &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1"}},
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	return NewRouter(withNpmRegistries(deps))
+	return NewRouter(withNpmMirrorUpstream(deps, "http://upstream.invalid"))
 }
 
 // TestNpmMetadataGET_OversizePackumentIs502 covers that an upstream
