@@ -1468,6 +1468,31 @@ definitions:
       verified_at:
         type: string
     type: object
+  PyPIAdminResult:
+    properties:
+      files:
+        description: |-
+          Files are the filenames the call acted on: the one file of a
+          per-file call, or the files a release restore brought back or a
+          purge covered.
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      state:
+        description: State is the state the listed content is in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+      versions:
+        description: Versions are the releases the call acted on, as first uploaded.
+        items:
+          type: string
+        type: array
+    type: object
   PyPIYankRequest:
     properties:
       reason:
@@ -7127,6 +7152,54 @@ paths:
       summary: Purge a removed registry's content
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}:
+    delete:
+      description: |-
+        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes every active
+        release of the project as removing each one would: the files leave the index at once,
+        the file routes answer 404 and each version is tombstoned. The index still answers
+        200 with no files, so the name stays with the registry. Content is kept until purged.
+        Not gated on the hosted-registry license.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or active release'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a hosted PyPI project
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}:
     delete:
       description: |-
@@ -7184,6 +7257,124 @@ paths:
       summary: Remove a release from a hosted PyPI registry
       tags:
       - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: marks
+        the removed release and its files purged and deletes their content from storage,
+        except objects another file still references (content is shared between files with
+        identical bytes). A permanent purged tombstone stays, so the version can never be
+        uploaded again, and the filenames stay recorded. The release must be removed first
+        (an active release is a 409). Purging a purged release repeats the delete, so a purge
+        that failed part-way can be retried. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to purge
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PyPIAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or release'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the release is not removed, or the registry is a
+            mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a removed PyPI release
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/restore:
+    post:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed release
+        (any spelling of the version) back within the registry's `retention_days` of its
+        removal, with the files its removal took: they are listed and served again and the
+        removal tombstone is cleared. Files removed on their own stay removed. A release past
+        its retention, or purged, is a 409. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to restore
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PyPIAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or release'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, or the registry
+            is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed PyPI release
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/unyank:
     post:
       description: |-
@@ -7313,6 +7504,226 @@ paths:
       summary: Yank a release of a hosted PyPI registry
       tags:
       - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/files/{filename}:
+    delete:
+      description: |-
+        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes one ready file:
+        it leaves the index at once and its file, `.metadata` and provenance routes answer 404.
+        The release and its other files stay. The filename is recorded for good: PyPI never
+        reuses a filename, so uploading it again is refused, even with identical content.
+        Content is kept until purged. Not gated on the hosted-registry license.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Filename of the file
+        in: path
+        name: filename
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or ready file'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove one file of a hosted PyPI release
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/files/{filename}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: marks
+        the removed file purged and deletes its content, except objects another file still
+        references. The filename stays recorded and can never be uploaded again. The file
+        must be removed first (a ready file is a 409). Purging a purged file repeats the
+        delete. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Filename of the file
+        in: path
+        name: filename
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PyPIAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or file'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the file is not removed, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a removed PyPI file
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/files/{filename}/restore:
+    post:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a file that was
+        removed on its own back within the registry's `retention_days` of its removal. A file
+        removed with its release is restored by restoring the release (409 here). A file past
+        its retention, or purged, is a 409, as is one whose release has another source
+        distribution now. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Filename of the file
+        in: path
+        name: filename
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PyPIAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, project or file'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, release removed,
+            or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed PyPI file
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Purges every
+        removed release of the project as purging each one would. Every release must be
+        removed first: a project with an active release is a 409. Allowed whatever the
+        license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PyPIAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or project'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: a release is still active, or the registry is a
+            mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge the removed releases of a PyPI project
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations:
     get:
       description: |-

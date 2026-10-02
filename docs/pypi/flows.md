@@ -69,7 +69,7 @@ sequenceDiagram
         CG-->>Tw: 503 Retry-After
     else claimed
         CG->>S: write <registry-id>/pypi/blobs/sha256/<sha256> (+ .metadata)
-        CG->>DB: finalize: lock release, pending -> ready
+        CG->>DB: finalize: lock release, pending -> ready (claim reaped: 503)
         CG-->>Tw: 200
     end
 ```

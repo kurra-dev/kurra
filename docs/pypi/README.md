@@ -202,16 +202,70 @@ through the governance seam.
 version (`tombstones.CanonicalVersion`), so a version cannot be uploaded again
 under another spelling, and a removal or tombstone covers every spelling.
 
-**Removal** has no wire protocol (real PyPI only removes through its web UI),
-so it is an admin API route:
-`DELETE /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}`
-(needs `pypi:publish`, never license-gated). It soft-removes the release:
-the release and its ready files turn `removed` under the release lock, the
-index drops them and every file route answers 404 at once, a permanent
-tombstone on the canonical version stops it being uploaded again, and the
-content stays in storage. Restoring, purging, and cleaning up stale
-`pending` rows are not implemented yet. A removal is audited
-(`hosted.delete`).
+**Removal, restore and purge** have no wire protocol (real PyPI only removes
+through its web UI), so they are admin API routes under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}`,
+none of them license-gated:
+
+| Call | Permission | Effect |
+| --- | --- | --- |
+| `DELETE .../{name}/{version}` | `pypi:publish` | Removes a release (any spelling of the version). |
+| `DELETE .../{name}` | `pypi:publish` | Removes every active release of the project. |
+| `DELETE .../{name}/files/{filename}` | `pypi:publish` | Removes one file; the release stays. |
+| `POST .../{name}/{version}/restore` | `registries:admin` | Restores a release and the files its removal took. |
+| `POST .../{name}/files/{filename}/restore` | `registries:admin` | Restores a file that was removed on its own. |
+| `POST .../{name}/{version}/purge`, `.../{name}/purge`, `.../{name}/files/{filename}/purge` | `registries:hard_delete` | Deletes the content of removed releases or files for good. |
+
+A removal is a soft delete. The release and its ready files turn `removed`
+(`removed_at`, `removed_by`) in one transaction with the revision bump and a
+permanent `removed` tombstone on the canonical version, so the index drops them
+and the file, `.metadata` and provenance routes answer 404 at once. A removed
+file never falls through to the public mirror. The content stays in storage.
+A project whose releases are all removed stays: its index answers 200 with
+empty `files` and `versions`. Yank is never a removal.
+
+Removing a single file records its filename for good (the file row stays
+`removed`, and then `purged`): Warehouse never reuses a filename, so uploading
+it again is a `400` even with the same bytes, while the release is not
+tombstoned and takes other files. Uploading a version whose canonical key is
+tombstoned is a `403`, in every spelling (`1.0`, `1.0.0` and `01.0` are one
+version; `1.0.0.post0` is another).
+
+Restore needs the content removed no longer ago than the registry's
+`retention_days` (30 by default). It sets the release back to `active` and its
+files to `ready`, clears the `removed` tombstone and bumps the revision. A
+release restores the files its own removal took; a file removed on its own
+before stays removed and is restored by its own call, which answers `409` for
+a file of a removed release (restore the release instead) and when another
+sdist has taken the release's place. After retention, after a purge, or for
+content that is not removed, restore is a `409`.
+
+Purge marks removed content `purged` and keeps a permanent `purged`
+tombstone, then deletes the content-addressed objects (file, `.metadata` and
+provenance) that no other file row references: files with identical bytes
+share one object, which survives until the last of them is purged. The delete
+runs under a registry-wide lock that an upload's claim also takes, so an
+upload never claims an object that is being deleted. It is repeatable: a
+purge whose delete failed leaves the rows purged, and calling it again repeats
+the delete. Content must be removed first (`409` otherwise); a purge also
+works on a removed registry.
+
+Removal, restore and purge are audited through the governance seam
+(`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`).
+
+**Pending claims.** An upload that dies between its claim and its finish leaves
+a `pending` file row that answers `503` with `Retry-After` for its filename. A
+periodic job (`internal/pypipackage/reaper`, a River job, no entitlement check)
+deletes pending rows older than `KURRA_PYPI_PENDING_GRACE` (default 15m) every
+`KURRA_PYPI_REAPER_INTERVAL` (default 5m), with the release and project rows
+when nothing else is in them and the objects only the claim used (never one a
+ready, removed or purged row still references). It never touches `ready`,
+`removed` or `purged` rows. An upload that finishes after its claim was reaped
+answers `503` ("took too long") and publishes nothing. Each reap is audited
+(`hosted.pending_reaped`).
+
+Purging a registry deletes its PyPI project, release and file rows with the
+rest of its content; the tombstones stay.
 
 **Yank** (PEP 592) is the gentler alternative: a flag on the release that
 steers resolvers away without breaking anyone who pinned it.
@@ -345,8 +399,7 @@ available here.
   request is served from a temporary copy because storage cannot read a range.
 - A mirror does not notice a cached file that the upstream later removed or
   quarantined.
-- No restore, purge, or cleanup of a `pending` row left by a crashed upload,
-  and no reservations or strict mode for hosted PyPI yet.
+- No reservations or strict mode for hosted PyPI yet.
 - Attestations: the provenance object has no `publisher` entry, and nothing
   checks that the signer is the project's owner.
 - There's no wire-protocol delete to mimic (real PyPI/Warehouse only allows
