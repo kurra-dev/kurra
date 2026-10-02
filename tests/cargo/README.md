@@ -43,19 +43,22 @@ without repeating that dance.
 
 ## Run (curl — verified)
 
-```sh
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/config.json
-# -> "dl" is rewritten to point back at kurra; "auth-required":true
+Every Cargo URL carries the registry's slug; every tenant starts with a
+mirror registry whose slug is `crates`.
 
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/li/bc/libc | head -c 300
+```sh
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates/config.json
+# -> "dl" and "api" are rewritten to point back at the registry; "auth-required":true
+
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates/li/bc/libc | head -c 300
 # -> newline-delimited JSON, one line per published libc version, proxied live
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/api/v1/crates/libc/0.2.169/download
+  http://localhost:8080/cargo/crates/api/v1/crates/libc/0.2.169/download
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/api/v1/crates/libc/0.2.169/download
+  http://localhost:8080/cargo/crates/api/v1/crates/libc/0.2.169/download
 # cache hit
 ```
 
@@ -75,7 +78,7 @@ usually `~/.cargo/credentials.toml`):
 ```toml
 # .cargo/config.toml (in a throwaway project, or $CARGO_HOME/config.toml)
 [registries]
-kurra = { index = "sparse+http://localhost:8080/cargo/", credential-provider = "cargo:token" }
+kurra = { index = "sparse+http://localhost:8080/cargo/crates/", credential-provider = "cargo:token" }
 ```
 
 ```toml
@@ -96,15 +99,21 @@ isolated `mktemp -d` project and `CARGO_HOME`, never touching your real
 `~/.cargo/`) automatically as part of `make test-functional-cargo`,
 skipping gracefully if `cargo`/`rustc` aren't on `PATH`.
 
-## Publish flow (enterprise-only — `make dev-up-ee`)
+## Publish flow (needs a license with the hosted-registry feature — `make dev-up-ee`)
 
 Self-hosted publish — a tenant's own published crates, kurra as *origin*
-rather than a mirror — is gated behind
-`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
-has it; bring up `make dev-up-ee` instead (mints a fully-featured local
-dev license — see `make/Makefile.enterprise.mk`).
+rather than a mirror — goes to a **hosted** Cargo registry, which needs the
+organization's license to include the hosted-registry feature. `make dev-up`
+has none; `make dev-up-ee` mints a fully-featured local dev license (see
+`make/Makefile.enterprise.mk`). Create a hosted registry first:
 
-`cargo publish`'s real wire protocol is `PUT /cargo/api/v1/crates/new`
+```sh
+curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ecosystem":"cargo","kind":"hosted","slug":"main"}' \
+  http://localhost:8080/api/v1/tenants/<tenant-id>/registries
+```
+
+`cargo publish`'s real wire protocol is `PUT /cargo/<slug>/api/v1/crates/new`
 with a body framed as `<u32 LE metadata length><metadata JSON><u32 LE
 crate length><crate bytes>` — no `cargo` toolchain needed to build one,
 `python3`'s `struct` module does the framing directly:
@@ -121,44 +130,68 @@ EOF
 ```sh
 curl -s -X PUT -H "Authorization: $KURRA_TOKEN" \
   --data-binary @/tmp/cargo-publish-body.bin \
-  http://localhost:8080/cargo/api/v1/crates/new
+  http://localhost:8080/cargo/main/api/v1/crates/new
 # -> {"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}
 
 # Sparse-index path for "kurrapub" (8 chars, IndexPath's default
-# 2/2-prefix case): server-built from Store rows, cksum server-computed
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/ku/rr/kurrapub
-# -> {"name":"kurrapub","vers":"1.0.0","deps":[],"cksum":"...","features":{},"yanked":false,"links":null}
+# 2/2-prefix case): built from the stored rows, cksum server-computed
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/ku/rr/kurrapub
+# -> {"cksum":"...","deps":[],"features":{},"links":null,"name":"kurrapub","vers":"1.0.0","yanked":false}
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/api/v1/crates/kurrapub/1.0.0/download
+  http://localhost:8080/cargo/main/api/v1/crates/kurrapub/1.0.0/download
 # -> 200
 
 # Re-publishing the exact same version is rejected — immutable once published
 curl -s -w "\n%{http_code}\n" -X PUT -H "Authorization: $KURRA_TOKEN" \
   --data-binary @/tmp/cargo-publish-body.bin \
-  http://localhost:8080/cargo/api/v1/crates/new
-# -> {"errors":[{"detail":"cannot publish over the previously published version"}]}
+  http://localhost:8080/cargo/main/api/v1/crates/new
+# -> {"errors":[{"detail":"crate version `1.0.0` is already uploaded"}]}
 # -> 409
+
+# A crate the registry does not have is a 404 — never a fetch from crates.io
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
+  http://localhost:8080/cargo/main/se/rd/serde
+# -> 404
 ```
 
-`cargo yank`/`cargo unyank` are real state transitions, not admin-API
-stubs — flip the sparse-index line's `"yanked"` field in place:
+`cargo yank`/`cargo yank --undo` are real state transitions, not stubs — they
+flip the sparse-index line's `"yanked"` field in place, and a yanked version
+stays downloadable:
 
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" -X DELETE -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/api/v1/crates/kurrapub/1.0.0/yank
+  http://localhost:8080/cargo/main/api/v1/crates/kurrapub/1.0.0/yank
 # -> 200
 
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/ku/rr/kurrapub | grep -o '"yanked":[a-z]*'
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/ku/rr/kurrapub | grep -o '"yanked":[a-z]*'
 # -> "yanked":true
 ```
+
+With a real `cargo`, point a registry at the hosted one and publish a crate
+(`publish = ["kurra"]` is optional):
+
+```toml
+# .cargo/config.toml
+[registries]
+kurra = { index = "sparse+http://localhost:8080/cargo/main/", credential-provider = "cargo:token" }
+```
+
+```sh
+cargo publish --registry kurra
+```
+
+`internal/cargohosted/cargo_client_test.go` drives the real client through
+publish, resolve, build (a crate depending on another under a renamed name
+through a `dep:` feature), yank and unyank against an in-process server, and
+is skipped when `cargo` is not installed.
 
 `cargo owner` is a documented no-op stub — kurra's own RBAC already
 governs who may publish, so there's no separate per-crate ownership
 model:
 
 ```sh
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/api/v1/crates/kurrapub/owners
+curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/api/v1/crates/kurrapub/owners
 # -> {"users":[{"id":1,"login":"<tenant-id>","name":"Tenant <tenant-id>"}]}
 ```
 

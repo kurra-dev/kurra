@@ -2,12 +2,13 @@
 # Hosted cargo publish regressions. Needs the enterprise stack and the 1 MiB
 # publish limits stack.sh sets. (npm and PyPI have their own scripts,
 # npm.sh and pypi.sh.)
-#   cargo (raw publish wire format: real cargo pre-checks the sparse index
-#         and never sends a duplicate, so it cannot reach that bug): a
-#         duplicate is 409 and keeps the original crate; a 2 MiB crate is 413
-# No external registries are contacted. Cargo versions cannot be deleted, so
-# each run leaves a uniquely named crate on the stack; the isolated stack is
-# removed afterwards.
+#   cargo (raw publish wire format, to a hosted Cargo registry of its own:
+#         real cargo pre-checks the sparse index and never sends a
+#         duplicate, so it cannot reach that bug): a duplicate is 409 and
+#         keeps the original crate; a crate the registry does not have is a
+#         404; a 2 MiB crate is 413
+# No external registries are contacted. The hosted registry (and with it the
+# crate) is removed at exit; the isolated stack is removed afterwards.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 source tests/scripts/matrix/lib.sh
@@ -31,6 +32,16 @@ fetch_sha() {
 # ---------------------------------------------------------------- cargo
 CR="kurramx${RUNID}"
 CR_INDEX="${CR:0:2}/${CR:2:2}/${CR}"
+# Each run publishes to a hosted Cargo registry of its own, removed at exit.
+CARGO_SLUG="mx-cargo-r${RUNID}"
+CARGO_REG_ID="$(mx_api -X POST -d "{\"ecosystem\":\"cargo\",\"kind\":\"hosted\",\"slug\":\"${CARGO_SLUG}\"}" \
+  "/api/v1/tenants/${MX_TENANT_ID}/registries" | jq -r '.id // empty')"
+if [ -z "$CARGO_REG_ID" ]; then
+  echo "could not create the hosted Cargo registry ${CARGO_SLUG} (needs the enterprise stack)" >&2
+  exit 2
+fi
+mx_on_exit "mx_api -o /dev/null -X DELETE /api/v1/tenants/${MX_TENANT_ID}/registries/${CARGO_REG_ID}"
+CARGO_URL="${MX_BASE}/cargo/${CARGO_SLUG}"
 u32le() { # N: four little-endian bytes
   local n="$1"
   printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $((n & 255)) $(((n >> 8) & 255)) $(((n >> 16) & 255)) $(((n >> 24) & 255)))"
@@ -57,18 +68,20 @@ CRATE_SHA="$(sha256 <"$WORK/crate.bin")"
 cargo_publish() { # EXPECTED BODY
   local got
   got="$(mx_curl -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: ${MX_TOKEN}" --data-binary "@$2" \
-    "${MX_BASE}/cargo/api/v1/crates/new")"
+    "${CARGO_URL}/api/v1/crates/new")"
   [ "$got" = "$1" ] || { echo "publish answered ${got}, expected $1"; return 1; }
 }
 mx_check "cargo: publish is accepted (200)" cargo_publish 200 /tmp/publish.body
 mx_check "cargo: a duplicate publish is rejected (409)" cargo_publish 409 /tmp/publish.body
 same_crate() {
-  [ "$(fetch_sha "${MX_BASE}/cargo/api/v1/crates/${CR}/1.0.0/download" -H "Authorization: ${MX_TOKEN}")" = "$CRATE_SHA" ] \
+  [ "$(fetch_sha "${CARGO_URL}/api/v1/crates/${CR}/1.0.0/download" -H "Authorization: ${MX_TOKEN}")" = "$CRATE_SHA" ] \
     || { echo "crate changed or disappeared after the duplicate publish"; return 1; }
 }
 mx_check "cargo: the original crate is byte-identical after the duplicate publish" same_crate
 mx_check "cargo: the sparse index still lists the version" bash -c \
-  "docker exec ${MX_CURL_CT} curl -sf --cacert /kurra-cert.pem -H 'Authorization: ${MX_TOKEN}' ${MX_BASE}/cargo/${CR_INDEX} | grep -q '\"vers\":\"1.0.0\"'"
+  "docker exec ${MX_CURL_CT} curl -sf --cacert /kurra-cert.pem -H 'Authorization: ${MX_TOKEN}' ${CARGO_URL}/${CR_INDEX} | grep -q '\"vers\":\"1.0.0\"'"
+mx_check "cargo: a crate the registry does not have is a 404, not a fetch from crates.io" \
+  mx_status 404 -H "Authorization: ${MX_TOKEN}" "${CARGO_URL}/se/rd/serde"
 mx_check "cargo: a 2 MiB crate is rejected with 413" cargo_publish 413 /tmp/big.body
 
 mx_finish

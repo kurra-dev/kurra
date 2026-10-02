@@ -8,17 +8,20 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/cargo/config.json"
+# Every Cargo URL carries a registry slug; "crates" is the default mirror.
+cargo_base="${KURRA_BASE_URL}/cargo/crates"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/cargo/li/bc/libc"
+  "${cargo_base}/config.json"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/cargo/api/v1/crates/libc/0.2.169/download" # cache miss
+  "${cargo_base}/li/bc/libc"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/cargo/api/v1/crates/libc/0.2.169/download" # cache hit
+  "${cargo_base}/api/v1/crates/libc/0.2.169/download" # cache miss
+
+assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
+  "${cargo_base}/api/v1/crates/libc/0.2.169/download" # cache hit
 
 assert_cache_hit cargo
 
@@ -42,7 +45,7 @@ trap 'rm -rf "${cargo_project_dir}" "${cargo_home_dir}"' EXIT
 mkdir -p "${cargo_project_dir}/.cargo"
 cat >"${cargo_project_dir}/.cargo/config.toml" <<EOF
 [registries]
-kurra = { index = "sparse+${KURRA_BASE_URL}/cargo/", credential-provider = "cargo:token" }
+kurra = { index = "sparse+${cargo_base}/", credential-provider = "cargo:token" }
 EOF
 mkdir -p "${cargo_home_dir}"
 cat >"${cargo_home_dir}/credentials.toml" <<EOF
