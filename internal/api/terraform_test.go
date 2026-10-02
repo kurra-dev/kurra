@@ -641,6 +641,42 @@ func TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam(t *testing.T) {
 	}
 }
 
+// TestTerraformModuleArchiveRoute_Head pins UP-TF-15: HEAD on the archive
+// route answers 200 with the exact Content-Length and no body, and a
+// tampered token still 401s.
+func TestTerraformModuleArchiveRoute_Head(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("module-archive-bytes"))
+	}))
+	defer upstream.Close()
+
+	reg := registry.NewManager()
+	reg.Register(&tfregistry.Adapter{Client: upstream.Client()})
+	router := NewRouter(Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()})
+
+	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/vpc.zip", "t1")
+	head := func(enc string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodHead, "/terraform/modules/v1/archive/ns/vpc/aws/1.0.0/"+enc+"?archive=zip", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := head(encoded)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("HEAD returned a body: %q", rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Length"); got != "20" {
+		t.Fatalf("Content-Length = %q, want 20", got)
+	}
+	if rec := head(encoded + "x"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("tampered token: status = %d, want 401", rec.Code)
+	}
+}
+
 func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 	var upstreamCalls int
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

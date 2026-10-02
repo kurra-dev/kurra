@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +36,11 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 	}
 	defer func() { _ = rc.Close() }()
 
+	if c.Request.Method == http.MethodHead {
+		writeHeadForStream(c, rc)
+		return
+	}
+
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
@@ -44,6 +50,21 @@ func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
 		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
+}
+
+// writeHeadForStream answers a HEAD with the exact Content-Length rc would
+// stream and no body (UP-TF-15). Reading rc fills the cache like a GET.
+func writeHeadForStream(c *gin.Context, rc io.Reader) {
+	n, err := io.Copy(io.Discard, rc)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "artifact head read failed", "err", err)
+		c.Status(http.StatusBadGateway)
+		c.Writer.WriteHeaderNow()
+		return
+	}
+	c.Header("Content-Length", strconv.FormatInt(n, 10))
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
 }
 
 // serveArtifactWithAdapter is like serveArtifact, but fetches through a
