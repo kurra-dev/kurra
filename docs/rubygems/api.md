@@ -39,7 +39,7 @@ lapsed organization.
 
 | Method | Path | Body / params | Success | Errors |
 |---|---|---|---|---|
-| POST | `/rubygems/{slug}/api/v1/gems` | raw `.gem` bytes (real `gem push --host`) | 200 `Successfully registered gem: <name> (<version>)` | 400 invalid gem, 403 not licensed, 409 `Repushing of gem versions is not allowed.` or the version was removed or is being pushed (`Retry-After`), 413 over `KURRA_RUBYGEMS_MAX_PUSH_BYTES`, 424 no storage bucket, 502 storage failure |
+| POST | `/rubygems/{slug}/api/v1/gems` | raw `.gem` bytes (real `gem push --host`) | 200 `Successfully registered gem: <name> (<version>)` | 400 invalid gem, 403 not licensed or strict mode is on and no reservation covers the name, 409 `Repushing of gem versions is not allowed.`, or the version was removed or is being pushed (`Retry-After`), or a mirror of the tenant already serves the gem and no override exists (the message names the mirror), 413 over `KURRA_RUBYGEMS_MAX_PUSH_BYTES`, 424 no storage bucket, 502 storage failure |
 | DELETE | `/rubygems/{slug}/api/v1/gems/yank` | form params `gem_name`, `version`, optional `platform` | 200 `Successfully yanked gem: <name> (<version>)` | 400 missing params, 404 no such gem or version, 422 `The version <v> has already been yanked.` |
 | POST, DELETE | `/rubygems/{slug}/api/v1/gems/{name}/owners` | `gem owner --add` / `--remove` | none | 501, nothing changed |
 | GET | `/rubygems/{slug}/api/v1/gems/{name}/owners.yaml`, `owners.json` | `gem owner --list` | none | 404 unknown gem, 501 otherwise |
@@ -80,3 +80,20 @@ None is license-gated.
 | `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the gem; 409 while one is still published. |
 
 See the [README](README.md#removal) for the semantics.
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). Gem names
+compare case-insensitively; `-` and `_` are different characters.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact gem name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a gem another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "rubygems", "name": "rake"}`: records the override (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=rubygems` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=rubygems&name=rake` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=rubygems` | Lists the gem names ever pushed. |
+| `DELETE` | `/ever-hosted?ecosystem=rubygems&name=rake[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |

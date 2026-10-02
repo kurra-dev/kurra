@@ -75,6 +75,25 @@ erDiagram
 - `registry_id` and `tenant_id` cascade from `registries` and `tenants`; purging a
   registry also runs a purge hook that deletes its rows.
 
+### Namespace and trust tables
+
+Not RubyGems-specific, shared with the other ecosystems (`internal/reservations`):
+`registry_reserved_names` (per-registry reservations, unique across the
+organisation), `ever_hosted_names` (primary key tenant, ecosystem, name; the
+first registry that pushed it) and `shadow_public_overrides` (primary key tenant,
+ecosystem, name; `override_by`, `override_at`). The RubyGems name in all three is
+the lowercase name. `rubygemspackage.Store` answers the two RubyGems questions
+those need: `AllVersionsPurged(tenant, name)` (true when no version of the gem in
+any of the tenant's registries is in a state other than `purged`, or there is no
+row) and `FindHostedName` (a gem whose name key matches reservation globs in
+another hosted registry of the organisation that still has a non-purged
+version). Both are registered per ecosystem in `cmd/kurra`
+(`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The RubyGems
+prober (`internal/rubygemshosted.Prober`) and `catalog.PrefixChecker` (is
+anything cached under a mirror's key prefix, here
+`<registry-id>/rubygems/<registry-id>/<name>-<digit>`) back the guardrail's cache
+fallback.
+
 `.gem` bytes live in `storage.Store` under the registry's own prefix, content
 addressed: `<registry-id>/rubygems/blobs/sha256/<sha256 of the .gem>`. A key is
 never rewritten with different bytes, and deleting the registry's prefix deletes
