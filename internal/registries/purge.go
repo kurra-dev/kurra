@@ -21,6 +21,29 @@ type PurgeStore interface {
 	MarkContentDeleted(ctx context.Context, tenantID, id string) (Registry, error)
 }
 
+// PurgeHook deletes what an ecosystem keeps outside the registry's storage
+// prefix (its package and version rows) when a registry of that ecosystem is
+// purged. PurgeRegistry must be idempotent: a purge that failed part-way is
+// repeated.
+type PurgeHook interface {
+	// Ecosystem is the ecosystem whose registries the hook is called for.
+	Ecosystem() string
+	PurgeRegistry(ctx context.Context, r Registry) error
+}
+
+type purgeHookFunc struct {
+	ecosystem string
+	fn        func(ctx context.Context, r Registry) error
+}
+
+func (h purgeHookFunc) Ecosystem() string                                   { return h.ecosystem }
+func (h purgeHookFunc) PurgeRegistry(ctx context.Context, r Registry) error { return h.fn(ctx, r) }
+
+// NewPurgeHook adapts fn to a PurgeHook for the ecosystem.
+func NewPurgeHook(ecosystem string, fn func(ctx context.Context, r Registry) error) PurgeHook {
+	return purgeHookFunc{ecosystem: ecosystem, fn: fn}
+}
+
 // Purger purges a removed registry: the admin purge endpoint and the
 // retention job both go through it, so there is one implementation.
 type Purger struct {
@@ -28,6 +51,9 @@ type Purger struct {
 	Content ContentResolver
 	// Invalidator, if set, is told once the registry is marked purged.
 	Invalidator Invalidator
+	// Hooks run, for registries of their ecosystem, after the storage
+	// prefix is deleted and before the content-deleted time is recorded.
+	Hooks []PurgeHook
 }
 
 // Purge marks r purged, deletes everything under its storage prefix and
@@ -56,6 +82,14 @@ func (p Purger) Purge(ctx context.Context, r Registry) (Registry, int, error) {
 	deleted, err := prefixes.DeletePrefix(ctx, StoragePrefix(purged.ID))
 	if err != nil {
 		return purged, 0, fmt.Errorf("registries: delete content of %s: %w", purged.ID, err)
+	}
+	for _, hook := range p.Hooks {
+		if hook.Ecosystem() != purged.Ecosystem {
+			continue
+		}
+		if err := hook.PurgeRegistry(ctx, purged); err != nil {
+			return purged, deleted, fmt.Errorf("registries: purge %s rows of %s: %w", purged.Ecosystem, purged.ID, err)
+		}
 	}
 	done, err := p.Store.MarkContentDeleted(ctx, purged.TenantID, purged.ID)
 	if err != nil {

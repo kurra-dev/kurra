@@ -56,6 +56,12 @@ func keys(ecosystem, name, version string) (nameKey, versionKey string, err erro
 }
 
 func (s *Store) Add(ctx context.Context, tenantID, registryID, ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
+	return Add(ctx, s.db, tenantID, registryID, ecosystem, name, version, kind, reason, createdBy)
+}
+
+// Add is Store.Add on any bun connection, so a package store can write the
+// tombstone in the same transaction as the state change it records.
+func Add(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
 	if !kind.Valid() {
 		return tombstones.Tombstone{}, false, tombstones.ErrInvalidKind
 	}
@@ -81,7 +87,7 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, ecosystem, name, 
 		CreatedAt  time.Time
 		Created    bool
 	}
-	err = s.db.NewRaw(`INSERT INTO registry_tombstones
+	err = db.NewRaw(`INSERT INTO registry_tombstones
 			(tenant_id, registry_id, ecosystem, name_key, version_key, kind, reason, created_by)
 		SELECT r.tenant_id, r.id, r.ecosystem, ?, ?, ?, ?, ?
 		FROM registries r WHERE r.id = ? AND r.tenant_id = ? AND r.ecosystem = ?
@@ -104,6 +110,11 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, ecosystem, name, 
 }
 
 func (s *Store) IsTombstoned(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+	return IsTombstoned(ctx, s.db, tenantID, registryID, ecosystem, name, version)
+}
+
+// IsTombstoned is Store.IsTombstoned on any bun connection.
+func IsTombstoned(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string) (bool, error) {
 	nameKey, versionKey, err := keys(ecosystem, name, version)
 	if errors.Is(err, tombstones.ErrNotTombstonable) {
 		return false, nil
@@ -111,12 +122,17 @@ func (s *Store) IsTombstoned(ctx context.Context, tenantID, registryID, ecosyste
 	if err != nil {
 		return false, err
 	}
-	return s.db.NewSelect().Model((*dbTombstone)(nil)).
+	return db.NewSelect().Model((*dbTombstone)(nil)).
 		Where("tenant_id = ? AND registry_id = ? AND name_key = ? AND version_key = ?", tenantID, registryID, nameKey, versionKey).
 		Exists(ctx)
 }
 
 func (s *Store) ClearRemoved(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+	return ClearRemoved(ctx, s.db, tenantID, registryID, ecosystem, name, version)
+}
+
+// ClearRemoved is Store.ClearRemoved on any bun connection.
+func ClearRemoved(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string) (bool, error) {
 	nameKey, versionKey, err := keys(ecosystem, name, version)
 	if errors.Is(err, tombstones.ErrNotTombstonable) {
 		return false, nil
@@ -124,7 +140,7 @@ func (s *Store) ClearRemoved(ctx context.Context, tenantID, registryID, ecosyste
 	if err != nil {
 		return false, err
 	}
-	res, err := s.db.NewDelete().Model((*dbTombstone)(nil)).
+	res, err := db.NewDelete().Model((*dbTombstone)(nil)).
 		Where("tenant_id = ? AND registry_id = ? AND name_key = ? AND version_key = ? AND kind = ?",
 			tenantID, registryID, nameKey, versionKey, string(tombstones.KindRemoved)).Exec(ctx)
 	if err != nil {

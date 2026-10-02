@@ -49,6 +49,32 @@ func TestPastRetention(t *testing.T) {
 	}
 }
 
+// RestoreCutoff applies the same rule as PastRetention to one removal time.
+func TestRestoreCutoff(t *testing.T) {
+	now := time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC)
+	cutoff := RestoreCutoff(30, now)
+	for _, tt := range []struct {
+		name      string
+		removedAt time.Time
+		want      bool // restorable
+	}{
+		{"just removed", now, true},
+		{"one second inside", cutoff.Add(time.Second), true},
+		{"exactly at the end", cutoff, false},
+		{"long ago", cutoff.AddDate(-1, 0, 0), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.removedAt.After(cutoff); got != tt.want {
+				t.Errorf("restorable = %v, want %v", got, tt.want)
+			}
+			removed := Registry{State: StateRemoved, DeletedAt: &tt.removedAt, RetentionDays: 30}
+			if got := !PastRetention(removed, now); got != tt.want {
+				t.Errorf("PastRetention disagrees: restorable = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRetentionEnd(t *testing.T) {
 	removedAt := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
 	got := RetentionEnd(Registry{State: StateRemoved, DeletedAt: &removedAt, RetentionDays: 30})
