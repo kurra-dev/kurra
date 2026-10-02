@@ -1,7 +1,7 @@
 ##@ Client matrix (real clients in containers)
 
 # Regression checks driven by real clients (mvn, gradle, dotnet, go,
-# crane, terraform, npm, ...) in containers. Containers and networks are
+# crane, terraform, npm, pip, twine, uv, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
 # (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-publish
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-publish
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -55,6 +55,10 @@ test-clients-terraform: ## terraform + OpenTofu: module download ?archive= hint,
 test-clients-npm: ## npm 10 + 11: hosted publish/install/unpublish/restore, strict mode, mirror deny, oversize 413
 	./tests/scripts/matrix/npm.sh
 
+.PHONY: test-clients-pypi
+test-clients-pypi: ## pip (current + 22.1), twine, uv, Poetry: hosted upload/install/yank/remove, strict mode, mirror credential and deny
+	./tests/scripts/matrix/pypi.sh
+
 .PHONY: test-clients-publish
-test-clients-publish: ## pip/cargo hosted publish: duplicate keeps the original, oversize is 413
+test-clients-publish: ## cargo hosted publish: duplicate keeps the original, oversize is 413
 	./tests/scripts/matrix/publish.sh
