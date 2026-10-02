@@ -43,8 +43,8 @@ has no write protocol to adapt, unlike npm/PyPI/Maven/NuGet/Cargo.
 - Cache-through `.info`/`.mod`/`.zip` fetch for a specific version, with
   the same coalescing/fetch-mode/credential support every fixed-upstream
   ecosystem gets.
-- Bearer-token inbound auth (`withGoAuth`), correct in principle, but
-  see the auth caveat below.
+- Inbound auth (`withGoAuth`): Bearer, or HTTP Basic with the token as
+  the password (netrc); see the auth caveat below.
 - **Enterprise-only:** self-hosted publish: a tenant's own uploaded
   modules, kurra as origin rather than a mirror, via an admin-API
   upload endpoint (GOPROXY itself has no write protocol). See the
@@ -71,14 +71,14 @@ nothing populates it automatically yet.
   by reading the toolchain source (`cmd/go/internal/web/http.go` rejects
   URL-embedded userinfo outright; `cmd/go/internal/auth.AddCredentials`
   panics if the scheme isn't `https`) and reproducing the error live.
-  This isn't a wrong scheme (`withGoAuth`'s Bearer choice is right); it's
-  a structural gap: auth against `/go/*` is unverifiable with a real `go`
+  This isn't a wrong scheme (`withGoAuth` accepts both Bearer and
+  Basic); it's a structural gap: auth against `/go/*` is unverifiable with a real `go`
   binary until kurra sits behind TLS. `KURRA_TLS_CERT_FILE`/
   `_KEY_FILE` is the fix; full loop-closure still needs a CA-trusted
   cert, not just any TLS termination.
-- Same as npm/PyPI/NuGet: the `@latest`/`@v/list` live-proxy bypasses
-  `cache.Gateway`: no credential, no per-upstream rate limit, no
-  coalescing, no conditional requests.
+- The `@latest`/`@v/list` live-proxy goes through
+  `cache.Gateway.FetchMetadataLive`: credentialed, rate-limited against the
+  per-upstream budget, coalesced, and revalidated with conditional requests.
 - No `GONOSUMCHECK`/`GOSUMDB` mirroring (`sum.golang.org`): a client has
   to set `GOSUMDB=off` or otherwise route around kurra for checksum
   verification; only the module proxy protocol itself is implemented.

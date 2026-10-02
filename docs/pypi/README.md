@@ -94,10 +94,10 @@ available here.
 - HTML-only simple-index clients (`pip` before 21.2, or any tool that
   doesn't send the PEP 691 `Accept` header) aren't supported: kurra
   always requests and returns the JSON variant.
-- Same as npm: the simple-index proxy is a plain `http.DefaultClient`
-  call, outside `cache.Gateway` entirely: no outbound credential, no
-  per-upstream rate limit, no request coalescing, no conditional
-  requests. Only the cached file path gets any of those.
+- The simple-index proxy goes through `cache.Gateway.FetchMetadataLiveStale`:
+  credentialed, rate-limited against the per-upstream budget, coalesced, and
+  revalidated with conditional requests (a last good copy is served stale
+  during an upstream outage).
 - Single fixed upstream pair: no per-tenant private-index hostname the
   way Docker/Helm support.
 - **Self-hosted publish's own documented gap**: there's no wire-protocol

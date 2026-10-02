@@ -39,7 +39,8 @@ the unlist-vs-delete simplification this makes).
   list live-proxy, cache-through package-content fetch: same
   coalescing/fetch-mode/credential support as every fixed-upstream
   ecosystem.
-- Bearer-token inbound auth.
+- Inbound auth (`withNugetAuth`): Bearer, or HTTP Basic (password = token)
+  after a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on push.
 - **Enterprise-only:** self-hosted publish: a tenant's own pushed
   packages, kurra as origin rather than a mirror. See the paragraph
   above and `enterprise/nugetpublish`.
@@ -58,16 +59,9 @@ today; nothing populates it automatically yet.
 
 ## Missing features / known gaps
 
-- **Auth scheme is unverified and plausibly wrong.** No `dotnet`/`nuget`
-  CLI was available to test against; standard `NuGet.Config`
-  `packageSourceCredentials` sends HTTP Basic by convention, but
-  `withNugetAuth` only accepts Bearer today: the same mismatch PyPI had
-  before its wrapper was made Basic-only (see `tests/nuget/README.md`).
-  If a real client 401s, this is the first thing to check.
-- Same as npm/PyPI: both live-proxied routes (service index, version
-  list) bypass `cache.Gateway`: no credential, no per-upstream rate
-  limit, no coalescing, no conditional requests. Only the cached package-
-  content path gets any of those.
+- Both live-proxied routes (service index, version list) go through
+  `cache.Gateway.FetchMetadataLive`: credentialed, rate-limited against the
+  per-upstream budget, coalesced, and revalidated with conditional requests.
 - Only `PackageBaseAddress` is rewritten in the service index: search,
   autocomplete, and every other v3 resource still point at the real
   `api.nuget.org`, so a client using them for anything beyond install/

@@ -11,7 +11,7 @@ sequenceDiagram
     Dn->>CG: GET /nuget/v3/index.json (Bearer <token>)
     CG->>TS: VerifyToken
     TS-->>CG: Principal
-    CG->>Up: GET /v3/index.json (always anonymous)
+    CG->>Up: GET /v3/index.json (tenant credential if configured)
     Up-->>CG: service index JSON
     CG->>CG: rewrite PackageBaseAddress/* @id -> kurra flat-container route
     CG-->>Dn: 200 rewritten index

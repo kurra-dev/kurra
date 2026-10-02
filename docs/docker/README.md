@@ -27,7 +27,9 @@ itself, an SSRF hole, since fixed).
 ## Current features
 
 - Digest-addressed manifest and blob GET cached through `cache.Gateway`;
-  tag-addressed manifest GET and `tags/list` live-proxied (mutable).
+  tag-addressed manifest GET and `tags/list` live-proxied (mutable). A
+  sha256 digest-addressed fetch is hashed against the requested digest
+  before it is stored or served: a mismatch is 502 and nothing is cached.
 - Real distribution-spec `WWW-Authenticate: Bearer` challenge + `/v2/
   token` exchange: verified live against a real `docker login`/`docker
   pull` (`make dev-up`'s local stack, and the standalone
@@ -80,9 +82,6 @@ itself, an SSRF hole, since fixed).
   Sigstore-verification engine those three use would work here unchanged
   once a manifest can actually land. See `docs/helm/README.md` for why a
   Helm **virtual registry** isn't blocked the same way.
-- **`HEAD` against a manifest 404s**: only `GET` is handled.
-  Harmless in practice (real clients fall back to `GET` on a failed
-  `HEAD`, confirmed during a real pull), but a real gap, not yet fixed.
 - STS `AssumeRole` against a real cross-account AWS setup isn't
   verified (only exercised against local rustfs, which doesn't
   meaningfully test cross-account STS).

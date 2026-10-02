@@ -42,7 +42,9 @@ own `req` key, and swapping a renamed dependency's `name`/`package`
 
 - `config.json` live-proxy + rewrite, per-crate sparse-index live-proxy,
   cache-through `.crate` download: same coalescing/fetch-mode/credential
-  support every fixed-upstream ecosystem gets.
+  support every fixed-upstream ecosystem gets. A not-yet-cached `.crate`
+  is verified against its index line's `cksum` (sha256) before it is
+  stored or served: a mismatch is 502 and nothing is cached.
 - Raw-`Authorization`-header inbound auth (`withCargoAuth`), matching
   RFC 3139 and the current Cargo Book.
 - The `auth-required: true` + 401-then-retry bootstrap real `cargo`
@@ -76,9 +78,11 @@ nothing populates it automatically yet.
   running kurra server. The raw-`Authorization`-header auth scheme in
   particular is the least-confidence part of this implementation: if a
   real `cargo` 401s, that's the first thing to check.
-- Same as npm/PyPI/NuGet/Go: both live-proxied routes (`config.json`, the
-  sparse-index file) bypass `cache.Gateway`: no credential, no
-  per-upstream rate limit, no coalescing, no conditional requests.
+- The sparse-index file goes through `cache.Gateway.FetchMetadataLive`
+  (credentialed, rate-limited, coalesced, conditional requests). `config.json`
+  does not: it is fetched with a plain `http.DefaultClient` call, so it is
+  anonymous, outside the per-upstream rate limit, and has no coalescing or
+  conditional requests.
 - Single fixed upstream pair: no per-tenant private-registry hostname.
 - **Self-hosted publish's own documented gaps**: `cargo owner --add`/`--remove` is a no-op stub: kurra has
   no per-crate ownership model separate from tenant RBAC, so these
