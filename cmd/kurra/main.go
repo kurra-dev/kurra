@@ -933,9 +933,24 @@ func main() {
 		Entitlement:    entitlementChecker,
 		MaxUploadBytes: cfg.PublishLimits.Go,
 	}
+	everHostedPurgeCheck[registries.Go] = goModuleHosted
 	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		goModuleHosted.RegisterRoutes(admin, d.Registries)
 	}
+
+	// Removes pending hosted-Go version rows that crashed uploads left behind.
+	// No entitlement check.
+	stopGoReaper, err := newGoReaperExtension(ctx, jobqueuePool, gomodPackages, gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire go pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopGoReaper(stopCtx); err != nil {
+			slog.Error("go pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 
 	// Uploading a tenant's own Terraform modules is likewise an
 	// enterprise-only capability — nil in the OSS build. See

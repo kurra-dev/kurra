@@ -226,6 +226,11 @@ type Config struct {
 	RubyGemsPendingGrace   time.Duration
 	RubyGemsReaperInterval time.Duration
 
+	// GoPendingGrace and GoReaperInterval are the same for pending hosted Go
+	// module version rows (internal/gomodpackage/reaper).
+	GoPendingGrace   time.Duration
+	GoReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -526,6 +531,8 @@ func Load() Config {
 		CargoReaperInterval:        getEnvDuration("KURRA_CARGO_REAPER_INTERVAL", 5*time.Minute),
 		RubyGemsPendingGrace:       getEnvDuration("KURRA_RUBYGEMS_PENDING_GRACE", 15*time.Minute),
 		RubyGemsReaperInterval:     getEnvDuration("KURRA_RUBYGEMS_REAPER_INTERVAL", 5*time.Minute),
+		GoPendingGrace:             getEnvDuration("KURRA_GO_PENDING_GRACE", 15*time.Minute),
+		GoReaperInterval:           getEnvDuration("KURRA_GO_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

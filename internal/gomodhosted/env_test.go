@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/zip"
 
@@ -101,7 +102,7 @@ func (f *fakeStore) GetVersion(_ context.Context, tenantID, registryID, escapedM
 func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, escapedModule string, v gomodpackage.Version, store func(ctx context.Context) error) (gomodpackage.Package, gomodpackage.Version, error) {
 	f.mu.Lock()
 	k := key(tenantID, registryID, escapedModule)
-	if f.tombs[k+"|"+v.VersionKey] {
+	if f.tombs[tombKey(tenantID, registryID, escapedModule, v.VersionKey)] {
 		f.mu.Unlock()
 		return gomodpackage.Package{}, gomodpackage.Version{}, gomodpackage.ErrVersionRemoved
 	}
@@ -126,6 +127,7 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, es
 	}
 	claim := v
 	claim.State, claim.CreatedAt = gomodpackage.StatePending, time.Now()
+	claim.PendingSince = &claim.CreatedAt
 	f.versions[k][v.VersionKey] = &claim
 	f.mu.Unlock()
 
@@ -173,7 +175,7 @@ func (f *fakeStore) tombstone(tenantID, registryID, escapedModule, version strin
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tombs[key(tenantID, registryID, escapedModule)+"|"+versionKey] = true
+	f.tombs[tombKey(tenantID, registryID, escapedModule, versionKey)] = true
 }
 
 var _ gomodpackage.Store = (*fakeStore)(nil)
@@ -263,6 +265,17 @@ func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -286,6 +299,7 @@ const (
 	mirrorSlug  = "go-proxy"
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 )
 
 // env is the router wiring of the hosted Go tests: tenant t1 with a hosted
@@ -313,6 +327,11 @@ type env struct {
 	tombstone func(modulePath, version string)
 	// removeRegistry soft-removes the hosted registry.
 	removeRegistry func()
+	// ageRemovals moves the removal time of a module's removed versions back
+	// by d, to pass a retention period.
+	ageRemovals func(modulePath string, d time.Duration)
+	// database is set by newPostgresEnv only.
+	database *bun.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -329,6 +348,13 @@ func newEnv(t *testing.T) *env {
 		e.fake.tombstone(e.tenant, e.hosted, escaped, version)
 	}
 	e.removeRegistry = func() { e.regs.remove(e.hosted) }
+	e.ageRemovals = func(modulePath string, d time.Duration) {
+		escaped, err := module.EscapePath(modulePath)
+		if err != nil {
+			panic(err)
+		}
+		e.fake.backdateRemovals(e.tenant, e.hosted, escaped, d)
+	}
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
@@ -365,6 +391,7 @@ func newEnv(t *testing.T) *env {
 			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
@@ -429,11 +456,20 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
 		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A member of a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
 	e.deps.Registries = regStore
+	e.database = database
+	e.ageRemovals = func(modulePath string, d time.Duration) {
+		_, err := database.NewRaw("UPDATE go_module_versions SET removed_at = removed_at - make_interval(secs => ?) WHERE removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ? AND module_id IN (SELECT id FROM go_modules WHERE escaped_module = ?)",
+			d.Seconds(), tenant.ID, hostedReg.ID, escapedPath(modulePath)).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age removals: %v", err)
+		}
+	}
 	e.packages = gomodpackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages

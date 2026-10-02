@@ -39,13 +39,16 @@ import (
 // another upload of the same version in flight.
 const uploadRetryAfter = "5"
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
-// RegisterRoutes registers the admin-API upload endpoint for the modules of a
-// hosted Go registry: GOPROXY has no public write protocol to mimic.
+// RegisterRoutes registers the admin-API endpoints for the modules of a
+// hosted Go registry: the upload, which GOPROXY has no public write protocol
+// for, and the removal, restore and purge of uploaded content.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -54,6 +57,7 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	// The go_modules:write check is in the handler, so a refused attempt is
 	// audited with the registry it named.
 	modules.POST("", e.uploadHandler(regs))
+	e.registerAdminRoutes(modules, regs)
 }
 
 // uploadCall is one upload request: it audits every refusal, so no attempt
@@ -225,8 +229,9 @@ func readModuleUpload(u *uploadCall, maxZip int64, up *moduleUpload) bool {
 }
 
 // hostedGoRegistry loads the hosted Go registry of the request, writing the
-// error and returning false when there is none.
-func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
+// error and returning false when there is none. includeRemoved also finds a
+// removed registry, for purging.
+func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -236,7 +241,11 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry,
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.Go {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "go registry lookup")
@@ -246,7 +255,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry,
 		return reg, false
 	}
 	if reg.Kind != registries.KindHosted {
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; modules can only be uploaded to a hosted registry")
+		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; only hosted registries hold uploaded modules")
 		return reg, false
 	}
 	return reg, true
@@ -288,7 +297,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry,
 func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxZip := e.maxZipBytes()
 	return func(c *gin.Context) {
-		reg, ok := hostedGoRegistry(c, regs)
+		reg, ok := hostedGoRegistry(c, regs, false)
 		if !ok {
 			return
 		}
