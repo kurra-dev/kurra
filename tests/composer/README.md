@@ -1,34 +1,37 @@
 # Composer cache test
 
 Validates kurra's Composer (Packagist "provider v2") pull-through cache
-(`internal/registry/composer`, `internal/api/composer.go`), its
-tenant-configured upstream admin API (`internal/composerupstream`), and
-the self-hosted publish flow (`internal/composerhosted`).
+(`internal/registry/composer`, `internal/api/composer.go`), its registries
+admin API, and the hosted registry flow (`internal/composerhosted`).
 See [docs/composer/README.md](../../docs/composer/README.md) for the full
 design.
 
-**Verified with a real client** (2026-09-29): Composer 2 (the `composer:2`
-image) installs `psr/log` through the mirror with `http-basic` auth
-(`COMPOSER_AUTH`, token as password), and a second cold install serves the
-dist from kurra's cache. On the published upstream, real `composer install`
-resolves and installs an uploaded package by exact version. These are what
+**Verified with a real client**: Composer 2 (the `composer:2` image) installs
+`psr/log` through the mirror with `http-basic` auth (`COMPOSER_AUTH`, token as
+password), and a second cold install serves the dist from kurra's cache. On a
+hosted registry, real `composer install` resolves the highest stable version of
+a requirement, installs it with the dist shasum verified, installs a branch
+version from the `~dev` document, is refused with a wrong token and fails
+cleanly on a package the registry does not hold. These are what
 `tests/scripts/functional-composer.sh` and `functional-composer-publish.sh`
-run (`make test-functional`); curl below is only for the kurra admin API
-and inspection. Composer also POSTs download stats straight to
-packagist.org (`notify-batch` is left pointing upstream, a known gap).
+run (`make test-functional`), and what `internal/composerhosted`'s
+`TestRealComposerClient` runs against an in-process kurra with the same
+container image; curl below is only for the kurra admin API and inspection.
+Composer also POSTs download stats straight to packagist.org (`notify-batch` is
+left pointing upstream, a known gap).
 
-Like apt, Composer has no single default upstream: a tenant configures at
-least one (`internal/composerupstream`) before any request resolves. See
-"Local dev stack" below for how that's handled without a manual step.
+Every Composer URL carries a registry slug (`/composer/<slug>/...`): a
+tenant has any number of Composer registries, each a mirror of an upstream
+repository or a hosted origin. See "Local dev stack" below for the seeded
+mirror.
 
 See `../README.md` first for how to start the server and get a token.
 
 ## Local dev stack (recommended)
 
-`make setup-dev` (once) then `make dev-up` seeds a `packagist` Composer
-upstream pointed at `https://repo.packagist.org` (`cmd/devseed`), no
-credential configured. Auth is HTTP Basic with the kurra token as the
-password:
+`make setup-dev` (once) then `make dev-up` gives the tenant a `packagist` Composer
+mirror pointed at `https://repo.packagist.org`, no credential configured.
+Auth is HTTP Basic with the kurra token as the password:
 
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
@@ -67,9 +70,9 @@ make test-functional   # or: tests/scripts/functional-composer.sh
 
 ## Inspecting the wire (curl)
 
-For debugging only. `packages.json`'s `metadata-url` is rewritten to kurra
-and `providers-url`/`provider-includes` are removed; every `dist.url` in
-`p2/...` is a signed 5-minute `dist/{token}` route back to kurra:
+For debugging only. `packages.json`'s `metadata-url` is rewritten to the
+registry and `providers-url`/`provider-includes` are removed; every `dist.url`
+in `p2/...` is a signed 5-minute `dist/{token}` route back to kurra:
 
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
@@ -80,75 +83,61 @@ curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/packagist/p2
 ```
 
 A tampered or expired (> 5 min) token is a 401; a token minted for a
-different tenant is a 403.
+different tenant is a 403. A slug that is not one of the tenant's Composer
+registries, or a path with no slug (`/composer/packages.json`), is a 404.
 
-## Admin API — configuring your own upstream
+## Admin API — your own mirror registry
 
 The script's step 3 drives this lifecycle and installs through the new
-upstream with real composer, then confirms it fails after delete.
+registry with real composer, then confirms it fails after removal.
 `<tenant-id>` is from bootstrap:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"name":"Extra Packagist","slug":"extra","upstream_base":"https://repo.packagist.org"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams
-# -> 201, "kind":"mirror" (the default)
+  -d '{"ecosystem":"composer","kind":"mirror","slug":"extra","upstream_url":"https://repo.packagist.org"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+# -> 201, note the "id"
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
   https://localhost:8080/composer/extra/packages.json
 # -> 200, immediately usable
-
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams
-# -> lists "packagist" and "extra"
 ```
 
-A private repo needing auth gets a credential scoped to that upstream row
-(applies to the `packages.json`/`p2` fetch only, never to dist downloads):
-
-```sh
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"ecosystem":"composer","upstream_id":"<upstream-id-from-create>","scheme":"basic","username":"deploy","secret":"repo-token"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/credentials
-# -> 201
-```
-
-Deleting the upstream also deletes its credential (best-effort):
+A private repository needing auth references a shared upstream credential
+(`upstream_credential_id` when creating the registry, or by updating it); the
+credential applies to the `packages.json`/`p2` fetch only, never to dist
+downloads. Removing the registry makes its slug a 404 at once:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams/<upstream-id>
-# -> 204
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
   https://localhost:8080/composer/extra/packages.json
-# -> 404 "unknown composer upstream"
+# -> 404 "registry not found"
 ```
 
-## Publish flow (enterprise-only — `make dev-up-ee`)
+## Hosted registry flow (needs the hosted-registry license — `make dev-up-ee`)
 
-Self-hosted publish is gated behind `entitlement.FeaturePrivateRegistry`.
-`make dev-up`'s OSS build never has it; bring up `make dev-up-ee` instead
-(mints a fully-featured local dev license, see
-`make/Makefile.enterprise.mk`). Composer has no client push protocol, so
-this is a plain admin-API upload, not a `composer` command.
+Creating a hosted registry and uploading to it are gated behind the license's
+hosted-registry feature. `make dev-up`'s OSS build never has it; bring up
+`make dev-up-ee` instead (mints a fully-featured local dev license, see
+`make/Makefile.enterprise.mk`). Composer has no client push protocol, so the
+upload is a plain admin-API call, not a `composer` command.
 
-Create an upstream with `kind: "published"` (`upstream_base` is required
-but never read for this kind):
+Create a hosted registry:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"name":"Internal packages","slug":"internal","upstream_base":"https://repo.packagist.org","kind":"published"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams
+  -d '{"ecosystem":"composer","kind":"hosted","slug":"internal"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
 # -> 201, note the "id"
 ```
 
-Build a package zip with `composer.json` at its root (or one directory
-deep, as a GitHub archive has it) and upload it (curl: Composer has no
-push protocol):
+Build a package zip with `composer.json` at its root (or one directory deep, as
+a GitHub archive has it) and upload it:
 
 ```sh
 mkdir -p /tmp/kurra-composer-pkg/src && cd /tmp/kurra-composer-pkg
@@ -161,8 +150,8 @@ cd -
 
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   -F version=1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams/<upstream-id>/packages
-# -> {"ok":true}
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
+# -> {"ok":true,"name":"kurra/demo","version":"1.0.0"}
 ```
 
 Consume it with the real client (same `real_client` invocation as above,
@@ -170,34 +159,41 @@ Consume it with the real client (same `real_client` invocation as above,
 `https://localhost:8080/composer/internal`); `vendor/kurra/demo/src/Demo.php`
 appears. This is `tests/scripts/functional-composer-publish.sh`.
 
-`version_normalized` is computed (`1.0.0` -> `1.0.0.0`, `-beta2`/`-RC1`/
-`-patch` suffixes, `dev-branch` passthrough, `N.x-dev`); a version that
-cannot be normalized is rejected with 400. Inspect the wire with curl:
+Versions are normalized the way Composer does (`1.0.0` -> `1.0.0.0`,
+`-beta2`/`-RC1`/`-patch` suffixes, `dev-branch` passthrough, `N.x-dev`); a
+version that cannot be normalized is rejected with 400, and `1.0.0`, `v1.0.0` and
+`1.0.0.0` are one version. Inspect the wire with curl:
 
 ```sh
 curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/kurra/demo.json | jq
-# -> packages["kurra/demo"][0]: the uploaded composer.json plus "version", "version_normalized",
-#    and dist {"type":"zip","url":".../composer/internal/files/kurra/demo/1.0.0.zip","time":...}
-#    — no "shasum"
+# -> packages["kurra/demo"][0]: the uploaded composer.json plus "name", "version",
+#    "version_normalized", "time", and dist {"type":"zip",
+#    "url":".../composer/internal/files/kurra/demo/1.0.0.zip","shasum":"<sha1>"}
 
 curl -sk -H "Authorization: $BASIC" -o /tmp/downloaded.zip \
   https://localhost:8080/composer/internal/files/kurra/demo/1.0.0.zip
 cmp /tmp/downloaded.zip /tmp/kurra-demo-1.0.0.zip && echo identical
 ```
 
-Re-uploading the same version is rejected (409, immutable once published;
-the existing version's stored file is left untouched):
+Branch versions (`dev-main`, `2.x-dev`) are listed in the `~dev` document
+(`p2/kurra/demo~dev.json`) and the tagged ones in the plain document; either
+with nothing in it is a 404.
+
+Re-uploading the same version, or another spelling of it, is rejected (409,
+immutable once published; the existing version's stored file is left
+untouched):
 
 ```sh
 curl -sk -w "\n%{http_code}\n" -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
-  -F version=1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/composer-upstreams/<upstream-id>/packages
+  -F version=v1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
 # -> 409 conflict
 ```
 
-Uploading against a `mirror` upstream is a 422. A tenant's own published
-downloads are tracked under `Ecosystem` `"composer-published"`, separately
-from the `"composer"` mirror.
+Uploading to a mirror registry is a 409 and to an unknown one a 404. A package
+the hosted registry does not have is a 404 (`/composer/internal/p2/psr/log.json`)
+that never reaches Packagist. A tenant's own hosted downloads are tracked under
+`Ecosystem` `"composer-published"`, separately from the `"composer"` mirror.
 
 ## Known simplifications
 
@@ -208,4 +204,5 @@ from the `"composer"` mirror.
 - Dist downloads (often GitHub) are uncredentialed and subject to
   GitHub's anonymous rate limits; there's no per-third-party-host rate
   limiter.
-- Published: no delete/yank, `~dev` served same as stable, no `shasum`.
+- Hosted: no removal, restore or purge of a version yet, no reservations, no
+  `ETag` on the generated documents.

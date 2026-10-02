@@ -2,86 +2,93 @@
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ COMPOSER_UPSTREAMS : owns
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure, per upstream"
-    COMPOSER_UPSTREAMS ||--o{ COMPOSER_PACKAGES : "published kind only"
+    TENANTS ||--o{ REGISTRIES : owns
+    REGISTRIES ||--o{ COMPOSER_PACKAGES : "hosted kind only"
     COMPOSER_PACKAGES ||--o{ COMPOSER_PACKAGE_VERSIONS : has
 
-    COMPOSER_UPSTREAMS {
-        uuid id PK
-        uuid tenant_id FK
-        text name
-        text slug UK "unique per tenant, not global — matched against the request path"
-        text upstream_base "e.g. https://repo.packagist.org; unused for published"
-        text kind "mirror (default) or published, CHECK-constrained"
-        timestamptz created_at
-    }
-    UPSTREAM_CREDENTIALS {
+    REGISTRIES {
         uuid id PK
         uuid tenant_id FK
         text ecosystem "composer"
-        text upstream_id "scoped to one composer_upstreams row"
-        text scheme "bearer / basic / raw"
-        bytea secret_encrypted "AES-256-GCM"
+        text kind "mirror or hosted"
+        text slug "unique per tenant and ecosystem, immutable"
+        text upstream_url "mirrors only"
+        uuid upstream_credential_id "mirrors only, optional"
     }
     COMPOSER_PACKAGES {
         uuid id PK
         uuid tenant_id FK
-        uuid upstream_id FK "real FK, ON DELETE CASCADE"
-        text vendor "UK with upstream_id, name"
+        uuid registry_id FK "ON DELETE CASCADE"
+        text vendor "UK with registry_id, name"
         text name
         timestamptz created_at
         timestamptz updated_at
     }
     COMPOSER_PACKAGE_VERSIONS {
         uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
         uuid package_id FK
-        text version "UK with package_id — immutable"
+        text version "UK with package_id, as published"
+        text version_key "UK with package_id, version_normalized"
+        boolean dev "a branch version, served in the ~dev document"
         jsonb composer_json "the uploaded composer.json, parsed at upload"
-        text content_digest "sha256 of the zip"
+        text content_digest "sha256 of the zip; the blob key"
+        text content_sha1 "the dist shasum"
         bigint size_bytes
+        text published_by
+        text state "pending, ready, removed or purged"
+        timestamptz pending_since "set while pending"
+        timestamptz removed_at
+        text removed_by
         timestamptz created_at
     }
 ```
 
-`composer_upstreams` is a separate table/package
-(`internal/composerupstream`) from `oci_upstreams` and `apt_upstreams`,
-not a generalization of either. Like `apt_upstreams` it has no
-`registry_hostname_claims` row (dispatch is by path slug, so a plain
-`UNIQUE (tenant_id, slug)` suffices). It was deliberately not merged into
-a shared path-addressed upstream package on a sample of two.
+Hosted packages belong to a hosted registry: `composer_packages` carries
+`tenant_id` and `registry_id`, so the same `vendor/name` in two registries of a
+tenant is two independent packages, and every store call takes both ids (a
+registry id of another tenant finds nothing). Deleting a registry cascades to its
+packages and versions, and purging one does it through a purge hook
+(`composerpackage.NewPurgeHook`) as well, together with the registry's storage
+prefix. The tables were recreated with this shape (the earlier tables held
+disposable data and were scoped to a tenant's upstream row).
 
-`kind` was added by a follow-up migration (`DEFAULT 'mirror'`, so every
-pre-existing row backfilled to a mirror).
+A version is keyed twice per package: by the spelling it was published under
+(`version`) and by `version_key`, its `version_normalized`, which
+`tombstones.CanonicalVersion` computes (`1.0.0`, `v1.0.0` and `1.0.0.0` share
+`1.0.0.0`; `-b2` and `-beta2` share `-beta2`). A branch version (`dev-main`,
+`2.x-dev`, `1.0.0-dev`) is not tombstonable, since a branch moves, and is
+normalized separately; it is still held once.
 
-`upstream_credentials.upstream_id` is polymorphic across
-`oci_upstreams`/`apt_upstreams`/`composer_upstreams`/`rpm_upstreams` with
-no DB-level FK; integrity is enforced at the application layer, and the
-delete handler removes the credential explicitly. By contrast,
-`composer_packages.upstream_id` only ever points at one table, so it gets
-a real FK: deleting a `published` upstream cascades to its packages and
-versions (the stored zip blobs are not removed).
+The version row is the claim on its key while an upload is in flight
+(`state = 'pending'`, with `pending_since`), becomes `ready` when the zip is
+written, and is deleted again if the write fails. Readers see only `ready`
+versions. `removed` and `purged` are reserved for removal and are never published
+over: a tombstone check runs inside the claim transaction too.
 
-The `composer_packages`/`composer_package_versions` tables are populated
-by the admin upload, which needs the hosted-registry license; the
-migration is `IF NOT EXISTS`, so databases that already have the tables
-keep working.
+## Stored bytes
 
-## Cached and stored bytes
-
+- **Hosted zips** are stored content-addressed at
+  `<registry-id>/composer/blobs/sha256/<digest>` under the registry's storage
+  prefix (`registries.StoragePrefix`), through `Gateway.PutBlob`, which leaves an
+  object already at the key alone and never deletes one on failure, since another
+  version with identical bytes may rely on it. The catalog and usage label is
+  `composer-published`, apart from the mirror's `composer`.
 - **Mirror dist archives** live in `storage.Store`, keyed by
-  `registry.Artifact{Ecosystem:"composer", Path:<decoded real dist URL>}.CacheKey()`.
-  `UpstreamID`, `Name` and `Version` are deliberately empty: the URL is
-  fully qualified and globally unique, and two tenants (or upstreams)
-  fetching the same GitHub archive share one entry. The signed token is
-  never part of the key (its embedded expiry would defeat caching).
-- **Published zips** are stored via `Gateway.PutDirect` under
-  `registry.Artifact{Ecosystem:"composer-published", UpstreamID, Name:"vendor/name", Version, Path:"zip"}`.
-  The separate ecosystem label keeps them apart from mirror dist entries
-  and from usage of the mirror.
+  `registry.Artifact{Ecosystem:"composer", Path:<decoded real dist URL>, RegistryID}.CacheKey()`:
+  the URL is fully qualified and the registry id keeps two mirrors apart. The
+  signed token is never part of the key (its embedded expiry would defeat
+  caching).
 - `packages.json`/`p2` for a mirror are never durably cached
-  (`FetchMetadataLive`'s in-memory ETag cache only saves upstream
-  bandwidth); for a published upstream they are built from DB rows on
-  every read.
-- Rate limiting keys off the real resolved host
-  (`Adapter.UpstreamHost()`), not the shared `"composer"` label.
+  (`FetchMetadataLive`'s in-memory ETag cache only saves upstream bandwidth);
+  for a hosted registry they are built from database rows on every read.
+- Rate limiting keys off the real resolved host (`Adapter.UpstreamHost()`), not
+  the shared `"composer"` label.
+
+## Leftover tenant upstream rows
+
+`composer_upstreams` (`internal/composerupstream`) predates registries and is no
+longer read by any route: a mirror is its registry row. Its admin routes remain,
+but `kind: "published"` rows can no longer be created and no row answers a
+request.

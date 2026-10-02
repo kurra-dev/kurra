@@ -57,7 +57,7 @@ test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus u
 	./tests/scripts/functional-apt.sh
 
 .PHONY: test-functional-composer
-test-functional-composer: ## Composer p2 metadata + dist cache-hit through kurra, plus upstream admin CRUD (tests/composer, curl — see script header)
+test-functional-composer: ## Composer p2 metadata + dist cache-hit through kurra, plus mirror registry admin CRUD (tests/composer, curl — see script header)
 	./tests/scripts/functional-composer.sh
 
 .PHONY: test-functional-rpm
@@ -118,7 +118,7 @@ test-functional-terraform-publish: ## Terraform module admin-API publish flow th
 	./tests/scripts/functional-terraform-publish.sh
 
 .PHONY: test-functional-composer-publish
-test-functional-composer-publish: ## Composer published-upstream admin-API publish flow through kurra (tests/composer, curl — see script header)
+test-functional-composer-publish: ## Composer hosted-registry admin-API publish flow through kurra (tests/composer, curl — see script header)
 	./tests/scripts/functional-composer-publish.sh
 
 .PHONY: test-functional-rpm-publish
