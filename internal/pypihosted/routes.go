@@ -17,40 +17,57 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
 // maxYankReasonLength bounds a yank reason, which clients print.
 const maxYankReasonLength = 1024
 
 // RegisterRoutes registers the admin-API endpoints that change a hosted PyPI
-// registry's releases: removal and PEP 592 yank and unyank. `twine upload`'s
-// own wire protocol has neither, and real PyPI only offers them in its web
-// UI, so these are genuine /api/v1 admin routes, not ecosystem adapter
-// routes, all under
-// /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version},
+// registry's content: removal of a project, a release or one file, restore,
+// purge, and PEP 592 yank and unyank. `twine upload`'s own wire protocol has
+// none of them, and real PyPI only offers them in its web UI, so these are
+// genuine /api/v1 admin routes, not ecosystem adapter routes, all under
+// /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name},
 // name given as originally uploaded (PEP 503-normalized before the lookup,
 // same as every read path here). None is license-gated, so a lapsed
-// organization can still remove and yank what it uploaded. All need
-// pypi:publish, the permission that governs uploading and removing.
+// organization can still remove, yank, restore and purge what it uploaded.
+// Removal and yank need pypi:publish, the permission that governs uploading;
+// restore needs registries:admin and purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	pkgs := admin.Group("/tenants/:tenant_id/registries/:registry_id/pypi-packages")
 	perm := api.RequireAdminPermission(rbac.PermissionPyPIPublish)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
+	pkgs.DELETE("/:name", perm, e.deletePackageHandler(regs))
+	pkgs.DELETE("/:name/files/:filename", perm, e.deleteFileHandler(regs))
 	pkgs.DELETE("/:name/:version", perm, e.deleteReleaseHandler(regs))
 	pkgs.POST("/:name/:version/yank", perm, e.yankHandler(regs))
 	pkgs.POST("/:name/:version/unyank", perm, e.unyankHandler(regs))
+	pkgs.POST("/:name/:version/restore", restore, e.restoreReleaseHandler(regs))
+	pkgs.POST("/:name/files/:filename/restore", restore, e.restoreFileHandler(regs))
+	pkgs.POST("/:name/:version/purge", purge, e.purgeReleaseHandler(regs))
+	pkgs.POST("/:name/files/:filename/purge", purge, e.purgeFileHandler(regs))
+	pkgs.POST("/:name/purge", purge, e.purgePackageHandler(regs))
 }
 
 // hostedPyPIRegistry loads the hosted PyPI registry of the request, writing
-// the error and returning false when there is none.
-func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string) (registries.Registry, bool) {
+// the error and returning false when there is none. includeRemoved also finds
+// a removed registry, for purging.
+func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, c.Param("registry_id"))
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, c.Param("registry_id"))
 	if err != nil || reg.Ecosystem != registries.PyPI {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, what+" registry lookup")
@@ -89,13 +106,13 @@ func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string) (regis
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version} [delete]
 func (e *Handler) deleteReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		reg, ok := hostedPyPIRegistry(c, regs, "pypi release delete")
+		reg, ok := hostedPyPIRegistry(c, regs, "pypi release delete", false)
 		if !ok {
 			return
 		}
 		normalizedName := pypipackage.NormalizeName(c.Param("name"))
 		principal := api.PrincipalFrom(c)
-		files, err := e.Store.RemoveRelease(c.Request.Context(), reg.TenantID, reg.ID, normalizedName, c.Param("version"), principal.UserID, "")
+		files, err := e.Store.RemoveRelease(c.Request.Context(), reg.TenantID, reg.ID, normalizedName, c.Param("version"), principalActor(principal), "removed by an administrator")
 		if errors.Is(err, pypipackage.ErrNotFound) {
 			api.WriteError(c, http.StatusNotFound, api.CodeNotFound, "no such uploaded release")
 			return
@@ -180,7 +197,7 @@ func (e *Handler) unyankHandler(regs RegistryLookup) gin.HandlerFunc { return e.
 
 func (e *Handler) setYanked(regs RegistryLookup, yank bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		reg, ok := hostedPyPIRegistry(c, regs, "pypi yank")
+		reg, ok := hostedPyPIRegistry(c, regs, "pypi yank", false)
 		if !ok {
 			return
 		}

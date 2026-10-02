@@ -52,6 +52,22 @@ var ErrSdistExists = errors.New("pypipackage: release already has an sdist")
 // reaped before the upload finished. Nothing was published.
 var ErrClaimLost = errors.New("pypipackage: the upload took too long and its claim expired")
 
+// ErrNotRemoved is returned by a restore or purge of content that is not in
+// the state the operation needs (restoring something still live, purging
+// something that is not removed yet).
+var ErrNotRemoved = errors.New("pypipackage: content is not removed")
+
+// ErrPurged is returned by a restore of content that was purged.
+var ErrPurged = errors.New("pypipackage: content was purged")
+
+// ErrRetentionEnded is returned by a restore of content removed before the
+// retention cutoff.
+var ErrRetentionEnded = errors.New("pypipackage: the retention period of the removed content has ended")
+
+// ErrReleaseNotActive is returned by a restore of a single file whose
+// release is itself removed: the release is restored instead.
+var ErrReleaseNotActive = errors.New("pypipackage: the file's release is removed")
+
 // File and release states. A file is pending while its upload is in flight
 // (the row is the claim on the filename), ready once uploaded, removed after
 // a soft removal and purged once its content is deleted. A release is active
@@ -183,6 +199,17 @@ func (f File) MetadataKey(registryID string) string { return BlobKey(registryID,
 // ProvenanceKey is the object key of the file's attestations.
 func (f File) ProvenanceKey(registryID string) string { return BlobKey(registryID, f.ProvenanceSHA256) }
 
+// PendingClaim is a file row left pending by an upload.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	Name       string // normalized
+	Filename   string
+	Version    string
+	Since      time.Time
+}
+
 // Store persists the PyPI projects of hosted registries. Every method is
 // scoped to one registry of one tenant; a registry id of another tenant
 // finds nothing.
@@ -234,6 +261,73 @@ type Store interface {
 	// removed and a removed tombstone is written, in one transaction. The
 	// content is kept. ErrNotFound if there is no active release.
 	RemoveRelease(ctx context.Context, tenantID, registryID, normalizedName, version, by, reason string) (int, error)
+
+	// RemovePackage removes every active release of the project as
+	// RemoveRelease does, in one transaction, and returns them with the
+	// number of files removed. The project row stays, so the name remains
+	// the registry's. ErrNotFound if there is no active release.
+	RemovePackage(ctx context.Context, tenantID, registryID, normalizedName, by, reason string) ([]Release, int, error)
+
+	// RemoveFile soft-removes one ready file and bumps the project's
+	// revision. The filename stays recorded for good, so it is never
+	// uploaded again, and the release stays. Content is kept. ErrNotFound if
+	// there is no ready file of that name.
+	RemoveFile(ctx context.Context, tenantID, registryID, normalizedName, filename, by string) (File, error)
+
+	// RestoreRelease brings a removed release back with the files its
+	// removal took (files removed on their own stay removed), clears its
+	// removal tombstone and bumps the revision. A release removed at or
+	// before notBefore is ErrRetentionEnded (see registries.RestoreCutoff), a
+	// purged one ErrPurged, an active one ErrNotRemoved, one that does not
+	// exist ErrNotFound. It returns the release and how many files returned.
+	RestoreRelease(ctx context.Context, tenantID, registryID, normalizedName, version string, notBefore time.Time) (Release, int, error)
+
+	// RestoreFile brings a file removed on its own back to ready, with the
+	// same errors as RestoreRelease; ErrReleaseNotActive when its release is
+	// removed (restore the release), ErrSdistExists when another source
+	// distribution took the release's place.
+	RestoreFile(ctx context.Context, tenantID, registryID, normalizedName, filename string, notBefore time.Time) (File, error)
+
+	// PurgeRelease marks a removed release and its removed files purged and
+	// upgrades the release's tombstone to purged, in one transaction, then
+	// calls deleteBlobs with the keys of those files' content (file,
+	// metadata and provenance objects) that no other live file row
+	// references. The delete runs under a registry-wide lock that uploads
+	// also take, so an upload cannot claim a blob that is being deleted.
+	// Repeating the call for a purged release repeats the delete, so a
+	// failed one can be retried. ErrNotRemoved for an active release,
+	// ErrNotFound if it does not exist. It returns the release and the number
+	// of its files.
+	PurgeRelease(ctx context.Context, tenantID, registryID, normalizedName, version, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Release, int, error)
+
+	// PurgePackage purges every removed release of the project as
+	// PurgeRelease does. ErrNotRemoved if any release is still active,
+	// ErrNotFound if there is none to purge.
+	PurgePackage(ctx context.Context, tenantID, registryID, normalizedName, by string, deleteBlobs func(ctx context.Context, keys []string) error) ([]Release, int, error)
+
+	// PurgeFile purges one removed file (the file of a removed release or
+	// one removed on its own), with PurgeRelease's blob handling. Repeating
+	// it for a purged file repeats the delete. ErrNotRemoved for a file that
+	// is ready or pending, ErrNotFound if it does not exist.
+	PurgeFile(ctx context.Context, tenantID, registryID, normalizedName, filename, by string, deleteBlobs func(ctx context.Context, keys []string) error) (File, error)
+
+	// ListStalePending returns up to limit pending file claims older than
+	// cutoff.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+
+	// ReapPending deletes a pending claim that is still pending and older
+	// than cutoff, with its release and project rows if nothing else is left
+	// in them, and calls deleteBlobs with the keys of the claim's content that
+	// no other file row references. Both happen under the same lock as an
+	// upload's claim, so a finishing upload either finds its claim gone
+	// (ErrClaimLost) or keeps its content. It reports false, without calling
+	// deleteBlobs, when the claim is gone or no longer stale. If deleteBlobs
+	// fails the claim stays.
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (reaped bool, err error)
+
+	// AllVersionsPurged reports whether nothing of the project is left in
+	// any hosted PyPI registry of the tenant but purged content.
+	AllVersionsPurged(ctx context.Context, tenantID, normalizedName string) (bool, error)
 
 	// DeleteRegistryRows deletes every row of the registry, for a purged
 	// registry. It is idempotent.

@@ -165,9 +165,53 @@ func TestRealClients_TwineUploadsAndPipInstalls(t *testing.T) {
 	}
 
 	// A removed release is gone for the clients at once.
+	pinned := func(target string) (string, error) {
+		return c.run(c.home, filepath.Join(c.venv, "bin", "pip"), "install", "--no-cache-dir", "--no-deps", "--index-url", indexURL, "--target", filepath.Join(c.home, target), "kurra-demo==1.2.3")
+	}
 	removeRelease(t, e, "kurra-demo", "1.2.3")
-	if out, err := c.run(c.home, filepath.Join(c.venv, "bin", "pip"), "install", "--no-cache-dir", "--no-deps", "--index-url", indexURL, "--target", filepath.Join(c.home, "site-gone"), "kurra-demo==1.2.3"); err == nil {
+	if out, err := pinned("site-gone"); err == nil {
 		t.Fatalf("pip installed a removed release:\n%s", out)
+	} else if !strings.Contains(out, "No matching distribution") {
+		t.Fatalf("pip's failure for a removed release:\n%s", out)
+	}
+	uvPinned := func(target string) (string, error) {
+		uv, err := exec.LookPath("uv")
+		if err != nil {
+			return "", nil
+		}
+		return c.run(c.home, uv, "pip", "install", "--no-cache", "--no-deps", "--index-url", indexURL, "--target", filepath.Join(c.home, target), "kurra-demo==1.2.3")
+	}
+	_, uvErr := exec.LookPath("uv")
+	if out, err := uvPinned("uv-gone"); uvErr == nil && err == nil {
+		t.Fatalf("uv installed a removed release:\n%s", out)
+	}
+	// The removed file's route is a 404 for a client that holds its URL (a
+	// lockfile), not a fall-through to a public index.
+	locked := "/pypi/main/files/kurra-demo/" + filepath.Base(files[0])
+	if rec := get(router, locked, "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("locked URL of a removed file: status = %d, want 404", rec.Code)
+	}
+
+	// Restore makes the pin install again; a purge ends it for good.
+	restoreURL := e.pkgURL("kurra-demo", "1.2.3", "restore")
+	if rec := adminPost(router, restoreURL, tokenAdmin, ""); rec.Code != http.StatusOK {
+		t.Fatalf("restore: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if out, err := pinned("site-restored"); err != nil {
+		t.Fatalf("pip install after the restore: %v\n%s", err, out)
+	}
+	if out, err := uvPinned("uv-restored"); err != nil {
+		t.Fatalf("uv install after the restore: %v\n%s", err, out)
+	}
+	removeRelease(t, e, "kurra-demo", "1.2.3")
+	if rec := adminPost(router, e.pkgURL("kurra-demo", "1.2.3", "purge"), tokenAdmin, ""); rec.Code != http.StatusOK {
+		t.Fatalf("purge: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if out, err := pinned("site-purged"); err == nil {
+		t.Fatalf("pip installed a purged release:\n%s", out)
+	}
+	if rec := adminPost(router, restoreURL, tokenAdmin, ""); rec.Code != http.StatusConflict {
+		t.Fatalf("restore after the purge: status = %d, want 409", rec.Code)
 	}
 	if e.upstreamHits.Load() != 0 {
 		t.Fatalf("upstream received %d requests, want 0", e.upstreamHits.Load())

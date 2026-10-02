@@ -210,6 +210,7 @@ func (f *fakeStore) PutFile(ctx context.Context, tenantID, registryID, name, dis
 	}
 	claim := file
 	claim.ReleaseID, claim.State, claim.CreatedAt = rel.ID, pypipackage.StatePending, time.Now()
+	claim.PendingSince = &claim.CreatedAt
 	f.files[key][file.Filename] = &claim
 	hook := f.afterClaim
 	f.mu.Unlock()
@@ -226,7 +227,11 @@ func (f *fakeStore) PutFile(ctx context.Context, tenantID, registryID, name, dis
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	cur := f.files[key][file.Filename]
+	cur, ok := f.files[key][file.Filename]
+	if !ok || cur.State != pypipackage.StatePending {
+		return pypipackage.Package{}, pypipackage.File{}, pypipackage.ErrClaimLost
+	}
+	cur.PendingSince = nil
 	if rel.State != pypipackage.ReleaseActive {
 		cur.State = pypipackage.StateRemoved
 		return pypipackage.Package{}, pypipackage.File{}, pypipackage.ErrReleaseRemoved
@@ -266,15 +271,7 @@ func (f *fakeStore) RemoveRelease(_ context.Context, tenantID, registryID, name,
 	if !ok || rel.State != pypipackage.ReleaseActive {
 		return 0, pypipackage.ErrNotFound
 	}
-	rel.State = pypipackage.ReleaseRemoved
-	n := 0
-	for _, file := range f.files[key] {
-		if file.ReleaseID == rel.ID && file.State == pypipackage.StateReady {
-			file.State = pypipackage.StateRemoved
-			n++
-		}
-	}
-	f.tombs[key+"|"+canonical] = true
+	n := f.removeRelease(key, rel)
 	f.packages[key].Revision++
 	return n, nil
 }
@@ -374,6 +371,17 @@ func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -405,6 +413,7 @@ const (
 	mirrorSlug  = "pypi"
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	publicBase  = "https://kurra.example.com"
 )
 
@@ -421,11 +430,17 @@ type env struct {
 	ent      *fakeEntitlement
 	// upstreamHits counts the requests that reached the fake pypi.org.
 	upstreamHits atomic.Int64
+	// tenant and hosted are the tenant and hosted registry the admin routes
+	// of the tests address; ageRemovals moves the removal of a project's
+	// content back in time to pass a retention period.
+	tenant, hosted string
+	ageRemovals    func(name string, d time.Duration)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, ent: &fakeEntitlement{licensed: true}}
+	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, ent: &fakeEntitlement{licensed: true}, tenant: "t1", hosted: hostedID}
+	e.ageRemovals = func(name string, d time.Duration) { e.packages.backdate("t1", hostedID, name, d) }
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
@@ -452,6 +467,7 @@ func newEnv(t *testing.T) *env {
 			others: map[string]auth.Principal{
 				tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 				tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+				tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 			},
 		},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),

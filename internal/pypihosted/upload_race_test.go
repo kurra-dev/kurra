@@ -50,7 +50,8 @@ func newPostgresEnv(t *testing.T) *env {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	regStore := registriespg.New(database, "")
-	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"}); err != nil {
+	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
+	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
 
@@ -58,10 +59,23 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Tokens = &fakeTokenStore{
 		validToken: "cg_test",
 		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		others: map[string]auth.Principal{
+			tokenAdmin: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+		},
 	}
 	e.deps.Registries = regStore
 	e.deps.RegistryResolver = registries.NewResolver(regStore)
 	e.handler.Store = pypipackagepg.New(database)
+	e.tenant, e.hosted = tenant.ID, hostedReg.ID
+	e.ageRemovals = func(name string, d time.Duration) {
+		for _, table := range []string{"pypi_releases", "pypi_package_files"} {
+			_, err := database.NewRaw("UPDATE "+table+" SET removed_at = removed_at - make_interval(secs => ?) WHERE removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ? AND package_id IN (SELECT id FROM pypi_packages WHERE normalized_name = ?)",
+				d.Seconds(), tenant.ID, hostedReg.ID, name).Exec(ctx)
+			if err != nil {
+				t.Fatalf("age removals: %v", err)
+			}
+		}
+	}
 	return e
 }
 
