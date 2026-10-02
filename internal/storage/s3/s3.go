@@ -312,6 +312,79 @@ func (s *Store) Stat(ctx context.Context, key string) (storage.ObjectInfo, error
 	}, nil
 }
 
+// maxKeysPerRequest is S3's cap for both ListObjectsV2 and DeleteObjects.
+const maxKeysPerRequest = 1000
+
+// ListPrefix implements storage.PrefixStore; the cursor is S3's
+// continuation token.
+func (s *Store) ListPrefix(ctx context.Context, prefix, cursor string, limit int) (storage.PrefixPage, error) {
+	if prefix == "" {
+		return storage.PrefixPage{}, storage.ErrEmptyPrefix
+	}
+	if limit <= 0 || limit > maxKeysPerRequest {
+		limit = maxKeysPerRequest
+	}
+	out, err := s.client.ListObjectsV2(ctx, &awss3.ListObjectsV2Input{
+		Bucket:            aws.String(s.bucket),
+		Prefix:            aws.String(prefix),
+		MaxKeys:           aws.Int32(int32(limit)),
+		ContinuationToken: nilIfEmpty(cursor),
+	})
+	if err != nil {
+		return storage.PrefixPage{}, fmt.Errorf("storage/s3: list %s: %w", prefix, err)
+	}
+	page := storage.PrefixPage{Objects: make([]storage.ListedObject, len(out.Contents))}
+	for i, o := range out.Contents {
+		page.Objects[i] = storage.ListedObject{
+			Key: aws.ToString(o.Key),
+			ObjectInfo: storage.ObjectInfo{
+				Size:         aws.ToInt64(o.Size),
+				ETag:         aws.ToString(o.ETag),
+				LastModified: aws.ToTime(o.LastModified),
+			},
+		}
+	}
+	if aws.ToBool(out.IsTruncated) {
+		page.NextCursor = aws.ToString(out.NextContinuationToken)
+	}
+	return page, nil
+}
+
+// DeletePrefix implements storage.PrefixStore, deleting in batches of
+// maxKeysPerRequest as it lists. It always lists from the start: deleted
+// keys drop out of the listing, so no continuation token is carried.
+func (s *Store) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+	if prefix == "" {
+		return 0, storage.ErrEmptyPrefix
+	}
+	deleted := 0
+	for {
+		page, err := s.ListPrefix(ctx, prefix, "", maxKeysPerRequest)
+		if err != nil {
+			return deleted, err
+		}
+		if len(page.Objects) == 0 {
+			return deleted, nil
+		}
+		ids := make([]types.ObjectIdentifier, len(page.Objects))
+		for i, o := range page.Objects {
+			ids[i] = types.ObjectIdentifier{Key: aws.String(o.Key)}
+		}
+		out, err := s.client.DeleteObjects(ctx, &awss3.DeleteObjectsInput{
+			Bucket: aws.String(s.bucket),
+			Delete: &types.Delete{Objects: ids, Quiet: aws.Bool(true)},
+		})
+		if err != nil {
+			return deleted, fmt.Errorf("storage/s3: delete under %s: %w", prefix, err)
+		}
+		if len(out.Errors) > 0 {
+			e := out.Errors[0]
+			return deleted + len(ids) - len(out.Errors), fmt.Errorf("storage/s3: delete %s: %s: %s", aws.ToString(e.Key), aws.ToString(e.Code), aws.ToString(e.Message))
+		}
+		deleted += len(ids)
+	}
+}
+
 // Delete implements storage.Store. S3 already treats deleting a missing
 // key as success, matching Store's contract with no extra handling.
 func (s *Store) Delete(ctx context.Context, key string) error {
@@ -411,4 +484,5 @@ var (
 	_ storage.Store         = (*Store)(nil)
 	_ storage.Presigner     = (*Store)(nil)
 	_ storage.BucketChecker = (*Store)(nil)
+	_ storage.PrefixStore   = (*Store)(nil)
 )

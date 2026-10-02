@@ -4,6 +4,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 )
@@ -90,6 +91,39 @@ type ObjectInfo struct {
 // Stater is an optional Store extension (feature-detected like Presigner) that reads key's metadata without its body; absent keys return ErrNotFound.
 type Stater interface {
 	Stat(ctx context.Context, key string) (ObjectInfo, error)
+}
+
+// ListedObject is one key under a listed prefix.
+type ListedObject struct {
+	Key string
+	ObjectInfo
+}
+
+// PrefixPage is one page of ListPrefix results, in ascending key order.
+// NextCursor is empty on the last page.
+type PrefixPage struct {
+	Objects    []ListedObject
+	NextCursor string
+}
+
+// ErrEmptyPrefix is returned by ListPrefix and DeletePrefix for an empty
+// prefix, so a bug in a caller can never address a whole bucket.
+var ErrEmptyPrefix = errors.New("storage: empty prefix")
+
+// PrefixStore is an optional Store extension (feature-detected like Stater)
+// for operating on every key that starts with a prefix, e.g. all of one
+// registry's objects. Prefixes match raw key bytes: callers include the
+// trailing "/" when they mean a directory.
+type PrefixStore interface {
+	// ListPrefix returns up to limit keys under prefix (<= 0 means a
+	// backend default), starting after cursor ("" for the first page; pass
+	// the previous page's NextCursor to continue).
+	ListPrefix(ctx context.Context, prefix, cursor string, limit int) (PrefixPage, error)
+
+	// DeletePrefix removes every key under prefix and returns how many it
+	// removed. An empty prefix result is not an error. Not atomic: on error
+	// some keys may already be gone, and calling it again finishes the job.
+	DeletePrefix(ctx context.Context, prefix string) (int, error)
 }
 
 // ErrNotFound is returned by Get when the requested key has not been cached.

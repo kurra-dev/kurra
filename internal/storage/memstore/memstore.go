@@ -10,6 +10,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -91,7 +93,58 @@ func (s *Store) Stat(ctx context.Context, key string) (storage.ObjectInfo, error
 	return storage.ObjectInfo{Size: int64(len(b)), ETag: `"` + hex.EncodeToString(sum[:]) + `"`, LastModified: mod}, nil
 }
 
+// ListPrefix implements storage.PrefixStore. The cursor is the last key of
+// the previous page.
+func (s *Store) ListPrefix(ctx context.Context, prefix, cursor string, limit int) (storage.PrefixPage, error) {
+	if prefix == "" {
+		return storage.PrefixPage{}, storage.ErrEmptyPrefix
+	}
+	if limit <= 0 {
+		limit = 1000
+	}
+	s.mu.Lock()
+	keys := make([]string, 0)
+	for k := range s.data {
+		if strings.HasPrefix(k, prefix) && k > cursor {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var page storage.PrefixPage
+	if len(keys) > limit {
+		keys = keys[:limit]
+		page.NextCursor = keys[len(keys)-1]
+	}
+	for _, k := range keys {
+		page.Objects = append(page.Objects, storage.ListedObject{
+			Key:        k,
+			ObjectInfo: storage.ObjectInfo{Size: int64(len(s.data[k])), LastModified: s.mod[k]},
+		})
+	}
+	s.mu.Unlock()
+	return page, nil
+}
+
+// DeletePrefix implements storage.PrefixStore.
+func (s *Store) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+	if prefix == "" {
+		return 0, storage.ErrEmptyPrefix
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for k := range s.data {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.data, k)
+			delete(s.mod, k)
+			n++
+		}
+	}
+	return n, nil
+}
+
 var (
-	_ storage.Store  = (*Store)(nil)
-	_ storage.Stater = (*Store)(nil)
+	_ storage.Store       = (*Store)(nil)
+	_ storage.Stater      = (*Store)(nil)
+	_ storage.PrefixStore = (*Store)(nil)
 )
