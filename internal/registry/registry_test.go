@@ -29,6 +29,20 @@ func TestArtifactCacheKey_WithUpstreamID(t *testing.T) {
 // deploy/docker-compose.dev.yml's dev-up stack, both times) 400s a
 // HeadObject against a "//"-containing path-style key instead of the
 // plain 404 an uncached key should produce, breaking every OCI pull.
+func TestArtifactCacheKey_WithRegistryID(t *testing.T) {
+	a := Artifact{Ecosystem: "npm", Name: "lodash", Path: "lodash-1.0.0.tgz"}
+	b := a
+	b.RegistryID = "reg-1"
+	c := a
+	c.RegistryID = "reg-2"
+	if a.CacheKey() == b.CacheKey() || b.CacheKey() == c.CacheKey() {
+		t.Fatalf("registry id must scope the key: %q %q %q", a.CacheKey(), b.CacheKey(), c.CacheKey())
+	}
+	if got, want := b.CacheKey(), "npm/reg-1/lodash/lodash-1.0.0.tgz"; got != want {
+		t.Fatalf("CacheKey = %q, want %q", got, want)
+	}
+}
+
 func TestArtifactCacheKey_EmptyVersionOmitted(t *testing.T) {
 	art := Artifact{Ecosystem: "docker", UpstreamID: "up1", Name: "library/alpine", Path: "manifests/sha256:aaaa"}
 	want := "docker/up1/library/alpine/manifests/sha256:aaaa"

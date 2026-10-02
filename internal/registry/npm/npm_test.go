@@ -322,6 +322,46 @@ func TestAdapter_UpstreamHost(t *testing.T) {
 	}
 }
 
+func TestNewForUpstream(t *testing.T) {
+	a := NewForUpstream("https://npm.example.com/", nil)
+	if a.Upstream != "https://npm.example.com" {
+		t.Fatalf("Upstream = %q, want the trailing slash trimmed", a.Upstream)
+	}
+	if a.Client != http.DefaultClient {
+		t.Fatal("a nil client falls back to http.DefaultClient")
+	}
+	if a.UpstreamHost() != "npm.example.com" {
+		t.Fatalf("UpstreamHost = %q", a.UpstreamHost())
+	}
+	custom := &http.Client{}
+	if NewForUpstream("https://x", custom).Client != custom {
+		t.Fatal("the given client is used")
+	}
+}
+
+func TestAdapterFetchMetadata_VersionAsksForOneVersion(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	a := NewForUpstream(srv.URL, srv.Client())
+	if _, err := a.FetchMetadata(context.Background(), registry.Artifact{Name: "@acme/widget", Version: "1.2.3"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/@acme/widget/1.2.3" {
+		t.Fatalf("upstream path = %q, want /@acme/widget/1.2.3", gotPath)
+	}
+	if _, err := a.FetchMetadata(context.Background(), registry.Artifact{Name: "@acme/widget"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/@acme/widget" {
+		t.Fatalf("upstream path = %q, want /@acme/widget", gotPath)
+	}
+}
+
 func TestName(t *testing.T) {
 	if (&Adapter{}).Name() != "npm" {
 		t.Fatal(`expected ecosystem name "npm"`)
