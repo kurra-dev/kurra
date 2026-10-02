@@ -442,15 +442,18 @@ func (w *writeCall) publish(payload putDocument) {
 	}
 	tarballBytes = tarballBytes[:n]
 
-	// dist is always server-derived below from the bytes actually stored
-	// — never the client-declared shasum/tarball URL, so a manifest GET
-	// can never be made to point npm install at bytes kurra never
-	// verified.
-	delete(manifest, "dist")
-
 	sum256 := sha256.Sum256(tarballBytes)
 	sum1 := sha1.Sum(tarballBytes) //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	sum512 := sha512.Sum512(tarballBytes)
+
+	// What the client says about the tarball is compared with the bytes it
+	// sent and then discarded: dist is always derived from the bytes stored,
+	// so a manifest can never point an install at bytes kurra did not hash.
+	if err := checkClientDist(manifest["dist"], sum1[:], sum512[:]); err != nil {
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, err.Error())
+		return
+	}
+	delete(manifest, "dist")
 
 	art := tarballArtifact(reg, name, npmTarballFilename(name, versionStr))
 

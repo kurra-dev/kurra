@@ -27,6 +27,8 @@ type fakeHostedNpmPublish struct {
 func (fakeHostedNpmPublish) ServeTarball(*gin.Context, registries.Registry, string, string) {}
 func (fakeHostedNpmPublish) ServeMetadata(*gin.Context, registries.Registry, string)        {}
 func (fakeHostedNpmPublish) ServeDistTagsList(*gin.Context, registries.Registry, string)    {}
+func (fakeHostedNpmPublish) ServePing(*gin.Context)                                         {}
+func (fakeHostedNpmPublish) ServeVisibility(*gin.Context, registries.Registry, string)      {}
 func (fakeHostedNpmPublish) HandlePublish(*gin.Context)                                     {}
 func (fakeHostedNpmPublish) HandleDelete(*gin.Context)                                      {}
 func (fakeHostedNpmPublish) HandlePost(*gin.Context)                                        {}

@@ -98,8 +98,13 @@ func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.Handler
 //
 // @Summary		npm registry protocol
 // @Description	Package metadata when pkg has no "/-/" tarball segment, or a tarball
-// @Description	fetch when it does; name/version returns one version's document. A
-// @Description	hosted registry serves what was published to it; a mirror proxies the
+// @Description	fetch when it does; name/version returns one version's document (on a
+// @Description	hosted registry a dist-tag such as latest works too). A hosted registry
+// @Description	serves what was published to it: the full packument with publish times,
+// @Description	or the abbreviated install document for the application/vnd.npm.install-v1+json
+// @Description	Accept (Vary: Accept), with an ETag and 304 for If-None-Match. It also
+// @Description	answers -/ping, -/package/{name}/visibility and -/package/{name}/dist-tags.
+// @Description	A mirror proxies the
 // @Description	upstream URL of its registry row (with the registry's upstream
 // @Description	credential, if any) and rewrites dist.tarball URLs to point back here.
 // @Description	A mirror answers 403 for a name reserved by a hosted registry or ever
@@ -127,6 +132,23 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 		// supported, instead of a misleading "not found" for the package.
 		if hosted && deps.NpmHosted != nil && strings.HasPrefix(pkgPath, "-/user/") {
 			deps.NpmHosted.HandleUserLookup(c)
+			return
+		}
+
+		switch pkgPath {
+		case "-/whoami":
+			npmWhoami(c, deps)
+			return
+		case "-/ping":
+			// A mirror's ping goes on to the upstream below.
+			if hosted && deps.NpmHosted != nil {
+				deps.NpmHosted.ServePing(c)
+				return
+			}
+		}
+
+		if name, ok := parseNpmVisibilityPath(pkgPath); ok && hosted && deps.NpmHosted != nil {
+			deps.NpmHosted.ServeVisibility(c, reg, name)
 			return
 		}
 
@@ -195,6 +217,64 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 		return "", "", false
 	}
 	return decoded, strings.TrimPrefix(tagPart, "/"), true
+}
+
+// parseNpmVisibilityPath parses "-/package/<name>/visibility".
+func parseNpmVisibilityPath(pkgPath string) (name string, ok bool) {
+	rest, ok := strings.CutPrefix(pkgPath, "-/package/")
+	if !ok {
+		return "", false
+	}
+	encodedName, found := strings.CutSuffix(rest, "/visibility")
+	if !found || encodedName == "" {
+		return "", false
+	}
+	decoded, err := url.PathUnescape(encodedName)
+	if err != nil || strings.Contains(decoded, "..") {
+		return "", false
+	}
+	return decoded, true
+}
+
+// npmWhoami answers `npm whoami` (GET -/whoami) with the caller's own
+// identity, for hosted registries and mirrors alike: it is about the kurra
+// token in use, never the upstream credential a mirror fetches with. The
+// name is the user's login or display name when kurra has one; a token with
+// no user is named after the token itself.
+//
+// @Summary		npm whoami
+// @Description	Served at /npm/{slug}/-/whoami as part of the npm registry protocol
+// @Description	route; answers {"username": ...} for the calling token.
+// @Tags			npm
+// @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Success		200	{object}	object	"{username}"
+// @Router			/npm/{slug}/-/whoami [get]
+func npmWhoami(c *gin.Context, deps Deps) {
+	principal := PrincipalFrom(c)
+	username := ""
+	if principal.UserID != "" && deps.Profile != nil {
+		p, ok, err := deps.Profile.ResolveProfile(c.Request.Context(), principal.UserID)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "npm whoami profile lookup failed", "user_id", principal.UserID, "err", err)
+		} else if ok {
+			username = p.Login
+			if username == "" {
+				username = p.Name
+			}
+		}
+	}
+	if username == "" {
+		switch {
+		case principal.UserID != "":
+			username = "user:" + principal.UserID
+		case principal.TokenID != "":
+			username = "token:" + principal.TokenID
+		default:
+			username = "kurra"
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"username": username})
 }
 
 // npmMirrorArtifact is the artifact a mirror fetches name through: scoped to

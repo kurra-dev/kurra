@@ -63,6 +63,10 @@ type NpmHosted interface {
 	ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string)
 	ServeMetadata(c *gin.Context, reg registries.Registry, name string)
 	ServeDistTagsList(c *gin.Context, reg registries.Registry, name string)
+	// ServePing answers GET -/ping; ServeVisibility answers GET
+	// -/package/{name}/visibility.
+	ServePing(c *gin.Context)
+	ServeVisibility(c *gin.Context, reg registries.Registry, name string)
 	HandlePublish(c *gin.Context)
 	HandleDelete(c *gin.Context)
 	// HandlePost answers the POST routes of npm commands hosted registries

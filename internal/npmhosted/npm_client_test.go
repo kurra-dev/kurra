@@ -23,6 +23,8 @@ type npmClient struct {
 	t    *testing.T
 	home string
 	rc   string
+	// env is added to the client's environment.
+	env []string
 }
 
 func (c *npmClient) run(dir string, args ...string) (string, error) {
@@ -31,7 +33,7 @@ func (c *npmClient) run(dir string, args ...string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "npm", append(args, "--userconfig", c.rc, "--cache", filepath.Join(c.home, "cache"), "--no-update-notifier", "--no-fund", "--no-audit")...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "HOME="+c.home, "npm_config_globalconfig="+filepath.Join(c.home, "globalrc"), "NO_COLOR=1")
+	cmd.Env = append(append(os.Environ(), "HOME="+c.home, "npm_config_globalconfig="+filepath.Join(c.home, "globalrc"), "NO_COLOR=1"), c.env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
