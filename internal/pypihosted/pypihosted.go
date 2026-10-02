@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/pypiindex"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -114,9 +115,9 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		return
 	}
 
-	format, ok := negotiateIndexFormat(c.GetHeader("Accept"))
+	format, ok := pypiindex.Negotiate(c.GetHeader("Accept"))
 	if !ok {
-		c.String(http.StatusNotAcceptable, "supported types: application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html, text/html")
+		c.String(http.StatusNotAcceptable, pypiindex.NotAcceptableMessage)
 		return
 	}
 	c.Header("Vary", "Accept")
@@ -158,8 +159,8 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		links = append(links, link)
 	}
 
-	if format.contentType != formatJSON.contentType {
-		c.Data(http.StatusOK, format.contentType, renderSimpleHTML(pkg.DisplayName, links))
+	if !format.IsJSON() {
+		c.Data(http.StatusOK, format.ContentType, renderSimpleHTML(pkg.DisplayName, links))
 		return
 	}
 	doc, err := json.Marshal(gin.H{
@@ -173,7 +174,7 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		c.String(http.StatusInternalServerError, "index encode failed")
 		return
 	}
-	c.Data(http.StatusOK, format.contentType, doc)
+	c.Data(http.StatusOK, format.ContentType, doc)
 }
 
 // ServeFile serves path, a filename or a filename plus ".metadata", of the
