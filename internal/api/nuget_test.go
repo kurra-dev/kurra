@@ -51,6 +51,42 @@ func TestNugetIndexHandler_LiveProxiedAndRewritten(t *testing.T) {
 	}
 }
 
+// TestNugetIndexHandler_RewriteFailureIs502 checks that a service index
+// kurra can't rewrite is a 502, never the raw upstream body
+// (UP-NUGET-06): its resource @ids would send dotnet straight upstream.
+func TestNugetIndexHandler_RewriteFailureIs502(t *testing.T) {
+	for name, body := range map[string]string{
+		"html":          `<html><a href="https://api.nuget.org/v3-flatcontainer/">nuget</a></html>`,
+		"truncated":     `{"resources":[{"@id":"https://api.nuget.org/v3-flatcontainer/","@type":"PackageBaseAddress/3.0.0"}`,
+		"no resources":  `{"version":"3.0.0","@id":"https://api.nuget.org/v3/index.json"}`,
+		"resources map": `{"resources":{"@id":"https://api.nuget.org/v3-flatcontainer/"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(body))
+			}))
+			defer upstream.Close()
+
+			adapter := &nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
+			reg := registry.NewManager()
+			reg.Register(adapter)
+			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil))
+			withTestPrincipal(c)
+			callHandler(c, nugetIndexHandler(deps))
+
+			if rec.Code != http.StatusBadGateway {
+				t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), "api.nuget.org") {
+				t.Fatalf("response leaked the upstream URL: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
 // TestNugetIndexHandler_PublishResources pins UP-NUGET-02: dotnet sends
 // X-NuGet-ApiKey (the kurra token) to whatever PackagePublish/
 // SymbolPackagePublish @id the index advertises, so neither may name
