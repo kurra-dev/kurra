@@ -112,9 +112,10 @@ type NuGetPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
-// CargoPublishExtension optionally serves a tenant's own published Cargo
-// crate instead of (or alongside) the index.crates.io mirror — see
-// Deps.CargoPublish's doc. ServeIndex/ServeDownload try a GET against a
+// CargoHosted serves a tenant's own published Cargo crate instead of (or
+// alongside) the index.crates.io mirror — see Deps.CargoHosted's doc.
+// The implementation imports this package, so the router reaches it
+// through this interface rather than importing it. ServeIndex/ServeDownload try a GET against a
 // tenant's own published crate, reporting false (caller falls through to
 // the mirror) if none exists by that name. HandlePublish is the full PUT
 // handler (`cargo publish`); HandleYank/HandleUnyank/HandleOwnersGet/
@@ -122,9 +123,9 @@ type NuGetPublishExtension interface {
 // already parsed by the caller, since cargo's own protocol packs several
 // distinct write actions under one wildcard route the same way its GET
 // side already does (see cargo.go's cargoHandler doc) — only ever
-// registered on /cargo/*path's PUT/DELETE methods when Deps.CargoPublish
+// registered on /cargo/*path's PUT/DELETE methods when Deps.CargoHosted
 // is non-nil.
-type CargoPublishExtension interface {
+type CargoHosted interface {
 	ServeIndex(c *gin.Context, principal auth.Principal, name string) (served bool)
 	ServeDownload(c *gin.Context, principal auth.Principal, name, version string) (served bool)
 	HandlePublish(c *gin.Context)
@@ -546,14 +547,12 @@ type Deps struct {
 	// kurra" section.
 	NuGetPublish NuGetPublishExtension
 
-	// CargoPublish optionally serves a tenant's own published Cargo
-	// crates. Nil (the default) means every /cargo/ request is the
-	// index.crates.io mirror, and PUT/DELETE aren't registered at all
-	// (config.json's "api" still points at kurra). A real
-	// implementation is an enterprise-only capability — see
-	// CargoPublishExtension's doc and the architecture doc's "Extending
-	// kurra" section.
-	CargoPublish CargoPublishExtension
+	// CargoHosted serves a tenant's own published Cargo crates ahead of the
+	// index.crates.io mirror. cmd/kurra always sets it; when nil (router
+	// tests that don't exercise publishing) every /cargo/ request is the
+	// mirror and PUT/DELETE aren't registered (config.json's "api" still
+	// points at kurra).
+	CargoHosted CargoHosted
 
 	// PyPIHosted serves the PyPI registries of kind hosted under
 	// /pypi/<slug>/. cmd/kurra always sets it; when nil (router tests that
@@ -891,15 +890,16 @@ func NewRouter(deps Deps) http.Handler {
 
 	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
 	// route rather than three. `cargo publish`/yank/unyank/owners back a
-	// tenant's own published crates — an enterprise-only capability (see
-	// CargoPublishExtension), so PUT/DELETE are only registered at all
-	// when deps.CargoPublish is non-nil; both are single wildcard routes
+	// tenant's own published crates (see CargoHosted; the hosted-registry
+	// license is checked per publish inside the handler), so PUT/DELETE are
+	// only registered at all when deps.CargoHosted is non-nil; both are
+	// single wildcard routes
 	// for the same gin routing reason the GET side already is (see
 	// cargoHandler's doc) — cargoWriteHandler/cargoDeleteHandler dispatch
 	// internally by sub-path. Same write-vs-read gating posture as every
 	// other publish route: RequirePermission(rbac.PermissionCargoPublish).
 	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
-	if deps.CargoPublish != nil {
+	if deps.CargoHosted != nil {
 		engine.PUT("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoWriteHandler(deps))
 		engine.DELETE("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoDeleteHandler(deps))
 	}

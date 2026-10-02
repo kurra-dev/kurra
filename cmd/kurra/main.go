@@ -159,6 +159,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/cargohosted"
+	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
@@ -831,11 +833,15 @@ func main() {
 	// needed here.
 	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.NuGet)
 
-	// Publishing a tenant's own Cargo crates is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newCargoPublishExtension's _oss.go/_enterprise.go twins and
-	// api.CargoPublishExtension's doc.
-	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Cargo)
+	// A tenant's own published Cargo crates. Publishing checks the
+	// hosted-registry entitlement per request.
+	cargoHosted := &cargohosted.Handler{
+		Store:           cargopackagepg.New(database),
+		Gateway:         gateway,
+		Usage:           usageStore,
+		Entitlement:     entitlementChecker,
+		MaxPublishBytes: cfg.PublishLimits.Cargo,
+	}
 
 	// A tenant's own uploaded PyPI releases. Uploads check the
 	// hosted-registry entitlement per request; the provenance verifier is
@@ -1199,7 +1205,7 @@ func main() {
 		NpmHosted:              npmHosted,
 		MavenPublish:           mavenPublish,
 		NuGetPublish:           nugetPublish,
-		CargoPublish:           cargoPublish,
+		CargoHosted:            cargoHosted,
 		PyPIHosted:             pypiHosted,
 		GoModulePublish:        goModulePublish,
 		TerraformModulePublish: terraformModulePublish,

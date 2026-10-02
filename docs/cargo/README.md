@@ -19,11 +19,16 @@ file (e.g. `GET /cargo/li/bc/libc`) is live-proxied, treated as mutable
 the same way npm's package doc is. `GET /cargo/api/v1/crates/{crate}/
 {version}/download` is cache-through.
 
-A tenant can also use kurra as the *origin* for its own crates: an
-**enterprise-only capability** (`api.Deps.CargoPublish`), same split
-npm/Maven/NuGet's own publish support makes: every request checks a
-tenant's own published crate name first, falling through to the
-index.crates.io mirror only if nothing's been published by that name.
+A tenant can also use kurra as the *origin* for its own crates
+(`api.Deps.CargoHosted`, implemented by `internal/cargohosted`, open
+source like the mirror). Publishing needs the hosted-registry license
+(`entitlement.FeatureHostedRegistry`), checked per request: an
+unlicensed organization's `cargo publish` is answered `403` in cargo's
+JSON error shape, which cargo prints. Reading published crates, yank and
+unyank are never license-gated, so a lapsed organization keeps serving.
+Every request checks a tenant's own published crate name first, falling
+through to the index.crates.io mirror only if nothing's been published
+by that name.
 `cargo publish`'s binary-framed `PUT /api/v1/crates/new` is implemented
 for real (the cksum is always server-computed from the uploaded
 `.crate`, never trusted from the client); `cargo yank`/`cargo unyank`
@@ -33,7 +38,6 @@ dependency's publish-payload `version_req` key to the index format's
 own `req` key, and swapping a renamed dependency's `name`/`package`
 (`explicit_name_in_toml`) to the index's convention.
 `cargo owner` is a documented no-op stub: see the gap below.
-`api.CargoPublishExtension` is the extension-point seam this plugs into.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -50,10 +54,10 @@ own `req` key, and swapping a renamed dependency's `name`/`package`
 - The `auth-required: true` + 401-then-retry bootstrap real `cargo`
   clients expect on first contact with an unfamiliar registry (see
   [auth.md](auth.md)).
-- **Enterprise-only:** self-hosted publish: a tenant's own published
-  crates, kurra as origin rather than a mirror, including real
-  `publish`/`yank`/`unyank`. See the paragraph above and
-  `enterprise/cargopublish`.
+- Self-hosted publish: a tenant's own published crates, kurra as origin
+  rather than a mirror, including real `publish`/`yank`/`unyank`, with
+  publishing gated by the hosted-registry license. See the paragraph
+  above and `internal/cargohosted`.
 
 ## SLSA/in-toto build provenance
 
