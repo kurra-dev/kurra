@@ -287,6 +287,14 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 			c.String(http.StatusNotFound, "unrecognized OCI distribution path")
 			return
 		}
+		if parsed.Repo != "" && !OCIValidRepoName(parsed.Repo) {
+			ociError(c, http.StatusBadRequest, "NAME_INVALID", "invalid repository name")
+			return
+		}
+		if parsed.Kind == OCIKindManifests && !OCIIsDigest(parsed.Ref) && !OCIValidTag(parsed.Ref) {
+			ociError(c, http.StatusBadRequest, "TAG_INVALID", "invalid tag")
+			return
+		}
 
 		switch parsed.Kind {
 		case OCIKindProbe:
@@ -875,6 +883,34 @@ func ociCutLastSegment(path, sep string) (before, after string, ok bool) {
 		return "", "", false
 	}
 	return path[:idx], path[idx+len(sep):], true
+}
+
+// Repository name and tag grammars from the OCI distribution spec v1.1
+// ("Pulling manifests"): https://github.com/opencontainers/distribution-spec/blob/v1.1.0/spec.md#pulling-manifests
+var (
+	ociRepoNamePattern = regexp.MustCompile(`^[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*$`)
+	ociTagPattern      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
+)
+
+// ociMaxRepoNameLen is the spec's 255-character name limit.
+const ociMaxRepoNameLen = 255
+
+// OCIValidRepoName reports whether name matches the distribution-spec
+// repository name grammar. That grammar admits no "..", ".", empty
+// segments, uppercase, control characters or URL delimiters, so a valid
+// name is safe in an upstream URL and a storage key.
+func OCIValidRepoName(name string) bool {
+	return len(name) <= ociMaxRepoNameLen && ociRepoNamePattern.MatchString(name)
+}
+
+// OCIValidTag reports whether tag matches the distribution-spec tag grammar.
+func OCIValidTag(tag string) bool {
+	return ociTagPattern.MatchString(tag)
+}
+
+// ociError writes a distribution-spec error body.
+func ociError(c *gin.Context, status int, code, message string) {
+	c.AbortWithStatusJSON(status, gin.H{"errors": []gin.H{{"code": code, "message": message}}})
 }
 
 // OCIIsDigest reports whether ref is a content digest ("sha256:<hex>")
