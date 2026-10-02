@@ -475,9 +475,8 @@ func main() {
 	registryResolver := registries.NewResolver(registryStore)
 	reservationStore := reservationspg.New(database)
 	everHostedStore := reservationspg.NewEverHosted(database)
-	// The mirror handlers do not consult it yet; the admin API already
-	// keeps its cache fresh.
 	mirrorDenier := reservations.NewDenier(reservationStore, everHostedStore)
+	upstreamCredStore := upstreamcredpg.New(database)
 
 	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
 	if cfg.AllowPrivateUpstreams {
@@ -596,6 +595,7 @@ func main() {
 
 	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.Credentials = credentialStore
+	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
@@ -1083,7 +1083,7 @@ func main() {
 		ComposerUpstreams:     composerUpstreamStore,
 		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
-		UpstreamCredentials:   upstreamcredpg.New(database),
+		UpstreamCredentials:   upstreamCredStore,
 		Registries:            registryStore,
 		RegistryInvalidator:   registryResolver,
 		RegistryResolver:      registryResolver,
@@ -1091,6 +1091,7 @@ func main() {
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
 		DenyInvalidator:       mirrorDenier,
+		MirrorDenier:          mirrorDenier,
 		SigningKeys:           signingkeyspg.New(database),
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,

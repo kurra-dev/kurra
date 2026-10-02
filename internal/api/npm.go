@@ -17,27 +17,20 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
+// npmUpstream is the public npm registry. Only a mirror of exactly this
+// upstream may use the shared advisory cache, whose contents are public
+// advisory data.
 const npmUpstream = "https://registry.npmjs.org"
 
 // npmSecurityMaxBodyBytes bounds a security-advisory POST body — a large
 // monorepo lockfile's dependency tree is still well under this.
 const npmSecurityMaxBodyBytes = 10 << 20
-
-// npmUpstreamSettingsKey is the tenancy.EffectiveSettings key a tenant's
-// own private npm upstream URL lives under — see resolveNpmAdapter and
-// cache.ResolveFetchMode's "New settings key" pattern
-// (the architecture doc's "Extending kurra" section). Aliases
-// tenancy.NpmUpstreamSettingsKey rather than redefining the string —
-// enterprise/advisoryquarantine needs the same key and can't import this
-// package, so the value now lives in internal/tenancy; this local name is
-// kept so every existing call site/test here is unaffected.
-const npmUpstreamSettingsKey = tenancy.NpmUpstreamSettingsKey
 
 // withNpmAuth requires a bearer token — npm's own _authToken convention.
 func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
@@ -95,18 +88,22 @@ func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.Handler
 //
 // @Summary		npm registry protocol
 // @Description	Package metadata when pkg has no "/-/" tarball segment, or a tarball
-// @Description	fetch when it does. A hosted registry serves what was published to it;
-// @Description	a mirror proxies registry.npmjs.org (or a tenant's configured private
-// @Description	upstream) with dist.tarball URLs rewritten to point back here. pkg
+// @Description	fetch when it does; name/version returns one version's document. A
+// @Description	hosted registry serves what was published to it; a mirror proxies the
+// @Description	upstream URL of its registry row (with the registry's upstream
+// @Description	credential, if any) and rewrites dist.tarball URLs to point back here.
+// @Description	A mirror answers 403 for a name reserved by a hosted registry or ever
+// @Description	published to one in this tenant, including content it has cached. pkg
 // @Description	captures the whole remaining path; it's not a single path segment.
 // @Tags			npm
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
-// @Param			pkg	path	string	true	"Package name, or name/-/tarball for a tarball fetch"
+// @Param			pkg	path	string	true	"Package name, name/version, or name/-/tarball for a tarball fetch"
 // @Success		200	{object}	object	"npm package metadata document, or tarball bytes"
 // @Failure		401	{object}	object	"missing/invalid token"
+// @Failure		403	{object}	object	"mirror: name reserved by a hosted registry"
 // @Failure		404	{object}	object	"unknown registry or package"
-// @Failure		502	{string}	string	"upstream unavailable"
+// @Failure		502	{string}	string	"upstream unavailable, or the reserved-name check could not run"
 // @Router			/npm/{slug}/{pkg} [get]
 func npmHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -138,7 +135,7 @@ func npmHandler(deps Deps) gin.HandlerFunc {
 			}
 			switch {
 			case !hosted:
-				serveNpmTarball(c, deps, principal, name, tarball)
+				serveNpmTarball(c, deps, principal, reg, name, tarball)
 			case deps.NpmHosted == nil:
 				npmError(c, http.StatusNotFound, "not found")
 			default:
@@ -182,31 +179,121 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 	return decoded, strings.TrimPrefix(tagPart, "/"), true
 }
 
+// npmMirrorArtifact is the artifact a mirror fetches name through: scoped to
+// the registry for the cache key and the registry's own upstream credential.
+func npmMirrorArtifact(reg registries.Registry, name string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:            "npm",
+		Name:                 name,
+		RegistryID:           reg.ID,
+		UpstreamCredentialID: reg.UpstreamCredentialID,
+	}
+}
+
+// checkNpmMirrorDenied refuses (403, npm JSON error) a name the tenant's
+// hosted registries reserve or have ever hosted, and reports whether the
+// request may continue. It runs before any cache or upstream access, so
+// content cached earlier is not served either. A failed lookup refuses too:
+// a name that might be hosted here is not worth serving.
+func checkNpmMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name string) bool {
+	if deps.MirrorDenier == nil {
+		return true
+	}
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.NPM, name, reg.Addressing)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "npm mirror deny lookup failed", "name", name, "err", err)
+		npmError(c, http.StatusBadGateway, "could not check whether this package name is reserved")
+		return false
+	}
+	if den.Denied {
+		npmError(c, den.Status, fmt.Sprintf("package %q is reserved by a hosted registry and is not served by mirror registries", name))
+		return false
+	}
+	return true
+}
+
+// parseNpmMirrorPath splits a packument path into the package name and an
+// optional version ("name", "@scope/name", "name/1.2.3", "@scope/name/1.2.3").
+// Any other shape is not a package path.
+func parseNpmMirrorPath(pkgPath string) (name, version string, ok bool) {
+	parts := strings.Split(pkgPath, "/")
+	n := 1
+	if strings.HasPrefix(pkgPath, "@") {
+		n = 2
+	}
+	if len(parts) < n || len(parts) > n+1 {
+		return "", "", false
+	}
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." {
+			return "", "", false
+		}
+	}
+	name = strings.Join(parts[:n], "/")
+	if len(parts) == n+1 {
+		version = parts[n]
+	}
+	return name, version, true
+}
+
+// npmMirrorAdapter builds the adapter for reg's own upstream. The upstream
+// URL was validated when the registry was written and again at dial time by
+// the upstream HTTP client.
+func npmMirrorAdapter(deps Deps, reg registries.Registry) (*npm.Adapter, string, bool) {
+	upstream := strings.TrimRight(reg.UpstreamURL, "/")
+	if upstream == "" {
+		return nil, "", false
+	}
+	adapter := npm.NewForUpstream(upstream, deps.UpstreamHTTPClient)
+	adapter.MaxMetadataBytes = deps.NpmMaxMetadataBytes
+	return adapter, upstream, true
+}
+
 // serveNpmTarball serves a mirror registry's tarball fetch from the
-// registry.npmjs.org (or configured private upstream) mirror, cache-through.
-func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, tarball string) {
-	ctx := c.Request.Context()
-	adapter, _, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
-	if adapter == nil {
-		c.String(http.StatusNotFound, "unknown ecosystem")
+// registry's upstream, cache-through. The cached object lives under the
+// registry's own storage prefix, so removing the registry removes it.
+func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name, tarball string) {
+	if !checkNpmMirrorDenied(c, deps, principal, reg, name) {
 		return
 	}
-	serveArtifactWithAdapter(c, deps, registry.Artifact{Ecosystem: "npm", Name: name, Path: tarball}, adapter)
+	adapter, _, ok := npmMirrorAdapter(deps, reg)
+	if !ok {
+		npmError(c, http.StatusBadGateway, "mirror has no upstream")
+		return
+	}
+	art := npmMirrorArtifact(reg, name)
+	art.Path = tarball
+	art.StorageKey = registries.StoragePrefix(reg.ID) + art.Ecosystem + "/" + name + "/" + tarball
+	serveArtifactWithAdapter(c, deps, art, adapter)
 }
 
 // serveNpmMetadata serves a mirror registry's metadata GET
-// (Gateway.FetchMetadataLive), through whichever upstream this tenant is
-// configured to use — see resolveNpmAdapter. checkReputationGate runs
-// before the live fetch, same as every download path
+// (Gateway.FetchMetadataLive) through the registry's own upstream and
+// credential. A name hosted or reserved in this tenant is refused first, then
+// checkReputationGate runs before the live fetch, same as every download path
 // (serveArtifact/serveArtifactWithAdapter) — see the typosquatting design.
-func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name string) {
-	adapter, upstreamBase, _ := resolveNpmAdapter(c.Request.Context(), deps, principal.TenantID)
-	if adapter == nil {
-		c.String(http.StatusNotFound, "unknown ecosystem")
+func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, pkgPath string) {
+	name, version := pkgPath, ""
+	// Paths under "-/" (ping, search, keys, ...) are not package names.
+	if !strings.HasPrefix(pkgPath, "-/") {
+		var ok bool
+		name, version, ok = parseNpmMirrorPath(pkgPath)
+		if !ok {
+			npmError(c, http.StatusNotFound, "not found")
+			return
+		}
+		if !checkNpmMirrorDenied(c, deps, principal, reg, name) {
+			return
+		}
+	}
+	adapter, upstreamBase, ok := npmMirrorAdapter(deps, reg)
+	if !ok {
+		npmError(c, http.StatusBadGateway, "mirror has no upstream")
 		return
 	}
 
-	art := registry.Artifact{Ecosystem: "npm", Name: name}
+	art := npmMirrorArtifact(reg, name)
+	art.Version = version
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
@@ -224,7 +311,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 	}
 
 	rewritten, ok := rewriteOrFail(c, "npm", body, func(b []byte) ([]byte, error) {
-		return rewriteNpmTarballURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), upstreamBase)
+		return rewriteNpmTarballURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), upstreamBase, name)
 	})
 	if !ok {
 		return
@@ -245,11 +332,14 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 // exactly these two routes.
 //
 // @Summary		npm security-advisory protocol
-// @Description	Serves npm audit's two bulk-advisory endpoints through a shared,
-// @Description	non-tenant-scoped advisory cache whenever this tenant is on the shared
-// @Description	default upstream; a tenant with their own npm_upstream_url configured
-// @Description	always live-proxies straight to it instead, uncached, status and body
-// @Description	relayed as upstream sent them.
+// @Description	Serves npm audit's two bulk-advisory endpoints. A mirror of the public
+// @Description	npm registry answers through a shared, non-tenant-scoped advisory
+// @Description	cache; a mirror of any other upstream live-proxies to that upstream
+// @Description	(with its credential), uncached, status and body relayed as upstream
+// @Description	sent them. Package names that are hosted in this tenant or reserved by
+// @Description	a hosted registry are removed from the request before any upstream or
+// @Description	cache call and are answered with no advisories. A hosted registry has
+// @Description	no advisory source and answers with none.
 // @Tags			npm
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -310,40 +400,96 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	}
 
 	ctx := c.Request.Context()
-	adapter, _, isDefault := resolveNpmAdapter(ctx, deps, principal.TenantID)
-	if adapter == nil {
-		c.String(http.StatusNotFound, "unknown ecosystem")
+	reg := RegistryFrom(c)
+	if reg.Kind == registries.KindHosted {
+		// A hosted registry has no advisory source, and npm sends every name
+		// in the tree here, so nothing may be forwarded to a third party.
+		writeNpmNoAdvisories(c, subpath)
+		return
+	}
+	adapter, upstreamBase, ok := npmMirrorAdapter(deps, reg)
+	if !ok {
+		npmError(c, http.StatusBadGateway, "mirror has no upstream")
 		return
 	}
 
-	if deps.NpmHosted != nil {
-		body, err = stripNpmHostedAuditNames(ctx, deps.NpmHosted, principal.TenantID, subpath, body)
+	if deps.NpmHosted != nil || deps.MirrorDenier != nil {
+		var empty bool
+		body, empty, err = stripNpmAuditNames(ctx, deps, principal.TenantID, reg, subpath, body)
 		if err != nil {
-			slog.WarnContext(ctx, "npm audit hosted-name filter failed", "subpath", subpath, "err", err)
+			slog.WarnContext(ctx, "npm audit name filter failed", "subpath", subpath, "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+		if empty {
+			writeNpmNoAdvisories(c, subpath)
 			return
 		}
 	}
 
-	if deps.Advisory != nil && isDefault {
+	// Only a mirror of the public registry may use the shared advisory
+	// cache: another upstream's advisory data is not safe to fold into it.
+	if deps.Advisory != nil && strings.EqualFold(upstreamBase, npmUpstream) {
 		proxyNpmSecurityCached(c, deps.Advisory, subpath, body)
 		return
 	}
 
-	proxyNpmSecurityLive(c, deps, principal, adapter, subpath, body)
+	proxyNpmSecurityLive(c, deps, principal, reg, adapter, subpath, body)
 }
 
-// stripNpmHostedAuditNames removes the tenant's own hosted package names
-// from an audit body before it reaches any upstream or the shared
-// advisory cache: npm sends every name in the tree to the
-// audit registry. Hosted names are answered with no advisories by
-// omission. body is returned unchanged when nothing is hosted.
-func stripNpmHostedAuditNames(ctx context.Context, ext NpmHosted, tenantID, subpath string, body []byte) ([]byte, error) {
+// writeNpmNoAdvisories answers an audit request with an empty advisory set
+// in the shape of subpath's response.
+func writeNpmNoAdvisories(c *gin.Context, subpath string) {
+	if subpath == "audits/quick" {
+		c.Data(http.StatusOK, "application/json", []byte(`{"actions":[],"advisories":{},"muted":[],"metadata":{"vulnerabilities":{"info":0,"low":0,"moderate":0,"high":0,"critical":0},"dependencies":0,"devDependencies":0,"optionalDependencies":0,"totalDependencies":0}}`))
+		return
+	}
+	c.Data(http.StatusOK, "application/json", []byte(`{}`))
+}
+
+// npmReservedNames returns the subset of names a mirror must not look up
+// upstream: the tenant's own hosted packages and the names its hosted
+// registries reserve or ever hosted.
+func npmReservedNames(ctx context.Context, deps Deps, tenantID string, reg registries.Registry, names []string) (map[string]bool, error) {
+	out := make(map[string]bool)
+	if deps.NpmHosted != nil {
+		hosted, err := deps.NpmHosted.HostedNames(ctx, tenantID, names)
+		if err != nil {
+			return nil, err
+		}
+		for n := range hosted {
+			out[n] = true
+		}
+	}
+	if deps.MirrorDenier != nil {
+		for _, n := range names {
+			if out[n] {
+				continue
+			}
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, registries.NPM, n, reg.Addressing)
+			if err != nil {
+				return nil, err
+			}
+			if den.Denied {
+				out[n] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+// stripNpmAuditNames removes names the tenant hosts or a hosted registry
+// reserves from an audit body before it reaches any upstream or the shared
+// advisory cache: npm sends every name in the tree to the audit registry.
+// Those names are answered with no advisories by omission. body is returned
+// unchanged when nothing is reserved; empty is true when a bulk body has no
+// names left, so the caller can answer without any lookup.
+func stripNpmAuditNames(ctx context.Context, deps Deps, tenantID string, reg registries.Registry, subpath string, body []byte) (out []byte, empty bool, err error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("parse audit body: %w", err)
+		return nil, false, fmt.Errorf("parse audit body: %w", err)
 	}
 
 	names := make(map[string]bool)
@@ -354,31 +500,41 @@ func stripNpmHostedAuditNames(ctx context.Context, ext NpmHosted, tenantID, subp
 		}
 	case "audits/quick":
 		collectNpmQuickNames(doc, names)
+		// The root project's own name is sent too.
+		if root, ok := doc["name"].(string); ok && root != "" {
+			names[root] = true
+		}
 	}
 	if len(names) == 0 {
-		return body, nil
+		return body, false, nil
 	}
 	list := make([]string, 0, len(names))
 	for name := range names {
 		list = append(list, name)
 	}
-	hosted, err := ext.HostedNames(ctx, tenantID, list)
+	reserved, err := npmReservedNames(ctx, deps, tenantID, reg, list)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if len(hosted) == 0 {
-		return body, nil
+	if len(reserved) == 0 {
+		return body, false, nil
 	}
 
 	switch subpath {
 	case "advisories/bulk":
-		for name := range hosted {
+		for name := range reserved {
 			delete(doc, name)
 		}
+		empty = len(doc) == 0
 	case "audits/quick":
-		pruneNpmQuickNode(doc, hosted)
+		if root, ok := doc["name"].(string); ok && reserved[root] {
+			delete(doc, "name")
+			delete(doc, "version")
+		}
+		pruneNpmQuickNode(doc, reserved)
 	}
-	return json.Marshal(doc)
+	out, err = json.Marshal(doc)
+	return out, empty, err
 }
 
 // collectNpmQuickNames gathers every "requires" and "dependencies" key
@@ -477,10 +633,11 @@ func gunzipBounded(body []byte, max int64) ([]byte, error) {
 // rate limit and credential lookup under. The behavior every
 // /npm/<slug>/-/npm/v1/security/* call had before the shared advisory cache
 // existed — see proxyNpmSecurity's doc for when this still applies.
-func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, adapter *npm.Adapter, subpath string, body []byte) {
-	ctx := c.Request.Context()
+func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *npm.Adapter, subpath string, body []byte) {
+	// The organisation's private-network allowlist applies at dial time.
+	ctx := netguard.ContextWithOrgID(c.Request.Context(), principal.OrganizationID)
 
-	art := registry.Artifact{Ecosystem: "npm"}
+	art := npmMirrorArtifact(reg, "")
 	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
@@ -561,81 +718,66 @@ func resolveNpmAdvisoryQuick(ctx context.Context, resolver *advisory.Resolver, b
 	return advisory.BuildQuickResponse(pairs, resolved, counts)
 }
 
-// resolveNpmAdapter returns the *npm.Adapter this tenant's mirror
-// requests should fetch through — a tenant's own configured private npm
-// registry (npmUpstreamSettingsKey), or the shared default pointed at
-// registry.npmjs.org if none is configured or the settings lookup fails
-// — along with that adapter's upstream base URL (for
-// rewriteNpmTarballURLs; the tarball leg doesn't need it) and whether the
-// returned adapter is that shared default (isDefault) — proxyNpmSecurity
-// uses this to decide whether the shared advisory cache may be consulted
-// at all (see its doc). The default adapter is Registry's registered
-// singleton, shared across every tenant exactly as before this existed;
-// a configured upstream gets its own *npm.Adapter built per request
-// instead, for the same reason registry/oci.Adapter is constructed per-
-// request rather than registered once — see
-// cache.Gateway.FetchWithAdapter's doc comment. Returns (nil, "", false)
-// only if npm has no registered adapter at all (misconfiguration).
-func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (adapter *npm.Adapter, upstreamBase string, isDefault bool) {
-	def, _ := deps.Registry.Adapter("npm")
-	defAdapter, _ := def.(*npm.Adapter)
-
-	settingsResolver := deps.Gateway.Settings
-	if settingsResolver == nil {
-		return defAdapter, npmUpstream, true
-	}
-	settings, err := settingsResolver.EffectiveSettings(ctx, tenantID)
-	if err != nil {
-		return defAdapter, npmUpstream, true
-	}
-	upstreamURL, ok := settings[npmUpstreamSettingsKey].(string)
-	if !ok || upstreamURL == "" {
-		return defAdapter, npmUpstream, true
-	}
-	upstreamURL = strings.TrimSuffix(upstreamURL, "/")
-	// Built per request, unlike the shared default adapter above (which
-	// cmd/kurra already sets Client on) — see
-	// the 2026-09-22 performance audit Finding 2. Falls back to
-	// http.DefaultClient only in a test Deps with no UpstreamHTTPClient
-	// wired, same posture as before this field existed.
-	client := deps.UpstreamHTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	return &npm.Adapter{Upstream: upstreamURL, Client: client}, upstreamURL, false
-}
-
-// rewriteNpmTarballURLs points every version's dist.tarball at kurra's
-// own registry URL (registryURL, ending in /npm/<slug>) instead of
-// upstreamBase (registry.npmjs.org, or a tenant's configured private
-// upstream — see resolveNpmAdapter).
-func rewriteNpmTarballURLs(body []byte, registryURL, upstreamBase string) ([]byte, error) {
+// rewriteNpmTarballURLs points every dist.tarball in a packument (each
+// version's) or a per-version document (its own) at kurra's registry URL
+// (registryURL, ending in /npm/<slug>) instead of the upstream's.
+// upstreamBase is the registry's upstream URL; name is the package the
+// document describes.
+func rewriteNpmTarballURLs(body []byte, registryURL, upstreamBase, name string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
 	base := registryURL + "/"
-
-	if versions, ok := doc["versions"].(map[string]any); ok {
-		for _, v := range versions {
-			version, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			dist, ok := version["dist"].(map[string]any)
-			if !ok {
-				continue
-			}
-			tarball, ok := dist["tarball"].(string)
-			if !ok {
-				continue
-			}
-			if rel, found := strings.CutPrefix(tarball, upstreamBase+"/"); found {
+	rewrite := func(node map[string]any) {
+		dist, ok := node["dist"].(map[string]any)
+		if !ok {
+			return
+		}
+		if tarball, ok := dist["tarball"].(string); ok {
+			if rel, found := npmTarballRelPath(tarball, upstreamBase, name); found {
 				dist["tarball"] = base + rel
 			}
 		}
 	}
 
+	rewrite(doc)
+	if versions, ok := doc["versions"].(map[string]any); ok {
+		for _, v := range versions {
+			if version, ok := v.(map[string]any); ok {
+				rewrite(version)
+			}
+		}
+	}
+
 	return json.Marshal(doc)
+}
+
+// npmTarballRelPath returns the "<name>/-/<file>" part of an upstream
+// tarball URL, or false when the URL is not one of this upstream's. It
+// accepts the upstream's own prefix (whatever the scheme: upstreams behind
+// a proxy often advertise http), and a different host as long as the path is
+// the package's own tarball path, which is the common case of an upstream
+// that serves tarballs from a CDN. Kurra always fetches the tarball from the
+// registry's own upstream, so a foreign host here is never contacted.
+func npmTarballRelPath(tarball, upstreamBase, name string) (string, bool) {
+	trimScheme := func(s string) string {
+		if _, rest, ok := strings.Cut(s, "://"); ok {
+			return rest
+		}
+		return s
+	}
+	if rel, found := strings.CutPrefix(trimScheme(tarball), trimScheme(upstreamBase)+"/"); found {
+		return rel, true
+	}
+	u, err := url.Parse(tarball)
+	if err != nil || u.Host == "" {
+		return "", false
+	}
+	path := strings.TrimPrefix(u.Path, "/")
+	if strings.HasPrefix(path, name+"/-/") {
+		return path, true
+	}
+	return "", false
 }

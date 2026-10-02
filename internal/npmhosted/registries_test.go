@@ -159,12 +159,6 @@ func TestHostedRegistries_RemovedRegistryIs404(t *testing.T) {
 	}
 }
 
-type staticSettings map[string]any
-
-func (s staticSettings) EffectiveSettings(context.Context, string) (map[string]any, error) {
-	return s, nil
-}
-
 // A hosted registry never falls through to the public mirror, even for a
 // name the mirror has, and even when a hosted lookup finds nothing.
 func TestHostedRegistries_NeverFallsThroughToTheMirror(t *testing.T) {
@@ -176,7 +170,7 @@ func TestHostedRegistries_NeverFallsThroughToTheMirror(t *testing.T) {
 	defer upstream.Close()
 
 	env := newNpmEnv(t)
-	env.deps.Gateway.Settings = staticSettings{tenancy.NpmUpstreamSettingsKey: upstream.URL}
+	env.regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "local-mirror", DisplayName: "local", UpstreamURL: upstream.URL})
 	router := api.NewRouter(env.deps)
 
 	for _, path := range []string{
@@ -190,7 +184,7 @@ func TestHostedRegistries_NeverFallsThroughToTheMirror(t *testing.T) {
 		}
 	}
 	// The mirror registry of the same tenant does reach it.
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/lodash", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/local-mirror/lodash", "cg_test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("mirror registry: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if got := hits.Load(); got != 1 {

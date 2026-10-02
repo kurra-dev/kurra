@@ -101,7 +101,7 @@ func (c *countingFetchBatch) callCount() int {
 // is wired the same way npmSecurityTestDeps wires a tenant's
 // npm_upstream_url — used here to exercise the private-upstream-bypass
 // case.
-func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, settings map[string]any) Deps {
+func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, upstreamURL string) Deps {
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	deps := Deps{
@@ -116,10 +116,7 @@ func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, se
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		Advisory:             advisory.NewResolver(store, time.Hour, fetch),
 	}
-	if settings != nil {
-		deps.Gateway.Settings = fakeSettingsResolver{settings: settings}
-	}
-	return withNpmRegistries(deps)
+	return withNpmMirrorUpstream(deps, upstreamURL)
 }
 
 // TestNpmSecurity_CachedPath_SecondIdenticalRequestMakesNoUpstreamCall
@@ -137,7 +134,7 @@ func TestNpmSecurity_CachedPath_SecondIdenticalRequestMakesNoUpstreamCall(t *tes
 		return out, nil
 	})
 
-	deps := npmAdvisoryTestDeps(store, fetch.Fetch, nil)
+	deps := npmAdvisoryTestDeps(store, fetch.Fetch, "")
 	router := NewRouter(deps)
 
 	body := []byte(`{"lodash":["4.17.4"]}`)
@@ -173,7 +170,7 @@ func TestNpmSecurity_CachedPath_AuditsQuick(t *testing.T) {
 		return map[advisory.NameVersion]json.RawMessage{}, nil // clean tree
 	})
 
-	deps := npmAdvisoryTestDeps(store, fetch.Fetch, nil)
+	deps := npmAdvisoryTestDeps(store, fetch.Fetch, "")
 	router := NewRouter(deps)
 
 	body := []byte(`{"name":"test","version":"1.0.0","requires":{"left-pad":"1.3.0"},"dependencies":{"left-pad":{"version":"1.3.0"}}}`)
@@ -225,7 +222,7 @@ func TestNpmSecurity_PrivateUpstreamBypassesCacheEntirely(t *testing.T) {
 		return nil, nil
 	})
 
-	deps := npmAdvisoryTestDeps(store, fetch.Fetch, map[string]any{npmUpstreamSettingsKey: private.URL})
+	deps := npmAdvisoryTestDeps(store, fetch.Fetch, private.URL)
 	router := NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
@@ -257,7 +254,7 @@ func TestNpmSecurity_NilAdvisoryDepsFallsBackToLiveProxy(t *testing.T) {
 
 	// deps.Advisory left nil entirely — this is npmSecurityTestDeps from
 	// npm_security_test.go, not npmAdvisoryTestDeps, deliberately.
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: private.URL})
+	deps := npmSecurityTestDeps(private.URL)
 	router := NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
@@ -314,7 +311,7 @@ func TestNpmSecurity_CachedPath_GzipEncodedBody(t *testing.T) {
 		return out, nil
 	})
 
-	deps := npmAdvisoryTestDeps(store, fetch.Fetch, nil)
+	deps := npmAdvisoryTestDeps(store, fetch.Fetch, "")
 	router := NewRouter(deps)
 
 	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))
@@ -345,7 +342,7 @@ func TestNpmSecurity_LiveProxy_GzipEncodedBodyDecodedBeforeRelay(t *testing.T) {
 	}))
 	defer private.Close()
 
-	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: private.URL})
+	deps := npmSecurityTestDeps(private.URL)
 	router := NewRouter(deps)
 
 	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))

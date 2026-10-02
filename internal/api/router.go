@@ -45,6 +45,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
+// MirrorDenier is reservations.Denier's lookup: whether a mirror registry of
+// the tenant must refuse a package name.
+type MirrorDenier interface {
+	MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (reservations.Denial, error)
+}
+
 // NpmHosted serves the npm registries of kind hosted — see Deps.NpmHosted's
 // doc. The Serve methods answer a GET for the resolved registry reg, a miss
 // being a 404 and never a fall-through to a mirror. HandlePublish and
@@ -378,6 +384,14 @@ type Deps struct {
 	// cached mirror deny decisions are dropped at once. Nil is fine when
 	// nothing caches.
 	DenyInvalidator reservations.Invalidator
+	// MirrorDenier decides which names a mirror registry must refuse
+	// (reserved by a hosted registry or ever hosted in the tenant). The npm
+	// mirror consults it for packuments, versions, tarballs and audits; nil
+	// disables the check.
+	MirrorDenier MirrorDenier
+	// NpmMaxMetadataBytes caps an npm mirror's buffered upstream metadata
+	// body; zero means registry.DefaultMaxMetadataBytes.
+	NpmMaxMetadataBytes int64
 	// SigningKeys backs the public signing keys registered on hosted
 	// registries (internal/signingkeys).
 	SigningKeys signingkeys.Store

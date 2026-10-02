@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -28,63 +28,30 @@ func doNpmRequest(router http.Handler, method, path, token string, body []byte) 
 	return rec
 }
 
-// TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter checks that a
-// tenant with no npm_upstream_url configured (or Gateway.Settings unset
-// entirely) gets the shared registry.npmjs.org adapter — unchanged
-// behavior for every tenant that never touches this setting.
-func TestResolveNpmAdapter_DefaultsToRegisteredPublicAdapter(t *testing.T) {
-	reg := registry.NewManager()
-	def := npm.New()
-	reg.Register(def)
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
-
-	adapter, base, isDefault := resolveNpmAdapter(context.Background(), deps, "t1")
-	if adapter != def {
-		t.Fatalf("expected the registered default adapter, got a different instance")
+// TestNpmMirrorAdapter_UsesRegistryUpstream checks the adapter is built
+// from the registry row's upstream URL, with a distinct rate-limit host per
+// upstream.
+func TestNpmMirrorAdapter_UsesRegistryUpstream(t *testing.T) {
+	adapter, base, ok := npmMirrorAdapter(Deps{}, registries.Registry{UpstreamURL: "https://npm.mycompany.com/"})
+	if !ok {
+		t.Fatal("expected an adapter")
 	}
-	if base != npmUpstream {
-		t.Fatalf("base = %q, want %q", base, npmUpstream)
-	}
-	if !isDefault {
-		t.Fatalf("expected isDefault = true for a tenant with no npm_upstream_url configured")
-	}
-}
-
-// TestResolveNpmAdapter_UsesTenantConfiguredUpstream checks that a
-// tenant's npm_upstream_url setting produces a distinct *npm.Adapter
-// pointed at that URL instead of the shared default.
-func TestResolveNpmAdapter_UsesTenantConfiguredUpstream(t *testing.T) {
-	reg := registry.NewManager()
-	reg.Register(npm.New())
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
-	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{
-		npmUpstreamSettingsKey: "https://npm.mycompany.com/",
-	}}
-
-	adapter, base, isDefault := resolveNpmAdapter(context.Background(), deps, "t1")
-	if adapter == nil {
-		t.Fatal("expected a non-nil adapter")
-	}
-	// Trailing slash is trimmed — see resolveNpmAdapter.
-	if adapter.Upstream != "https://npm.mycompany.com" {
-		t.Fatalf("Upstream = %q, want the tenant's configured URL", adapter.Upstream)
-	}
-	if base != "https://npm.mycompany.com" {
-		t.Fatalf("base = %q, want the tenant's configured URL", base)
+	// Trailing slash is trimmed.
+	if adapter.Upstream != "https://npm.mycompany.com" || base != "https://npm.mycompany.com" {
+		t.Fatalf("Upstream = %q, base = %q, want the registry's URL without the slash", adapter.Upstream, base)
 	}
 	if adapter.UpstreamHost() == (npm.New()).UpstreamHost() {
 		t.Fatal("expected a distinct UpstreamHost from the public default, for separate rate-limit budgets")
 	}
-	if isDefault {
-		t.Fatalf("expected isDefault = false for a tenant with npm_upstream_url configured")
+	if _, _, ok := npmMirrorAdapter(Deps{}, registries.Registry{}); ok {
+		t.Fatal("a mirror without an upstream must not get an adapter")
 	}
 }
 
-// TestNpmMetadataGET_UsesTenantConfiguredUpstream is an end-to-end check
-// that a GET for a tenant with npm_upstream_url configured is actually
-// fetched from that upstream, with dist.tarball rewritten relative to it
-// — not the hardcoded registry.npmjs.org default.
-func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
+// TestNpmMetadataGET_UsesRegistryUpstream is an end-to-end check that a GET
+// is fetched from the mirror row's upstream, with dist.tarball rewritten
+// relative to it — not the registry.npmjs.org default.
+func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/left-pad" {
 			http.NotFound(w, r)
@@ -117,9 +84,8 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
 
-	router := NewRouter(withNpmRegistries(deps))
+	router := NewRouter(withNpmMirrorUpstream(deps, private.URL))
 	rec := doNpmRequest(router, http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -193,9 +159,8 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
 
-	rec := doNpmRequest(NewRouter(withNpmRegistries(deps)), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
+	rec := doNpmRequest(NewRouter(withNpmMirrorUpstream(deps, private.URL)), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body = %s", rec.Code, rec.Body.String())
 	}
