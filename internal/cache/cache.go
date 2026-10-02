@@ -754,6 +754,11 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 		}
 	}
 
+	sum256 := sha256.Sum256(body)
+	if err := checkSHA256(art, sum256[:]); err != nil {
+		return err
+	}
+
 	size, err := store.Put(ctx, key, bytes.NewReader(body))
 	if err != nil {
 		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
@@ -761,7 +766,6 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 	}
 
 	if g.Catalog != nil {
-		sum256 := sha256.Sum256(body)
 		sum1 := sha1.Sum(body) //nolint:gosec // same posture as populate's own sha1 use above — checksum display parity, not a security boundary // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		sum512 := sha512.Sum512(body)
 		sha256Hex := hex.EncodeToString(sum256[:])

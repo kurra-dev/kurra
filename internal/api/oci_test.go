@@ -496,7 +496,7 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
 	do := func() *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 		req.Host = "mirror.test"
 		req.Header.Set("Authorization", "Bearer cg_test")
 		rec := httptest.NewRecorder()
@@ -666,7 +666,7 @@ func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -688,7 +688,7 @@ func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/"+ociDigestOf(`{"schemaVersion":2}`), nil)
 	req.Host = "helm-mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -719,7 +719,8 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	router := NewHostRouter(deps, http.NotFoundHandler())
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil)
+	wantDigest := ociDigestOf(body)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+wantDigest, nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
@@ -731,8 +732,8 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.docker.distribution.manifest.v2+json" {
 		t.Fatalf("Content-Type = %q, want the manifest's own top-level mediaType (not its nested config's)", ct)
 	}
-	if digest := rec.Header().Get("Docker-Content-Digest"); digest != "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
-		t.Fatalf("Docker-Content-Digest = %q, want %q", digest, "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	if digest := rec.Header().Get("Docker-Content-Digest"); digest != wantDigest {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", digest, wantDigest)
 	}
 }
 
@@ -807,7 +808,7 @@ func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	router := NewHostRouter(deps, http.NotFoundHandler())
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
 	req.SetBasicAuth("any-username", "cg_test")
 	rec := httptest.NewRecorder()
@@ -980,7 +981,7 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	}
 
 	// 3. Real pull, replaying the returned bearer token.
-	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	pullReq.Host = "mirror.test"
 	pullReq.Header.Set("Authorization", "Bearer cg_test")
 	pullRec := httptest.NewRecorder()
@@ -1204,7 +1205,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 		switch r.URL.Path {
 		case "/v2/library/alpine/manifests/latest":
 			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-			w.Header().Set("Docker-Content-Digest", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
+			w.Header().Set("Docker-Content-Digest", ociDigestOf(manifestBody))
 			w.Write([]byte(manifestBody))
 		default:
 			http.NotFound(w, r)
@@ -1236,7 +1237,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 	// package-detail.tsx's applySelection/manifestPathPrefix).
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3Acccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3A"+sha256Hex(manifestBody), nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
 	lookupArtifactHandler(deps)(c)
@@ -1563,15 +1564,15 @@ func (f *fakeOCITokenStore) LastUsedForUsers(ctx context.Context, tenantID strin
 }
 
 func TestNewHostRouter_HeadManifestAndBlob(t *testing.T) {
-	const digest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	manifest := `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}`
+	manifestDigest, blobDigest := ociDigestOf(manifest), ociDigestOf("blob-bytes")
 	cases := []struct {
 		name, path, body, wantType, wantDigest string
 	}{
-		{"manifest by digest", "/v2/library/alpine/manifests/" + digest, manifest, "application/vnd.oci.image.manifest.v1+json", digest},
+		{"manifest by digest", "/v2/library/alpine/manifests/" + manifestDigest, manifest, "application/vnd.oci.image.manifest.v1+json", manifestDigest},
 		// The tag route relays the upstream's own Content-Type; the fake sends none.
 		{"manifest by tag", "/v2/library/alpine/manifests/latest", manifest, "", ""},
-		{"blob", "/v2/library/alpine/blobs/" + digest, "blob-bytes", "application/octet-stream", digest},
+		{"blob", "/v2/library/alpine/blobs/" + blobDigest, "blob-bytes", "application/octet-stream", blobDigest},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -494,6 +494,8 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		Name:       parsed.Repo,
 		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
+
+		ExpectedSHA256: ociExpectedSHA256(parsed.Ref),
 	}
 	head := c.Request.Method == http.MethodHead
 	// A presigned URL is signed for GET, so a HEAD never redirects to one.
@@ -591,6 +593,15 @@ func randomUploadID() string {
 
 // ociDigestPattern matches a "sha256:<hex>" digest.
 var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// ociExpectedSHA256 is the hex a digest-addressed fetch must hash to
+// (UP-OCI-16); "" for a tag or any non-sha256 digest, which isn't checked.
+func ociExpectedSHA256(ref string) string {
+	if !ociDigestPattern.MatchString(ref) {
+		return ""
+	}
+	return strings.TrimPrefix(ref, "sha256:")
+}
 
 // IsValidOCIDigest reports whether ref is a well-formed "sha256:<hex>"
 // digest — the strict check every handler that uses a client-supplied
@@ -713,7 +724,7 @@ func OCIManifestMediaType(body []byte) string {
 // then serves it with the right header plus Docker-Content-Digest.
 func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID}
+	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, deps, art, err) {
@@ -1007,13 +1018,19 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		ctx, cancel := postResponseContext(c.Request.Context())
 		defer cancel()
 		digest := resp.Header.Get("Docker-Content-Digest")
+		sum := sha256.Sum256(body)
+		computed := "sha256:" + hex.EncodeToString(sum[:])
 		if digest == "" {
 			// Not every registry echoes the digest back on a tag-addressed
 			// GET; the manifest is content-addressed by its own sha256
 			// regardless, so this is exactly the digest a client would
 			// compute itself, not a guess.
-			sum := sha256.Sum256(body)
-			digest = "sha256:" + hex.EncodeToString(sum[:])
+			digest = computed
+		} else if ociDigestPattern.MatchString(digest) && digest != computed {
+			// UP-OCI-16: never file a body under a digest it doesn't hash to.
+			slog.ErrorContext(ctx, "tag manifest does not match its Docker-Content-Digest, not recorded",
+				"ecosystem", ecosystem, "name", repo, "tag", tag, "claimed", digest, "computed", computed)
+			return
 		}
 		mediaType := OCIManifestMediaType(body)
 		// recordOCIManifest first — its return is the ecosystem this tag
@@ -1035,7 +1052,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		// manifest is visible in the tags list and Chart-metadata parsing
 		// (both ociimage/manifesttag-backed) but 404s on
 		// artifacts/lookup — see PopulateFromBytes's doc.
-		manifestArt := registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID}
+		manifestArt := registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)}
 		if err := deps.Gateway.PopulateFromBytes(ctx, principal, manifestArt, body); err != nil {
 			slog.WarnContext(ctx, "populate tag-resolved manifest failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
 		}
