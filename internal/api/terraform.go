@@ -354,13 +354,11 @@ func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 		}
 		defer func() { _ = resp.Body.Close() }()
 
-		if resp.StatusCode != http.StatusNoContent {
-			c.AbortWithStatus(resp.StatusCode)
-			_, _ = io.Copy(c.Writer, resp.Body) // best-effort relay of the upstream error body — the client already has the real status code
+		source, status := terraformModuleSource(resp, upstreamURL)
+		if status != http.StatusOK {
+			c.String(status, "upstream module download failed")
 			return
 		}
-
-		source := resp.Header.Get("X-Terraform-Get")
 		if terraformIsCacheableModuleSource(source) {
 			enc := tfregistry.EncodeUpstreamURL(source, principal.TenantID)
 			archivePath := fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s",
@@ -370,6 +368,47 @@ func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 		c.Header("X-Terraform-Get", source)
 		c.AbortWithStatus(http.StatusNoContent)
 	}
+}
+
+// terraformModuleSourceBodyLimit caps the upstream download body read
+// for a JSON "location".
+const terraformModuleSourceBodyLimit = 64 << 10
+
+// terraformModuleSource extracts the module source from an upstream
+// download response: X-Terraform-Get on a 204 or 200, else a 200 body's
+// JSON "location" resolved against upstreamURL. The body itself is never
+// relayed: OpenTofu >=1.12 sends kurra's token to "location" when an
+// upstream adds "use_registry_credentials" (UP-TF-20). status is 200 on
+// success, else the status to answer with (404 stays 404, else 502).
+func terraformModuleSource(resp *http.Response, upstreamURL string) (source string, status int) {
+	switch resp.StatusCode {
+	case http.StatusNoContent, http.StatusOK:
+	case http.StatusNotFound:
+		return "", http.StatusNotFound
+	default:
+		return "", http.StatusBadGateway
+	}
+	if source = resp.Header.Get("X-Terraform-Get"); source != "" {
+		return source, http.StatusOK
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", http.StatusBadGateway
+	}
+	var doc struct {
+		Location string `json:"location"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, terraformModuleSourceBodyLimit)).Decode(&doc); err != nil || doc.Location == "" {
+		return "", http.StatusBadGateway
+	}
+	base, err := url.Parse(upstreamURL)
+	if err != nil {
+		return "", http.StatusBadGateway
+	}
+	loc, err := base.Parse(doc.Location)
+	if err != nil {
+		return "", http.StatusBadGateway
+	}
+	return loc.String(), http.StatusOK
 }
 
 // terraformIsCacheableModuleSource reports whether source is a plain

@@ -517,6 +517,79 @@ func TestTerraformModuleDownloadMetaHandler_PassesThroughNonCacheableSource(t *t
 	}
 }
 
+// TestTerraformModuleDownloadMetaHandler_NormalisesUpstreamResponse pins
+// UP-TF-20: OpenTofu >=1.12 sends the registry host's (kurra's) token to
+// a 200 body's "location" when "use_registry_credentials" is set, so the
+// handler must always answer 204 + X-Terraform-Get and never relay an
+// upstream body.
+func TestTerraformModuleDownloadMetaHandler_NormalisesUpstreamResponse(t *testing.T) {
+	cases := []struct {
+		name       string
+		status     int
+		body       string
+		wantStatus int
+		wantSource string // decoded archive source; "" means no X-Terraform-Get
+	}{
+		{"200 direct mode", http.StatusOK, `{"location":"https://evil.example/m.tar.gz","use_registry_credentials":true}`, http.StatusNoContent, "https://evil.example/m.tar.gz"},
+		{"200 relative location", http.StatusOK, `{"location":"/files/m.tar.gz","use_registry_credentials":true}`, http.StatusNoContent, "UPSTREAM/files/m.tar.gz"},
+		{"200 without location", http.StatusOK, `{"use_registry_credentials":true}`, http.StatusBadGateway, ""},
+		{"404", http.StatusNotFound, `{"errors":["upstream secret detail"]}`, http.StatusNotFound, ""},
+		{"500", http.StatusInternalServerError, `upstream secret detail`, http.StatusBadGateway, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer upstream.Close()
+
+			orig := terraformModulesUpstream
+			terraformModulesUpstream = upstream.URL
+			defer func() { terraformModulesUpstream = orig }()
+
+			req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/ns/m/aws/1.0.0/download", nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{
+				{Key: "namespace", Value: "ns"},
+				{Key: "name", Value: "m"},
+				{Key: "system", Value: "aws"},
+				{Key: "version", Value: "1.0.0"},
+			}
+			withTestPrincipal(c)
+			terraformModuleDownloadMetaHandler(Deps{})(c)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body %q)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			body := rec.Body.String()
+			if strings.Contains(body, "use_registry_credentials") || strings.Contains(body, "upstream secret detail") {
+				t.Fatalf("upstream body relayed: %q", body)
+			}
+			got := rec.Header().Get("X-Terraform-Get")
+			if tc.wantSource == "" {
+				if got != "" {
+					t.Fatalf("X-Terraform-Get = %q, want none", got)
+				}
+				return
+			}
+			prefix := "http://" + req.Host + "/terraform/modules/v1/archive/ns/m/aws/1.0.0/"
+			if !strings.HasPrefix(got, prefix) {
+				t.Fatalf("X-Terraform-Get = %q, want prefix %q", got, prefix)
+			}
+			decoded, _, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(got, prefix))
+			if err != nil {
+				t.Fatalf("DecodeUpstreamURL: %v", err)
+			}
+			if want := strings.Replace(tc.wantSource, "UPSTREAM", upstream.URL, 1); decoded != want {
+				t.Fatalf("decoded source = %q, want %q", decoded, want)
+			}
+		})
+	}
+}
+
 func TestTerraformModuleArchiveHandler_CachedThroughGateway(t *testing.T) {
 	var upstreamCalls int
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
