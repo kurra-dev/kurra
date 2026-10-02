@@ -503,6 +503,23 @@ definitions:
       reason:
         type: string
     type: object
+  CargoAdminResult:
+    properties:
+      name:
+        type: string
+      state:
+        description: State is the state the listed versions are in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+      versions:
+        description: Versions are the versions the call acted on, as published.
+        items:
+          type: string
+        type: array
+    type: object
   Checksums:
     properties:
       sha1:
@@ -6905,6 +6922,286 @@ paths:
       summary: Update a registry
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}:
+    delete:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes every published
+        version of the crate as removing each one would. The crate keeps its name in the
+        registry, so new versions can be published at once; the removed versions can never be
+        published again. Not gated on the hosted-registry license.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Crate name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CargoAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, crate or published version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove every version of a hosted Cargo crate
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}/{version}:
+    delete:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version
+        (any spelling of it): its download answers 404 at once and never reaches a mirror,
+        and its line stays in the sparse index marked yanked, so resolvers stop selecting it.
+        A permanent tombstone stops the same version being published again. The content is
+        kept until it is purged, so the version can be restored within the registry's
+        `retention_days`. Cargo's own protocol has no removal (`cargo yank` only flags a
+        version and keeps it downloadable), so this is the only way to remove one. Builds
+        that already have the crate in their cargo cache keep working.
+        Not gated on the hosted-registry license.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Crate name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to remove
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CargoAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, crate or published version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a version of a hosted Cargo crate
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}/{version}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: marks
+        the removed version purged and deletes its `.crate` from storage, unless another
+        version still references the same content. A permanent purged tombstone stays, so the
+        version can never be published again, and its index line stays marked yanked. The
+        version must be removed first (a published version is a 409). Purging a purged version
+        repeats the delete, so a purge that failed part-way can be retried. Allowed whatever
+        the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Crate name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to purge
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CargoAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, crate or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the version is not removed, or the registry is a
+            mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a removed version of a hosted Cargo crate
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}/{version}/restore:
+    post:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed version back
+        within the registry's `retention_days` of its removal: it downloads again, its removal
+        tombstone is cleared and its index line shows the author's own yank flag again. A
+        version past its retention, or purged, is a 409. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Crate name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to restore
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CargoAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, crate or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, or the registry
+            is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed version of a hosted Cargo crate
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed
+        version of the crate as purging each one would. Every version must be removed first: a
+        crate with a published version is a 409. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Crate name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CargoAdminResult'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or crate'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: a version is still published, or the registry is
+            a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge the removed versions of a hosted Cargo crate
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
     post:
       consumes:
@@ -10206,7 +10503,7 @@ paths:
     put:
       description: |-
         Clears a version's yanked flag. Needs the cargo:publish permission and is not
-        gated by the license.
+        gated by the license. A version an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank
       parameters:
       - description: Registry slug
@@ -10252,7 +10549,8 @@ paths:
         Marks a version yanked: it stays downloadable and listed in the index with
         yanked set, so existing lockfiles keep building and new resolution skips it.
         Reversible with unyank, never removed or purged, and not gated by the license.
-        Needs the cargo:publish permission. Yanking a yanked version answers ok.
+        Needs the cargo:publish permission. Yanking a yanked version answers ok. A version
+        an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank
       parameters:
       - description: Registry slug

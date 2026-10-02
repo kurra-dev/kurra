@@ -76,7 +76,7 @@ sequenceDiagram
         CG-->>Cargo: 409 {"errors":[{"detail":...}]}
     else claimed
         CG->>S: write <registry-id>/cargo/blobs/sha256/<sha256> (no transaction open)
-        CG->>DB: short tx: version row -> ready
+        CG->>DB: short tx: version row -> ready (claim reaped: 409)
         CG-->>Cargo: 200 {"warnings":{...}}
     end
 ```

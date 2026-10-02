@@ -41,9 +41,23 @@ erDiagram
     }
 ```
 
-A version row is the claim on the version while its publish is pending; reads
-see only `ready` rows. The index line is rebuilt from the row on every read, so
-a yank is a row update.
+A version row is the claim on the version while its publish is pending; a
+download serves only `ready` rows, and the index lists `ready`, `removed` and
+`purged` rows (the last two as `yanked`, whatever the author's own flag says).
+The index line is rebuilt from the row on every read, so a yank is a row
+update. `yanked` is the author's flag and is independent of `state`: restoring
+a removed version brings it back as it was.
+
+A removal sets `state = 'removed'` with `removed_at` and `removed_by` and
+writes a permanent `removed` tombstone on the canonical crate name and
+version in the same transaction as the revision bump. A restore reverses all
+three and clears the tombstone. A purge sets `state = 'purged'` and upgrades
+the tombstone to `purged`, which is never cleared; the row is kept, so the
+version number stays taken. Every write locks the crate row. A pending row
+must carry `pending_since` (a check constraint, indexed for the reaper). A
+publish's claim takes a shared advisory lock on the registry's content, and a
+purge or reap takes it exclusively while it decides which objects no live row
+references and deletes them.
 
 The `.crate` bytes live in the tenant's bucket at
 `<registry-id>/cargo/blobs/sha256/<content_digest>`, under the registry's

@@ -17,10 +17,10 @@ Protocol references: [registry index](https://doc.rust-lang.org/cargo/reference/
 | `path` matches | Mirror | Hosted |
 |---|---|---|
 | `config.json` | the upstream's config fetched with the registry's credential; `dl`, `api` rewritten to the registry's URL, `auth-required` forced `true`; 502 if it cannot be read or rewritten | generated: `dl`, `api` under the registry's URL, `auth-required: true` |
-| `api/v1/crates/{crate}/{version}/download` | cache-through `.crate` download from the location the upstream's config announces, verified against the index `cksum`; 403 for a reserved name; 404 for a crate the upstream lacks | a ready version's bytes with a strong `ETag` (the sha256), `Last-Modified`, `Accept-Ranges`; conditional GET, HEAD and Range are answered; 404 otherwise |
+| `api/v1/crates/{crate}/{version}/download` | cache-through `.crate` download from the location the upstream's config announces, verified against the index `cksum`; 403 for a reserved name; 404 for a crate the upstream lacks | a ready version's bytes with a strong `ETag` (the sha256), `Last-Modified`, `Accept-Ranges`; conditional GET, HEAD and Range are answered; 404 otherwise, also for a version an administrator removed (the message says so) |
 | `api/v1/crates?q=` | `cargo search`: an empty result, `{"crates":[],"meta":{"total":0}}` | 501 in Cargo's error shape: hosted registries keep no search index |
 | `api/v1/crates/{crate}/owners` | 404 | the tenant as the sole owner of a crate the registry has; 404 for any other |
-| anything else (a sparse-index path, e.g. `li/bc/libc`) | live-proxied per-crate index file with an `ETag` derived from the bytes (a matching `If-None-Match` is a 304), stale when the upstream is down; 403 for a reserved name; 404 if the path doesn't match the crate name's own computed index location | built from the registry's rows, with an `ETag` and `Last-Modified` that change on every publish and every yank or unyank that changes a flag, so `If-None-Match` and `If-Modified-Since` are answered 304 from one indexed read; HEAD works; 404 for a crate it has no ready version of |
+| anything else (a sparse-index path, e.g. `li/bc/libc`) | live-proxied per-crate index file with an `ETag` derived from the bytes (a matching `If-None-Match` is a 304), stale when the upstream is down; 403 for a reserved name; 404 if the path doesn't match the crate name's own computed index location | built from the registry's rows, with an `ETag` and `Last-Modified` that change on every publish, every yank or unyank that changes a flag, and every removal and restore, so `If-None-Match` and `If-Modified-Since` are answered 304 from one indexed read; HEAD works; one line per version, a removed or purged version marked `yanked`; 404 for a crate with no published version |
 
 `HEAD` is answered on a hosted registry (headers only); a mirror answers it
 405. Cargo itself sends only GET, PUT and DELETE.
@@ -31,7 +31,7 @@ check):
 | Request | Notes |
 |---|---|
 | `PUT api/v1/crates/new` | `cargo publish`. `<u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate bytes>`. Needs the hosted-registry license. Success is `200` with `{"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}`. |
-| `DELETE api/v1/crates/{crate}/{version}/yank` | `cargo yank`: sets the flag, `{"ok":true}`. Yanking a yanked version is also ok and changes nothing. 404 for a version that does not exist. |
+| `DELETE api/v1/crates/{crate}/{version}/yank` | `cargo yank`: sets the flag, `{"ok":true}`. Yanking a yanked version is also ok and changes nothing. 404 for a version that does not exist or that an administrator removed. |
 | `PUT api/v1/crates/{crate}/{version}/unyank` | `cargo yank --undo`. |
 | `PUT`/`DELETE api/v1/crates/{crate}/owners` | `cargo owner --add`/`--remove`: 501, nothing changes; who may publish is managed with kurra's roles. |
 
@@ -40,10 +40,26 @@ including attempts that were refused (missing permission, no license, invalid
 payload, a duplicate, an unknown version, an owner change). A yank or unyank
 is recorded as `hosted.yank` / `hosted.unyank`.
 
-## Admin API (shared, not Cargo-specific)
+## Admin API
 
 Registries (`/api/v1/tenants/{tenantID}/registries`, with
 `"ecosystem":"cargo"` and `"kind":"hosted"` or `"mirror"`) and upstream
 credentials are managed through the shared registry API. Purging a removed
 registry deletes its crate rows and its content under the registry's storage
-prefix. No Cargo-specific admin routes.
+prefix; the tombstones stay.
+
+Cargo's protocol has no removal, so removing, restoring and purging hosted
+content are admin routes under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}`
+(crate name in any spelling Cargo equates, version in any spelling of the
+release). None is license-gated.
+
+| Request | Permission | Notes |
+|---|---|---|
+| `DELETE .../{name}/{version}` | `registries:admin` | Soft-removes one published version; 200 `{name, state, versions}`. 404 for an unknown registry, crate or published version; 409 for a mirror. |
+| `DELETE .../{name}` | `registries:admin` | Soft-removes every published version of the crate. |
+| `POST .../{name}/{version}/restore` | `registries:admin` | Within the registry's `retention_days`; 409 when the version is not removed, past retention, or purged. |
+| `POST .../{name}/{version}/purge` | `registries:hard_delete` | Deletes the content of a removed version and keeps a permanent tombstone; repeatable; 409 for a published version. |
+| `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the crate; 409 while one is still published. |
+
+See the [README](README.md#removal-restore-and-purge) for the semantics.

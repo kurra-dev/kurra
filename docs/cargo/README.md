@@ -113,14 +113,17 @@ bad version.
 `config.json` is generated: `dl` and `api` under the registry's own URL and
 `auth-required: true`. The sparse index of a crate is built from the stored
 version rows on every read, at the crate's own lowercase path (`li/bc/libc`
-layout), as on crates.io: one NDJSON line per ready version, oldest first,
-naming the crate as it was first published. Each dependency's publish-payload
+layout), as on crates.io: one NDJSON line per version, oldest first, naming
+the crate as it was first published. A version an administrator removed (or
+purged) keeps its line with `yanked` set, see [Removal, restore and
+purge](#removal-restore-and-purge). Each dependency's publish-payload
 `version_req` key becomes the index format's `req`, and a renamed dependency
 (`package = "..."` in `Cargo.toml`) has its `name` and `package` swapped to
 the index's convention: `name` is the name in `Cargo.toml`, `package` the real
 crate. `cksum` is always the sha256 of the stored `.crate`; a `cksum` in the
-publish metadata is dropped. A crate with no ready version, or none at all, is
-404.
+publish metadata is dropped. A crate with no published version at all, or
+only a pending one, is 404; a crate whose versions were all removed still
+answers 200, every line yanked.
 
 Crate names follow crates.io: ASCII letters, digits, `-` and `_`, a letter
 first, at most 64 characters, and not a reserved word (Rust keywords, the
@@ -141,8 +144,8 @@ the version was published; it is not changed by yank or unyank. `rust_version`
 is carried when the crate declares one.
 
 The index file has an `ETag` (derived from the crate's revision, which every
-publish and every yank or unyank that changes a flag increments, so a yank of
-an already-yanked version changes nothing), a `Last-Modified`, and
+publish, every yank or unyank that changes a flag, and every removal and
+restore increments, so a yank of an already-yanked version changes nothing), a `Last-Modified`, and
 `Cache-Control: private, no-cache`. A request whose `If-None-Match` or
 `If-Modified-Since` still matches is answered `304` after reading only the
 crate row, which is what cargo does to revalidate its cache. A crate that
@@ -189,8 +192,10 @@ to the index `cksum`), `Last-Modified` and `Accept-Ranges: bytes`. A matching
 `If-None-Match` is a `304`, `HEAD` answers the headers, and a `Range` request
 is answered `206` (served from a temporary copy, since storage streams whole
 objects). A yanked version stays downloadable (that is what yanking means). A
-miss is a 404; a storage failure is a 502 or 424, never a 404 that looks like
-a removal. Downloads are metered as hosted reads through the governance seam;
+miss is a 404; a version an administrator removed is a 404 too, with the
+message "crate version `1.0.0` was removed by an administrator", which cargo
+prints. A storage failure is a 502 or 424, never a 404 that looks like a
+removal. Downloads are metered as hosted reads through the governance seam;
 a HEAD or a 304 serves no bytes and is not counted.
 
 ### Yank, unyank, owners, search
@@ -202,7 +207,9 @@ any time; cargo's resolver skips a yanked version for new resolutions and
 still builds a lockfile that pins it. Both need `cargo:publish`, are not
 license-gated, and answer `{"ok":true}` (also when the flag already had that
 value; the audit line says `changed=false`). An unknown crate or version is a
-404 with the message "no such published version".
+404 with the message "no such published version"; a version an administrator
+removed is a 404 with "removed by an administrator", since a flag on content
+that is gone would be a misleading success. Yank is never a removal.
 
 `cargo owner --list` reports the tenant as the sole owner of a crate the
 registry has (404 otherwise). `cargo owner --add`/`--remove` answer 501 and
@@ -210,12 +217,83 @@ change nothing: who may publish is managed with kurra's roles, not per crate.
 `cargo search` against a hosted registry answers 501 ("search is not
 supported by hosted registries"); cargo prints the message.
 
+### Removal, restore and purge
+
+Cargo's protocol has no removal: `cargo yank` only flags a version. Removing
+content is therefore an admin API operation, under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}`,
+the crate name in any spelling Cargo equates and the version in any spelling
+of the release (`1.0.0+a` and `1.0.0+b` are one). None of them is
+license-gated, so a lapsed organization can still remove, restore and purge.
+
+| Call | Permission | Effect |
+| --- | --- | --- |
+| `DELETE .../{name}/{version}` | `registries:admin` | Removes one published version. |
+| `DELETE .../{name}` | `registries:admin` | Removes every published version of the crate. |
+| `POST .../{name}/{version}/restore` | `registries:admin` | Restores a removed version. |
+| `POST .../{name}/{version}/purge`, `POST .../{name}/purge` | `registries:hard_delete` | Deletes the content of removed versions for good. |
+
+A removal is a soft delete. The version row turns `removed` (`removed_at`,
+`removed_by`) in one transaction with a permanent `removed` tombstone on the
+canonical crate name and version and the crate's revision bump, so the
+version is gone at once: its download answers 404 (never reaching a mirror),
+`cargo yank` and `cargo yank --undo` refuse it, and the same version can
+never be published again, in any spelling of the name or the version (`409`).
+Its line stays in the sparse index with `yanked` set, so resolvers stop
+selecting it while a lockfile that pins it learns, from the 404's message, why
+the download failed. The content stays in storage until it is purged. Removing
+a crate removes its published versions and keeps the crate row, so the name
+stays the registry's and new versions publish at once.
+
+A build whose `CARGO_HOME` already holds the crate is not affected: cargo
+builds a locked dependency it has downloaded without asking the registry
+again. Only a clean cache sees the removal.
+
+Restore needs the version removed no longer ago than the registry's
+`retention_days` (30 by default). It sets the version back to `ready`, clears
+the `removed` tombstone and bumps the revision; the index line shows the
+author's own yank flag again, because yank is independent of removal. After
+retention, after a purge, or for a version that is not removed, restore is a
+`409`.
+
+Purge marks removed versions `purged`, keeps a permanent `purged` tombstone
+and deletes the `.crate` objects that no other version row of the registry
+references: versions with identical bytes share one object, which survives
+until the last of them is purged. The index line stays, yanked. The delete
+runs under a registry-wide lock that a publish's claim also takes, so a
+publish never claims content that is being deleted. It is repeatable: a purge
+whose delete failed leaves the rows purged, and calling it again repeats the
+delete. A version must be removed first (`409` for a published one; purging a
+crate with a published version is a `409` too), and a purge also works on a
+removed registry.
+
+Purging a registry deletes its crate and version rows together with the rest
+of its content; the tombstones stay.
+
+The ever-hosted release check asks whether every version of a name is
+purged, across the tenant's hosted Cargo registries.
+
+### Pending claims
+
+A publish that dies between its claim and its finish leaves a `pending`
+version row that answers `409` with `Retry-After` for that version. A periodic
+job (`internal/cargopackage/reaper`, a River job, no entitlement check)
+deletes pending rows older than `KURRA_CARGO_PENDING_GRACE` (default 15m)
+every `KURRA_CARGO_REAPER_INTERVAL` (default 5m), with the crate row when
+nothing else is in it and the objects only the claim used (never one a ready,
+removed or purged row still references). It never touches `ready`, `removed`
+or `purged` rows. A publish that finishes after its claim was reaped answers
+`409` ("took too long") and publishes nothing. Each reap is audited
+(`hosted.pending_reaped`).
+
 ### Audit and metering
 
 Every write goes through the governance seam: a publish, a yank, an unyank
 and every refused attempt (missing `cargo:publish`, no license, invalid name
 or payload, duplicate version, unknown version, owner change) is recorded with
-the registry, crate, version, actor and outcome.
+the registry, crate, version, actor and outcome. Removal, restore and purge
+are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and
+`hosted.purge`.
 
 ## Current features
 
@@ -229,7 +307,8 @@ the registry, crate, version, actor and outcome.
   expect on first contact with an unfamiliar registry (see [auth.md](auth.md)).
 - Hosted registries: `cargo publish`, yank, unyank and a generated sparse
   index, verified against a real `cargo` client (publish, resolve, build
-  including a renamed dependency behind a `dep:` feature, yank and unyank).
+  including a renamed dependency behind a `dep:` feature, yank and unyank),
+  admin removal with restore and purge, and the pending-claim reaper.
 
 ## SLSA/in-toto build provenance
 
@@ -249,8 +328,6 @@ automatically yet.
   cheap) and the cached copy is used only as the stale fallback. kurra's
   own 304 to cargo saves the transfer, not the upstream round trip.
 - A mirror's `cargo search` is an empty result; hosted registries answer 501.
-- Hosted registries have no removal, retention, reservation or strict-mode
-  controls. A publish whose process dies between the claim and the write
-  leaves a pending row that nothing cleans up, which keeps that version from
-  being published again.
+- Hosted registries have no reservation or strict-mode controls yet.
+- A removal does not reach builds whose cargo cache already holds the crate.
 - `cargo owner --add`/`--remove` is refused (501) on hosted registries.
