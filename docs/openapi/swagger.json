@@ -11266,7 +11266,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "\u003cu32 LE metadata length\u003e\u003cmetadata JSON\u003e\u003cu32 LE .crate length\u003e\u003c.crate bytes\u003e.\nThe crate name must be one crates.io accepts (ASCII letters, digits, '-' and\n'_', a letter first, at most 64 characters, not reserved) and the version a\nsemantic version. '-' and '_' are the same character and case is folded when\ncomparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,\nin any spelling that differs only by build metadata, answers 409. The hosted-registry\nlicense is required; a mirror answers 405.",
+                "description": "\u003cu32 LE metadata length\u003e\u003cmetadata JSON\u003e\u003cu32 LE .crate length\u003e\u003c.crate bytes\u003e.\nThe crate name must be one crates.io accepts (ASCII letters, digits, '-' and\n'_', a letter first, at most 64 characters, not reserved) and the version a\nsemantic version. '-' and '_' are the same character and case is folded when\ncomparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,\nin any spelling that differs only by build metadata, answers 409. The hosted-registry\nlicense is required; a mirror answers 405. With strict mode on (the default) the\ncrate name must be covered by one of the registry's reservations, or the publish is a\n403. The first publish of a name the tenant's hosted registries have not recorded is\nchecked against the tenant's Cargo mirrors: when one serves the crate the publish is a\n409, unless a `registries:admin` user recorded an override for the name. Once the\nversion is stored the name is recorded as hosted, and the tenant's mirrors stop serving\nit. A dependency on crates.io whose name the mirrors refuse for that reason is reported\nin `warnings.other`; the publish still succeeds.",
                 "tags": [
                     "cargo"
                 ],
@@ -11294,7 +11294,7 @@
                         }
                     },
                     "403": {
-                        "description": "{errors: [{detail}]}: not licensed, or missing the cargo:publish permission",
+                        "description": "{errors: [{detail}]}: not licensed, missing the cargo:publish permission, or strict mode is on and no reservation covers the name",
                         "schema": {
                             "type": "object"
                         }
@@ -11312,7 +11312,7 @@
                         }
                     },
                     "409": {
-                        "description": "{errors: [{detail}]}: version already published, or removed earlier, or being published",
+                        "description": "{errors: [{detail}]}: version already published, or removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override",
                         "schema": {
                             "type": "object"
                         }

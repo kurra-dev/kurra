@@ -15,6 +15,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -305,6 +306,14 @@ type Store interface {
 	// hosted registry of the tenant, is purged (true also when there is
 	// none).
 	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
+
+	// FindHostedName returns a crate whose name key (NameKey) matches one of
+	// globs ("*" is any run of characters) in a hosted registry of the
+	// tenant's organisation other than excludeRegistryID, which may be
+	// another tenant's. A crate with nothing but purged versions no longer
+	// holds its name. It backs the rule that a reservation cannot cover a
+	// name another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every crate and version row of the registry,
 	// for a purged registry. It is idempotent.

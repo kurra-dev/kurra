@@ -233,16 +233,23 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 // @Description	semantic version. '-' and '_' are the same character and case is folded when
 // @Description	comparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,
 // @Description	in any spelling that differs only by build metadata, answers 409. The hosted-registry
-// @Description	license is required; a mirror answers 405.
+// @Description	license is required; a mirror answers 405. With strict mode on (the default) the
+// @Description	crate name must be covered by one of the registry's reservations, or the publish is a
+// @Description	403. The first publish of a name the tenant's hosted registries have not recorded is
+// @Description	checked against the tenant's Cargo mirrors: when one serves the crate the publish is a
+// @Description	409, unless a `registries:admin` user recorded an override for the name. Once the
+// @Description	version is stored the name is recorded as hosted, and the tenant's mirrors stop serving
+// @Description	it. A dependency on crates.io whose name the mirrors refuse for that reason is reported
+// @Description	in `warnings.other`; the publish still succeeds.
 // @Tags			cargo
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200	{object}	object	"{warnings: {...}}"
 // @Failure		400	{object}	object	"{errors: [{detail}]}: invalid payload, name or version"
-// @Failure		403	{object}	object	"{errors: [{detail}]}: not licensed, or missing the cargo:publish permission"
+// @Failure		403	{object}	object	"{errors: [{detail}]}: not licensed, missing the cargo:publish permission, or strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry"
 // @Failure		405	{object}	object	"{errors: [{detail}]}: the registry is a mirror"
-// @Failure		409	{object}	object	"{errors: [{detail}]}: version already published, or removed earlier, or being published"
+// @Failure		409	{object}	object	"{errors: [{detail}]}: version already published, or removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	object	"{errors: [{detail}]}: crate or metadata too large"
 // @Router			/cargo/{slug}/api/v1/crates/new [put]
 func (e *Handler) HandlePublish(c *gin.Context) {
@@ -315,6 +322,12 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 		return
 	}
 
+	// Checked once the whole body has been read, so cargo is still
+	// listening when the refusal arrives.
+	if !w.checkReserved(name) || !w.checkGuardrail(name) {
+		return
+	}
+
 	v := cargopackage.Version{
 		Version:       version,
 		VersionKey:    versionKey,
@@ -346,6 +359,8 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, cargopackage.ErrVersionExists):
+		// A re-run of a publish heals a name whose recording failed.
+		w.recordEverHosted(name)
 		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("crate version `%s` is already uploaded", version))
 		return
 	case errors.Is(err, cargopackage.ErrVersionPending):
@@ -368,8 +383,12 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 		return
 	}
 
+	w.recordEverHosted(name)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: name, Version: version, Outcome: hosted.OutcomeSuccess, Bytes: crate.size,
 	})
-	c.JSON(http.StatusOK, gin.H{"warnings": gin.H{"invalid_categories": []string{}, "invalid_badges": []string{}, "other": []string{}}})
+	c.JSON(http.StatusOK, gin.H{"warnings": gin.H{
+		"invalid_categories": []string{}, "invalid_badges": []string{},
+		"other": e.shadowedDependencyWarnings(c.Request.Context(), reg, raw),
+	}})
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -45,6 +46,20 @@ type Handler struct {
 	// can still yank. Required: a nil Entitlement is a caller bug, not
 	// "unlicensed."
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved names, which strict mode
+	// checks a publish against. Required: publishing is refused without it,
+	// because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every crate published, which feeds the tenant's
+	// mirror deny list (the reservations.Denier also drops its cached
+	// decisions). nil skips recording.
+	EverHosted EverHostedRecorder
+	// MirrorDenier lets a publish warn about a dependency on crates.io that
+	// the tenant's mirrors refuse. nil skips the warning.
+	MirrorDenier MirrorDenier
+	// Guardrail refuses publishing a name a mirror of the tenant already
+	// serves. nil skips it.
+	Guardrail *reservations.Guardrail
 	// MaxPublishBytes caps an uploaded .crate; 0 means
 	// config.DefaultCargoMaxPublishBytes.
 	MaxPublishBytes int64

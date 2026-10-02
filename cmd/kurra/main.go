@@ -809,8 +809,9 @@ func main() {
 	shadowOverrideStore := reservationspg.NewOverrides(database)
 	guardrail := &reservations.Guardrail{
 		Probers: map[string]reservations.Prober{
-			registries.NPM:  &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.PyPI: &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.NPM:   &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.PyPI:  &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.Cargo: &cargohosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -858,9 +859,14 @@ func main() {
 		Usage:           usageStore,
 		Entitlement:     entitlementChecker,
 		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:    reservationStore,
+		EverHosted:      mirrorDenier,
+		MirrorDenier:    mirrorDenier,
+		Guardrail:       guardrail,
 		MaxPublishBytes: cfg.PublishLimits.Cargo,
 	}
 	everHostedPurgeCheck[registries.Cargo] = cargoHosted
+	hostedNameFinders[registries.Cargo] = cargoHosted
 	extendCargoRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		cargoHosted.RegisterRoutes(admin, d.Registries)
 	}

@@ -10656,7 +10656,14 @@ paths:
         semantic version. '-' and '_' are the same character and case is folded when
         comparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,
         in any spelling that differs only by build metadata, answers 409. The hosted-registry
-        license is required; a mirror answers 405.
+        license is required; a mirror answers 405. With strict mode on (the default) the
+        crate name must be covered by one of the registry's reservations, or the publish is a
+        403. The first publish of a name the tenant's hosted registries have not recorded is
+        checked against the tenant's Cargo mirrors: when one serves the crate the publish is a
+        409, unless a `registries:admin` user recorded an override for the name. Once the
+        version is stored the name is recorded as hosted, and the tenant's mirrors stop serving
+        it. A dependency on crates.io whose name the mirrors refuse for that reason is reported
+        in `warnings.other`; the publish still succeeds.
       parameters:
       - description: Registry slug
         in: path
@@ -10673,8 +10680,8 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]}: not licensed, or missing the cargo:publish
-            permission'
+          description: '{errors: [{detail}]}: not licensed, missing the cargo:publish
+            permission, or strict mode is on and no reservation covers the name'
           schema:
             type: object
         "404":
@@ -10687,7 +10694,8 @@ paths:
             type: object
         "409":
           description: '{errors: [{detail}]}: version already published, or removed
-            earlier, or being published'
+            earlier, or being published, or the name is already served by a mirror
+            of the tenant and has no override'
           schema:
             type: object
         "413":

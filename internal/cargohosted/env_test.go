@@ -35,6 +35,8 @@ import (
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -282,8 +284,31 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the publish
+		// tests need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
+}
+
+// List makes the fake serve the mirror listing the probe reads.
+func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var page registries.Page
+	for _, r := range f.rows {
+		if r.TenantID != tenantID || r.State != registries.StateActive {
+			continue
+		}
+		if (filter.Ecosystem != "" && r.Ecosystem != filter.Ecosystem) || (filter.Kind != "" && r.Kind != filter.Kind) {
+			continue
+		}
+		page.Records = append(page.Records, r)
+	}
+	return page, nil
 }
 
 func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
@@ -357,6 +382,11 @@ type env struct {
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake crates.io.
 	upstreamHits atomic.Int64
+	// upstream is the fake crates.io the mirror points at; it serves only foo
+	// until a test adds names.
+	upstream *fakeUpstream
+	// namespace is set by enableNamespace.
+	namespace *namespaceWiring
 	// tenant and hosted are the tenant and hosted registry the requests of
 	// the tests address (the Postgres env uses real ids).
 	tenant, hosted string
@@ -379,16 +409,9 @@ func newEnv(t *testing.T) *env {
 	e.tombstone = func(name, version string) { e.fake.tombstone(e.tenant, e.hosted, name, version) }
 	e.ageRemovals = func(name string, d time.Duration) { e.fake.backdateRemovals(e.tenant, e.hosted, name, d) }
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e.upstreamHits.Add(1)
-		switch r.URL.Path {
-		case "/3/f/foo":
-			_, _ = w.Write([]byte(`{"name":"foo","vers":"1.0.0","cksum":"ff","deps":[],"features":{},"yanked":false}` + "\n"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(upstream.Close)
+	e.upstream = newFakeUpstream(t, &e.upstreamHits)
+	e.upstream.setPublic("foo")
+	upstream := e.upstream.Server
 
 	reg := registry.NewManager()
 	reg.Register(&cargo.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()})
@@ -398,6 +421,9 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: upstream.URL})
 
 	e.handler = &cargohosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent}
+	// Publishing needs a reservation store; the guardrail and the rest of the
+	// namespace and trust wiring come with enableNamespace.
+	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
@@ -451,7 +477,8 @@ func newPostgresEnv(t *testing.T) *env {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	regStore := registriespg.New(database, "")
-	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
+	off := false
+	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
@@ -475,8 +502,9 @@ func newPostgresEnv(t *testing.T) *env {
 	e.packages = cargopackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages
+	e.handler.Reservations = reservationspg.New(database)
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: "https://index.crates.io"}); err != nil {
+	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: e.upstream.URL}); err != nil {
 		t.Fatalf("create mirror registry: %v", err)
 	}
 	e.tenant, e.hosted = tenant.ID, hostedReg.ID
