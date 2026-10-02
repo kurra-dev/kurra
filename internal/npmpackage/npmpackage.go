@@ -10,9 +10,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Masterminds/semver/v3"
+
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // ErrNotFound is returned by a Store lookup when the requested package or
@@ -56,13 +61,174 @@ func ParseRev(s string) (rev int64, ok bool) {
 	return n, true
 }
 
-// Version states. Versions are published as ready; pending and removed are
-// reserved for staged publishes and soft removal.
+// ErrVersionRemoved is returned by PublishVersion when the version was
+// removed (or purged) earlier: lockfiles may already pin it, so the same
+// name and version is never published again.
+var ErrVersionRemoved = errors.New("npmpackage: version was removed and cannot be published again")
+
+// ErrClaimLost is returned by PublishVersion when the publish's pending
+// claim was reaped before the publish finished. Nothing was published.
+var ErrClaimLost = errors.New("npmpackage: the publish took too long and its claim expired")
+
+// ErrNotRemoved is returned by RestoreVersion and the purge methods for a
+// version that is not in the state the operation needs (restoring a ready
+// version, purging one that is still ready).
+var ErrNotRemoved = errors.New("npmpackage: version is not removed")
+
+// ErrPurged is returned by RestoreVersion for a version whose content has
+// been purged.
+var ErrPurged = errors.New("npmpackage: version was purged")
+
+// ErrRetentionEnded is returned by RestoreVersion for a version removed
+// before the retention cutoff.
+var ErrRetentionEnded = errors.New("npmpackage: the retention period of the removed version has ended")
+
+// Version states. A version is pending while its publish is in flight (the
+// row is the claim on the name and version), ready once published, removed
+// after a soft removal (restorable until retention ends, content kept) and
+// purged once its tarball is deleted.
 const (
 	StatePending = "pending"
 	StateReady   = "ready"
 	StateRemoved = "removed"
+	StatePurged  = "purged"
 )
+
+// TarballFilename mirrors registry.npmjs.org's own convention: the scope, if
+// any, is dropped from the filename itself (only the URL path carries it):
+// "@myorg/foo" version "1.0.0" is "foo-1.0.0.tgz".
+func TarballFilename(name, version string) string {
+	return unscoped(name) + "-" + version + ".tgz"
+}
+
+// VersionFromTarball is the inverse of TarballFilename: the version a
+// tarball file name of package name asks for.
+func VersionFromTarball(name, file string) (version string, ok bool) {
+	rest, found := strings.CutPrefix(file, unscoped(name)+"-")
+	if !found {
+		return "", false
+	}
+	version, found = strings.CutSuffix(rest, ".tgz")
+	return version, found && version != ""
+}
+
+func unscoped(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+// TarballKey is where the tarball of a version lives in the tenant's
+// bucket: under the registry's storage prefix, so purging the registry
+// deletes it.
+func TarballKey(registryID, name, version string) string {
+	return registries.StoragePrefix(registryID) + "npm/" + name + "/" + TarballFilename(name, version)
+}
+
+// LatestVersion returns the version a "latest" dist-tag should point at: the
+// highest stable version, or the highest prerelease when there is no stable
+// one. It is "" when versions has none that parse as semantic versions.
+func LatestVersion(versions []string) string {
+	var best, bestPre *semver.Version
+	for _, s := range versions {
+		v, err := semver.NewVersion(s)
+		if err != nil {
+			continue
+		}
+		slot := &best
+		if v.Prerelease() != "" {
+			slot = &bestPre
+		}
+		if *slot == nil || v.GreaterThan(*slot) {
+			*slot = v
+		}
+	}
+	for _, v := range []*semver.Version{best, bestPre} {
+		if v != nil {
+			return v.Original()
+		}
+	}
+	return ""
+}
+
+// NewPurgeHook is the hook that deletes the packages and versions of a
+// purged npm registry; register it with the registries purger.
+func NewPurgeHook(s Store) registries.PurgeHook {
+	return registries.NewPurgeHook(registries.NPM, func(ctx context.Context, r registries.Registry) error {
+		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
+		return err
+	})
+}
+
+// TagsAfterRemoval is the package's dist-tags once the versions in removed
+// are gone and remaining are what is left: the tags the client sent
+// (explicit; each must point at a remaining version, else ErrInvalidDistTag)
+// or, without any, the current tags minus those pointing at a removed
+// version. "latest" is recomputed (LatestVersion) when it pointed at a
+// removed version and has no replacement.
+func TagsAfterRemoval(current map[string]string, removed map[string]bool, remaining []string, explicit map[string]string) (map[string]string, error) {
+	var tags map[string]string
+	if explicit != nil {
+		have := make(map[string]bool, len(remaining))
+		for _, v := range remaining {
+			have[v] = true
+		}
+		for _, target := range explicit {
+			if !have[target] {
+				return nil, ErrInvalidDistTag
+			}
+		}
+		tags = maps.Clone(explicit)
+	} else {
+		tags = make(map[string]string, len(current))
+		for tag, target := range current {
+			if !removed[target] {
+				tags[tag] = target
+			}
+		}
+	}
+	if _, ok := tags["latest"]; !ok && removed[current["latest"]] {
+		if latest := LatestVersion(remaining); latest != "" {
+			tags["latest"] = latest
+		}
+	}
+	return tags, nil
+}
+
+// IsStable reports whether version is a semantic version without a
+// prerelease part.
+func IsStable(version string) bool {
+	v, err := semver.NewVersion(version)
+	return err == nil && v.Prerelease() == ""
+}
+
+// Removal describes a soft removal: who did it and what it was checked
+// against.
+type Removal struct {
+	// By is the actor recorded on the version and its tombstone.
+	By string
+	// Reason is recorded on the tombstone.
+	Reason string
+	// Rev, when positive, is the compare-and-swap revision of a client write
+	// (ErrRevConflict, nothing written, when it is not current). Zero skips
+	// the check, as an administrator's removal does.
+	Rev int64
+	// DistTags, when non-nil, replace the package's dist-tags and must each
+	// point at a version that remains (ErrInvalidDistTag, nothing written);
+	// nil drops the tags that pointed at the removed version.
+	DistTags map[string]string
+}
+
+// PendingClaim is a version row left pending by a publish.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	Name       string
+	Version    string
+	Since      time.Time
+}
 
 // Package is one published npm package of a registry — the unversioned half
 // (name + dist-tags); Version holds everything per-version.
@@ -121,30 +287,34 @@ type Store interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 
 	// PublishVersion creates the package row if this is its first
-	// version, and inserts v. Returns ErrVersionExists if
+	// version, and publishes v in three steps. Returns ErrVersionExists if
 	// (name, v.Version) or another spelling of the same version is already
-	// published, without calling store.
+	// published or being published, and ErrVersionRemoved if it was removed
+	// or purged, without calling store.
 	//
-	// The inserted row is the publish's claim:
-	// store writes the tarball after the
-	// insert and before commit, so a concurrent publish of the same
-	// version waits on the claim and then gets ErrVersionExists. If store
-	// fails, nothing is committed; store must clean up its own partial
-	// write before returning, while the claim is still held.
+	// First a short transaction inserts v as a pending row: the unique key
+	// is the claim, so a concurrent publish of the same version gets
+	// ErrVersionExists at once. Then, outside any transaction, store writes
+	// the tarball. Then a second short transaction turns the row ready and
+	// bumps the package's revision. If store fails the claim is deleted
+	// (store must clean up its own partial write). A crash, or a failure
+	// of the last step, leaves a pending row and possibly a tarball for
+	// ReapPending to remove once the claim is stale.
 	//
-	// distTags are merged into the package's dist-tags in the same
-	// transaction; a tag pointing at a version that is neither v nor
-	// already published fails the whole publish with ErrInvalidDistTag.
-	// The package's revision is bumped once (a new package starts at 1).
-	// Publishing carries no revision, so it never conflicts on one.
+	// distTags are merged into the package's dist-tags in the last step; a
+	// tag pointing at a version that is neither v nor ready fails the whole
+	// publish with ErrInvalidDistTag, checked before store runs and again
+	// at the end. Publishing carries no revision, so it never conflicts on
+	// one.
 	PublishVersion(ctx context.Context, tenantID, registryID, name string, v Version, distTags map[string]string, store func(ctx context.Context) error) (Package, Version, error)
 
-	// GetVersion returns ErrNotFound if the version doesn't exist.
+	// GetVersion returns the ready version spelled exactly version, and
+	// ErrNotFound for any other state or a version that doesn't exist.
 	GetVersion(ctx context.Context, tenantID, registryID, name, version string) (Version, error)
 
-	// ListVersions returns ErrNotFound if the package itself doesn't
-	// exist (as opposed to existing with zero versions, which can't
-	// happen — see UnpublishVersion).
+	// ListVersions returns the ready versions of the package, oldest first,
+	// and ErrNotFound if the package itself doesn't exist. A package whose
+	// versions were all removed exists with no ready versions.
 	ListVersions(ctx context.Context, tenantID, registryID, name string) ([]Version, error)
 
 	// SetDeprecations sets (message != "") or clears (message == "") the
@@ -163,22 +333,60 @@ type Store interface {
 	// exist.
 	DeleteDistTag(ctx context.Context, tenantID, registryID, name, tag string) (Package, error)
 
-	// UnpublishVersion removes one version. If it was the package's last
-	// remaining version, the package row is removed too — matching real
-	// npm's own "unpublishing the last version unpublishes the package"
-	// behavior. Returns ErrNotFound if the version doesn't exist.
-	//
-	// It is a compare-and-swap on rev (ErrRevConflict, nothing written).
-	// distTags, when non-nil, replace the package's dist-tags in the same
-	// write and must each point at a version that remains
-	// (ErrInvalidDistTag, nothing written); nil only drops the tags that
-	// pointed at the removed version. The returned package is the one after
-	// the write; for a removed package it is the last state seen.
-	UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string, rev int64, distTags map[string]string) (Package, error)
+	// RemoveVersion soft-removes one ready version, given in any spelling of
+	// the same release: its row turns removed (removed_at, removed_by), a
+	// removed tombstone is written in the same transaction, the tags that
+	// pointed at it are dropped and "latest" is recomputed when it was the
+	// latest, and the revision is bumped. The tarball is not touched. The
+	// package row stays, even when this was its last version, so the
+	// registry keeps the name. ErrNotFound if there is no such ready
+	// version; ErrRevConflict and ErrInvalidDistTag as Removal says. The
+	// returned package is the one after the write.
+	RemoveVersion(ctx context.Context, tenantID, registryID, name, version string, r Removal) (Package, Version, error)
 
-	// UnpublishPackage removes every version and the package row itself
-	// — npm unpublish with no version given. Returns ErrNotFound if the
-	// package doesn't exist, and ErrRevConflict (nothing written) if rev is
-	// not the package's current revision.
-	UnpublishPackage(ctx context.Context, tenantID, registryID, name string, rev int64) error
+	// RemovePackage soft-removes every ready version of the package in one
+	// transaction, as RemoveVersion does each, and clears its dist-tags. The
+	// package row stays. ErrNotFound if the package has no ready version;
+	// ErrRevConflict if r.Rev is set and not current. It returns the removed
+	// versions.
+	RemovePackage(ctx context.Context, tenantID, registryID, name string, r Removal) (Package, []Version, error)
+
+	// RestoreVersion turns a removed version ready again and clears its
+	// removed tombstone in one transaction, bumps the revision and, when the
+	// version is the highest stable one (or the package has no "latest"),
+	// points "latest" at it. A version removed at or before notBefore is
+	// ErrRetentionEnded (see registries.RestoreCutoff); a purged one ErrPurged; one in another state
+	// ErrNotRemoved; one that does not exist ErrNotFound.
+	RestoreVersion(ctx context.Context, tenantID, registryID, name, version string, notBefore time.Time) (Package, Version, error)
+
+	// PurgeVersion marks a removed version purged and upgrades its
+	// tombstone to purged, in one transaction. Deleting the tarball is the
+	// caller's job, after this returns; calling it again for a purged
+	// version succeeds and returns the row so the delete can be repeated.
+	// ErrNotRemoved for a version still ready or pending, ErrNotFound if it
+	// does not exist.
+	PurgeVersion(ctx context.Context, tenantID, registryID, name, version, by string) (Version, error)
+
+	// PurgePackage purges every removed version of the package as
+	// PurgeVersion does, and returns them (purged ones from an earlier call
+	// included). ErrNotRemoved if the package still has a ready or pending
+	// version, ErrNotFound if it has no package row or nothing removed.
+	PurgePackage(ctx context.Context, tenantID, registryID, name, by string) ([]Version, error)
+
+	// ListStalePending returns up to limit pending claims older than
+	// cutoff.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+
+	// ReapPending deletes a pending claim that is still pending and older
+	// than cutoff, calling deleteBlob while the row is locked and before it
+	// is deleted: a publish that finishes concurrently waits on the lock and
+	// then finds its claim gone (ErrClaimLost) instead of leaving a ready
+	// version without a tarball. It reports false, without calling
+	// deleteBlob, if the claim is gone, no longer pending or no longer
+	// stale. If deleteBlob fails the claim stays.
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlob func(ctx context.Context) error) (reaped bool, err error)
+
+	// DeleteRegistryRows deletes every package and version row of the
+	// registry, for a purged registry. It is idempotent.
+	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
 }

@@ -6,13 +6,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"maps"
 	"time"
 
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/npmpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/tombstones"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
 type dbPackage struct {
@@ -207,24 +210,90 @@ func readyVersions(ctx context.Context, tx bun.Tx, packageID string) (map[string
 // concurrent first publishes wait for each other instead of failing, and a
 // unique violation on the version insert is translated to ErrVersionExists.
 func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name string, v npmpackage.Version, distTags map[string]string, store func(ctx context.Context) error) (npmpackage.Package, npmpackage.Version, error) {
+	claim, created, err := s.claimVersion(ctx, tenantID, registryID, name, v, distTags)
+	if err != nil {
+		return npmpackage.Package{}, npmpackage.Version{}, err
+	}
+	if err := store(ctx); err != nil {
+		s.abandonClaim(context.WithoutCancel(ctx), claim)
+		return npmpackage.Package{}, npmpackage.Version{}, err
+	}
+	// A failure from here on leaves the claim (and the tarball) for the
+	// reaper, which removes both together once the claim is stale.
 	var pkgRow dbPackage
 	var verRow dbVersion
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			return err
+		}
+		res, err := tx.NewUpdate().Model(&verRow).
+			Set("state = ?", npmpackage.StateReady).
+			Set("pending_since = NULL").
+			Where("id = ?", claim.ID).
+			Where("state = ?", npmpackage.StatePending).
+			Returning("*").
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if err := rowsAffectedOr(res, npmpackage.ErrClaimLost); err != nil {
+			return err
+		}
+		tags := maps.Clone(pkgRow.DistTags)
+		if tags == nil {
+			tags = map[string]string{}
+		}
+		ready, err := readyVersions(ctx, tx, pkgRow.ID)
+		if err != nil {
+			return err
+		}
+		for tag, target := range distTags {
+			if !ready[target] {
+				return npmpackage.ErrInvalidDistTag
+			}
+			tags[tag] = target
+		}
+		// The package row this publish created starts at rev 1; every
+		// later write bumps it.
+		return saveDistTags(ctx, tx, &pkgRow, tags, !created)
+	})
+	if err != nil {
+		return npmpackage.Package{}, npmpackage.Version{}, err
+	}
+	return pkgRow.toDomain(), verRow.toDomain(), nil
+}
 
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+// claimVersion is the first step of PublishVersion: find-or-create the
+// package row and insert v as pending, in one short transaction.
+// ON CONFLICT DO NOTHING makes concurrent first publishes wait for each other
+// instead of failing, and a conflict on the version insert means another
+// publish holds the claim or the version exists in some state.
+func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, name string, v npmpackage.Version, distTags map[string]string) (claim dbVersion, created bool, err error) {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Name: name, DistTags: map[string]string{}}
 		res, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, name) DO NOTHING").Exec(ctx)
 		if err != nil {
 			return err
 		}
-		created, err := res.RowsAffected()
+		n, err := res.RowsAffected()
 		if err != nil {
 			return err
 		}
+		created = n > 0
+		var pkgRow dbPackage
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
 			return err
 		}
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.NPM, name, v.Version)
+		if err != nil {
+			return err
+		}
+		if tombstoned {
+			return npmpackage.ErrVersionRemoved
+		}
 
-		verRow = dbVersion{
+		now := time.Now()
+		claim = dbVersion{
 			TenantID:      tenantID,
 			RegistryID:    registryID,
 			PackageID:     pkgRow.ID,
@@ -236,45 +305,81 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 			Integrity:     v.Integrity,
 			SizeBytes:     v.SizeBytes,
 			PublishedBy:   v.PublishedBy,
-			State:         npmpackage.StateReady,
+			State:         npmpackage.StatePending,
+			PendingSince:  &now,
 		}
-		if _, err := tx.NewInsert().Model(&verRow).Returning("*").Exec(ctx); err != nil {
-			if isUniqueViolation(err) {
-				return npmpackage.ErrVersionExists
-			}
+		inserted, err := tx.NewInsert().Model(&claim).On("CONFLICT DO NOTHING").Returning("*").Exec(ctx)
+		if err != nil {
 			return err
 		}
-		// The dist-tags and the revision change in the version's own
-		// transaction, so a failure leaves no version behind. They are
-		// checked before the blob is written so a bad tag leaves no orphan.
-		tags := maps.Clone(pkgRow.DistTags)
-		if tags == nil {
-			tags = map[string]string{}
+		if n, err := inserted.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			var state string
+			err := tx.NewSelect().Model((*dbVersion)(nil)).Column("state").
+				Where("package_id = ?", pkgRow.ID).
+				Where("version_key = ? OR version = ?", v.VersionKey, v.Version).
+				Limit(1).Scan(ctx, &state)
+			if err == nil && (state == npmpackage.StateRemoved || state == npmpackage.StatePurged) {
+				return npmpackage.ErrVersionRemoved
+			}
+			return npmpackage.ErrVersionExists
 		}
+
+		// Checked before the tarball is written so a bad tag leaves no
+		// orphan; the last step checks again.
 		var ready map[string]bool
-		for tag, target := range distTags {
-			if target != v.Version {
-				if ready == nil {
-					if ready, err = readyVersions(ctx, tx, pkgRow.ID); err != nil {
-						return err
-					}
-				}
-				if !ready[target] {
-					return npmpackage.ErrInvalidDistTag
+		for _, target := range distTags {
+			if target == v.Version {
+				continue
+			}
+			if ready == nil {
+				if ready, err = readyVersions(ctx, tx, pkgRow.ID); err != nil {
+					return err
 				}
 			}
-			tags[tag] = target
+			if !ready[target] {
+				return npmpackage.ErrInvalidDistTag
+			}
 		}
-		if err := store(ctx); err != nil {
-			return err
-		}
-		// A new package row starts at rev 1; every later write bumps it.
-		return saveDistTags(ctx, tx, &pkgRow, tags, created == 0)
+		return nil
+	})
+	return claim, created, err
+}
+
+// abandonClaim deletes the pending row of a publish whose tarball could not
+// be written, and the package row too when this was its only version, so a
+// failed first publish does not leave the name owned.
+func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		return deleteClaim(ctx, tx, claim.PackageID, claim.ID)
 	})
 	if err != nil {
-		return npmpackage.Package{}, npmpackage.Version{}, err
+		slog.WarnContext(ctx, "npm publish: abandon claim failed; the reaper will remove it", "version_id", claim.ID, "err", err)
 	}
-	return pkgRow.toDomain(), verRow.toDomain(), nil
+}
+
+// deleteClaim deletes the pending version id of package packageID and the
+// package when no version of any state is left. It locks the package first,
+// like every other write, so it cannot deadlock with them.
+func deleteClaim(ctx context.Context, tx bun.Tx, packageID, id string) error {
+	var pkgRow dbPackage
+	err := tx.NewSelect().Model(&pkgRow).Where("id = ?", packageID).For("UPDATE").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", id).Where("state = ?", npmpackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err = tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", packageID).
+		Where("NOT EXISTS (SELECT 1 FROM npm_package_versions WHERE package_id = ?)", packageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) GetVersion(ctx context.Context, tenantID, registryID, name, version string) (npmpackage.Version, error) {
@@ -414,91 +519,365 @@ func (s *Store) DeleteDistTag(ctx context.Context, tenantID, registryID, name, t
 	return pkgRow.toDomain(), nil
 }
 
-// UnpublishVersion removes one version; if it was the package's last
-// remaining one, the package row goes too — matching real npm's own
-// "unpublishing the last version unpublishes the package" behavior.
-func (s *Store) UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string, rev int64, distTags map[string]string) (npmpackage.Package, error) {
+// versionByKey reads the version of package packageID whose canonical key is
+// the one of version, in any state. ErrNotFound when it has none, or when
+// version is not a valid npm version at all.
+func versionByKey(ctx context.Context, tx bun.Tx, packageID, version string) (dbVersion, error) {
+	var row dbVersion
+	key, err := tombstones.CanonicalVersion(registries.NPM, version)
+	if err != nil {
+		return row, npmpackage.ErrNotFound
+	}
+	err = tx.NewSelect().Model(&row).
+		Where("package_id = ?", packageID).
+		Where("version_key = ?", key).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return row, npmpackage.ErrNotFound
+	}
+	return row, err
+}
+
+// versionStrings lists the ready versions of the package, as published.
+func versionStrings(ctx context.Context, tx bun.Tx, packageID string) ([]string, error) {
+	ready, err := readyVersions(ctx, tx, packageID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(ready))
+	for v := range ready {
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// markRemoved turns the ready row removed and writes its removed tombstone,
+// in tx.
+func markRemoved(ctx context.Context, tx bun.Tx, row *dbVersion, name string, r npmpackage.Removal) error {
+	_, err := tx.NewUpdate().Model(row).
+		Set("state = ?", npmpackage.StateRemoved).
+		Set("removed_at = now()").
+		Set("removed_by = ?", r.By).
+		Where("id = ?", row.ID).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, registries.NPM, name, row.Version, tombstones.KindRemoved, r.Reason, r.By)
+	return err
+}
+
+func (s *Store) RemoveVersion(ctx context.Context, tenantID, registryID, name, version string, r npmpackage.Removal) (npmpackage.Package, npmpackage.Version, error) {
 	var pkgRow dbPackage
+	var removed dbVersion
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
 			return err
 		}
-		if err := checkRev(&pkgRow, rev); err != nil {
-			return err
+		if r.Rev > 0 {
+			if err := checkRev(&pkgRow, r.Rev); err != nil {
+				return err
+			}
 		}
-
-		res, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("package_id = ?", pkgRow.ID).
-			Where("version = ?", version).
-			Exec(ctx)
+		row, err := versionByKey(ctx, tx, pkgRow.ID, version)
 		if err != nil {
 			return err
 		}
-		if err := rowsAffectedOrNotFound(res); err != nil {
+		if row.State != npmpackage.StateReady {
+			return npmpackage.ErrNotFound
+		}
+		if err := markRemoved(ctx, tx, &row, name, r); err != nil {
 			return err
 		}
-
-		remaining, err := readyVersions(ctx, tx, pkgRow.ID)
+		removed = row
+		remaining, err := versionStrings(ctx, tx, pkgRow.ID)
 		if err != nil {
 			return err
 		}
-		if len(remaining) == 0 {
-			_, err = tx.NewDelete().Model((*dbPackage)(nil)).Where("id = ?", pkgRow.ID).Exec(ctx)
+		tags, err := npmpackage.TagsAfterRemoval(pkgRow.DistTags, map[string]bool{row.Version: true}, remaining, r.DistTags)
+		if err != nil {
 			return err
-		}
-
-		tags := distTags
-		if tags == nil {
-			tags = make(map[string]string, len(pkgRow.DistTags))
-			for tag, target := range pkgRow.DistTags {
-				if target != version {
-					tags[tag] = target
-				}
-			}
-		}
-		for _, target := range tags {
-			if !remaining[target] {
-				return npmpackage.ErrInvalidDistTag
-			}
 		}
 		return saveDistTags(ctx, tx, &pkgRow, tags, true)
 	})
 	if err != nil {
-		return npmpackage.Package{}, err
+		return npmpackage.Package{}, npmpackage.Version{}, err
 	}
-	return pkgRow.toDomain(), nil
+	return pkgRow.toDomain(), removed.toDomain(), nil
 }
 
-func (s *Store) UnpublishPackage(ctx context.Context, tenantID, registryID, name string, rev int64) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+func (s *Store) RemovePackage(ctx context.Context, tenantID, registryID, name string, r npmpackage.Removal) (npmpackage.Package, []npmpackage.Version, error) {
+	var pkgRow dbPackage
+	var out []npmpackage.Version
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		out = nil
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			return err
+		}
+		if r.Rev > 0 {
+			if err := checkRev(&pkgRow, r.Rev); err != nil {
+				return err
+			}
+		}
+		var rows []dbVersion
+		if err := tx.NewSelect().Model(&rows).
+			Where("package_id = ?", pkgRow.ID).
+			Where("state = ?", npmpackage.StateReady).
+			Order("created_at").Scan(ctx); err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return npmpackage.ErrNotFound
+		}
+		for i := range rows {
+			if err := markRemoved(ctx, tx, &rows[i], name, r); err != nil {
+				return err
+			}
+			out = append(out, rows[i].toDomain())
+		}
+		return saveDistTags(ctx, tx, &pkgRow, map[string]string{}, true)
+	})
+	if err != nil {
+		return npmpackage.Package{}, nil, err
+	}
+	return pkgRow.toDomain(), out, nil
+}
+
+func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, name, version string, notBefore time.Time) (npmpackage.Package, npmpackage.Version, error) {
+	var pkgRow dbPackage
+	var restored dbVersion
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			return err
+		}
+		row, err := versionByKey(ctx, tx, pkgRow.ID, version)
+		if err != nil {
+			return err
+		}
+		switch row.State {
+		case npmpackage.StateRemoved:
+		case npmpackage.StatePurged:
+			return npmpackage.ErrPurged
+		default:
+			return npmpackage.ErrNotRemoved
+		}
+		if row.RemovedAt == nil || !row.RemovedAt.After(notBefore) {
+			return npmpackage.ErrRetentionEnded
+		}
+		if _, err := tx.NewUpdate().Model(&row).
+			Set("state = ?", npmpackage.StateReady).
+			Set("removed_at = NULL").
+			Set("removed_by = ''").
+			Where("id = ?", row.ID).
+			Returning("*").
+			Exec(ctx); err != nil {
+			return err
+		}
+		row.RemovedAt = nil
+		restored = row
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.NPM, name, row.Version); err != nil {
+			return err
+		}
+
+		ready, err := versionStrings(ctx, tx, pkgRow.ID)
+		if err != nil {
+			return err
+		}
+		tags := maps.Clone(pkgRow.DistTags)
+		if tags == nil {
+			tags = map[string]string{}
+		}
+		if npmpackage.LatestVersion(ready) == row.Version && (npmpackage.IsStable(row.Version) || tags["latest"] == "") {
+			tags["latest"] = row.Version
+		}
+		return saveDistTags(ctx, tx, &pkgRow, tags, true)
+	})
+	if err != nil {
+		return npmpackage.Package{}, npmpackage.Version{}, err
+	}
+	return pkgRow.toDomain(), restored.toDomain(), nil
+}
+
+// markPurged turns the removed row purged and upgrades its tombstone, in tx.
+func markPurged(ctx context.Context, tx bun.Tx, row *dbVersion, name, by string) error {
+	_, err := tx.NewUpdate().Model(row).
+		Set("state = ?", npmpackage.StatePurged).
+		Where("id = ?", row.ID).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, registries.NPM, name, row.Version, tombstones.KindPurged, "purged", by)
+	return err
+}
+
+func (s *Store) PurgeVersion(ctx context.Context, tenantID, registryID, name, version, by string) (npmpackage.Version, error) {
+	var purged dbVersion
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var pkgRow dbPackage
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
 			return err
 		}
-		if err := checkRev(&pkgRow, rev); err != nil {
+		row, err := versionByKey(ctx, tx, pkgRow.ID, version)
+		if err != nil {
 			return err
 		}
-		_, err := tx.NewDelete().Model((*dbPackage)(nil)).Where("id = ?", pkgRow.ID).Exec(ctx)
-		return err
+		switch row.State {
+		case npmpackage.StatePurged:
+		case npmpackage.StateRemoved:
+			if err := markPurged(ctx, tx, &row, name, by); err != nil {
+				return err
+			}
+		default:
+			return npmpackage.ErrNotRemoved
+		}
+		purged = row
+		return nil
 	})
+	if err != nil {
+		return npmpackage.Version{}, err
+	}
+	return purged.toDomain(), nil
+}
+
+func (s *Store) PurgePackage(ctx context.Context, tenantID, registryID, name, by string) ([]npmpackage.Version, error) {
+	var out []npmpackage.Version
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		out = nil
+		var pkgRow dbPackage
+		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
+			return err
+		}
+		var rows []dbVersion
+		if err := tx.NewSelect().Model(&rows).
+			Where("package_id = ?", pkgRow.ID).
+			Order("created_at").Scan(ctx); err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.State == npmpackage.StateReady || row.State == npmpackage.StatePending {
+				return npmpackage.ErrNotRemoved
+			}
+		}
+		if len(rows) == 0 {
+			return npmpackage.ErrNotFound
+		}
+		for i := range rows {
+			if rows[i].State == npmpackage.StateRemoved {
+				if err := markPurged(ctx, tx, &rows[i], name, by); err != nil {
+					return err
+				}
+			}
+			out = append(out, rows[i].toDomain())
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Store) ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]npmpackage.PendingClaim, error) {
+	var rows []struct {
+		ID         string    `bun:"id"`
+		TenantID   string    `bun:"tenant_id"`
+		RegistryID string    `bun:"registry_id"`
+		Name       string    `bun:"name"`
+		Version    string    `bun:"version"`
+		Since      time.Time `bun:"pending_since"`
+	}
+	err := s.db.NewRaw(`SELECT v.id, v.tenant_id, v.registry_id, p.name, v.version, v.pending_since
+		FROM npm_package_versions v JOIN npm_packages p ON p.id = v.package_id
+		WHERE v.state = 'pending' AND v.pending_since < ?
+		ORDER BY v.pending_since LIMIT ?`, cutoff, limit).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]npmpackage.PendingClaim, len(rows))
+	for i, r := range rows {
+		out[i] = npmpackage.PendingClaim{ID: r.ID, TenantID: r.TenantID, RegistryID: r.RegistryID, Name: r.Name, Version: r.Version, Since: r.Since}
+	}
+	return out, nil
+}
+
+func (s *Store) ReapPending(ctx context.Context, claim npmpackage.PendingClaim, cutoff time.Time, deleteBlob func(ctx context.Context) error) (bool, error) {
+	var packageID string
+	err := s.db.NewSelect().Model((*dbVersion)(nil)).Column("package_id").
+		Where("id = ?", claim.ID).Where("tenant_id = ?", claim.TenantID).Scan(ctx, &packageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	reaped := false
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		reaped = false
+		// The package is locked first, like every other write.
+		var pkgRow dbPackage
+		if err := tx.NewSelect().Model(&pkgRow).Where("id = ?", packageID).For("UPDATE").Scan(ctx); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		var row dbVersion
+		err := tx.NewSelect().Model(&row).
+			Where("id = ?", claim.ID).
+			Where("state = ?", npmpackage.StatePending).
+			Where("pending_since < ?", cutoff).
+			For("UPDATE").
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// Nothing can have written this key but the claim's own publish:
+		// the claim holds the unique key of the version, and the tarball
+		// path is derived from that version, so another version's tarball
+		// is never at it.
+		if err := deleteBlob(ctx); err != nil {
+			return err
+		}
+		reaped = true
+		return deleteClaim(ctx, tx, packageID, row.ID)
+	})
+	if err != nil {
+		return false, err
+	}
+	return reaped, nil
+}
+
+func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
+	res, err := s.db.NewDelete().Model((*dbPackage)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("registry_id = ?", registryID).
+		Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 func rowsAffectedOrNotFound(res sql.Result) error {
+	return rowsAffectedOr(res, npmpackage.ErrNotFound)
+}
+
+func rowsAffectedOr(res sql.Result, none error) error {
 	n, err := res.RowsAffected()
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		return npmpackage.ErrNotFound
+		return none
 	}
 	return nil
-}
-
-// isUniqueViolation reports whether err is a Postgres unique-violation
-// (SQLSTATE 23505).
-func isUniqueViolation(err error) bool {
-	var pgErr pgdriver.Error
-	return errors.As(err, &pgErr) && pgErr.Field('C') == "23505"
 }
 
 var _ npmpackage.Store = (*Store)(nil)

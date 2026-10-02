@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -135,24 +134,30 @@ func lookupFailed(c *gin.Context, name string, err error) {
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "lookup failed"})
 }
 
-// objectKey is where a tarball lives in the tenant's bucket: under the
-// registry's storage prefix, so purging the registry deletes it.
-func objectKey(reg registries.Registry, name, file string) string {
-	return registries.StoragePrefix(reg.ID) + "npm/" + name + "/" + file
-}
-
 // tarballArtifact is the gateway artifact for a published tarball.
-func tarballArtifact(reg registries.Registry, name, file string) registry.Artifact {
-	return registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: file, StorageKey: objectKey(reg, name, file)}
+func tarballArtifact(reg registries.Registry, name, version string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:  npmPublishedEcosystem,
+		Name:       name,
+		Path:       npmpackage.TarballFilename(name, version),
+		StorageKey: npmpackage.TarballKey(reg.ID, name, version),
+	}
 }
 
-// ServeTarball serves name's tarball from the hosted registry reg. A miss
-// is a 404; it never reaches an upstream.
+// ServeTarball serves name's tarball from the hosted registry reg. The file
+// name is mapped to a version row and only a ready version is served: a
+// removed or purged one is a 404 whatever is still in storage. A miss is a
+// 404; it never reaches an upstream.
 func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string) {
 	ctx := c.Request.Context()
 	principal := api.PrincipalFrom(c)
 
-	_, err := e.Store.GetPackage(ctx, reg.TenantID, reg.ID, name)
+	version, ok := npmpackage.VersionFromTarball(name, tarball)
+	if !ok {
+		notFound(c, "tarball not found")
+		return
+	}
+	_, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, name, version)
 	switch {
 	case errors.Is(err, npmpackage.ErrNotFound):
 		notFound(c, "Not found")
@@ -161,7 +166,7 @@ func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, ta
 		lookupFailed(c, name, err)
 		return
 	}
-	rc, err := e.Gateway.GetDirect(ctx, principal, tarballArtifact(reg, name, tarball))
+	rc, err := e.Gateway.GetDirect(ctx, principal, tarballArtifact(reg, name, version))
 	if err != nil {
 		notFound(c, "tarball not found")
 		return
@@ -204,17 +209,6 @@ func npmDistObject(registryURL, name, version string, v npmpackage.Version) map[
 	return map[string]any{
 		"shasum":    v.Shasum,
 		"integrity": v.Integrity,
-		"tarball":   registryURL + "/" + name + "/-/" + npmTarballFilename(name, version),
+		"tarball":   registryURL + "/" + name + "/-/" + npmpackage.TarballFilename(name, version),
 	}
-}
-
-// npmTarballFilename mirrors registry.npmjs.org's own convention: the
-// scope, if any, is dropped from the filename itself (only the URL path
-// carries it) — "@myorg/foo" version "1.0.0" is "foo-1.0.0.tgz".
-func npmTarballFilename(name, version string) string {
-	base := name
-	if i := strings.LastIndex(name, "/"); i >= 0 {
-		base = name[i+1:]
-	}
-	return base + "-" + version + ".tgz"
 }

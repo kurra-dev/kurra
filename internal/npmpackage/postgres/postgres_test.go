@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
 type env struct {
@@ -25,6 +26,7 @@ type env struct {
 	regs  *registriespg.Store
 	org   *orgpg.Store
 	ten   *tenancypg.Store
+	tomb  *tombstonespg.Store
 }
 
 // setup connects and migrates; KURRA_TEST_DATABASE_URL unset self-skips.
@@ -50,6 +52,7 @@ func setup(t *testing.T) env {
 		regs:  registriespg.New(database, ""),
 		org:   orgpg.New(database),
 		ten:   tenancypg.New(database, rbacpg.New(database)),
+		tomb:  tombstonespg.New(database),
 	}
 }
 
@@ -170,8 +173,11 @@ func TestStore_RegistriesAreIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPackage in A: %v", err)
 	}
-	if err := e.store.UnpublishPackage(ctx, tenantID, regA, "left-pad", pkgA.Rev); err != nil {
-		t.Fatalf("UnpublishPackage in A: %v", err)
+	if _, _, err := e.store.RemovePackage(ctx, tenantID, regA, "left-pad", npmpackage.Removal{Rev: pkgA.Rev}); err != nil {
+		t.Fatalf("RemovePackage in A: %v", err)
+	}
+	if _, err := e.store.GetVersion(ctx, tenantID, regB, "left-pad", "1.0.0"); err != nil {
+		t.Fatalf("version in B after removing A's: %v", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantID, regB, "left-pad"); err != nil {
 		t.Fatalf("package in B after unpublishing A's: %v", err)
@@ -192,8 +198,8 @@ func TestStore_RegistryOfAnotherTenantFindsNothing(t *testing.T) {
 	if _, err := e.store.GetPackage(ctx, tenantB, regA, "left-pad"); !errors.Is(err, npmpackage.ErrNotFound) {
 		t.Fatalf("GetPackage as tenant B: err = %v, want ErrNotFound", err)
 	}
-	if err := e.store.UnpublishPackage(ctx, tenantB, regA, "left-pad", 1); !errors.Is(err, npmpackage.ErrNotFound) {
-		t.Fatalf("UnpublishPackage as tenant B: err = %v, want ErrNotFound", err)
+	if _, _, err := e.store.RemovePackage(ctx, tenantB, regA, "left-pad", npmpackage.Removal{Rev: 1}); !errors.Is(err, npmpackage.ErrNotFound) {
+		t.Fatalf("RemovePackage as tenant B: err = %v, want ErrNotFound", err)
 	}
 	if _, err := e.store.GetPackage(ctx, tenantA, regA, "left-pad"); err != nil {
 		t.Fatalf("package after the foreign unpublish: %v", err)
@@ -246,7 +252,7 @@ func TestStore_RevBumpsOnEveryWrite(t *testing.T) {
 			return err
 		}},
 		{"unpublish a version", func() error {
-			_, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.1.0", rev(), nil)
+			_, _, err := e.store.RemoveVersion(ctx, tenantID, registryID, "left-pad", "1.1.0", npmpackage.Removal{Rev: rev()})
 			return err
 		}},
 	}
@@ -308,11 +314,11 @@ func TestStore_StaleRevisionChangesNothing(t *testing.T) {
 	if _, err := e.store.SetDeprecations(ctx, tenantID, registryID, "left-pad", stale, map[string]string{"1.0.0": "old"}); !errors.Is(err, npmpackage.ErrRevConflict) {
 		t.Fatalf("SetDeprecations at a stale rev: err = %v, want ErrRevConflict", err)
 	}
-	if _, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", stale, nil); !errors.Is(err, npmpackage.ErrRevConflict) {
-		t.Fatalf("UnpublishVersion at a stale rev: err = %v, want ErrRevConflict", err)
+	if _, _, err := e.store.RemoveVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", npmpackage.Removal{Rev: stale}); !errors.Is(err, npmpackage.ErrRevConflict) {
+		t.Fatalf("RemoveVersion at a stale rev: err = %v, want ErrRevConflict", err)
 	}
-	if err := e.store.UnpublishPackage(ctx, tenantID, registryID, "left-pad", stale); !errors.Is(err, npmpackage.ErrRevConflict) {
-		t.Fatalf("UnpublishPackage at a stale rev: err = %v, want ErrRevConflict", err)
+	if _, _, err := e.store.RemovePackage(ctx, tenantID, registryID, "left-pad", npmpackage.Removal{Rev: stale}); !errors.Is(err, npmpackage.ErrRevConflict) {
+		t.Fatalf("RemovePackage at a stale rev: err = %v, want ErrRevConflict", err)
 	}
 
 	versions, err := e.store.ListVersions(ctx, tenantID, registryID, "left-pad")
@@ -393,22 +399,22 @@ func TestStore_UnpublishVersionDistTags(t *testing.T) {
 	}
 	pkg, _ := e.store.GetPackage(ctx, tenantID, registryID, "left-pad")
 
-	if _, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", pkg.Rev, map[string]string{"latest": "1.0.0"}); !errors.Is(err, npmpackage.ErrInvalidDistTag) {
+	if _, _, err := e.store.RemoveVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", npmpackage.Removal{Rev: pkg.Rev, DistTags: map[string]string{"latest": "1.0.0"}}); !errors.Is(err, npmpackage.ErrInvalidDistTag) {
 		t.Fatalf("replacement tags pointing at the removed version: err = %v, want ErrInvalidDistTag", err)
 	}
 	if _, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "1.0.0"); err != nil {
 		t.Fatalf("1.0.0 lost by the refused unpublish: %v", err)
 	}
 
-	after, err := e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", pkg.Rev, nil)
+	after, _, err := e.store.RemoveVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", npmpackage.Removal{Rev: pkg.Rev})
 	if err != nil {
-		t.Fatalf("UnpublishVersion: %v", err)
+		t.Fatalf("RemoveVersion: %v", err)
 	}
 	if _, ok := after.DistTags["old"]; ok || after.DistTags["latest"] != "1.2.0" || after.Rev != pkg.Rev+1 {
 		t.Fatalf("package after unpublish = rev %d tags %v", after.Rev, after.DistTags)
 	}
 
-	after, err = e.store.UnpublishVersion(ctx, tenantID, registryID, "left-pad", "1.2.0", after.Rev, map[string]string{"latest": "1.1.0"})
+	after, _, err = e.store.RemoveVersion(ctx, tenantID, registryID, "left-pad", "1.2.0", npmpackage.Removal{Rev: after.Rev, DistTags: map[string]string{"latest": "1.1.0"}})
 	if err != nil || after.DistTags["latest"] != "1.1.0" {
 		t.Fatalf("unpublish with replacement tags: %+v, %v", after, err)
 	}

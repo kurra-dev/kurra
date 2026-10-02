@@ -204,6 +204,13 @@ type Config struct {
 	// (internal/registries/retention).
 	RegistryRetentionInterval time.Duration
 
+	// NpmPendingGrace is how old a pending hosted-npm version row must be
+	// before the reaper removes it as the leftover of a crashed publish, and
+	// NpmReaperInterval how often the reaper runs
+	// (internal/npmpackage/reaper).
+	NpmPendingGrace   time.Duration
+	NpmReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -489,6 +496,8 @@ func Load() Config {
 		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
 		RegistryRetentionInterval:  getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
+		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
+		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

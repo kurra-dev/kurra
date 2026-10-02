@@ -79,6 +79,7 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 		tokens.others[token] = p
 	}
 	env.deps.RegistryResolver = registries.NewResolver(registryStore)
+	env.deps.Registries = registryStore
 	env.deps.NpmHosted.(*npmhosted.Handler).Store = npmpackagepg.New(database)
 	env.registryID = hostedReg.ID
 	env.tenantID = tenant.ID

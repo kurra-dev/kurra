@@ -9,6 +9,8 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -38,14 +41,61 @@ import (
 type fakeNpmPackageStore struct {
 	mu       sync.Mutex
 	packages map[string]*npmpackage.Package
-	versions map[string]map[string]npmpackage.Version // pkgKey -> version -> Version
+	versions map[string]map[string]npmpackage.Version // pkgKey -> version -> Version, any state
+	// tombs is the tombstone kind of "pkgKey|versionKey".
+	tombs map[string]string
 }
 
 func newFakeNpmPackageStore() *fakeNpmPackageStore {
 	return &fakeNpmPackageStore{
 		packages: make(map[string]*npmpackage.Package),
 		versions: make(map[string]map[string]npmpackage.Version),
+		tombs:    make(map[string]string),
 	}
+}
+
+// byKey finds the version of a package with the canonical key of version, in
+// any state.
+func (f *fakeNpmPackageStore) byKey(pkgKey, version string) (npmpackage.Version, bool) {
+	key, err := tombstones.CanonicalVersion(registries.NPM, version)
+	if err != nil {
+		return npmpackage.Version{}, false
+	}
+	for _, v := range f.versions[pkgKey] {
+		if v.VersionKey == key {
+			return v, true
+		}
+	}
+	return npmpackage.Version{}, false
+}
+
+// readyVersions is the ready versions of a package, oldest first.
+func (f *fakeNpmPackageStore) readyVersions(pkgKey string) []npmpackage.Version {
+	var out []npmpackage.Version
+	for _, v := range f.versions[pkgKey] {
+		if v.State == npmpackage.StateReady {
+			out = append(out, v)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out
+}
+
+func (f *fakeNpmPackageStore) readyNames(pkgKey string) []string {
+	var out []string
+	for _, v := range f.readyVersions(pkgKey) {
+		out = append(out, v.Version)
+	}
+	return out
+}
+
+func (f *fakeNpmPackageStore) isReady(pkgKey, version string) bool {
+	v, ok := f.versions[pkgKey][version]
+	return ok && v.State == npmpackage.StateReady
+}
+
+func (f *fakeNpmPackageStore) tombstone(pkgKey string, v npmpackage.Version, kind string) {
+	f.tombs[pkgKey+"|"+v.VersionKey] = kind
 }
 
 // npmPkgKey scopes a package to its registry; the tenant is part of the key
@@ -69,11 +119,14 @@ func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, regi
 	defer f.mu.Unlock()
 
 	key := npmPkgKey(tenantID, registryID, name)
-	if _, exists := f.versions[key][v.Version]; exists {
+	if f.tombs[key+"|"+v.VersionKey] != "" {
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrVersionRemoved
+	}
+	if _, exists := f.byKey(key, v.Version); exists {
 		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrVersionExists
 	}
 	for _, target := range distTags {
-		if _, ok := f.versions[key][target]; !ok && target != v.Version {
+		if !f.isReady(key, target) && target != v.Version {
 			return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrInvalidDistTag
 		}
 	}
@@ -90,6 +143,7 @@ func (f *fakeNpmPackageStore) PublishVersion(ctx context.Context, tenantID, regi
 		p.Rev++
 	}
 	v.CreatedAt = time.Now()
+	v.State = npmpackage.StateReady
 	f.versions[key][v.Version] = v
 	maps.Copy(p.DistTags, distTags)
 	p.UpdatedAt = time.Now()
@@ -104,7 +158,7 @@ func (f *fakeNpmPackageStore) GetVersion(ctx context.Context, tenantID, registry
 		return npmpackage.Version{}, npmpackage.ErrNotFound
 	}
 	v, ok := f.versions[key][version]
-	if !ok {
+	if !ok || v.State != npmpackage.StateReady {
 		return npmpackage.Version{}, npmpackage.ErrNotFound
 	}
 	return v, nil
@@ -117,11 +171,7 @@ func (f *fakeNpmPackageStore) ListVersions(ctx context.Context, tenantID, regist
 	if _, ok := f.packages[key]; !ok {
 		return nil, npmpackage.ErrNotFound
 	}
-	out := make([]npmpackage.Version, 0, len(f.versions[key]))
-	for _, v := range f.versions[key] {
-		out = append(out, v)
-	}
-	return out, nil
+	return f.readyVersions(key), nil
 }
 
 func (f *fakeNpmPackageStore) SetDeprecations(ctx context.Context, tenantID, registryID, name string, rev int64, messages map[string]string) (npmpackage.Package, error) {
@@ -136,7 +186,7 @@ func (f *fakeNpmPackageStore) SetDeprecations(ctx context.Context, tenantID, reg
 		return npmpackage.Package{}, npmpackage.ErrRevConflict
 	}
 	for version := range messages {
-		if _, ok := f.versions[key][version]; !ok {
+		if !f.isReady(key, version) {
 			return npmpackage.Package{}, npmpackage.ErrNotFound
 		}
 	}
@@ -157,7 +207,7 @@ func (f *fakeNpmPackageStore) SetDistTag(ctx context.Context, tenantID, registry
 	if !ok {
 		return npmpackage.Package{}, npmpackage.ErrNotFound
 	}
-	if _, ok := f.versions[key][version]; !ok {
+	if !f.isReady(key, version) {
 		return npmpackage.Package{}, npmpackage.ErrNotFound
 	}
 	if p.DistTags == nil {
@@ -186,65 +236,161 @@ func (f *fakeNpmPackageStore) DeleteDistTag(ctx context.Context, tenantID, regis
 	return *p, nil
 }
 
-func (f *fakeNpmPackageStore) UnpublishVersion(ctx context.Context, tenantID, registryID, name, version string, rev int64, distTags map[string]string) (npmpackage.Package, error) {
+func (f *fakeNpmPackageStore) RemoveVersion(ctx context.Context, tenantID, registryID, name, version string, r npmpackage.Removal) (npmpackage.Package, npmpackage.Version, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := npmPkgKey(tenantID, registryID, name)
 	p, ok := f.packages[key]
 	if !ok {
-		return npmpackage.Package{}, npmpackage.ErrNotFound
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrNotFound
 	}
-	if p.Rev != rev {
-		return npmpackage.Package{}, npmpackage.ErrRevConflict
+	if r.Rev > 0 && p.Rev != r.Rev {
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrRevConflict
 	}
-	if _, ok := f.versions[key][version]; !ok {
-		return npmpackage.Package{}, npmpackage.ErrNotFound
+	v, ok := f.byKey(key, version)
+	if !ok || v.State != npmpackage.StateReady {
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrNotFound
 	}
-	remaining := map[string]bool{}
-	for v := range f.versions[key] {
-		if v != version {
-			remaining[v] = true
-		}
+	remaining := slices.DeleteFunc(f.readyNames(key), func(s string) bool { return s == v.Version })
+	tags, err := npmpackage.TagsAfterRemoval(p.DistTags, map[string]bool{v.Version: true}, remaining, r.DistTags)
+	if err != nil {
+		return npmpackage.Package{}, npmpackage.Version{}, err
 	}
-	if len(remaining) == 0 {
-		delete(f.packages, key)
-		delete(f.versions, key)
-		return *p, nil
-	}
-	tags := distTags
-	if tags == nil {
-		tags = map[string]string{}
-		for tag, target := range p.DistTags {
-			if target != version {
-				tags[tag] = target
-			}
-		}
-	}
-	for _, target := range tags {
-		if !remaining[target] {
-			return npmpackage.Package{}, npmpackage.ErrInvalidDistTag
-		}
-	}
-	delete(f.versions[key], version)
+	f.markRemoved(key, v, r)
 	p.DistTags = tags
 	p.Rev++
-	return *p, nil
+	p.UpdatedAt = time.Now()
+	return *p, f.versions[key][v.Version], nil
 }
 
-func (f *fakeNpmPackageStore) UnpublishPackage(ctx context.Context, tenantID, registryID, name string, rev int64) error {
+func (f *fakeNpmPackageStore) markRemoved(key string, v npmpackage.Version, r npmpackage.Removal) {
+	now := time.Now()
+	v.State, v.RemovedAt, v.RemovedBy = npmpackage.StateRemoved, &now, r.By
+	f.versions[key][v.Version] = v
+	f.tombstone(key, v, "removed")
+}
+
+func (f *fakeNpmPackageStore) RemovePackage(ctx context.Context, tenantID, registryID, name string, r npmpackage.Removal) (npmpackage.Package, []npmpackage.Version, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := npmPkgKey(tenantID, registryID, name)
 	p, ok := f.packages[key]
 	if !ok {
-		return npmpackage.ErrNotFound
+		return npmpackage.Package{}, nil, npmpackage.ErrNotFound
 	}
-	if p.Rev != rev {
-		return npmpackage.ErrRevConflict
+	if r.Rev > 0 && p.Rev != r.Rev {
+		return npmpackage.Package{}, nil, npmpackage.ErrRevConflict
 	}
-	delete(f.packages, key)
-	delete(f.versions, key)
-	return nil
+	ready := f.readyVersions(key)
+	if len(ready) == 0 {
+		return npmpackage.Package{}, nil, npmpackage.ErrNotFound
+	}
+	for _, v := range ready {
+		f.markRemoved(key, v, r)
+	}
+	p.DistTags = map[string]string{}
+	p.Rev++
+	p.UpdatedAt = time.Now()
+	return *p, ready, nil
+}
+
+func (f *fakeNpmPackageStore) RestoreVersion(ctx context.Context, tenantID, registryID, name, version string, notBefore time.Time) (npmpackage.Package, npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, registryID, name)
+	p, ok := f.packages[key]
+	if !ok {
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrNotFound
+	}
+	v, ok := f.byKey(key, version)
+	switch {
+	case !ok:
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrNotFound
+	case v.State == npmpackage.StatePurged:
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrPurged
+	case v.State != npmpackage.StateRemoved:
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrNotRemoved
+	case !v.RemovedAt.After(notBefore):
+		return npmpackage.Package{}, npmpackage.Version{}, npmpackage.ErrRetentionEnded
+	}
+	v.State, v.RemovedAt, v.RemovedBy = npmpackage.StateReady, nil, ""
+	f.versions[key][v.Version] = v
+	delete(f.tombs, key+"|"+v.VersionKey)
+	if npmpackage.LatestVersion(f.readyNames(key)) == v.Version && (npmpackage.IsStable(v.Version) || p.DistTags["latest"] == "") {
+		p.DistTags["latest"] = v.Version
+	}
+	p.Rev++
+	p.UpdatedAt = time.Now()
+	return *p, v, nil
+}
+
+func (f *fakeNpmPackageStore) PurgeVersion(ctx context.Context, tenantID, registryID, name, version, by string) (npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, registryID, name)
+	if _, ok := f.packages[key]; !ok {
+		return npmpackage.Version{}, npmpackage.ErrNotFound
+	}
+	v, ok := f.byKey(key, version)
+	switch {
+	case !ok:
+		return npmpackage.Version{}, npmpackage.ErrNotFound
+	case v.State == npmpackage.StateRemoved:
+		v.State = npmpackage.StatePurged
+		f.versions[key][v.Version] = v
+		f.tombstone(key, v, "purged")
+	case v.State != npmpackage.StatePurged:
+		return npmpackage.Version{}, npmpackage.ErrNotRemoved
+	}
+	return v, nil
+}
+
+func (f *fakeNpmPackageStore) PurgePackage(ctx context.Context, tenantID, registryID, name, by string) ([]npmpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := npmPkgKey(tenantID, registryID, name)
+	if _, ok := f.packages[key]; !ok {
+		return nil, npmpackage.ErrNotFound
+	}
+	var out []npmpackage.Version
+	for _, v := range f.versions[key] {
+		if v.State == npmpackage.StateReady || v.State == npmpackage.StatePending {
+			return nil, npmpackage.ErrNotRemoved
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		return nil, npmpackage.ErrNotFound
+	}
+	for i, v := range out {
+		v.State = npmpackage.StatePurged
+		f.versions[key][v.Version] = v
+		f.tombstone(key, v, "purged")
+		out[i] = v
+	}
+	return out, nil
+}
+
+func (f *fakeNpmPackageStore) ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]npmpackage.PendingClaim, error) {
+	return nil, nil
+}
+
+func (f *fakeNpmPackageStore) ReapPending(ctx context.Context, claim npmpackage.PendingClaim, cutoff time.Time, deleteBlob func(ctx context.Context) error) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeNpmPackageStore) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for key, p := range f.packages {
+		if p.TenantID == tenantID && p.RegistryID == registryID {
+			delete(f.packages, key)
+			delete(f.versions, key)
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (f *fakeNpmPackageStore) HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error) {
@@ -355,8 +501,33 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	}
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
+	r.RetentionDays = 30
 	f.rows = append(f.rows, r)
 	return r
+}
+
+// Get and GetAny are the admin API's lookups; the fake keeps no removed rows
+// apart from their state.
+func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id && r.State == registries.StateActive {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
 }
 
 func (f *fakeRegistries) remove(id string) registries.Registry {
@@ -452,6 +623,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		},
 		PermissionResolver:   api.NewPermissionResolver(rbacStore, nil),
 		RegistryResolver:     resolver,
+		Registries:           regs,
 		BaseURL:              "https://kurra.example.com",
 		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: true}, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
 		Usage:                &fakeUsageStore{},
@@ -749,8 +921,13 @@ func TestNpmUnpublish_WholePackage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "left-pad"); err == nil {
-		t.Fatal("expected the package to be gone")
+	// The package is removed, not deleted: nothing is served, but the row
+	// keeps the name with this registry.
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("packument after unpublish: status = %d, want 404", rec.Code)
+	}
+	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "left-pad"); err != nil {
+		t.Fatalf("the package row must stay so the name remains the registry's: %v", err)
 	}
 }
 
@@ -957,8 +1134,8 @@ func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish package status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
-	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "right-pad"); err == nil {
-		t.Fatal("expected right-pad to be gone")
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/right-pad", "cg_test", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("right-pad after unpublish: status = %d, want 404", rec.Code)
 	}
 }
 

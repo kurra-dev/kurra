@@ -159,6 +159,15 @@ func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg np
 		lookupFailed(c, pkg.Name, err)
 		return
 	}
+	if len(versions) == 0 {
+		// Every version was removed (or the first publish is still in
+		// flight): the registry keeps the name but serves nothing.
+		for _, k := range []string{"ETag", "Vary", "Cache-Control"} {
+			h.Del(k)
+		}
+		notFound(c, "Not found")
+		return
+	}
 	body, err := json.Marshal(buildPackument(base, pkg, versions, abbreviated))
 	if err != nil {
 		lookupFailed(c, pkg.Name, err)

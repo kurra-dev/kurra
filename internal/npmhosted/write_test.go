@@ -589,8 +589,8 @@ func TestWrite_AuditEvents(t *testing.T) {
 		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the npm:unpublish permission`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish package" status=409`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish version" status=409`},
-		{audit.ActionHostedDelete, `version="1.0.0" outcome=success scope=version`},
-		{audit.ActionHostedDelete, `outcome=success scope=package versions="1.1.0"`},
+		{audit.ActionHostedDelete, `version="1.0.0" outcome=success scope=version state=removed`},
+		{audit.ActionHostedDelete, `outcome=success scope=package state=removed versions="1.1.0"`},
 	} {
 		found := false
 		for _, e := range events {

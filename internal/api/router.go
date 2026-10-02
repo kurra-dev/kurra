@@ -60,6 +60,8 @@ type MirrorDenier interface {
 // this package, so the router reaches it through this interface rather than
 // importing it.
 type NpmHosted interface {
+	// NpmAdmin is the removal, restore and purge side behind the admin API.
+	NpmAdmin
 	ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string)
 	ServeMetadata(c *gin.Context, reg registries.Registry, name string)
 	ServeDistTagsList(c *gin.Context, reg registries.Registry, name string)
@@ -411,6 +413,9 @@ type Deps struct {
 	// content, for purging a removed registry. Nil makes purge fail with
 	// 501, as does a store without storage.PrefixStore.
 	RegistryContent func(ctx context.Context, tenantID string) (storage.Store, error)
+	// RegistryPurgeHooks delete the per-ecosystem rows of a purged registry
+	// (registries.Purger.Hooks).
+	RegistryPurgeHooks []registries.PurgeHook
 	// RegistryResolver maps a request's path slug to a registry for the
 	// path-addressed ecosystem routes (npm). Nil leaves those routes
 	// unregistered.
@@ -1208,6 +1213,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listSigningKeysHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addSigningKeyHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys/:key_id/revoke", RequireAdminPermission(rbac.PermissionRegistriesAdmin), revokeSigningKeyHandler(deps))
+	// Removal, restore and purge of a hosted npm registry's packages.
+	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeNpmHandler(deps))
+	tenants.POST("/registries/:registry_id/npm/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreNpmHandler(deps))
+	tenants.POST("/registries/:registry_id/npm/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeNpmHandler(deps))
 	// Permanent record of removed versions; read like the registry itself.
 	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionUpstreamsRead), listTombstonesHandler(deps))
 	// The tenant's record of every name ever published to a hosted

@@ -30,6 +30,7 @@ func newRegistryRetentionExtension(
 	store registries.Store,
 	content registries.ContentResolver,
 	invalidator registries.Invalidator,
+	hooks []registries.PurgeHook,
 	auditor retention.Auditor,
 	interval time.Duration,
 	tp trace.TracerProvider,
@@ -38,7 +39,7 @@ func newRegistryRetentionExtension(
 ) (stop func(context.Context) error, err error) {
 	job := (&retention.Job{
 		Source:  store,
-		Purger:  registries.Purger{Store: store, Content: content, Invalidator: invalidator},
+		Purger:  registries.Purger{Store: store, Content: content, Invalidator: invalidator, Hooks: hooks},
 		Auditor: auditor,
 	}).WithMetrics(mp)
 
