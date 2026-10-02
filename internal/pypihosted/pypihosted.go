@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -40,6 +41,17 @@ type Handler struct {
 	// Governance meters reads and records the audit event of every upload,
 	// yank, unyank and removal. nil skips auditing and meters through Usage.
 	Governance hosted.Governance
+	// Reservations holds each registry's reserved names, which strict mode
+	// checks an upload against. Required: uploading is refused without it,
+	// because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every project uploaded, which feeds the tenant's
+	// mirror deny list (the reservations.Denier also drops its cached
+	// decisions). nil skips recording.
+	EverHosted EverHostedRecorder
+	// Guardrail refuses uploading a name a mirror of the tenant already
+	// serves. nil skips it.
+	Guardrail *reservations.Guardrail
 	// Provenance verifies the PEP 740 attestations an upload carries. nil
 	// means there is no verifier: attestations are stored but never
 	// verified, and a registry whose policy is require-valid refuses every

@@ -181,7 +181,13 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Description	blake2_256_digest is required and must match. Uploading the same file again
 // @Description	answers 200; a different file with the same name answers 400, a claim held by
 // @Description	another upload of the same file 503 with Retry-After, and a removed filename 400.
-// @Description	The hosted-registry license is required; a mirror answers 405.
+// @Description	The hosted-registry license is required; a mirror answers 405. With strict mode
+// @Description	on (the default) the project name must be covered by one of the registry's
+// @Description	reservations, or the upload is a 403. The first upload of a name no mirror of the
+// @Description	tenant has been told about is checked against the tenant's PyPI mirrors: when one
+// @Description	serves the project the upload is a 409, unless a `registries:admin` user recorded
+// @Description	an override for the name. Once a file is stored the name is recorded as hosted, and
+// @Description	the tenant's mirrors stop serving it. Both refusals are plain text.
 // @Description	An `attestations` field (PEP 740, a JSON array of attestations) is handled by the
 // @Description	registry's `attestations` setting: `ignore` drops it, `accept` (the default)
 // @Description	stores it and serves it at the integrity route, verifying it without blocking
@@ -194,9 +200,10 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Success		200	{string}	string	"ok"
 // @Failure		400	{string}	string	"invalid upload payload"
 // @Failure		401	{string}	string	"missing/invalid token"
-// @Failure		403	{string}	string	"hosted registry not licensed, or the release was removed"
+// @Failure		403	{string}	string	"hosted registry not licensed, strict mode is on and no reservation covers the name, or the release was removed"
 // @Failure		404	{string}	string	"unknown registry"
 // @Failure		405	{string}	string	"the registry is a mirror"
+// @Failure		409	{string}	string	"the name is already served by a mirror of the tenant and has no override"
 // @Failure		413	{string}	string	"file too large"
 // @Failure		503	{string}	string	"another upload of this file is in progress"
 // @Router			/pypi/{slug}/legacy/ [post]
@@ -224,6 +231,12 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 		return
 	}
 	f.UploadedBy = principal.UserID
+
+	// Checked once the whole body has been read, so twine is still
+	// listening when the refusal arrives.
+	if !e.checkReserved(c, reg, normalizedName) || !e.checkGuardrail(c, reg, normalizedName) {
+		return
+	}
 
 	atts, rej := e.uploadAttestations(c, up, policy)
 	if rej != nil {
@@ -271,6 +284,8 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, pypipackage.ErrFileIdentical):
+		// A re-run of an upload heals a name whose recording failed.
+		e.recordEverHosted(c, reg, normalizedName)
 		c.String(http.StatusOK, "")
 		return
 	case errors.Is(err, pypipackage.ErrFileExists):
@@ -307,6 +322,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 		return
 	}
 
+	e.recordEverHosted(c, reg, normalizedName)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: normalizedName, Version: f.Version, Outcome: hosted.OutcomeSuccess, Bytes: up.size,
 		Detail: "filename=" + strconv.Quote(f.Filename) + " sha256=" + up.sha256 + " attestations=" + strconv.FormatBool(atts != nil) + " policy=" + policy,

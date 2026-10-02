@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
 // ErrNotFound is returned by a Store lookup when the requested project,
@@ -328,6 +329,14 @@ type Store interface {
 	// AllVersionsPurged reports whether nothing of the project is left in
 	// any hosted PyPI registry of the tenant but purged content.
 	AllVersionsPurged(ctx context.Context, tenantID, normalizedName string) (bool, error)
+
+	// FindHostedName returns a project whose normalized name matches one of
+	// globs ("*" is any run of characters) in a hosted registry of the
+	// tenant's organisation other than excludeRegistryID, which may be
+	// another tenant's. A project with nothing but purged files no longer
+	// holds its name. It backs the rule that a reservation cannot cover a
+	// name another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every row of the registry, for a purged
 	// registry. It is idempotent.

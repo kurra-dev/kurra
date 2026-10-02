@@ -784,13 +784,14 @@ func main() {
 	// entitlement per request; provenance recognition is skipped when no
 	// ingester is wired.
 	//
-	// The guardrail asks the tenant's npm mirrors' upstreams whether a name
-	// is already public before it is published or reserved; each ecosystem
+	// The guardrail asks the tenant's mirrors' upstreams whether a name is
+	// already public before it is published or reserved; each ecosystem
 	// adds its own prober here.
 	shadowOverrideStore := reservationspg.NewOverrides(database)
 	guardrail := &reservations.Guardrail{
 		Probers: map[string]reservations.Prober{
-			registries.NPM: &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.NPM:  &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.PyPI: &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -847,11 +848,15 @@ func main() {
 		Usage:          usageStore,
 		Entitlement:    entitlementChecker,
 		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
 		Provenance:     pypiProvenanceIngester(provenanceIngester),
 		MaxUploadBytes: cfg.PublishLimits.PyPI,
 		BaseURL:        publicBaseURL,
 	}
 	everHostedPurgeCheck[registries.PyPI] = pypiHosted
+	hostedNameFinders[registries.PyPI] = pypiHosted
 	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		pypiHosted.RegisterRoutes(admin, d.Registries)
 	}

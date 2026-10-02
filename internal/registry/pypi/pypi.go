@@ -191,8 +191,42 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
 }
 
+// existsBodyLimit bounds how much of a probe response is read before the
+// connection is dropped; the body itself is not used.
+const existsBodyLimit = 32 << 10
+
+// Exists implements registry.ExistenceAdapter with the project's index
+// request (GET {upstream}/simple/{name}/) in the same negotiation as a mirror
+// fetch. 200 is found, 404 is not found; any other status is an
+// *registry.ErrUpstreamStatus.
+func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *registry.Credential) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.IndexURL(url.PathEscape(art.Name)), nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Accept", indexAccept)
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.CopyN(io.Discard, resp.Body, existsBodyLimit)
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	return false, registry.NewErrUpstreamStatus(art, resp)
+}
+
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
+	_ registry.ExistenceAdapter    = (*Adapter)(nil)
 )

@@ -16,6 +16,7 @@ import (
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
@@ -50,7 +51,8 @@ func newPostgresEnv(t *testing.T) *env {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	regStore := registriespg.New(database, "")
-	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
+	off := false
+	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
@@ -66,6 +68,8 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Registries = regStore
 	e.deps.RegistryResolver = registries.NewResolver(regStore)
 	e.handler.Store = pypipackagepg.New(database)
+	e.handler.Reservations = reservationspg.New(database)
+	e.database = database
 	e.tenant, e.hosted = tenant.ID, hostedReg.ID
 	e.ageRemovals = func(name string, d time.Duration) {
 		for _, table := range []string{"pypi_releases", "pypi_package_files"} {

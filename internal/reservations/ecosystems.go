@@ -1,6 +1,9 @@
 package reservations
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // PurgeCheckers routes the purge check to the ecosystem's own checker, so
 // each ecosystem registers the one for its version store. An ecosystem
@@ -18,6 +21,24 @@ func (m PurgeCheckers) AllVersionsPurged(ctx context.Context, tenantID, ecosyste
 }
 
 var _ PurgeChecker = PurgeCheckers(nil)
+
+// LikePattern turns a glob ("*" any run of characters) into a SQL LIKE
+// pattern matching the same names, escaping LIKE's own wildcards.
+func LikePattern(glob string) string {
+	var b strings.Builder
+	for _, r := range glob {
+		switch r {
+		case '*':
+			b.WriteByte('%')
+		case '%', '_', '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 // HostedName is a package found in a hosted registry.
 type HostedName struct {
