@@ -3,6 +3,8 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -141,6 +143,71 @@ func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+var rubygemsNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+// rubygemsChecksumFor returns the compact-index `checksum:` (sha256 hex) of
+// the line in info whose NAME-VERSION[-PLATFORM].gem equals filename, or ""
+// when there is none. The line is matched on its own VERSION[-PLATFORM]
+// token, never by splitting filename (CVE-2022-29176 class, UP-RG-08).
+func rubygemsChecksumFor(info []byte, name, filename string) string {
+	for _, line := range strings.Split(string(info), "\n") {
+		token, rest, _ := strings.Cut(line, " ")
+		if token == "" || token == "---" || name+"-"+token+".gem" != filename {
+			continue
+		}
+		_, reqs, _ := strings.Cut(rest, "|")
+		for _, kv := range strings.Split(reqs, ",") {
+			if v, ok := strings.CutPrefix(kv, "checksum:"); ok {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// rubygemsExpectedChecksum finds the compact-index checksum an uncached
+// .gem must hash to (UP-RG-08), or "" when there is nothing to verify
+// against. The gem name isn't derivable from filename (hyphens), so each
+// prefix ending before a digit-led segment is tried against the live
+// info document until a line matches. ok is false when an index fetch
+// fails outright: unverifiable bytes are refused, not cached.
+func rubygemsExpectedChecksum(c *gin.Context, deps Deps, filename string) (checksum string, ok bool) {
+	ctx := c.Request.Context()
+	principal := PrincipalFrom(c)
+	base, isGem := strings.CutSuffix(filename, ".gem")
+	if !isGem {
+		return "", true
+	}
+	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, registry.Artifact{Ecosystem: "rubygems", Path: filename}); err != nil || cached {
+		return "", true // a hit is served as-is; a storage error surfaces in the fetch
+	}
+	adapter, found := deps.Registry.Adapter("rubygems")
+	if !found {
+		return "", true // the fetch reports the unknown ecosystem
+	}
+	for i := 1; i+1 < len(base); i++ {
+		if base[i] != '-' || base[i+1] < '0' || base[i+1] > '9' {
+			continue
+		}
+		name := base[:i]
+		if !rubygemsNamePattern.MatchString(name) {
+			continue
+		}
+		art := registry.Artifact{Ecosystem: "rubygems", Name: name, Path: "info/" + name}
+		status, body, _, err := deps.Gateway.FetchMetadataLive(ctx, principal, art, adapter)
+		if err != nil || (status != http.StatusOK && status != http.StatusNotFound) {
+			slog.WarnContext(ctx, "rubygems info fetch for checksum failed", "name", name, "status", status, "err", err)
+			return "", false
+		}
+		if status == http.StatusOK {
+			if sum := rubygemsChecksumFor(body, name, filename); sum != "" {
+				return sum, true
+			}
+		}
+	}
+	return "", true
+}
+
 // rubygemsGemFileHandler serves a .gem file through the cache. filename
 // is the whole "{name}-{version}[-{platform}].gem" — deliberately not
 // split into a parsed Name/Version the way apt's/rpm's pool filenames
@@ -168,6 +235,11 @@ func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		serveArtifact(c, deps, registry.Artifact{Ecosystem: "rubygems", Path: filename})
+		checksum, ok := rubygemsExpectedChecksum(c, deps, filename)
+		if !ok {
+			c.String(http.StatusBadGateway, "upstream unavailable")
+			return
+		}
+		serveArtifact(c, deps, registry.Artifact{Ecosystem: "rubygems", Path: filename, ExpectedSHA256: checksum})
 	}
 }
