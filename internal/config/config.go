@@ -361,12 +361,14 @@ type Config struct {
 }
 
 // PublishLimits holds each ecosystem's largest accepted artifact in bytes
-// (decoded npm tarball, PyPI file, .crate). Handlers add their own framing
-// allowance on top for the request body and answer 413 past either.
+// (decoded npm tarball, PyPI file, .crate, Maven file). Handlers add their
+// own framing allowance on top for the request body and answer 413 past
+// either.
 type PublishLimits struct {
 	Npm   int64
 	PyPI  int64
 	Cargo int64
+	Maven int64
 }
 
 const (
@@ -379,6 +381,11 @@ const (
 	// DefaultCargoMaxPublishBytes matches crates.io ("a 10MB size limit on
 	// the .crate file", https://doc.rust-lang.org/cargo/reference/publishing.html).
 	DefaultCargoMaxPublishBytes int64 = 10 << 20
+	// DefaultMavenMaxDeployBytes caps one deployed file at Central's whole
+	// upload ("an archive up to 1GB in size",
+	// https://central.sonatype.org/publish/publish-portal-upload/); Central
+	// documents no per-file limit (UNVERIFIED).
+	DefaultMavenMaxDeployBytes int64 = 1 << 30
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -421,6 +428,7 @@ func Load() Config {
 			Npm:   getEnvBytes("KURRA_NPM_MAX_PUBLISH_BYTES", DefaultNpmMaxPublishBytes),
 			PyPI:  getEnvBytes("KURRA_PYPI_MAX_UPLOAD_BYTES", DefaultPyPIMaxUploadBytes),
 			Cargo: getEnvBytes("KURRA_CARGO_MAX_PUBLISH_BYTES", DefaultCargoMaxPublishBytes),
+			Maven: getEnvBytes("KURRA_MAVEN_MAX_DEPLOY_BYTES", DefaultMavenMaxDeployBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),

@@ -32,16 +32,18 @@ import (
 //
 // The returned extendRoutes closure registers the admin-API delete
 // endpoint (enterprise/mavenpublish.RegisterRoutes) — mvn deploy's own
-// wire protocol has no delete, see that function's doc.
-func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+// wire protocol has no delete, see that function's doc. maxDeployBytes is
+// config.PublishLimits.Maven.
+func newMavenPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any, maxDeployBytes int64) (api.MavenPublishExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	ing, _ := provenanceIngester.(*provenance.Ingester)
 	store := mavenpackagepg.New(database)
 	ext := &mavenpublish.Extension{
-		Store:       store,
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
-		Provenance:  ing,
+		Store:          store,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		Provenance:     ing,
+		MaxDeployBytes: maxDeployBytes,
 	}
 
 	extend := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {

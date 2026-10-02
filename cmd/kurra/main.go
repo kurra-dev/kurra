@@ -703,7 +703,7 @@ func main() {
 	// api.MavenPublishExtension's doc. provenanceIngester threaded through
 	// the same way npmpublish's is, so HandlePut can recognize a real
 	// Maven Central .sigstore.json sibling inline.
-	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester)
+	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Maven)
 
 	// Pushing a tenant's own NuGet packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See
