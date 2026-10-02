@@ -40,7 +40,18 @@ func newUpstreamLimiterWithBackend(backend ratelimit.Limiter, rate, burst float6
 	return &upstreamLimiter{backend: backend, rate: rate, burst: burst}
 }
 
-// Wait blocks until a token for key is available, or ctx is done first.
-func (l *upstreamLimiter) Wait(ctx context.Context, key string) error {
-	return l.backend.Wait(ctx, key, l.rate, l.burst)
+// globalCeilingFactor scales the per-tenant policy up to the shared
+// per-upstream ceiling that bounds all tenants combined.
+const globalCeilingFactor = 4
+
+// Wait blocks until tenantID has a token for upstream, then until the
+// shared per-upstream ceiling does, or ctx is done first. The tenant
+// bucket is taken first so a tenant queueing on its own budget doesn't
+// hold ceiling tokens, and one tenant saturating its bucket can't make
+// others wait. rate <= 0 disables both.
+func (l *upstreamLimiter) Wait(ctx context.Context, tenantID, upstream string) error {
+	if err := l.backend.Wait(ctx, "tenant:"+tenantID+":"+upstream, l.rate, l.burst); err != nil {
+		return err
+	}
+	return l.backend.Wait(ctx, upstream, l.rate*globalCeilingFactor, l.burst*globalCeilingFactor)
 }

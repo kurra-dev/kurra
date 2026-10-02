@@ -600,7 +600,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 
-	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
 		return fmt.Errorf("cache: rate limit: %w", err)
 	}
 
@@ -896,7 +896,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 
-	if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
 
@@ -1093,8 +1093,8 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 // artifact-shaped cache key to fetch through either of those — npm's
 // security-advisory endpoints (internal/api/npm.go) are the first
 // caller.
-func (g *Gateway) WaitUpstream(ctx context.Context, art registry.Artifact, adapter registry.Adapter) error {
-	return g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter))
+func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	return g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter))
 }
 
 // FetchMetadataLive fetches art's metadata document straight from adapter
@@ -1150,7 +1150,7 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			span.End()
 		}()
 
-		if err := g.limiter.Wait(ctx, g.upstreamRateKey(art, adapter)); err != nil {
+		if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
 		}
 
