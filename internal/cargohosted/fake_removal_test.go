@@ -2,10 +2,13 @@ package cargohosted_test
 
 import (
 	"context"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
 // The removal side of fakeStore, with the semantics of the real store: a
@@ -230,6 +233,31 @@ func (f *fakeStore) AllVersionsPurged(_ context.Context, tenantID, name string) 
 		}
 	}
 	return true, nil
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, p := range f.packages {
+		if p.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, v := range f.versions[k] {
+			held = held || v.State != cargopackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		nameKey := cargopackage.NameKey(p.Name)
+		for _, g := range globs {
+			if regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(g), `\*`, ".*") + "$").MatchString(nameKey) {
+				return reservations.HostedName{TenantID: p.TenantID, RegistryID: p.RegistryID, Name: nameKey}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
 }
 
 // backdateRemovals moves the removal time of every removed version of the
