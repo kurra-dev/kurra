@@ -74,6 +74,11 @@ type Artifact struct {
 	// this only exists so a catalog reader doesn't have to guess a
 	// platform back out of that URL.
 	Platform string
+	// ExpectedSHA256 is the hex sha256 the protocol promises for this
+	// artifact's bytes (cargo cksum, an OCI digest, ...). When set, the
+	// cache gateway refuses to store or serve bytes that don't match and
+	// answers cache.ErrIntegrity. Not part of CacheKey.
+	ExpectedSHA256 string
 }
 
 // CacheKey returns the storage key an Artifact should be cached under. A

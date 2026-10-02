@@ -68,6 +68,35 @@ func (e *ErrArtifactBlocked) Error() string {
 	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
 }
 
+// ErrIntegrity is returned (wrapped in *ErrIntegrityMismatch) when fetched
+// bytes don't hash to registry.Artifact.ExpectedSHA256. Nothing is left in
+// storage; internal/api answers 502.
+var ErrIntegrity = errors.New("cache: upstream bytes failed integrity check")
+
+// ErrIntegrityMismatch carries the expected and computed digests.
+type ErrIntegrityMismatch struct {
+	Artifact registry.Artifact
+	Got      string
+}
+
+func (e *ErrIntegrityMismatch) Error() string {
+	return fmt.Sprintf("cache: artifact %s: sha256 %s does not match expected %s", e.Artifact.CacheKey(), e.Got, e.Artifact.ExpectedSHA256)
+}
+
+func (e *ErrIntegrityMismatch) Is(target error) bool { return target == ErrIntegrity }
+
+// checkSHA256 compares got (raw hash) with art.ExpectedSHA256; "" always passes.
+func checkSHA256(art registry.Artifact, got []byte) error {
+	if art.ExpectedSHA256 == "" {
+		return nil
+	}
+	gotHex := hex.EncodeToString(got)
+	if !strings.EqualFold(gotHex, art.ExpectedSHA256) {
+		return &ErrIntegrityMismatch{Artifact: art, Got: gotHex}
+	}
+	return nil
+}
+
 // ReputationChecker evaluates a not-yet-fetched artifact's name for
 // typo-squatting/name-abuse risk — see the typosquatting design. Distinct from
 // BlocklistChecker (a manual admin decision) and from Scanner/Policy
@@ -635,6 +664,12 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
 
+	if err := checkSHA256(art, h256.Sum(nil)); err != nil {
+		_ = store.Delete(ctx, key)
+		slog.ErrorContext(ctx, "upstream bytes failed integrity check, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
+		return err
+	}
+
 	if g.Scanner != nil && g.Policy != nil {
 		if err := g.gate(ctx, store, key, art); err != nil {
 			return err
@@ -941,7 +976,18 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
 	}()
 
-	return &teeReadCloser{tee: io.TeeReader(upstream, pw), upstream: upstream, pw: pw}, nil
+	t := &teeReadCloser{upstream: upstream, pw: pw}
+	if art.ExpectedSHA256 == "" {
+		t.tee = io.TeeReader(upstream, pw)
+	} else {
+		// Verified at EOF: a mismatch surfaces as the final read's error, so
+		// the background Put aborts (Close passes it to the pipe) and
+		// nothing is cached.
+		h := sha256.New()
+		t.tee = io.TeeReader(upstream, io.MultiWriter(pw, h))
+		t.verify = func() error { return checkSHA256(art, h.Sum(nil)) }
+	}
+	return t, nil
 }
 
 // teeReadCloser is fetchDirect's returned io.ReadCloser: reads come from
@@ -955,10 +1001,16 @@ type teeReadCloser struct {
 	upstream io.Closer
 	pw       *io.PipeWriter
 	doneErr  error
+	verify   func() error // optional end-of-stream integrity check
 }
 
 func (t *teeReadCloser) Read(p []byte) (int, error) {
 	n, err := t.tee.Read(p)
+	if err == io.EOF && t.verify != nil {
+		if verr := t.verify(); verr != nil {
+			err = verr
+		}
+	}
 	if err != nil {
 		t.doneErr = err
 	}

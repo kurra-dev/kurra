@@ -70,6 +70,14 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+// Len returns the number of stored objects, for tests asserting that
+// nothing was written.
+func (s *Store) Len() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.data)
+}
+
 // Stat implements storage.Stater; the ETag is the content's quoted SHA-256.
 func (s *Store) Stat(ctx context.Context, key string) (storage.ObjectInfo, error) {
 	s.mu.Lock()

@@ -1,0 +1,78 @@
+package cache
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+)
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1"}
+	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			// mismatch: error, nothing stored
+			store := memstore.New()
+			adapter := &fakeAdapter{name: "cargo", body: "tampered"}
+			reg := registry.NewManager()
+			reg.Register(adapter)
+			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			art := registry.Artifact{Ecosystem: "cargo", Name: "foo", Version: "1.0.0", Path: "foo-1.0.0.crate", ExpectedSHA256: sha256Hex("genuine")}
+
+			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
+			if err == nil { // direct mode surfaces the mismatch while reading
+				_, err = io.ReadAll(rc)
+				_ = rc.Close()
+			}
+			if !errors.Is(err, ErrIntegrity) {
+				t.Fatalf("err = %v, want ErrIntegrity", err)
+			}
+			waitStoreEmpty(t, store)
+
+			// match: cached (own key, so direct mode's async cleanup of the
+			// failed Put above can't race it)
+			art.Version, art.Path = "1.0.1", "foo-1.0.1.crate"
+			good := &fakeAdapter{name: "cargo", body: "genuine"}
+			reg2 := registry.NewManager()
+			reg2.Register(good)
+			gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
+			if err != nil {
+				t.Fatalf("matching fetch: %v", err)
+			}
+			if _, err := io.ReadAll(rc); err != nil {
+				t.Fatalf("matching read: %v", err)
+			}
+			_ = rc.Close()
+			waitStoreLen(t, store, 1)
+		})
+	}
+}
+
+func waitStoreEmpty(t *testing.T, store *memstore.Store) { t.Helper(); waitStoreLen(t, store, 0) }
+
+// waitStoreLen tolerates direct mode's background Put settling.
+func waitStoreLen(t *testing.T, store *memstore.Store, want int) {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for store.Len() != want {
+		select {
+		case <-deadline:
+			t.Fatalf("store holds %d objects, want %d", store.Len(), want)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}

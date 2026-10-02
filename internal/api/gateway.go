@@ -276,6 +276,13 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		writeRateLimited(c, retryAfter, quotaErr.Quota.Limit, quotaErr.Quota.Remaining)
 		return false
 	}
+	if errors.Is(err, cache.ErrIntegrity) {
+		slog.ErrorContext(c.Request.Context(), "artifact refused: bytes do not match the protocol checksum",
+			"ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID, "err", err)
+		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		c.String(http.StatusBadGateway, "upstream bytes failed integrity check")
+		return false
+	}
 	if errors.Is(err, cache.ErrCredentialUnavailable) {
 		logCredentialUnavailable(c, art, err)
 		c.String(http.StatusBadGateway, "upstream credential unavailable")
