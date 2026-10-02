@@ -39,6 +39,8 @@ import (
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/rubygems"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
@@ -347,8 +349,31 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the push tests
+		// need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
+}
+
+// List makes the fake serve the mirror listing the probe reads.
+func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var page registries.Page
+	for _, r := range f.rows {
+		if r.TenantID != tenantID || r.State != registries.StateActive {
+			continue
+		}
+		if (filter.Ecosystem != "" && r.Ecosystem != filter.Ecosystem) || (filter.Kind != "" && r.Kind != filter.Kind) {
+			continue
+		}
+		page.Records = append(page.Records, r)
+	}
+	return page, nil
 }
 
 func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
@@ -425,6 +450,10 @@ type env struct {
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake rubygems.org.
 	upstreamHits atomic.Int64
+	// upstream is the fake rubygems.org the mirror points at.
+	upstream *fakeUpstream
+	// namespace is set by enableNamespace.
+	namespace *namespaceWiring
 	// tenant, hosted and second are the tenant and the two hosted registries
 	// the requests of the tests address (the Postgres env uses real ids).
 	tenant, hosted, second string
@@ -450,20 +479,8 @@ func newEnv(t *testing.T) *env {
 	e.removeRegistry = func() { e.regs.remove(e.hosted) }
 	e.ageRemovals = func(name string, d time.Duration) { e.fake.backdateRemovals(e.tenant, e.hosted, name, d) }
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e.upstreamHits.Add(1)
-		switch r.URL.Path {
-		case "/versions":
-			_, _ = w.Write([]byte("created_at: 2026-01-01T00:00:00Z\n---\nkurra-test 0.0.1 deadbeef\nrake 13.0.0 abc\n"))
-		case "/names":
-			_, _ = w.Write([]byte("---\nkurra-test\nrake\n"))
-		case "/info/rake":
-			_, _ = w.Write([]byte("---\n13.0.0 |checksum:ff\n"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(upstream.Close)
+	e.upstream = newFakeUpstream(t, &e.upstreamHits)
+	upstream := e.upstream.Server
 
 	reg := registry.NewManager()
 	reg.Register(&rubygems.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
@@ -477,6 +494,9 @@ func newEnv(t *testing.T) *env {
 	e.handler = &rubygemshosted.Handler{
 		Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audit, e.metered, nil),
+		// Pushing needs a reservation store; the guardrail and the rest of
+		// the namespace and trust wiring come with enableNamespace.
+		Reservations: &reservationstest.Reservations{Regs: e.regs},
 	}
 	e.deps = api.Deps{
 		Registry: reg,
@@ -531,8 +551,13 @@ func newPostgresEnv(t *testing.T) *env {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	regStore := registriespg.New(database, "")
+	off := false
 	create := func(kind registries.Kind, slug, upstream string) registries.Registry {
-		r, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.RubyGems, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstream})
+		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: registries.RubyGems, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstream}
+		if kind == registries.KindHosted {
+			reg.StrictMode = &off
+		}
+		r, err := regStore.Create(ctx, reg)
 		if err != nil {
 			t.Fatalf("create %s registry %s: %v", kind, slug, err)
 		}
@@ -562,8 +587,9 @@ func newPostgresEnv(t *testing.T) *env {
 	e.packages = rubygemspackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages
+	e.handler.Reservations = reservationspg.New(database)
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	create(registries.KindMirror, mirrorSlug, "https://rubygems.org")
+	create(registries.KindMirror, mirrorSlug, e.upstream.URL)
 	e.tenant, e.hosted, e.second = tenant.ID, hostedReg.ID, secondReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(name, version, platform string) {

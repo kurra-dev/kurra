@@ -85,17 +85,23 @@ func (g *spooledGem) spool(r io.Reader) error {
 // @Description	letter, at most 255 characters) and the version a gem version; names compare
 // @Description	case-insensitively. Pushing a version again, in any spelling that has the same
 // @Description	canonical version for the platform (1.0 and 1.0.0), answers 409. The
-// @Description	hosted-registry license is required; a mirror answers 405.
+// @Description	hosted-registry license is required; a mirror answers 405. With strict mode on
+// @Description	(the default) the gem name must be covered by one of the registry's reservations,
+// @Description	or the push is a 403. The first push of a name the tenant's hosted registries have
+// @Description	not recorded is checked against the tenant's RubyGems mirrors: when one serves the
+// @Description	gem the push is a 409, unless a `registries:admin` user recorded an override for the
+// @Description	name. Once the version is stored the name is recorded as hosted, and the tenant's
+// @Description	mirrors stop serving it.
 // @Tags			rubygems
 // @Security		ApiKeyAuth
 // @Accept			octet-stream
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		200		{string}	string	"Successfully registered gem"
 // @Failure		400		{string}	string	"invalid gem"
-// @Failure		403		{string}	string	"not licensed, or missing the rubygems:publish permission"
+// @Failure		403		{string}	string	"not licensed, missing the rubygems:publish permission, or strict mode is on and no reservation covers the name"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
-// @Failure		409		{string}	string	"version already published, removed earlier, or being published"
+// @Failure		409		{string}	string	"version already published, removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override"
 // @Failure		413		{string}	string	"gem too large"
 // @Router			/rubygems/{slug}/api/v1/gems [post]
 func (e *Handler) HandlePush(c *gin.Context) {
@@ -154,6 +160,11 @@ func (e *Handler) HandlePush(c *gin.Context) {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid gem: %v", err))
 		return
 	}
+	// Checked once the whole body has been read, so gem is still listening
+	// when the refusal arrives.
+	if !w.checkReserved(name) || !w.checkGuardrail(name) {
+		return
+	}
 	v.VersionKey = key
 	v.ContentDigest = gem.sha256
 	v.SizeBytes = gem.size
@@ -176,6 +187,8 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, rubygemspackage.ErrVersionExists):
+		// A re-run of a push heals a name whose recording failed.
+		w.recordEverHosted(name)
 		w.fail(http.StatusConflict, hosted.OutcomeConflict, "Repushing of gem versions is not allowed.\nPlease bump the version number and push again.")
 		return
 	case errors.Is(err, rubygemspackage.ErrVersionPending):
@@ -200,6 +213,7 @@ func (e *Handler) HandlePush(c *gin.Context) {
 		w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "push failed")
 		return
 	}
+	w.recordEverHosted(name)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: name, Version: versionToken(v), Outcome: hosted.OutcomeSuccess, Bytes: gem.size,
 	})

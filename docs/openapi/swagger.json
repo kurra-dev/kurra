@@ -13886,7 +13886,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "The body is the .gem file (a tar of metadata.gz, data.tar.gz and optionally\nchecksums.yaml.gz, which must match when present). The gem name must be one\nrubygems.org accepts (ASCII letters, digits, '-', '_' and '.', at least one\nletter, at most 255 characters) and the version a gem version; names compare\ncase-insensitively. Pushing a version again, in any spelling that has the same\ncanonical version for the platform (1.0 and 1.0.0), answers 409. The\nhosted-registry license is required; a mirror answers 405.",
+                "description": "The body is the .gem file (a tar of metadata.gz, data.tar.gz and optionally\nchecksums.yaml.gz, which must match when present). The gem name must be one\nrubygems.org accepts (ASCII letters, digits, '-', '_' and '.', at least one\nletter, at most 255 characters) and the version a gem version; names compare\ncase-insensitively. Pushing a version again, in any spelling that has the same\ncanonical version for the platform (1.0 and 1.0.0), answers 409. The\nhosted-registry license is required; a mirror answers 405. With strict mode on\n(the default) the gem name must be covered by one of the registry's reservations,\nor the push is a 403. The first push of a name the tenant's hosted registries have\nnot recorded is checked against the tenant's RubyGems mirrors: when one serves the\ngem the push is a 409, unless a `registries:admin` user recorded an override for the\nname. Once the version is stored the name is recorded as hosted, and the tenant's\nmirrors stop serving it.",
                 "consumes": [
                     "application/octet-stream"
                 ],
@@ -13917,7 +13917,7 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed, or missing the rubygems:publish permission",
+                        "description": "not licensed, missing the rubygems:publish permission, or strict mode is on and no reservation covers the name",
                         "schema": {
                             "type": "string"
                         }
@@ -13935,7 +13935,7 @@
                         }
                     },
                     "409": {
-                        "description": "version already published, removed earlier, or being published",
+                        "description": "version already published, removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override",
                         "schema": {
                             "type": "string"
                         }

@@ -12451,7 +12451,13 @@ paths:
         letter, at most 255 characters) and the version a gem version; names compare
         case-insensitively. Pushing a version again, in any spelling that has the same
         canonical version for the platform (1.0 and 1.0.0), answers 409. The
-        hosted-registry license is required; a mirror answers 405.
+        hosted-registry license is required; a mirror answers 405. With strict mode on
+        (the default) the gem name must be covered by one of the registry's reservations,
+        or the push is a 403. The first push of a name the tenant's hosted registries have
+        not recorded is checked against the tenant's RubyGems mirrors: when one serves the
+        gem the push is a 409, unless a `registries:admin` user recorded an override for the
+        name. Once the version is stored the name is recorded as hosted, and the tenant's
+        mirrors stop serving it.
       parameters:
       - description: Registry slug
         in: path
@@ -12468,7 +12474,8 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed, or missing the rubygems:publish permission
+          description: not licensed, missing the rubygems:publish permission, or strict
+            mode is on and no reservation covers the name
           schema:
             type: string
         "404":
@@ -12480,7 +12487,8 @@ paths:
           schema:
             type: string
         "409":
-          description: version already published, removed earlier, or being published
+          description: version already published, removed earlier, or being published,
+            or the name is already served by a mirror of the tenant and has no override
           schema:
             type: string
         "413":
