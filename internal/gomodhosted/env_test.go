@@ -35,7 +35,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/gomod"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -302,6 +301,9 @@ type env struct {
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake proxy.
 	upstreamHits atomic.Int64
+	// upstreamURL is where the fake proxy listens; the mirror registry's
+	// upstream_url.
+	upstreamURL string
 	// tenant, hosted, second and mirror are the tenant and its registries
 	// (the Postgres env uses real ids).
 	tenant, hosted, second, mirror string
@@ -346,8 +348,8 @@ func newEnv(t *testing.T) *env {
 	}))
 	t.Cleanup(upstream.Close)
 
+	e.upstreamURL = upstream.URL
 	reg := registry.NewManager()
-	reg.Register(&gomod.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
 	e.gateway = cache.New(reg, e.blobs)
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "corp"})
@@ -435,7 +437,7 @@ func newPostgresEnv(t *testing.T) *env {
 	e.fake = nil
 	e.handler.Store = e.packages
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	mirrorReg := create(registries.KindMirror, mirrorSlug, "https://proxy.golang.org")
+	mirrorReg := create(registries.KindMirror, mirrorSlug, e.upstreamURL)
 	e.tenant, e.hosted, e.second, e.mirror = tenant.ID, hostedReg.ID, secondReg.ID, mirrorReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(modulePath, version string) {

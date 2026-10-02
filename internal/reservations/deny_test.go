@@ -177,6 +177,37 @@ func TestMirrorDenied(t *testing.T) {
 	}
 }
 
+// The go command downloads its toolchains from golang.org/toolchain through
+// the proxy, so a reservation that covers it (golang.org) or a record that
+// somehow holds it never denies it, while the rest of the prefix is denied.
+func TestMirrorDenied_GoToolchainIsNeverDenied(t *testing.T) {
+	rs, eh := &memReservations{}, &memEverHosted{}
+	rs.add("t1", registries.Go, "golang.org/x")
+	rs.add("t1", registries.Go, "golang.org/toolchain-tools")
+	if _, _, err := eh.RecordPublish(context.Background(), "t1", registries.Go, "golang.org/toolchain", "g1"); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDenier(rs, eh)
+	for name, want := range map[string]bool{
+		"golang.org/toolchain":                 false,
+		"golang.org/toolchain/x":               false,
+		"golang.org/x/mod":                     true,
+		"golang.org/toolchain-tools":           true,
+		"golang.org/toolchain-tools/sub/pkg/z": true,
+	} {
+		den, err := d.MirrorDenied(context.Background(), "t1", registries.Go, name, registries.AddressingPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if den.Denied != want {
+			t.Errorf("MirrorDenied(%q) = %+v, want denied=%v", name, den, want)
+		}
+	}
+	if !IsGoToolchain("golang.org/toolchain/x") || IsGoToolchain("golang.org/toolchainx") {
+		t.Error("IsGoToolchain matches the wrong paths")
+	}
+}
+
 func TestMirrorDenied_ReservationsAreOrganisationWideButRecordIsPerTenant(t *testing.T) {
 	rs, eh := &memReservations{}, &memEverHosted{}
 	// The store resolves the organisation; here t1 sees a reservation and

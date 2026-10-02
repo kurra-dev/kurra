@@ -1,7 +1,6 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -10,7 +9,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // bearerOrBasicToken accepts Bearer (GOAUTH) then Basic password (netrc,
@@ -59,27 +57,39 @@ func registerGoRoutes(engine *gin.Engine, deps Deps) {
 // route pattern.
 //
 // A hosted registry answers from the modules uploaded to it; a miss is a 404
-// and never reaches an upstream. A mirror proxies its upstream: @latest and
-// @v/list are mutable — new versions get published — so they're proxied live,
-// uncached, like npm's package doc, and a specific version's .info/.mod/.zip
-// is immutable once published (the protocol guarantees this), so it goes
-// through the cache.
+// and never reaches an upstream. A mirror proxies its own upstream:
+// @latest and @v/list are mutable — new versions get published — so they're
+// proxied live (and served stale when the upstream is down), and a specific
+// version's .info/.mod/.zip is immutable once published (the protocol
+// guarantees this), so it goes through the cache. A mirror also proxies the
+// public checksum database under sumdb/<name>/ for clients that cannot reach
+// it; a hosted registry answers 404 there.
 //
 // @Summary		Go module proxy (GOPROXY protocol)
 // @Description	https://go.dev/ref/mod#goproxy-protocol. module captures the whole
-// @Description	remaining path, one of: {module}/@latest, {module}/@v/list, or
-// @Description	{module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its
-// @Description	uploaded modules, and a module or version it does not have is a 404 that
-// @Description	never reaches an upstream. A mirror live-proxies @latest and @v/list and
-// @Description	serves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic
-// @Description	(netrc, any user name) credentials.
+// @Description	remaining path, one of: {module}/@latest, {module}/@v/list,
+// @Description	{module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted
+// @Description	registry answers from its uploaded modules, and a module or version it does
+// @Description	not have is a 404 that never reaches an upstream. A mirror live-proxies
+// @Description	@latest and @v/list (served stale when the upstream is down) and serves a
+// @Description	version's files cache-through, from its own upstream with its own upstream
+// @Description	credential. An upstream 404 or 410 is relayed as that status so a GOPROXY
+// @Description	list moves on to its next entry. A module path reserved by a hosted registry
+// @Description	of the organisation, or ever published to one by the tenant, is a 403 on a
+// @Description	mirror (not a 404, which would let a GOPROXY list fall through to the next
+// @Description	entry), also when a copy is cached; golang.org/toolchain is never denied. A
+// @Description	mirror proxies the checksum databases sum.golang.org and
+// @Description	sum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and
+// @Description	tile requests) without sending any credential. Accepts Bearer (GOAUTH) and
+// @Description	Basic (netrc, any user name) credentials.
 // @Tags			go
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
-// @Param			module	path	string	true	"Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}"
-// @Success		200	{object}	object	"module .info JSON, a newline-separated version list, .mod text, or .zip bytes"
+// @Param			module	path	string	true	"Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}; or sumdb/{name}/{request}"
+// @Success		200	{object}	object	"module .info JSON, a newline-separated version list, .mod text, .zip bytes, or a checksum database response"
+// @Failure		403	{string}	string	"module path reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry, module or version, or a malformed @v path"
-// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Failure		502	{string}	string	"upstream or storage unavailable, or the upstream credential could not be resolved"
 // @Router			/go/{slug}/{module} [get]
 func goModHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -88,6 +98,17 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		hosted := reg.Kind == registries.KindHosted
 		if hosted && deps.GoModuleHosted == nil {
 			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		if rest, ok := strings.CutPrefix(modPath, "sumdb/"); ok {
+			// Hosted modules are not in the public checksum database; a
+			// hosted registry says it has none, so the client asks the
+			// next proxy or the database itself.
+			if hosted {
+				c.String(http.StatusNotFound, "not found")
+				return
+			}
+			serveGoSumDB(c, deps, reg, rest)
 			return
 		}
 
@@ -100,7 +121,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 				deps.GoModuleHosted.ServeMeta(c, reg, module, "@latest")
 				return
 			}
-			proxyGoModuleMeta(c, deps, module, "@latest")
+			serveGoMirrorMeta(c, deps, reg, module, "@latest")
 			return
 		}
 		if module, ok := strings.CutSuffix(modPath, "/@v/list"); ok {
@@ -112,7 +133,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 				deps.GoModuleHosted.ServeMeta(c, reg, module, "@v/list")
 				return
 			}
-			proxyGoModuleMeta(c, deps, module, "@v/list")
+			serveGoMirrorMeta(c, deps, reg, module, "@v/list")
 			return
 		}
 
@@ -146,16 +167,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// module is already escaped by the go tool (uppercase as
-		// "!"+lowercase) — passed through as-is to upstream and as the
-		// cache key, never re-escaped.
-		// 404/410 are the only statuses GOPROXY=a,b falls through on.
-		serveArtifactRelaying(c, deps, registry.Artifact{
-			Ecosystem: "go",
-			Name:      module,
-			Version:   version,
-			Path:      ext,
-		}, http.StatusNotFound, http.StatusGone)
+		serveGoMirrorContent(c, deps, reg, module, version, ext)
 	}
 }
 
@@ -164,23 +176,35 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 // import path. CheckImportPath rather than CheckPath: the go command also
 // probes path prefixes such as golang.org/x.
 func goValidModule(escaped string) bool {
+	_, ok := goUnescapeModule(escaped)
+	return ok
+}
+
+// goUnescapeModule returns the module path an escaped one stands for, with
+// ok false when it is not a valid import path.
+func goUnescapeModule(escaped string) (string, bool) {
 	elems := strings.Split(escaped, "/")
 	for i, e := range elems {
 		// UnescapeVersion unescapes one element ("!x" to "X") and rejects
 		// uppercase, non-ASCII, empty and dot-only elements.
 		u, err := module.UnescapeVersion(e)
 		if err != nil {
-			return false
+			return "", false
 		}
 		elems[i] = u
 	}
-	return module.CheckImportPath(strings.Join(elems, "/")) == nil
+	path := strings.Join(elems, "/")
+	return path, module.CheckImportPath(path) == nil
 }
 
 // goValidVersion reports whether escaped is a GOPROXY-escaped version.
 // .mod and .zip must name a canonical version; .info also accepts
-// queries such as branch names.
+// queries such as branch names. A "/" is never part of a version: it would
+// let one module's cache key be read as another module's.
 func goValidVersion(escaped, ext string) bool {
+	if strings.Contains(escaped, "/") {
+		return false
+	}
 	v, err := module.UnescapeVersion(escaped)
 	if err != nil {
 		return false
@@ -197,35 +221,4 @@ func splitGoModFile(file string) (version, ext string, ok bool) {
 		}
 	}
 	return "", "", false
-}
-
-// proxyGoModuleMeta live-proxies module's @latest (a single version's .info
-// JSON) or @v/list (a newline-separated version list) — whichever metaPath
-// ("@latest" or "@v/list") goModHandler already matched — through
-// cache.Gateway.FetchMetadataLive: credentialed, rate-limited against the
-// same per-upstream budget as a .zip download, coalesced, and
-// reputation-checked, same as every other ecosystem's metadata path (see
-// the gateway standardisation plan). Neither document contains
-// upstream URLs, so unlike npm/NuGet/cargo there's nothing to rewrite.
-func proxyGoModuleMeta(c *gin.Context, deps Deps, module, metaPath string) {
-	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: "go", Name: module, Path: metaPath}
-	if !checkReputationGate(c, deps, principal, art) {
-		return
-	}
-
-	adapter, ok := deps.Registry.Adapter("go")
-	if !ok {
-		c.String(http.StatusNotFound, "unknown ecosystem")
-		return
-	}
-
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-	if err != nil {
-		slog.WarnContext(c.Request.Context(), "go module metadata fetch failed", "module", module, "path", metaPath, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-
-	c.Data(statusCode, contentType, body)
 }
