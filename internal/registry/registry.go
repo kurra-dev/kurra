@@ -47,18 +47,15 @@ type Artifact struct {
 	Version string
 	// Path is the remaining upstream-specific path (filename, etc.).
 	Path string
-	// UpstreamID is empty for every ecosystem but docker/helm/apt/
-	// composer/rpm, where it's the internal/upstream.Upstream
-	// (docker/helm), internal/aptupstream.Upstream (apt),
-	// internal/composerupstream.Upstream (composer's metadata fetch
-	// only — its dist download route leaves this empty, see
-	// internal/registry/composer's package doc), or
+	// UpstreamID is empty for every ecosystem but docker/helm/apt/rpm,
+	// where it's the internal/upstream.Upstream (docker/helm),
+	// internal/aptupstream.Upstream (apt), or
 	// internal/rpmupstream.Upstream (rpm) row this artifact was
 	// requested against — a tenant can configure more than one such
-	// upstream, so Ecosystem alone ("docker"/"helm"/"apt"/"composer"/
-	// "rpm") doesn't uniquely identify which one. Set by
-	// internal/api/oci.go, internal/api/apt.go, internal/api/composer.go,
-	// or internal/api/rpm.go from the already-resolved upstream row;
+	// upstream, so Ecosystem alone ("docker"/"helm"/"apt"/"rpm")
+	// doesn't uniquely identify which one. Set by
+	// internal/api/oci.go, internal/api/apt.go, or internal/api/rpm.go
+	// from the already-resolved upstream row;
 	// used to scope both the cache key (see cache.storageKey) and
 	// credential.Store lookups to the right upstream.
 	UpstreamID string

@@ -14,54 +14,64 @@ sequenceDiagram
     CG->>CG: authenticate token
     CG->>RR: ResolvePath(tenant, composer, "packagist")
     RR-->>CG: Registry{ID, Kind: mirror, UpstreamURL, UpstreamCredentialID}
-    CG->>CG: composer.New(UpstreamURL), built per request
-    CG->>GW: FetchMetadataLive(artifact{RegistryID, credential id}, adapter)
+    CG->>CG: reserved name? 403 before anything else
+    CG->>CG: composer.NewForUpstream(UpstreamURL), built per request
+    CG->>GW: FetchMetadataLiveStale(artifact{RegistryID, credential id}, adapter)
     GW->>Up: GET /p2/psr/log.json (credentialed if the registry references one)
     Up-->>GW: JSON, dist.url -> https://api.github.com/repos/...
-    GW-->>CG: bytes (no cache write)
-    CG->>CG: every dist.url -> {base}/composer/packagist/dist/{signed token}
+    GW-->>CG: bytes (last good copy kept, served stale if the upstream fails)
+    CG->>CG: every dist.url -> {base}/composer/packagist/dists/psr/log/{reference}.zip
     CG-->>Co: 200 rewritten JSON
 ```
 
 `packages.json` follows the same shape, but the rewrite sets `metadata-url` to
 `{base}/composer/{slug}/p2/%package%.json`, points the advisory `api-url` at the
-registry and deletes `providers-url`, `provider-includes` and
-`providers-lazy-url`. A body that does not parse as JSON is a 502, never relayed.
-`{base}` is `KURRA_BASE_URL`, never the request's `Host`.
+registry and deletes `providers-url`, `provider-includes`,
+`providers-lazy-url`, `mirrors` and `notify-batch`. A body that does not parse as
+JSON is a 502, never relayed. `{base}` is `KURRA_BASE_URL`, never the request's
+`Host`.
 
-## dist/{token} on a mirror: cache-through, possibly a third-party host
+## dists/{vendor}/{package}/{reference}.{type} on a mirror: cache-through, possibly a third-party host
 
 ```mermaid
 sequenceDiagram
     participant Co as composer / curl
     participant CG as kurra
     participant GW as cache.Gateway
+    participant Up as the registry's upstream
     participant Gh as GitHub / GitLab / repo host
 
-    Co->>CG: GET /composer/packagist/dist/{token} (same Basic credentials)
+    Co->>CG: GET /composer/packagist/dists/psr/log/{reference}.zip (same Basic credentials)
     CG->>CG: authenticate, resolve the registry
-    CG->>CG: DecodeOpaqueUpstreamURL("composer-dist", token)
-    alt invalid or expired (5 min)
-        CG-->>Co: 401
-    else token tenant != principal tenant
-        CG-->>Co: 403
-    else ok
-        CG->>GW: FetchWithAdapterAndMode(Artifact{composer, Path: real URL, RegistryID}, adapter)
-        alt cache hit
-            GW-->>CG: bytes from storage
-        else cache miss
-            GW->>Gh: GET <real dist URL> (never credentialed)
+    CG->>CG: reserved name? 403
+    CG->>GW: FetchWithAdapterAndMode(Artifact{composer, dists/psr/log/{reference}.zip, RegistryID}, adapter)
+    alt cache hit
+        GW-->>CG: bytes from the registry's prefix in storage
+    else cache miss
+        GW->>Up: p2/psr/log.json, then p2/psr/log~dev.json (the metadata cache's last good copy, or live)
+        Up-->>GW: documents; the dist with this reference and type names the URL
+        alt no such reference
+            CG-->>Co: 404
+        else rate limited
+            GW->>Gh: GET <dist URL>
+            Gh-->>GW: 403 and X-RateLimit-Remaining: 0
+            CG-->>Co: 503 with Retry-After
+        else ok
+            GW->>Gh: GET <dist URL> (credential only if the URL is on the upstream's own origin)
             Gh-->>GW: archive bytes
             GW->>GW: write to storage
         end
-        CG-->>Co: 200 archive
-        CG->>CG: record usage (ecosystem "composer")
     end
+    CG-->>Co: 200 archive
+    CG->>CG: record usage (ecosystem "composer")
 ```
 
-The token already identifies the exact URL. The cache key is the decoded URL
-scoped to the registry, so a fresh token for the same archive is still a cache
-hit.
+The URL carries only the package, the reference and the type, so it is the same
+on every request and in every `composer.lock`. A dist with no usable reference
+is served from `dist/{vendor}/{package}/{token}` instead: the signed token
+(valid for that registry, package and tenant for 5 minutes) names the URL
+directly, and the cache key is that URL scoped to the registry, so a fresh token
+for the same archive is still a cache hit.
 
 ## Hosted registry: upload, then serve from the database
 

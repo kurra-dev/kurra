@@ -142,6 +142,10 @@ func TestMirrorDenied(t *testing.T) {
 		{"maven bare groupId reserved", registries.Maven, "com.acme.sub", path, "com.acme", "", DenyReserved, 403},
 		{"go prefix", registries.Go, "github.com/acme/tool/v2", path, "github.com/acme", "", DenyReserved, 403},
 		{"cargo ever hosted", registries.Cargo, "serde-json", path, "", "Serde_Json", DenyEverHosted, 403},
+		{"composer vendor reserved", registries.Composer, "Acme/Billing", path, "acme", "", DenyReserved, 403},
+		{"composer other vendor served", registries.Composer, "psr/log", path, "acme", "", "", 0},
+		{"composer ever hosted", registries.Composer, "Acme/Billing", path, "", "acme/billing", DenyEverHosted, 403},
+		{"composer sibling package served", registries.Composer, "acme/other", path, "", "acme/billing", "", 0},
 
 		// Hostname-addressed ecosystems and classic Helm ignore the
 		// ever-hosted record; reservations still deny.

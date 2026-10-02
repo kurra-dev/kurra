@@ -58,35 +58,80 @@ by kurra. List the hosted registry first so its packages win.
 
 ## Mirrors
 
+Every mirror is served from its own registry row: the adapter is built per
+request from the row's `upstream_url`, so two mirrors of one tenant (for
+example Packagist and a private Packagist) have different upstreams, different
+credentials, separate caches and separate rate limits.
+
 - `packages.json` and Packagist's "provider v2" per-package documents
   (`p2/{vendor}/{package}.json` and the `~dev` variant) are live-proxied
-  through `cache.Gateway.FetchMetadataLive`: never durably cached, the same
-  mechanism apt's `InRelease` and Maven's `maven-metadata.xml` use.
+  through `cache.Gateway.FetchMetadataLiveStale`. Only the last good copy is
+  kept: when the upstream is down, fails or is rate-limiting, that copy is served
+  with a `Warning: 110`, `Age` and `X-Kurra-Stale` header. A package or file
+  the upstream does not have is a `404`; an upstream `401`/`403` is a `502`, so
+  Composer does not conclude its own token is bad. Documents are read with a size
+  cap (over it is a `502`).
 - `packages.json` is rewritten: `metadata-url` is set to the registry's own
   `p2/%package%.json` route, the security-advisory `api-url` to the registry's
-  own advisory route, and the v1 provider fields (`providers-url`,
-  `provider-includes`, `providers-lazy-url`) are stripped. Modern Composer (2.x)
-  only consults `metadata-url`.
-- Every `dist.url` in a `p2` document (walked recursively, so Packagist's
-  "minified" `composer/2.0` variant is covered) is rewritten to
-  `{kurra}/composer/{slug}/dist/{token}`. The token is signed
-  (`registry.EncodeOpaqueUpstreamURL`, purpose `composer-dist`), expires after 5
-  minutes, and embeds the issuing tenant id, which is cross-checked against the
-  requesting principal. A `p2` document is a `502` when it cannot be rewritten,
-  never relayed as it came.
-- `dist/{token}` is cache-through. The cache key is the decoded real URL (not
-  the token, which embeds an expiry), scoped to the registry so two mirrors never
-  share an entry.
+  own advisory route, and the fields that would send Composer past kurra are
+  stripped: the v1 provider fields (`providers-url`, `provider-includes`,
+  `providers-lazy-url`), the download `mirrors`, and `notify-batch` (download
+  statistics posted to the upstream are write traffic kurra does not forward).
+  Modern Composer (2.x) only consults `metadata-url`.
+- Every `dist.url` in a `p2` document is rewritten, and per-dist `mirrors` are
+  removed. A dist whose upstream document gives a `reference` and an archive
+  `type` becomes `{kurra}/composer/{slug}/dists/{vendor}/{package}/{reference}.{type}`.
+  That URL carries no token or secret and does not change between requests, so
+  it is safe in `composer.lock`. Any other dist becomes
+  `{kurra}/composer/{slug}/dist/{vendor}/{package}/{token}`: the token is signed
+  (`registry.EncodeOpaqueUpstreamURL`), expires after 5 minutes, and is valid only
+  for that registry, that package and the tenant that asked. The package name
+  comes from the document's `packages` map (a minified version list leaves it out
+  of every entry after the first), and big integers and HTML characters in the
+  document are kept as they were. A document that cannot be rewritten is a
+  `502`, never relayed as it came.
+- A dist download is cache-through under the registry's own storage prefix, so
+  removing the registry removes its cache, and two mirrors never share an
+  entry. For a reference URL the cache is asked first; only on a miss are the
+  package's `p2` and `~dev` documents read to find the URL the upstream names for
+  that reference, so only a URL the upstream itself lists is ever fetched (the
+  request is made through the SSRF-safe client and the organization's
+  private-network allowlist). An unknown reference or type is a `404`.
+- The registry's credential is sent to the repository's own origin (same scheme
+  and host) and to no other host: a dist on GitHub or GitLab is fetched without
+  it, and a redirect to another host drops it. A private repository that serves
+  its dists itself is therefore credentialed.
+- A rate-limited dist host (GitHub answers an anonymous download with `403` and
+  `X-RateLimit-Remaining: 0`, or `429`) is a `503` with `Retry-After` set from the
+  reset time and a body that explains the limit; Composer retries on it. kurra
+  then holds further downloads back for that window without asking again.
 - The security-advisory API (`api/security-advisories`) is served by kurra:
-  Composer sends every required name to it, so the tenant's hosted package names
-  are dropped, answered with no advisories, before the rest are forwarded to the
-  upstream's own advisory API.
+  Composer sends every required name to it, so names the tenant hosts, an
+  organization reservation covers or the tenant has ever hosted are dropped,
+  answered with no advisories, before the rest are forwarded to the upstream's
+  own advisory API.
+- Reserved names: a package that a hosted registry of the organization
+  reserves, or that the tenant has ever hosted, is a `403` on `p2`, `~dev` and
+  every dist route of every mirror, checked before the cache or the upstream is
+  touched, so a copy cached earlier or a stale document is not served either.
+  The message does not say which registry or tenant holds the name. A failed
+  lookup is a `502`. The name is part of the route, a token is bound to its
+  package and a reference is looked up under it, so a denied package cannot be
+  fetched through another name's URL. Composer reads a `403` as an
+  authentication failure, does not fall through to the next repository, and keeps
+  using a `p2` document or a zip already in its own cache; list the hosted
+  repository with `"canonical": true` (the default) or `only`/`exclude` to keep
+  such names out of the public one.
 - A mirror's upstream URL is validated when the registry is written (private
   networks refused unless the organization allowed them) and again at dial time.
 - A mirror may reference a shared upstream credential
-  (`upstream_credential_id`), applied to the `packages.json`/`p2` fetch and to
-  an advisory request made to the registry's own host, never to a dist download:
-  a dist URL often names GitHub or GitLab.
+  (`upstream_credential_id`). One that cannot be resolved fails closed: `502`
+  and nothing is sent upstream. No reference is an anonymous fetch with no
+  `Authorization` header.
+- The seeded `packagist` mirror has no credential. Its dist downloads from
+  GitHub are anonymous (60 requests per hour per egress address); the registry
+  API reports this in `warnings`, and dists already cached are not affected.
+  A mirror write (`POST` outside the advisory route) is a `404`.
 
 ## Hosted registries
 
@@ -166,23 +211,22 @@ upstream.
 - **Removal is not done here.** There is no admin route to remove, restore or
   purge a published version yet, and a published version cannot be replaced, a
   branch version included; to change a branch, upload it as a new version.
-- **No reservations or strict mode yet**: any `vendor/name` can be uploaded to a
-  hosted registry, and a mirror does not refuse the names a hosted registry has
-  published (the advisory route does drop them).
+- **No strict mode or ever-hosted record yet**: any `vendor/name` can be
+  uploaded to a hosted registry, and a mirror refuses a name only when a
+  reservation covers it. The advisory route also drops names the tenant hosts.
 - **No `ETag`/`Last-Modified` or `HEAD`/`Range`** on the hosted documents and
-  zips.
-- **No per-third-party-host rate limiting.** The `dist/{token}` fetch is
-  rate-limited under the tenant's ordinary limits, but the real host
-  (`api.github.com`, `codeload.github.com`, ...) is not tracked as its own
-  upstream, so kurra cannot throttle itself against GitHub's limits.
+  zips, nor on a mirror's rewritten documents.
 - **GitHub unauthenticated rate limits apply.** Dist downloads from GitHub are
-  deliberately uncredentialed, so a cold cache on a large `composer install` can
-  hit GitHub's anonymous limits; cached archives are unaffected.
+  anonymous, since the registry's credential is never sent to a second host, so a
+  cold cache on a large `composer install` can hit GitHub's anonymous limits.
+  Cached archives are unaffected and a limited download is retried by Composer
+  after `Retry-After`. There is no way yet to give kurra a GitHub token for dists.
 - **Composer 1.x is not supported**: the v1 provider fields are stripped.
-- **`notify-batch` and `search` are left pointing at the upstream** in a
-  mirror's `packages.json`; they are not proxied. Real Composer therefore POSTs
-  download stats directly to packagist.org; it still resolves and installs
-  without them.
+- **Not rewritten yet**: `source` blocks (Composer prefers `source` for dev
+  versions and with `--prefer-source`, and clones from the VCS directly, past
+  kurra and its deny list), inline `packages` and `includes` in a Satis-style
+  `packages.json`, and the `filter` URL of Composer 2.10's malware filtering
+  (it calls the upstream directly).
 - **The tenant "composer upstream" rows are not used any more.** A mirror is
   served from its registry; `POST .../composer-upstreams` still exists and
   refuses `kind: "published"`, but no row of that table answers a request.
