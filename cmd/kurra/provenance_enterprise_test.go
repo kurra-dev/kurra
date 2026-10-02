@@ -97,3 +97,17 @@ func TestNpmProvenanceIngester_NilWhenNotWired(t *testing.T) {
 		t.Fatal("want nil for a typed-nil ingester")
 	}
 }
+
+// The same holds for hosted PyPI, and a real ingester is adapted.
+func TestPyPIProvenanceIngester(t *testing.T) {
+	if pypiProvenanceIngester(nil) != nil {
+		t.Fatal("want nil for a nil ingester")
+	}
+	var typedNil *provenance.Ingester
+	if pypiProvenanceIngester(typedNil) != nil {
+		t.Fatal("want nil for a typed-nil ingester")
+	}
+	if pypiProvenanceIngester(&provenance.Ingester{}) == nil {
+		t.Fatal("want an adapter for a real ingester")
+	}
+}

@@ -5899,13 +5899,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes private\nregistry hosting for the organization. twine upload's own protocol has no\ndelete operation, so this is the only way to remove an uploaded release.",
+                "description": "Requires the `admin` role on `tenant_id`. twine upload's own protocol has no\ndelete operation, so this is the only way to remove an uploaded release.\nNot gated on the hosted-registry license, so a lapsed organization can still remove its releases.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "publish",
-                    "enterprise"
+                    "publish"
                 ],
                 "summary": "Delete a tenant's own uploaded PyPI release",
                 "parameters": [
@@ -5934,12 +5933,6 @@
                 "responses": {
                     "204": {
                         "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
                     },
                     "404": {
                         "description": "not_found",
@@ -11681,7 +11674,7 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed",
+                        "description": "hosted registry not licensed",
                         "schema": {
                             "type": "string"
                         }

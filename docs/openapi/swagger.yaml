@@ -6602,9 +6602,9 @@ paths:
   /api/v1/tenants/{tenant_id}/pypi-packages/{name}/{version}:
     delete:
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes private
-        registry hosting for the organization. twine upload's own protocol has no
+        Requires the `admin` role on `tenant_id`. twine upload's own protocol has no
         delete operation, so this is the only way to remove an uploaded release.
+        Not gated on the hosted-registry license, so a lapsed organization can still remove its releases.
       parameters:
       - description: Tenant ID
         in: path
@@ -6626,10 +6626,6 @@ paths:
       responses:
         "204":
           description: no body
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -6643,7 +6639,6 @@ paths:
       summary: Delete a tenant's own uploaded PyPI release
       tags:
       - publish
-      - enterprise
   /api/v1/tenants/{tenant_id}/registries:
     get:
       description: |-
@@ -10676,7 +10671,7 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed
+          description: hosted registry not licensed
           schema:
             type: string
         "409":
