@@ -388,7 +388,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(upstream.Close)
 
 	reg := registry.NewManager()
-	reg.Register(&pypi.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()})
+	reg.Register(&pypi.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
 	gw := cache.New(reg, e.blobs)
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})

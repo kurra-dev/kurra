@@ -271,7 +271,7 @@ func RenderHTML(doc map[string]any, name string) []byte {
 			b.WriteString(" data-yanked=\"" + html.EscapeString(y) + "\"")
 		}
 		if g, ok := f["gpg-sig"].(bool); ok {
-			b.WriteString(fmt.Sprintf(" data-gpg-sig=\"%t\"", g))
+			_, _ = fmt.Fprintf(&b, " data-gpg-sig=\"%t\"", g)
 		}
 		b.WriteString(">" + html.EscapeString(filename) + "</a><br/>\n")
 	}
@@ -303,7 +303,7 @@ func hashFragment(v any) string {
 func metadataAttr(f map[string]any) (string, bool) {
 	v, ok := f["core-metadata"]
 	if !ok {
-		v, ok = f["dist-info-metadata"]
+		v = f["dist-info-metadata"]
 	}
 	switch m := v.(type) {
 	case bool:

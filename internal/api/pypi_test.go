@@ -10,19 +10,24 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
-// withPyPITestContext puts a principal and the tenant's pypi mirror registry
-// (slug "pypi") on c, as the auth and registry middleware do.
-func withPyPITestContext(c *gin.Context) {
+// withPyPITestContext puts a principal and a pypi mirror registry (slug
+// "pypi", upstream upstreamURL) on c, as the auth and registry middleware do.
+func withPyPITestContext(c *gin.Context, upstreamURL string) {
+	withPyPITestContextCredential(c, upstreamURL, "")
+}
+
+func withPyPITestContextCredential(c *gin.Context, upstreamURL, credentialID string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi", Addressing: registries.AddressingPath,
+		ID: "reg-pypi", TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi",
+		Addressing: registries.AddressingPath, UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID,
 	})
 }
 
@@ -33,18 +38,17 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 		if r.URL.Path != "/simple/left-pad/" {
 			t.Errorf("unexpected upstream path: %s", r.URL.Path)
 		}
-		if got := r.Header.Get("Accept"); got != "application/vnd.pypi.simple.v1+json" {
+		if got := r.Header.Get("Accept"); !strings.HasPrefix(got, "application/vnd.pypi.simple.v1+json") {
 			t.Errorf("Accept header = %q", got)
 		}
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
 		w.Write([]byte(`{"files":[{"url":"https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz"}]}`))
 	}))
 	defer upstream.Close()
 
-	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+	reg.Register(pypireg.New())
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	for i := range 2 {
@@ -53,13 +57,13 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-		withPyPITestContext(c)
+		withPyPITestContext(c, upstream.URL)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), "http://kurra.example/pypi/pypi/files/left-pad/") {
+		if !strings.Contains(rec.Body.String(), "http://kurra.example/pypi/pypi/files/left-pad/https/files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz") {
 			t.Fatalf("request %d: file url not rewritten: %s", i, rec.Body.String())
 		}
 	}
@@ -73,20 +77,20 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 // can't rewrite is a 502, never the raw upstream body.
 func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`<html><a href="https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz">left-pad-1.0.0.tar.gz</a></html>`))
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
+		w.Write([]byte(`{"files":"https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz"`))
 	}))
 	defer upstream.Close()
 
-	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+	reg.Register(pypireg.New())
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 
 	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withPyPITestContext(c)
+	withPyPITestContext(c, upstream.URL)
 	callHandler(c, pypiSimpleHandler(deps))
 
 	if rec.Code != http.StatusBadGateway {
@@ -97,58 +101,62 @@ func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
 	}
 }
 
-func TestPypiSimpleHandler_UsesConfiguredCredential(t *testing.T) {
+func TestPypiSimpleHandler_UsesRegistryCredential(t *testing.T) {
 	var gotUser, gotPass string
 	var gotOK bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUser, gotPass, gotOK = r.BasicAuth()
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
 		w.Write([]byte(`{"files":[]}`))
 	}))
 	defer upstream.Close()
 
-	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
+	reg.Register(pypireg.New())
 
 	gw := cache.New(reg, nil)
-	creds := newFakeCredentialStore()
-	creds.set("t1", "pypi", "", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "deploy"}, Secret: "pypi-token"})
-	gw.Credentials = creds
+	creds := &fakeUpstreamCreds{}
+	creds.put("t1", "cred-1", "basic", "pypi-token")
+	creds.creds["t1/cred-1"] = upstreamcred.Resolved{
+		Credential: upstreamcred.Credential{ID: "cred-1", TenantID: "t1", Scheme: "basic", Username: "deploy"},
+		Secret:     "pypi-token",
+	}
+	gw.UpstreamCredentials = creds
 
-	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withPyPITestContext(c)
+	withPyPITestContextCredential(c, upstream.URL, "cred-1")
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 	if !gotOK || gotUser != "deploy" || gotPass != "pypi-token" {
-		t.Fatalf("expected the configured credential to be attached, got user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
+		t.Fatalf("expected the registry's credential to be attached, got user=%q pass=%q ok=%v", gotUser, gotPass, gotOK)
 	}
 }
 
 func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
 		w.Write([]byte(`{"files":[]}`))
 	}))
 	defer upstream.Close()
 
-	adapter := &pypireg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
+	reg.Register(pypireg.New())
 
 	// burst 1: the second request (a different package, so it can't be
 	// served by pypiSimpleHandler's own per-name coalescing) must wait for
-	// a new token from the same per-upstream ("pypi") bucket a file
-	// download would use.
+	// a new token from the same per-upstream bucket a file download would
+	// use.
 	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(10, 1))
-	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	start := time.Now()
@@ -156,7 +164,7 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	rec1 := httptest.NewRecorder()
 	c1 := newTestContext(rec1, req1)
 	c1.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withPyPITestContext(c1)
+	withPyPITestContext(c1, upstream.URL)
 	callHandler(c1, handler)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("request 1: status = %d, body = %q", rec1.Code, rec1.Body.String())
@@ -169,7 +177,7 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	c2 := newTestContext(rec2, req2)
 	c2.Params = gin.Params{{Key: "name", Value: "requests"}}
-	withPyPITestContext(c2)
+	withPyPITestContext(c2, upstream.URL)
 	callHandler(c2, handler)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("request 2: status = %d, body = %q", rec2.Code, rec2.Body.String())
@@ -180,9 +188,8 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 }
 
 // TestPypiFileHandler_RejectsPathTraversal is a regression test for the
-// path-traversal fix (Finding 10, the 2026-09-22 security audit):
-// name/path had no ".." check before this fix, unlike maven.go/apt.go's
-// own routes.
+// path-traversal fix: name/path had no ".." check before this fix, unlike
+// maven.go/apt.go's own routes.
 func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
 	cases := []struct {
 		name string
@@ -198,7 +205,7 @@ func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: tc.pkg}, {Key: "path", Value: "/" + tc.path}}
-			withPyPITestContext(c)
+			withPyPITestContext(c, "http://127.0.0.1:1")
 			callHandler(c, pypiFileHandler(Deps{}))
 
 			if rec.Code != http.StatusBadRequest {
@@ -208,28 +215,29 @@ func TestPypiFileHandler_RejectsPathTraversal(t *testing.T) {
 	}
 }
 
-// pypiNameTestDeps wires a pypi adapter whose index and file hosts both
-// point at a fake upstream that counts every request it receives.
-func pypiNameTestDeps(t *testing.T) (Deps, *int) {
+// pypiNameTestDeps wires a fake upstream that counts every request it
+// receives and answers any index with an empty one; it returns its URL for
+// the registry row.
+func pypiNameTestDeps(t *testing.T) (Deps, *int, string) {
 	t.Helper()
 	calls := new(int)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*calls++
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
 		w.Write([]byte(`{"files":[]}`))
 	}))
 	t.Cleanup(upstream.Close)
 
-	adapter := &pypireg.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
-	return Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}, calls
+	reg.Register(pypireg.New())
+	return Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}, calls, upstream.URL
 }
 
 // TestPypiSimpleHandler_RejectsInvalidProjectName covers that a
 // name that is not a valid normalized PEP 503 project name is a 404 and
 // never reaches the upstream URL or a cache key.
 func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
-	deps, calls := pypiNameTestDeps(t)
+	deps, calls, upstreamURL := pypiNameTestDeps(t)
 	for _, name := range []string{
 		"..", ".", "../../etc/passwd", "foo/bar", "foo/../bar",
 		"foo\x00bar", "foo?x=1", "foo#frag", "foo bar", "foo%2fbar",
@@ -240,7 +248,7 @@ func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: name}}
-			withPyPITestContext(c)
+			withPyPITestContext(c, upstreamURL)
 			callHandler(c, pypiSimpleHandler(deps))
 
 			if rec.Code != http.StatusNotFound {
@@ -256,14 +264,14 @@ func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
 // TestPypiSimpleHandler_RedirectsNonNormalizedName checks PEP 503's
 // "MAY redirect unnormalized URLs to the canonical normalized URL".
 func TestPypiSimpleHandler_RedirectsNonNormalizedName(t *testing.T) {
-	deps, calls := pypiNameTestDeps(t)
+	deps, calls, upstreamURL := pypiNameTestDeps(t)
 	for _, name := range []string{"Foo_Bar", "foo..bar", "FOO.bar", "foo-_-bar"} {
 		t.Run(name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/pypi/simple/"+name+"/", nil)
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "name", Value: name}}
-			withPyPITestContext(c)
+			withPyPITestContext(c, upstreamURL)
 			callHandler(c, pypiSimpleHandler(deps))
 
 			if rec.Code != http.StatusMovedPermanently {
@@ -282,14 +290,14 @@ func TestPypiSimpleHandler_RedirectsNonNormalizedName(t *testing.T) {
 // TestPypiSimpleHandler_EcosystemDisabled checks the index route honours
 // the tenant's disabled-ecosystem setting like the file route does.
 func TestPypiSimpleHandler_EcosystemDisabled(t *testing.T) {
-	deps, calls := pypiNameTestDeps(t)
+	deps, calls, upstreamURL := pypiNameTestDeps(t)
 	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"pypi"}}}
 
 	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "name", Value: "left-pad"}}
-	withPyPITestContext(c)
+	withPyPITestContext(c, upstreamURL)
 	callHandler(c, pypiSimpleHandler(deps))
 
 	if rec.Code != http.StatusForbidden {
@@ -303,14 +311,14 @@ func TestPypiSimpleHandler_EcosystemDisabled(t *testing.T) {
 // TestPypiFileHandler_RejectsInvalidProjectName applies the same name
 // grammar to the file route's :name, which keys the deny list and cache.
 func TestPypiFileHandler_RejectsInvalidProjectName(t *testing.T) {
-	deps, calls := pypiNameTestDeps(t)
+	deps, calls, upstreamURL := pypiNameTestDeps(t)
 	for _, name := range []string{"foo/bar", "foo\x00bar", "foo?x=1", "foo#frag", "-foo", "naïve"} {
 		t.Run(name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/pypi/files/x/packages/aa/bb/foo-1.0.tar.gz", nil)
+			req := httptest.NewRequest(http.MethodGet, "/pypi/files/x/https/files.example/packages/aa/bb/foo-1.0.tar.gz", nil)
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
-			c.Params = gin.Params{{Key: "name", Value: name}, {Key: "path", Value: "/packages/aa/bb/foo-1.0.tar.gz"}}
-			withPyPITestContext(c)
+			c.Params = gin.Params{{Key: "name", Value: name}, {Key: "path", Value: "/https/files.example/packages/aa/bb/foo-1.0.tar.gz"}}
+			withPyPITestContext(c, upstreamURL)
 			callHandler(c, pypiFileHandler(deps))
 
 			if rec.Code != http.StatusNotFound {

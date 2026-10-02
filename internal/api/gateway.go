@@ -87,8 +87,9 @@ func writeHeadForStream(c *gin.Context, rc io.Reader) {
 
 // serveArtifactWithAdapter is like serveArtifact, but fetches through a
 // specific adapter rather than Registry's static ecosystem lookup — see
-// cache.Gateway.FetchWithAdapterAndMode.
-func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter) {
+// cache.Gateway.FetchWithAdapterAndMode. Upstream statuses in relay are
+// answered as themselves (see handleFetchError).
+func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, relay ...int) {
 	principal := PrincipalFrom(c)
 	if !checkEcosystemEnabled(c, deps, principal, art) {
 		return
@@ -98,7 +99,7 @@ func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, 
 	}
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
-	if !handleFetchError(c, deps, art, err) {
+	if !handleFetchError(c, deps, art, err, relay...) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
