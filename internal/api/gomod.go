@@ -12,15 +12,23 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// withGoAuth requires a bearer token, matching npm/NuGet's convention.
-// Verified against the real `go` CLI (see tests/gomod/README.md): the go
+// bearerOrBasicToken accepts Bearer (GOAUTH) then Basic password (netrc,
+// any username), UP-GO-03.
+func bearerOrBasicToken(r *http.Request) (string, bool) {
+	if token, ok := bearerToken(r); ok {
+		return token, true
+	}
+	return basicPasswordToken(r)
+}
+
+// withGoAuth requires a bearer or Basic-password token. Verified against the real `go` CLI (see tests/gomod/README.md): the go
 // command flatly refuses to attach any credentials — bearer, Basic, or
 // netrc/GOAUTH — to a plain-http GOPROXY (cmd/go/internal/web/http.go
 // rejects a URL-embedded user:pass outright, and cmd/go/internal/auth.
 // AddCredentials panics if the scheme isn't https). Bearer only actually
 // reaches `go` once kurra sits behind TLS.
 func withGoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, bearerToken)
+	return withToken(tokens, resolver, bearerOrBasicToken)
 }
 
 // goModHandler serves the GOPROXY protocol under one catch-all route —
