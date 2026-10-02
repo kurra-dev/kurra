@@ -89,11 +89,10 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 
 		principal := PrincipalFrom(c)
 
-		// Try a tenant's own uploaded project first (an enterprise-only
-		// capability — see PyPIPublishExtension), falling through to
-		// the pypi.org mirror only if nothing's been uploaded by this
-		// (PEP 503-normalized) name.
-		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeSimpleIndex(c, principal, name) {
+		// Try a tenant's own uploaded project first (Deps.PyPIHosted),
+		// falling through to the pypi.org mirror only if nothing's been
+		// uploaded by this (PEP 503-normalized) name.
+		if deps.PyPIHosted != nil && deps.PyPIHosted.ServeSimpleIndex(c, principal, name) {
 			return
 		}
 
@@ -193,7 +192,7 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 
 		// Try a tenant's own uploaded file first — see
 		// pypiSimpleHandler's identical fallthrough above.
-		if deps.PyPIPublish != nil && deps.PyPIPublish.ServeFile(c, PrincipalFrom(c), name, path) {
+		if deps.PyPIHosted != nil && deps.PyPIHosted.ServeFile(c, PrincipalFrom(c), name, path) {
 			return
 		}
 

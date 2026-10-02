@@ -10,7 +10,14 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
+
+// pypiProvenanceIngester is nil in the OSS build, like
+// npmProvenanceIngester.
+func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
+	return nil
+}
 
 // npmProvenanceIngester is nil in the OSS build: there is no provenance
 // verifier to hand the hosted npm publish path.

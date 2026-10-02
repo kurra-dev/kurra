@@ -14,10 +14,15 @@ every file's `url` to kurra's own `/pypi/files/` route. `GET
 /pypi/files/{name}/{path}` is cache-through: a specific file is
 immutable once published.
 
-A tenant can also use kurra as the *origin* for its own PyPI projects,
-an **enterprise-only capability** (`api.Deps.PyPIPublish`), same split
-npm/Maven/NuGet/Cargo's own publish support makes: every request checks
-a tenant's own uploaded project first (looked up by its PEP
+A tenant can also use kurra as the *origin* for its own PyPI projects
+(`api.Deps.PyPIHosted`, implemented by `internal/pypihosted`, open
+source like the mirror). Uploads need the hosted-registry license
+(`entitlement.FeatureHostedRegistry`), checked per request: an
+unlicensed organization's `twine upload` is answered `403` with a
+plain-text body that says so (twine prints it). Reading uploaded
+projects and removing a release are never license-gated, so a lapsed
+organization keeps serving and can clean up what it uploaded. Every
+request checks a tenant's own uploaded project first (looked up by its PEP
 503-normalized name: lowercase, runs of `-`/`_`/`.` collapsed to a
 single `-`, the only case/separator-insensitive key PyPI itself treats
 as the same project), falling through to the pypi.org mirror only if
@@ -28,8 +33,7 @@ declared `md5_digest`/`sha256_digest`/`blake2_256_digest`: the same
 integrity invariant every self-hosted publish path in this codebase
 follows). No wire-protocol delete (Warehouse's own upload API has
 none), so removing an uploaded release is an `/api/v1` admin endpoint
-instead. `api.PyPIPublishExtension` is the extension-point seam this
-plugs into.
+instead.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -51,9 +55,9 @@ instead.
 - HTTP Basic inbound auth (password = token), verified live against a
   real `pip install` (twice, to confirm an actual cache hit on the
   second run).
-- **Enterprise-only:** self-hosted publish: a tenant's own uploaded
-  releases, kurra as origin rather than a mirror. See the paragraph
-  above and `enterprise/pypipublish`.
+- Self-hosted publish: a tenant's own uploaded releases, kurra as
+  origin rather than a mirror, gated by the hosted-registry license. See
+  the paragraph above and `internal/pypihosted`.
 
 ## SLSA/in-toto build provenance: enterprise-only
 
@@ -61,8 +65,10 @@ instead.
 `attestations` field inline, in the same multipart body as the file:
 "SHALL be a JSON array" of one-or-more Attestation objects per the spec,
 so a single upload can carry more than one (e.g. from more than one
-publisher). `HandleUpload` recognizes the field and verifies each entry
-with `enterprise/provenance.Ingester` after the file is durably stored:
+publisher). `HandleUpload` recognizes the field and hands each entry to
+a `pypihosted.ProvenanceIngester` after the file is durably stored; the
+enterprise build backs it with `enterprise/provenance.Ingester` (the
+open-source build wires none, so attestations are ignored there):
 
 - **PEP 740's Attestation object is not a Sigstore Bundle.** Its own spec
   text describes a deliberately simplified schema (`version`,

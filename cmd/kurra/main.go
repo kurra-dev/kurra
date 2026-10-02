@@ -176,6 +176,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
+	"github.com/kurra-dev/kurra/internal/pypihosted"
+	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -818,13 +820,22 @@ func main() {
 	// api.CargoPublishExtension's doc.
 	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Cargo)
 
-	// Uploading a tenant's own PyPI releases is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newPyPIPublishExtension's _oss.go/_enterprise.go twins and
-	// api.PyPIPublishExtension's doc. provenanceIngester threaded through
-	// the same way the hosted npm handler's is, so HandleUpload can recognize a real
-	// PEP 740 attestations field inline.
-	pypiPublish, extendPyPIRoutes := newPyPIPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.PyPI)
+	// A tenant's own uploaded PyPI releases. Uploads check the
+	// hosted-registry entitlement per request; the provenance ingester is
+	// threaded through so a real PEP 740 attestations field is recognized
+	// inline. The admin-API release delete is registered unconditionally.
+	pypiPackages := pypipackagepg.New(database)
+	pypiHosted := &pypihosted.Handler{
+		Store:          pypiPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		Provenance:     pypiProvenanceIngester(provenanceIngester),
+		MaxUploadBytes: cfg.PublishLimits.PyPI,
+	}
+	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		pypihosted.RegisterRoutes(admin, pypiPackages)
+	}
 
 	// Uploading a tenant's own Go modules is likewise an enterprise-only
 	// capability — nil in the OSS build. See
@@ -1165,7 +1176,7 @@ func main() {
 		MavenPublish:           mavenPublish,
 		NuGetPublish:           nugetPublish,
 		CargoPublish:           cargoPublish,
-		PyPIPublish:            pypiPublish,
+		PyPIHosted:             pypiHosted,
 		GoModulePublish:        goModulePublish,
 		TerraformModulePublish: terraformModulePublish,
 		ComposerPublish:        composerPublish,

@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
 
 // provenanceReaderAdapter satisfies api.ProvenanceReader (a
@@ -59,6 +60,16 @@ func (a provenanceIngestAdapter) IngestProvenance(ctx context.Context, tenantID,
 // ingester back to the concrete type and adapts it. Nil if it was never
 // wired, which hosted npm treats as "skip provenance recognition".
 func npmProvenanceIngester(ingester any) npmhosted.ProvenanceIngester {
+	ing, ok := ingester.(*provenance.Ingester)
+	if !ok || ing == nil {
+		return nil
+	}
+	return provenanceIngestAdapter{ing: ing}
+}
+
+// pypiProvenanceIngester is npmProvenanceIngester for the hosted PyPI
+// handler: nil unless the ingester was wired.
+func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
 	ing, ok := ingester.(*provenance.Ingester)
 	if !ok || ing == nil {
 		return nil
