@@ -36,7 +36,7 @@ func indexETag(pkg cargopackage.Package) string {
 // built from the rows on every read and carries an ETag and Last-Modified, so
 // an If-None-Match or If-Modified-Since that still matches is a 304 after one
 // indexed read of the crate row. A crate with no ready version, or none, is a
-// 404; it never reaches an upstream.
+// 404; it never reaches an upstream. Removed versions are listed as yanked.
 // https://doc.rust-lang.org/cargo/reference/registry-index.html#index-files
 func (e *Handler) ServeIndex(c *gin.Context, reg registries.Registry, name string) {
 	ctx := c.Request.Context()
@@ -89,7 +89,10 @@ func (e *Handler) ServeIndex(c *gin.Context, reg registries.Registry, name strin
 // the publish payload's form to the index's (cargoRemapDepsForIndex); features
 // that use the "dep:" or "?/" syntax move to features2 with v set to 2, so
 // cargo older than 1.60 skips the entry instead of misreading it; pubtime is
-// when the version was published and never changes afterwards.
+// when the version was published and never changes afterwards. A version an
+// administrator removed (or purged) keeps its line, marked yanked, so clients
+// stop resolving it while a lockfile that pins it learns why the download
+// fails; restoring it brings back the author's own yank flag.
 // https://doc.rust-lang.org/cargo/reference/registry-index.html#json-schema
 func cargoIndexLine(name string, v cargopackage.Version) map[string]any {
 	features, features2 := splitFeatures(v.Metadata)
@@ -99,7 +102,7 @@ func cargoIndexLine(name string, v cargopackage.Version) map[string]any {
 		"deps":     cargoRemapDepsForIndex(v.Metadata["deps"]),
 		"cksum":    v.ContentDigest,
 		"features": features,
-		"yanked":   v.Yanked,
+		"yanked":   v.Yanked || v.IsGone(),
 		"links":    v.Metadata["links"],
 		"v":        1,
 	}

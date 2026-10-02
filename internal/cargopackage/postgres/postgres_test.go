@@ -285,7 +285,8 @@ func TestStore_NameEquivalence(t *testing.T) {
 	}
 }
 
-// Versions are ordered oldest first and only ready ones are listed.
+// Versions are ordered oldest first; ready and removed ones are listed (the
+// index shows a removed one as yanked) and a removed one is not served.
 func TestStore_ListVersionsOrderAndState(t *testing.T) {
 	e := setup(t)
 	tenantID := e.tenant(t)
@@ -304,13 +305,13 @@ func TestStore_ListVersionsOrderAndState(t *testing.T) {
 	}
 	var got []string
 	for _, v := range versions {
-		got = append(got, v.Version)
+		got = append(got, v.Version+"/"+v.State)
 	}
-	if len(got) != 2 || got[0] != "1.0.0" || got[1] != "1.1.0" {
-		t.Fatalf("versions = %v, want [1.0.0 1.1.0] (publish order, removed hidden)", got)
+	if len(got) != 3 || got[0] != "1.0.0/ready" || got[1] != "0.9.0/removed" || got[2] != "1.1.0/ready" {
+		t.Fatalf("versions = %v, want [1.0.0/ready 0.9.0/removed 1.1.0/ready] (publish order)", got)
 	}
-	if _, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "0.9.0"); !errors.Is(err, cargopackage.ErrNotFound) {
-		t.Fatalf("GetVersion of a removed version: err = %v, want ErrNotFound", err)
+	if _, err := e.store.GetVersion(ctx, tenantID, registryID, "left-pad", "0.9.0"); !errors.Is(err, cargopackage.ErrRemoved) {
+		t.Fatalf("GetVersion of a removed version: err = %v, want ErrRemoved", err)
 	}
 }
 
