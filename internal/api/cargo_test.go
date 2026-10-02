@@ -6,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 func TestCargoAuthToken(t *testing.T) {
@@ -38,7 +36,7 @@ func TestRewriteCargoConfig(t *testing.T) {
 
 	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
 
-	rewritten, err := rewriteCargoConfig(body, c, Deps{})
+	rewritten, err := rewriteCargoConfig(body, c)
 	if err != nil {
 		t.Fatalf("rewriteCargoConfig: %v", err)
 	}
@@ -47,55 +45,53 @@ func TestRewriteCargoConfig(t *testing.T) {
 	if !strings.Contains(got, `"dl":"http://kurra.example/cargo/api/v1/crates"`) {
 		t.Fatalf("dl not rewritten as expected: %s", got)
 	}
-	if !strings.Contains(got, `"api":"https://crates.io"`) {
-		t.Fatalf("api should be left pointing at the real crates.io when publish isn't configured: %s", got)
-	}
 	if !strings.Contains(got, `"auth-required":true`) {
 		t.Fatalf("auth-required not forced to true: %s", got)
 	}
 }
 
-func TestRewriteCargoConfig_ApiRewrittenWhenPublishConfigured(t *testing.T) {
+// TestRewriteCargoConfig_ApiAlwaysSelf pins UP-CARGO-03: cargo sends the
+// kurra token to whatever host "api" names (publish, yank, owner,
+// search), so it must never be left pointing at crates.io.
+func TestRewriteCargoConfig_ApiAlwaysSelf(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
 	req.Host = "kurra.example"
 	c := newTestContext(httptest.NewRecorder(), req)
 
 	body := []byte(`{"dl":"https://static.crates.io/crates","api":"https://crates.io"}`)
 
-	// A fake CargoPublish extension is enough here — rewriteCargoConfig
-	// only ever checks deps.CargoPublish != nil, never calls it.
-	rewritten, err := rewriteCargoConfig(body, c, Deps{CargoPublish: fakeCargoPublishExtension{}})
+	rewritten, err := rewriteCargoConfig(body, c)
 	if err != nil {
 		t.Fatalf("rewriteCargoConfig: %v", err)
 	}
 	got := string(rewritten)
 	if !strings.Contains(got, `"api":"http://kurra.example/cargo"`) {
-		t.Fatalf("api should be rewritten to kurra's own base when publish is configured: %s", got)
+		t.Fatalf("api should always be kurra's own base: %s", got)
+	}
+	if strings.Contains(got, "crates.io") {
+		t.Fatalf("rewritten config still names crates.io: %s", got)
 	}
 }
 
-// fakeCargoPublishExtension is a nil-method stub — only used to give
-// Deps.CargoPublish a non-nil value in TestRewriteCargoConfig_
-// ApiRewrittenWhenPublishConfigured above, which never actually calls
-// any of these.
-type fakeCargoPublishExtension struct{}
-
-func (fakeCargoPublishExtension) ServeIndex(c *gin.Context, principal auth.Principal, name string) bool {
-	return false
+// TestCargoWrite_NoPublishExtension_NotForwarded: with api pointing at
+// kurra, an OSS build's publish attempt must stop at kurra.
+func TestCargoWrite_NoPublishExtension_NotForwarded(t *testing.T) {
+	router := NewRouter(Deps{Registry: registry.NewManager()})
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		req := httptest.NewRequest(method, "/cargo/api/v1/crates/new", nil)
+		req.Header.Set("Authorization", "cg_sometoken")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s: status = %d, want 405", method, rec.Code)
+		}
+	}
 }
-func (fakeCargoPublishExtension) ServeDownload(c *gin.Context, principal auth.Principal, name, version string) bool {
-	return false
-}
-func (fakeCargoPublishExtension) HandlePublish(c *gin.Context)                       {}
-func (fakeCargoPublishExtension) HandleYank(c *gin.Context, crate, version string)   {}
-func (fakeCargoPublishExtension) HandleUnyank(c *gin.Context, crate, version string) {}
-func (fakeCargoPublishExtension) HandleOwnersGet(c *gin.Context, crate string)       {}
-func (fakeCargoPublishExtension) HandleOwnersMutate(c *gin.Context, crate string)    {}
 
 func TestRewriteCargoConfig_InvalidJSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/cargo/config.json", nil)
 	c := newTestContext(httptest.NewRecorder(), req)
-	if _, err := rewriteCargoConfig([]byte("not json"), c, Deps{}); err == nil {
+	if _, err := rewriteCargoConfig([]byte("not json"), c); err == nil {
 		t.Fatal("expected an error for invalid upstream JSON")
 	}
 }

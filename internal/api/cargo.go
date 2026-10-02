@@ -67,7 +67,7 @@ func cargoHandler(deps Deps) gin.HandlerFunc {
 		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if path == "config.json" {
-			cargoConfigHandler(c, deps)
+			cargoConfigHandler(c)
 			return
 		}
 		if crate, version, ok := cargoParseDownloadPath(path); ok {
@@ -207,13 +207,9 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 // kurra's own download route; "auth-required" is forced to true so
 // cargo keeps sending its token on every later index/download request to
 // this registry (every kurra route requires one regardless of what
-// upstream crates.io itself demands). "api" is rewritten to kurra's own
-// base only when publishing is configured (deps.CargoPublish != nil) —
-// process-wide, matching every other publish route's own registration
-// granularity (see the self-hosted publish design's Task 0
-// decision) — left pointing at the real crates.io otherwise, unchanged
-// from before publish support existed.
-func cargoConfigHandler(c *gin.Context, deps Deps) {
+// upstream crates.io itself demands). "api" always points at kurra:
+// cargo sends the token to whatever host it names (UP-CARGO-03).
+func cargoConfigHandler(c *gin.Context) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "bad upstream request")
@@ -238,7 +234,7 @@ func cargoConfigHandler(c *gin.Context, deps Deps) {
 		return
 	}
 
-	rewritten, err := rewriteCargoConfig(body, c, deps)
+	rewritten, err := rewriteCargoConfig(body, c)
 	if err != nil {
 		// Fall back to the unmodified upstream body rather than failing
 		// the request outright over a rewrite issue.
@@ -248,10 +244,9 @@ func cargoConfigHandler(c *gin.Context, deps Deps) {
 	c.Data(http.StatusOK, "application/json", rewritten)
 }
 
-// rewriteCargoConfig points "dl" at kurra's own download route and
-// forces "auth-required"; "api" is rewritten too, only when
-// deps.CargoPublish is configured — see cargoConfigHandler.
-func rewriteCargoConfig(body []byte, c *gin.Context, deps Deps) ([]byte, error) {
+// rewriteCargoConfig points "dl" and "api" at kurra and forces
+// "auth-required" — see cargoConfigHandler.
+func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
@@ -259,9 +254,7 @@ func rewriteCargoConfig(body []byte, c *gin.Context, deps Deps) ([]byte, error) 
 
 	doc["dl"] = SelfBaseURL(c) + "/cargo/api/v1/crates"
 	doc["auth-required"] = true
-	if deps.CargoPublish != nil {
-		doc["api"] = SelfBaseURL(c) + "/cargo"
-	}
+	doc["api"] = SelfBaseURL(c) + "/cargo"
 
 	return json.Marshal(doc)
 }
