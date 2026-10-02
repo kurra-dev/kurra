@@ -695,7 +695,7 @@ func main() {
 	// Publishing a tenant's own npm packages is an enterprise-only
 	// capability — nil in the OSS build. See newNpmPublishExtension's
 	// _oss.go/_enterprise.go twins and api.NpmPublishExtension's doc.
-	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester)
+	npmPublish := newNpmPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Npm)
 
 	// Deploying a tenant's own Maven artifacts is likewise an
 	// enterprise-only capability — nil in the OSS build. See

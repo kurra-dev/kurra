@@ -31,14 +31,15 @@ import (
 // ",ok" form leaves Extension.Provenance nil if it's ever nil/wrong-typed
 // (defensive; main.go's wiring order guarantees a real *Ingester today)
 // — nil is npmpublish's existing "feature not available" posture, not a
-// new failure mode.
-func newNpmPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any) api.NpmPublishExtension {
+// new failure mode. maxPublishBytes is config.PublishLimits.Npm.
+func newNpmPublishExtension(database *bun.DB, gateway *cache.Gateway, usageStore usage.Store, entitlementChecker entitlement.Checker, provenanceIngester any, maxPublishBytes int64) api.NpmPublishExtension {
 	ing, _ := provenanceIngester.(*provenance.Ingester)
 	return &npmpublish.Extension{
-		Store:       enterprisenpmpkgpg.New(database),
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
-		Provenance:  ing,
+		Store:           enterprisenpmpkgpg.New(database),
+		Gateway:         gateway,
+		Usage:           usageStore,
+		Entitlement:     entitlementChecker,
+		Provenance:      ing,
+		MaxPublishBytes: maxPublishBytes,
 	}
 }
