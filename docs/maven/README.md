@@ -91,11 +91,9 @@ available here.
 
 ## Missing features / known gaps
 
-- **Not verified against a real `mvn`**: only a bare `java` runtime was
-  available in any environment this was built in. High confidence in the
-  Basic-auth scheme (an established, long-standing convention, unlike
-  NuGet's genuinely-guessed Bearer choice) but still unconfirmed; see
-  `tests/maven/README.md`.
+- **Not verified against a real `mvn` in the functional suite**: see
+  `tests/maven/README.md`. Basic auth with a `WWW-Authenticate: Basic`
+  challenge on 401 follows Maven's and Gradle's documented behaviour.
 - **No `-SNAPSHOT` build resolution beyond metadata proxying.** The
   per-version `maven-metadata.xml` that names the latest timestamped
   build is correctly live-proxied, but nothing resolves "the latest
@@ -108,9 +106,9 @@ available here.
 - No repository index / directory listing (a bare groupId's own
   `maven-metadata.xml`, archetype catalogs) beyond artifact- and
   version-level metadata.
-- Same as every other fixed-upstream ecosystem: the metadata live-proxy
-  bypasses `cache.Gateway`: no credential, no per-upstream rate limit,
-  no coalescing, no conditional requests.
+- The metadata live-proxy goes through `cache.Gateway.FetchMetadataLive`:
+  credentialed, rate-limited against the per-upstream budget, coalesced,
+  and revalidated with conditional requests.
 - Single fixed upstream: no per-tenant private-repository hostname.
 - **Self-hosted publish scope limitations**: only
   release-level `maven-metadata.xml` is server-built for a tenant's own

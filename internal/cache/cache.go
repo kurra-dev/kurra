@@ -1385,10 +1385,10 @@ func (g *Gateway) serveStale(ctx context.Context, key string, art registry.Artif
 	return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, stale: true, age: age}, true
 }
 
-// quotaKey scopes an upstream quota observation to one tenant+upstream —
-// unambiguous since kurra only ever fetches upstream authenticated
-// with a tenant's own credential (no shared-egress-IP anonymous case to
-// worry about).
+// quotaKey scopes an upstream quota observation to one tenant+upstream.
+// A tenant with no credential for the upstream fetches anonymously (see
+// ResolveCredential), so its observation reflects the shared egress IP's
+// quota, but is still tracked per tenant rather than shared across them.
 func quotaKey(tenantID, upstream string) string {
 	return "dockerhub-quota:" + tenantID + ":" + upstream
 }

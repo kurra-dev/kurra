@@ -1,7 +1,8 @@
 # Go modules: authentication and authorization
 
-`withGoAuth` requires `Authorization: Bearer <kurra-token>`, matching
-npm/NuGet's convention, correct in principle but **unverifiable against
+`withGoAuth` requires `Authorization: Bearer <kurra-token>` or HTTP Basic
+with the token as the password (what `go` sends for netrc), correct in
+principle but **unverifiable against
 a real `go` binary over plain HTTP**: the `go` command's own HTTP client
 refuses to attach any credentials at all (bearer, Basic, or netrc/
 `GOAUTH`) to a plain-`http://` `GOPROXY` URL, confirmed by reading
@@ -19,5 +20,6 @@ validity: the fetch path is read-only.
 A tenant can configure an outbound credential for the `go` ecosystem so
 kurra's fetch to `proxy.golang.org` (or a private module proxy, if
 reconfigured) is authenticated. Attached only on the cached `.info`/
-`.mod`/`.zip` path: the live-proxied `@latest`/`@v/list` requests are
-always anonymous, same gap as every other fixed-upstream ecosystem here.
+`.mod`/`.zip` path and on the live-proxied `@latest`/`@v/list` requests
+(`FetchMetadataLive`). If a configured credential cannot be resolved, the
+fetch fails with 502 rather than falling back to anonymous.

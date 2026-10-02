@@ -38,7 +38,10 @@ plugs into.
 - Compact-index `versions` and `info/<gem>` live-proxy, cache-through
   `.gem` download: same coalescing/fetch-mode/credential support every
   fixed-upstream ecosystem gets. The `info` route runs the reputation
-  gate; `versions` does not (no single package name to check).
+  gate; `versions` does not (no single package name to check). A
+  not-yet-cached `.gem` is verified against its `info` line's `checksum:`
+  (sha256) before it is stored or served: a mismatch is 502 and nothing is
+  cached; a gem with no checksum on its line is cached as before.
 - Inbound auth (`withRubyGemsAuth`): HTTP Basic (bundler) or the raw
   `Authorization` header (`gem push`/`yank`, RubyGems' API-key convention).
 - Per-tenant outbound credential, so a private gem source can be

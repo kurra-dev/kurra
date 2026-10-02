@@ -25,7 +25,7 @@ dance.
 
 A tenant can configure an outbound credential for the `cargo` ecosystem
 (`Scheme:"raw"`, matching kurra's own inbound convention) so
-kurra's fetch to `static.crates.io` is authenticated. Attached only
-on the cached `.crate` download: both live-proxied routes (`config.json`,
-the sparse-index file) are always anonymous, same gap as every other
-fixed-upstream ecosystem here.
+kurra's fetch to `static.crates.io` is authenticated. Attached on the cached
+`.crate` download and on the sparse-index file (`FetchMetadataLive`); only
+`config.json` is always anonymous. If a configured credential cannot be
+resolved, the fetch fails with 502 rather than falling back to anonymous.

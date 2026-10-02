@@ -11,6 +11,7 @@ token validity: PyPI's fetch path is entirely read-only.
 A tenant can configure an outbound credential for the `pypi` ecosystem
 (typically `Scheme:"basic"`, `Username:"__token__"`, matching PyPI's own
 API-token convention) so kurra's fetch to `files.pythonhosted.org` is
-authenticated. Attached only on the cached file path: the live-proxied
-simple-index request is always anonymous, same gap as
-[npm](../npm/auth.md).
+authenticated. Attached on the cached file path and on the live-proxied
+simple-index request (`FetchMetadataLiveStale`). If a configured credential
+cannot be resolved, the fetch fails with 502 rather than falling back to
+anonymous.
