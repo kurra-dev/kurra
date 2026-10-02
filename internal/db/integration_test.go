@@ -836,6 +836,61 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 	}
 }
 
+// TestRBACRegistryPermissions_RoleGrants pins which system roles hold the
+// registry and per-registry access permissions. security_manager must
+// hold none of them.
+func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	all := []string{
+		"registries:admin", "registries:hard_delete", "npm:unpublish",
+		"oci:pull", "helm:read", "helm:push",
+	}
+	want := map[tenancy.Role][]string{
+		tenancy.RoleAdmin:           all,
+		tenancy.RoleMember:          {"oci:pull", "helm:read", "helm:push"},
+		tenancy.RoleReadOnly:        {"oci:pull", "helm:read"},
+		tenancy.RoleAuditor:         {"oci:pull", "helm:read"},
+		tenancy.RoleSecurityManager: nil,
+	}
+	for role, granted := range want {
+		t.Run(string(role), func(t *testing.T) {
+			r, err := rbacStore.GetSystemRoleByName(ctx, string(role))
+			if err != nil {
+				t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
+			}
+			perms, err := rbacStore.PermissionsForRole(ctx, r.ID)
+			if err != nil {
+				t.Fatalf("PermissionsForRole(%s): %v", role, err)
+			}
+			grantedSet := map[string]bool{}
+			for _, k := range granted {
+				grantedSet[k] = true
+			}
+			for _, k := range all {
+				_, has := perms[k]
+				if has != grantedSet[k] {
+					t.Errorf("%s: permission %q held = %v, want %v", role, k, has, grantedSet[k])
+				}
+			}
+		})
+	}
+}
+
 // TestRBACPermissions_GoConstantsMatchSeededCatalog is decision 15's
 // mechanical drift check: rbac.AllPermissions() (the typed Go constants
 // in internal/rbac) must name exactly the same set of keys as the

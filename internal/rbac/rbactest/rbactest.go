@@ -59,6 +59,8 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionProvenanceRead,
+		rbac.PermissionOCIPull,
+		rbac.PermissionHelmRead,
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
@@ -96,6 +98,9 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionComposerPackagesWrite,
 		rbac.PermissionRPMPackagesWrite,
 		rbac.PermissionProvenanceRead,
+		rbac.PermissionOCIPull,
+		rbac.PermissionHelmRead,
+		rbac.PermissionHelmPush,
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including
@@ -127,6 +132,8 @@ var catalog = map[string][]rbac.Permission{
 		// workload_identity:read — same decision-14 carve-out, see
 		// 20260928190000_workload_identity_permission.
 		rbac.PermissionWorkloadIdentityRead,
+		rbac.PermissionOCIPull,
+		rbac.PermissionHelmRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
