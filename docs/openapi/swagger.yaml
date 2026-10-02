@@ -6599,46 +6599,6 @@ paths:
       summary: List one OCI repo's known tags
       tags:
       - artifacts
-  /api/v1/tenants/{tenant_id}/pypi-packages/{name}/{version}:
-    delete:
-      description: |-
-        Requires the `admin` role on `tenant_id`. twine upload's own protocol has no
-        delete operation, so this is the only way to remove an uploaded release.
-        Not gated on the hosted-registry license, so a lapsed organization can still remove its releases.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: PyPI project name
-        in: path
-        name: name
-        required: true
-        type: string
-      - description: Version to delete
-        in: path
-        name: version
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete a tenant's own uploaded PyPI release
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/registries:
     get:
       description: |-
@@ -7147,6 +7107,62 @@ paths:
       summary: Purge a removed registry's content
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}:
+    delete:
+      description: |-
+        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release
+        (any spelling of the version): its files leave the index at once, the file routes
+        answer 404, and a permanent tombstone stops the same version being uploaded again.
+        The content is kept in storage. twine upload's own protocol has no delete operation,
+        so this is the only way to remove an uploaded release.
+        Not gated on the hosted-registry license, so a lapsed organization can still remove its releases.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: PyPI project name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Version to remove
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or active release'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a release from a hosted PyPI registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations:
     get:
       description: |-
@@ -10621,12 +10637,19 @@ paths:
       summary: Terraform CLI token exchange
       tags:
       - terraform
-  /pypi/files/{name}/{path}:
+  /pypi/{slug}/files/{name}/{path}:
     get:
       description: |-
-        Cache-through fetch of an immutable package file from
-        files.pythonhosted.org. path captures the whole remaining path segment.
+        On a mirror registry, a cache-through fetch of an immutable package file from
+        files.pythonhosted.org. On a hosted registry, serves a ready file uploaded to it
+        (or its `.metadata` core metadata when it has one); a removed or unknown file is a
+        404 and never reaches pypi.org. path captures the whole remaining path segment.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Package name
         in: path
         name: name
@@ -10646,6 +10669,10 @@ paths:
           description: missing/invalid token
           schema:
             type: string
+        "404":
+          description: unknown registry or file
+          schema:
+            type: string
         "502":
           description: upstream unavailable
           schema:
@@ -10655,12 +10682,22 @@ paths:
       summary: Fetch a PyPI package file
       tags:
       - pypi
-  /pypi/legacy/:
+  /pypi/{slug}/legacy/:
     post:
       description: |-
-        multipart/form-data per Warehouse's legacy upload API (PEP
-        instructions: https://warehouse.pypa.io/api-reference/legacy.html).
-        name/version are read from the form's own "name"/"version" fields.
+        multipart/form-data per Warehouse's legacy upload API
+        (https://docs.pypi.org/api/upload/). name/version are read from the form's own
+        "name"/"version" fields. At least one of sha256_digest, md5_digest and
+        blake2_256_digest is required and must match. Uploading the same file again
+        answers 200; a different file with the same name answers 400, a claim held by
+        another upload of the same file 503 with Retry-After, and a removed filename 400.
+        The hosted-registry license is required; a mirror answers 405.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       responses:
         "200":
           description: ok
@@ -10670,12 +10707,28 @@ paths:
           description: invalid upload payload
           schema:
             type: string
-        "403":
-          description: hosted registry not licensed
+        "401":
+          description: missing/invalid token
           schema:
             type: string
-        "409":
-          description: file already uploaded
+        "403":
+          description: hosted registry not licensed, or the release was removed
+          schema:
+            type: string
+        "404":
+          description: unknown registry
+          schema:
+            type: string
+        "405":
+          description: the registry is a mirror
+          schema:
+            type: string
+        "413":
+          description: file too large
+          schema:
+            type: string
+        "503":
+          description: another upload of this file is in progress
           schema:
             type: string
       security:
@@ -10683,12 +10736,19 @@ paths:
       summary: twine upload
       tags:
       - pypi
-  /pypi/simple/{name}/:
+  /pypi/{slug}/simple/{name}/:
     get:
       description: |-
-        Live-proxies PyPI's PEP 691 JSON simple-index document for name, with
-        every file's url rewritten to kurra's own /pypi/files/ route.
+        On a mirror registry, live-proxies PyPI's PEP 691 JSON simple-index document for
+        name, with every file's url rewritten to the registry's own files route. On a
+        hosted registry, builds the index (PEP 691 JSON or PEP 503 HTML per Accept) from
+        the files uploaded to it; a project it does not have is a 404 and never reaches pypi.org.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Package name
         in: path
         name: name
@@ -10701,6 +10761,10 @@ paths:
             type: object
         "401":
           description: missing/invalid token
+          schema:
+            type: string
+        "404":
+          description: unknown registry or project
           schema:
             type: string
         "502":

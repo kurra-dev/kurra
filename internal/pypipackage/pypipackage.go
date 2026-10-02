@@ -1,15 +1,12 @@
-// Package pypipackage is a tenant's own published PyPI projects: unlike
-// internal/registry/pypi's mirror of pypi.org, kurra is the origin for
-// whatever a tenant `twine upload`s here — there's no upstream to defer
-// to. internal/api/pypi.go checks a package here before falling through
-// to the mirror on both the simple-index and file routes, so a tenant's
-// own project name shadows (or simply never collides with) a public
-// one.
+// Package pypipackage is the PyPI projects uploaded to a hosted PyPI
+// registry. kurra is the origin for these: there is no upstream to defer to.
+// Every project, release and file belongs to one registry
+// (internal/registries) of one tenant, so the same project name in two
+// hosted registries is two independent projects.
 //
-// One Package has several File rows — a PyPI "release" is typically an
-// sdist plus one or more wheels, independently uploaded — keyed by the
-// PEP 503-normalized project name rather than the display name a
-// client's upload declared; see Package's doc and docs/pypi/README.md.
+// A project (Package) has releases, one per PEP 440 version, and a release
+// has files: a PyPI release is typically an sdist plus one or more wheels,
+// uploaded independently. See docs/pypi/README.md.
 package pypipackage
 
 import (
@@ -18,17 +15,63 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// ErrNotFound is returned by a Store lookup when the requested package
-// or file doesn't exist.
+// ErrNotFound is returned by a Store lookup when the requested project,
+// release or file doesn't exist (or isn't ready).
 var ErrNotFound = errors.New("pypipackage: not found")
 
-// ErrFileExists is returned by PutFile when this exact filename is
-// already uploaded — PyPI files are immutable once uploaded, matching
-// real PyPI/Warehouse's own "cannot overwrite an existing file" behavior
-// (twine's own retry-on-409 logic depends on this).
-var ErrFileExists = errors.New("pypipackage: file already uploaded")
+// ErrFileExists is returned by PutFile when the filename is already uploaded
+// with different content: PyPI files are immutable once uploaded.
+var ErrFileExists = errors.New("pypipackage: file already exists with different content")
+
+// ErrFileIdentical is returned by PutFile when the filename is already
+// uploaded with the same sha256. Nothing was written and the upload is a
+// successful no-op, as on PyPI; the returned File is the existing one.
+var ErrFileIdentical = errors.New("pypipackage: identical file already uploaded")
+
+// ErrFilePending is returned by PutFile when another upload of the same
+// filename is in flight and holds the claim. The client should retry.
+var ErrFilePending = errors.New("pypipackage: another upload of this file is in progress")
+
+// ErrFileRemoved is returned by PutFile when the filename belonged to a file
+// that was removed or purged: a filename is never reused.
+var ErrFileRemoved = errors.New("pypipackage: filename was used by a file that has been removed")
+
+// ErrReleaseRemoved is returned by PutFile when the release was removed or
+// purged: lockfiles may pin it, so the same version is never uploaded again.
+var ErrReleaseRemoved = errors.New("pypipackage: release was removed and cannot be uploaded to again")
+
+// ErrSdistExists is returned by PutFile when the release already has a
+// source distribution.
+var ErrSdistExists = errors.New("pypipackage: release already has an sdist")
+
+// ErrClaimLost is returned by PutFile when the upload's pending claim was
+// reaped before the upload finished. Nothing was published.
+var ErrClaimLost = errors.New("pypipackage: the upload took too long and its claim expired")
+
+// File and release states. A file is pending while its upload is in flight
+// (the row is the claim on the filename), ready once uploaded, removed after
+// a soft removal and purged once its content is deleted. A release is active
+// until removed.
+const (
+	StatePending = "pending"
+	StateReady   = "ready"
+	StateRemoved = "removed"
+	StatePurged  = "purged"
+
+	ReleaseActive  = "active"
+	ReleaseRemoved = "removed"
+	ReleasePurged  = "purged"
+)
+
+// File types of an upload.
+const (
+	FileTypeSdist = "sdist"
+	FileTypeWheel = "bdist_wheel"
+)
 
 // pep503NonAlnum matches PEP 503's "run of -, _, or ." separator.
 var pep503NonAlnum = regexp.MustCompile(`[-_.]+`)
@@ -36,68 +79,143 @@ var pep503NonAlnum = regexp.MustCompile(`[-_.]+`)
 // NormalizeName applies PEP 503's project-name normalization: lowercase,
 // every run of -/_/. collapsed to a single -. PyPI treats two names
 // differing only in case or separator choice as the same project; every
-// Store lookup here is keyed by this, never the display name a client's
-// upload declared.
+// Store lookup is keyed by this, never the display name an upload declared.
 func NormalizeName(name string) string {
 	return pep503NonAlnum.ReplaceAllString(strings.ToLower(name), "-")
 }
 
-// Package is one tenant's published PyPI project.
+// BlobPrefix is where a registry's file contents live: content-addressed
+// objects under the registry's storage prefix, so purging the registry
+// deletes them.
+func BlobPrefix(registryID string) string {
+	return registries.StoragePrefix(registryID) + "pypi/blobs/sha256/"
+}
+
+// BlobKey is the object key of content with the given sha256 (hex). Two
+// files with the same bytes share one object, and a key is never rewritten
+// with different bytes.
+func BlobKey(registryID, sha256Hex string) string {
+	return BlobPrefix(registryID) + sha256Hex
+}
+
+// Package is one PyPI project of a hosted registry.
 type Package struct {
 	ID             string
 	TenantID       string
-	NormalizedName string // PEP 503-normalized — the actual lookup key
-	DisplayName    string // as the upload itself declared it
+	RegistryID     string
+	NormalizedName string // PEP 503-normalized: the lookup key
+	DisplayName    string // as the first upload declared it
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
 
-// File is one uploaded file (an sdist or a wheel) within a release.
-type File struct {
-	ID       string
-	Version  string
-	Filename string
-	FileType string // "sdist" or "bdist_wheel"
-	// Metadata is the upload form's own fields (summary/author/
-	// classifiers/requires_dist/...) verbatim, minus the file content
-	// and the client-declared digests — see ContentDigest's doc.
-	Metadata      map[string]any
-	ContentDigest string // sha256 of the file; also its blob storage key
-	SizeBytes     int64
-	CreatedAt     time.Time
+// Release is one version of a project.
+type Release struct {
+	ID               string
+	PackageID        string
+	Version          string // the spelling the first upload used
+	CanonicalVersion string // tombstones.CanonicalVersion: "1.0" and "1.0.0" share it
+	State            string
+	RemovedAt        *time.Time
+	RemovedBy        string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
-// Store persists a tenant's published PyPI projects.
+// File is one uploaded file (an sdist or a wheel) of a release.
+type File struct {
+	ID        string
+	ReleaseID string
+	// Version is the version as this upload spelled it; CanonicalVersion is
+	// its canonical form, which picks the release.
+	Version          string
+	CanonicalVersion string
+	Filename         string
+	FileType         string // FileTypeSdist or FileTypeWheel
+	PyVersion        string
+	// Metadata is the upload form's own fields (summary/author/classifiers/
+	// requires_dist/...) verbatim, minus the file content, the routing
+	// fields and the client-declared digests.
+	Metadata map[string]any
+	// SHA256, MD5 and Blake2b256 are hex digests computed from the stored
+	// bytes, never taken from the client.
+	SHA256         string
+	MD5            string
+	Blake2b256     string
+	SizeBytes      int64
+	RequiresPython string
+	UploadTime     time.Time
+	// Yanked is PEP 592's flag: the file stays listed and downloadable.
+	Yanked       bool
+	YankedReason string
+	// HasMetadata says the file's core metadata (a wheel's METADATA) was
+	// stored; MetadataSHA256 is its digest and blob key.
+	HasMetadata    bool
+	MetadataSHA256 string
+	UploadedBy     string
+	State          string
+	PendingSince   *time.Time
+	RemovedAt      *time.Time
+	RemovedBy      string
+	CreatedAt      time.Time
+}
+
+// BlobKey is the object key of the file's content in its registry.
+func (f File) BlobKey(registryID string) string { return BlobKey(registryID, f.SHA256) }
+
+// MetadataKey is the object key of the file's core metadata.
+func (f File) MetadataKey(registryID string) string { return BlobKey(registryID, f.MetadataSHA256) }
+
+// Store persists the PyPI projects of hosted registries. Every method is
+// scoped to one registry of one tenant; a registry id of another tenant
+// finds nothing.
 type Store interface {
-	// GetPackage returns ErrNotFound if tenantID has no published
-	// project with this normalized name.
-	GetPackage(ctx context.Context, tenantID, normalizedName string) (Package, error)
+	// GetPackage returns ErrNotFound if the registry has no project named
+	// normalizedName.
+	GetPackage(ctx context.Context, tenantID, registryID, normalizedName string) (Package, error)
 
-	// ListFiles returns every uploaded file across every release,
-	// oldest-first — used to build the PEP 691 simple-index document.
-	// Returns ErrNotFound if the package itself doesn't exist.
-	ListFiles(ctx context.Context, tenantID, normalizedName string) ([]File, error)
+	// ListFiles returns the ready files of every release, oldest first, to
+	// build the simple index. ErrNotFound if the project itself doesn't
+	// exist; a project whose files were all removed exists with none.
+	ListFiles(ctx context.Context, tenantID, registryID, normalizedName string) ([]File, error)
 
-	// GetFile returns ErrNotFound if no file by this name has been
-	// uploaded.
-	GetFile(ctx context.Context, tenantID, normalizedName, filename string) (File, error)
+	// GetFile returns the ready file named filename, and ErrNotFound for any
+	// other state or a file that doesn't exist.
+	GetFile(ctx context.Context, tenantID, registryID, normalizedName, filename string) (File, error)
 
-	// PutFile creates the package row if this is its first file
-	// (find-or-create, keyed by normalizedName; displayName is only
-	// used on first creation), and inserts f. Returns ErrFileExists if
-	// f.Filename is already uploaded, without calling store.
+	// PutFile uploads f in three steps. First a short transaction creates
+	// the project and release rows if needed, locks them, and inserts f as a
+	// pending row: the unique filename is the claim. Then, outside any
+	// transaction, store writes the content. Then a second short
+	// transaction locks the release again and turns the row ready.
 	//
-	// The inserted row is the upload's claim:
-	// store writes the file after the insert
-	// and before commit, so a concurrent upload of the same filename
-	// waits on the claim and then gets ErrFileExists. If store fails,
-	// nothing is committed; store must clean up its own partial write
-	// before returning, while the claim is still held.
-	PutFile(ctx context.Context, tenantID, normalizedName, displayName string, f File, store func(ctx context.Context) error) (Package, File, error)
+	// The claim step answers without calling store: ErrFileIdentical (the
+	// file is ready with the same sha256; the existing file is returned),
+	// ErrFileExists (ready, different sha256), ErrFilePending (another upload
+	// holds the claim), ErrFileRemoved, ErrReleaseRemoved (the release was
+	// removed, or its version tombstoned) and ErrSdistExists. If store fails
+	// the claim is deleted. A crash, or a failure of the last step, leaves a
+	// pending row, which answers ErrFilePending until it is cleaned up. If the release is
+	// removed while store runs, the file becomes removed and the upload
+	// fails with ErrReleaseRemoved.
+	PutFile(ctx context.Context, tenantID, registryID, normalizedName, displayName string, f File, store func(ctx context.Context) error) (Package, File, error)
 
-	// DeleteRelease removes every file for version and, if nothing else
-	// remains, the package row too — the admin-API delete path (twine's
-	// own wire protocol has no delete). Returns ErrNotFound if the
-	// package has no files under version.
-	DeleteRelease(ctx context.Context, tenantID, normalizedName, version string) error
+	// RemoveRelease soft-removes the release whose canonical version is that
+	// of version (any spelling): the release and its ready files turn
+	// removed and a removed tombstone is written, in one transaction. The
+	// content is kept. ErrNotFound if there is no active release.
+	RemoveRelease(ctx context.Context, tenantID, registryID, normalizedName, version, by, reason string) (int, error)
+
+	// DeleteRegistryRows deletes every row of the registry, for a purged
+	// registry. It is idempotent.
+	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
+}
+
+// NewPurgeHook is the hook that deletes the rows of a purged PyPI registry;
+// register it with the registries purger.
+func NewPurgeHook(s Store) registries.PurgeHook {
+	return registries.NewPurgeHook(registries.PyPI, func(ctx context.Context, r registries.Registry) error {
+		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
+		return err
+	})
 }

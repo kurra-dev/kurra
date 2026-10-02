@@ -10,22 +10,18 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// pypiPep503NonAlnum is an unexported copy of
-// enterprise/pypipackage.NormalizeName's own regexp — internal/api can't
-// import an enterprise-tagged package (the OSS build must still
-// compile), and this is small/self-contained enough that duplicating it
-// beats inventing a shared seam just for one regex (same call npm/
-// maven/cargo's own small path-parsing helpers already made against
-// their enterprise twins).
+// pypiPep503NonAlnum is an unexported copy of pypipackage.NormalizeName's
+// regexp: internal/pypihosted imports this package, so this one cannot
+// import it back.
 var pypiPep503NonAlnum = regexp.MustCompile(`[-_.]+`)
 
-// pypiNormalizeName applies PEP 503's project-name normalization —
-// see enterprise/pypipackage.NormalizeName's doc for why this matters:
-// PyPI treats two names differing only in case or separator choice as
-// the same project.
+// pypiNormalizeName applies PEP 503's project-name normalization: PyPI
+// treats two names differing only in case or separator choice as the same
+// project.
 func pypiNormalizeName(name string) string {
 	return pypiPep503NonAlnum.ReplaceAllString(strings.ToLower(name), "-")
 }
@@ -45,7 +41,7 @@ func pypiValidNormalizedName(name string) (string, bool) {
 
 // pypiFilesUpstream is the real upstream file CDN — rewritePypiFileURLs
 // matches simple-index file urls against it to rewrite them at kurra's
-// own /pypi/files/ route. The index host itself (pypi.org) lives on
+// own /pypi/<slug>/files/ route. The index host itself (pypi.org) lives on
 // internal/registry/pypi.Adapter.IndexUpstream now, not here.
 const pypiFilesUpstream = "https://files.pythonhosted.org"
 
@@ -53,6 +49,42 @@ const pypiFilesUpstream = "https://files.pythonhosted.org"
 // user:token@host index-url syntax; pip has no native bearer support.
 func withPypiAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, basicPasswordToken)
+}
+
+// registerPyPIRoutes mounts the PyPI protocol under /pypi/<slug>/: every
+// request is authenticated, then resolved to one of the tenant's PyPI
+// registries (404 for an unknown or removed slug), then served by that
+// registry's kind. Errors are plain text, what pip and twine print.
+// Nothing is registered without Deps.RegistryResolver.
+func registerPyPIRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	plainErrors := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, "%s", message) })
+	pypi := engine.Group("/pypi/:slug",
+		withPypiAuth(deps.Tokens, deps.PermissionResolver),
+		ResolveRegistry(deps.RegistryResolver, registries.PyPI, "slug", plainErrors),
+		TenantRateLimit(deps))
+	pypi.GET("/simple/:name/", pypiSimpleHandler(deps))
+	pypi.GET("/files/:name/*path", pypiFileHandler(deps))
+	// `twine upload` publishes to a hosted registry; ResolveRegistry has
+	// already checked the pypi:publish permission for the POST, and the
+	// hosted-registry license is checked per upload inside the handler. No
+	// DELETE here — twine's own wire protocol has no delete; see
+	// internal/pypihosted.RegisterRoutes for the admin-API equivalent.
+	pypi.POST("/legacy/", pypiUploadHandler(deps))
+}
+
+// pypiUploadHandler hands an upload to the hosted registry the request
+// resolved to; a mirror cannot be uploaded to.
+func pypiUploadHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if reg := RegistryFrom(c); reg.Kind != registries.KindHosted || deps.PyPIHosted == nil {
+			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be uploaded to")
+			return
+		}
+		deps.PyPIHosted.HandleUpload(c)
+	}
 }
 
 // pypiSimpleHandler proxies PyPI's PEP 691 JSON simple-index protocol
@@ -63,15 +95,19 @@ func withPypiAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Hand
 // before 21.2) aren't supported.
 //
 // @Summary		PyPI simple index
-// @Description	Live-proxies PyPI's PEP 691 JSON simple-index document for name, with
-// @Description	every file's url rewritten to kurra's own /pypi/files/ route.
+// @Description	On a mirror registry, live-proxies PyPI's PEP 691 JSON simple-index document for
+// @Description	name, with every file's url rewritten to the registry's own files route. On a
+// @Description	hosted registry, builds the index (PEP 691 JSON or PEP 503 HTML per Accept) from
+// @Description	the files uploaded to it; a project it does not have is a 404 and never reaches pypi.org.
 // @Tags			pypi
 // @Security		BasicAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
 // @Success		200	{object}	object	"PEP 691 simple-index JSON document"
 // @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		404	{string}	string	"unknown registry or project"
 // @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/pypi/simple/{name}/ [get]
+// @Router			/pypi/{slug}/simple/{name}/ [get]
 func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := c.Param("name")
@@ -80,22 +116,26 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusNotFound, "not found")
 			return
 		}
+		reg := RegistryFrom(c)
 		if raw != name {
 			// PEP 503: a repository MAY redirect unnormalized URLs to the
 			// canonical normalized URL.
-			c.Redirect(http.StatusMovedPermanently, "/pypi/simple/"+name+"/")
+			c.Redirect(http.StatusMovedPermanently, "/pypi/"+reg.Slug+"/simple/"+name+"/")
+			return
+		}
+
+		// A hosted registry answers from what was uploaded to it; a miss is
+		// a 404 and never reaches pypi.org.
+		if reg.Kind == registries.KindHosted {
+			if deps.PyPIHosted == nil {
+				c.String(http.StatusNotFound, "not found")
+				return
+			}
+			deps.PyPIHosted.ServeSimpleIndex(c, reg, name)
 			return
 		}
 
 		principal := PrincipalFrom(c)
-
-		// Try a tenant's own uploaded project first (Deps.PyPIHosted),
-		// falling through to the pypi.org mirror only if nothing's been
-		// uploaded by this (PEP 503-normalized) name.
-		if deps.PyPIHosted != nil && deps.PyPIHosted.ServeSimpleIndex(c, principal, name) {
-			return
-		}
-
 		art := registry.Artifact{Ecosystem: "pypi", Name: name}
 		if !checkEcosystemEnabled(c, deps, principal, art) {
 			return
@@ -123,7 +163,7 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
-			return rewritePypiFileURLs(b, c, name)
+			return rewritePypiFileURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), name)
 		})
 		if !ok {
 			return
@@ -134,15 +174,16 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// rewritePypiFileURLs points every file's url at kurra, carrying name
-// as its own path segment — see the architecture doc.
-func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, error) {
+// rewritePypiFileURLs points every file's url at the registry's own files
+// route (registryURL is its public URL), carrying name as its own path
+// segment — see the architecture doc.
+func rewritePypiFileURLs(body []byte, registryURL, name string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	base := SelfBaseURL(c) + "/pypi/files/" + name + "/"
+	base := registryURL + "/files/" + name + "/"
 
 	if files, ok := doc["files"].([]any); ok {
 		for _, f := range files {
@@ -166,16 +207,20 @@ func rewritePypiFileURLs(body []byte, c *gin.Context, name string) ([]byte, erro
 // pypiFileHandler serves a package file through the cache.
 //
 // @Summary		Fetch a PyPI package file
-// @Description	Cache-through fetch of an immutable package file from
-// @Description	files.pythonhosted.org. path captures the whole remaining path segment.
+// @Description	On a mirror registry, a cache-through fetch of an immutable package file from
+// @Description	files.pythonhosted.org. On a hosted registry, serves a ready file uploaded to it
+// @Description	(or its `.metadata` core metadata when it has one); a removed or unknown file is a
+// @Description	404 and never reaches pypi.org. path captures the whole remaining path segment.
 // @Tags			pypi
 // @Security		BasicAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
 // @Param			path	path	string	true	"File path"
 // @Success		200	{file}		binary
 // @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		404	{string}	string	"unknown registry or file"
 // @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/pypi/files/{name}/{path} [get]
+// @Router			/pypi/{slug}/files/{name}/{path} [get]
 func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := c.Param("name")
@@ -190,9 +235,14 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Try a tenant's own uploaded file first — see
-		// pypiSimpleHandler's identical fallthrough above.
-		if deps.PyPIHosted != nil && deps.PyPIHosted.ServeFile(c, PrincipalFrom(c), name, path) {
+		// A hosted registry serves only its own files, as the index route
+		// above does.
+		if reg := RegistryFrom(c); reg.Kind == registries.KindHosted {
+			if deps.PyPIHosted == nil {
+				c.String(http.StatusNotFound, "file not found")
+				return
+			}
+			deps.PyPIHosted.ServeFile(c, reg, name, path)
 			return
 		}
 

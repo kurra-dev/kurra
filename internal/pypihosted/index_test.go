@@ -8,33 +8,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 )
 
-func getSimple(router http.Handler, accept string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/my-package/", nil)
-	req.SetBasicAuth("__token__", "cg_test")
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
+func getSimple(e *env, accept string) *httptest.ResponseRecorder {
+	return doRequest(e.router(), http.MethodGet, "/pypi/main/simple/my-package/", "cg_test", accept)
 }
 
 // pip and uv reject the index unless the Content-Type is a
 // PEP 691 type or text/html.
-func TestPyPISimpleIndex_ContentNegotiation(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-	if rec := doUploadRequest(t, router, "cg_test", "My-Package", "1.0.0", "sdist-bytes"); rec.Code != http.StatusOK {
-		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+func TestSimpleIndex_ContentNegotiation(t *testing.T) {
+	e := newEnv(t)
+	mustUpload(t, e.router(), uploadSpec{name: "My-Package", content: []byte("sdist-bytes")})
 
 	const json1 = "application/vnd.pypi.simple.v1+json"
 	const html1 = "application/vnd.pypi.simple.v1+html"
@@ -56,7 +41,7 @@ func TestPyPISimpleIndex_ContentNegotiation(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := getSimple(router, tc.accept)
+			rec := getSimple(e, tc.accept)
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d, body = %s", rec.Code, tc.wantStatus, rec.Body.String())
 			}
@@ -73,17 +58,23 @@ func TestPyPISimpleIndex_ContentNegotiation(t *testing.T) {
 	}
 }
 
-func TestPyPISimpleIndex_HTMLIsPEP503(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-	doUploadRequest(t, router, "cg_test", "My-Package", "1.0.0", "sdist-bytes")
+func TestSimpleIndex_HTMLIsPEP503(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{name: "My-Package", content: []byte("sdist-bytes"), edit: set("requires_python", ">=3.8")})
+	wheel := buildWheel(t, "My_Package", "1.0.0", ">=3.8")
+	mustUpload(t, router, uploadSpec{name: "My-Package", filetype: "bdist_wheel", content: wheel})
 
-	body := getSimple(router, "text/html").Body.String()
+	body := getSimple(e, "text/html").Body.String()
 	for _, want := range []string{
 		"<h1>Links for My-Package</h1>",
-		`href="http://example.com/pypi/files/my-package/My-Package-1.0.0.tar.gz#sha256=`,
+		`href="` + publicBase + `/pypi/main/files/my-package/My-Package-1.0.0.tar.gz#sha256=`,
 		">My-Package-1.0.0.tar.gz</a>",
 		`name="pypi:repository-version" content="1.0"`,
+		// requires-python is HTML-escaped, and a wheel advertises its core metadata.
+		`data-requires-python="&gt;=3.8"`,
+		`data-core-metadata="sha256=`,
+		`data-dist-info-metadata="sha256=`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("HTML index missing %q:\n%s", want, body)
@@ -91,80 +82,70 @@ func TestPyPISimpleIndex_HTMLIsPEP503(t *testing.T) {
 	}
 }
 
-// failingReadStore fails every lookup the way a Postgres outage would.
+// A project name that is not normalized is redirected to the canonical URL
+// of the same registry, and an invalid one is a 404.
+func TestSimpleIndex_RedirectsNonNormalizedNameWithinRegistry(t *testing.T) {
+	e := newEnv(t)
+	rec := get(e.router(), "/pypi/main/simple/My_Package/", "cg_test")
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/pypi/main/simple/my-package/" {
+		t.Fatalf("status = %d, Location = %q, want 301 to /pypi/main/simple/my-package/", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := get(e.router(), "/pypi/main/simple/-bad/", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("invalid name: status = %d, want 404", rec.Code)
+	}
+}
+
+// failingReadStore fails lookups the way a Postgres outage would.
 type failingReadStore struct {
-	*fakePyPIPackageStore
+	*fakeStore
 	failPackage, failFiles bool
 }
 
-func (f failingReadStore) GetPackage(ctx context.Context, tenantID, name string) (pypipackage.Package, error) {
+func (f failingReadStore) GetPackage(ctx context.Context, tenantID, registryID, name string) (pypipackage.Package, error) {
 	if f.failPackage {
 		return pypipackage.Package{}, errors.New("db down")
 	}
-	return f.fakePyPIPackageStore.GetPackage(ctx, tenantID, name)
+	return f.fakeStore.GetPackage(ctx, tenantID, registryID, name)
 }
 
-func (f failingReadStore) ListFiles(ctx context.Context, tenantID, name string) ([]pypipackage.File, error) {
+func (f failingReadStore) ListFiles(ctx context.Context, tenantID, registryID, name string) ([]pypipackage.File, error) {
 	if f.failFiles {
 		return nil, errors.New("db down")
 	}
-	return f.fakePyPIPackageStore.ListFiles(ctx, tenantID, name)
+	return f.fakeStore.ListFiles(ctx, tenantID, registryID, name)
 }
 
-func (f failingReadStore) GetFile(ctx context.Context, tenantID, name, filename string) (pypipackage.File, error) {
+func (f failingReadStore) GetFile(ctx context.Context, tenantID, registryID, name, filename string) (pypipackage.File, error) {
 	if f.failPackage {
 		return pypipackage.File{}, errors.New("db down")
 	}
-	return f.fakePyPIPackageStore.GetFile(ctx, tenantID, name, filename)
+	return f.fakeStore.GetFile(ctx, tenantID, registryID, name, filename)
 }
 
-// A failed hosted lookup must be answered, not reported as "not served":
-// false makes the caller fetch the public mirror, which could serve a
-// public namesake of a hosted project.
-func TestPyPIHostedLookupFailure_IsNotServedFromMirror(t *testing.T) {
-	deps := newPyPIPublishTestDeps(t, true)
-	ext := deps.PyPIHosted.(*pypihosted.Handler)
-	principal := auth.Principal{TenantID: "t1", OrganizationID: "org1"}
+// A failed lookup is a 502, never a 404 and never a fetch from pypi.org,
+// which could serve a public namesake of a hosted project.
+func TestHostedLookupFailure_Is502AndNeverReachesUpstream(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustUpload(t, router, uploadSpec{})
 
 	for _, tc := range []struct {
 		name  string
 		store failingReadStore
-		call  func(c *gin.Context) bool
+		path  string
 	}{
-		{"index, package lookup", failingReadStore{fakePyPIPackageStore: newFakePyPIPackageStore(), failPackage: true}, func(c *gin.Context) bool {
-			return ext.ServeSimpleIndex(c, principal, "my-package")
-		}},
-		{"file, lookup", failingReadStore{fakePyPIPackageStore: newFakePyPIPackageStore(), failPackage: true}, func(c *gin.Context) bool {
-			return ext.ServeFile(c, principal, "my-package", "my-package-1.0.0.tar.gz")
-		}},
+		{"index, project lookup", failingReadStore{fakeStore: e.packages, failPackage: true}, "/pypi/main/simple/my-package/"},
+		{"index, file listing", failingReadStore{fakeStore: e.packages, failFiles: true}, "/pypi/main/simple/my-package/"},
+		{"file lookup", failingReadStore{fakeStore: e.packages, failPackage: true}, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ext.Store = tc.store
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
-			if !tc.call(c) {
-				t.Fatal("extension reported not-served, so the caller would fall through to the public mirror")
-			}
-			if rec.Code != http.StatusBadGateway {
+			e.handler.Store = tc.store
+			if rec := get(router, tc.path, "cg_test"); rec.Code != http.StatusBadGateway {
 				t.Fatalf("status = %d, want 502", rec.Code)
+			}
+			if n := e.upstreamHits.Load(); n != 0 {
+				t.Fatalf("upstream received %d requests, want 0", n)
 			}
 		})
 	}
-
-	t.Run("index, file listing", func(t *testing.T) {
-		base := newFakePyPIPackageStore()
-		ext.Store = base
-		router := api.NewRouter(deps)
-		if rec := doUploadRequest(t, router, "cg_test", "my-package", "1.0.0", "x"); rec.Code != http.StatusOK {
-			t.Fatalf("upload status = %d", rec.Code)
-		}
-		ext.Store = failingReadStore{fakePyPIPackageStore: base, failFiles: true}
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
-		if !ext.ServeSimpleIndex(c, principal, "my-package") || rec.Code != http.StatusBadGateway {
-			t.Fatalf("served/status = %d, want served with 502", rec.Code)
-		}
-	})
 }
