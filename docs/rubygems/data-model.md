@@ -62,7 +62,13 @@ erDiagram
   writes a permanent tombstone on the canonical name and version in the same
   transaction. Downloads and the `info` lines see only `ready` rows; `versions`
   lists `removed` and `purged` ones with a `-` prefix. There is no reversible
-  yank flag, because a yank on RubyGems is a removal.
+  yank flag, because a yank on RubyGems is a removal. A restore sets a removed
+  row back to `ready`, clears `removed_at` and `removed_by` and deletes the
+  `removed` tombstone; a purge sets `purged`, upgrades the tombstone to a
+  permanent `purged` one and deletes the `.gem` object when no other non-purged
+  row of the registry has the same `content_digest`.
+- A `pending` row must carry `pending_since`; the pending-claim reaper deletes
+  those older than its grace period, and nothing else.
 - Every store call takes a tenant and a registry id, so the same gem name in two
   registries is two independent gems, and a registry id of another tenant finds
   nothing.

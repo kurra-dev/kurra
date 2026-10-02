@@ -121,3 +121,14 @@ row becomes `removed` and a permanent tombstone is written. The version
 disappears from the `info` document, gets a `-` prefix in `versions`, and its
 `.gem` download returns 404 at once. There is no unyank, and the version cannot be
 pushed again. Every attempt, successful or refused, is audited.
+
+## Hosted: restore and purge
+
+An administrator removes a version through the same operation (`DELETE
+/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/{version}`),
+restores it within the registry's retention period (the row returns to `ready` and
+its tombstone is deleted in one transaction) and purges it (`removed` to `purged`,
+the tombstone becomes permanent, and under a registry-wide content lock the objects
+no other row references are deleted). A push's claim takes the same lock shared, so
+a claim either commits before the purge decides what is unreferenced, and keeps its
+content, or comes after the delete and writes its own.
