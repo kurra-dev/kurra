@@ -5922,8 +5922,8 @@ paths:
   /api/v1/tenants/{tenant_id}/go-modules:
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes private
-        registry hosting for the organization. Multipart form: "module" (the module path,
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "module" (the module path,
         unescaped, e.g. "example.com/acme/foo"), "version" (e.g. "v1.0.0"), "zip" (the
         module source zip, following the standard Go module zip layout: files rooted
         under "<module>@<version>/").
@@ -5957,7 +5957,6 @@ paths:
       summary: Upload a tenant's own Go module
       tags:
       - publish
-      - enterprise
   /api/v1/tenants/{tenant_id}/helm-registries:
     get:
       description: Requires the `read_only` role on `tenant_id`.

@@ -4800,13 +4800,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes private\nregistry hosting for the organization. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the\nmodule source zip, following the standard Go module zip layout: files rooted\nunder \"\u003cmodule\u003e@\u003cversion\u003e/\").",
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the\nmodule source zip, following the standard Go module zip layout: files rooted\nunder \"\u003cmodule\u003e@\u003cversion\u003e/\").",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "publish",
-                    "enterprise"
+                    "publish"
                 ],
                 "summary": "Upload a tenant's own Go module",
                 "parameters": [
