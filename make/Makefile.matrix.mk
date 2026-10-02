@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-publish
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -50,3 +50,7 @@ test-clients-oci: ## crane: HEAD on mirror manifests/blobs, digest check, push r
 .PHONY: test-clients-terraform
 test-clients-terraform: ## terraform + OpenTofu: module download ?archive= hint, HEAD/GET on the archive, init
 	./tests/scripts/matrix/terraform.sh
+
+.PHONY: test-clients-publish
+test-clients-publish: ## npm/pip/cargo hosted publish: duplicate keeps the original, owner add wipes nothing, oversize is 413
+	./tests/scripts/matrix/publish.sh
