@@ -25,6 +25,7 @@ type dbPackage struct {
 	RegistryID     string    `bun:"registry_id,notnull"`
 	NormalizedName string    `bun:"normalized_name,notnull"`
 	DisplayName    string    `bun:"display_name,notnull"`
+	Revision       int64     `bun:"revision,notnull,default:1"`
 	CreatedAt      time.Time `bun:"created_at,notnull,default:now()"`
 	UpdatedAt      time.Time `bun:"updated_at,notnull,default:now()"`
 }
@@ -36,6 +37,7 @@ func (p dbPackage) toDomain() pypipackage.Package {
 		RegistryID:     p.RegistryID,
 		NormalizedName: p.NormalizedName,
 		DisplayName:    p.DisplayName,
+		Revision:       p.Revision,
 		CreatedAt:      p.CreatedAt,
 		UpdatedAt:      p.UpdatedAt,
 	}
@@ -51,10 +53,22 @@ type dbRelease struct {
 	Version          string     `bun:"version,notnull"`
 	CanonicalVersion string     `bun:"canonical_version,notnull"`
 	State            string     `bun:"state,notnull,default:'active'"`
+	Yanked           bool       `bun:"yanked,notnull,default:false"`
+	YankedReason     string     `bun:"yanked_reason,notnull,default:''"`
+	YankedAt         *time.Time `bun:"yanked_at"`
+	YankedBy         string     `bun:"yanked_by,notnull,default:''"`
 	RemovedAt        *time.Time `bun:"removed_at"`
 	RemovedBy        string     `bun:"removed_by,notnull,default:''"`
 	CreatedAt        time.Time  `bun:"created_at,notnull,default:now()"`
 	UpdatedAt        time.Time  `bun:"updated_at,notnull,default:now()"`
+}
+
+func (r dbRelease) toDomain() pypipackage.Release {
+	return pypipackage.Release{
+		ID: r.ID, PackageID: r.PackageID, Version: r.Version, CanonicalVersion: r.CanonicalVersion,
+		State: r.State, Yanked: r.Yanked, YankedReason: r.YankedReason, YankedAt: r.YankedAt, YankedBy: r.YankedBy,
+		RemovedAt: r.RemovedAt, RemovedBy: r.RemovedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
 }
 
 type dbFile struct {
@@ -76,16 +90,16 @@ type dbFile struct {
 	SizeBytes      int64          `bun:"size_bytes,notnull"`
 	RequiresPython string         `bun:"requires_python,notnull,default:''"`
 	UploadTime     time.Time      `bun:"upload_time,notnull,default:now()"`
-	Yanked         bool           `bun:"yanked,notnull,default:false"`
-	YankedReason   string         `bun:"yanked_reason,notnull,default:''"`
 	HasMetadata    bool           `bun:"has_metadata,notnull,default:false"`
 	MetadataSHA256 string         `bun:"metadata_sha256,notnull,default:''"`
-	UploadedBy     string         `bun:"uploaded_by,notnull,default:''"`
-	State          string         `bun:"state,notnull"`
-	PendingSince   *time.Time     `bun:"pending_since"`
-	RemovedAt      *time.Time     `bun:"removed_at"`
-	RemovedBy      string         `bun:"removed_by,notnull,default:''"`
-	CreatedAt      time.Time      `bun:"created_at,notnull,default:now()"`
+	// ProvenanceSHA256 is the key of the stored attestations, "" for none.
+	ProvenanceSHA256 string     `bun:"provenance_sha256,notnull,default:''"`
+	UploadedBy       string     `bun:"uploaded_by,notnull,default:''"`
+	State            string     `bun:"state,notnull"`
+	PendingSince     *time.Time `bun:"pending_since"`
+	RemovedAt        *time.Time `bun:"removed_at"`
+	RemovedBy        string     `bun:"removed_by,notnull,default:''"`
+	CreatedAt        time.Time  `bun:"created_at,notnull,default:now()"`
 }
 
 func (f dbFile) toDomain(canonicalVersion string) pypipackage.File {
@@ -104,10 +118,9 @@ func (f dbFile) toDomain(canonicalVersion string) pypipackage.File {
 		SizeBytes:        f.SizeBytes,
 		RequiresPython:   f.RequiresPython,
 		UploadTime:       f.UploadTime,
-		Yanked:           f.Yanked,
-		YankedReason:     f.YankedReason,
 		HasMetadata:      f.HasMetadata,
 		MetadataSHA256:   f.MetadataSHA256,
+		ProvenanceSHA256: f.ProvenanceSHA256,
 		UploadedBy:       f.UploadedBy,
 		State:            f.State,
 		PendingSince:     f.PendingSince,
@@ -117,13 +130,20 @@ func (f dbFile) toDomain(canonicalVersion string) pypipackage.File {
 	}
 }
 
-// fileRow is a file joined with the canonical version of its release.
+// fileRow is a file joined with its release's canonical version and yank
+// flag.
 type fileRow struct {
-	dbFile    `bun:",extend"`
-	Canonical string `bun:"canonical_version"`
+	dbFile       `bun:",extend"`
+	Canonical    string `bun:"canonical_version"`
+	Yanked       bool   `bun:"yanked"`
+	YankedReason string `bun:"yanked_reason"`
 }
 
-func (r fileRow) toDomain() pypipackage.File { return r.dbFile.toDomain(r.Canonical) }
+func (r fileRow) toDomain() pypipackage.File {
+	f := r.dbFile.toDomain(r.Canonical)
+	f.Yanked, f.YankedReason = r.Yanked, r.YankedReason
+	return f
+}
 
 // Store implements pypipackage.Store against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
@@ -162,6 +182,8 @@ func fileSelect(db bun.IDB, rows *[]fileRow) *bun.SelectQuery {
 	return db.NewSelect().Model(rows).
 		ColumnExpr("f.*").
 		ColumnExpr("r.canonical_version AS canonical_version").
+		ColumnExpr("r.yanked AS yanked").
+		ColumnExpr("r.yanked_reason AS yanked_reason").
 		Join("JOIN pypi_releases AS r ON r.id = f.release_id")
 }
 
@@ -286,9 +308,7 @@ func (s *Store) PutFile(ctx context.Context, tenantID, registryID, normalizedNam
 		} else if n == 0 {
 			return pypipackage.ErrClaimLost
 		}
-		_, err = tx.NewUpdate().Model((*dbPackage)(nil)).
-			Set("updated_at = now()").Where("id = ?", pkg.ID).Exec(ctx)
-		return err
+		return bumpRevision(ctx, tx, pkg.ID)
 	})
 	if err != nil {
 		return pypipackage.Package{}, pypipackage.File{}, err
@@ -396,9 +416,11 @@ func (s *Store) claimFile(ctx context.Context, tenantID, registryID, normalizedN
 			RequiresPython: f.RequiresPython,
 			HasMetadata:    f.HasMetadata,
 			MetadataSHA256: f.MetadataSHA256,
-			UploadedBy:     f.UploadedBy,
-			State:          pypipackage.StatePending,
-			PendingSince:   &now,
+
+			ProvenanceSHA256: f.ProvenanceSHA256,
+			UploadedBy:       f.UploadedBy,
+			State:            pypipackage.StatePending,
+			PendingSince:     &now,
 		}
 		if !f.UploadTime.IsZero() {
 			claim.UploadTime = f.UploadTime
@@ -491,13 +513,102 @@ func (s *Store) RemoveRelease(ctx context.Context, tenantID, registryID, normali
 			return err
 		}
 		removed = int(n)
-		if _, err := tx.NewUpdate().Model(&pkg).Set("updated_at = now()").Where("id = ?", pkg.ID).Exec(ctx); err != nil {
+		if err := bumpRevision(ctx, tx, pkg.ID); err != nil {
 			return err
 		}
 		_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, rel.Version, tombstones.KindRemoved, reason, by)
 		return err
 	})
 	return removed, err
+}
+
+// bumpRevision records a write to the project, inside the transaction that
+// holds its row lock.
+func bumpRevision(ctx context.Context, tx bun.Tx, packageID string) error {
+	_, err := tx.NewUpdate().Model((*dbPackage)(nil)).
+		Set("revision = revision + 1").
+		Set("updated_at = now()").
+		Where("id = ?", packageID).Exec(ctx)
+	return err
+}
+
+func (s *Store) ListPackages(ctx context.Context, tenantID, registryID string) ([]pypipackage.Package, error) {
+	var rows []dbPackage
+	err := s.db.NewSelect().Model(&rows).
+		Where("tenant_id = ?", tenantID).
+		Where("registry_id = ?", registryID).
+		Order("normalized_name").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pypipackage.Package, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, normalizedName, version string, yanked bool, reason, by string) (pypipackage.Release, bool, error) {
+	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	if err != nil {
+		return pypipackage.Release{}, false, pypipackage.ErrNotFound
+	}
+	var out pypipackage.Release
+	changed := false
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		changed = false
+		pkg, err := lockPackageByName(ctx, tx, tenantID, registryID, normalizedName)
+		if err != nil {
+			return err
+		}
+		var rel dbRelease
+		err = tx.NewSelect().Model(&rel).
+			Where("package_id = ?", pkg.ID).
+			Where("canonical_version = ?", key).
+			Where("state = ?", pypipackage.ReleaseActive).
+			For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return pypipackage.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out = rel.toDomain()
+		if !yanked {
+			reason = ""
+		}
+		if rel.Yanked == yanked && rel.YankedReason == reason {
+			return nil
+		}
+		changed = true
+		q := tx.NewUpdate().Model((*dbRelease)(nil)).
+			Set("yanked = ?", yanked).
+			Set("yanked_reason = ?", reason).
+			Set("updated_at = now()").
+			Where("id = ?", rel.ID)
+		if yanked {
+			q = q.Set("yanked_at = now()").Set("yanked_by = ?", by)
+		} else {
+			q = q.Set("yanked_at = NULL").Set("yanked_by = ''")
+		}
+		if _, err := q.Exec(ctx); err != nil {
+			return err
+		}
+		if err := bumpRevision(ctx, tx, pkg.ID); err != nil {
+			return err
+		}
+		var updated dbRelease // not rel: a NULL does not reset a pointer that is already set
+		if err := tx.NewSelect().Model(&updated).Where("id = ?", rel.ID).Scan(ctx); err != nil {
+			return err
+		}
+		out = updated.toDomain()
+		return nil
+	})
+	if err != nil {
+		return pypipackage.Release{}, false, err
+	}
+	return out, changed, nil
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {

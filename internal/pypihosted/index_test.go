@@ -67,7 +67,9 @@ func TestSimpleIndex_HTMLIsPEP503(t *testing.T) {
 
 	body := getSimple(e, "text/html").Body.String()
 	for _, want := range []string{
-		"<h1>Links for My-Package</h1>",
+		// The page names the project by its normalized name, as Warehouse
+		// and the mirror do.
+		"<h1>Links for my-package</h1>",
 		`href="` + publicBase + `/pypi/main/files/my-package/My-Package-1.0.0.tar.gz#sha256=`,
 		">My-Package-1.0.0.tar.gz</a>",
 		`name="pypi:repository-version" content="1.0"`,

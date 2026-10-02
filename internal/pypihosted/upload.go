@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,7 +24,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -179,6 +182,12 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Description	answers 200; a different file with the same name answers 400, a claim held by
 // @Description	another upload of the same file 503 with Retry-After, and a removed filename 400.
 // @Description	The hosted-registry license is required; a mirror answers 405.
+// @Description	An `attestations` field (PEP 740, a JSON array of attestations) is handled by the
+// @Description	registry's `attestations` setting: `ignore` drops it, `accept` (the default)
+// @Description	stores it and serves it at the integrity route, verifying it without blocking
+// @Description	the upload, and `require-valid` rejects an upload whose attestations are missing,
+// @Description	malformed or fail verification (400), or a build with no verifier (403). Only the
+// @Description	bundle is verified: kurra does not check which publisher signed.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -197,6 +206,11 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	}
 	reg := api.RegistryFrom(c)
 	principal := api.PrincipalFrom(c)
+	policy := registries.AttestationPolicy(reg.Settings)
+	if policy == registries.AttestationsRequireValid && e.Provenance == nil {
+		e.refuseUpload(c, reg, "", http.StatusForbidden, requireVerifierMessage)
+		return
+	}
 
 	up, ok := e.readUpload(c)
 	if !ok {
@@ -211,20 +225,46 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	}
 	f.UploadedBy = principal.UserID
 
+	atts, rej := e.uploadAttestations(c, up, policy)
+	if rej != nil {
+		e.refuseUpload(c, reg, normalizedName, rej.status, rej.message)
+		return
+	}
+	if atts != nil {
+		f.ProvenanceSHA256 = atts.sha256Hex()
+	}
+
 	store := func(ctx context.Context) error {
 		if _, err := up.file.Seek(0, io.SeekStart); err != nil {
 			return err
+		}
+		if policy == registries.AttestationsRequireValid {
+			// Before anything is written: a bundle that does not verify
+			// publishes nothing.
+			ok, err := atts.verify(ctx, e.Provenance, reg.TenantID, normalizedName, up.sha256)
+			if err != nil {
+				return &uploadRejected{status: http.StatusBadGateway, message: "The attestations could not be verified right now. Retry shortly."}
+			}
+			if !ok {
+				return &uploadRejected{status: http.StatusBadRequest, message: "The attestations did not verify against the uploaded file; this registry requires valid attestations."}
+			}
 		}
 		art := registry.Artifact{Ecosystem: pypiPublishedEcosystem, Name: normalizedName, Version: f.Version, Path: f.Filename, StorageKey: f.BlobKey(reg.ID)}
 		info := cache.BlobInfo{Size: up.size, SHA256: up.sha256, SHA1: up.sha1, SRI: up.sri}
 		if err := e.Gateway.PutBlob(ctx, principal, art, up.file, info); err != nil {
 			return err
 		}
-		if len(metadataBlob) == 0 {
+		if len(metadataBlob) > 0 {
+			metaArt := registry.Artifact{Ecosystem: pypiPublishedEcosystem, Name: normalizedName, Version: f.Version, Path: f.Filename + ".metadata", StorageKey: f.MetadataKey(reg.ID)}
+			if err := e.Gateway.PutBlob(ctx, principal, metaArt, bytes.NewReader(metadataBlob), blobInfo(metadataBlob, f.MetadataSHA256)); err != nil {
+				return err
+			}
+		}
+		if atts == nil {
 			return nil
 		}
-		metaArt := registry.Artifact{Ecosystem: pypiPublishedEcosystem, Name: normalizedName, Version: f.Version, Path: f.Filename + ".metadata", StorageKey: f.MetadataKey(reg.ID)}
-		return e.Gateway.PutBlob(ctx, principal, metaArt, bytes.NewReader(metadataBlob), blobInfo(metadataBlob, f.MetadataSHA256))
+		provArt := registry.Artifact{Ecosystem: pypiPublishedEcosystem, Name: normalizedName, Version: f.Version, Path: f.Filename + ".provenance", StorageKey: f.ProvenanceKey(reg.ID)}
+		return e.Gateway.PutBlob(ctx, principal, provArt, bytes.NewReader(atts.raw), blobInfo(atts.raw, f.ProvenanceSHA256))
 	}
 	displayName := up.value("name")
 	_, _, err := e.Store.PutFile(c.Request.Context(), reg.TenantID, reg.ID, normalizedName, displayName, f, store)
@@ -257,19 +297,65 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
 		return
 	default:
+		var rej *uploadRejected
+		if errors.As(err, &rej) {
+			e.refuseUpload(c, reg, normalizedName, rej.status, rej.message)
+			return
+		}
 		slog.WarnContext(c.Request.Context(), "pypi upload failed", "name", normalizedName, "version", f.Version, "filename", f.Filename, "err", err)
 		c.String(http.StatusBadGateway, fmt.Sprintf("upload failed: %v", err))
 		return
 	}
 
-	// Attestations, if any arrived, are verified after the file is
-	// durably stored — never blocking the upload itself either way, like
-	// cache.Gateway.Scanner/Policy's "seam, not a hard gate" posture.
-	// e.Provenance is nil when no verifier is wired.
-	if raw := up.value("attestations"); raw != "" && e.Provenance != nil {
-		ingestPEP740Attestations(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.sha256, raw)
+	e.report(c.Request.Context(), reg, principal, hosted.Event{
+		Kind: hosted.EventPublish, Name: normalizedName, Version: f.Version, Outcome: hosted.OutcomeSuccess, Bytes: up.size,
+		Detail: "filename=" + strconv.Quote(f.Filename) + " sha256=" + up.sha256 + " attestations=" + strconv.FormatBool(atts != nil) + " policy=" + policy,
+	})
+	// Under the accept policy the attestations are verified once the file is
+	// durably stored, and never block the upload either way. Require-valid
+	// already verified them before anything was written.
+	if atts != nil && policy == registries.AttestationsAccept && e.Provenance != nil {
+		atts.verifyQuietly(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.sha256)
 	}
 	c.String(http.StatusOK, "")
+}
+
+// uploadAttestations applies the registry's attestation policy to an upload's
+// attestations field. It returns the attestations to store (nil for none), or
+// the refusal when the policy requires them and they are missing or
+// malformed. A malformed field under the accept policy is logged and dropped.
+func (e *Handler) uploadAttestations(c *gin.Context, up *upload, policy string) (*attestationSet, *uploadRejected) {
+	if policy == registries.AttestationsIgnore {
+		return nil, nil
+	}
+	raw := up.value("attestations")
+	required := policy == registries.AttestationsRequireValid
+	if raw == "" {
+		if required {
+			return nil, &uploadRejected{status: http.StatusBadRequest, message: "This registry requires verified attestations (PEP 740), and the upload carried none."}
+		}
+		return nil, nil
+	}
+	set, err := parseAttestations(raw)
+	if err != nil {
+		if required {
+			return nil, &uploadRejected{status: http.StatusBadRequest, message: "Invalid attestations: " + err.Error()}
+		}
+		slog.WarnContext(c.Request.Context(), "pypi upload: malformed attestations field dropped", "err", err)
+		return nil, nil
+	}
+	return &set, nil
+}
+
+// refuseUpload answers a refused upload in plain text, which is what twine
+// prints, and audits it. name is empty when the upload was refused before it
+// was read.
+func (e *Handler) refuseUpload(c *gin.Context, reg registries.Registry, name string, status int, message string) {
+	c.String(status, "%s", message)
+	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
+		Kind: hosted.EventRefused, Name: name, Outcome: hosted.OutcomeRefused,
+		Detail: "operation=\"publish\" status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+	})
 }
 
 // blobInfo checksums an in-memory blob (a wheel's METADATA) for its catalog

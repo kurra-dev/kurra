@@ -1,44 +1,184 @@
 package pypihosted
 
 import (
-	"html"
-	"strings"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/pypiindex"
+	"github.com/kurra-dev/kurra/internal/pypipackage"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-type indexLink struct {
-	filename, url, sha256 string
-	requiresPython        string
-	// coreMetadata is the sha256 of the file's .metadata, "" when it has none.
-	coreMetadata string
-	yanked       bool
-	yankedReason string
+// uploadTimeLayout is the upload-time format of the simple API: UTC with six
+// fractional digits.
+const uploadTimeLayout = "2006-01-02T15:04:05.000000Z"
+
+// negotiate picks the representation for the request, writing 406 when
+// nothing is acceptable. It marks the response as varying on Accept and
+// never cacheable without revalidation.
+func negotiate(c *gin.Context) (pypiindex.Format, bool) {
+	format, ok := pypiindex.Negotiate(c.GetHeader("Accept"))
+	if !ok {
+		c.String(http.StatusNotAcceptable, pypiindex.NotAcceptableMessage)
+		return format, false
+	}
+	c.Header("Vary", "Accept")
+	c.Header("Cache-Control", "private, no-cache")
+	return format, true
 }
 
-// renderSimpleHTML renders the PEP 503 project page, with the PEP 592
-// (yank), PEP 658 and PEP 714 (core metadata) and requires-python
-// attributes.
-func renderSimpleHTML(displayName string, links []indexLink) []byte {
-	var b strings.Builder
-	title := html.EscapeString(displayName)
-	b.WriteString("<!DOCTYPE html>\n<html>\n<head>\n<meta name=\"pypi:repository-version\" content=\"1.0\">\n<title>Links for ")
-	b.WriteString(title)
-	b.WriteString("</title>\n</head>\n<body>\n<h1>Links for ")
-	b.WriteString(title)
-	b.WriteString("</h1>\n")
-	for _, l := range links {
-		b.WriteString("<a href=\"" + html.EscapeString(l.url+"#sha256="+l.sha256) + "\"")
-		if l.requiresPython != "" {
-			b.WriteString(" data-requires-python=\"" + html.EscapeString(l.requiresPython) + "\"")
-		}
-		if l.coreMetadata != "" {
-			attr := html.EscapeString("sha256=" + l.coreMetadata)
-			b.WriteString(" data-core-metadata=\"" + attr + "\" data-dist-info-metadata=\"" + attr + "\"")
-		}
-		if l.yanked {
-			b.WriteString(" data-yanked=\"" + html.EscapeString(l.yankedReason) + "\"")
-		}
-		b.WriteString(">" + html.EscapeString(l.filename) + "</a><br/>\n")
+// indexETag is the strong ETag of one representation of an index. It is
+// derived from the identity of the content (the project and its revision, or
+// for the root page the registry's projects), the URL the files are served
+// under and the representation, so it is distinct per representation and
+// changes on every write, and is known before any file is read.
+func indexETag(format pypiindex.Format, parts ...any) string {
+	h := sha256.New()
+	for _, p := range parts {
+		_, _ = fmt.Fprintf(h, "%v\x00", p)
 	}
-	b.WriteString("</body>\n</html>\n")
-	return []byte(b.String())
+	_, _ = h.Write([]byte(format.ContentType))
+	return `"` + hex.EncodeToString(h.Sum(nil))[:32] + `"`
+}
+
+// fileObjects builds the PEP 691 file objects of files, with their urls under
+// registryURL. Versions lists each release once, in the order its first file
+// was uploaded.
+func fileObjects(registryURL, name string, files []pypipackage.File) (versions []string, objects []any) {
+	versions, objects = []string{}, make([]any, 0, len(files))
+	seen := map[string]bool{}
+	for _, f := range files {
+		if !seen[f.CanonicalVersion] {
+			seen[f.CanonicalVersion] = true
+			versions = append(versions, f.Version)
+		}
+		obj := map[string]any{
+			"filename":    f.Filename,
+			"url":         registryURL + "/files/" + name + "/" + f.Filename,
+			"hashes":      map[string]any{"sha256": f.SHA256},
+			"size":        f.SizeBytes,
+			"upload-time": f.UploadTime.UTC().Format(uploadTimeLayout),
+		}
+		if f.RequiresPython != "" {
+			obj["requires-python"] = f.RequiresPython
+		}
+		if f.HasMetadata {
+			meta := map[string]any{"sha256": f.MetadataSHA256}
+			obj["core-metadata"], obj["dist-info-metadata"] = meta, meta
+		}
+		if f.ProvenanceSHA256 != "" {
+			obj["provenance"] = provenanceURL(registryURL, name, f)
+		}
+		switch {
+		case f.Yanked && f.YankedReason != "":
+			obj["yanked"] = f.YankedReason
+		case f.Yanked:
+			obj["yanked"] = true
+		}
+		objects = append(objects, obj)
+	}
+	return versions, objects
+}
+
+// provenanceURL is where a file's PEP 740 provenance is served.
+func provenanceURL(registryURL, name string, f pypipackage.File) string {
+	return registryURL + "/integrity/" + name + "/" + url.PathEscape(f.Version) + "/" + url.PathEscape(f.Filename) + "/provenance"
+}
+
+// ServeSimpleIndex answers normalizedName's simple-index document (PEP 691
+// JSON or PEP 503 HTML per Accept) from the hosted registry reg's files. A
+// project the registry has never had is a 404, never a fetch from pypi.org; a
+// project whose releases were all removed is a 200 with no files, so a client
+// does not read the name as free. The ETag comes from the project's revision,
+// so a conditional request is a 304 after one indexed read.
+func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, normalizedName string) {
+	ctx := c.Request.Context()
+
+	pkg, err := e.Store.GetPackage(ctx, reg.TenantID, reg.ID, normalizedName)
+	if err != nil {
+		if errors.Is(err, pypipackage.ErrNotFound) {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		slog.WarnContext(ctx, "pypi hosted project lookup failed", "name", normalizedName, "err", err)
+		c.String(http.StatusBadGateway, "hosted index unavailable")
+		return
+	}
+	format, ok := negotiate(c)
+	if !ok {
+		return
+	}
+	registryURL := api.RegistryPublicURL(c, e.BaseURL, reg)
+	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL)
+	if api.WriteNotModified(c, etag, time.Time{}) {
+		return
+	}
+
+	files, err := e.Store.ListFiles(ctx, reg.TenantID, reg.ID, normalizedName)
+	if err != nil {
+		slog.WarnContext(ctx, "pypi hosted list files failed", "name", normalizedName, "err", err)
+		c.String(http.StatusBadGateway, "hosted index unavailable")
+		return
+	}
+	versions, objects := fileObjects(registryURL, normalizedName, files)
+	doc := map[string]any{
+		"meta":     map[string]any{"api-version": pypiindex.APIVersion},
+		"name":     pkg.NormalizedName,
+		"versions": versions,
+		"files":    objects,
+	}
+	e.writeIndex(c, format, etag, doc, func() []byte { return pypiindex.RenderHTML(doc, pkg.NormalizedName) })
+}
+
+// ServeSimpleRoot answers the simple index's root page: the registry's
+// projects, including those whose releases were all removed.
+func (e *Handler) ServeSimpleRoot(c *gin.Context, reg registries.Registry) {
+	ctx := c.Request.Context()
+	format, ok := negotiate(c)
+	if !ok {
+		return
+	}
+	pkgs, err := e.Store.ListPackages(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "pypi hosted project list failed", "registry", reg.ID, "err", err)
+		c.String(http.StatusBadGateway, "hosted index unavailable")
+		return
+	}
+	names := make([]string, len(pkgs))
+	identity := sha256.New()
+	for i, p := range pkgs {
+		names[i] = p.NormalizedName
+		_, _ = fmt.Fprintf(identity, "%s:%d\x00", p.ID, p.Revision)
+	}
+	etag := indexETag(format, "root", reg.ID, hex.EncodeToString(identity.Sum(nil)))
+	if api.WriteNotModified(c, etag, time.Time{}) {
+		return
+	}
+	e.writeIndex(c, format, etag, pypiindex.RootDocument(names), func() []byte { return pypiindex.RenderRootHTML(names) })
+}
+
+// writeIndex writes doc as format with its ETag. The body is buffered, so
+// HEAD and a stale validator are answered by the shared conditional helper.
+func (e *Handler) writeIndex(c *gin.Context, format pypiindex.Format, etag string, doc map[string]any, html func() []byte) {
+	body := []byte(nil)
+	if format.IsJSON() {
+		var err error
+		if body, err = pypiindex.Marshal(doc); err != nil {
+			slog.WarnContext(c.Request.Context(), "pypi simple-index encode failed", "err", err)
+			c.String(http.StatusInternalServerError, "index encode failed")
+			return
+		}
+	} else {
+		body = html()
+	}
+	api.ServeBuffered(c, format.ContentType, etag, time.Time{}, body)
 }

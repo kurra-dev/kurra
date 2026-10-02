@@ -87,7 +87,7 @@ func (f *fakeStore) ListFiles(_ context.Context, tenantID, registryID, name stri
 	var out []pypipackage.File
 	for _, file := range f.files[key] {
 		if file.State == pypipackage.StateReady {
-			out = append(out, *file)
+			out = append(out, f.withYank(key, *file))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -106,7 +106,52 @@ func (f *fakeStore) GetFile(_ context.Context, tenantID, registryID, name, filen
 	if !ok || file.State != pypipackage.StateReady {
 		return pypipackage.File{}, pypipackage.ErrNotFound
 	}
-	return *file, nil
+	return f.withYank(pkgKey(tenantID, registryID, name), *file), nil
+}
+
+// withYank sets the file's yank flag from its release, as the real store's
+// reads do.
+func (f *fakeStore) withYank(key string, file pypipackage.File) pypipackage.File {
+	if rel, ok := f.releases[key][file.CanonicalVersion]; ok {
+		file.Yanked, file.YankedReason = rel.Yanked, rel.YankedReason
+	}
+	return file
+}
+
+func (f *fakeStore) ListPackages(_ context.Context, tenantID, registryID string) ([]pypipackage.Package, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []pypipackage.Package
+	for key, p := range f.packages {
+		if strings.HasPrefix(key, tenantID+"/"+registryID+"/") {
+			out = append(out, *p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].NormalizedName < out[j].NormalizedName })
+	return out, nil
+}
+
+func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, version string, yanked bool, reason, _ string) (pypipackage.Release, bool, error) {
+	canonical, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	if err != nil {
+		return pypipackage.Release{}, false, pypipackage.ErrNotFound
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := pkgKey(tenantID, registryID, name)
+	rel, ok := f.releases[key][canonical]
+	if !ok || rel.State != pypipackage.ReleaseActive {
+		return pypipackage.Release{}, false, pypipackage.ErrNotFound
+	}
+	if !yanked {
+		reason = ""
+	}
+	if rel.Yanked == yanked && rel.YankedReason == reason {
+		return *rel, false, nil
+	}
+	rel.Yanked, rel.YankedReason = yanked, reason
+	f.packages[key].Revision++
+	return *rel, true, nil
 }
 
 // seedPending leaves a pending claim of filename, as an upload that is in
@@ -153,7 +198,7 @@ func (f *fakeStore) PutFile(ctx context.Context, tenantID, registryID, name, dis
 	}
 	pkg, ok := f.packages[key]
 	if !ok {
-		pkg = &pypipackage.Package{ID: key, TenantID: tenantID, RegistryID: registryID, NormalizedName: name, DisplayName: displayName, CreatedAt: time.Now()}
+		pkg = &pypipackage.Package{ID: key, TenantID: tenantID, RegistryID: registryID, NormalizedName: name, DisplayName: displayName, Revision: 1, CreatedAt: time.Now()}
 		f.packages[key] = pkg
 		f.releases[key] = map[string]*pypipackage.Release{}
 		f.files[key] = map[string]*pypipackage.File{}
@@ -188,6 +233,7 @@ func (f *fakeStore) PutFile(ctx context.Context, tenantID, registryID, name, dis
 	}
 	cur.State = pypipackage.StateReady
 	pkg.UpdatedAt = time.Now()
+	pkg.Revision++
 	return *pkg, *cur, nil
 }
 
@@ -229,6 +275,7 @@ func (f *fakeStore) RemoveRelease(_ context.Context, tenantID, registryID, name,
 		}
 	}
 	f.tombs[key+"|"+canonical] = true
+	f.packages[key].Revision++
 	return n, nil
 }
 
@@ -416,7 +463,7 @@ func newEnv(t *testing.T) *env {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-			pypihosted.RegisterRoutes(admin, e.handler.Store, d.Registries)
+			e.handler.RegisterRoutes(admin, d.Registries)
 		},
 	}
 	return e

@@ -25,13 +25,15 @@ type fakeProvenanceIngester struct {
 	mu    sync.Mutex
 	calls []ingestCall
 	err   error
+	// unverified makes every bundle fail verification.
+	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
-	return f.err
+	return f.err == nil && !f.unverified, f.err
 }
 
 // uploadPip25 uploads the real pip 25.2 wheel with its real PEP 740

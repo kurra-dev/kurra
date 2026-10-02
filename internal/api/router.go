@@ -144,8 +144,10 @@ type CargoPublishExtension interface {
 // admin-API equivalent. The implementation imports this package, so the
 // router reaches it through this interface rather than importing it.
 type PyPIHosted interface {
+	ServeSimpleRoot(c *gin.Context, reg registries.Registry)
 	ServeSimpleIndex(c *gin.Context, reg registries.Registry, normalizedName string)
 	ServeFile(c *gin.Context, reg registries.Registry, normalizedName, path string)
+	ServeProvenance(c *gin.Context, reg registries.Registry, normalizedName, version, filename string)
 	HandleUpload(c *gin.Context)
 }
 

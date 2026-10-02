@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
@@ -67,6 +68,23 @@ func npmProvenanceIngester(ingester any) npmhosted.ProvenanceIngester {
 	return provenanceIngestAdapter{ing: ing}
 }
 
+// pypiProvenanceAdapter satisfies pypihosted.ProvenanceIngester over a real
+// *provenance.Ingester. Unlike the npm adapter it reports the verification
+// outcome, which a registry's attestation policy acts on: a failed
+// verification is a successful Ingest call whose statement says so.
+type pypiProvenanceAdapter struct{ ing *provenance.Ingester }
+
+func (a pypiProvenanceAdapter) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
+	stmt, err := a.ing.Ingest(ctx, tenantID, provenance.Subject{Ecosystem: ecosystem, Name: name, Digest: digest}, evidence)
+	switch {
+	case errors.Is(err, provenance.ErrMalformedEvidence):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return stmt.Status == provenance.StatusVerified, nil
+}
+
 // pypiProvenanceIngester is npmProvenanceIngester for the hosted PyPI
 // handler: nil unless the ingester was wired.
 func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
@@ -74,7 +92,7 @@ func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
 	if !ok || ing == nil {
 		return nil
 	}
-	return provenanceIngestAdapter{ing: ing}
+	return pypiProvenanceAdapter{ing: ing}
 }
 
 // newProvenanceExtension wires up SLSA/in-toto build-provenance

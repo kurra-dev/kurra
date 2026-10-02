@@ -138,6 +138,9 @@ func readAnchorAttrs(file map[string]any, attrs map[string]string) {
 			break
 		}
 	}
+	if v, ok := attrs["data-provenance"]; ok && v != "" {
+		file["provenance"] = v
+	}
 	if v, ok := attrs["data-gpg-sig"]; ok {
 		file["gpg-sig"] = v == "true"
 	}
@@ -261,6 +264,9 @@ func RenderHTML(doc map[string]any, name string) []byte {
 		if v, ok := metadataAttr(f); ok {
 			attr := html.EscapeString(v)
 			b.WriteString(" data-core-metadata=\"" + attr + "\" data-dist-info-metadata=\"" + attr + "\"")
+		}
+		if p, _ := f["provenance"].(string); p != "" {
+			b.WriteString(" data-provenance=\"" + html.EscapeString(p) + "\"")
 		}
 		switch y := f["yanked"].(type) {
 		case bool:
