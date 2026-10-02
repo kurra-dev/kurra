@@ -151,20 +151,20 @@ type PyPIHosted interface {
 	HandleUpload(c *gin.Context)
 }
 
-// GoModuleHosted serves a tenant's own uploaded Go module instead of (or
-// alongside) the proxy.golang.org mirror — see Deps.GoModuleHosted's doc.
-// The implementation (internal/gomodhosted) imports this package, so the
-// router reaches it through this interface. There's no write method:
-// GOPROXY has no public write protocol, so the write side is a plain
-// /api/v1 admin route the implementation registers through ExtendRoutes.
-// ServeMeta handles "@latest"/"@v/list" (metaPath, matching
-// goModHandler's own two literal suffixes); ServeContent handles a
-// specific version's "info"/"mod"/"zip" (ext, matching splitGoModFile's
-// three extensions). Both report false (caller falls through to the
-// mirror) if nothing's been uploaded by that path.
+// GoModuleHosted serves the Go registries of kind hosted — see
+// Deps.GoModuleHosted's doc. The implementation (internal/gomodhosted)
+// imports this package, so the router reaches it through this interface.
+// There's no write method: GOPROXY has no public write protocol, so the write
+// side is a plain /api/v1 admin route the implementation registers through
+// ExtendRoutes. ServeMeta handles "@latest"/"@v/list" (metaPath, matching
+// goModHandler's own two literal suffixes); ServeContent handles a specific
+// version's "info"/"mod"/"zip" (ext, matching splitGoModFile's three
+// extensions; escapedVersion is the version as it appears in the URL). Both
+// answer for the resolved registry reg from what was uploaded to it, a miss
+// being a 404 and never a fall-through to the proxy.golang.org mirror.
 type GoModuleHosted interface {
-	ServeMeta(c *gin.Context, principal auth.Principal, escapedModule, metaPath string) (served bool)
-	ServeContent(c *gin.Context, principal auth.Principal, escapedModule, version, ext string) (served bool)
+	ServeMeta(c *gin.Context, reg registries.Registry, escapedModule, metaPath string)
+	ServeContent(c *gin.Context, reg registries.Registry, escapedModule, escapedVersion, ext string)
 }
 
 // TerraformModulePublishExtension optionally serves a tenant's own
@@ -562,10 +562,9 @@ type Deps struct {
 	// reads and 405 on upload.
 	PyPIHosted PyPIHosted
 
-	// GoModuleHosted serves a tenant's own uploaded Go modules alongside
-	// the proxy.golang.org mirror. cmd/kurra always sets it; when nil
-	// (router tests that don't exercise uploads) every /go/ request is the
-	// mirror.
+	// GoModuleHosted serves the Go registries of kind hosted under
+	// /go/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404.
 	GoModuleHosted GoModuleHosted
 
 	// TerraformModulePublish optionally serves a tenant's own uploaded
@@ -876,8 +875,9 @@ func NewRouter(deps Deps) http.Handler {
 	// registerRubyGemsRoutes.
 	registerRubyGemsRoutes(engine, deps)
 
-	// Go modules — see gomod.go's doc comment.
-	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
+	// Go modules — registry-addressed under /go/<slug>/; see
+	// registerGoRoutes.
+	registerGoRoutes(engine, deps)
 
 	// Cargo (Rust) — registry-addressed under /cargo/<slug>/; see
 	// registerCargoRoutes.

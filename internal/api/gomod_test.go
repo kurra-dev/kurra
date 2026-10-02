@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	gomodreg "github.com/kurra-dev/kurra/internal/registry/gomod"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -26,6 +27,15 @@ func (gomodFakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosyste
 }
 func (gomodFakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
 	return nil, nil
+}
+
+// withTestGoMirror stands in for the auth and registry-resolution
+// middleware: a principal of tenant t1 and a Go mirror registry.
+func withTestGoMirror(c *gin.Context) {
+	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		ID: "reg-go", TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "go-proxy", Addressing: registries.AddressingPath,
+	})
 }
 
 func TestSplitGoModFile(t *testing.T) {
@@ -79,7 +89,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@latest"}}
-		withTestPrincipal(c)
+		withTestGoMirror(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -94,7 +104,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors/@v/list"}}
-	withTestPrincipal(c)
+	withTestGoMirror(c)
 	callHandler(c, handler)
 	if rec.Code != http.StatusOK || rec.Body.String() != "v0.8.0\nv0.9.0\nv0.9.1\n" {
 		t.Fatalf("@v/list: status = %d, body = %q", rec.Code, rec.Body.String())
@@ -132,7 +142,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "module", Value: "/" + modPath}}
-		withTestPrincipal(c)
+		withTestGoMirror(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -157,7 +167,7 @@ func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "module", Value: "/github.com/pkg/errors"}}
-	withTestPrincipal(c)
+	withTestGoMirror(c)
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusNotFound {
@@ -193,7 +203,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				rec := httptest.NewRecorder()
 				c := newTestContext(rec, req)
 				c.Params = gin.Params{{Key: "module", Value: "/example.com/m/@v/" + file}}
-				withTestPrincipal(c)
+				withTestGoMirror(c)
 				callHandler(c, handler)
 				if rec.Code != tc.want {
 					t.Fatalf("%s: status = %d, want %d", file, rec.Code, tc.want)
@@ -224,7 +234,7 @@ func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "module", Value: tc.modulePath}}
-			withTestPrincipal(c)
+			withTestGoMirror(c)
 			callHandler(c, handler)
 
 			if rec.Code != http.StatusBadRequest {
@@ -256,7 +266,7 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: gomodFakeUsageStore{}}
 
 	engine := gin.New()
-	engine.GET("/go/*module", func(c *gin.Context) { withTestPrincipal(c) }, goModHandler(deps))
+	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirror(c) }, goModHandler(deps))
 	return engine, paths
 }
 
@@ -266,23 +276,23 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 func TestGoModHandler_RejectsInvalidModuleOrVersion(t *testing.T) {
 	router, paths := goModNameTestRouter(t)
 	for _, p := range []string{
-		"/go/github.com/foo/bar%3Fx=1/@v/v1.0.0.zip",
-		"/go/github.com/foo/bar%23x/@v/v1.0.0.info",
-		"/go/github.com/foo/bar%3Fx=1/@v/list",
-		"/go/github.com/foo/bar%23x/@latest",
-		"/go/%2e%2e/%2e%2e/etc/@latest",
-		"/go/github.com//bar/@v/v1.0.0.mod",
-		"/go/github.com/foo//@v/list",
-		"/go/github.com/Foo/bar/@v/v1.0.0.mod",
-		"/go/github.com/foo/bar!/@v/v1.0.0.mod",
-		"/go/github.com/foo/b%00ar/@v/v1.0.0.mod",
-		"/go/github.com/foo/b%20ar/@latest",
-		"/go/github.com/foo/bar/@v/v1.0.0%3Fx.info",
-		"/go/github.com/foo/bar/@v/v1.0.0%00.info",
-		"/go/github.com/foo/bar/@v/V1.0.0.mod",
-		"/go/github.com/foo/bar/@v/master.zip",
-		"/go/github.com/foo/bar/@v/v1.0.zip",
-		"/go/github.com/foo/bar/@v/v1.0.0+build.mod",
+		"/go/go-proxy/github.com/foo/bar%3Fx=1/@v/v1.0.0.zip",
+		"/go/go-proxy/github.com/foo/bar%23x/@v/v1.0.0.info",
+		"/go/go-proxy/github.com/foo/bar%3Fx=1/@v/list",
+		"/go/go-proxy/github.com/foo/bar%23x/@latest",
+		"/go/go-proxy/%2e%2e/%2e%2e/etc/@latest",
+		"/go/go-proxy/github.com//bar/@v/v1.0.0.mod",
+		"/go/go-proxy/github.com/foo//@v/list",
+		"/go/go-proxy/github.com/Foo/bar/@v/v1.0.0.mod",
+		"/go/go-proxy/github.com/foo/bar!/@v/v1.0.0.mod",
+		"/go/go-proxy/github.com/foo/b%00ar/@v/v1.0.0.mod",
+		"/go/go-proxy/github.com/foo/b%20ar/@latest",
+		"/go/go-proxy/github.com/foo/bar/@v/v1.0.0%3Fx.info",
+		"/go/go-proxy/github.com/foo/bar/@v/v1.0.0%00.info",
+		"/go/go-proxy/github.com/foo/bar/@v/V1.0.0.mod",
+		"/go/go-proxy/github.com/foo/bar/@v/master.zip",
+		"/go/go-proxy/github.com/foo/bar/@v/v1.0.zip",
+		"/go/go-proxy/github.com/foo/bar/@v/v1.0.0+build.mod",
 	} {
 		t.Run(p, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -301,14 +311,14 @@ func TestGoModHandler_RejectsInvalidModuleOrVersion(t *testing.T) {
 // forms still reach the upstream, escaped exactly as the go tool sent them.
 func TestGoModHandler_AcceptsEscapedModuleAndVersion(t *testing.T) {
 	cases := []struct{ req, upstream string }{
-		{"/go/github.com/!burnt!sushi/toml/@v/v1.0.0.info", "/github.com/!burnt!sushi/toml/@v/v1.0.0.info"},
-		{"/go/github.com/foo/bar/@v/v1.0.0-%21r%21c1.info", "/github.com/foo/bar/@v/v1.0.0-!r!c1.info"},
-		{"/go/github.com/foo/bar/@v/v1.0.0-%21r%21c1.mod", "/github.com/foo/bar/@v/v1.0.0-!r!c1.mod"},
-		{"/go/github.com/docker/docker/@v/v20.10.24+incompatible.mod", "/github.com/docker/docker/@v/v20.10.24+incompatible.mod"},
-		{"/go/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip", "/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip"},
-		{"/go/github.com/foo/bar/@v/master.info", "/github.com/foo/bar/@v/master.info"},
-		{"/go/golang.org/x/@v/list", "/golang.org/x/@v/list"},
-		{"/go/github.com/!burnt!sushi/toml/@latest", "/github.com/!burnt!sushi/toml/@latest"},
+		{"/go/go-proxy/github.com/!burnt!sushi/toml/@v/v1.0.0.info", "/github.com/!burnt!sushi/toml/@v/v1.0.0.info"},
+		{"/go/go-proxy/github.com/foo/bar/@v/v1.0.0-%21r%21c1.info", "/github.com/foo/bar/@v/v1.0.0-!r!c1.info"},
+		{"/go/go-proxy/github.com/foo/bar/@v/v1.0.0-%21r%21c1.mod", "/github.com/foo/bar/@v/v1.0.0-!r!c1.mod"},
+		{"/go/go-proxy/github.com/docker/docker/@v/v20.10.24+incompatible.mod", "/github.com/docker/docker/@v/v20.10.24+incompatible.mod"},
+		{"/go/go-proxy/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip", "/github.com/foo/bar/@v/v0.0.0-20230101000000-abcdef123456.zip"},
+		{"/go/go-proxy/github.com/foo/bar/@v/master.info", "/github.com/foo/bar/@v/master.info"},
+		{"/go/go-proxy/golang.org/x/@v/list", "/golang.org/x/@v/list"},
+		{"/go/go-proxy/github.com/!burnt!sushi/toml/@latest", "/github.com/!burnt!sushi/toml/@latest"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.req, func(t *testing.T) {

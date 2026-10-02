@@ -4793,58 +4793,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/go-modules": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (e.g. \"v1.0.0\"), \"zip\" (the\nmodule source zip, following the standard Go module zip layout: files rooted\nunder \"\u003cmodule\u003e@\u003cversion\u003e/\").",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "publish"
-                ],
-                "summary": "Upload a tenant's own Go module",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "{ok: true}",
-                        "schema": {
-                            "type": "object"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: invalid module/version/zip",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: version already published",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/helm-registries": {
             "get": {
                 "security": [
@@ -6635,6 +6583,101 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"module\" (the module path,\nunescaped, e.g. \"example.com/acme/foo\"), \"version\" (canonical, e.g. \"v1.0.0\" or\n\"v2.0.0+incompatible\"), \"zip\" (the module source zip, following the standard Go\nmodule zip layout: files rooted under \"\u003cmodule\u003e@\u003cversion\u003e/\"). The module path and\nversion must be valid for each other, the zip must pass the checks `go` itself\napplies (size limits, no symlinks, no nested modules), and its go.mod must\ndeclare the module path; a +incompatible version may omit go.mod. A version\ncannot be uploaded twice, nor again after it was removed.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload a Go module to a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Go registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module path",
+                        "name": "module",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Canonical version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Module zip",
+                        "name": "zip",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true, module, version}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid module/version/zip",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "module zip too large",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12088,19 +12131,26 @@
                 }
             }
         },
-        "/go/{module}": {
+        "/go/{slug}/{module}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list (both\nlive-proxied, mutable), or {module}/@v/{version}.{info,mod,zip}\n(cache-through, immutable once published).",
+                "description": "https://go.dev/ref/mod#goproxy-protocol. module captures the whole\nremaining path, one of: {module}/@latest, {module}/@v/list, or\n{module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its\nuploaded modules, and a module or version it does not have is a 404 that\nnever reaches an upstream. A mirror live-proxies @latest and @v/list and\nserves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic\n(netrc, any user name) credentials.",
                 "tags": [
                     "go"
                 ],
                 "summary": "Go module proxy (GOPROXY protocol)",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}",
@@ -12117,13 +12167,13 @@
                         }
                     },
                     "404": {
-                        "description": "malformed @v path",
+                        "description": "unknown registry, module or version, or a malformed @v path",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream or storage unavailable",
                         "schema": {
                             "type": "string"
                         }

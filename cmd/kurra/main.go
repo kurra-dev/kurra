@@ -170,6 +170,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
+	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -696,15 +697,17 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm, PyPI, Cargo and RubyGems
-	// rows (hooks).
+	// Purging a registry also deletes its hosted npm, PyPI, Cargo, RubyGems and
+	// Go rows (hooks).
 	npmPackages := npmpackagepg.New(database)
 	pypiPackages := pypipackagepg.New(database)
 	cargoPackages := cargopackagepg.New(database)
 	rubygemsPackages := rubygemspackagepg.New(database)
+	gomodPackages := gomodpackagepg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
+		gomodpackage.NewPurgeHook(gomodPackages),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
@@ -923,14 +926,14 @@ func main() {
 	// hosted-registry entitlement per request. GOPROXY has no public write
 	// protocol, so the write side is an admin-API route.
 	goModuleHosted := &gomodhosted.Handler{
-		Store:          gomodpackagepg.New(database),
+		Store:          gomodPackages,
 		Gateway:        gateway,
 		Usage:          usageStore,
 		Entitlement:    entitlementChecker,
 		MaxUploadBytes: cfg.PublishLimits.Go,
 	}
-	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		goModuleHosted.RegisterRoutes(admin)
+	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		goModuleHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Uploading a tenant's own Terraform modules is likewise an
