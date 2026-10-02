@@ -54,6 +54,14 @@ func writeReservationError(c *gin.Context, tenantID string, err error, what stri
 	}
 }
 
+// invalidateDeny drops cached mirror deny decisions for the ecosystem in
+// every tenant: reservations apply across the whole organization.
+func invalidateDeny(deps Deps, ecosystem string) {
+	if deps.DenyInvalidator != nil {
+		deps.DenyInvalidator.Invalidate("", ecosystem)
+	}
+}
+
 func recordReservationAudit(c *gin.Context, deps Deps, action string, reg registries.Registry, r reservations.Reservation) {
 	recordRegistryAudit(c, deps, action, reg,
 		" reservation_id="+r.ID+" pattern="+strconv.Quote(r.NormalizedPattern))
@@ -117,6 +125,7 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 			writeReservationError(c, tenantID, err, "add reservation")
 			return
 		}
+		invalidateDeny(deps, reg.Ecosystem)
 		recordReservationAudit(c, deps, audit.ActionReservationAdd, reg, r)
 		c.JSON(http.StatusCreated, r)
 	}
@@ -198,6 +207,7 @@ func removeReservationHandler(deps Deps) gin.HandlerFunc {
 			writeReservationError(c, tenantID, err, "remove reservation")
 			return
 		}
+		invalidateDeny(deps, reg.Ecosystem)
 		recordReservationAudit(c, deps, audit.ActionReservationRemove, reg, r)
 		c.Status(http.StatusNoContent)
 	}

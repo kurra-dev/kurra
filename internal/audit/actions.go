@@ -47,6 +47,7 @@ const (
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionReservationAdd             = "registry.reservation_add"
 	ActionReservationRemove          = "registry.reservation_remove"
+	ActionEverHostedRelease          = "ever_hosted.release"
 	ActionUpstreamCreate             = "upstream.create"
 	ActionUpstreamDelete             = "upstream.delete"
 	ActionAptUpstreamCreate          = "apt_upstream.create"
