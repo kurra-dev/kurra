@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/enterprise/licensecompliance"
 	licensecompliancepg "github.com/kurra-dev/kurra/enterprise/licensecompliance/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -98,7 +99,7 @@ func newNpmLicenseFetcher(gateway *cache.Gateway, adapter *npm.Adapter) *npmLice
 // FetchLicense implements licensecompliance.LicenseFetcher.
 func (f *npmLicenseFetcher) FetchLicense(ctx context.Context, name, version string) (string, bool, error) {
 	art := registry.Artifact{Ecosystem: "npm", Name: name}
-	if err := f.gateway.WaitUpstream(ctx, art, f.adapter); err != nil {
+	if err := f.gateway.WaitUpstream(ctx, auth.Principal{}, art, f.adapter); err != nil {
 		return "", false, fmt.Errorf("licensecompliance: rate limit wait: %w", err)
 	}
 
