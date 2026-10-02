@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // fakeHostedNpmPublish is an NpmHosted whose only behavior is
@@ -24,15 +24,11 @@ type fakeHostedNpmPublish struct {
 	err    error
 }
 
-func (fakeHostedNpmPublish) ServeTarball(*gin.Context, auth.Principal, string, string) bool {
-	return false
-}
-func (fakeHostedNpmPublish) ServeMetadata(*gin.Context, auth.Principal, string) bool { return false }
-func (fakeHostedNpmPublish) ServeDistTagsList(*gin.Context, auth.Principal, string) bool {
-	return false
-}
-func (fakeHostedNpmPublish) HandlePublish(*gin.Context) {}
-func (fakeHostedNpmPublish) HandleDelete(*gin.Context)  {}
+func (fakeHostedNpmPublish) ServeTarball(*gin.Context, registries.Registry, string, string) {}
+func (fakeHostedNpmPublish) ServeMetadata(*gin.Context, registries.Registry, string)        {}
+func (fakeHostedNpmPublish) ServeDistTagsList(*gin.Context, registries.Registry, string)    {}
+func (fakeHostedNpmPublish) HandlePublish(*gin.Context)                                     {}
+func (fakeHostedNpmPublish) HandleDelete(*gin.Context)                                      {}
 
 func (f fakeHostedNpmPublish) HostedNames(_ context.Context, _ string, names []string) (map[string]bool, error) {
 	if f.err != nil {
@@ -84,7 +80,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
 		deps.NpmHosted = hosted
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"],"acme-internal":["2.0.0"]}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -107,7 +103,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		body := `{"name":"app","version":"1.0.0","requires":{"lodash":"^4","@acme/secret":"^1"},` +
 			`"dependencies":{"lodash":{"version":"4.17.4"},` +
 			`"@acme/secret":{"version":"1.0.0","requires":{"minimist":"1.2.0"},"dependencies":{"minimist":{"version":"1.2.0"}}}}}`
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/audits/quick", "cg_test", []byte(body))
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "cg_test", []byte(body))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -131,7 +127,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmAdvisoryTestDeps(store, fetch, nil)
 		deps.NpmHosted = hosted
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"]}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -152,7 +148,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
 		deps.NpmHosted = fakeHostedNpmPublish{err: errors.New("db down")}
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"@acme/secret":["1.0.0"]}`))
 		if rec.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want 502", rec.Code)

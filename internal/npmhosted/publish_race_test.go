@@ -20,6 +20,8 @@ import (
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
@@ -55,11 +57,20 @@ func newPostgresNpmPublishRouter(t *testing.T) http.Handler {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 
+	// A real hosted registry, so the package rows' foreign keys hold.
+	registryStore := registriespg.New(database, "")
+	if _, err := registryStore.Create(ctx, registries.Registry{
+		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main",
+	}); err != nil {
+		t.Fatalf("create hosted registry: %v", err)
+	}
+
 	deps, _ := newNpmPublishTestDeps(t)
 	deps.Tokens = &fakeTokenStore{
 		validToken: "cg_test",
 		principal:  auth.Principal{TenantID: tenant.ID, Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}
+	deps.RegistryResolver = registries.NewResolver(registryStore)
 	deps.NpmHosted.(*npmhosted.Handler).Store = npmpackagepg.New(database)
 	return api.NewRouter(deps)
 }
@@ -81,7 +92,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 			defer wg.Done()
 			body := buildNpmPublishBody("race-pad", "1.0.0", fmt.Sprintf("bytes-from-publisher-%d", i))
 			<-start
-			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/race-pad", "cg_test", body).Code
+			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/main/race-pad", "cg_test", body).Code
 		}()
 	}
 	close(start)
@@ -101,7 +112,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 		t.Fatalf("created = %d of %d, want exactly 1 (codes %v)", created, n, codes)
 	}
 
-	rec := doNpmRequest(router, http.MethodGet, "/npm/race-pad", "cg_test", nil)
+	rec := doNpmRequest(router, http.MethodGet, "/npm/main/race-pad", "cg_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("packument GET status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -117,7 +128,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 	}
 	want := doc.Versions["1.0.0"].Dist.Integrity
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/race-pad/-/race-pad-1.0.0.tgz", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/race-pad/-/race-pad-1.0.0.tgz", "cg_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tarball GET status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}

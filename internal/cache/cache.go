@@ -1435,5 +1435,8 @@ func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapte
 // so two different OCI upstreams configured by the same tenant don't
 // collide on one cache entry for the same repo path.
 func storageKey(principal auth.Principal, art registry.Artifact) string {
+	if art.StorageKey != "" {
+		return art.StorageKey
+	}
 	return fmt.Sprintf("%s/%s", principal.TenantID, art.CacheKey())
 }

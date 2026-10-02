@@ -28,7 +28,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	return NewRouter(deps)
+	return NewRouter(withNpmRegistries(deps))
 }
 
 // TestNpmMetadataGET_OversizePackumentIs502 covers that an upstream
@@ -36,7 +36,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 func TestNpmMetadataGET_OversizePackumentIs502(t *testing.T) {
 	const limit = 4096
 	body := &countingBody{head: `{"name":"left-pad","pad":"`, endless: true}
-	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -51,7 +51,7 @@ func TestNpmMetadataGET_AtLimitPackumentStillServed(t *testing.T) {
 	prefix, suffix := `{"name":"left-pad","pad":"`, `"}`
 	doc := prefix + strings.Repeat("a", limit-len(prefix)-len(suffix)) + suffix
 	body := &countingBody{head: doc}
-	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %.200s)", rec.Code, rec.Body.String())
 	}

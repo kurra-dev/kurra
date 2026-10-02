@@ -9416,9 +9416,14 @@ paths:
       summary: mvn deploy
       tags:
       - maven
-  /npm/{pkg}:
+  /npm/{slug}/{pkg}:
     delete:
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag
         in: path
         name: pkg
@@ -9438,6 +9443,10 @@ paths:
           description: not found
           schema:
             type: string
+        "405":
+          description: the registry is a mirror
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: npm unpublish / dist-tag rm
@@ -9445,14 +9454,17 @@ paths:
       - npm
     get:
       description: |-
-        A tenant's own published package (see PUT), if one exists by this
-        name; otherwise package metadata (live-proxied from registry.npmjs.org
-        or a tenant's configured private upstream, dist.tarball URLs rewritten
-        to point back here) when pkg has no "/-/" tarball segment, or a tarball
-        fetch (cached, for the mirror; direct, for a published package) when it
-        does. pkg captures the whole remaining path; it's not a single path
-        segment.
+        Package metadata when pkg has no "/-/" tarball segment, or a tarball
+        fetch when it does. A hosted registry serves what was published to it;
+        a mirror proxies registry.npmjs.org (or a tenant's configured private
+        upstream) with dist.tarball URLs rewritten to point back here. pkg
+        captures the whole remaining path; it's not a single path segment.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Package name, or name/-/tarball for a tarball fetch
         in: path
         name: pkg
@@ -9466,7 +9478,11 @@ paths:
         "401":
           description: missing/invalid token
           schema:
-            type: string
+            type: object
+        "404":
+          description: unknown registry or package
+          schema:
+            type: object
         "502":
           description: upstream unavailable
           schema:
@@ -9484,6 +9500,11 @@ paths:
         always live-proxies straight to it instead, uncached, status and body
         relayed as upstream sent them.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: -/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick
         in: path
         name: pkg
@@ -9522,6 +9543,11 @@ paths:
         version's "deprecated" field). PUT /-/package/{pkg}/dist-tags/{tag}: npm
         dist-tag add, body is the target version as a bare JSON string.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag
         in: path
         name: pkg
@@ -9537,6 +9563,10 @@ paths:
             (JSON error with code quota_exceeded)
           schema:
             type: string
+        "405":
+          description: the registry is a mirror
+          schema:
+            type: object
         "409":
           description: version already published
           schema:

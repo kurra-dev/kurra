@@ -36,7 +36,7 @@ func npmSecurityTestDeps(settings map[string]any) Deps {
 	if settings != nil {
 		deps.Gateway.Settings = fakeSettingsResolver{settings: settings}
 	}
-	return deps
+	return withNpmRegistries(deps)
 }
 
 // TestNpmSecurityAdvisoriesBulk_PassesThroughVerbatim checks a 200 from
@@ -57,7 +57,7 @@ func TestNpmSecurityAdvisoriesBulk_PassesThroughVerbatim(t *testing.T) {
 	router := NewRouter(deps)
 
 	reqBody := []byte(`{"lodash":["4.17.4"]}`)
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", reqBody)
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", reqBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -88,7 +88,7 @@ func TestNpmSecurityAuditsQuick_PassesThroughVerbatim(t *testing.T) {
 	router := NewRouter(deps)
 
 	reqBody := []byte(`{"name":"test","version":"1.0.0","requires":{"left-pad":"1.3.0"},"dependencies":{"left-pad":{"version":"1.3.0"}}}`)
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/audits/quick", "cg_test", reqBody)
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "cg_test", reqBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -109,7 +109,7 @@ func TestNpmSecurity_UpstreamNonOKRelayedAsIs(t *testing.T) {
 	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: upstream.URL})
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{}`))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
@@ -132,7 +132,7 @@ func TestNpmSecurity_BodyTooLargeReturns413(t *testing.T) {
 	router := NewRouter(deps)
 
 	oversized := bytes.Repeat([]byte("a"), npmSecurityMaxBodyBytes+1)
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", oversized)
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", oversized)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413", rec.Code)
 	}
@@ -161,7 +161,7 @@ func TestNpmSecurity_UsesTenantConfiguredUpstream(t *testing.T) {
 	deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: private.URL})
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -177,7 +177,7 @@ func TestNpmSecurity_MissingAuthReturns401(t *testing.T) {
 	deps := npmSecurityTestDeps(nil)
 	router := NewRouter(deps)
 
-	req := httptest.NewRequest(http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", bytes.NewReader([]byte(`{}`)))
+	req := httptest.NewRequest(http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", bytes.NewReader([]byte(`{}`)))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
@@ -191,7 +191,7 @@ func TestNpmSecurity_UnknownSubpathReturns404(t *testing.T) {
 	deps := npmSecurityTestDeps(nil)
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/-/npm/v1/security/something-else", "cg_test", []byte(`{}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/something-else", "cg_test", []byte(`{}`))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}

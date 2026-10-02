@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -62,6 +63,42 @@ func RegistryNotFound(c *gin.Context) {
 	WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
 }
 
+// RegistryPublicURL is the URL clients use for reg (see registries.PublicURL),
+// built on the configured public base URL. An empty baseURL, which only a
+// test setup has, falls back to the request's own scheme and host.
+func RegistryPublicURL(c *gin.Context, baseURL string, reg registries.Registry) string {
+	if baseURL == "" {
+		baseURL = SelfBaseURL(c)
+	}
+	return registries.PublicURL(reg, baseURL)
+}
+
+type resolveConfig struct {
+	writeError func(c *gin.Context, status int, code, message string)
+	readOnly   bool
+}
+
+// ResolveOption adjusts ResolveRegistry.
+type ResolveOption func(*resolveConfig)
+
+// WithRegistryErrors replaces the error writer, for protocols whose clients
+// expect their own error body (npm prints {"error": "..."}). The writer must
+// abort the request.
+func WithRegistryErrors(write func(c *gin.Context, status int, code, message string)) ResolveOption {
+	return func(cfg *resolveConfig) {
+		cfg.writeError = func(c *gin.Context, status int, code, message string) {
+			write(c, status, code, message)
+			c.Abort()
+		}
+	}
+}
+
+// AsReadRequest makes ResolveRegistry check the read permission whatever the
+// request method, for POST routes that only read (npm audit).
+func AsReadRequest() ResolveOption {
+	return func(cfg *resolveConfig) { cfg.readOnly = true }
+}
+
 // ResolveRegistry is middleware for path-addressed registry routes such as
 // /<ecosystem>/:slug/... . It must run after the ecosystem's auth middleware.
 // It resolves the slug (route parameter slugParam) among the authenticated
@@ -69,12 +106,20 @@ func RegistryNotFound(c *gin.Context) {
 // permission the ecosystem needs for the request method, and attaches the
 // registry for handlers (RegistryFrom, registries.FromContext). An unknown or
 // removed slug is a 404 and a missing permission a 403, both in the shared
-// error envelope.
-func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string) gin.HandlerFunc {
+// error envelope unless WithRegistryErrors says otherwise.
+func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string, opts ...ResolveOption) gin.HandlerFunc {
+	var cfg resolveConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
+	writeError := cfg.writeError
+	if writeError == nil {
+		writeError = func(c *gin.Context, status int, code, message string) { WriteError(c, status, code, message) }
+	}
 	return func(c *gin.Context) {
 		v, ok := c.Get(principalContextKey)
 		if !ok {
-			WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "authentication required")
+			writeError(c, http.StatusUnauthorized, CodeUnauthorized, "authentication required")
 			return
 		}
 		principal := v.(auth.Principal)
@@ -82,14 +127,19 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string)
 		reg, err := resolver.ResolvePath(c.Request.Context(), principal.TenantID, ecosystem, c.Param(slugParam))
 		switch {
 		case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
-			RegistryNotFound(c)
+			writeError(c, http.StatusNotFound, CodeNotFound, "registry not found")
 			return
 		case err != nil:
-			WriteInternalError(c, err, "resolve registry")
+			slog.ErrorContext(c.Request.Context(), "resolve registry", "error", err)
+			writeError(c, http.StatusInternalServerError, CodeInternalError, "internal error")
 			return
 		}
-		if perm := RegistryPermission(ecosystem, c.Request.Method); perm != "" && !HasPermission(principal, perm) {
-			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
+		method := c.Request.Method
+		if cfg.readOnly {
+			method = http.MethodGet
+		}
+		if perm := RegistryPermission(ecosystem, method); perm != "" && !HasPermission(principal, perm) {
+			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
 		}
 
