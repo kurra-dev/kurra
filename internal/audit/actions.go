@@ -48,6 +48,8 @@ const (
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionReservationAdd             = "registry.reservation_add"
 	ActionReservationRemove          = "registry.reservation_remove"
+	ActionSigningKeyAdd              = "registry.signing_key_add"
+	ActionSigningKeyRevoke           = "registry.signing_key_revoke"
 	ActionEverHostedRelease          = "ever_hosted.release"
 	ActionUpstreamCreate             = "upstream.create"
 	ActionUpstreamDelete             = "upstream.delete"

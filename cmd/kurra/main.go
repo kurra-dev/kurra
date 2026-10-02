@@ -191,6 +191,7 @@ import (
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
+	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/telemetry"
@@ -1057,6 +1058,7 @@ func main() {
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
 		DenyInvalidator:       mirrorDenier,
+		SigningKeys:           signingkeyspg.New(database),
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,

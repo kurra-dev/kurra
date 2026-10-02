@@ -1,0 +1,225 @@
+package api
+
+import (
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
+)
+
+const maxSigningKeyLabelLen = 200
+
+type addSigningKeyRequest struct {
+	// Label is a free-form name for the key(s), for example "release".
+	Label string `json:"label"`
+	// PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
+	// form base64-encoded. Private key material is refused.
+	PublicKey string `json:"public_key"`
+} //@name AddSigningKeyRequest
+
+func writeSigningKeyError(c *gin.Context, err error, what string) {
+	switch {
+	case errors.Is(err, signingkeys.ErrNotFound):
+		WriteError(c, http.StatusNotFound, CodeNotFound, "not found")
+	case errors.Is(err, signingkeys.ErrNotHosted):
+		validationFailure(c, "registry_id", "signing keys apply to hosted registries only")
+	case errors.Is(err, signingkeys.ErrRegistryInactive):
+		WriteError(c, http.StatusConflict, CodeConflict, "registry is removed; restore it before adding signing keys")
+	case errors.Is(err, signingkeys.ErrDuplicate):
+		WriteError(c, http.StatusConflict, CodeConflict, "a key with this fingerprint is already registered on this registry",
+			FieldError{Field: "public_key", Message: "already registered"})
+	case errors.Is(err, signingkeys.ErrAlreadyRevoked):
+		WriteError(c, http.StatusConflict, CodeConflict, "key is already revoked")
+	case errors.Is(err, signingkeys.ErrPrivateKey):
+		validationFailure(c, "public_key", "must be a public key; private key material is never accepted")
+	case errors.Is(err, signingkeys.ErrInvalidKey), errors.Is(err, signingkeys.ErrKeyExpired),
+		errors.Is(err, signingkeys.ErrKeyRevoked), errors.Is(err, signingkeys.ErrWeakKey),
+		errors.Is(err, signingkeys.ErrWeakHash):
+		validationFailure(c, "public_key", strings.TrimPrefix(err.Error(), "signingkeys: "))
+	default:
+		WriteInternalError(c, err, what)
+	}
+}
+
+// decodePublicKey returns the keyring bytes from an armored string or a
+// base64 binary keyring.
+func decodePublicKey(s string) ([]byte, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, false
+	}
+	if strings.HasPrefix(s, "-----BEGIN") {
+		return []byte(s), true
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	return b, err == nil
+}
+
+func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registries.Registry, k signingkeys.Key) {
+	recordRegistryAudit(c, deps, action, reg, " signing_key_id="+k.ID+" fingerprint="+k.Fingerprint)
+}
+
+// addSigningKeyHandler registers public keys on a hosted registry.
+//
+// @Summary		Register signing keys on a hosted registry
+// @Description	Requires the `registries:admin` permission on `tenant_id` and a license that includes
+// @Description	hosted registries. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
+// @Description	form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
+// @Description	signatures against these keys and never holds private keys: a keyring containing private key
+// @Description	material, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with
+// @Description	SHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already
+// @Description	registered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.
+// @Tags			registries
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string					true	"Tenant ID"
+// @Param			registry_id	path	string					true	"Registry ID"
+// @Param			body		body	addSigningKeyRequest	true	"Public key"
+// @Success		201	{object}	object{data=[]signingkeys.Key}
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: fingerprint already registered, or the registry is removed"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unusable key, or the registry is not hosted"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys [post]
+func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		var req addSigningKeyRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		ctx := c.Request.Context()
+		reg, err := deps.Registries.GetAny(ctx, tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "get registry")
+			return
+		}
+		if reg.Kind != registries.KindHosted {
+			validationFailure(c, "registry_id", "signing keys apply to hosted registries only")
+			return
+		}
+		if len(req.Label) > maxSigningKeyLabelLen {
+			validationFailure(c, "label", "is too long")
+			return
+		}
+		raw, ok := decodePublicKey(req.PublicKey)
+		if !ok {
+			validationFailure(c, "public_key", "is required: an armored public key or a base64 binary keyring")
+			return
+		}
+		parsed, err := signingkeys.Parse(raw)
+		if err != nil {
+			writeSigningKeyError(c, err, "parse signing key")
+			return
+		}
+		if !requireHostedLicense(c, deps) {
+			return
+		}
+		keys, err := deps.SigningKeys.Add(ctx, tenantID, reg.ID, req.Label, PrincipalFrom(c).UserID, parsed)
+		if err != nil {
+			writeSigningKeyError(c, err, "add signing key")
+			return
+		}
+		for _, k := range keys {
+			recordSigningKeyAudit(c, deps, audit.ActionSigningKeyAdd, reg, k)
+		}
+		c.JSON(http.StatusCreated, gin.H{"data": keys})
+	}
+}
+
+// listSigningKeysHandler lists a hosted registry's signing keys.
+//
+// @Summary		List a hosted registry's signing keys
+// @Description	Requires the `registries:admin` permission on `tenant_id`. Revoked keys are included
+// @Description	with `revoked_at` set. Works whatever the license state.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			registry_id	path	string	true	"Registry ID"
+// @Success		200	{object}	object{data=[]signingkeys.Key}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: the registry is not hosted"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys [get]
+func listSigningKeysHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		reg, err := deps.Registries.GetAny(ctx, tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "get registry")
+			return
+		}
+		if reg.Kind != registries.KindHosted {
+			validationFailure(c, "registry_id", "signing keys apply to hosted registries only")
+			return
+		}
+		keys, err := deps.SigningKeys.List(ctx, tenantID, reg.ID)
+		if err != nil {
+			writeSigningKeyError(c, err, "list signing keys")
+			return
+		}
+		if keys == nil {
+			keys = []signingkeys.Key{}
+		}
+		c.JSON(http.StatusOK, gin.H{"data": keys})
+	}
+}
+
+// revokeSigningKeyHandler revokes a registered key.
+//
+// @Summary		Revoke a signing key
+// @Description	Requires the `registries:admin` permission on `tenant_id`. The key stays listed with
+// @Description	`revoked_at` set and is no longer used to verify signatures. Works whatever the license
+// @Description	state and the registry's state. Revoking twice is a 409.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			registry_id	path	string	true	"Registry ID"
+// @Param			key_id		path	string	true	"Signing key ID"
+// @Success		200	{object}	signingkeys.Key
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: already revoked"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys/{key_id}/revoke [post]
+func revokeSigningKeyHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		reg, err := deps.Registries.GetAny(ctx, tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "get registry")
+			return
+		}
+		k, err := deps.SigningKeys.Revoke(ctx, tenantID, reg.ID, c.Param("key_id"))
+		if err != nil {
+			writeSigningKeyError(c, err, "revoke signing key")
+			return
+		}
+		recordSigningKeyAudit(c, deps, audit.ActionSigningKeyRevoke, reg, k)
+		c.JSON(http.StatusOK, k)
+	}
+}
