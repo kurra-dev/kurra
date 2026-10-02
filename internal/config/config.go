@@ -241,6 +241,13 @@ type Config struct {
 	// KURRA_BASE_URL, now that both need it.
 	BaseURL string
 
+	// RegistryBaseDomain is the DNS domain hostname-addressed registries
+	// (OCI/Docker, Helm OCI, Terraform) are served under, as
+	// <slug>.<RegistryBaseDomain> (KURRA_REGISTRY_BASE_DOMAIN). Empty
+	// means such registries cannot be created. Validated by
+	// registries.ParseBaseDomain.
+	RegistryBaseDomain string
+
 	// GitLabCIIssuer is the OIDC issuer enterprise/workloadidentity's
 	// GitLabProvider performs discovery against — defaults to GitLab.com
 	// itself, the common case; a self-hosted kurra deployment pointed at
@@ -470,6 +477,8 @@ func Load() Config {
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
+
+		RegistryBaseDomain: getEnv("KURRA_REGISTRY_BASE_DOMAIN", ""),
 
 		GitLabCIIssuer: getEnv("KURRA_GITLAB_CI_ISSUER", "https://gitlab.com"),
 
