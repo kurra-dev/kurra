@@ -7,28 +7,33 @@ sequenceDiagram
     participant Go as go CLI
     participant CG as kurra
     participant TS as auth.TokenStore
+    participant DN as reservations.Denier
     participant GW as cache.Gateway
-    participant Up as proxy.golang.org
+    participant Up as the registry's upstream
 
     Go->>CG: GET /go/go-proxy/github.com/pkg/errors/@v/list (Bearer <token>)
     CG->>TS: VerifyToken
     TS-->>CG: Principal
     CG->>CG: resolve slug go-proxy to a mirror registry of the tenant
-    CG->>Up: GET /github.com/pkg/errors/@v/list
-    Up-->>CG: newline-separated version list (no rewriting needed)
+    CG->>DN: MirrorDenied(tenant, go, github.com/pkg/errors)
+    DN-->>CG: not denied (denied is a 403 here, before any cache or upstream access)
+    CG->>GW: FetchMetadataLiveStale(artifact scoped to the registry)
+    GW->>GW: resolve the registry's upstream credential (none: anonymous; unresolvable: 502)
+    GW->>Up: GET /github.com/pkg/errors/@v/list
+    Up-->>GW: newline-separated version list (no rewriting needed)
+    GW-->>CG: list (the last good copy if the upstream is down)
     CG-->>Go: 200
 
     Go->>CG: GET /go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
-    CG->>GW: FetchWithMode(artifact: name, version=v0.9.1, path="zip")
+    CG->>DN: MirrorDenied(tenant, go, github.com/pkg/errors)
+    CG->>GW: FetchWithAdapterAndMode(artifact: registry, name, version=v0.9.1, path="zip")
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        opt tenant credential configured for ecosystem "go"
-            GW->>GW: attach credential.Resolved
-        end
+        GW->>GW: resolve the registry's upstream credential
         GW->>Up: GET /github.com/pkg/errors/@v/v0.9.1.zip
-        Up-->>GW: zip bytes
-        GW->>GW: write to storage (and independently caches .info/.mod the same way)
+        Up-->>GW: zip bytes (404 or 410 is relayed as is)
+        GW->>GW: write to storage under the registry's prefix (.info and .mod the same way)
     end
     CG-->>Go: 200 zip bytes
     CG->>CG: record usage
@@ -36,7 +41,12 @@ sequenceDiagram
 
 `module` in the route already arrives case-escaped by the `go` tool itself (an
 uppercase letter becomes `!`+lowercase). It's passed through verbatim to
-upstream and as the cache key, never re-escaped by kurra.
+upstream and as the cache key, never re-escaped by kurra; the deny list is asked
+about the unescaped path.
+
+A checksum database request (`/go/go-proxy/sumdb/sum.golang.org/...`) follows
+the same route without the registry's credential and goes to the database's own
+host instead of the registry's upstream.
 
 ## Hosted: upload
 

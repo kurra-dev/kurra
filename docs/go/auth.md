@@ -24,12 +24,16 @@ organization's license must include the hosted-registry feature.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `go` ecosystem
-(`/api/v1/tenants/{tenant_id}/credentials`, `{"ecosystem":"go",
-"scheme":"bearer","secret":"<token>"}`) so a mirror's fetch to its upstream is
-authenticated. It is attached only to the cached `.info`/`.mod`/`.zip` requests
-and the live-proxied `@latest`/`@v/list` requests. If a configured credential
-cannot be resolved, the fetch fails with `502` rather than falling back to
-anonymous. A mirror still fetches from the one built-in upstream
-(`proxy.golang.org`): the upstream URL and credential reference of its registry
-row are not read yet.
+A mirror's `upstream_credential_id` names a shared upstream credential of the
+tenant (`/api/v1/tenants/{tenant_id}/upstream-credentials`) that authenticates
+its fetches to its own upstream. It is attached to the cached
+`.info`/`.mod`/`.zip` requests and the live-proxied `@latest`/`@v/list`
+requests of that mirror only, and to the upstream's host only (a redirect to
+another host is followed without it). A mirror with no reference fetches
+anonymously, with no `Authorization` header at all. A reference that is missing,
+belongs to another tenant or cannot be decrypted fails the request with `502`
+and no upstream request, rather than falling back to anonymous. The checksum
+database is public and is fetched without any credential.
+
+A cached `.info`/`.mod`/`.zip` is served without resolving the credential,
+since serving it makes no upstream request.

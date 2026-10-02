@@ -7,16 +7,24 @@ from its uploaded modules; a mirror from its upstream.
 
 | Method | Path | Mirror | Hosted |
 |---|---|---|---|
-| `GET` | `/go/{slug}/{module}/@latest` | live-proxied, uncached (mutable) | highest release of the ready versions |
-| `GET` | `/go/{slug}/{module}/@v/list` | live-proxied version list | ready versions in semver order |
+| `GET` | `/go/{slug}/{module}/@latest` | live-proxied, never stored, served stale if the upstream is down | highest release of the ready versions |
+| `GET` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready versions in semver order |
 | `GET` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
 | `GET` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
 | `GET` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage |
+| `GET` | `/go/{slug}/sumdb/{name}/supported`, `latest`, `lookup/{module}@{version}`, `tile/...` | `sum.golang.org` and `sum.golang.google.cn` proxied, no credential sent | `404` |
 
 `{module}` captures the entire remaining path (gin `*module` wildcard), already
 case-escaped by the `go` tool; `{version}` is escaped the same way. An unknown
 or removed slug is a `404` (`registry not found`), and so is a malformed module
 path or version. Errors are plain text, which `go` prints.
+
+On a mirror, an upstream `404` or `410` is relayed as that status (a `GOPROXY`
+list moves on to the next entry), a module path reserved by a hosted registry of
+the organization or ever published to one by the tenant is a `403` on every
+route above (also for cached content), and anything else the upstream does,
+including refusing kurra's credential, or a credential that cannot be resolved,
+is a `502`. `golang.org/toolchain` is never refused.
 
 On a hosted registry a module or version it does not have is a `404`, a lookup
 failure or a storage failure a `502`.

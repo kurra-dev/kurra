@@ -11127,19 +11127,29 @@ paths:
     get:
       description: |-
         https://go.dev/ref/mod#goproxy-protocol. module captures the whole
-        remaining path, one of: {module}/@latest, {module}/@v/list, or
-        {module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its
-        uploaded modules, and a module or version it does not have is a 404 that
-        never reaches an upstream. A mirror live-proxies @latest and @v/list and
-        serves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic
-        (netrc, any user name) credentials.
+        remaining path, one of: {module}/@latest, {module}/@v/list,
+        {module}/@v/{version}.{info,mod,zip} or sumdb/{name}/{request}. A hosted
+        registry answers from its uploaded modules, and a module or version it does
+        not have is a 404 that never reaches an upstream. A mirror live-proxies
+        @latest and @v/list (served stale when the upstream is down) and serves a
+        version's files cache-through, from its own upstream with its own upstream
+        credential. An upstream 404 or 410 is relayed as that status so a GOPROXY
+        list moves on to its next entry. A module path reserved by a hosted registry
+        of the organisation, or ever published to one by the tenant, is a 403 on a
+        mirror (not a 404, which would let a GOPROXY list fall through to the next
+        entry), also when a copy is cached; golang.org/toolchain is never denied. A
+        mirror proxies the checksum databases sum.golang.org and
+        sum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and
+        tile requests) without sending any credential. Accepts Bearer (GOAUTH) and
+        Basic (netrc, any user name) credentials.
       parameters:
       - description: Registry slug
         in: path
         name: slug
         required: true
         type: string
-      - description: Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}
+      - description: Module path + @latest, @v/list, or @v/{version}.{info,mod,zip};
+          or sumdb/{name}/{request}
         in: path
         name: module
         required: true
@@ -11147,15 +11157,20 @@ paths:
       responses:
         "200":
           description: module .info JSON, a newline-separated version list, .mod text,
-            or .zip bytes
+            .zip bytes, or a checksum database response
           schema:
             type: object
+        "403":
+          description: module path reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry, module or version, or a malformed @v path
           schema:
             type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, or the upstream credential
+            could not be resolved
           schema:
             type: string
       security:
