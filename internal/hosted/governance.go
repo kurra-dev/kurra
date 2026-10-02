@@ -86,6 +86,24 @@ const (
 	// removed, restored, purged, settings). Audited under Event.Action,
 	// one of the registry actions in internal/audit.
 	EventRegistryChange EventKind = "registry_change"
+	// EventChange: content changed in a way that is neither a publish nor
+	// a removal (deprecate, dist-tag). Audited under Event.Action, which is
+	// required.
+	EventChange EventKind = "change"
+	// EventRefused: a write attempt that was refused or changed nothing
+	// (missing permission, stale revision, unsupported operation).
+	// Audited under Event.Action, or the refused-attempt action when empty;
+	// the name may be empty when the request named none that could be read.
+	EventRefused EventKind = "refused"
+)
+
+// Outcomes of an audited write.
+const (
+	OutcomeSuccess     = "success"
+	OutcomeRefused     = "refused"     // not allowed: permission, license, validation
+	OutcomeConflict    = "conflict"    // the content or revision changed under the caller
+	OutcomeUnsupported = "unsupported" // the registry does not implement the operation
+	OutcomeFailed      = "failed"      // an internal error
 )
 
 // Event reports something that already happened.
@@ -101,8 +119,12 @@ type Event struct {
 	Version string
 	// Bytes is the content size: served bytes for a read.
 	Bytes int64
-	// Action is the audit action of an EventRegistryChange.
+	// Action is the audit action of an EventRegistryChange, EventChange or
+	// EventRefused.
 	Action string
+	// Outcome is how the write ended (the Outcome constants); empty is not
+	// recorded.
+	Outcome string
 	// Detail is extra human-readable context appended to the audit line.
 	Detail string
 }

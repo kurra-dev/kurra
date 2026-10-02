@@ -78,6 +78,16 @@ func TestReport_AuditAndUsage(t *testing.T) {
 			"", []usageCall{{"tenant-a", "npm", 1234, true}}, nil,
 		},
 		{
+			"change uses the given action and records the outcome",
+			Event{Kind: EventChange, Registry: hostedReg, Actor: "u1", Name: "@acme/x", Version: "1.0.0", Action: audit.ActionHostedDistTag, Outcome: OutcomeSuccess, Detail: "tag=beta"},
+			audit.ActionHostedDistTag, nil, []string{`name="@acme/x"`, `version="1.0.0"`, "outcome=success", "tag=beta"},
+		},
+		{
+			"a refused attempt is audited under the refused action, even without a name",
+			Event{Kind: EventRefused, Registry: hostedReg, Actor: "u1", Outcome: OutcomeUnsupported, Detail: `operation="owner"`},
+			audit.ActionHostedRefused, nil, []string{"registry_id=reg-1", "outcome=unsupported", `operation="owner"`},
+		},
+		{
 			"registry change uses the given action",
 			Event{Kind: EventRegistryChange, Registry: hostedReg, Actor: "u1", Action: audit.ActionRegistryRestore, Detail: "reason=test"},
 			audit.ActionRegistryRestore, nil, []string{"slug=\"internal\"", "reason=test"},
@@ -128,6 +138,7 @@ func TestReport_Errors(t *testing.T) {
 		{"unknown kind", Event{Kind: "bogus", Registry: hostedReg}, ErrInvalidEvent},
 		{"publish without a name", Event{Kind: EventPublish, Registry: hostedReg}, ErrInvalidEvent},
 		{"registry change without an action", Event{Kind: EventRegistryChange, Registry: hostedReg}, ErrInvalidEvent},
+		{"change without an action", Event{Kind: EventChange, Registry: hostedReg, Name: "x"}, ErrInvalidEvent},
 	} {
 		if err := d.Report(context.Background(), tc.ev); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
