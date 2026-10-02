@@ -41,15 +41,24 @@ func NewInstrumentedStore(next Store, tp trace.TracerProvider, mp metric.MeterPr
 
 	presigner, isPresigner := next.(Presigner)
 	stater, isStater := next.(Stater)
+	var inner Store
 	switch {
 	case isPresigner && isStater:
-		return &instrumentedPresignStatStore{instrumentedPresignStore: &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}, stater: stater}
+		inner = &instrumentedPresignStatStore{instrumentedPresignStore: &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}, stater: stater}
 	case isPresigner:
-		return &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}
+		inner = &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}
 	case isStater:
-		return &instrumentedStatStore{instrumentedStore: s, stater: stater}
+		inner = &instrumentedStatStore{instrumentedStore: s, stater: stater}
+	default:
+		inner = s
 	}
-	return s
+	prefixer, isPrefixer := next.(PrefixStore)
+	if !isPrefixer {
+		return inner
+	}
+	// PrefixStore is layered on last, over whichever of the above applies,
+	// so the optional interfaces compose without a type per combination.
+	return prefixed(inner, &prefixOps{s: s, next: prefixer})
 }
 
 type instrumentedStore struct {
@@ -152,4 +161,61 @@ type instrumentedPresignStatStore struct {
 
 func (s *instrumentedPresignStatStore) Stat(ctx context.Context, key string) (ObjectInfo, error) {
 	return s.stat(ctx, s.stater, key)
+}
+
+// prefixOps spans PrefixStore calls; the prefixed combination types embed
+// it.
+type prefixOps struct {
+	s    *instrumentedStore
+	next PrefixStore
+}
+
+func (p *prefixOps) ListPrefix(ctx context.Context, prefix, cursor string, limit int) (PrefixPage, error) {
+	start := time.Now()
+	ctx, span := p.s.tracer.Start(ctx, "storage.list_prefix", trace.WithAttributes(attribute.String("prefix", prefix)))
+	page, err := p.next.ListPrefix(ctx, prefix, cursor, limit)
+	p.s.record(ctx, "list_prefix", prefix, start, span, err)
+	return page, err
+}
+
+func (p *prefixOps) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+	start := time.Now()
+	ctx, span := p.s.tracer.Start(ctx, "storage.delete_prefix", trace.WithAttributes(attribute.String("prefix", prefix)))
+	n, err := p.next.DeletePrefix(ctx, prefix)
+	p.s.record(ctx, "delete_prefix", prefix, start, span, err)
+	return n, err
+}
+
+type (
+	instrumentedPrefixStore struct {
+		*instrumentedStore
+		*prefixOps
+	}
+	instrumentedPresignPrefixStore struct {
+		*instrumentedPresignStore
+		*prefixOps
+	}
+	instrumentedStatPrefixStore struct {
+		*instrumentedStatStore
+		*prefixOps
+	}
+	instrumentedPresignStatPrefixStore struct {
+		*instrumentedPresignStatStore
+		*prefixOps
+	}
+)
+
+// prefixed adds the PrefixStore methods to whichever instrumented variant
+// inner is.
+func prefixed(inner Store, ops *prefixOps) Store {
+	switch v := inner.(type) {
+	case *instrumentedPresignStatStore:
+		return &instrumentedPresignStatPrefixStore{v, ops}
+	case *instrumentedPresignStore:
+		return &instrumentedPresignPrefixStore{v, ops}
+	case *instrumentedStatStore:
+		return &instrumentedStatPrefixStore{v, ops}
+	default:
+		return &instrumentedPrefixStore{inner.(*instrumentedStore), ops}
+	}
 }
