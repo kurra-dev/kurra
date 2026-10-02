@@ -43,7 +43,8 @@ build_image() {
   fi
   local ctx
   ctx="$(mktemp -d)"
-  trap 'rm -rf "$ctx"' RETURN
+  # Expand ctx now: a RETURN trap runs after the function's locals are gone.
+  trap "rm -rf '$ctx'; trap - RETURN" RETURN
   git archive HEAD | tar -x -C "$ctx"
   mkdir -p "$ctx/enterprise"
   git -C enterprise archive HEAD | tar -x -C "$ctx/enterprise"
