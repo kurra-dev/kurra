@@ -1,0 +1,197 @@
+// Package postgres is the PostgreSQL implementation of registries.Store,
+// built on bun (github.com/uptrace/bun).
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/driver/pgdriver"
+
+	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// Store implements registries.Store against a *bun.DB opened with
+// internal/db.Connect, after internal/db.Migrate has applied the schema.
+type Store struct {
+	db *bun.DB
+}
+
+// New wraps an already-connected, already-migrated database.
+func New(database *bun.DB) *Store {
+	return &Store{db: database}
+}
+
+func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.Registry, error) {
+	addressing, ok := registries.AddressingFor(r.Ecosystem, r.Settings)
+	if !ok {
+		return registries.Registry{}, fmt.Errorf("%w: unknown ecosystem %q", registries.ErrInvalid, r.Ecosystem)
+	}
+	switch r.Kind {
+	case registries.KindMirror:
+		if r.UpstreamURL == "" {
+			return registries.Registry{}, fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
+		}
+	case registries.KindHosted:
+		if r.UpstreamURL != "" || r.UpstreamCredentialID != "" {
+			return registries.Registry{}, fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
+		}
+	default:
+		return registries.Registry{}, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
+	}
+	if (addressing == registries.AddressingHostname) != (r.Hostname != "") {
+		return registries.Registry{}, fmt.Errorf("%w: hostname is required for, and only for, hostname-addressed registries", registries.ErrInvalid)
+	}
+
+	row := &dbRegistry{
+		TenantID:             r.TenantID,
+		Ecosystem:            r.Ecosystem,
+		Kind:                 string(r.Kind),
+		Addressing:           string(addressing),
+		Slug:                 r.Slug,
+		DisplayName:          r.DisplayName,
+		Hostname:             strPtr(r.Hostname),
+		Settings:             settingsOrEmpty(r.Settings),
+		UpstreamURL:          strPtr(r.UpstreamURL),
+		UpstreamCredentialID: strPtr(r.UpstreamCredentialID),
+	}
+	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+		switch {
+		case isPgError(err, "23505"):
+			return registries.Registry{}, registries.ErrConflict
+		case isPgError(err, "23514"):
+			return registries.Registry{}, fmt.Errorf("%w: %v", registries.ErrInvalid, err)
+		}
+		return registries.Registry{}, err
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) Get(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	return s.one(ctx, "id = ? AND tenant_id = ?", id, tenantID)
+}
+
+func (s *Store) GetBySlug(ctx context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+	return s.one(ctx, "tenant_id = ? AND ecosystem = ? AND slug = ?", tenantID, ecosystem, slug)
+}
+
+func (s *Store) GetByHostname(ctx context.Context, hostname string) (registries.Registry, error) {
+	return s.one(ctx, "addressing = 'hostname' AND hostname = ?", hostname)
+}
+
+func (s *Store) one(ctx context.Context, where string, args ...any) (registries.Registry, error) {
+	row := new(dbRegistry)
+	err := s.db.NewSelect().Model(row).Where(where, args...).Where("deleted_at IS NULL").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) List(ctx context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().Model((*dbRegistry)(nil)).Where("tenant_id = ? AND deleted_at IS NULL", tenantID)
+	if filter.Ecosystem != "" {
+		q = q.Where("ecosystem = ?", filter.Ecosystem)
+	}
+	if filter.Kind != "" {
+		q = q.Where("kind = ?", string(filter.Kind))
+	}
+	if filter.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
+		if err != nil {
+			return registries.Page{}, fmt.Errorf("registries: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return registries.Page{}, fmt.Errorf("registries: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+	}
+
+	var rows []dbRegistry
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return registries.Page{}, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+
+	page := registries.Page{Records: make([]registries.Registry, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.Records[i] = r.toDomain()
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+	}
+	return page, nil
+}
+
+func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Update) (registries.Registry, error) {
+	var out registries.Registry
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		row := new(dbRegistry)
+		err := tx.NewSelect().Model(row).
+			Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", id, tenantID).
+			For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return registries.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		if u.DisplayName != nil {
+			row.DisplayName = *u.DisplayName
+		}
+		if u.Settings != nil {
+			addressing, _ := registries.AddressingFor(row.Ecosystem, u.Settings)
+			if string(addressing) != row.Addressing {
+				return registries.ErrAddressingChange
+			}
+			row.Settings = u.Settings
+		}
+		if u.UpstreamURL != nil || u.UpstreamCredentialID != nil {
+			if row.Kind != string(registries.KindMirror) {
+				return fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
+			}
+			if u.UpstreamURL != nil {
+				if *u.UpstreamURL == "" {
+					return fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
+				}
+				row.UpstreamURL = u.UpstreamURL
+			}
+			if u.UpstreamCredentialID != nil {
+				row.UpstreamCredentialID = strPtr(*u.UpstreamCredentialID)
+			}
+		}
+		row.UpdatedAt = time.Now()
+
+		if _, err := tx.NewUpdate().Model(row).
+			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "updated_at").
+			WherePK().Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+		out = row.toDomain()
+		return nil
+	})
+	return out, err
+}
+
+func isPgError(err error, code string) bool {
+	var pgErr pgdriver.Error
+	return errors.As(err, &pgErr) && pgErr.Field('C') == code
+}
+
+var _ registries.Store = (*Store)(nil)
