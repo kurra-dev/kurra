@@ -2,11 +2,13 @@ package rubygemshosted_test
 
 import (
 	"bytes"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -19,6 +21,9 @@ type rubyRun struct {
 	home  string
 	base  string // the registry URL, without credentials
 	token string
+
+	mu       sync.Mutex
+	requests []clientRequest
 }
 
 func newRubyRun(t *testing.T, e *env, slug string) *rubyRun {
@@ -28,9 +33,50 @@ func newRubyRun(t *testing.T, e *env, slug string) *rubyRun {
 			t.Skipf("%s is not installed", bin)
 		}
 	}
-	srv := httptest.NewServer(e.router())
+	r := &rubyRun{t: t, home: t.TempDir(), token: "cg_test"}
+	router := e.router()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		router.ServeHTTP(rec, req)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.requests = append(r.requests, clientRequest{
+			method: req.Method, path: strings.TrimPrefix(req.URL.Path, "/rubygems/"+slug), status: rec.status,
+			rangeHeader: req.Header.Get("Range"), ifNoneMatch: req.Header.Get("If-None-Match"),
+		})
+	}))
 	t.Cleanup(srv.Close)
-	return &rubyRun{t: t, home: t.TempDir(), base: srv.URL + "/rubygems/" + slug, token: "cg_test"}
+	r.base = srv.URL + "/rubygems/" + slug
+	return r
+}
+
+// clientRequest is one request a real client made.
+type clientRequest struct {
+	method, path, rangeHeader, ifNoneMatch string
+	status                                 int
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// requestsSince returns the requests logged after the first n.
+func (r *rubyRun) requestsSince(n int) []clientRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]clientRequest(nil), r.requests[n:]...)
+}
+
+func (r *rubyRun) requestCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.requests)
 }
 
 func (r *rubyRun) cmd(dir string, name string, args ...string) (string, error) {
@@ -209,8 +255,8 @@ func TestRealClients_BundlerRefreshesItsCachedIndex(t *testing.T) {
 	}
 }
 
-// gem install from a hosted registry fails, saying the registry serves
-// Bundler, instead of reaching for rubygems.org.
+// gem install from a hosted registry fails, for lack of the Marshal gemspec it
+// reads, instead of reaching for rubygems.org.
 func TestRealClients_GemInstallIsRefusedClearly(t *testing.T) {
 	e := newEnv(t)
 	r := newRubyRun(t, e, hostedSlug)
@@ -226,5 +272,17 @@ func TestRealClients_GemInstallIsRefusedClearly(t *testing.T) {
 	}
 	if e.upstreamHits.Load() != 0 {
 		t.Errorf("gem install reached rubygems.org")
+	}
+	// With HEAD answered on /versions, gem takes the compact index and stops at
+	// the gemspec it reads through the Marshal route, instead of falling back
+	// to the legacy specs.
+	var head, quick, specs bool
+	for _, q := range r.requestsSince(0) {
+		head = head || (q.method == http.MethodHead && q.path == "/versions" && q.status == http.StatusOK)
+		quick = quick || (strings.HasPrefix(q.path, "/quick/Marshal.4.8/") && q.status == http.StatusNotFound)
+		specs = specs || strings.HasPrefix(q.path, "/specs.4.8")
+	}
+	if !head || !quick || specs {
+		t.Errorf("gem install requests: HEAD /versions 200 = %v, quick/ 404 = %v, legacy specs requested = %v\n%s", head, quick, specs, describe(r.requestsSince(0)))
 	}
 }

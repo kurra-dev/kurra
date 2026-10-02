@@ -36,10 +36,11 @@ func TestPush_ThenInfoVersionsNamesAndGemFile(t *testing.T) {
 
 		rec = get(router, hostedURL+"/info/kurra-test")
 		requireStatus(t, rec, http.StatusOK)
-		wantInfo := "---\n1.0.0 rake:>= 12.0&< 14|checksum:" + hex.EncodeToString(sum[:]) + ",ruby:>= 2.7\n"
-		if rec.Body.String() != wantInfo {
-			t.Fatalf("info = %q, want %q", rec.Body.String(), wantInfo)
+		wantInfo := "---\n1.0.0 rake:>= 12.0&< 14|checksum:" + hex.EncodeToString(sum[:]) + ",ruby:>= 2.7,created_at:"
+		if !strings.HasPrefix(rec.Body.String(), wantInfo) || !strings.HasSuffix(rec.Body.String(), "Z\n") {
+			t.Fatalf("info = %q, want it to start with %q and end with a timestamp", rec.Body.String(), wantInfo)
 		}
+		wantInfo = rec.Body.String()
 
 		rec = get(router, hostedURL+"/versions")
 		requireStatus(t, rec, http.StatusOK)
@@ -72,7 +73,7 @@ func TestPush_ThenInfoVersionsNamesAndGemFile(t *testing.T) {
 	})
 }
 
-func TestCompactIndex_ETagAndNoRange(t *testing.T) {
+func TestCompactIndex_ETagAndRange(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		mustPush(t, router, fixture(t))
@@ -95,15 +96,15 @@ func TestCompactIndex_ETagAndNoRange(t *testing.T) {
 				t.Errorf("%s conditional GET: status = %d, want 304", path, cond.Code)
 			}
 
-			// A range request gets the whole document: the documents are
-			// rebuilt on every read, so a client's cached prefix may be stale.
+			// A range request gets the tail, with the validators of the whole
+			// document.
 			req = httptest.NewRequest(http.MethodGet, hostedURL+path, nil)
 			req.Header.Set("Authorization", "cg_test")
 			req.Header.Set("Range", "bytes=4-")
 			ranged := httptest.NewRecorder()
 			router.ServeHTTP(ranged, req)
-			if ranged.Code != http.StatusOK || ranged.Body.String() != rec.Body.String() {
-				t.Errorf("%s ranged GET: status = %d, want 200 with the whole document", path, ranged.Code)
+			if ranged.Code != http.StatusPartialContent || ranged.Body.String() != rec.Body.String()[4:] || ranged.Header().Get("ETag") != etag {
+				t.Errorf("%s ranged GET: status = %d, ETag = %q, want 206 with the tail and the whole document's ETag", path, ranged.Code, ranged.Header().Get("ETag"))
 			}
 		}
 
@@ -151,9 +152,18 @@ func TestYank_HidesVersionEverywhere(t *testing.T) {
 			t.Errorf("yanked gem download: status = %d, want 404", rec.Code)
 		}
 
-		requireStatus(t, request(router, http.MethodPut, hostedURL+"/api/v1/gems/unyank", "cg_test", nil, form), http.StatusOK)
-		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusOK {
-			t.Errorf("unyanked gem download: status = %d, want 200", rec.Code)
+		// RubyGems has no unyank: the route does not exist and the version
+		// stays gone, and it can never be pushed again.
+		requireStatus(t, request(router, http.MethodPut, hostedURL+"/api/v1/gems/unyank", "cg_test", nil, form), http.StatusNotFound)
+		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusNotFound {
+			t.Errorf("gem download after an unyank attempt: status = %d, want 404", rec.Code)
+		}
+		requireStatus(t, push(router, hostedURL, fixture(t)), http.StatusConflict)
+		// A second yank is refused the way rubygems.org refuses it.
+		rec = request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form)
+		requireStatus(t, rec, http.StatusUnprocessableEntity)
+		if !strings.Contains(rec.Body.String(), "already been yanked") {
+			t.Errorf("second yank body = %q", rec.Body.String())
 		}
 
 		// A yank of a version that is not there, and a request without its
@@ -240,7 +250,7 @@ func TestPush_ReadsMetadataIncludingDependencies(t *testing.T) {
 		})
 		mustPush(t, router, gem)
 		info := get(router, hostedURL+"/info/deps.gem_1").Body.String()
-		if !strings.HasPrefix(info, "---\n2.10 rake:>= 12.0,rack:>= 2.10|checksum:") || !strings.HasSuffix(info, ",ruby:>= 3.1\n") {
+		if !strings.HasPrefix(info, "---\n2.10 rake:>= 12.0,rack:>= 2.10|checksum:") || !strings.Contains(info, ",ruby:>= 3.1,created_at:") {
 			t.Fatalf("info = %q", info)
 		}
 		if strings.Contains(info, "rspec") {
@@ -361,7 +371,7 @@ func TestPermissions(t *testing.T) {
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems", tokenReader, buildGem(t, gemOpts{version: "2.0.0"}), nil), http.StatusForbidden)
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenReader, nil, form), http.StatusForbidden)
-		requireStatus(t, request(router, http.MethodPut, hostedURL+"/api/v1/gems/unyank", tokenReader, nil, form), http.StatusForbidden)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems/kurra-test/owners", tokenReader, nil, url.Values{"email": {"a@example.com"}}), http.StatusForbidden)
 	})
 }
 
@@ -376,7 +386,8 @@ func TestMirrorTakesNoWrites(t *testing.T) {
 		}
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
 		requireStatus(t, request(router, http.MethodDelete, mirror+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusMethodNotAllowed)
-		requireStatus(t, request(router, http.MethodPut, mirror+"/api/v1/gems/unyank", "cg_test", nil, form), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems/kurra-test/owners", "cg_test", nil, form), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/api_key", "cg_test", nil, nil), http.StatusMethodNotAllowed)
 		// Without the permission the answer is 403, as for any registry.
 		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems", tokenReader, fixture(t), nil), http.StatusForbidden)
 	})

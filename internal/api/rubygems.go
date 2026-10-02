@@ -7,28 +7,39 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// withRubyGemsAuth requires a token, accepted two ways because the two
-// real clients disagree: `gem push`/`gem yank` send the API key as the
-// raw, unprefixed Authorization header (the same shape Cargo uses — see
-// cargoAuthToken's doc), while bundler sends credentials configured for a
-// source (`bundle config set <source> user:token`) as HTTP Basic, with the
-// token as the password. Verified against real bundler 2.x (Basic) —
-// see tests/rubygems/README.md.
+// withRubyGemsAuth requires a token, accepted in the shapes the real clients
+// send it (see rubygemsAuthToken). A 401 carries a Basic challenge, as
+// RFC 7235 requires of one.
 func withRubyGemsAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, rubygemsAuthToken)
+	return withTokenChallenge(tokens, resolver, rubygemsAuthToken, basicChallenge)
 }
 
-// rubygemsAuthToken extracts the token from HTTP Basic's password if the
-// Authorization header is a Basic one, else the header verbatim (no
-// scheme prefix to strip) — see withRubyGemsAuth's doc.
+// rubygemsAuthToken extracts the token from the three shapes clients send it
+// in. `gem push` and `gem yank` send the API key as the raw, unprefixed
+// Authorization header (a key stored as "Bearer <token>" in ~/.gem/credentials
+// is sent as it is, so that prefix is stripped). Bundler sends the credentials
+// configured for a source as HTTP Basic: "user:token" puts the token in the
+// password, and a lone token in a source URL (https://TOKEN@host/...) or in
+// `bundle config` puts it in the user name with an empty password.
+// https://bundler.io/man/bundle-config.1.html#CREDENTIALS-FOR-GEM-SOURCES
 func rubygemsAuthToken(r *http.Request) (string, bool) {
-	if _, password, ok := r.BasicAuth(); ok {
-		return password, true
+	if user, password, ok := r.BasicAuth(); ok {
+		if password != "" {
+			return password, true
+		}
+		return user, user != ""
 	}
-	token := r.Header.Get("Authorization")
+	token := strings.TrimSpace(r.Header.Get("Authorization"))
+	if strings.EqualFold(token, "Bearer") {
+		return "", false
+	}
+	if len(token) > len("Bearer ") && strings.EqualFold(token[:len("Bearer ")], "Bearer ") {
+		token = strings.TrimSpace(token[len("Bearer "):])
+	}
 	return token, token != ""
 }
 
@@ -42,27 +53,45 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
+	// Writes check the rubygems:publish permission in the handler, so a refused
+	// attempt is audited with the gem it named; the hosted-registry license is
+	// checked per push there too.
 	g := engine.Group("/rubygems/:slug",
 		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText),
+		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText, WithHandlerPermissions()),
 		TenantRateLimit(deps))
-	g.GET("/versions", rubygemsVersionsHandler(deps))
-	g.GET("/names", rubygemsNamesHandler(deps))
-	g.GET("/info/:name", rubygemsInfoHandler(deps))
-	g.GET("/gems/:filename", rubygemsGemFileHandler(deps))
-	// The legacy Marshal indexes and the dependencies API belong to clients
-	// older than the compact index and to `gem install --source`.
-	g.GET("/specs.4.8.gz", rubygemsLegacyHandler)
-	g.GET("/latest_specs.4.8.gz", rubygemsLegacyHandler)
-	g.GET("/prerelease_specs.4.8.gz", rubygemsLegacyHandler)
-	g.GET("/quick/*path", rubygemsLegacyHandler)
-	g.GET("/api/v1/dependencies", rubygemsLegacyHandler)
-	g.GET("/api/v1/dependencies.json", rubygemsLegacyHandler)
-	// Writes need rubygems:publish, which ResolveRegistry checks; the
-	// hosted-registry license is checked per push in the handler.
-	g.POST("/api/v1/gems", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandlePush }))
-	g.DELETE("/api/v1/gems/yank", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandleYank }))
-	g.PUT("/api/v1/gems/unyank", rubygemsWriteHandler(deps, func(h RubyGemsHosted) gin.HandlerFunc { return h.HandleUnyank }))
+	// HEAD is answered on every read route: `gem install` probes /versions
+	// with it to choose between the compact index and the legacy indexes.
+	reads := map[string]gin.HandlerFunc{
+		"/versions":       rubygemsVersionsHandler(deps),
+		"/names":          rubygemsNamesHandler(deps),
+		"/info/:name":     rubygemsInfoHandler(deps),
+		"/gems/:filename": rubygemsGemFileHandler(deps),
+		// The legacy Marshal indexes and the dependencies API belong to clients
+		// older than the compact index and to `gem install --source`.
+		"/specs.4.8.gz":             rubygemsLegacyHandler(deps),
+		"/latest_specs.4.8.gz":      rubygemsLegacyHandler(deps),
+		"/prerelease_specs.4.8.gz":  rubygemsLegacyHandler(deps),
+		"/quick/*path":              rubygemsLegacyHandler(deps),
+		"/api/v1/dependencies":      rubygemsLegacyHandler(deps),
+		"/api/v1/dependencies.json": rubygemsLegacyHandler(deps),
+	}
+	for path, h := range reads {
+		g.GET(path, h)
+		g.HEAD(path, h)
+	}
+	g.POST("/api/v1/gems", rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandlePush(c) }))
+	g.DELETE("/api/v1/gems/yank", rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandleYank(c) }))
+	// `gem owner` and `gem signin` are answered with a clear refusal rather
+	// than a bare 404.
+	owners := func(h RubyGemsHosted, c *gin.Context) { h.HandleOwnersMutate(c, c.Param("name")) }
+	g.GET("/api/v1/gems/:name/owners.yaml", rubygemsOwnersListHandler(deps))
+	g.GET("/api/v1/gems/:name/owners.json", rubygemsOwnersListHandler(deps))
+	g.POST("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, owners))
+	g.DELETE("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, owners))
+	apiKey := rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandleAPIKey(c) })
+	g.GET("/api/v1/api_key", apiKey)
+	g.POST("/api/v1/api_key", apiKey)
 }
 
 // rubygemsHostedFor reports whether the resolved registry is a hosted one this
@@ -78,15 +107,45 @@ func rubygemsHostedFor(c *gin.Context, deps Deps) (hosted, ok bool) {
 	return true, true
 }
 
-// rubygemsWriteHandler dispatches a write (push, yank, unyank) to the hosted
-// registry's handler. A mirror takes no writes: 405.
-func rubygemsWriteHandler(deps Deps, pick func(RubyGemsHosted) gin.HandlerFunc) gin.HandlerFunc {
+// rubygemsWriteHandler dispatches a write (push, yank, owner changes, key
+// requests) to the hosted registry's handler, which checks the permission and
+// audits the attempt. A mirror takes no writes: 405, or 403 first when the
+// token could not publish anyway.
+func rubygemsWriteHandler(deps Deps, pick func(RubyGemsHosted, *gin.Context)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if RegistryFrom(c).Kind != registries.KindHosted || deps.RubyGemsHosted == nil {
+			if !HasPermission(PrincipalFrom(c), rbac.PermissionRubyGemsPublish) {
+				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionRubyGemsPublish)+" permission")
+				return
+			}
 			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
 			return
 		}
-		pick(deps.RubyGemsHosted)(c)
+		pick(deps.RubyGemsHosted, c)
+	}
+}
+
+// rubygemsOwnersListHandler answers `gem owner --list`: a hosted registry
+// reports that owners are not modelled; a mirror has no such route.
+//
+// @Summary		gem owner --list
+// @Description	Not supported: who may publish is managed with kurra's roles, not per gem.
+// @Description	A gem the registry does not have is a 404, any other is a 501.
+// @Description	https://guides.rubygems.org/rubygems-org-api/
+// @Tags			rubygems
+// @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Param			name	path	string	true	"Gem name"
+// @Failure		404		{string}	string	"unknown registry or gem"
+// @Failure		501		{string}	string	"owners are managed in kurra roles"
+// @Router			/rubygems/{slug}/api/v1/gems/{name}/owners.yaml [get]
+func rubygemsOwnersListHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if RegistryFrom(c).Kind != registries.KindHosted || deps.RubyGemsHosted == nil {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		deps.RubyGemsHosted.HandleOwnersList(c, c.Param("name"))
 	}
 }
 
@@ -97,18 +156,21 @@ func rubygemsWriteHandler(deps Deps, pick func(RubyGemsHosted) gin.HandlerFunc) 
 // @Description	specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*
 // @Description	and api/v1/dependencies are Ruby Marshal-era formats that kurra does not
 // @Description	implement. A hosted registry answers 404 with a plain-text explanation that
-// @Description	the registry serves Bundler (the compact index) only.
+// @Description	the registry serves Bundler (the compact index) only, or that it has no gems
+// @Description	yet when it is empty. HEAD is answered like GET.
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Failure		404		{string}	string	"not served"
 // @Router			/rubygems/{slug}/specs.4.8.gz [get]
-func rubygemsLegacyHandler(c *gin.Context) {
-	if RegistryFrom(c).Kind == registries.KindHosted {
-		c.String(http.StatusNotFound, "this registry serves Bundler only: use `bundle install` with the registry as a source; `gem install --source` needs the legacy index, which kurra does not serve")
-		return
+func rubygemsLegacyHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if RegistryFrom(c).Kind == registries.KindHosted && deps.RubyGemsHosted != nil {
+			deps.RubyGemsHosted.ServeLegacy(c, RegistryFrom(c))
+			return
+		}
+		c.String(http.StatusNotFound, "not found")
 	}
-	c.String(http.StatusNotFound, "not found")
 }
 
 // rubygemsVersionsHandler serves the compact index's `versions` document of
@@ -121,12 +183,17 @@ func rubygemsLegacyHandler(c *gin.Context) {
 // @Description	gem's known versions and a checksum of each gem's info document. A hosted
 // @Description	registry builds it from the gems pushed to it; a mirror live-proxies its
 // @Description	upstream's, served stale when the upstream is down, with the gems that a hosted
-// @Description	registry reserves or has hosted removed. The ETag is the quoted md5 of the body
-// @Description	served, as Bundler checks, and If-None-Match is honoured.
+// @Description	registry reserves or has hosted removed. A hosted registry lists a removed
+// @Description	(yanked) version with a "-" prefix. Every document carries an ETag that is the
+// @Description	quoted md5 of the whole body, a Repr-Digest (sha-256) of the whole body and
+// @Description	Accept-Ranges; If-None-Match (304), Range (206, 416 past the end) and HEAD are
+// @Description	answered, as Bundler uses them.
+// @Description	https://guides.rubygems.org/rubygems-org-compact-index-api/
 // @Tags			rubygems
 // @Security		BearerAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200		{string}	string	"compact-index versions document"
+// @Success		206		{string}	string	"the requested range of the document"
 // @Success		304		{string}	string	"the client already has this document"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		502		{string}	string	"upstream unavailable, or its credential could not be resolved"
@@ -248,7 +315,9 @@ func rubygemsChecksumFor(info []byte, name, filename string) string {
 // one — Path alone already uniquely identifies the file.
 //
 // @Summary		Fetch a RubyGems .gem file
-// @Description	A hosted registry serves the .gem pushed to it; a mirror does a
+// @Description	A hosted registry serves the .gem pushed to it, with a strong ETag (its
+// @Description	sha256, the checksum of the info document), Last-Modified, Accept-Ranges,
+// @Description	conditional GET, HEAD and Range; a mirror does a
 // @Description	cache-through fetch of an immutable .gem file, verified against the
 // @Description	checksum in the info document and stored under the registry's own prefix. A
 // @Description	cached gem that the upstream has since yanked is a 404. A gem name that a hosted
@@ -262,6 +331,9 @@ func rubygemsChecksumFor(info []byte, name, filename string) string {
 // @Failure		403			{string}	string	"gem name reserved by a hosted registry"
 // @Failure		404			{string}	string	"unknown registry, gem or yanked version"
 // @Failure		502			{string}	string	"upstream unavailable, or its credential could not be resolved"
+// @Success		206			{file}		binary	"the requested range"
+// @Success		304			{string}	string	"the client already has this file"
+// @Failure		405			{string}	string	"HEAD on a mirror"
 // @Router			/rubygems/{slug}/gems/{filename} [get]
 func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -276,6 +348,12 @@ func rubygemsGemFileHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// A mirror fills its cache on a GET; a HEAD must not.
+		if c.Request.Method == http.MethodHead {
+			c.Header("Allow", http.MethodGet)
+			c.String(http.StatusMethodNotAllowed, "HEAD is not supported on a mirror's gem files")
+			return
+		}
 		serveRubyGemsMirrorGem(c, deps, filename)
 	}
 }

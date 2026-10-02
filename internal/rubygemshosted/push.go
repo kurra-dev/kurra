@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 )
@@ -91,22 +92,22 @@ func (g *spooledGem) spool(r io.Reader) error {
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		200		{string}	string	"Successfully registered gem"
 // @Failure		400		{string}	string	"invalid gem"
-// @Failure		403		{string}	string	"not licensed"
+// @Failure		403		{string}	string	"not licensed, or missing the rubygems:publish permission"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
 // @Failure		409		{string}	string	"version already published, removed earlier, or being published"
 // @Failure		413		{string}	string	"gem too large"
 // @Router			/rubygems/{slug}/api/v1/gems [post]
 func (e *Handler) HandlePush(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
+	w := e.newWrite(c, opPush, "", "")
+	reg, principal := w.reg, w.principal
+	if !w.requirePublishPermission() || !e.requireHostedLicensed(w) {
 		return
 	}
-	reg := api.RegistryFrom(c)
-	principal := api.PrincipalFrom(c)
 
 	limit := e.maxGemBytes()
 	tooLarge := func() {
-		c.String(http.StatusRequestEntityTooLarge, fmt.Sprintf("gem too large: the limit is %d bytes", limit))
+		w.fail(http.StatusRequestEntityTooLarge, hosted.OutcomeRefused, fmt.Sprintf("gem too large: the limit is %d bytes", limit))
 	}
 	if c.Request.ContentLength > limit {
 		tooLarge()
@@ -120,36 +121,37 @@ func (e *Handler) HandlePush(c *gin.Context) {
 			tooLarge()
 			return
 		}
-		c.String(http.StatusBadRequest, "read body: "+err.Error())
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "read body: "+err.Error())
 		return
 	}
 	if gem.size == 0 {
-		c.String(http.StatusBadRequest, "invalid gem: the body is empty")
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid gem: the body is empty")
 		return
 	}
 	if _, err := gem.file.Seek(0, io.SeekStart); err != nil {
 		slog.WarnContext(c.Request.Context(), "rubygems push: rewind spool", "err", err)
-		c.String(http.StatusInternalServerError, "push failed")
+		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "push failed")
 		return
 	}
 
 	parsed, err := readGem(gem.file)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid gem: "+err.Error())
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid gem: "+err.Error())
 		return
 	}
 	name, v := parsed.name, parsed.version
+	w.name, w.version = name, versionToken(v)
 	if err := rubygemspackage.ValidateName(name); err != nil {
-		c.String(http.StatusBadRequest, "invalid gem: "+err.Error())
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid gem: "+err.Error())
 		return
 	}
 	if registry.HasPathTraversalSegment(v.Version) || registry.HasPathTraversalSegment(v.Platform) {
-		c.String(http.StatusBadRequest, "invalid gem: invalid version or platform")
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid gem: invalid version or platform")
 		return
 	}
 	key, err := rubygemspackage.ParseVersion(v.Version, v.Platform)
 	if err != nil {
-		c.String(http.StatusBadRequest, fmt.Sprintf("invalid gem: %v", err))
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid gem: %v", err))
 		return
 	}
 	v.VersionKey = key
@@ -174,29 +176,32 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, rubygemspackage.ErrVersionExists):
-		c.String(http.StatusConflict, "Repushing of gem versions is not allowed.\nPlease bump the version number and push again.")
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, "Repushing of gem versions is not allowed.\nPlease bump the version number and push again.")
 		return
 	case errors.Is(err, rubygemspackage.ErrVersionPending):
 		c.Header("Retry-After", pushRetryAfter)
-		c.String(http.StatusConflict, fmt.Sprintf("another push of %s (%s) is in progress; retry shortly", name, v.Version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("another push of %s (%s) is in progress; retry shortly", name, v.Version))
 		return
 	case errors.Is(err, rubygemspackage.ErrVersionRemoved):
-		c.String(http.StatusConflict, fmt.Sprintf("%s (%s) was removed and cannot be pushed again; push a new version", name, v.Version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("%s (%s) was removed and cannot be pushed again; push a new version", name, v.Version))
 		return
 	case errors.Is(err, rubygemspackage.ErrClaimLost):
 		c.Header("Retry-After", pushRetryAfter)
-		c.String(http.StatusConflict, "the push took too long and was abandoned; nothing was published, run it again")
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, "the push took too long and was abandoned; nothing was published, run it again")
 		return
 	case errors.Is(err, rubygemspackage.ErrNameTaken):
-		c.String(http.StatusConflict, fmt.Sprintf("a gem whose name differs from %q only in letter case already exists in this registry", name))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("a gem whose name differs from %q only in letter case already exists in this registry", name))
 		return
 	case api.IsBucketNotConfigured(err):
-		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		w.fail(api.BucketNotConfiguredStatus, hosted.OutcomeFailed, api.BucketNotConfiguredMessage)
 		return
 	default:
 		slog.WarnContext(c.Request.Context(), "rubygems push failed", "name", name, "version", v.Version, "err", err)
-		c.String(http.StatusBadGateway, "push failed")
+		w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "push failed")
 		return
 	}
+	e.report(c.Request.Context(), reg, principal, hosted.Event{
+		Kind: hosted.EventPublish, Name: name, Version: versionToken(v), Outcome: hosted.OutcomeSuccess, Bytes: gem.size,
+	})
 	c.String(http.StatusOK, "Successfully registered gem: %s (%s)", name, v.Version)
 }
