@@ -740,10 +740,14 @@ func main() {
 	// GET .../artifacts/lookup can report back whatever this ingested.
 	extendProvenanceRoutes, provenanceIngester, provenanceReader := newProvenanceExtension(database, gateway, entitlementChecker)
 
-	// A tenant's own npm packages. Writes check the hosted-registry
+	// The public base URL generated registry URLs are built on.
+	publicBaseURL, _ := resolveBaseURL(cfg.BaseURL)
+
+	// Hosted npm registries. Writes check the hosted-registry
 	// entitlement per request; provenance recognition is skipped when no
 	// ingester is wired.
 	npmHosted := &npmhosted.Handler{
+		BaseURL:         publicBaseURL,
 		Store:           npmpackagepg.New(database),
 		Gateway:         gateway,
 		Usage:           usageStore,
@@ -1082,6 +1086,8 @@ func main() {
 		UpstreamCredentials:   upstreamcredpg.New(database),
 		Registries:            registryStore,
 		RegistryInvalidator:   registryResolver,
+		RegistryResolver:      registryResolver,
+		BaseURL:               publicBaseURL,
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
 		DenyInvalidator:       mirrorDenier,

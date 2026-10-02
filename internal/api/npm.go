@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -43,53 +44,117 @@ func withNpmAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Handl
 	return withToken(tokens, resolver, bearerToken)
 }
 
-// npmHandler serves the npm registry protocol's read side. See
+// npmError writes an error in the {"error": "..."} shape the npm client
+// prints, and aborts.
+func npmError(c *gin.Context, status int, message string) {
+	c.AbortWithStatusJSON(status, gin.H{"error": message})
+}
+
+// registerNpmRoutes mounts the npm protocol under /npm/<slug>/: every
+// request is authenticated, then resolved to one of the tenant's npm
+// registries (404 for an unknown or removed slug), then served by that
+// registry's kind. Nothing is registered without Deps.RegistryResolver.
+func registerNpmRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	authenticate := withNpmAuth(deps.Tokens, deps.PermissionResolver)
+	errorsAsNpm := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { npmError(c, status, message) })
+	resolve := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm)
+	// npm audit POSTs, but only reads advisory data, so it needs the read
+	// permission rather than the publish one.
+	resolveForAudit := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm, AsReadRequest())
+
+	engine.GET("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
+	engine.POST("/npm/:slug/*pkg", authenticate, resolveForAudit, TenantRateLimit(deps), npmSecurityHandler(deps))
+	// Writing packages needs the publish permission (checked by resolve for
+	// PUT and DELETE). The hosted-registry license is checked per write
+	// inside the handlers, since unpublish must keep working when it lapses.
+	engine.PUT("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandlePublish))
+	engine.DELETE("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandleDelete))
+}
+
+// npmWriteHandler runs write on hosted registries; a mirror cannot be
+// published to.
+func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind != registries.KindHosted || deps.NpmHosted == nil {
+			npmError(c, http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
+			return
+		}
+		write(deps.NpmHosted, c)
+	}
+}
+
+// npmHandler serves the npm registry protocol's read side for the resolved
+// registry: a hosted registry answers from what was published to it (a miss
+// is a 404, never a fetch from upstream); a mirror proxies the upstream. See
 // the architecture doc for why the mirror's metadata is proxied+rewritten
-// rather than cached, and docs/npm/README.md for the tenant-published-vs-
-// mirror split this makes on every request (Deps.NpmHosted).
+// rather than cached, and docs/npm/README.md.
 //
 // @Summary		npm registry protocol
-// @Description	A tenant's own published package (see PUT), if one exists by this
-// @Description	name; otherwise package metadata (live-proxied from registry.npmjs.org
-// @Description	or a tenant's configured private upstream, dist.tarball URLs rewritten
-// @Description	to point back here) when pkg has no "/-/" tarball segment, or a tarball
-// @Description	fetch (cached, for the mirror; direct, for a published package) when it
-// @Description	does. pkg captures the whole remaining path; it's not a single path
-// @Description	segment.
+// @Description	Package metadata when pkg has no "/-/" tarball segment, or a tarball
+// @Description	fetch when it does. A hosted registry serves what was published to it;
+// @Description	a mirror proxies registry.npmjs.org (or a tenant's configured private
+// @Description	upstream) with dist.tarball URLs rewritten to point back here. pkg
+// @Description	captures the whole remaining path; it's not a single path segment.
 // @Tags			npm
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			pkg	path	string	true	"Package name, or name/-/tarball for a tarball fetch"
 // @Success		200	{object}	object	"npm package metadata document, or tarball bytes"
-// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		401	{object}	object	"missing/invalid token"
+// @Failure		404	{object}	object	"unknown registry or package"
 // @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/npm/{pkg} [get]
+// @Router			/npm/{slug}/{pkg} [get]
 func npmHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
 		principal := PrincipalFrom(c)
+		reg := RegistryFrom(c)
+		hosted := reg.Kind == registries.KindHosted
 
 		if strings.HasPrefix(pkgPath, "-/package/") {
 			name, tag, ok := parseNpmDistTagsPath(pkgPath)
-			if !ok {
-				c.String(http.StatusNotFound, "not found")
+			if !ok || tag != "" { // GET of one dist-tag isn't a real npm route
+				npmError(c, http.StatusNotFound, "not found")
 				return
 			}
-			if tag != "" {
-				c.String(http.StatusNotFound, "not found") // GET of one dist-tag isn't a real npm route
+			if !hosted || deps.NpmHosted == nil {
+				npmError(c, http.StatusNotFound, "package not found")
 				return
 			}
-			if deps.NpmHosted == nil || !deps.NpmHosted.ServeDistTagsList(c, principal, name) {
-				c.String(http.StatusNotFound, "package not found")
-			}
+			deps.NpmHosted.ServeDistTagsList(c, reg, name)
 			return
 		}
 
 		if name, tarball, ok := strings.Cut(pkgPath, "/-/"); ok {
-			serveNpmTarball(c, deps, principal, name, tarball)
+			// name/tarball come straight off the *pkg wildcard route with
+			// no traversal check, and flow into a storage key.
+			if strings.Contains(name, "..") || strings.Contains(tarball, "..") {
+				c.String(http.StatusBadRequest, "invalid npm tarball path")
+				return
+			}
+			switch {
+			case !hosted:
+				serveNpmTarball(c, deps, principal, name, tarball)
+			case deps.NpmHosted == nil:
+				npmError(c, http.StatusNotFound, "not found")
+			default:
+				deps.NpmHosted.ServeTarball(c, reg, name, tarball)
+			}
 			return
 		}
 
-		serveNpmMetadata(c, deps, principal, pkgPath)
+		switch {
+		case !hosted:
+			serveNpmMetadata(c, deps, principal, reg, pkgPath)
+		case deps.NpmHosted == nil:
+			npmError(c, http.StatusNotFound, "not found")
+		default:
+			deps.NpmHosted.ServeMetadata(c, reg, pkgPath)
+		}
 	}
 }
 
@@ -117,24 +182,9 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 	return decoded, strings.TrimPrefix(tagPart, "/"), true
 }
 
-// serveNpmTarball serves a tarball fetch: from a tenant's own published
-// package if one exists by this name (Deps.NpmHosted), otherwise the registry.npmjs.org (or configured private
-// upstream) mirror, cache-through as before.
+// serveNpmTarball serves a mirror registry's tarball fetch from the
+// registry.npmjs.org (or configured private upstream) mirror, cache-through.
 func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, tarball string) {
-	// name/tarball come straight off the *pkg wildcard route
-	// (npmHandler's strings.Cut on "/-/"), with no traversal check —
-	// unlike maven.go/apt.go's own routes, which reject ".." up front.
-	// Both flow into registry.Artifact.{Name,Path} below and from there
-	// into a storage key (CacheKey never strips ".."), so reject here,
-	// matching that existing precedent.
-	if strings.Contains(name, "..") || strings.Contains(tarball, "..") {
-		c.String(http.StatusBadRequest, "invalid npm tarball path")
-		return
-	}
-	if deps.NpmHosted != nil && deps.NpmHosted.ServeTarball(c, principal, name, tarball) {
-		return
-	}
-
 	ctx := c.Request.Context()
 	adapter, _, _ := resolveNpmAdapter(ctx, deps, principal.TenantID)
 	if adapter == nil {
@@ -144,18 +194,12 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, name, 
 	serveArtifactWithAdapter(c, deps, registry.Artifact{Ecosystem: "npm", Name: name, Path: tarball}, adapter)
 }
 
-// serveNpmMetadata serves a metadata GET: a tenant's own published
-// package's packument if one exists by this name (Deps.NpmHosted),
-// otherwise the mirror's (Gateway.FetchMetadataLive), through whichever
-// upstream this tenant is configured to use — see resolveNpmAdapter.
-// checkReputationGate runs before the live fetch, same as every
-// download path (serveArtifact/serveArtifactWithAdapter) — see
-// the typosquatting design.
-func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name string) {
-	if deps.NpmHosted != nil && deps.NpmHosted.ServeMetadata(c, principal, name) {
-		return
-	}
-
+// serveNpmMetadata serves a mirror registry's metadata GET
+// (Gateway.FetchMetadataLive), through whichever upstream this tenant is
+// configured to use — see resolveNpmAdapter. checkReputationGate runs
+// before the live fetch, same as every download path
+// (serveArtifact/serveArtifactWithAdapter) — see the typosquatting design.
+func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name string) {
 	adapter, upstreamBase, _ := resolveNpmAdapter(c.Request.Context(), deps, principal.TenantID)
 	if adapter == nil {
 		c.String(http.StatusNotFound, "unknown ecosystem")
@@ -180,7 +224,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 	}
 
 	rewritten, ok := rewriteOrFail(c, "npm", body, func(b []byte) ([]byte, error) {
-		return rewriteNpmTarballURLs(b, c, upstreamBase)
+		return rewriteNpmTarballURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), upstreamBase)
 	})
 	if !ok {
 		return
@@ -208,13 +252,14 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 // @Description	relayed as upstream sent them.
 // @Tags			npm
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			pkg	path	string	true	"-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick"
 // @Success		200	{object}	object	"advisory/audit response: cache-composed or relayed verbatim"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		404	{string}	string	"unknown subpath"
 // @Failure		413	{string}	string	"body too large"
 // @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/npm/{pkg} [post]
+// @Router			/npm/{slug}/{pkg} [post]
 func npmSecurityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
@@ -430,7 +475,7 @@ func gunzipBounded(body []byte, max int64) ([]byte, error) {
 // (Gateway.WaitUpstream/ResolveCredential) — there's no artifact-shaped
 // cache key here, just a synthetic npm-ecosystem Artifact to bucket the
 // rate limit and credential lookup under. The behavior every
-// /npm/-/npm/v1/security/* call had before the shared advisory cache
+// /npm/<slug>/-/npm/v1/security/* call had before the shared advisory cache
 // existed — see proxyNpmSecurity's doc for when this still applies.
 func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, adapter *npm.Adapter, subpath string, body []byte) {
 	ctx := c.Request.Context()
@@ -561,15 +606,16 @@ func resolveNpmAdapter(ctx context.Context, deps Deps, tenantID string) (adapter
 }
 
 // rewriteNpmTarballURLs points every version's dist.tarball at kurra's
-// own npm route instead of upstreamBase (registry.npmjs.org, or a
-// tenant's configured private upstream — see resolveNpmAdapter).
-func rewriteNpmTarballURLs(body []byte, c *gin.Context, upstreamBase string) ([]byte, error) {
+// own registry URL (registryURL, ending in /npm/<slug>) instead of
+// upstreamBase (registry.npmjs.org, or a tenant's configured private
+// upstream — see resolveNpmAdapter).
+func rewriteNpmTarballURLs(body []byte, registryURL, upstreamBase string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 
-	base := SelfBaseURL(c) + "/npm/"
+	base := registryURL + "/"
 
 	if versions, ok := doc["versions"].(map[string]any); ok {
 		for _, v := range versions {

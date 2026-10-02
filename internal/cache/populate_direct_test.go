@@ -120,6 +120,28 @@ func TestGatewayPopulateFromBytes_IdempotentWhenAlreadyPopulated(t *testing.T) {
 
 // PutFromBytes is for a caller holding a DB claim: an existing blob is an
 // orphan and must be replaced, with the catalog re-recorded for the new bytes.
+func TestGatewayPutFromBytes_ExplicitStorageKeyHasNoTenantPrefix(t *testing.T) {
+	store := memstore.New()
+	gw := New(registry.NewManager(), store)
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", Path: "left-pad-1.0.0.tgz", StorageKey: "reg-1/npm/left-pad/left-pad-1.0.0.tgz"}
+	if err := gw.PutFromBytes(context.Background(), principal, art, []byte("body")); err != nil {
+		t.Fatalf("PutFromBytes: %v", err)
+	}
+	if ok, err := store.Exists(context.Background(), "reg-1/npm/left-pad/left-pad-1.0.0.tgz"); err != nil || !ok {
+		t.Fatalf("object not at the explicit key: exists=%v err=%v", ok, err)
+	}
+	if ok, _ := store.Exists(context.Background(), "t1/npm-published/left-pad/left-pad-1.0.0.tgz"); ok {
+		t.Fatal("object also written under the tenant-prefixed key")
+	}
+	rc, err := gw.GetDirect(context.Background(), principal, art)
+	if err != nil {
+		t.Fatalf("GetDirect: %v", err)
+	}
+	_ = rc.Close()
+}
+
 func TestGatewayPutFromBytes_OverwritesExistingKey(t *testing.T) {
 	store := memstore.New()
 	gw := New(registry.NewManager(), store)

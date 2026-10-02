@@ -10132,19 +10132,26 @@
                 }
             }
         },
-        "/npm/{pkg}": {
+        "/npm/{slug}/{pkg}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "A tenant's own published package (see PUT), if one exists by this\nname; otherwise package metadata (live-proxied from registry.npmjs.org\nor a tenant's configured private upstream, dist.tarball URLs rewritten\nto point back here) when pkg has no \"/-/\" tarball segment, or a tarball\nfetch (cached, for the mirror; direct, for a published package) when it\ndoes. pkg captures the whole remaining path; it's not a single path\nsegment.",
+                "description": "Package metadata when pkg has no \"/-/\" tarball segment, or a tarball\nfetch when it does. A hosted registry serves what was published to it;\na mirror proxies registry.npmjs.org (or a tenant's configured private\nupstream) with dist.tarball URLs rewritten to point back here. pkg\ncaptures the whole remaining path; it's not a single path segment.",
                 "tags": [
                     "npm"
                 ],
                 "summary": "npm registry protocol",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Package name, or name/-/tarball for a tarball fetch",
@@ -10163,7 +10170,13 @@
                     "401": {
                         "description": "missing/invalid token",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or package",
+                        "schema": {
+                            "type": "object"
                         }
                     },
                     "502": {
@@ -10188,6 +10201,13 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag",
                         "name": "pkg",
                         "in": "path",
@@ -10205,6 +10225,12 @@
                         "description": "read-only token, or the license does not include hosted registries (JSON error with code quota_exceeded)",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "object"
                         }
                     },
                     "409": {
@@ -10227,6 +10253,13 @@
                 ],
                 "summary": "npm security-advisory protocol",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "-/npm/v1/security/advisories/bulk or -/npm/v1/security/audits/quick",
@@ -10281,6 +10314,13 @@
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag",
                         "name": "pkg",
                         "in": "path",
@@ -10304,6 +10344,12 @@
                         "description": "not found",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }

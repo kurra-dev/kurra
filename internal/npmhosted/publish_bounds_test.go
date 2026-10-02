@@ -61,12 +61,12 @@ func TestNpmPublish_OversizeContentLengthRejectedBeforeReading(t *testing.T) {
 	router, packages := newBoundedNpmRouter(t, 1024)
 	payload := buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 64<<20))
 
-	rec, cr := doCountedNpmPut(router, "/npm/big", bytes.NewReader(payload), int64(len(payload)))
+	rec, cr := doCountedNpmPut(router, "/npm/main/big", bytes.NewReader(payload), int64(len(payload)))
 	assertNpm413(t, rec)
 	if cr.n != 0 {
 		t.Fatalf("handler read %d body bytes despite an oversize Content-Length", cr.n)
 	}
-	if _, err := packages.GetPackage(t.Context(), "t1", "big"); err == nil {
+	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "big"); err == nil {
 		t.Fatal("oversize publish created a package")
 	}
 }
@@ -75,14 +75,14 @@ func TestNpmPublish_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
 	router, packages := newBoundedNpmRouter(t, 1024)
 	payload := buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 64<<20))
 
-	rec, cr := doCountedNpmPut(router, "/npm/big", bytes.NewReader(payload), -1)
+	rec, cr := doCountedNpmPut(router, "/npm/main/big", bytes.NewReader(payload), -1)
 	assertNpm413(t, rec)
 	// The body limit is the encoded tarball limit plus the 16 MiB metadata
 	// allowance; reading must stop just past it, not at the 85 MiB body.
 	if limit := int64(17 << 20); cr.n > limit {
 		t.Fatalf("handler read %d body bytes, want at most %d", cr.n, limit)
 	}
-	if _, err := packages.GetPackage(t.Context(), "t1", "big"); err == nil {
+	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "big"); err == nil {
 		t.Fatal("oversize publish created a package")
 	}
 }
@@ -90,9 +90,9 @@ func TestNpmPublish_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
 func TestNpmPublish_DecodedTarballOverLimitRejected(t *testing.T) {
 	router, packages := newBoundedNpmRouter(t, 1024)
 	// Small JSON body, but the decoded tarball is over the 1 KiB limit.
-	rec := doNpmRequest(router, http.MethodPut, "/npm/big", "cg_test", buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 1025)))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/big", "cg_test", buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 1025)))
 	assertNpm413(t, rec)
-	if _, err := packages.GetPackage(t.Context(), "t1", "big"); err == nil {
+	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "big"); err == nil {
 		t.Fatal("oversize tarball created a package")
 	}
 }
@@ -100,11 +100,11 @@ func TestNpmPublish_DecodedTarballOverLimitRejected(t *testing.T) {
 func TestNpmPublish_TarballAtLimitAccepted(t *testing.T) {
 	for _, size := range []int{1022, 1023, 1024} { // every base64 padding length
 		router, _ := newBoundedNpmRouter(t, 1024)
-		rec := doNpmRequest(router, http.MethodPut, "/npm/fits", "cg_test", buildNpmPublishBody("fits", "1.0.0", strings.Repeat("x", size)))
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/fits", "cg_test", buildNpmPublishBody("fits", "1.0.0", strings.Repeat("x", size)))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("size %d: status = %d, body = %s", size, rec.Code, rec.Body.String())
 		}
-		rec = doNpmRequest(router, http.MethodGet, "/npm/fits/-/fits-1.0.0.tgz", "cg_test", nil)
+		rec = doNpmRequest(router, http.MethodGet, "/npm/main/fits/-/fits-1.0.0.tgz", "cg_test", nil)
 		if rec.Body.Len() != size {
 			t.Fatalf("size %d: stored tarball is %d bytes", size, rec.Body.Len())
 		}
@@ -114,7 +114,7 @@ func TestNpmPublish_TarballAtLimitAccepted(t *testing.T) {
 func TestNpmDistTag_OversizeBodyRejected(t *testing.T) {
 	router, _ := newBoundedNpmRouter(t, 1024)
 	body := `"` + strings.Repeat("1", 64<<10) + `"`
-	rec, cr := doCountedNpmPut(router, "/npm/-/package/left-pad/dist-tags/beta", strings.NewReader(body), -1)
+	rec, cr := doCountedNpmPut(router, "/npm/main/-/package/left-pad/dist-tags/beta", strings.NewReader(body), -1)
 	assertNpm413(t, rec)
 	if cr.n > 8<<10 {
 		t.Fatalf("dist-tag handler read %d body bytes", cr.n)

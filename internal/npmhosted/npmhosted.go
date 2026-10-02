@@ -1,7 +1,7 @@
-// Package npmhosted serves a tenant's own published npm packages, kurra's
-// origin (not a mirror of registry.npmjs.org) for that namespace. See
-// kurra's docs/npm/README.md for the tenant-published-vs-mirror split this
-// makes on every request. Handler satisfies api.NpmHosted.
+// Package npmhosted serves the npm registries of kind hosted: kurra is the
+// origin for what is published to them, and a miss is a 404, never a fetch
+// from a public registry. See kurra's docs/npm/README.md. Handler satisfies
+// api.NpmHosted.
 package npmhosted
 
 import (
@@ -29,15 +29,15 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// npmPublishedEcosystem scopes a tenant's own published packages' storage
-// keys away from the registry.npmjs.org mirror's ("npm") — the two are
-// never meant to collide, but content-addressing alone doesn't guarantee
-// that across two entirely different trust origins for the same nominal
-// package name. See npmpackage's package doc.
+// npmPublishedEcosystem is the ecosystem name published tarballs carry in
+// the catalog, usage and provenance records, distinct from the mirror's
+// "npm".
 const npmPublishedEcosystem = "npm-published"
 
 // npmFakeRev is the "_rev" kurra returns for every published-package
@@ -55,7 +55,7 @@ type ProvenanceIngester interface {
 	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error
 }
 
-// Handler serves a tenant's own published npm packages from a Store, a
+// Handler serves hosted npm registries from a Store, a
 // Gateway (for tarball storage) and Usage (for metering).
 type Handler struct {
 	Store   npmpackage.Store
@@ -73,6 +73,9 @@ type Handler struct {
 	// MaxPublishBytes caps a published tarball's decoded size; 0 means
 	// config.DefaultNpmMaxPublishBytes.
 	MaxPublishBytes int64
+	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the
+	// tarball URLs in a packument are built on it.
+	BaseURL string
 }
 
 const (
@@ -147,87 +150,102 @@ func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
 	return true
 }
 
-// ServeTarball tries to serve name's tarball from a tenant's own
-// published package; reports false (caller falls through to the mirror)
-// if none exists by this name.
-func (e *Handler) ServeTarball(c *gin.Context, principal auth.Principal, name, tarball string) bool {
+// notFound writes a 404 in the registry's {"error": ...} shape.
+func notFound(c *gin.Context, message string) {
+	c.JSON(http.StatusNotFound, gin.H{"error": message})
+}
+
+// lookupFailed writes a 500 for a store error; it never falls back to a
+// mirror.
+func lookupFailed(c *gin.Context, name string, err error) {
+	slog.WarnContext(c.Request.Context(), "npm hosted package lookup failed", "name", name, "err", err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "lookup failed"})
+}
+
+// objectKey is where a tarball lives in the tenant's bucket: under the
+// registry's storage prefix, so purging the registry deletes it.
+func objectKey(reg registries.Registry, name, file string) string {
+	return registries.StoragePrefix(reg.ID) + "npm/" + name + "/" + file
+}
+
+// tarballArtifact is the gateway artifact for a published tarball.
+func tarballArtifact(reg registries.Registry, name, file string) registry.Artifact {
+	return registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: file, StorageKey: objectKey(reg, name, file)}
+}
+
+// ServeTarball serves name's tarball from the hosted registry reg. A miss
+// is a 404; it never reaches an upstream.
+func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string) {
 	ctx := c.Request.Context()
+	principal := api.PrincipalFrom(c)
 
-	_, err := e.Store.GetPackage(ctx, principal.TenantID, name)
+	_, err := e.Store.GetPackage(ctx, reg.TenantID, reg.ID, name)
 	switch {
-	case err == nil:
-		art := registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: tarball}
-		rc, err := e.Gateway.GetDirect(ctx, principal, art)
-		if err != nil {
-			c.String(http.StatusNotFound, "tarball not found")
-			return true
-		}
-		defer func() { _ = rc.Close() }()
-
-		n, copyErr := io.Copy(c.Writer, rc)
-		if copyErr != nil {
-			slog.WarnContext(ctx, "npm published tarball copy interrupted", "name", name, "err", copyErr)
-		}
-		if err := e.Usage.RecordRequest(ctx, principal.TenantID, npmPublishedEcosystem, n, true); err != nil {
-			slog.WarnContext(ctx, "usage record failed", "err", err)
-		}
-		return true
 	case errors.Is(err, npmpackage.ErrNotFound):
-		return false
-	default:
-		slog.WarnContext(ctx, "npm published-package lookup failed", "name", name, "err", err)
-		// Fall through to the mirror rather than failing the request
-		// outright over a lookup error.
-		return false
+		notFound(c, "Not found")
+		return
+	case err != nil:
+		lookupFailed(c, name, err)
+		return
+	}
+	rc, err := e.Gateway.GetDirect(ctx, principal, tarballArtifact(reg, name, tarball))
+	if err != nil {
+		notFound(c, "tarball not found")
+		return
+	}
+	defer func() { _ = rc.Close() }()
+
+	n, copyErr := io.Copy(c.Writer, rc)
+	if copyErr != nil {
+		slog.WarnContext(ctx, "npm published tarball copy interrupted", "name", name, "err", copyErr)
+	}
+	if err := e.Usage.RecordRequest(ctx, reg.TenantID, npmPublishedEcosystem, n, true); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
 	}
 }
 
-// ServeMetadata tries to serve name's packument from a tenant's own
-// published package; reports false if none exists.
-func (e *Handler) ServeMetadata(c *gin.Context, principal auth.Principal, name string) bool {
-	ctx := c.Request.Context()
-
-	pkg, err := e.Store.GetPackage(ctx, principal.TenantID, name)
+// ServeMetadata serves name's packument from the hosted registry reg.
+func (e *Handler) ServeMetadata(c *gin.Context, reg registries.Registry, name string) {
+	pkg, err := e.Store.GetPackage(c.Request.Context(), reg.TenantID, reg.ID, name)
 	switch {
-	case err == nil:
-		e.servePackument(c, principal, pkg)
-		return true
 	case errors.Is(err, npmpackage.ErrNotFound):
-		return false
+		notFound(c, "Not found")
+	case err != nil:
+		lookupFailed(c, name, err)
 	default:
-		slog.WarnContext(ctx, "npm published-package lookup failed", "name", name, "err", err)
-		return false
+		e.servePackument(c, reg, pkg)
 	}
 }
 
 // ServeDistTagsList serves `npm dist-tag ls` (GET
-// -/package/{pkg}/dist-tags) for a tenant's own published package.
-func (e *Handler) ServeDistTagsList(c *gin.Context, principal auth.Principal, name string) bool {
-	pkg, err := e.Store.GetPackage(c.Request.Context(), principal.TenantID, name)
-	if err != nil {
-		return false
+// -/package/{pkg}/dist-tags) for a package of the hosted registry reg.
+func (e *Handler) ServeDistTagsList(c *gin.Context, reg registries.Registry, name string) {
+	pkg, err := e.Store.GetPackage(c.Request.Context(), reg.TenantID, reg.ID, name)
+	switch {
+	case errors.Is(err, npmpackage.ErrNotFound):
+		notFound(c, "package not found")
+		return
+	case err != nil:
+		lookupFailed(c, name, err)
+		return
 	}
 	tags := pkg.DistTags
 	if tags == nil {
 		tags = map[string]string{}
 	}
 	c.JSON(http.StatusOK, tags)
-	return true
 }
 
-// servePackument builds and serves the npm packument for a tenant's own
-// published package — the write-path equivalent of the mirror's
-// live-proxied metadata document, but built from npmpackage rather than
-// fetched from anywhere.
-func (e *Handler) servePackument(c *gin.Context, principal auth.Principal, pkg npmpackage.Package) {
-	versions, err := e.Store.ListVersions(c.Request.Context(), principal.TenantID, pkg.Name)
+// servePackument builds and serves the npm packument for a package of the
+// hosted registry reg, from npmpackage rather than fetched from anywhere.
+func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg npmpackage.Package) {
+	versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, pkg.Name)
 	if err != nil {
-		slog.WarnContext(c.Request.Context(), "npm list published versions failed", "name", pkg.Name, "err", err)
-		c.String(http.StatusInternalServerError, "list versions failed")
+		lookupFailed(c, pkg.Name, err)
 		return
 	}
 
-	base := api.SelfBaseURL(c)
+	base := api.RegistryPublicURL(c, e.BaseURL, reg)
 	versionsDoc := make(map[string]any, len(versions))
 	for _, v := range versions {
 		manifest := maps.Clone(v.Manifest)
@@ -264,11 +282,11 @@ func (e *Handler) servePackument(c *gin.Context, principal auth.Principal, pkg n
 // server-derived from the actual stored tarball bytes (see
 // npmpackage.Version's doc comment), never the client-declared values a
 // publish payload sent.
-func npmDistObject(selfBase, name, version string, v npmpackage.Version) map[string]any {
+func npmDistObject(registryURL, name, version string, v npmpackage.Version) map[string]any {
 	return map[string]any{
 		"shasum":    v.Shasum,
 		"integrity": v.Integrity,
-		"tarball":   selfBase + "/npm/" + name + "/-/" + npmTarballFilename(name, version),
+		"tarball":   registryURL + "/" + name + "/-/" + npmTarballFilename(name, version),
 	}
 }
 
@@ -307,14 +325,17 @@ type npmPublishPayload struct {
 // @Description	dist-tag add, body is the target version as a bare JSON string.
 // @Tags			npm
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			pkg	path	string	true	"Package name (percent-encoded if scoped), or -/package/name/dist-tags/tag"
 // @Success		201	{object}	object	"{ok, id, rev}"
 // @Failure		403	{string}	string	"read-only token, or the license does not include hosted registries (JSON error with code quota_exceeded)"
 // @Failure		409	{string}	string	"version already published"
-// @Router			/npm/{pkg} [put]
+// @Failure		405	{object}	object	"the registry is a mirror"
+// @Router			/npm/{slug}/{pkg} [put]
 func (e *Handler) HandlePublish(c *gin.Context) {
 	pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
 	principal := api.PrincipalFrom(c)
+	reg := api.RegistryFrom(c)
 
 	if name, tag, ok := parseNpmDistTagsPath(pkgPath); ok {
 		if tag == "" {
@@ -324,7 +345,7 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 		if !e.requireHostedLicensed(c) {
 			return
 		}
-		e.setNpmDistTag(c, principal, name, tag)
+		e.setNpmDistTag(c, reg, name, tag)
 		return
 	}
 
@@ -350,7 +371,7 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 			c.String(http.StatusBadRequest, "invalid package name")
 			return
 		}
-		e.unpublishViaPublishPayload(c, principal, name, payload)
+		e.unpublishViaPublishPayload(c, principal, reg, name, payload)
 		return
 	}
 
@@ -372,10 +393,10 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 		return
 	}
 	if len(payload.Attachments) == 0 {
-		e.deprecateFromPublishPayload(c, name, payload)
+		e.deprecateFromPublishPayload(c, reg, name, payload)
 		return
 	}
-	e.publishNewVersion(c, principal, name, payload)
+	e.publishNewVersion(c, principal, reg, name, payload)
 }
 
 // HandleDelete serves `npm unpublish` of a package's last remaining
@@ -386,14 +407,17 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 // @Summary		npm unpublish / dist-tag rm
 // @Tags			npm
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			pkg	path	string	true	"name/-rev/rev, name/version/-rev/rev, or -/package/name/dist-tags/tag"
 // @Success		200	{object}	object	"{ok}"
 // @Failure		403	{string}	string	"read-only token, or (dist-tag rm only) the license does not include hosted registries"
 // @Failure		404	{string}	string	"not found"
-// @Router			/npm/{pkg} [delete]
+// @Failure		405	{object}	object	"the registry is a mirror"
+// @Router			/npm/{slug}/{pkg} [delete]
 func (e *Handler) HandleDelete(c *gin.Context) {
 	pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
 	principal := api.PrincipalFrom(c)
+	reg := api.RegistryFrom(c)
 
 	if name, tag, ok := parseNpmDistTagsPath(pkgPath); ok {
 		if tag == "" {
@@ -403,7 +427,7 @@ func (e *Handler) HandleDelete(c *gin.Context) {
 		if !e.requireHostedLicensed(c) {
 			return
 		}
-		e.deleteNpmDistTag(c, principal, name, tag)
+		e.deleteNpmDistTag(c, reg, name, tag)
 		return
 	}
 
@@ -422,7 +446,7 @@ func (e *Handler) HandleDelete(c *gin.Context) {
 		c.String(http.StatusBadRequest, "malformed unpublish path")
 		return
 	}
-	e.unpublishNpm(c, principal, name, version)
+	e.unpublishNpm(c, principal, reg, name, version)
 }
 
 // parseNpmDistTagsPath parses "-/package/<name>/dist-tags[/<tag>]" into
@@ -454,15 +478,25 @@ func parseNpmDistTagsPath(pkgPath string) (name, tag string, ok bool) {
 // name is percent-decoded — see parseNpmDistTagsPath.
 func parseNpmUnpublishPath(pkgPath string) (name, version string, ok bool) {
 	segments := strings.Split(pkgPath, "/")
+	// The router hands over the decoded path, so a scoped name arrives as
+	// two segments ("@scope/name").
+	nameSegments := 1
+	if strings.HasPrefix(segments[0], "@") {
+		nameSegments = 2
+	}
+	if len(segments) < nameSegments+2 {
+		return "", "", false
+	}
+	rest := segments[nameSegments:]
 	switch {
-	case len(segments) == 3 && segments[1] == "-rev":
+	case len(rest) == 2 && rest[0] == "-rev":
 		// whole-package unpublish; version stays ""
-	case len(segments) == 4 && segments[2] == "-rev":
-		version = segments[1]
+	case len(rest) == 3 && rest[1] == "-rev":
+		version = rest[0]
 	default:
 		return "", "", false
 	}
-	decoded, err := url.PathUnescape(segments[0])
+	decoded, err := url.PathUnescape(strings.Join(segments[:nameSegments], "/"))
 	if err != nil {
 		return "", "", false
 	}
@@ -484,7 +518,7 @@ func isNpmUnpublishAttachmentPath(pkgPath string) bool {
 // carrying exactly one new version and one tarball attachment. Called
 // once HandlePublish has already ruled out dist-tag, unpublish, and
 // deprecate shapes for this same PUT-to-a-package-name-path payload.
-func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, name string, payload npmPublishPayload) {
+func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, reg registries.Registry, name string, payload npmPublishPayload) {
 	ctx := c.Request.Context()
 
 	if len(payload.Versions) != 1 {
@@ -502,6 +536,11 @@ func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, na
 	}
 	if registry.HasPathTraversalSegment(versionStr) {
 		c.String(http.StatusBadRequest, "invalid version")
+		return
+	}
+	versionKey, err := tombstones.CanonicalVersion(registries.NPM, versionStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid version %q: it must be a semantic version", versionStr)})
 		return
 	}
 
@@ -569,10 +608,12 @@ func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, na
 	sum1 := sha1.Sum(tarballBytes) //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	sum512 := sha512.Sum512(tarballBytes)
 
-	art := registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: npmTarballFilename(name, versionStr)}
+	art := tarballArtifact(reg, name, npmTarballFilename(name, versionStr))
 
 	v := npmpackage.Version{
 		Version:       versionStr,
+		VersionKey:    versionKey,
+		PublishedBy:   principal.UserID,
 		Manifest:      manifest,
 		ContentDigest: hex.EncodeToString(sum256[:]),
 		Shasum:        hex.EncodeToString(sum1[:]),
@@ -587,7 +628,7 @@ func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, na
 	storeTarball := func(ctx context.Context) error {
 		return e.Gateway.PutFromBytes(ctx, principal, art, tarballBytes)
 	}
-	if _, _, err := e.Store.PublishVersion(ctx, principal.TenantID, name, v, storeTarball); err != nil {
+	if _, _, err := e.Store.PublishVersion(ctx, reg.TenantID, reg.ID, name, v, storeTarball); err != nil {
 		if errors.Is(err, npmpackage.ErrVersionExists) {
 			c.String(http.StatusConflict, "cannot publish over the previously published version")
 			return
@@ -630,7 +671,7 @@ func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, na
 		tags = map[string]string{"latest": versionStr}
 	}
 	for tag, tagVersion := range tags {
-		if _, err := e.Store.SetDistTag(ctx, principal.TenantID, name, tag, tagVersion); err != nil {
+		if _, err := e.Store.SetDistTag(ctx, reg.TenantID, reg.ID, name, tag, tagVersion); err != nil {
 			slog.WarnContext(ctx, "npm publish: set dist-tag failed", "name", name, "tag", tag, "err", err)
 		}
 	}
@@ -642,7 +683,7 @@ func (e *Handler) publishNewVersion(c *gin.Context, principal auth.Principal, na
 // HandlePublish's doc comment for how it's told apart from a real
 // publish. Applies every version's "deprecated" field (present = set
 // that message; absent = clear it) from the payload.
-func (e *Handler) deprecateFromPublishPayload(c *gin.Context, name string, payload npmPublishPayload) {
+func (e *Handler) deprecateFromPublishPayload(c *gin.Context, reg registries.Registry, name string, payload npmPublishPayload) {
 	ctx := c.Request.Context()
 
 	if len(payload.Versions) == 0 {
@@ -651,7 +692,7 @@ func (e *Handler) deprecateFromPublishPayload(c *gin.Context, name string, paylo
 	}
 	for versionStr, manifest := range payload.Versions {
 		message, _ := manifest["deprecated"].(string)
-		if err := e.Store.SetDeprecated(ctx, api.PrincipalFrom(c).TenantID, name, versionStr, message); err != nil {
+		if err := e.Store.SetDeprecated(ctx, reg.TenantID, reg.ID, name, versionStr, message); err != nil {
 			if errors.Is(err, npmpackage.ErrNotFound) {
 				c.String(http.StatusNotFound, "version %s not found", versionStr)
 				return
@@ -667,7 +708,7 @@ func (e *Handler) deprecateFromPublishPayload(c *gin.Context, name string, paylo
 // setNpmDistTag handles `npm dist-tag add` — the body is the target
 // version as a bare JSON string (e.g. `"1.0.0"`), matching real npm
 // tooling's wire format for this endpoint.
-func (e *Handler) setNpmDistTag(c *gin.Context, principal auth.Principal, name, tag string) {
+func (e *Handler) setNpmDistTag(c *gin.Context, reg registries.Registry, name, tag string) {
 	ctx := c.Request.Context()
 
 	body, ok := readBoundedBody(c, npmDistTagMaxBytes)
@@ -680,7 +721,7 @@ func (e *Handler) setNpmDistTag(c *gin.Context, principal auth.Principal, name, 
 		return
 	}
 
-	if _, err := e.Store.SetDistTag(ctx, principal.TenantID, name, tag, version); err != nil {
+	if _, err := e.Store.SetDistTag(ctx, reg.TenantID, reg.ID, name, tag, version); err != nil {
 		if errors.Is(err, npmpackage.ErrNotFound) {
 			c.String(http.StatusNotFound, fmt.Sprintf("%s@%s not found", name, version))
 			return
@@ -692,10 +733,10 @@ func (e *Handler) setNpmDistTag(c *gin.Context, principal auth.Principal, name, 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (e *Handler) deleteNpmDistTag(c *gin.Context, principal auth.Principal, name, tag string) {
+func (e *Handler) deleteNpmDistTag(c *gin.Context, reg registries.Registry, name, tag string) {
 	ctx := c.Request.Context()
 
-	if _, err := e.Store.DeleteDistTag(ctx, principal.TenantID, name, tag); err != nil {
+	if _, err := e.Store.DeleteDistTag(ctx, reg.TenantID, reg.ID, name, tag); err != nil {
 		if errors.Is(err, npmpackage.ErrNotFound) {
 			c.String(http.StatusNotFound, "dist-tag not found")
 			return
@@ -715,11 +756,11 @@ func (e *Handler) deleteNpmDistTag(c *gin.Context, principal auth.Principal, nam
 // orphaned by a failed delete here is unreachable (not leaked as
 // user-visible data) even if it isn't reclaimed — same posture as kurra's
 // Helm GC paths.
-func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, name, version string) {
+func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, reg registries.Registry, name, version string) {
 	ctx := c.Request.Context()
 
 	if version == "" {
-		versions, err := e.Store.ListVersions(ctx, principal.TenantID, name)
+		versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, name)
 		if err != nil {
 			if errors.Is(err, npmpackage.ErrNotFound) {
 				c.String(http.StatusNotFound, "package not found")
@@ -728,7 +769,7 @@ func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, name, v
 			c.String(http.StatusInternalServerError, "lookup failed")
 			return
 		}
-		if err := e.Store.UnpublishPackage(ctx, principal.TenantID, name); err != nil {
+		if err := e.Store.UnpublishPackage(ctx, reg.TenantID, reg.ID, name); err != nil {
 			if errors.Is(err, npmpackage.ErrNotFound) {
 				c.String(http.StatusNotFound, "package not found")
 				return
@@ -738,13 +779,13 @@ func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, name, v
 			return
 		}
 		for _, v := range versions {
-			e.deleteNpmPublishedTarball(ctx, principal, name, v.Version)
+			e.deleteNpmPublishedTarball(ctx, principal, reg, name, v.Version)
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 		return
 	}
 
-	if err := e.Store.UnpublishVersion(ctx, principal.TenantID, name, version); err != nil {
+	if err := e.Store.UnpublishVersion(ctx, reg.TenantID, reg.ID, name, version); err != nil {
 		if errors.Is(err, npmpackage.ErrNotFound) {
 			c.String(http.StatusNotFound, "version not found")
 			return
@@ -753,7 +794,7 @@ func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, name, v
 		c.String(http.StatusBadGateway, "unpublish failed")
 		return
 	}
-	e.deleteNpmPublishedTarball(ctx, principal, name, version)
+	e.deleteNpmPublishedTarball(ctx, principal, reg, name, version)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -764,10 +805,10 @@ func (e *Handler) unpublishNpm(c *gin.Context, principal auth.Principal, name, v
 // absent from payload.Versions is unpublished; payload.DistTags is
 // reapplied afterward, since npm CLI already repoints e.g. "latest"
 // client-side away from a removed version before sending this.
-func (e *Handler) unpublishViaPublishPayload(c *gin.Context, principal auth.Principal, name string, payload npmPublishPayload) {
+func (e *Handler) unpublishViaPublishPayload(c *gin.Context, principal auth.Principal, reg registries.Registry, name string, payload npmPublishPayload) {
 	ctx := c.Request.Context()
 
-	existing, err := e.Store.ListVersions(ctx, principal.TenantID, name)
+	existing, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, name)
 	if err != nil {
 		if errors.Is(err, npmpackage.ErrNotFound) {
 			c.String(http.StatusNotFound, "package not found")
@@ -796,15 +837,15 @@ func (e *Handler) unpublishViaPublishPayload(c *gin.Context, principal auth.Prin
 	}
 
 	version := removed[0]
-	if err := e.Store.UnpublishVersion(ctx, principal.TenantID, name, version); err != nil && !errors.Is(err, npmpackage.ErrNotFound) {
+	if err := e.Store.UnpublishVersion(ctx, reg.TenantID, reg.ID, name, version); err != nil && !errors.Is(err, npmpackage.ErrNotFound) {
 		slog.WarnContext(ctx, "npm unpublish (via publish payload) failed", "name", name, "version", version, "err", err)
 		c.String(http.StatusBadGateway, "unpublish failed")
 		return
 	}
-	e.deleteNpmPublishedTarball(ctx, principal, name, version)
+	e.deleteNpmPublishedTarball(ctx, principal, reg, name, version)
 
 	for tag, version := range payload.DistTags {
-		if _, err := e.Store.SetDistTag(ctx, principal.TenantID, name, tag, version); err != nil {
+		if _, err := e.Store.SetDistTag(ctx, reg.TenantID, reg.ID, name, tag, version); err != nil {
 			slog.WarnContext(ctx, "npm unpublish: reapply dist-tag failed", "name", name, "tag", tag, "err", err)
 		}
 	}
@@ -812,8 +853,8 @@ func (e *Handler) unpublishViaPublishPayload(c *gin.Context, principal auth.Prin
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (e *Handler) deleteNpmPublishedTarball(ctx context.Context, principal auth.Principal, name, version string) {
-	art := registry.Artifact{Ecosystem: npmPublishedEcosystem, Name: name, Path: npmTarballFilename(name, version)}
+func (e *Handler) deleteNpmPublishedTarball(ctx context.Context, principal auth.Principal, reg registries.Registry, name, version string) {
+	art := tarballArtifact(reg, name, npmTarballFilename(name, version))
 	if err := e.Gateway.DeleteDirect(ctx, principal, art); err != nil {
 		slog.WarnContext(ctx, "npm unpublish: delete tarball failed", "name", name, "version", version, "err", err)
 	}

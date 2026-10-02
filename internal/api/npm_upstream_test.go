@@ -119,8 +119,8 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 	}
 	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
 
-	router := NewRouter(deps)
-	rec := doNpmRequest(router, http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	router := NewRouter(withNpmRegistries(deps))
+	rec := doNpmRequest(router, http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -129,7 +129,7 @@ func TestNpmMetadataGET_UsesTenantConfiguredUpstream(t *testing.T) {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	tarball := doc["versions"].(map[string]any)["1.0.0"].(map[string]any)["dist"].(map[string]any)["tarball"].(string)
-	if want := "http://example.com/npm/left-pad/-/left-pad-1.0.0.tgz"; tarball != want {
+	if want := "http://example.com/npm/npmjs/left-pad/-/left-pad-1.0.0.tgz"; tarball != want {
 		t.Fatalf("tarball = %q, want %q (rewritten relative to the tenant's own upstream, not registry.npmjs.org)", tarball, want)
 	}
 }
@@ -153,14 +153,14 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	router := NewRouter(deps)
+	router := NewRouter(withNpmRegistries(deps))
 
 	cases := []struct {
 		name string
 		path string
 	}{
-		{"traversal in tarball", "/npm/left-pad/-/..%2f..%2f..%2fetc%2fpasswd"},
-		{"traversal in package name", "/npm/..%2f..%2fetc%2fpasswd/-/passwd-1.0.0.tgz"},
+		{"traversal in tarball", "/npm/npmjs/left-pad/-/..%2f..%2f..%2fetc%2fpasswd"},
+		{"traversal in package name", "/npm/npmjs/..%2f..%2fetc%2fpasswd/-/passwd-1.0.0.tgz"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,7 +195,7 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 	}
 	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
 
-	rec := doNpmRequest(NewRouter(deps), http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	rec := doNpmRequest(NewRouter(withNpmRegistries(deps)), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body = %s", rec.Code, rec.Body.String())
 	}

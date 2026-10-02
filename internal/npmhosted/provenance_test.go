@@ -86,7 +86,7 @@ func TestNpmPublish_ProvenanceBundle_HandedToIngester(t *testing.T) {
 	deps.NpmHosted.(*npmhosted.Handler).Provenance = ing
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/sigstore", "cg_test", publishBodyWithBundle(t))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/sigstore", "cg_test", publishBodyWithBundle(t))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -111,7 +111,7 @@ func TestNpmPublish_ProvenanceIngestFailure_DoesNotFailPublish(t *testing.T) {
 	deps.NpmHosted.(*npmhosted.Handler).Provenance = &fakeProvenanceIngester{err: errors.New("malformed evidence")}
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/sigstore", "cg_test", publishBodyWithBundle(t))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/sigstore", "cg_test", publishBodyWithBundle(t))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -123,11 +123,11 @@ func TestNpmPublish_ProvenanceBundle_NoIngesterStillPublishes(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/sigstore", "cg_test", publishBodyWithBundle(t))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/sigstore", "cg_test", publishBodyWithBundle(t))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if _, err := packages.GetVersion(t.Context(), "t1", "sigstore", "5.0.0"); err != nil {
+	if _, err := packages.GetVersion(t.Context(), "t1", hostedID, "sigstore", "5.0.0"); err != nil {
 		t.Fatalf("version was not stored: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestNpmPublish_TarballOnly_StillWorks_WithProvenanceWired(t *testing.T) {
 	deps.NpmHosted.(*npmhosted.Handler).Provenance = ing
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
