@@ -438,7 +438,7 @@ func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, a
 	ctx := c.Request.Context()
 
 	art := registry.Artifact{Ecosystem: "npm"}
-	if err := deps.Gateway.WaitUpstream(ctx, art, adapter); err != nil {
+	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}

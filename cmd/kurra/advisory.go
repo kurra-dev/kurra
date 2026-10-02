@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
@@ -94,7 +95,8 @@ func newNpmAdvisoryFetchBatch(gateway *cache.Gateway, adapter *npm.Adapter) advi
 				return nil, fmt.Errorf("advisory: marshal upstream request: %w", err)
 			}
 
-			if err := gateway.WaitUpstream(ctx, art, adapter); err != nil {
+			// Shared cache, no tenant: it gets its own tenant-less bucket.
+			if err := gateway.WaitUpstream(ctx, auth.Principal{}, art, adapter); err != nil {
 				return nil, fmt.Errorf("advisory: rate limit wait: %w", err)
 			}
 

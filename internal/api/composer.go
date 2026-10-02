@@ -240,7 +240,7 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	}
 
 	art := registry.Artifact{Ecosystem: "composer", UpstreamID: up.ID, Path: composerAdvisoryPath}
-	if err := deps.Gateway.WaitUpstream(ctx, art, adapter); err != nil {
+	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
