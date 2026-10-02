@@ -68,8 +68,8 @@ const (
 	// it.
 	FeatureTyposquatDetection Feature = "typosquat_detection"
 	// FeaturePrivateRegistry gates kurra acting as origin for a tenant's
-	// own packages — npm publish (enterprise/npmpublish) and the virtual
-	// Helm registry (enterprise/helmvirtual) — as opposed to the
+	// own packages — the virtual Helm registry (enterprise/helmvirtual)
+	// and the other enterprise publish paths — as opposed to the
 	// pull-through cache, which every tier gets regardless of license.
 	// Gates only the mutating half of each (publish/unpublish, create/
 	// delete/push): a downgraded organization keeps serving whatever it

@@ -17,7 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 )
 
-// fakeHostedNpmPublish is an NpmPublishExtension whose only behavior is
+// fakeHostedNpmPublish is an NpmHosted whose only behavior is
 // HostedNames: names in hosted are the tenant's own packages.
 type fakeHostedNpmPublish struct {
 	hosted map[string]bool
@@ -82,7 +82,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{"lodash":[{"id":1,"severity":"low"}]}`)
 		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
-		deps.NpmPublish = hosted
+		deps.NpmHosted = hosted
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"],"acme-internal":["2.0.0"]}`))
@@ -102,7 +102,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{"actions":[],"advisories":{},"muted":[],"metadata":{}}`)
 		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
-		deps.NpmPublish = hosted
+		deps.NpmHosted = hosted
 
 		body := `{"name":"app","version":"1.0.0","requires":{"lodash":"^4","@acme/secret":"^1"},` +
 			`"dependencies":{"lodash":{"version":"4.17.4"},` +
@@ -129,7 +129,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 			return map[advisory.NameVersion]json.RawMessage{}, nil
 		}
 		deps := npmAdvisoryTestDeps(store, fetch, nil)
-		deps.NpmPublish = hosted
+		deps.NpmHosted = hosted
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"]}`))
@@ -150,7 +150,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		var up upstreamBodies
 		srv := up.server(t, `{}`)
 		deps := npmSecurityTestDeps(map[string]any{npmUpstreamSettingsKey: srv.URL})
-		deps.NpmPublish = fakeHostedNpmPublish{err: errors.New("db down")}
+		deps.NpmHosted = fakeHostedNpmPublish{err: errors.New("db down")}
 
 		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/-/npm/v1/security/advisories/bulk", "cg_test",
 			[]byte(`{"@acme/secret":["1.0.0"]}`))

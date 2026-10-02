@@ -9,7 +9,14 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/npmhosted"
 )
+
+// npmProvenanceIngester is nil in the OSS build: there is no provenance
+// verifier to hand the hosted npm publish path.
+func npmProvenanceIngester(ingester any) npmhosted.ProvenanceIngester {
+	return nil
+}
 
 // newProvenanceExtension is nil in the OSS build — verifying SLSA/in-toto
 // build provenance for self-produced artifacts is an enterprise-only

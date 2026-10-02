@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/npmhosted"
 )
 
 // provenanceReaderAdapter satisfies api.ProvenanceReader (a
@@ -45,6 +46,26 @@ func (a provenanceReaderAdapter) GetStatement(ctx context.Context, tenantID, eco
 
 var _ api.ProvenanceReader = provenanceReaderAdapter{}
 
+// provenanceIngestAdapter satisfies npmhosted.ProvenanceIngester over a
+// real *provenance.Ingester.
+type provenanceIngestAdapter struct{ ing *provenance.Ingester }
+
+func (a provenanceIngestAdapter) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
+	_, err := a.ing.Ingest(ctx, tenantID, provenance.Subject{Ecosystem: ecosystem, Name: name, Digest: digest}, evidence)
+	return err
+}
+
+// npmProvenanceIngester type-asserts newProvenanceExtension's `any`
+// ingester back to the concrete type and adapts it. Nil if it was never
+// wired, which hosted npm treats as "skip provenance recognition".
+func npmProvenanceIngester(ingester any) npmhosted.ProvenanceIngester {
+	ing, ok := ingester.(*provenance.Ingester)
+	if !ok || ing == nil {
+		return nil
+	}
+	return provenanceIngestAdapter{ing: ing}
+}
+
 // newProvenanceExtension wires up SLSA/in-toto build-provenance
 // verification for a tenant's self-produced artifacts — see the
 // OSS-tagged twin of this file and the SLSA attestation design.
@@ -63,20 +84,16 @@ var _ api.ProvenanceReader = provenanceReaderAdapter{}
 // this file and its OSS twin must declare identical signatures, and
 // *provenance.Ingester doesn't exist under the OSS build tag at all (the
 // whole enterprise/provenance package is enterprise-tagged). main.go
-// threads the value straight through to newNpmPublishExtension without
-// needing to call anything on it itself; that constructor's own
-// enterprise twin type-asserts it back to *provenance.Ingester (nil-safe
-// — see its doc). If a second OSS-side consumer needs the Ingester later
-// (e.g. OCI's native hook, which — unlike npmpublish — lives outside
-// enterprise/ and so can't just import provenance directly), give it a
-// real OSS-defined interface then, mirroring api.NpmPublishExtension.
+// threads the value straight through to the consumers, which
+// type-assert it back to *provenance.Ingester (nil-safe) or adapt it, as
+// npmProvenanceIngester does for the hosted npm handler.
 //
 // reader (the third return value) is api.ProvenanceReader — a real
 // OSS-declared interface, not `any`: ProvenanceReader's own method
 // signature is already primitive-typed, so there's no enterprise-only
 // type escaping across the build-tag boundary here the way there is for
 // the Ingester. Wired into Deps.Provenance so lookupArtifactHandler's
-// attestationsForDetail can read back whatever npmpublish's native hook
+// attestationsForDetail can read back whatever the hosted npm handler's native hook
 // (or the generic fallback API) already recorded.
 func newProvenanceExtension(database *bun.DB, gateway *cache.Gateway, entitlementChecker entitlement.Checker) (extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), ingester any, reader api.ProvenanceReader) {
 	store := provenancepg.New(database)

@@ -10202,7 +10202,7 @@
                         }
                     },
                     "403": {
-                        "description": "read-only token",
+                        "description": "read-only token, or the license does not include hosted registries (JSON error with code quota_exceeded)",
                         "schema": {
                             "type": "string"
                         }
@@ -10295,7 +10295,7 @@
                         }
                     },
                     "403": {
-                        "description": "read-only token",
+                        "description": "read-only token, or (dist-tag rm only) the license does not include hosted registries",
                         "schema": {
                             "type": "string"
                         }

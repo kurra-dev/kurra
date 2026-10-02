@@ -6,7 +6,7 @@ sends). Verified live against a real `npm install`/`npm publish`. The
 read path (metadata + tarball, mirror or published) is gated purely by
 token validity, matching every other ecosystem's fetch path. The write
 path, `npm publish`/`unpublish`/`deprecate`/`dist-tag`
-(`enterprise/npmpublish`), additionally requires
+(`internal/npmhosted`), additionally requires
 `tenancy.RoleMember` or higher (`requireRole`, registered per-route in
 `router.go`, unlike OCI push's manual `ociRequirePush` check: npm's
 PUT/DELETE are their own routes, not a single wildcard shared with GET
@@ -25,14 +25,14 @@ on both the cached tarball path (`cache.Gateway`'s `fetchUpstream`, via
 tenant's credential the same way (`Gateway.resolveCredential`), falling
 back to anonymous on any lookup error or if none is configured. Only ever
 applies to the mirror: a tenant's own published packages
-(`enterprise/npmpackage`) have no upstream to authenticate against.
+(`internal/npmpackage`) have no upstream to authenticate against.
 
 ## Publish's own tenant scoping
 
 There's no separate "who can publish to this package name" concept
 beyond RBAC role: any `RoleMember`+ token for a tenant can publish,
 unpublish, deprecate, or retag *any* package name under that tenant.
-Tenant isolation itself is real (`enterprise/npmpackage.Store` scopes every
+Tenant isolation itself is real (`internal/npmpackage.Store` scopes every
 call by `tenantID`, and `serveNpmMetadata`/`serveNpmTarball` never look
 at another tenant's published rows), but there's no per-package
 ownership/ACL within one tenant the way npm's real `access` command

@@ -2,21 +2,22 @@
 
 Two things live on the same `/npm/` route: a pull-through cache in front
 of `registry.npmjs.org` (or a tenant's own configured private registry),
-and (an **enterprise-only capability**) a tenant's own published
-packages, which kurra hosts outright. When configured
-(`api.Deps.NpmPublish`), every request checks the tenant-published side
-first and falls through to the mirror only if no package by that name has
-been published: the two never collide by design (see
-`npmPublishedEcosystem`'s storage-key scoping in
-`enterprise/npmpublish`), but a tenant's own name always wins if it
-somehow does. `api.NpmPublishExtension` is the extension-point seam this
-plugs into.
+and a tenant's own published packages, which kurra hosts outright. Hosted
+publishing is part of the open-source build; writes (publish, deprecate,
+dist-tag) need a license that includes hosted registries, while reads and
+unpublish keep working if it lapses. Every request checks the
+tenant-published side first (`api.Deps.NpmHosted`) and falls through to
+the mirror only if no package by that name has been published: the two
+never collide by design (see `npmPublishedEcosystem`'s storage-key
+scoping in `internal/npmhosted`), but a tenant's own name always wins if
+it somehow does. `api.NpmHosted` is an interface only because
+`internal/npmhosted` imports `internal/api`.
 
 `internal/registry/npm` fetches tarballs and (as a
 `registry.MetadataAdapter`) metadata from whichever upstream applies;
 `internal/api/npm.go` owns the mirror protocol: parsing the request,
-checking `Deps.NpmPublish` before falling through, live-proxying and
-rewriting the mirror's metadata document. `enterprise/npmpublish` owns
+checking `Deps.NpmHosted` before falling through, live-proxying and
+rewriting the mirror's metadata document. `internal/npmhosted` owns
 everything published-package-specific: dispatching packument/tarball
 requests for a tenant's own package, and handling `npm publish`/
 `deprecate`/`unpublish`/`dist-tag`.
@@ -31,7 +32,7 @@ and bypass the cache entirely). A mirrored tarball itself (`GET
 `internal/cache.Gateway` checks storage first, fetches from upstream
 through `registry/npm.Adapter` on a miss, then serves from storage from
 then on. A tenant-published package's packument and tarball are built
-straight from `enterprise/npmpackage`/`storage.Store` instead: there's no
+straight from `internal/npmpackage`/`storage.Store` instead: there's no
 upstream to fetch from or cache against.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
@@ -116,24 +117,28 @@ upstream to fetch from or cache against.
   reachable/supported, still served here for compatibility with older
   clients, but not what a current `npm audit` run actually exercises.
 
-### Publish (a tenant's own hosted packages): enterprise-only
+### Publish (a tenant's own hosted packages)
 
 - `npm publish`, `npm unpublish` (one version or the whole package),
   `npm deprecate`, and `npm dist-tag add/rm/ls`: all backed by
-  `enterprise/npmpackage` (a package/version's own tables, no separate
+  `internal/npmpackage` (a package/version's own tables, no separate
   hostname-addressed "registry" resource the way `enterprise/helmregistry`
   needs; see that package's doc comment). A tarball's `dist` object
   (`shasum`/`integrity`) is always computed server-side from the bytes
   actually stored, never trusted from the publish payload's own claims,
   same "verify, don't trust" posture as OCI manifest push's
   referenced-blob check.
-- Gated by `requireRole(tenancy.RoleMember)` on the PUT/DELETE routes,
-  only registered on `/npm/*pkg` at all when `Deps.NpmPublish` is
-  non-nil: npm's read path stays gated purely by token validity like
-  every other ecosystem, but writing a tenant's own package namespace is
-  a write action like OCI push, not a read.
-- `enterprise/npmpublish`'s own test suite covers publish/duplicate/
-  read-only/tenant-isolation/dist-tags/deprecate/unpublish against real
+- Gated by the `npm:publish` permission on the PUT/DELETE routes: npm's
+  read path stays gated purely by token validity like every other
+  ecosystem, but writing a tenant's own package namespace is a write
+  action like OCI push, not a read. Publish, deprecate and dist-tag
+  add/rm additionally need the hosted-registry license
+  (`entitlement.FeatureHostedRegistry`); without it they answer 403
+  `{"error": ..., "code": "quota_exceeded"}`. Reads, tarball downloads
+  and unpublish are never license-gated, so a lapsed organization keeps
+  serving and can still remove what it published.
+- `internal/npmhosted`'s own test suite covers publish/duplicate/
+  read-only/tenant-isolation/dist-tags/deprecate/unpublish/lapsed-license against real
   HTTP requests through `api.NewRouter`. npm's undocumented unpublish
   wire protocol (below) was originally reverse-engineered against a real
   `npm` CLI.
@@ -320,14 +325,14 @@ request shape, verified against real npm 11:
 
 None of this is documented anywhere in npm's own registry API docs; it
 was reverse-engineered by observing a real client, before this moved into
-`enterprise/npmpublish`.
+`internal/npmhosted`.
 
 ## Missing features / known gaps
 
 - Scoped-package `access` controls (`npm access`) aren't implemented:
   every published package is visible to any token for its tenant, there's
   no separate private/public/team-restricted state.
-- `enterprise/npmpackage`'s `Store.PublishVersion`/dist-tag writes aren't wrapped in any
+- `internal/npmpackage`'s `Store.PublishVersion`/dist-tag writes aren't wrapped in any
   additional integrity check beyond the DB's own unique constraints: a
   concurrent `npm dist-tag add` for two different tags on the same
   package is safe (`SetDistTag`'s transaction), but there's no
