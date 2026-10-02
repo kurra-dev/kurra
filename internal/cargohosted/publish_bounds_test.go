@@ -3,15 +3,13 @@ package cargohosted_test
 import (
 	"bytes"
 	"encoding/binary"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/cargohosted"
 )
 
 // countingReader records how many body bytes the handler actually pulled.
@@ -26,17 +24,17 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func newBoundedCargoRouter(t *testing.T, maxCrate int64) (http.Handler, *cargohosted.Handler) {
+func newBoundedRouter(t *testing.T, maxCrate int64) (http.Handler, *env) {
 	t.Helper()
-	deps := newCargoPublishTestDeps(t, true)
-	ext := deps.CargoHosted.(*cargohosted.Handler)
-	ext.MaxPublishBytes = maxCrate
-	return api.NewRouter(deps), ext
+	e := newEnv(t)
+	e.handler.MaxPublishBytes = maxCrate
+	return e.router(), e
 }
 
-func doCountedCargoPut(router http.Handler, body []byte, contentLength int64) (*httptest.ResponseRecorder, *countingReader) {
+// doCountedPut sends body as a publish; contentLength -1 sends it chunked.
+func doCountedPut(router http.Handler, body []byte, contentLength int64) (*httptest.ResponseRecorder, *countingReader) {
 	cr := &countingReader{r: bytes.NewReader(body)}
-	req := httptest.NewRequest(http.MethodPut, "/cargo/api/v1/crates/new", cr)
+	req := httptest.NewRequest(http.MethodPut, hostedURL+"/api/v1/crates/new", cr)
 	req.ContentLength = contentLength
 	req.Header.Set("Authorization", "cg_test")
 	rec := httptest.NewRecorder()
@@ -54,26 +52,13 @@ func allocatedDuring(fn func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-func assertCargoStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
-	t.Helper()
-	if rec.Code != want {
-		t.Fatalf("status = %d, want %d (body: %s)", rec.Code, want, rec.Body.String())
-	}
-	var body struct {
-		Errors []struct {
-			Detail string `json:"detail"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Errors) == 0 || body.Errors[0].Detail == "" {
-		t.Fatalf("error body = %q, want cargo {\"errors\":[{\"detail\"}]}", rec.Body.String())
-	}
-}
-
 func u32(n uint32) []byte { return binary.LittleEndian.AppendUint32(nil, n) }
 
-func TestCargoPublish_LengthPrefixBombDoesNotAllocate(t *testing.T) {
-	router, _ := newBoundedCargoRouter(t, 1024)
-	meta := []byte(`{"name":"bomb","vers":"1.0.0"}`)
+// A forged length prefix is checked against its limit and against the bytes
+// the request says it has before anything is allocated.
+func TestPublish_LengthPrefixBombDoesNotAllocate(t *testing.T) {
+	router, e := newBoundedRouter(t, 1024)
+	metaJSON := []byte(`{"name":"bomb","vers":"1.0.0"}`)
 
 	cases := []struct {
 		name string
@@ -81,67 +66,124 @@ func TestCargoPublish_LengthPrefixBombDoesNotAllocate(t *testing.T) {
 		want int
 	}{
 		{"metadata length 4 GiB", u32(0xFFFFFFFF), http.StatusRequestEntityTooLarge},
-		{"crate length 4 GiB", append(append(u32(uint32(len(meta))), meta...), u32(0xFFFFFFFF)...), http.StatusRequestEntityTooLarge},
+		{"crate length 4 GiB", append(append(u32(uint32(len(metaJSON))), metaJSON...), u32(0xFFFFFFFF)...), http.StatusRequestEntityTooLarge},
 		{"metadata length past the body", u32(1 << 20), http.StatusBadRequest},
-		{"crate length past the body", append(append(u32(uint32(len(meta))), meta...), u32(1000)...), http.StatusBadRequest},
+		{"crate length past the body", append(append(u32(uint32(len(metaJSON))), metaJSON...), u32(1000)...), http.StatusBadRequest},
+		{"no lengths at all", nil, http.StatusBadRequest},
+		{"half a length prefix", []byte{1, 0}, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var rec *httptest.ResponseRecorder
-			alloc := allocatedDuring(func() { rec, _ = doCountedCargoPut(router, tc.body, int64(len(tc.body))) })
-			if alloc > 16<<20 {
-				t.Fatalf("handler allocated %d bytes for a %d-byte body", alloc, len(tc.body))
-			}
-			assertCargoStatus(t, rec, tc.want)
-		})
+		for _, length := range []string{"sized", "chunked"} {
+			t.Run(tc.name+"/"+length, func(t *testing.T) {
+				contentLength := int64(len(tc.body))
+				if length == "chunked" {
+					contentLength = -1
+				}
+				var rec *httptest.ResponseRecorder
+				alloc := allocatedDuring(func() { rec, _ = doCountedPut(router, tc.body, contentLength) })
+				if alloc > 16<<20 {
+					t.Fatalf("handler allocated %d bytes for a %d-byte body", alloc, len(tc.body))
+				}
+				requireCargoError(t, rec, tc.want)
+			})
+		}
+	}
+	if e.blobs.Len() != 0 {
+		t.Fatal("a rejected publish stored something")
 	}
 }
 
-func TestCargoPublish_OversizeContentLengthRejectedBeforeReading(t *testing.T) {
-	router, _ := newBoundedCargoRouter(t, 1024)
-	body := buildPublishBody(t, map[string]any{"name": "big", "vers": "1.0.0"}, make([]byte, 32<<20))
+func TestPublish_OversizeContentLengthRejectedBeforeReading(t *testing.T) {
+	router, _ := newBoundedRouter(t, 1024)
+	body := buildPublishBody(t, meta("big", "1.0.0"), make([]byte, 32<<20))
 
-	rec, cr := doCountedCargoPut(router, body, int64(len(body)))
-	assertCargoStatus(t, rec, http.StatusRequestEntityTooLarge)
+	rec, cr := doCountedPut(router, body, int64(len(body)))
+	requireCargoError(t, rec, http.StatusRequestEntityTooLarge)
 	if cr.n != 0 {
 		t.Fatalf("handler read %d body bytes despite an oversize Content-Length", cr.n)
 	}
 }
 
-func TestCargoPublish_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
-	router, _ := newBoundedCargoRouter(t, 1024)
-	body := buildPublishBody(t, map[string]any{"name": "big", "vers": "1.0.0"}, make([]byte, 32<<20))
+func TestPublish_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
+	router, _ := newBoundedRouter(t, 1024)
+	body := buildPublishBody(t, meta("big", "1.0.0"), make([]byte, 32<<20))
 
-	rec, cr := doCountedCargoPut(router, body, -1)
-	assertCargoStatus(t, rec, http.StatusRequestEntityTooLarge)
-	// Body limit is 8 + the 8 MiB metadata cap + the 1 KiB crate limit.
-	if cr.n > 9<<20 {
-		t.Fatalf("handler read %d body bytes, want at most 9 MiB", cr.n)
+	rec, cr := doCountedPut(router, body, -1)
+	requireCargoError(t, rec, http.StatusRequestEntityTooLarge)
+	// The crate length is refused as soon as it is read, so only the
+	// metadata frame was consumed.
+	if cr.n > 1<<20 {
+		t.Fatalf("handler read %d body bytes, want only the metadata frame", cr.n)
 	}
 }
 
-func TestCargoPublish_CrateJustOverLimitRejected(t *testing.T) {
-	router, ext := newBoundedCargoRouter(t, 1024)
-	body := buildPublishBody(t, map[string]any{"name": "big", "vers": "1.0.0"}, make([]byte, 1025))
+func TestPublish_CrateJustOverLimitRejected(t *testing.T) {
+	router, e := newBoundedRouter(t, 1024)
+	body := buildPublishBody(t, meta("big", "1.0.0"), make([]byte, 1025))
 
-	rec, _ := doCountedCargoPut(router, body, int64(len(body)))
-	assertCargoStatus(t, rec, http.StatusRequestEntityTooLarge)
-	if _, err := ext.Store.GetVersion(t.Context(), "t1", "big", "1.0.0"); err == nil {
-		t.Fatal("oversize crate was published")
+	rec, _ := doCountedPut(router, body, int64(len(body)))
+	requireCargoError(t, rec, http.StatusRequestEntityTooLarge)
+	if e.blobs.Len() != 0 {
+		t.Fatal("oversize crate was stored")
+	}
+	if rec := get(router, hostedURL+"/3/b/big", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("oversize crate was published: status = %d", rec.Code)
 	}
 }
 
-func TestCargoPublish_CrateAtLimitAccepted(t *testing.T) {
-	router, _ := newBoundedCargoRouter(t, 1024)
+func TestPublish_CrateAtLimitAccepted(t *testing.T) {
+	router, _ := newBoundedRouter(t, 1024)
 	crate := bytes.Repeat([]byte("c"), 1024)
-	body := buildPublishBody(t, map[string]any{"name": "fits", "vers": "1.0.0"}, crate)
+	body := buildPublishBody(t, meta("fits", "1.0.0"), crate)
 
-	rec, _ := doCountedCargoPut(router, body, int64(len(body)))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-	}
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/fits/1.0.0/download", "cg_test", nil)
+	rec, _ := doCountedPut(router, body, int64(len(body)))
+	requireStatus(t, rec, http.StatusOK)
+	rec = get(router, hostedURL+"/api/v1/crates/fits/1.0.0/download", "cg_test")
 	if !bytes.Equal(rec.Body.Bytes(), crate) {
 		t.Fatalf("stored crate is %d bytes, want 1024", rec.Body.Len())
+	}
+}
+
+// Anything after the crate frame is refused: it is not a publish payload.
+func TestPublish_TrailingDataRejected(t *testing.T) {
+	router, e := newBoundedRouter(t, 1024)
+	body := append(buildPublishBody(t, meta("trail", "1.0.0"), []byte("crate")), "extra"...)
+	for _, contentLength := range []int64{int64(len(body)), -1} {
+		rec, _ := doCountedPut(router, body, contentLength)
+		if detail := requireCargoError(t, rec, http.StatusBadRequest); detail == "" {
+			t.Fatal("empty detail")
+		}
+	}
+	if e.blobs.Len() != 0 {
+		t.Fatal("a rejected publish stored something")
+	}
+}
+
+// The spooled crate's temporary file is removed on every outcome.
+func TestPublish_TempFilesAreCleanedUp(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	router, e := newBoundedRouter(t, 1024)
+
+	mustPublish(t, router, publishSpec{meta: meta("clean", "1.0.0")})
+	requireCargoError(t, publish(t, router, publishSpec{meta: meta("clean", "1.0.0")}), http.StatusConflict)
+	requireCargoError(t, publish(t, router, publishSpec{meta: meta("0bad", "1.0.0")}), http.StatusBadRequest)
+	requireCargoError(t, publish(t, router, publishSpec{meta: meta("big", "1.0.0"), crate: make([]byte, 2000)}), http.StatusRequestEntityTooLarge)
+	e.ent.licensed.Store(false)
+	requireCargoError(t, publish(t, router, publishSpec{meta: meta("clean", "2.0.0")}), http.StatusForbidden)
+
+	entries, err := filepath.Glob(filepath.Join(dir, "kurra-cargo-publish-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		names := make([]string, len(entries))
+		for i, p := range entries {
+			names[i] = filepath.Base(p)
+		}
+		t.Fatalf("temporary files left behind: %v", names)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal(err)
 	}
 }

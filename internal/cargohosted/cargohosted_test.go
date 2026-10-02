@@ -1,286 +1,70 @@
 package cargohosted_test
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/cargohosted"
-	"github.com/kurra-dev/kurra/internal/cargopackage"
-	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/cargo"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
-	"github.com/kurra-dev/kurra/internal/tenancy"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// fakeCargoPackageStore is an in-memory cargopackage.Store, keyed by
-// tenantID+name.
-type fakeCargoPackageStore struct {
-	mu       sync.Mutex
-	packages map[string]*cargopackage.Package
-	versions map[string]map[string]cargopackage.Version
+func TestPublish_ThenGetIndexAndDownload(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+
+		crateBytes := []byte("crate-bytes")
+		m := meta("left-pad", "1.0.0")
+		m["deps"] = []any{map[string]any{"name": "right-pad", "version_req": "^1.0", "optional": false}}
+		m["rust_version"] = "1.70"
+		mustPublish(t, router, publishSpec{meta: m, crate: crateBytes})
+
+		rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		requireStatus(t, rec, http.StatusOK)
+		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+		if len(lines) != 1 {
+			t.Fatalf("expected exactly one index line, got %d: %s", len(lines), rec.Body.String())
+		}
+		var line map[string]any
+		if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
+			t.Fatalf("invalid index line JSON: %v", err)
+		}
+		want := sha256.Sum256(crateBytes)
+		if line["cksum"] != hex.EncodeToString(want[:]) {
+			t.Fatalf("index line cksum = %v, want server-computed %s", line["cksum"], hex.EncodeToString(want[:]))
+		}
+		if line["name"] != "left-pad" || line["vers"] != "1.0.0" || line["yanked"] != false || line["rust_version"] != "1.70" {
+			t.Fatalf("index line = %v", line)
+		}
+		deps, ok := line["deps"].([]any)
+		if !ok || len(deps) != 1 {
+			t.Fatalf("index line deps = %v, want exactly one dep", line["deps"])
+		}
+		if dep, ok := deps[0].(map[string]any); !ok || dep["req"] != "^1.0" {
+			t.Fatalf("dep's \"version_req\" wasn't remapped to \"req\": %v", deps[0])
+		}
+
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		if rec.Code != http.StatusOK || rec.Body.String() != "crate-bytes" {
+			t.Fatalf("download: status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Length"); got != "11" {
+			t.Fatalf("download Content-Length = %q, want 11", got)
+		}
+	})
 }
 
-func newFakeCargoPackageStore() *fakeCargoPackageStore {
-	return &fakeCargoPackageStore{
-		packages: make(map[string]*cargopackage.Package),
-		versions: make(map[string]map[string]cargopackage.Version),
-	}
-}
-
-func cargoPkgKey(tenantID, name string) string { return tenantID + "/" + name }
-
-func (f *fakeCargoPackageStore) GetPackage(ctx context.Context, tenantID, name string) (cargopackage.Package, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p, ok := f.packages[cargoPkgKey(tenantID, name)]
-	if !ok {
-		return cargopackage.Package{}, cargopackage.ErrNotFound
-	}
-	return *p, nil
-}
-
-func (f *fakeCargoPackageStore) PublishVersion(ctx context.Context, tenantID, name string, v cargopackage.Version, store func(ctx context.Context) error) (cargopackage.Package, cargopackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	key := cargoPkgKey(tenantID, name)
-	if _, exists := f.versions[key][v.Version]; exists {
-		return cargopackage.Package{}, cargopackage.Version{}, cargopackage.ErrVersionExists
-	}
-	// Holding f.mu across store stands in for the claim's row lock.
-	if err := store(ctx); err != nil {
-		return cargopackage.Package{}, cargopackage.Version{}, err
-	}
-	p, ok := f.packages[key]
-	if !ok {
-		p = &cargopackage.Package{ID: key, TenantID: tenantID, Name: name, CreatedAt: time.Now()}
-		f.packages[key] = p
-		f.versions[key] = map[string]cargopackage.Version{}
-	}
-	v.CreatedAt = time.Now()
-	f.versions[key][v.Version] = v
-	p.UpdatedAt = time.Now()
-	return *p, v, nil
-}
-
-func (f *fakeCargoPackageStore) GetVersion(ctx context.Context, tenantID, name, version string) (cargopackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := cargoPkgKey(tenantID, name)
-	if _, ok := f.packages[key]; !ok {
-		return cargopackage.Version{}, cargopackage.ErrNotFound
-	}
-	v, ok := f.versions[key][version]
-	if !ok {
-		return cargopackage.Version{}, cargopackage.ErrNotFound
-	}
-	return v, nil
-}
-
-func (f *fakeCargoPackageStore) ListVersions(ctx context.Context, tenantID, name string) ([]cargopackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := cargoPkgKey(tenantID, name)
-	if _, ok := f.packages[key]; !ok {
-		return nil, cargopackage.ErrNotFound
-	}
-	var out []cargopackage.Version
-	for _, v := range f.versions[key] {
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-func (f *fakeCargoPackageStore) SetYanked(ctx context.Context, tenantID, name, version string, yanked bool) (cargopackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := cargoPkgKey(tenantID, name)
-	v, ok := f.versions[key][version]
-	if !ok {
-		return cargopackage.Version{}, cargopackage.ErrNotFound
-	}
-	v.Yanked = yanked
-	f.versions[key][version] = v
-	return v, nil
-}
-
-var _ cargopackage.Store = (*fakeCargoPackageStore)(nil)
-
-type fakeTokenStore struct {
-	validToken string
-	principal  auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
-	if plaintext != f.validToken {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return f.principal, nil
-}
-func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
-type fakeEntitlement struct{ licensed bool }
-
-func (f *fakeEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
-	return f.licensed, nil
-}
-
-func newCargoPublishTestDeps(t *testing.T, licensed bool) api.Deps {
-	t.Helper()
-	store := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(cargo.New())
-	packages := newFakeCargoPackageStore()
-	gw := cache.New(reg, store)
-
-	return api.Deps{
-		Registry: reg,
-		Gateway:  gw,
-		Tokens: &fakeTokenStore{
-			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
-		CargoHosted:          &cargohosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: licensed}},
-		Usage:                &fakeUsageStore{},
-		RateLimitTokens:      ratelimit.NewTokenBucket(),
-		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
-	}
-}
-
-// buildPublishBody frames a cargo publish request exactly as a real
-// `cargo publish` does: <u32 LE metadata length><metadata JSON><u32 LE
-// crate length><crate bytes> — see cargohosted.parsePublishBody's own
-// doc for the format reference.
-func buildPublishBody(t *testing.T, metadata map[string]any, crateBytes []byte) []byte {
-	t.Helper()
-	metaJSON, err := json.Marshal(metadata)
-	if err != nil {
-		t.Fatalf("marshal metadata: %v", err)
-	}
-
-	var buf bytes.Buffer
-	if err := binary.Write(&buf, binary.LittleEndian, uint32(len(metaJSON))); err != nil {
-		t.Fatalf("write metadata length: %v", err)
-	}
-	buf.Write(metaJSON)
-	if err := binary.Write(&buf, binary.LittleEndian, uint32(len(crateBytes))); err != nil {
-		t.Fatalf("write crate length: %v", err)
-	}
-	buf.Write(crateBytes)
-	return buf.Bytes()
-}
-
-// doCargoRequest authenticates the way a real `cargo` client does — the
-// raw token in the Authorization header, no "Bearer " prefix (see
-// cargoAuthToken's doc in internal/api/cargo.go).
-func doCargoRequest(router http.Handler, method, path, token string, body []byte) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, bytes.NewReader(body))
-	req.Header.Set("Authorization", token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
-func TestCargoPublish_ThenGetIndexAndDownload(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	crateBytes := []byte("crate-bytes")
-	metadata := map[string]any{
-		"name": "left-pad",
-		"vers": "1.0.0",
-		"deps": []any{
-			map[string]any{"name": "right-pad", "version_req": "^1.0", "optional": false},
-		},
-	}
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", buildPublishBody(t, metadata, crateBytes))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/le/ft/left-pad", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("index GET status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
-	if len(lines) != 1 {
-		t.Fatalf("expected exactly one index line, got %d: %s", len(lines), rec.Body.String())
-	}
-	var line map[string]any
-	if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
-		t.Fatalf("invalid index line JSON: %v", err)
-	}
-	want := sha256.Sum256(crateBytes)
-	if line["cksum"] != hex.EncodeToString(want[:]) {
-		t.Fatalf("index line cksum = %v, want server-computed %s (not client-supplied)", line["cksum"], hex.EncodeToString(want[:]))
-	}
-	if line["yanked"] != false {
-		t.Fatalf("index line yanked = %v, want false", line["yanked"])
-	}
-	deps0, ok := line["deps"].([]any)
-	if !ok || len(deps0) != 1 {
-		t.Fatalf("index line deps = %v, want exactly one dep", line["deps"])
-	}
-	dep0, ok := deps0[0].(map[string]any)
-	if !ok || dep0["req"] != "^1.0" {
-		t.Fatalf("dep's \"version_req\" wasn't remapped to \"req\": %v", dep0)
-	}
-
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test", nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != "crate-bytes" {
-		t.Fatalf("download: status = %d, body = %q", rec.Code, rec.Body.String())
-	}
-}
-
-// Publish metadata's dep "name" is the real package and
-// "explicit_name_in_toml" the rename; the index wants the opposite, "name"
-// = the name in Cargo.toml and "package" = the real package (Cargo book,
-// "Registry Index" > "Index Format" and "Registry Web API" > "Publish").
-func TestCargoPublish_RenamedDependency_IndexLineSwapsNameAndPackage(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	metadata := map[string]any{
-		"name": "foo",
-		"vers": "0.1.0",
-		"deps": []any{
+// Publish metadata's dep "name" is the real package and "explicit_name_in_toml"
+// the rename; the index wants the opposite: "name" is the name in Cargo.toml
+// and "package" the real package.
+func TestPublish_RenamedDependency_IndexLineSwapsNameAndPackage(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		m := meta("foo", "0.1.0")
+		m["deps"] = []any{
 			map[string]any{
 				"name": "bar", "version_req": "^1.0", "features": []any{}, "optional": false,
 				"default_features": true, "target": nil, "kind": "normal",
@@ -291,233 +75,335 @@ func TestCargoPublish_RenamedDependency_IndexLineSwapsNameAndPackage(t *testing.
 				"default_features": true, "target": nil, "kind": "normal",
 				"registry": nil, "explicit_name_in_toml": nil,
 			},
-		},
-	}
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", buildPublishBody(t, metadata, []byte("c")))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/3/f/foo", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("index GET status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var line struct {
-		Deps []map[string]any `json:"deps"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &line); err != nil || len(line.Deps) != 2 {
-		t.Fatalf("bad index line %q: %v", rec.Body.String(), err)
-	}
-	renamed, plain := line.Deps[0], line.Deps[1]
-	if renamed["name"] != "bar2" || renamed["package"] != "bar" {
-		t.Fatalf("renamed dep: name=%v package=%v, want name=bar2 package=bar", renamed["name"], renamed["package"])
-	}
-	if _, ok := renamed["explicit_name_in_toml"]; ok {
-		t.Fatalf("explicit_name_in_toml leaked into the index: %v", renamed)
-	}
-	if plain["name"] != "baz" {
-		t.Fatalf("plain dep name = %v, want baz", plain["name"])
-	}
-	if p, ok := plain["package"]; ok && p != nil {
-		t.Fatalf("plain dep carries package = %v", p)
-	}
-	if _, ok := plain["explicit_name_in_toml"]; ok {
-		t.Fatalf("explicit_name_in_toml leaked into the index: %v", plain)
-	}
-}
-
-// TestCargoPublish_RejectsPathTraversalInNameOrVersion is the regression
-// test for the security-audit finding that meta.Name/meta.Version flowed
-// straight into the storage key with only a non-empty check — a crate
-// named/versioned with a ".." segment could escape the tenant's own
-// storage-key prefix.
-func TestCargoPublish_RejectsPathTraversalInNameOrVersion(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	cases := []map[string]any{
-		{"name": "../../../etc/evil", "vers": "1.0.0"},
-		{"name": "evil", "vers": "../../../1.0.0"},
-	}
-	for _, metadata := range cases {
-		rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", buildPublishBody(t, metadata, []byte("crate-bytes")))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("metadata %v: status = %d, want 400 (body: %s)", metadata, rec.Code, rec.Body.String())
 		}
-	}
+		mustPublish(t, router, publishSpec{meta: m})
+
+		rec := get(router, hostedURL+"/3/f/foo", "cg_test")
+		requireStatus(t, rec, http.StatusOK)
+		var line struct {
+			Deps []map[string]any `json:"deps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &line); err != nil || len(line.Deps) != 2 {
+			t.Fatalf("bad index line %q: %v", rec.Body.String(), err)
+		}
+		renamed, plain := line.Deps[0], line.Deps[1]
+		if renamed["name"] != "bar2" || renamed["package"] != "bar" {
+			t.Fatalf("renamed dep: name=%v package=%v, want name=bar2 package=bar", renamed["name"], renamed["package"])
+		}
+		if _, ok := renamed["explicit_name_in_toml"]; ok {
+			t.Fatalf("explicit_name_in_toml leaked into the index: %v", renamed)
+		}
+		if plain["name"] != "baz" {
+			t.Fatalf("plain dep name = %v, want baz", plain["name"])
+		}
+		if p, ok := plain["package"]; ok && p != nil {
+			t.Fatalf("plain dep carries package = %v", p)
+		}
+	})
 }
 
-func TestCargoPublish_DuplicateVersion_Returns409(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// The index names a crate by the spelling it was published under and exists
+// only at its own lowercase path, as on crates.io; downloads and publishes
+// treat '-', '_' and case as one.
+func TestIndex_NameSpellingAndEquivalence(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPublish(t, router, publishSpec{meta: meta("Foo_Bar", "1.0.0")})
 
-	body := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v1"))
-	if rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", body); rec.Code != http.StatusOK {
-		t.Fatalf("first publish: status = %d", rec.Code)
-	}
-	republish := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v2"))
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", republish)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("re-publish same version: status = %d, want 409, body = %s", rec.Code, rec.Body.String())
-	}
-	var errDoc struct {
-		Errors []struct {
-			Detail string `json:"detail"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &errDoc); err != nil || len(errDoc.Errors) == 0 {
-		t.Fatalf("expected cargo's own {errors:[{detail}]} envelope, got %s", rec.Body.String())
-	}
+		rec := get(router, hostedURL+"/fo/o_/foo_bar", "cg_test")
+		requireStatus(t, rec, http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"name":"Foo_Bar"`) {
+			t.Fatalf("index line must name the crate as published: %s", rec.Body.String())
+		}
+		requireCargoError(t, get(router, hostedURL+"/fo/o-/foo-bar", "cg_test"), http.StatusNotFound)
 
-	// The rejected republish must not touch the original crate.
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test", nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-		t.Fatalf("original crate after rejected republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
-	}
+		for _, spelling := range []string{"Foo_Bar", "foo_bar", "foo-bar", "FOO-BAR"} {
+			rec := get(router, hostedURL+"/api/v1/crates/"+spelling+"/1.0.0/download", "cg_test")
+			if rec.Code != http.StatusOK {
+				t.Errorf("download as %q: status = %d", spelling, rec.Code)
+			}
+		}
+		// Another version under another spelling is the same crate.
+		mustPublish(t, router, publishSpec{meta: meta("foo-bar", "1.1.0")})
+		rec = get(router, hostedURL+"/fo/o_/foo_bar", "cg_test")
+		if n := strings.Count(strings.TrimSpace(rec.Body.String()), "\n") + 1; n != 2 {
+			t.Fatalf("index has %d lines, want 2: %s", n, rec.Body.String())
+		}
+		// The same version under another spelling is a duplicate.
+		requireCargoError(t, publish(t, router, publishSpec{meta: meta("FOO_BAR", "1.0.0")}), http.StatusConflict)
+	})
 }
 
-// failingPublishStore fails every PublishVersion with a non-duplicate error.
-type failingPublishStore struct{ *fakeCargoPackageStore }
+func TestPublish_DuplicateVersion_Returns409(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
 
-var errPublishFailed = errors.New("database unavailable")
+		rec := publish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v2")})
+		if detail := requireCargoError(t, rec, http.StatusConflict); !strings.Contains(detail, "already uploaded") {
+			t.Fatalf("detail = %q", detail)
+		}
+		// Another spelling of the same version (build metadata) is a duplicate too.
+		requireCargoError(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.0.0+build"), crate: []byte("v3")}), http.StatusConflict)
 
-func (f failingPublishStore) PublishVersion(ctx context.Context, tenantID, name string, v cargopackage.Version, store func(ctx context.Context) error) (cargopackage.Package, cargopackage.Version, error) {
-	return cargopackage.Package{}, cargopackage.Version{}, errPublishFailed
+		// The rejected republishes must not touch the original crate.
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
+			t.Fatalf("original crate after rejected republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
+		}
+		// Two blobs would mean the duplicate wrote before it was refused.
+		if n := e.blobs.Len(); n != 1 {
+			t.Fatalf("%d objects stored, want 1", n)
+		}
+	})
 }
 
-// A publish that fails for any reason other than a duplicate must not
-// overwrite or delete the crate already stored for that version.
-func TestCargoPublish_FailedPublishKeepsOriginalCrate(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-	ext := deps.CargoHosted.(*cargohosted.Handler)
-
-	body := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v1"))
-	if rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", body); rec.Code != http.StatusOK {
-		t.Fatalf("first publish: status = %d", rec.Code)
+func TestPublish_UnlicensedOrgForbidden(t *testing.T) {
+	e := newEnv(t)
+	e.ent.licensed.Store(false)
+	rec := publish(t, e.router(), publishSpec{meta: meta("left-pad", "1.0.0")})
+	if detail := requireCargoError(t, rec, http.StatusForbidden); !strings.Contains(detail, "not licensed") {
+		t.Fatalf("detail = %q", detail)
 	}
-
-	packages := ext.Store.(*fakeCargoPackageStore)
-	ext.Store = failingPublishStore{packages}
-	republish := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v2"))
-	if rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", republish); rec.Code != http.StatusBadGateway {
-		t.Fatalf("failing republish: status = %d, want 502, body = %s", rec.Code, rec.Body.String())
-	}
-	ext.Store = packages
-
-	rec := doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test", nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-		t.Fatalf("original crate after failed republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
-	}
-}
-
-func TestCargoPublish_UnlicensedOrgForbidden(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, false)
-	router := api.NewRouter(deps)
-
-	body := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v1"))
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", body)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("unlicensed publish: status = %d, want 403", rec.Code)
+	if e.blobs.Len() != 0 {
+		t.Fatal("a refused publish stored something")
 	}
 }
 
 // A license that lapses after publishing refuses new publishes but keeps
 // serving the index and crate, and still lets the tenant yank and unyank.
-func TestCargoHosted_LapsedLicenseRefusesPublishKeepsReadsAndYank(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+func TestLapsedLicenseRefusesPublishKeepsReadsAndYank(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
 
-	body := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v1"))
-	if rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", body); rec.Code != http.StatusOK {
-		t.Fatalf("publish while licensed: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+		e.ent.licensed.Store(false)
 
-	deps.CargoHosted.(*cargohosted.Handler).Entitlement.(*fakeEntitlement).licensed = false
-
-	next := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.1.0"}, []byte("v2"))
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", next)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("publish after lapse: status = %d, want 403, body = %s", rec.Code, rec.Body.String())
-	}
-	if !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Fatalf("lapsed publish body should say so in cargo's error shape, got %s", rec.Body.String())
-	}
-
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/le/ft/left-pad", "cg_test", nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"vers":"1.0.0"`) || strings.Contains(rec.Body.String(), "1.1.0") {
-		t.Fatalf("index after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test", nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-		t.Fatalf("download after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
-	}
-
-	rec = doCargoRequest(router, http.MethodDelete, "/cargo/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("yank after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	rec = doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("unyank after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+		rec := publish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")})
+		if detail := requireCargoError(t, rec, http.StatusForbidden); !strings.Contains(detail, "not licensed") {
+			t.Fatalf("detail = %q", detail)
+		}
+		rec = get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"vers":"1.0.0"`) || strings.Contains(rec.Body.String(), "1.1.0") {
+			t.Fatalf("index after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
+			t.Fatalf("download after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/config.json", "cg_test"), http.StatusOK)
+	})
 }
 
-func TestCargoYankUnyank_FlipsIndexLine(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+func TestYankUnyank_FlipsIndexLine(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
+		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")})
 
-	body := buildPublishBody(t, map[string]any{"name": "left-pad", "vers": "1.0.0"}, []byte("v1"))
-	if rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", body); rec.Code != http.StatusOK {
-		t.Fatalf("publish: status = %d", rec.Code)
-	}
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+		if len(lines) != 2 || !strings.Contains(lines[0], `"yanked":true`) || !strings.Contains(lines[1], `"yanked":false`) {
+			t.Fatalf("expected only 1.0.0 yanked, got %s", rec.Body.String())
+		}
+		// A yanked version stays downloadable, so existing lockfiles build.
+		if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Code != http.StatusOK {
+			t.Fatalf("download of a yanked version: status = %d", rec.Code)
+		}
 
-	rec := doCargoRequest(router, http.MethodDelete, "/cargo/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("yank: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/le/ft/left-pad", "cg_test", nil)
-	if !strings.Contains(rec.Body.String(), `"yanked":true`) {
-		t.Fatalf("expected yanked:true after yank, got %s", rec.Body.String())
-	}
-
-	rec = doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("unyank: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	rec = doCargoRequest(router, http.MethodGet, "/cargo/le/ft/left-pad", "cg_test", nil)
-	if !strings.Contains(rec.Body.String(), `"yanked":false`) {
-		t.Fatalf("expected yanked:false after unyank, got %s", rec.Body.String())
-	}
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil), http.StatusOK)
+		if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+			t.Fatalf("expected no yanked line after unyank, got %s", rec.Body.String())
+		}
+		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/9.9.9/yank", "cg_test", nil), http.StatusNotFound)
+		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/nope/1.0.0/yank", "cg_test", nil), http.StatusNotFound)
+	})
 }
 
-func TestCargoOwners_GetAndMutateStub(t *testing.T) {
-	deps := newCargoPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+func TestOwners_GetAndMutateStub(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
 
-	rec := doCargoRequest(router, http.MethodGet, "/cargo/api/v1/crates/left-pad/owners", "cg_test", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("owners GET: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+	rec := get(router, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test")
+	requireStatus(t, rec, http.StatusOK)
 	var doc struct {
 		Users []map[string]any `json:"users"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || len(doc.Users) != 1 {
 		t.Fatalf("expected exactly one synthetic owner, got %s", rec.Body.String())
 	}
+	requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`)), http.StatusOK)
+	requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`)), http.StatusOK)
+}
 
-	// Owners mutation is a documented no-op stub — always succeeds,
-	// ungated by entitlement (unlike publish).
-	rec = doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("owners PUT: status = %d, body = %s", rec.Code, rec.Body.String())
+// config.json of a hosted registry is generated: dl and api sit under the
+// registry's own URL, built on the configured base URL and never the request's
+// Host, and auth-required keeps cargo sending its token.
+func TestConfigJSON_HostedRegistry(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+
+	req := httptest.NewRequest(http.MethodGet, hostedURL+"/config.json", nil)
+	req.Host = "evil.example"
+	req.Header.Set("Authorization", "cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	requireStatus(t, rec, http.StatusOK)
+
+	var cfg map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("config.json: %v", err)
 	}
-	rec = doCargoRequest(router, http.MethodDelete, "/cargo/api/v1/crates/left-pad/owners", "cg_test", []byte(`{"users":["someone"]}`))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("owners DELETE: status = %d, body = %s", rec.Code, rec.Body.String())
+	if cfg["dl"] != publicBase+"/cargo/main/api/v1/crates" || cfg["api"] != publicBase+"/cargo/main" || cfg["auth-required"] != true {
+		t.Fatalf("config = %v", cfg)
+	}
+	if strings.Contains(rec.Body.String(), "evil.example") || strings.Contains(rec.Body.String(), "crates.io") {
+		t.Fatalf("config leaked a host it should not name: %s", rec.Body.String())
+	}
+	if e.upstreamHits.Load() != 0 {
+		t.Fatal("a hosted registry's config reached an upstream")
 	}
 }
 
-func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
-	return nil, nil
+// A hosted registry never falls through to an upstream: a crate it does not
+// have, a version it does not have and a crate that exists only upstream are
+// all 404, and no request reaches the upstream.
+func TestHostedMiss_IsA404AndNeverReachesAnUpstream(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
+
+		// "foo" exists on the fake crates.io, not in the hosted registry.
+		requireCargoError(t, get(router, hostedURL+"/3/f/foo", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/foo/1.0.0/download", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/9.9.9/download", "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/xx/yy/nothere", "cg_test"), http.StatusNotFound)
+		// A malformed index path is a 404 too.
+		requireStatus(t, get(router, hostedURL+"/zz/left-pad", "cg_test"), http.StatusNotFound)
+
+		if n := e.upstreamHits.Load(); n != 0 {
+			t.Fatalf("%d requests reached the upstream, want 0", n)
+		}
+	})
+}
+
+// The unprefixed routes of earlier versions are gone, and nothing they would
+// have done happens.
+func TestUnprefixedRoutesAreGone(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+
+	requireStatus(t, get(router, "/cargo/config.json", "cg_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/le/ft/left-pad", "cg_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusNotFound)
+	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", buildPublishBody(t, meta("left-pad", "1.0.0"), []byte("x")))
+	requireStatus(t, rec, http.StatusNotFound)
+	if e.blobs.Len() != 0 {
+		t.Fatal("a publish to the unprefixed route stored something")
+	}
+	if n := e.upstreamHits.Load(); n != 0 {
+		t.Fatalf("%d requests reached the upstream", n)
+	}
+}
+
+func TestRegistryResolution(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
+
+	// An unknown slug and another tenant's slug are the same 404, in cargo's
+	// error shape.
+	requireCargoError(t, get(router, "/cargo/nope/config.json", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, get(router, hostedURL+"/config.json", tokenOther), http.StatusNotFound)
+	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", tokenOther), http.StatusNotFound)
+	requireCargoError(t, publish(t, router, publishSpec{token: tokenOther, meta: meta("intruder", "1.0.0")}), http.StatusNotFound)
+	// A path that is not a registry's of this ecosystem is a 404.
+	if rec := get(router, "/cargo/"+mirrorSlug+"x/config.json", "cg_test"); rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	// No token and a bad token are 401.
+	requireStatus(t, doCargoRequest(router, http.MethodGet, hostedURL+"/config.json", "", nil), http.StatusUnauthorized)
+	requireStatus(t, get(router, hostedURL+"/config.json", "cg_bogus"), http.StatusUnauthorized)
+
+	// A removed registry looks unknown.
+	e.regs.remove(hostedID)
+	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.1.0")}), http.StatusNotFound)
+}
+
+// Reading needs a token only; writing needs the cargo:publish permission.
+func TestWritesNeedThePublishPermission(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
+
+	requireCargoError(t, publish(t, router, publishSpec{token: tokenReader, meta: meta("other", "1.0.0")}), http.StatusForbidden)
+	requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenReader, nil), http.StatusForbidden)
+	requireStatus(t, get(router, hostedURL+"/le/ft/left-pad", tokenReader), http.StatusOK)
+	requireStatus(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", tokenReader), http.StatusOK)
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+		t.Fatal("a forbidden yank took effect")
+	}
+}
+
+// A mirror cannot be published to, yanked on or have owners changed.
+func TestMirrorAnswers405ToWrites(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mirror := "/cargo/" + mirrorSlug
+
+	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, meta: meta("left-pad", "1.0.0")}), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodDelete, mirror+"/api/v1/crates/foo/1.0.0/yank", "cg_test", nil), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/1.0.0/unyank", "cg_test", nil), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/owners", "cg_test", nil), http.StatusMethodNotAllowed)
+	// The permission check still comes first.
+	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, token: tokenReader, meta: meta("left-pad", "1.0.0")}), http.StatusForbidden)
+	if e.blobs.Len() != 0 {
+		t.Fatal("a refused write stored something")
+	}
+}
+
+// A mirror serves its upstream's index through the same prefix scheme.
+func TestMirrorServesTheUpstreamIndex(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	rec := get(router, "/cargo/"+mirrorSlug+"/3/f/foo", "cg_test")
+	requireStatus(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"name":"foo"`) {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+	if e.upstreamHits.Load() == 0 {
+		t.Fatal("the mirror did not reach its upstream")
+	}
+	requireCargoError(t, get(router, "/cargo/"+mirrorSlug+"/api/v1/crates/foo/owners", "cg_test"), http.StatusNotFound)
+}
+
+// The same crate name in two hosted registries of a tenant is two independent
+// crates.
+func TestTwoHostedRegistriesAreIndependent(t *testing.T) {
+	e := newEnv(t)
+	e.regs.add(registries.Registry{ID: "reg-b", TenantID: "t1", Kind: registries.KindHosted, Slug: "second", DisplayName: "second"})
+	router := e.router()
+
+	mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("in-main")})
+	mustPublish(t, router, publishSpec{slug: "second", meta: meta("left-pad", "1.0.0"), crate: []byte("in-second")})
+
+	if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Body.String() != "in-main" {
+		t.Fatalf("main serves %q", rec.Body.String())
+	}
+	if rec := get(router, "/cargo/second/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Body.String() != "in-second" {
+		t.Fatalf("second serves %q", rec.Body.String())
+	}
+	requireStatus(t, doCargoRequest(router, http.MethodDelete, "/cargo/second/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+		t.Fatal("yanking in one registry yanked the other's version")
+	}
+	// A crate only the second registry has is a 404 in the first.
+	mustPublish(t, router, publishSpec{slug: "second", meta: meta("only-second", "1.0.0")})
+	requireCargoError(t, get(router, hostedURL+"/on/ly/only-second", "cg_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/second/on/ly/only-second", "cg_test"), http.StatusOK)
 }

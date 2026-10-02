@@ -112,22 +112,20 @@ type NuGetPublishExtension interface {
 	HandleDelete(c *gin.Context)
 }
 
-// CargoHosted serves a tenant's own published Cargo crate instead of (or
-// alongside) the index.crates.io mirror — see Deps.CargoHosted's doc.
-// The implementation imports this package, so the router reaches it
-// through this interface rather than importing it. ServeIndex/ServeDownload try a GET against a
-// tenant's own published crate, reporting false (caller falls through to
-// the mirror) if none exists by that name. HandlePublish is the full PUT
-// handler (`cargo publish`); HandleYank/HandleUnyank/HandleOwnersGet/
-// HandleOwnersMutate take the crate (and, for yank/unyank, version)
-// already parsed by the caller, since cargo's own protocol packs several
-// distinct write actions under one wildcard route the same way its GET
-// side already does (see cargo.go's cargoHandler doc) — only ever
-// registered on /cargo/*path's PUT/DELETE methods when Deps.CargoHosted
-// is non-nil.
+// CargoHosted serves the Cargo registries of kind hosted — see
+// Deps.CargoHosted's doc. ServeIndex and ServeDownload answer a GET for the
+// resolved registry reg, a miss being a 404 and never a fall-through to the
+// index.crates.io mirror. HandlePublish is the full PUT handler (`cargo
+// publish`) and reads the registry from the request (RegistryFrom);
+// HandleYank/HandleUnyank/HandleOwnersGet/HandleOwnersMutate take the crate
+// (and, for yank/unyank, version) already parsed by the caller, since cargo's
+// own protocol packs several distinct write actions under one wildcard route
+// the same way its GET side does (see cargo.go's cargoHandler doc). The
+// implementation imports this package, so the router reaches it through this
+// interface rather than importing it.
 type CargoHosted interface {
-	ServeIndex(c *gin.Context, principal auth.Principal, name string) (served bool)
-	ServeDownload(c *gin.Context, principal auth.Principal, name, version string) (served bool)
+	ServeIndex(c *gin.Context, reg registries.Registry, name string)
+	ServeDownload(c *gin.Context, reg registries.Registry, name, version string)
 	HandlePublish(c *gin.Context)
 	HandleYank(c *gin.Context, crate, version string)
 	HandleUnyank(c *gin.Context, crate, version string)
@@ -547,11 +545,10 @@ type Deps struct {
 	// kurra" section.
 	NuGetPublish NuGetPublishExtension
 
-	// CargoHosted serves a tenant's own published Cargo crates ahead of the
-	// index.crates.io mirror. cmd/kurra always sets it; when nil (router
-	// tests that don't exercise publishing) every /cargo/ request is the
-	// mirror and PUT/DELETE aren't registered (config.json's "api" still
-	// points at kurra).
+	// CargoHosted serves the Cargo registries of kind hosted under
+	// /cargo/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404 on
+	// reads and 405 on writes.
 	CargoHosted CargoHosted
 
 	// PyPIHosted serves the PyPI registries of kind hosted under
@@ -888,21 +885,9 @@ func NewRouter(deps Deps) http.Handler {
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))
 
-	// Cargo (Rust) — see cargo.go's cargoHandler doc for why this is one
-	// route rather than three. `cargo publish`/yank/unyank/owners back a
-	// tenant's own published crates (see CargoHosted; the hosted-registry
-	// license is checked per publish inside the handler), so PUT/DELETE are
-	// only registered at all when deps.CargoHosted is non-nil; both are
-	// single wildcard routes
-	// for the same gin routing reason the GET side already is (see
-	// cargoHandler's doc) — cargoWriteHandler/cargoDeleteHandler dispatch
-	// internally by sub-path. Same write-vs-read gating posture as every
-	// other publish route: RequirePermission(rbac.PermissionCargoPublish).
-	engine.GET("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), cargoHandler(deps))
-	if deps.CargoHosted != nil {
-		engine.PUT("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoWriteHandler(deps))
-		engine.DELETE("/cargo/*path", withCargoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionCargoPublish), cargoDeleteHandler(deps))
-	}
+	// Cargo (Rust) — registry-addressed under /cargo/<slug>/; see
+	// registerCargoRoutes.
+	registerCargoRoutes(engine, deps)
 
 	// Maven — see maven.go. PUT (mvn deploy) back a tenant's own deployed
 	// artifacts — an enterprise-only capability (see

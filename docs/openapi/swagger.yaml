@@ -10121,15 +10121,25 @@ paths:
       summary: apt repository protocol
       tags:
       - apt
-  /cargo/{path}:
+  /cargo/{slug}/{path}:
     get:
       description: |-
         https://doc.rust-lang.org/cargo/reference/registry-index.html. path
-        captures the whole remaining path: "config.json" (live-proxied root
-        config), "api/v1/crates/{crate}/{version}/download" (cache-through
-        .crate download), or a sparse-index file path (live-proxied, mutable).
+        captures the whole remaining path: "config.json", "api/v1/crates/{crate}/{version}/download"
+        (.crate download), "api/v1/crates/{crate}/owners" or a sparse-index file path.
+        On a hosted registry config.json is generated (dl and api under the registry's own
+        URL, auth-required true), the index is built from the crates published to it and a
+        crate it does not have is a 404 that never reaches crates.io. On a mirror config.json
+        is the upstream's with dl and api rewritten to the registry's URL, downloads are
+        cache-through and index files are live-proxied.
       parameters:
-      - description: config.json, a download path, or a sparse-index path
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: config.json, a download path, an owners path, or a sparse-index
+          path
         in: path
         name: path
         required: true
@@ -10140,9 +10150,9 @@ paths:
           schema:
             type: object
         "404":
-          description: unknown index path
+          description: '{errors: [{detail}]}: unknown registry, crate or path'
           schema:
-            type: string
+            type: object
         "502":
           description: upstream unavailable
           schema:
@@ -10152,9 +10162,14 @@ paths:
       summary: Cargo sparse registry protocol
       tags:
       - cargo
-  /cargo/api/v1/crates/{crate}/{version}/unyank:
+  /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank:
     put:
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Crate name
         in: path
         name: crate
@@ -10168,6 +10183,14 @@ paths:
       responses:
         "200":
           description: '{ok: true}'
+          schema:
+            type: object
+        "404":
+          description: '{errors: [{detail}]}: unknown registry or version'
+          schema:
+            type: object
+        "405":
+          description: '{errors: [{detail}]}: the registry is a mirror'
           schema:
             type: object
       security:
@@ -10175,9 +10198,17 @@ paths:
       summary: cargo unyank
       tags:
       - cargo
-  /cargo/api/v1/crates/{crate}/{version}/yank:
+  /cargo/{slug}/api/v1/crates/{crate}/{version}/yank:
     delete:
+      description: |-
+        Marks a version yanked: it stays downloadable and listed in the index with
+        yanked set, so existing lockfiles keep building. Not gated by the license.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Crate name
         in: path
         name: crate
@@ -10193,14 +10224,27 @@ paths:
           description: '{ok: true}'
           schema:
             type: object
+        "404":
+          description: '{errors: [{detail}]}: unknown registry or version'
+          schema:
+            type: object
+        "405":
+          description: '{errors: [{detail}]}: the registry is a mirror'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: cargo yank
       tags:
       - cargo
-  /cargo/api/v1/crates/{crate}/owners:
+  /cargo/{slug}/api/v1/crates/{crate}/owners:
     get:
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Crate name
         in: path
         name: crate
@@ -10218,6 +10262,11 @@ paths:
       - cargo
     put:
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Crate name
         in: path
         name: crate
@@ -10233,25 +10282,50 @@ paths:
       summary: cargo owner --add / --remove
       tags:
       - cargo
-  /cargo/api/v1/crates/new:
+  /cargo/{slug}/api/v1/crates/new:
     put:
-      description: <u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate
-        bytes>.
+      description: |-
+        <u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate bytes>.
+        The crate name must be one crates.io accepts (ASCII letters, digits, '-' and
+        '_', a letter first, at most 64 characters, not reserved) and the version a
+        semantic version. '-' and '_' are the same character and case is folded when
+        comparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,
+        in any spelling that differs only by build metadata, answers 409. The hosted-registry
+        license is required; a mirror answers 405.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       responses:
         "200":
           description: '{warnings: {...}}'
           schema:
             type: object
         "400":
-          description: '{errors: [{detail}]}'
+          description: '{errors: [{detail}]}: invalid payload, name or version'
           schema:
             type: object
         "403":
           description: '{errors: [{detail}]}: not licensed'
           schema:
             type: object
+        "404":
+          description: '{errors: [{detail}]}: unknown registry'
+          schema:
+            type: object
+        "405":
+          description: '{errors: [{detail}]}: the registry is a mirror'
+          schema:
+            type: object
         "409":
-          description: '{errors: [{detail}]}: version already published'
+          description: '{errors: [{detail}]}: version already published, or removed
+            earlier, or being published'
+          schema:
+            type: object
+        "413":
+          description: '{errors: [{detail}]}: crate or metadata too large'
           schema:
             type: object
       security:
