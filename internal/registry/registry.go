@@ -9,8 +9,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // maxCacheKeySegment bounds how long CacheKey lets Path stand as its own
@@ -166,6 +169,38 @@ func collapseSlashes(s string) string {
 type ErrUpstreamStatus struct {
 	Artifact   Artifact
 	StatusCode int
+	// RetryAfter is the response's Retry-After, zero when absent or
+	// unparseable. Only consulted for 429/503 (see cache's backoff).
+	RetryAfter time.Duration
+}
+
+// NewErrUpstreamStatus builds the ErrUpstreamStatus for a non-200 resp,
+// capturing its Retry-After.
+func NewErrUpstreamStatus(art Artifact, resp *http.Response) *ErrUpstreamStatus {
+	return &ErrUpstreamStatus{
+		Artifact:   art,
+		StatusCode: resp.StatusCode,
+		RetryAfter: ParseRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
+	}
+}
+
+// ParseRetryAfter parses a Retry-After value (delay-seconds or HTTP-date)
+// relative to now, returning 0 when absent, invalid or already past.
+func ParseRetryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if secs <= 0 || secs > math.MaxInt32 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		return max(t.Sub(now), 0)
+	}
+	return 0
 }
 
 func (e *ErrUpstreamStatus) Error() string {

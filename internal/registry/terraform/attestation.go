@@ -371,7 +371,7 @@ func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: resp.StatusCode}
+		return nil, registry.NewErrUpstreamStatus(art, resp)
 	}
 
 	tmp, err := os.CreateTemp("", "kurra-tf-provider-*.zip")

@@ -210,6 +210,8 @@ type Gateway struct {
 	// limiter caps how often each upstream is hit, regardless of how many
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
+	// backoff holds per tenant+upstream windows opened by 429/503 answers.
+	backoff *upstreamBackoff
 
 	// metaGroup coalesces concurrent FetchMetadataLive calls for the same
 	// tenant+artifact into one upstream fetch — see that method. A
@@ -395,6 +397,7 @@ func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
 		Storage:   store,
 		inflight:  newSingleflightGroup(),
 		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		backoff:   newUpstreamBackoff(),
 		metaGroup: newSingleflightGroup(),
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
 	}
@@ -600,6 +603,9 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 
+	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
+		return err
+	}
 	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
 		return fmt.Errorf("cache: rate limit: %w", err)
 	}
@@ -896,6 +902,9 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 
+	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
+		return nil, err
+	}
 	if err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter)); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
@@ -1012,6 +1021,7 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 	start := time.Now()
 	defer func() {
 		g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+		g.observeUpstream(principal.TenantID, art, adapter, err)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
