@@ -450,9 +450,8 @@ type Deps struct {
 
 	// NuGetPublish optionally serves a tenant's own pushed NuGet
 	// packages. Nil (the default) means every /nuget/ request is the
-	// api.nuget.org mirror (with the service index's PackagePublish
-	// resource left pointing at the real service, unchanged from before
-	// this existed), and the push route isn't registered at all. A real
+	// api.nuget.org mirror (the service index drops PackagePublish),
+	// and the push route isn't registered at all. A real
 	// implementation is an enterprise-only capability — see
 	// NuGetPublishExtension's doc and the architecture doc's "Extending
 	// kurra" section.
