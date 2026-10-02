@@ -8,29 +8,36 @@ sequenceDiagram
     participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
-    participant Idx as pypi.org
-    participant Files as files.pythonhosted.org
+    participant Den as reservations.Denier
+    participant Idx as the registry's upstream (pypi.org)
+    participant Files as the file host (files.pythonhosted.org)
 
-    Pip->>CG: GET /pypi/pypi/simple/left-pad/ (Basic x:<token>)
+    Pip->>CG: GET /pypi/pypi/simple/left-pad/ (Basic x:<token>, Accept)
     CG->>TS: VerifyToken(password)
     TS-->>CG: Principal
-    CG->>CG: ResolveRegistry(slug "pypi") -> mirror
-    CG->>Idx: GET /simple/left-pad/ (Accept: pypi.simple.v1+json)
-    Idx-->>CG: PEP 691 JSON document
-    CG->>CG: rewrite every file's url -> <base URL>/pypi/pypi/files/left-pad/...
-    CG-->>Pip: 200 rewritten document
+    CG->>CG: ResolveRegistry(slug "pypi") -> mirror row
+    CG->>Den: MirrorDenied(tenant, pypi, "left-pad")
+    Den-->>CG: allowed (a denial is a 403 here)
+    CG->>CG: negotiate Accept (406 when nothing is acceptable)
+    CG->>Idx: GET <upstream_url>/simple/left-pad/ (JSON, then HTML; credential if referenced)
+    Idx-->>CG: PEP 691 JSON or PEP 503 HTML
+    CG->>CG: parse, rewrite every file's url -> <base URL>/pypi/pypi/files/left-pad/https/<host>/<path>
+    CG-->>Pip: 200 JSON or HTML as negotiated, Vary: Accept
 
-    Pip->>CG: GET /pypi/pypi/files/left-pad/<hash>/left_pad-1.3.0-py3-none-any.whl
-    CG->>GW: FetchWithMode(artifact)
+    Pip->>CG: GET /pypi/pypi/files/left-pad/https/files.pythonhosted.org/packages/<hash>/left_pad-1.3.0-py3-none-any.whl
+    CG->>CG: filename must belong to project left-pad (else 404)
+    CG->>Den: MirrorDenied for every project the filename could be
+    CG->>GW: FetchWithAdapterAndMode(artifact scoped to the registry)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        opt tenant credential configured for ecosystem "pypi"
-            GW->>GW: attach credential.Resolved
+        GW->>GW: resolve the registry's upstream credential (fails closed)
+        opt host is not the upstream's own
+            GW->>Idx: the project's index must name the host
         end
-        GW->>Files: GET /<hash>/left_pad-1.3.0-py3-none-any.whl
+        GW->>Files: GET /packages/<hash>/left_pad-1.3.0-py3-none-any.whl (no credential)
         Files-->>GW: file bytes
-        GW->>GW: write to storage
+        GW->>GW: write under the registry's storage prefix
     end
     CG-->>Pip: 200 file bytes
     CG->>CG: record usage

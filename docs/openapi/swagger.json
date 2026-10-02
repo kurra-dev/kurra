@@ -11624,7 +11624,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a mirror registry, a cache-through fetch of an immutable package file from\nfiles.pythonhosted.org. On a hosted registry, serves a ready file uploaded to it\n(or its `.metadata` core metadata when it has one); a removed or unknown file is a\n404 and never reaches pypi.org. path captures the whole remaining path segment.",
+                "description": "On a mirror registry, a cache-through fetch of an immutable package file (or its\n`.metadata` core metadata) from the host named in the rewritten index url:\npath is \"\u003cscheme\u003e/\u003chost\u003e/\u003cpath on that host\u003e\", and only the registry's upstream\nhost or a host its own index for the project names is served. The file name must\nbelong to the project in the path (404 otherwise), and a name reserved by a hosted\nregistry is a 403 also for cached files. On a hosted registry, serves a ready file\nuploaded to it (or its `.metadata` core metadata when it has one); a removed or\nunknown file is a 404 and never reaches an upstream. path captures the whole\nremaining path.",
                 "tags": [
                     "pypi"
                 ],
@@ -11661,6 +11661,12 @@
                     },
                     "401": {
                         "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "name reserved by a hosted registry",
                         "schema": {
                             "type": "string"
                         }
@@ -11760,7 +11766,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a mirror registry, live-proxies PyPI's PEP 691 JSON simple-index document for\nname, with every file's url rewritten to the registry's own files route. On a\nhosted registry, builds the index (PEP 691 JSON or PEP 503 HTML per Accept) from\nthe files uploaded to it; a project it does not have is a 404 and never reaches pypi.org.",
+                "description": "On a mirror registry, live-proxies the upstream's simple-index page for name\n(PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the\nrepresentation Accept selects (q-values honoured, JSON by default, 406 when none is\nacceptable, Vary: Accept), converting between the two when needed. Every file's url\nis rewritten to the registry's own files route; yanked, requires-python and\ncore-metadata information is kept. A name reserved by a hosted registry is a 403\nwith a plain-text reason, also when a copy is cached. On a hosted registry, builds\nthe index from the files uploaded to it; a project it does not have is a 404 and\nnever reaches an upstream.",
                 "tags": [
                     "pypi"
                 ],
@@ -11783,7 +11789,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "PEP 691 simple-index JSON document",
+                        "description": "PEP 691 simple-index JSON document, or the PEP 503 HTML page",
                         "schema": {
                             "type": "object"
                         }
@@ -11794,8 +11800,20 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry or project",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "406": {
+                        "description": "no acceptable representation",
                         "schema": {
                             "type": "string"
                         }

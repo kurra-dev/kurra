@@ -4,11 +4,10 @@ PyPI is served per registry. A tenant has any number of PyPI registries,
 each with a slug, and every PyPI URL is `/pypi/<slug>/...`: point the client
 at `https://<kurra>/pypi/<slug>/simple/` (pip, uv, Poetry) or
 `https://<kurra>/pypi/<slug>/legacy/` (twine, `uv publish`). A registry is
-either a **mirror**, a pull-through cache in front of PyPI's two real hosts
-(`pypi.org` for the PEP 691 JSON simple index, `files.pythonhosted.org` for
-the package files), or **hosted**, where the tenant uploads its own projects
-and kurra is the origin. Every tenant starts with a mirror whose slug is
-`pypi`. An unknown or removed slug is a 404, and the slug is only looked up
+either a **mirror**, a pull-through cache in front of an upstream package
+index (the seeded `pypi` mirror points at `https://pypi.org`), or **hosted**,
+where the tenant uploads its own projects and kurra is the origin. Every
+tenant starts with a mirror whose slug is `pypi`. An unknown or removed slug is a 404, and the slug is only looked up
 among the calling token's own tenant's registries. Errors are plain text,
 what pip and twine print.
 
@@ -26,15 +25,63 @@ routing (`/pypi/:slug/...` behind the PyPI auth middleware and
 everything hosted-registry-specific: the index and file routes for the
 registry's own projects, and `twine upload`.
 
-Mirror: `GET /pypi/<slug>/simple/{name}/` live-proxies PyPI's simple-index
-document (mutable: a new release can appear at any time), asking upstream
-for the JSON variant explicitly (`Accept: application/vnd.pypi.simple.v1+json`)
-and rewriting every file's `url` to the registry's own files route
-(`<base URL>/pypi/<slug>/files/<name>/...`). The base URL is the configured
-`KURRA_BASE_URL`, never the request's `Host` header. `GET
-/pypi/<slug>/files/{name}/{path}` is cache-through: a specific file is
-immutable once published. For now every mirror registry of a tenant uses the
-same upstream pair and shares one cache.
+## Mirror registries
+
+A mirror works from its own registry row: the `upstream_url` is the index
+(`<upstream_url>/simple/<name>/`) and `upstream_credential_id` optionally
+references a shared upstream credential. No credential means an anonymous
+fetch; a credential that is configured but cannot be resolved (missing,
+another tenant's, cannot be decrypted, lookup error) fails the request with
+a 502 and no upstream request is made. Two mirrors never share a cache entry,
+even of the same project, and each mirror's cached files live under its own
+storage prefix, so removing a mirror removes its cache. The upstream
+rate limit is per upstream host.
+
+`GET /pypi/<slug>/simple/{name}/` live-proxies the upstream's project page
+(mutable: a new release can appear at any time; served stale, with
+`X-Kurra-Stale: true`, when the upstream is down). The upstream is asked
+for PEP 691 JSON first and either HTML form second, so upstreams that only
+serve PEP 503 HTML (GitLab, devpi) work. The response follows the client's
+`Accept`: `application/vnd.pypi.simple.v1+json`, `application/vnd.pypi.simple.v1+html`
+or `text/html`, with q-values honoured, JSON when no header is sent or
+`*/*`, `406` when nothing is acceptable, and `Vary: Accept`. kurra converts
+between the two forms when the upstream offers only one, keeping
+`requires-python`, yanked (`data-yanked`) and core-metadata
+(`data-core-metadata` plus the legacy `data-dist-info-metadata`) so pip before
+21.2 and other HTML-only clients work against a JSON-only upstream. A page
+that cannot be parsed is a 502, never the raw upstream body.
+
+Every file's `url` is rewritten to the registry's own files route,
+`<base URL>/pypi/<slug>/files/<name>/<scheme>/<host>/<path>`. The base URL
+is the configured `KURRA_BASE_URL`, never the request's `Host` header. The
+files host is whatever host the upstream's index names (pypi.org names
+`files.pythonhosted.org`); relative links resolve against the page. A file on
+the upstream's own host is fetched directly. Any other host is fetched only
+if the project's own index names it, otherwise the route is a 404; that lookup
+reuses the same cached and revalidated page and only happens when the file is
+not already cached. The registry's credential is sent to the index host
+only, never to a file host. A file whose URL cannot be routed (not http or
+https, no path) is dropped from the served page, a query string on an upstream
+file URL is not carried, and the provenance and alternate-locations links
+that would point clients at the upstream are removed.
+
+`GET /pypi/<slug>/files/{name}/{path}` is cache-through (a specific file is
+immutable once published) and also serves `<file>.metadata` (PEP 658) and
+`<file>.asc`. The file name must belong to the project in the path: a wheel's
+first field, or an sdist's name before a dash that precedes a version, is
+normalized and compared, and a mismatch is a 404, so a file cannot be fetched
+under another project's name. Uploads to a mirror are refused with 405.
+
+### Reserved names
+
+A project name that a hosted registry of the tenant reserves, or has ever
+published, is refused on a mirror: 403 with a plain-text reason that pip prints,
+for the index, the files and their `.metadata`, and also for content cached
+before the name was reserved (a stale index copy is not served either). The
+check uses the PEP 503 normalized name; on the file route every project the
+file name could belong to is checked, so a reserved name cannot be reached
+through another project's path. A failed lookup is a 502. The reason does not
+say which registry or tenant reserved the name.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -44,8 +91,8 @@ same upstream pair and shares one cache.
 `files.pythonhosted.org` paths are hash-addressed
 (`packages/<hash>/<file>`) and contain no package name at all. Unlike
 npm's tarball URL, the name can't be recovered from the rewritten path
-alone, so `rewritePypiFileURLs` bakes it in as
-`/pypi/<slug>/files/<name>/<path>` instead.
+alone, so the rewrite bakes it in as
+`/pypi/<slug>/files/<name>/<scheme>/<host>/<path>` instead.
 
 ## Hosted registries
 
@@ -132,10 +179,12 @@ content stays in storage. Restoring, purging, and cleaning up stale
 ## Current features
 
 - Per-registry routing under `/pypi/<slug>/`, mirror and hosted kinds.
-- Mirror: simple-index live-proxy with file-URL rewriting, JSON-only
-  (PEP 691), cache-through file fetch with the same coalescing/fetch-mode/
-  outbound-credential support every fixed-upstream ecosystem gets from
-  `cache.Gateway`.
+- Mirror: per-registry upstream, shared upstream credential and cache
+  scope; simple-index live-proxy in PEP 691 JSON or PEP 503 HTML (Accept
+  negotiated, converted either way) with file-URL rewriting for any file
+  host the upstream's index names; cache-through file and `.metadata` fetch
+  with the same coalescing/fetch-mode/credential support every ecosystem gets
+  from `cache.Gateway`; reserved and ever-hosted names refused (403).
 - HTTP Basic inbound auth (password = token), verified live against real
   `pip`, `uv` and `twine`.
 - Hosted: validated, streamed, content-addressed uploads with Warehouse's
@@ -182,17 +231,19 @@ available here.
 
 ## Missing features / known gaps
 
-- HTML-only simple-index clients (`pip` before 21.2, or any tool that
-  doesn't send the PEP 691 `Accept` header) aren't supported on a mirror: kurra
-  always requests and returns the JSON variant. A hosted registry serves
-  PEP 503 HTML too.
 - The mirror's simple-index proxy goes through
   `cache.Gateway.FetchMetadataLiveStale`: credentialed, rate-limited against
   the per-upstream budget, coalesced, and revalidated with conditional
   requests (a last good copy is served stale during an upstream outage).
-- Every mirror registry of a tenant uses the same fixed upstream pair and
-  one shared cache for now: no per-registry upstream.
-- Hosted file routes answer GET only (no HEAD, Range or ETag yet).
+- A mirror converts the upstream page on every request (the index is not
+  cached in its rewritten form), and has no ETag of its own for either
+  representation.
+- An upstream that signs its file URLs with a query string is not supported
+  by a mirror: the query is not carried to the files route.
+- The simple root (`/simple/`) is not served on a mirror.
+- Mirror and hosted file routes answer GET only (no HEAD, Range or ETag yet).
+- A mirror does not notice a cached file that the upstream later removed or
+  quarantined.
 - No yank API (the flag is stored and rendered), restore, purge, or cleanup
   of a `pending` row left by a crashed upload, and no reservations or
   strict mode for hosted PyPI yet.

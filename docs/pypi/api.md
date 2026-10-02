@@ -7,8 +7,8 @@ an unknown or removed slug is a 404.
 
 | Method | Path | Cached? | Notes |
 |---|---|---|---|
-| `GET` | `/pypi/{slug}/simple/{name}/` | no | Mirror: PEP 691 JSON simple-index document, live-proxied, file `url`s rewritten to `<base URL>/pypi/{slug}/files/{name}/...`. Hosted: PEP 691 JSON or PEP 503 HTML per `Accept`, built from the uploaded files; a project the registry doesn't have is a 404. A non-normalized name is redirected (301) to the normalized one. |
-| `GET` | `/pypi/{slug}/files/{name}/{path}` | mirror: yes | Mirror: cache-through file fetch, `path` captures the whole remaining hash-addressed path. Hosted: a ready file by filename, or `<filename>.metadata` for a wheel's core metadata; anything else is a 404 and never a fetch from pypi.org. |
+| `GET` | `/pypi/{slug}/simple/{name}/` | no | Mirror: the upstream's project page, live-proxied (stale when the upstream is down), as PEP 691 JSON, `application/vnd.pypi.simple.v1+html` or `text/html` per `Accept` (q-values; JSON by default; 406 when none is acceptable; `Vary: Accept`), converted when the upstream offers only the other form; file `url`s rewritten to `<base URL>/pypi/{slug}/files/{name}/<scheme>/<host>/<path>`. A name reserved by a hosted registry is a 403 (plain text), a failed reservation lookup a 502. Hosted: PEP 691 JSON or PEP 503 HTML per `Accept`, built from the uploaded files; a project the registry doesn't have is a 404. A non-normalized name is redirected (301) to the normalized one. |
+| `GET` | `/pypi/{slug}/files/{name}/{path}` | mirror: yes | Mirror: cache-through file fetch (also `<file>.metadata` and `<file>.asc`); `path` is `<scheme>/<host>/<path on that host>`, served only for the upstream's own host or a host the project's index names (else 404), and only when the file name belongs to `{name}` (else 404); a reserved name is a 403. Hosted: a ready file by filename, or `<filename>.metadata` for a wheel's core metadata; anything else is a 404 and never a fetch from pypi.org. |
 | `POST` | `/pypi/{slug}/legacy/` | n/a | Hosted only (a mirror answers 405): `twine upload`/`uv publish`, multipart per Warehouse's legacy upload API. Needs `pypi:publish` and the hosted-registry license. 200 on success and for the same file again; 400 for an invalid upload, a digest mismatch, different bytes under an existing filename, an existing sdist or a removed filename; 403 for a removed release or an unlicensed organization; 413 over the size limit; 503 with `Retry-After` while another upload of the file is in flight. |
 
 There are no unprefixed `/pypi/simple/...`, `/pypi/files/...` or
@@ -23,7 +23,7 @@ mirror. Needs `pypi:publish`; never license-gated.
 
 Also shared, not PyPI-specific: the registries admin API
 (`/api/v1/tenants/{tenant_id}/registries`) creates and removes registries,
-and `/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"pypi",
-"scheme":"basic","username":"__token__","secret":"<pypi token>"}` (or
-`"bearer"`/`"raw"` for a private index that expects something else) sets the
-outbound credential of the mirror. See `internal/credential`.
+and the upstream credentials API (`/api/v1/tenants/{tenant_id}/upstream-credentials`)
+with `{"scheme":"basic","username":"__token__","secret":"<pypi token>"}` (or
+`"bearer"`/`"raw"` for a private index that expects something else), which a
+mirror references by `upstream_credential_id`. See `internal/upstreamcred`.
