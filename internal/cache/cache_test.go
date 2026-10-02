@@ -114,6 +114,8 @@ func (f *quotaReportingFakeAdapter) Fetch(ctx context.Context, art registry.Arti
 // fakeCredentialStore is a minimal in-memory credential.Store for tests.
 type fakeCredentialStore struct {
 	byKey map[[3]string]credential.Resolved
+	err   error // if set, every GetCredential fails with it
+	gets  int
 }
 
 func newFakeCredentialStore() *fakeCredentialStore {
@@ -129,6 +131,10 @@ func (s *fakeCredentialStore) SetCredential(ctx context.Context, tenantID, ecosy
 }
 
 func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
+	s.gets++
+	if s.err != nil {
+		return credential.Resolved{}, s.err
+	}
 	resolved, ok := s.byKey[[3]string{tenantID, ecosystem, upstreamID}]
 	if !ok {
 		return credential.Resolved{}, credential.ErrNotFound
@@ -469,6 +475,74 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	}
 	if adapter.calls != 1 {
 		t.Fatalf("expected 1 adapter call, got %d", adapter.calls)
+	}
+}
+
+// TestGatewayFetch_CredentialLookupErrorFailsClosed covers UP-MVN-10 and
+// its per-ecosystem equivalents: a credential store error must fail the
+// fetch with no upstream request, never fall back to anonymous.
+func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
+	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
+	reg := registry.NewManager()
+	reg.Register(adapter)
+
+	creds := newFakeCredentialStore()
+	creds.err = errors.New("decrypt: cipher: message authentication failed")
+
+	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw.Credentials = creds
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	if err == nil {
+		rc.Close()
+		t.Fatal("Fetch succeeded, want a credential-unavailable error")
+	}
+	if !errors.Is(err, ErrCredentialUnavailable) {
+		t.Fatalf("err = %v, want ErrCredentialUnavailable", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("expected zero upstream requests, got %d", adapter.calls)
+	}
+	if creds.gets != 1 {
+		t.Fatalf("GetCredential calls = %d, want 1", creds.gets)
+	}
+}
+
+// TestFetchMetadataLive_CredentialLookupErrorFailsClosed is the live
+// metadata path's equivalent of the test above.
+func TestFetchMetadataLive_CredentialLookupErrorFailsClosed(t *testing.T) {
+	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "maven", body: "<metadata/>"}}
+	creds := newFakeCredentialStore()
+	creds.err = errors.New("kms: unavailable")
+
+	gw := New(registry.NewManager(), nil, WithUpstreamRateLimit(0, 0))
+	gw.Credentials = creds
+	art := registry.Artifact{Ecosystem: "maven", Name: "g:a", Path: "g/a/maven-metadata.xml"}
+
+	_, _, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
+	if !errors.Is(err, ErrCredentialUnavailable) {
+		t.Fatalf("err = %v, want ErrCredentialUnavailable", err)
+	}
+	if n := adapter.calls.Load(); n != 0 {
+		t.Fatalf("expected zero upstream requests, got %d", n)
+	}
+}
+
+// TestResolveCredential_UnknownSchemeFailsClosed checks a stored credential
+// whose scheme registry.ApplyCredential can't attach is an error, not a
+// silent anonymous fetch.
+func TestResolveCredential_UnknownSchemeFailsClosed(t *testing.T) {
+	creds := newFakeCredentialStore()
+	creds.set("t1", "npm", "", credential.Resolved{Credential: credential.Credential{Scheme: "digest"}, Secret: "s"})
+
+	gw := New(registry.NewManager(), nil)
+	gw.Credentials = creds
+
+	cred, err := gw.ResolveCredential(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm"})
+	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
+		t.Fatalf("ResolveCredential = (%v, %v), want (nil, ErrCredentialUnavailable)", cred, err)
 	}
 }
 

@@ -940,7 +940,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		}
 	}
 
-	cred := deps.Gateway.ResolveCredential(ctx, principal, art)
+	cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
+	if err != nil {
+		handleFetchError(c, deps, art, err)
+		return
+	}
 
 	resp, err := respAdapter.FetchResponse(ctx, art, cred)
 	if err != nil {

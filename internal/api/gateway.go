@@ -229,6 +229,11 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		writeRateLimited(c, retryAfter, quotaErr.Quota.Limit, quotaErr.Quota.Remaining)
 		return false
 	}
+	if errors.Is(err, cache.ErrCredentialUnavailable) {
+		logCredentialUnavailable(c, art, err)
+		c.String(http.StatusBadGateway, "upstream credential unavailable")
+		return false
+	}
 	// A response kurra actually got back from upstream — bad/expired
 	// credential (401/403), upstream down (5xx), or the artifact genuinely
 	// not existing (404) all used to collapse into the same untyped error
@@ -257,6 +262,15 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	recordHealthFailure(c, deps, principal, art)
 	c.String(http.StatusBadGateway, "fetch failed")
 	return false
+}
+
+// logCredentialUnavailable logs a configured-but-unresolvable upstream
+// credential (cache.ErrCredentialUnavailable). Not a health failure: the
+// upstream was never contacted.
+func logCredentialUnavailable(c *gin.Context, art registry.Artifact, err error) {
+	principal := PrincipalFrom(c)
+	slog.ErrorContext(c.Request.Context(), "upstream credential unavailable, refusing anonymous fetch",
+		"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 }
 
 // SelfBaseURL reconstructs this server's own base URL, for rewriting

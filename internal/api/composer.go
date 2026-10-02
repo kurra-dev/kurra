@@ -254,7 +254,13 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	// The api-url can name another host; the registry credential only
 	// goes to the registry's own host.
 	if req.URL.Host == adapter.UpstreamHost() {
-		if cred := deps.Gateway.ResolveCredential(ctx, principal, art); cred != nil {
+		cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
+		if err != nil {
+			logCredentialUnavailable(c, art, err)
+			c.String(http.StatusBadGateway, "upstream credential unavailable")
+			return
+		}
+		if cred != nil {
 			registry.ApplyCredential(req, *cred)
 		}
 	}

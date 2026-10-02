@@ -41,6 +41,12 @@ import (
 // artifact's ecosystem.
 var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
 
+// ErrCredentialUnavailable is returned when the tenant's upstream
+// credential lookup fails for any reason other than credential.ErrNotFound
+// (store, decrypt or KMS error). The fetch fails closed: no upstream
+// request is made, never an anonymous fallback.
+var ErrCredentialUnavailable = errors.New("cache: upstream credential unavailable")
+
 // ErrArtifactBlocked is returned when Gateway.Policy rejects a
 // newly-fetched artifact, or Gateway.Blocklist rejects one either on a
 // miss or a hit — nil by default (both gates disabled, so this never
@@ -966,9 +972,9 @@ func (t *teeReadCloser) Close() error {
 
 // fetchUpstream calls adapter.Fetch, or FetchWithCredential if adapter
 // implements registry.CredentialedAdapter and principal's tenant has a
-// credential configured for art's upstream — see internal/credential. Not
-// finding a credential, or any lookup error, falls back to an anonymous
-// Fetch rather than failing the request outright.
+// credential configured for art's upstream — see internal/credential. No
+// credential configured means an anonymous Fetch; a lookup error fails
+// closed (see ResolveCredential).
 //
 // When Gateway.Quota is set, this also checks (and, via
 // registry.WithQuotaObserver, updates) the tenant+upstream's last known
@@ -1035,7 +1041,10 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 	if !ok {
 		return adapter.Fetch(ctx, art)
 	}
-	cred := g.ResolveCredential(ctx, principal, art)
+	cred, err := g.ResolveCredential(ctx, principal, art)
+	if err != nil {
+		return nil, err
+	}
 	if cred == nil {
 		return adapter.Fetch(ctx, art)
 	}
@@ -1043,29 +1052,40 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 }
 
 // ResolveCredential looks up principal's tenant credential for art's
-// upstream, if Gateway.Credentials is configured and one exists — nil (an
-// anonymous fetch) on any lookup error or if none is configured, same
-// fallback posture as fetchUpstream always had. Shared by fetchUpstream
+// upstream. It returns (nil, nil) — an anonymous fetch — only when
+// Gateway.Credentials is unset or the store reports credential.ErrNotFound;
+// any other lookup error is ErrCredentialUnavailable and the caller must
+// not contact the upstream (fail closed). Shared by fetchUpstream
 // and FetchMetadataLive so the two credential-attachment paths (binary
 // content vs. live-proxied metadata) resolve a tenant's credential
 // identically. Exported so internal/api/oci.go's live-proxied
 // (uncached) OCI routes — tags/list, tag-addressed manifest GET — can
 // resolve a tenant's upstream credential the exact same way before
 // running registry/oci.Adapter's own challenge-response fetch.
-func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) *registry.Credential {
+func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
 	if g.Credentials == nil {
-		return nil
+		return nil, nil
 	}
 	resolved, err := g.Credentials.GetCredential(ctx, principal.TenantID, art.Ecosystem, art.UpstreamID)
+	if errors.Is(err, credential.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
+	}
+	// registry.ApplyCredential silently sends nothing for an unknown
+	// scheme, which would be an anonymous fetch in disguise.
+	switch resolved.Scheme {
+	case "bearer", "basic", "raw":
+	default:
+		return nil, fmt.Errorf("%w: unsupported scheme %q", ErrCredentialUnavailable, resolved.Scheme)
 	}
 	return &registry.Credential{
 		Scheme:   resolved.Scheme,
 		Token:    resolved.Secret,
 		Username: resolved.Username,
 		Password: resolved.Secret,
-	}
+	}, nil
 }
 
 // WaitUpstream applies the same per-upstream rate-limit budget a cached
@@ -1140,7 +1160,10 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 			etag = cached.etag
 		}
 
-		cred := g.ResolveCredential(ctx, principal, art)
+		cred, err := g.ResolveCredential(ctx, principal, art)
+		if err != nil {
+			return metaFetchResult{}, err
+		}
 		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		if err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
