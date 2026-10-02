@@ -1561,3 +1561,51 @@ func sha256Hex(s string) string {
 func (f *fakeOCITokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
 	return nil, nil
 }
+
+func TestNewHostRouter_HeadManifestAndBlob(t *testing.T) {
+	const digest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	manifest := `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}`
+	cases := []struct {
+		name, path, body, wantType, wantDigest string
+	}{
+		{"manifest by digest", "/v2/library/alpine/manifests/" + digest, manifest, "application/vnd.oci.image.manifest.v1+json", digest},
+		// The tag route relays the upstream's own Content-Type; the fake sends none.
+		{"manifest by tag", "/v2/library/alpine/manifests/latest", manifest, "", ""},
+		{"blob", "/v2/library/alpine/blobs/" + digest, "blob-bytes", "application/octet-stream", digest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, upstreams, _ := newOCITestDeps(t)
+			stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: tc.body})
+			upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+			router := NewHostRouter(deps, http.NotFoundHandler())
+
+			req := httptest.NewRequest(http.MethodHead, tc.path, nil)
+			req.Host = "mirror.test"
+			req.Header.Set("Authorization", "Bearer cg_test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			if rec.Body.Len() != 0 {
+				t.Fatalf("HEAD returned a body: %q", rec.Body.String())
+			}
+			if got, want := rec.Header().Get("Content-Length"), fmt.Sprint(len(tc.body)); got != want {
+				t.Fatalf("Content-Length = %q, want %q", got, want)
+			}
+			if got := rec.Header().Get("Content-Type"); got != tc.wantType {
+				t.Fatalf("Content-Type = %q, want %q", got, tc.wantType)
+			}
+			wantDigest := tc.wantDigest
+			if wantDigest == "" {
+				sum := sha256.Sum256([]byte(tc.body))
+				wantDigest = "sha256:" + hex.EncodeToString(sum[:])
+			}
+			if got := rec.Header().Get("Docker-Content-Digest"); got != wantDigest {
+				t.Fatalf("Docker-Content-Digest = %q, want %q", got, wantDigest)
+			}
+		})
+	}
+}
