@@ -2,19 +2,43 @@
 
 ## Wire protocol
 
-| Method | Path | Cached? | Notes |
+Every route lives under a registry, `/go/{slug}/`. A hosted registry answers
+from its uploaded modules; a mirror from its upstream.
+
+| Method | Path | Mirror | Hosted |
 |---|---|---|---|
-| `GET` | `/go/{module}/@latest` | no | Live-proxied: mutable, new versions publish over time. |
-| `GET` | `/go/{module}/@v/list` | no | Live-proxied version list. |
-| `GET` | `/go/{module}/@v/{version}.info` | yes | Immutable once published. |
-| `GET` | `/go/{module}/@v/{version}.mod` | yes | Immutable once published. |
-| `GET` | `/go/{module}/@v/{version}.zip` | yes | Immutable once published. |
+| `GET` | `/go/{slug}/{module}/@latest` | live-proxied, uncached (mutable) | highest release of the ready versions |
+| `GET` | `/go/{slug}/{module}/@v/list` | live-proxied version list | ready versions in semver order |
+| `GET` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
+| `GET` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
+| `GET` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage |
 
-`{module}` captures the entire remaining path (gin `*module` wildcard),
-already case-escaped by the `go` tool.
+`{module}` captures the entire remaining path (gin `*module` wildcard), already
+case-escaped by the `go` tool; `{version}` is escaped the same way. An unknown
+or removed slug is a `404` (`registry not found`), and so is a malformed module
+path or version. Errors are plain text, which `go` prints.
 
-## Admin API (shared, not Go-specific)
+On a hosted registry a module or version it does not have is a `404`, a lookup
+failure or a storage failure a `502`.
 
-`/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"go",
-"scheme":"bearer","secret":"<token>"}`. See `internal/credential`. No
-Go-specific admin routes.
+## Admin API
+
+`POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`:
+multipart form with `module` (the unescaped module path), `version` (canonical,
+e.g. `v1.0.0`) and `zip` (the module source zip). Needs the `go_modules:write`
+permission and the hosted-registry license. Responses use the shared error
+envelope:
+
+| Status | When |
+|---|---|
+| `201` | `{"ok": true, "module": ..., "version": ...}` |
+| `400` | invalid module path, version or zip (the message names the reason); malformed multipart |
+| `403` | tenant mismatch, missing permission, or the organization is not licensed for hosted registries |
+| `404` | the registry does not exist, is not a Go registry, or was removed |
+| `409` | the version exists, was removed earlier, or another upload of it is in progress (`Retry-After`); or the registry is a mirror |
+| `413` | the zip (or a form field) is over the limit |
+| `424` | the tenant has no storage bucket configured |
+
+Registries themselves are managed with the shared registries API
+(`/api/v1/tenants/{tenant_id}/registries`); upstream credentials of a mirror
+with the upstream credentials API. See `docs/openapi`.
