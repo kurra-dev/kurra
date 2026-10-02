@@ -26,8 +26,8 @@ type Adapter struct {
 	MaxMetadataBytes int64
 }
 
-// DefaultMaxMetadataBytes bounds maven-metadata.xml and its checksums (UP-MVN-07);
-// the 16 MiB figure is the plan's, not measured against a real repository (UNVERIFIED).
+// DefaultMaxMetadataBytes bounds maven-metadata.xml and its checksums;
+// the 16 MiB figure is a generous ceiling, not measured against a real repository.
 const DefaultMaxMetadataBytes int64 = 16 << 20
 
 func (a *Adapter) metadataLimit() int64 {
@@ -116,7 +116,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 }
 
 // upstreamURL percent-encodes path onto a.Upstream, so a reserved
-// character in it stays part of the path (UP-MVN-09).
+// character in it stays part of the path.
 func (a *Adapter) upstreamURL(path string) string {
 	return a.Upstream + "/" + (&url.URL{Path: path}).EscapedPath()
 }

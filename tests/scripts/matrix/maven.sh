@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maven 3.9 and Gradle 8 against kurra's Maven routes (UP-MVN-02, UP-MVN-01):
+# Maven 3.9 and Gradle 8 against kurra's Maven routes:
 #   - an unauthenticated request gets 401 + `WWW-Authenticate: Basic`, the
 #     only thing that makes Maven/Gradle send their configured credentials
 #   - both real clients resolve an artifact through kurra using only

@@ -148,7 +148,7 @@ var rubygemsNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 // rubygemsChecksumFor returns the compact-index `checksum:` (sha256 hex) of
 // the line in info whose NAME-VERSION[-PLATFORM].gem equals filename, or ""
 // when there is none. The line is matched on its own VERSION[-PLATFORM]
-// token, never by splitting filename (CVE-2022-29176 class, UP-RG-08).
+// token, never by splitting filename (CVE-2022-29176 class).
 func rubygemsChecksumFor(info []byte, name, filename string) string {
 	for _, line := range strings.Split(string(info), "\n") {
 		token, rest, _ := strings.Cut(line, " ")
@@ -166,7 +166,7 @@ func rubygemsChecksumFor(info []byte, name, filename string) string {
 }
 
 // rubygemsExpectedChecksum finds the compact-index checksum an uncached
-// .gem must hash to (UP-RG-08), or "" when there is nothing to verify
+// .gem must hash to, or "" when there is nothing to verify
 // against. The gem name isn't derivable from filename (hyphens), so each
 // prefix ending before a digit-led segment is tried against the live
 // info document until a line matches. ok is false when an index fetch

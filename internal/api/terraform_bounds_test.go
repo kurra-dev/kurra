@@ -27,7 +27,7 @@ func serveTerraformVersions(t *testing.T, handler http.HandlerFunc, limit int64)
 	return rec
 }
 
-// TestTerraformProxyJSON_OversizeMetadataIs502 covers UP-TF-02: an endless
+// TestTerraformProxyJSON_OversizeMetadataIs502 covers that an endless
 // upstream body is cut off near the cap and answered with 502.
 func TestTerraformProxyJSON_OversizeMetadataIs502(t *testing.T) {
 	const limit = 4096

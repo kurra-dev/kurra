@@ -474,7 +474,7 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 		t.Fatalf("X-Terraform-Get = %q, want prefix %q", got, wantPrefix)
 	}
 	if !strings.HasSuffix(got, "?archive=zip") {
-		t.Fatalf("X-Terraform-Get = %q, want ?archive=zip suffix (UP-TF-04)", got)
+		t.Fatalf("X-Terraform-Get = %q, want ?archive=zip suffix", got)
 	}
 	decoded, tenantID, err := tfregistry.DecodeUpstreamURL(strings.TrimSuffix(strings.TrimPrefix(got, wantPrefix), "?archive=zip"))
 	if err != nil {
@@ -521,7 +521,7 @@ func TestTerraformModuleDownloadMetaHandler_PassesThroughNonCacheableSource(t *t
 }
 
 // TestTerraformModuleDownloadMetaHandler_NormalisesUpstreamResponse pins
-// UP-TF-20: OpenTofu >=1.12 sends the registry host's (kurra's) token to
+// OpenTofu >=1.12 sends the registry host's (kurra's) token to
 // a 200 body's "location" when "use_registry_credentials" is set, so the
 // handler must always answer 204 + X-Terraform-Get and never relay an
 // upstream body.
@@ -593,7 +593,7 @@ func TestTerraformModuleDownloadMetaHandler_NormalisesUpstreamResponse(t *testin
 	}
 }
 
-// TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam pins UP-TF-04:
+// TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam pins that
 // the archive URL carries ?archive=<type> (an upstream hint wins over the
 // extension), and a source with neither is passed through unrewritten.
 func TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam(t *testing.T) {
@@ -641,7 +641,7 @@ func TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam(t *testing.T) {
 	}
 }
 
-// TestTerraformModuleArchiveRoute_Head pins UP-TF-15: HEAD on the archive
+// TestTerraformModuleArchiveRoute_Head pins that HEAD on the archive
 // route answers 200 with the exact Content-Length and no body, and a
 // tampered token still 401s.
 func TestTerraformModuleArchiveRoute_Head(t *testing.T) {

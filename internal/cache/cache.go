@@ -730,8 +730,8 @@ func (g *Gateway) PopulateFromBytes(ctx context.Context, principal auth.Principa
 }
 
 // PutFromBytes is PopulateFromBytes that overwrites an existing key. For a
-// hosted publish that already holds its database claim on art (F3 in
-// the virtual registry design): anything already at the key is an orphan of
+// hosted publish that already holds its database claim on art:
+// anything already at the key is an orphan of
 // an earlier failed attempt, not a copy of body, and must not be served.
 func (g *Gateway) PutFromBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, body []byte) error {
 	return g.storeFromBytes(ctx, principal, art, body, true)

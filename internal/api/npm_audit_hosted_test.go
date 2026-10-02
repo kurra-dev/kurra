@@ -72,7 +72,7 @@ func (u *upstreamBodies) all() string {
 	return strings.Join(u.bodies, "\n")
 }
 
-// TestNpmSecurity_HostedNamesNeverLeaveKurra pins UP-NPM-20: npm audit
+// TestNpmSecurity_HostedNamesNeverLeaveKurra pins that npm audit
 // sends every name in the tree to the audit registry, so a tenant's own
 // hosted package names must be stripped before any upstream call.
 func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {

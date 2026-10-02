@@ -31,7 +31,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 	return NewRouter(deps)
 }
 
-// TestNpmMetadataGET_OversizePackumentIs502 covers UP-NPM-08: an upstream
+// TestNpmMetadataGET_OversizePackumentIs502 covers that an upstream
 // that never stops sending is cut off near the cap and answered with 502.
 func TestNpmMetadataGET_OversizePackumentIs502(t *testing.T) {
 	const limit = 4096

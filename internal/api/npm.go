@@ -292,7 +292,7 @@ func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 
 // stripNpmHostedAuditNames removes the tenant's own hosted package names
 // from an audit body before it reaches any upstream or the shared
-// advisory cache (UP-NPM-20): npm sends every name in the tree to the
+// advisory cache: npm sends every name in the tree to the
 // audit registry. Hosted names are answered with no advisories by
 // omission. body is returned unchanged when nothing is hosted.
 func stripNpmHostedAuditNames(ctx context.Context, ext NpmPublishExtension, tenantID, subpath string, body []byte) ([]byte, error) {

@@ -173,7 +173,7 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 }
 
 // TestNpmMetadataGET_RewriteFailureIs502 checks that a packument kurra
-// can't rewrite is a 502, never the raw upstream body (UP-NPM-01).
+// can't rewrite is a 502, never the raw upstream body.
 func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"name":"left-pad","versions":{"1.0.0":{"dist":{"tarball":"http://` + r.Host + `/left-pad/-/left-pad-1.0.0.tgz"}}}`))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dotnet 8 / NuGet against kurra (UP-NUGET-01, UP-NUGET-05, hosted duplicate):
+# dotnet 8 / NuGet against kurra (auth, signatures, hosted duplicate):
 #   - an unauthenticated 401 carries `WWW-Authenticate: Basic` (NuGet sends
 #     source credentials only after a challenge)
 #   - kurra accepts Basic and, on the push route, X-NuGet-ApiKey (not just

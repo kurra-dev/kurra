@@ -18,7 +18,7 @@ import (
 // nuget.go's bearer choice (see tests/nuget/README.md's caveat), this one
 // is a well-established convention; still unverified against a real `mvn`
 // in this environment (see tests/maven/README.md). Maven and Gradle send
-// GET credentials only after a challenge, so 401s carry one (UP-MVN-02).
+// GET credentials only after a challenge, so 401s carry one.
 func withMavenAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withTokenChallenge(tokens, resolver, basicPasswordToken, basicChallenge)
 }
@@ -130,7 +130,7 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Maven and Gradle probe optional files and repositories (UP-MVN-01).
+		// Maven and Gradle probe optional files and repositories.
 		serveArtifactRelaying(c, deps, registry.Artifact{
 			Ecosystem: "maven",
 			Name:      name,

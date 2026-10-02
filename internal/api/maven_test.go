@@ -245,7 +245,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	}
 }
 
-// TestMavenHandler_UpstreamNotFoundPassthrough pins UP-MVN-01: an upstream
+// TestMavenHandler_UpstreamNotFoundPassthrough pins that an upstream
 // 404 on a file is a 404 (Maven/Gradle probe optional files and repos),
 // while other upstream failures stay 502.
 func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
@@ -319,7 +319,7 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	return engine, paths
 }
 
-// TestMavenHandler_RejectsUnsafePathSegments covers UP-MVN-09: decoded
+// TestMavenHandler_RejectsUnsafePathSegments covers that decoded
 // "?"/"#", control characters, backslashes and empty or dot segments never
 // reach the upstream URL or a storage key.
 func TestMavenHandler_RejectsUnsafePathSegments(t *testing.T) {

@@ -23,7 +23,7 @@ func getOCIManifestByDigest(t *testing.T, body string) *httptest.ResponseRecorde
 	return rec
 }
 
-// TestOCIManifestGetHandler_OversizeManifestIs502 covers UP-OCI-17 on the
+// TestOCIManifestGetHandler_OversizeManifestIs502 covers the size cap on the
 // digest-addressed path: a manifest past the 4 MiB cap is refused, not relayed.
 func TestOCIManifestGetHandler_OversizeManifestIs502(t *testing.T) {
 	rec := getOCIManifestByDigest(t, strings.Repeat("x", ociMaxManifestBytes+1))

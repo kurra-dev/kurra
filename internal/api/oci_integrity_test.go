@@ -56,7 +56,7 @@ func TestOCITagManifest_DigestMismatchNotStored(t *testing.T) {
 	}
 }
 
-// UP-OCI-16: bytes that don't hash to the requested digest are 502 and
+// Bytes that don't hash to the requested digest are 502 and
 // never stored; matching bytes are cached.
 func TestOCIDigestAddressedGet_VerifiesDigest(t *testing.T) {
 	for _, kind := range []string{"blobs", "manifests"} {

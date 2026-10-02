@@ -478,8 +478,7 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	}
 }
 
-// TestGatewayFetch_CredentialLookupErrorFailsClosed covers UP-MVN-10 and
-// its per-ecosystem equivalents: a credential store error must fail the
+// TestGatewayFetch_CredentialLookupErrorFailsClosed covers that a credential store error must fail the
 // fetch with no upstream request, never fall back to anonymous.
 func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}

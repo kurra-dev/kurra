@@ -216,7 +216,7 @@ func cargoParseDownloadPath(path string) (crate, version string, ok bool) {
 // cargo keeps sending its token on every later index/download request to
 // this registry (every kurra route requires one regardless of what
 // upstream crates.io itself demands). "api" always points at kurra:
-// cargo sends the token to whatever host it names (UP-CARGO-03).
+// cargo sends the token to whatever host it names.
 func cargoConfigHandler(c *gin.Context) {
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, cargoIndexUpstream+"/config.json", nil)
 	if err != nil {
@@ -268,7 +268,7 @@ func rewriteCargoConfig(body []byte, c *gin.Context) ([]byte, error) {
 }
 
 // cargoExpectedCksum returns the sparse-index cksum a not-yet-cached .crate
-// must hash to (UP-CARGO-08), or "" when there is nothing to verify against
+// must hash to, or "" when there is nothing to verify against
 // (already cached, no line or no cksum for the version). ok is false when
 // the index can't be fetched: unverifiable bytes are refused, not cached.
 func cargoExpectedCksum(c *gin.Context, deps Deps, art registry.Artifact) (cksum string, ok bool) {

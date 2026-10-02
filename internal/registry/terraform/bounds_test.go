@@ -51,7 +51,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// TestAdapterGet_EndlessBodyStopsNearLimit covers UP-TF-03: SHASUMS, its
+// TestAdapterGet_EndlessBodyStopsNearLimit covers that SHASUMS, its
 // signature and download-metadata reads stop near the cap and fail.
 func TestAdapterGet_EndlessBodyStopsNearLimit(t *testing.T) {
 	const limit = 4096

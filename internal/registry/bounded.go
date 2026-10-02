@@ -6,7 +6,7 @@ import (
 	"io"
 )
 
-// DefaultMaxMetadataBytes caps a buffered metadata body; above npmjs's 100 MB packument ceiling (UP-NPM-08).
+// DefaultMaxMetadataBytes caps a buffered metadata body; above npmjs's 100 MB packument ceiling.
 const DefaultMaxMetadataBytes int64 = 128 << 20
 
 // ErrTooLarge reports a body past its byte limit; callers map it to 502 (upstream) or 413 (request).

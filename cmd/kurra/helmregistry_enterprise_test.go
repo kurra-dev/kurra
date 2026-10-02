@@ -10,7 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 )
 
-// VT-HELM-00: hosted Helm's auth middleware resolves permissions through
+// Hosted Helm's auth middleware resolves permissions through
 // Deps.PermissionResolver; left nil, every push 403s.
 func TestHelmVirtualDeps_WiresPermissionResolver(t *testing.T) {
 	resolver := api.NewPermissionResolver(rbactest.NewStore(), nil)

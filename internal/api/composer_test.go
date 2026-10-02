@@ -9,8 +9,8 @@ import (
 
 // TestComposerMetadata_RewriteFailureIs502 checks that packages.json and
 // p2 documents kurra can't rewrite are a 502, never the raw upstream body
-// (UP-CP-02): their metadata-url / dist.url would send Composer straight
-// upstream.
+// (their metadata-url / dist.url would send Composer straight
+// upstream).
 func TestComposerMetadata_RewriteFailureIs502(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

@@ -98,7 +98,7 @@ type Config struct {
 	TenantRateBurst        int
 	TenantConcurrencyLimit int
 
-	// PublishLimits caps hosted-publish uploads per ecosystem (F4).
+	// PublishLimits caps hosted-publish uploads per ecosystem.
 	PublishLimits PublishLimits
 
 	// HA/shared-state rate limiting across replicas (KURRA_VALKEY_*) is an
@@ -377,7 +377,7 @@ type PublishLimits struct {
 
 const (
 	// DefaultNpmMaxPublishBytes: npmjs publishes no official limit
-	// (UNVERIFIED); 100 MiB per the virtual registry design VT-NPM-03.
+	// (UNVERIFIED); 100 MiB is a generous default.
 	DefaultNpmMaxPublishBytes int64 = 100 << 20
 	// DefaultPyPIMaxUploadBytes matches PyPI's documented default
 	// ("100.0 MiB by default", https://pypi.org/help/#file-size-limit).

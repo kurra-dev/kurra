@@ -60,7 +60,7 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 }
 
 // TestPypiSimpleHandler_RewriteFailureIs502 checks that an index kurra
-// can't rewrite is a 502, never the raw upstream body (UP-PYPI-02).
+// can't rewrite is a 502, never the raw upstream body.
 func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`<html><a href="https://files.pythonhosted.org/packages/left-pad-1.0.0.tar.gz">left-pad-1.0.0.tar.gz</a></html>`))
@@ -215,7 +215,7 @@ func pypiNameTestDeps(t *testing.T) (Deps, *int) {
 	return Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}, calls
 }
 
-// TestPypiSimpleHandler_RejectsInvalidProjectName covers UP-PYPI-03: a
+// TestPypiSimpleHandler_RejectsInvalidProjectName covers that a
 // name that is not a valid normalized PEP 503 project name is a 404 and
 // never reaches the upstream URL or a cache key.
 func TestPypiSimpleHandler_RejectsInvalidProjectName(t *testing.T) {
