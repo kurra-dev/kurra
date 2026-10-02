@@ -153,14 +153,50 @@ files with the same bytes share one object, a key is never rewritten with
 different bytes, retries never delete another upload's object, and removing
 a registry's content is one prefix delete.
 
-**Index.** Built from the files' rows on every read, PEP 691 JSON or PEP 503
-HTML per `Accept` (`Vary: Accept`), with `name`, `versions` (one per release),
-and per file `filename`, `url`, `hashes.sha256`, `size`, `upload-time`
-(UTC, six fractional digits), `requires-python`, `core-metadata` and `yanked`
-(the flag is stored; it only affects how the file is listed). URLs are
+**Index.** Built from the files' rows on every read, in the representation
+`Accept` selects (q-values honoured, JSON by default, `406` when nothing is
+acceptable) and `Vary: Accept`:
+
+- PEP 691 JSON (`application/vnd.pypi.simple.v1+json`, `api-version` `1.3`)
+  with the normalized `name`, `versions` (PEP 700, one per release in upload
+  order, yanked ones included), and per file `filename`, `url`,
+  `hashes.sha256`, `size`, `upload-time` (UTC, six fractional digits),
+  `requires-python`, `core-metadata` and the legacy `dist-info-metadata`
+  (a wheel always advertises its `.metadata`, so uv does not download the
+  wheel twice), `provenance` (when the upload carried attestations) and
+  `yanked` (the reason, or `true`).
+- PEP 503 HTML (`text/html`, or the PEP 691 `v1+html` type) with the same
+  facts as `data-requires-python`, `data-core-metadata`,
+  `data-dist-info-metadata`, `data-provenance` and `data-yanked`. pip before
+  22.2 asks for HTML only.
+
+Both are rendered by the code the mirror uses (`internal/pypiindex`). URLs are
 `<base URL>/pypi/<slug>/files/<name>/<filename>`. A project with no files left
-(all releases removed) is an index with empty `files` and `versions`; a name
-never uploaded is a 404.
+(all releases removed) is a `200` with empty `files` and `versions`, so a
+client does not read the name as free (uv stops at the first index that has
+the name; pip merges indexes either way); a name never uploaded is a 404 and
+never reaches another index.
+
+The response carries `Cache-Control: private, no-cache` and a **strong ETag**,
+distinct for each representation, derived from the project's revision (a
+counter every write bumps: an upload, a removal, a yank, an unyank) and the
+URL files are served under, so it is known after one indexed read and a
+matching `If-None-Match` is a `304` without listing the files. HEAD is
+supported. `GET /pypi/<slug>/simple/` lists the registry's projects (JSON
+`projects` or HTML), including those with every release removed, with the
+same negotiation and ETag; a mirror does not list its upstream and answers
+404.
+
+**Files.** `GET`/`HEAD /pypi/<slug>/files/<name>/<filename>` and
+`<filename>.metadata` answer with `Content-Length`, a strong ETag (the sha256
+of the content), `Last-Modified`, `Accept-Ranges: bytes` and `If-None-Match`
+(`304`). HEAD and conditional requests are answered from the file's row
+without reading storage (HEAD checks the object exists). The storage layer
+streams whole objects and cannot read a range, so a `Range` or `If-Range`
+request (pip resuming a download) is answered with `206`/`416` from a
+temporary copy of the object; a plain GET streams straight through. The
+object is deleted afterwards. Downloads (not HEAD or `304`) are metered
+through the governance seam.
 
 **Canonical version.** Releases are keyed by the PEP 440 canonical form of the
 version (`tombstones.CanonicalVersion`), so a version cannot be uploaded again
@@ -174,7 +210,65 @@ the release and its ready files turn `removed` under the release lock, the
 index drops them and every file route answers 404 at once, a permanent
 tombstone on the canonical version stops it being uploaded again, and the
 content stays in storage. Restoring, purging, and cleaning up stale
-`pending` rows are not implemented yet.
+`pending` rows are not implemented yet. A removal is audited
+(`hosted.delete`).
+
+**Yank** (PEP 592) is the gentler alternative: a flag on the release that
+steers resolvers away without breaking anyone who pinned it.
+
+- `POST .../registries/{registry_id}/pypi-packages/{name}/{version}/yank`
+  with an optional body `{"reason": "..."}` (at most 1024 bytes) and
+  `POST .../unyank`, under the same path as removal. Both need
+  `pypi:publish`, the permission that governs uploading and removing (yanking
+  is the less destructive of the three, so it needs nothing more), and are
+  never license-gated: they only change metadata, so a lapsed organization
+  can still yank and unyank. `{version}` matches by canonical form.
+- The release stays listed, with `yanked` (the reason, or `true`; HTML
+  `data-yanked`) on each of its files, including files uploaded to it later.
+  Every file stays downloadable (also by HEAD and Range), nothing is
+  tombstoned, soft-deleted or purged, and unyank reverses it at any time.
+  Yanking again with the same reason, or unyanking a release that is not
+  yanked, changes nothing (no revision bump, no audit event); a new reason
+  replaces the old.
+- pip and uv skip a yanked release unless an exact `==` pin names it (pip
+  warns with the reason, which `pip install` prints); checked against real pip
+  and uv.
+- A removed release cannot be yanked (404). Yank and unyank are audited
+  (`hosted.yank`, `hosted.unyank`).
+
+**Attestations (PEP 740).** The attestations an upload carries are stored as
+a content-addressed object under the registry's prefix, linked from the index
+(`provenance` / `data-provenance`) and served at
+`GET /pypi/<slug>/integrity/<project>/<version>/<filename>/provenance` as a
+provenance object (`application/vnd.pypi.integrity.v1+json`, `version` 1, one
+bundle holding the uploaded attestations, strong ETag, `404` when the file has
+none, was removed or the version is not its release). The `publisher` entry is
+left out: kurra does not know which identity signed. What happens at upload
+is set by the registry's `attestations` setting (a hosted PyPI registry takes
+no other setting; change it with `PATCH .../registries/{id}`, admin
+permission, not license-gated):
+
+| policy | an upload with attestations | an upload without |
+|---|---|---|
+| `ignore` | field dropped, nothing stored, verifier not called | accepted |
+| `accept` (default) | stored and linked; verified (and recorded) after the upload without ever blocking it, so a bundle that fails verification is still stored and served | accepted |
+| `require-valid` | verified before anything is written; rejected with `400` when any attestation fails verification (a verifier outage is a `502`, retry) | rejected with `400` |
+
+`require-valid` verifies the bundle's signature, certificate chain and subject
+digest (the file's sha256) with the same verifier as the build-provenance
+feature below. **It proves the bundle verifies, not who published**: kurra
+does not check the publisher identity, as PyPI does for Trusted Publishers.
+A build without the verifier (the open-source build) refuses every upload to
+a `require-valid` registry with a `403` that says so, rather than accepting
+unverified files. An upload carrying a malformed `attestations` field is
+rejected under `require-valid` and, under `accept`, has the field dropped
+(logged) and is accepted.
+
+**Governance.** Uploads (`hosted.publish`, with the file name, digest,
+whether attestations were carried and the policy), refused uploads
+(`hosted.refused`, including license and attestation refusals), yanks,
+unyanks and removals are reported through the governance seam, which audits
+them; downloads are metered through it. No scan or SBOM check runs.
 
 ## Current features
 
@@ -188,11 +282,13 @@ content stays in storage. Restoring, purging, and cleaning up stale
 - HTTP Basic inbound auth (password = token), verified live against real
   `pip`, `uv` and `twine`.
 - Hosted: validated, streamed, content-addressed uploads with Warehouse's
-  duplicate semantics, an index with `requires-python`, `core-metadata` and
-  `upload-time`, per-wheel `.metadata`, and soft removal with a tombstone.
-  Verified against real `twine`, `uv publish`, `pip` and `uv pip install`
-  (`internal/pypihosted`'s client test, and the publish matrix in
-  `tests/scripts/matrix/publish.sh`).
+  duplicate semantics, a PEP 691/700 JSON and PEP 503 HTML index (with ETag,
+  304, HEAD and a root listing), per-wheel `.metadata`, HEAD/Range/ETag on
+  files, yank and unyank, PEP 740 attestations with a per-registry policy,
+  and soft removal with a tombstone. Verified against real `twine`,
+  `uv publish`, `pip` (current, and 22.1 for the HTML index) and
+  `uv pip install` (`internal/pypihosted`'s client tests, and the publish
+  matrix in `tests/scripts/matrix/publish.sh`).
 
 ## SLSA/in-toto build provenance: enterprise-only
 
@@ -201,9 +297,11 @@ content stays in storage. Restoring, purging, and cleaning up stale
 "SHALL be a JSON array" of one-or-more Attestation objects per the spec,
 so a single upload can carry more than one (e.g. from more than one
 publisher). `HandleUpload` recognizes the field and hands each entry to
-a `pypihosted.ProvenanceIngester` after the file is durably stored; the
+a `pypihosted.ProvenanceIngester`, which says whether the bundle verified
+(under the registry's `attestations` policy, above); the
 enterprise build backs it with `enterprise/provenance.Ingester` (the
-open-source build wires none, so attestations are ignored there):
+open-source build wires none, so attestations are stored but never verified
+there, and `require-valid` refuses every upload):
 
 - **PEP 740's Attestation object is not a Sigstore Bundle.** Its own spec
   text describes a deliberately simplified schema (`version`,
@@ -218,7 +316,8 @@ open-source build wires none, so attestations are ignored there):
   root, Fulcio/Rekor checks, Builder identity from the certificate) works
   the same way as npm's. See that ecosystem's doc for the shared
   mechanics.
-- Never blocks the upload either way, gated by
+- Never blocks the upload under the default `accept` policy (only
+  `require-valid` does), gated by
   `entitlement.FeatureSLSAProvenance`, and surfaces on the same
   package-detail lookup, same posture as npm's identical feature.
   `ecosystem=pypi-published` packages get a real catalog row too.
@@ -241,12 +340,15 @@ available here.
 - An upstream that signs its file URLs with a query string is not supported
   by a mirror: the query is not carried to the files route.
 - The simple root (`/simple/`) is not served on a mirror.
-- Mirror and hosted file routes answer GET only (no HEAD, Range or ETag yet).
+- A mirror's file routes answer GET only (HEAD is a 405): they stream the
+  upstream object and have no ETag or Range of their own. A hosted Range
+  request is served from a temporary copy because storage cannot read a range.
 - A mirror does not notice a cached file that the upstream later removed or
   quarantined.
-- No yank API (the flag is stored and rendered), restore, purge, or cleanup
-  of a `pending` row left by a crashed upload, and no reservations or
-  strict mode for hosted PyPI yet.
+- No restore, purge, or cleanup of a `pending` row left by a crashed upload,
+  and no reservations or strict mode for hosted PyPI yet.
+- Attestations: the provenance object has no `publisher` entry, and nothing
+  checks that the signer is the project's owner.
 - There's no wire-protocol delete to mimic (real PyPI/Warehouse only allows
   removal through its web UI), so a release can only be removed via the
   admin API.

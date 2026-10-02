@@ -18,6 +18,7 @@ erDiagram
         uuid registry_id FK
         text normalized_name "PEP 503 form; unique per registry"
         text display_name "as the first upload spelled it"
+        bigint revision "bumped by every write; keys the index ETag"
     }
     PYPI_RELEASES {
         uuid id PK
@@ -27,6 +28,10 @@ erDiagram
         text version "first-seen spelling"
         text canonical_version "PEP 440 canonical; unique per package"
         text state "active / removed / purged"
+        bool yanked "PEP 592 flag; shown on every file of the release"
+        text yanked_reason
+        timestamptz yanked_at
+        text yanked_by
         timestamptz removed_at
         text removed_by
     }
@@ -46,10 +51,9 @@ erDiagram
         bigint size_bytes
         text requires_python
         timestamptz upload_time
-        bool yanked "flag only"
-        text yanked_reason
         bool has_metadata "wheel METADATA stored"
         text metadata_sha256 "its blob key"
+        text provenance_sha256 "PEP 740 attestations blob key, empty for none"
         text uploaded_by
         text state "pending / ready / removed / purged"
         timestamptz pending_since
@@ -68,7 +72,10 @@ release row.
 
 File contents live in `storage.Store` at content-addressed keys under the
 registry's storage prefix: `<registry-id>/pypi/blobs/sha256/<sha256>` for a
-file and `.../<metadata_sha256>` for a wheel's METADATA. The catalog row of a
+file, `.../<metadata_sha256>` for a wheel's METADATA and
+`.../<provenance_sha256>` for the attestations array an upload carried. Yank is
+stored on the release, not the file: a file added to a yanked release is
+yanked with it, and unyank is one row update. The catalog row of a
 file records `registry.Artifact{Ecosystem:"pypi-published", Name:<project>,
 Version:<version>, Path:<filename>, StorageKey:<that key>}`.
 
