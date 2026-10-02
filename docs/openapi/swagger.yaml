@@ -5919,44 +5919,6 @@ paths:
       summary: List ever-hosted names
       tags:
       - registries
-  /api/v1/tenants/{tenant_id}/go-modules:
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Multipart form: "module" (the module path,
-        unescaped, e.g. "example.com/acme/foo"), "version" (e.g. "v1.0.0"), "zip" (the
-        module source zip, following the standard Go module zip layout: files rooted
-        under "<module>@<version>/").
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: '{ok: true}'
-          schema:
-            type: object
-        "400":
-          description: 'bad_request: invalid module/version/zip'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: version already published'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Upload a tenant's own Go module
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/helm-registries:
     get:
       description: Requires the `read_only` role on `tenant_id`.
@@ -7220,6 +7182,79 @@ paths:
       summary: Purge the removed versions of a hosted Cargo crate
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "module" (the module path,
+        unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
+        "v2.0.0+incompatible"), "zip" (the module source zip, following the standard Go
+        module zip layout: files rooted under "<module>@<version>/"). The module path and
+        version must be valid for each other, the zip must pass the checks `go` itself
+        applies (size limits, no symlinks, no nested modules), and its go.mod must
+        declare the module path; a +incompatible version may omit go.mod. A version
+        cannot be uploaded twice, nor again after it was removed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Go registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Module path
+        in: formData
+        name: module
+        required: true
+        type: string
+      - description: Canonical version
+        in: formData
+        name: version
+        required: true
+        type: string
+      - description: Module zip
+        in: formData
+        name: zip
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true, module, version}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid module/version/zip'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: version already published or removed, upload in
+            progress, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: module zip too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a Go module to a hosted registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
     post:
       consumes:
@@ -11088,14 +11123,22 @@ paths:
       summary: Composer repository protocol
       tags:
       - composer
-  /go/{module}:
+  /go/{slug}/{module}:
     get:
       description: |-
         https://go.dev/ref/mod#goproxy-protocol. module captures the whole
-        remaining path, one of: {module}/@latest, {module}/@v/list (both
-        live-proxied, mutable), or {module}/@v/{version}.{info,mod,zip}
-        (cache-through, immutable once published).
+        remaining path, one of: {module}/@latest, {module}/@v/list, or
+        {module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its
+        uploaded modules, and a module or version it does not have is a 404 that
+        never reaches an upstream. A mirror live-proxies @latest and @v/list and
+        serves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic
+        (netrc, any user name) credentials.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}
         in: path
         name: module
@@ -11108,11 +11151,11 @@ paths:
           schema:
             type: object
         "404":
-          description: malformed @v path
+          description: unknown registry, module or version, or a malformed @v path
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream or storage unavailable
           schema:
             type: string
       security:

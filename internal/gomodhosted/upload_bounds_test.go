@@ -7,17 +7,15 @@ import (
 	"encoding/json"
 	"hash/crc32"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/gomodhosted"
 )
 
 // countingReader records how many body bytes the handler actually pulled.
@@ -34,54 +32,26 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 const boundedModule = "example.com/acme/big"
 
-func newBoundedGoModRouter(t *testing.T, maxUpload int64) (http.Handler, *fakeGoModPackageStore) {
+// newBoundedEnv is an env whose upload limit is maxUpload.
+func newBoundedEnv(t *testing.T, maxUpload int64) *env {
 	t.Helper()
-	packages := newFakeGoModPackageStore()
-	deps := newGoModulePublishTestDepsWithStore(t, true, packages)
-	ent := newFakeEntitlement(true)
-	deps.ExtendRoutes = func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		(&gomodhosted.Handler{Store: packages, Gateway: d.Gateway, Entitlement: ent, MaxUploadBytes: maxUpload}).RegisterRoutes(admin)
-	}
-	return api.NewRouter(deps), packages
+	e := newEnv(t)
+	e.handler.MaxUploadBytes = maxUpload
+	return e
 }
 
-// buildModuleUploadBody is newUploadRequest's body with a chosen module
-// field, so a test can oversize either part.
-func buildModuleUploadBody(t *testing.T, modulePath string, zipBytes []byte) ([]byte, string) {
-	t.Helper()
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	if err := mw.WriteField("module", modulePath); err != nil {
-		t.Fatalf("write module field: %v", err)
-	}
-	if err := mw.WriteField("version", "v1.0.0"); err != nil {
-		t.Fatalf("write version field: %v", err)
-	}
-	part, err := mw.CreateFormFile("zip", "module.zip")
-	if err != nil {
-		t.Fatalf("create zip field: %v", err)
-	}
-	if _, err := part.Write(zipBytes); err != nil {
-		t.Fatalf("write zip bytes: %v", err)
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-	return body.Bytes(), mw.FormDataContentType()
-}
-
-func doCountedModuleUpload(router http.Handler, body []byte, contentType string, contentLength int64) (*httptest.ResponseRecorder, *countingReader) {
+func (e *env) doCountedUpload(body []byte, contentType string, contentLength int64) (*httptest.ResponseRecorder, *countingReader) {
 	cr := &countingReader{r: bytes.NewReader(body)}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/go-modules", cr)
+	req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), cr)
 	req.ContentLength = contentLength
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
+	e.router().ServeHTTP(rec, req)
 	return rec, cr
 }
 
-func assertGoModStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
+func assertEnvelopeStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	t.Helper()
 	if rec.Code != want {
 		t.Fatalf("status = %d, want %d (body: %s)", rec.Code, want, rec.Body.String())
@@ -95,78 +65,104 @@ func assertGoModStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	}
 }
 
-// assertGoModMissing checks the store directly: a GET for an unknown
-// module would fall through to the proxy.golang.org mirror.
-func assertGoModMissing(t *testing.T, packages *fakeGoModPackageStore) {
+// assertNothingStored checks the store directly: nothing of an oversize
+// upload was kept.
+func assertNothingStored(t *testing.T, e *env) {
 	t.Helper()
-	if _, err := packages.GetVersion(t.Context(), "t1", boundedModule, "v1.0.0"); err == nil {
+	if _, err := e.packages.GetVersion(t.Context(), e.tenant, e.hosted, boundedModule, "v1.0.0"); err == nil {
 		t.Fatal("oversize module was stored")
+	}
+	if e.blobs.Len() != 0 {
+		t.Fatalf("%d objects stored by a refused upload", e.blobs.Len())
 	}
 }
 
-func TestGoModuleUpload_OversizeContentLengthRejectedBeforeReading(t *testing.T) {
-	router, packages := newBoundedGoModRouter(t, 1024)
-	body, ct := buildModuleUploadBody(t, boundedModule, make([]byte, 32<<20))
+func TestUpload_OversizeContentLengthRejectedBeforeReading(t *testing.T) {
+	e := newBoundedEnv(t, 1024)
+	body, ct := uploadBody(t, boundedModule, "v1.0.0", make([]byte, 32<<20))
 
-	rec, cr := doCountedModuleUpload(router, body, ct, int64(len(body)))
-	assertGoModStatus(t, rec, http.StatusRequestEntityTooLarge)
+	rec, cr := e.doCountedUpload(body, ct, int64(len(body)))
+	assertEnvelopeStatus(t, rec, http.StatusRequestEntityTooLarge)
 	if cr.n != 0 {
 		t.Fatalf("handler read %d body bytes despite an oversize Content-Length", cr.n)
 	}
-	assertGoModMissing(t, packages)
+	assertNothingStored(t, e)
 }
 
-func TestGoModuleUpload_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
-	router, packages := newBoundedGoModRouter(t, 1024)
-	body, ct := buildModuleUploadBody(t, boundedModule, make([]byte, 32<<20))
+func TestUpload_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
+	e := newBoundedEnv(t, 1024)
+	body, ct := uploadBody(t, boundedModule, "v1.0.0", make([]byte, 32<<20))
 
-	rec, cr := doCountedModuleUpload(router, body, ct, -1)
-	assertGoModStatus(t, rec, http.StatusRequestEntityTooLarge)
+	rec, cr := e.doCountedUpload(body, ct, -1)
+	assertEnvelopeStatus(t, rec, http.StatusRequestEntityTooLarge)
 	if cr.n > 1<<20 {
 		t.Fatalf("handler read %d body bytes, want well under 1 MiB", cr.n)
 	}
-	assertGoModMissing(t, packages)
+	assertNothingStored(t, e)
 }
 
-func TestGoModuleUpload_OversizeFormFieldRejected(t *testing.T) {
-	router, packages := newBoundedGoModRouter(t, 1<<20)
-	body, ct := buildModuleUploadBody(t, strings.Repeat("a", 4<<20), buildModuleZip(t, boundedModule, "v1.0.0"))
+func TestUpload_OversizeFormFieldRejected(t *testing.T) {
+	e := newBoundedEnv(t, 1<<20)
+	body, ct := uploadBody(t, strings.Repeat("a", 4<<20), "v1.0.0", buildModuleZip(t, boundedModule, "v1.0.0"))
 
-	rec, cr := doCountedModuleUpload(router, body, ct, -1)
-	assertGoModStatus(t, rec, http.StatusRequestEntityTooLarge)
+	rec, cr := e.doCountedUpload(body, ct, -1)
+	assertEnvelopeStatus(t, rec, http.StatusRequestEntityTooLarge)
 	if cr.n > 2<<20 {
 		t.Fatalf("handler read %d body bytes, want at most the zip limit plus the form allowance", cr.n)
 	}
-	assertGoModMissing(t, packages)
+	assertNothingStored(t, e)
 }
 
-func TestGoModuleUpload_ZipJustOverLimitRejected(t *testing.T) {
+func TestUpload_ZipJustOverLimitRejected(t *testing.T) {
 	zipBytes := buildModuleZip(t, boundedModule, "v1.0.0")
-	router, packages := newBoundedGoModRouter(t, int64(len(zipBytes)-1))
-	body, ct := buildModuleUploadBody(t, boundedModule, zipBytes)
+	e := newBoundedEnv(t, int64(len(zipBytes)-1))
+	body, ct := uploadBody(t, boundedModule, "v1.0.0", zipBytes)
 
-	rec, _ := doCountedModuleUpload(router, body, ct, -1)
-	assertGoModStatus(t, rec, http.StatusRequestEntityTooLarge)
-	assertGoModMissing(t, packages)
+	rec, _ := e.doCountedUpload(body, ct, -1)
+	assertEnvelopeStatus(t, rec, http.StatusRequestEntityTooLarge)
+	assertNothingStored(t, e)
 }
 
-func TestGoModuleUpload_ZipAtLimitAccepted(t *testing.T) {
+func TestUpload_ZipAtLimitAccepted(t *testing.T) {
 	zipBytes := buildModuleZip(t, boundedModule, "v1.0.0")
-	router, packages := newBoundedGoModRouter(t, int64(len(zipBytes)))
-	body, ct := buildModuleUploadBody(t, boundedModule, zipBytes)
+	e := newBoundedEnv(t, int64(len(zipBytes)))
+	body, ct := uploadBody(t, boundedModule, "v1.0.0", zipBytes)
 
-	rec, _ := doCountedModuleUpload(router, body, ct, int64(len(body)))
-	assertGoModStatus(t, rec, http.StatusCreated)
-	v, err := packages.GetVersion(t.Context(), "t1", boundedModule, "v1.0.0")
+	rec, _ := e.doCountedUpload(body, ct, int64(len(body)))
+	assertEnvelopeStatus(t, rec, http.StatusCreated)
+	v, err := e.packages.GetVersion(t.Context(), e.tenant, e.hosted, boundedModule, "v1.0.0")
 	if err != nil || v.SizeBytes != int64(len(zipBytes)) {
 		t.Fatalf("stored version = %+v, err = %v; want %d bytes", v, err, len(zipBytes))
 	}
 }
 
+// The zip is streamed to a temporary file, never held whole in memory, and
+// the file is removed on every outcome.
+func TestUpload_TemporaryFilesRemovedOnEveryOutcome(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	e := newEnv(t)
+	router := e.router()
+
+	e.mustUpload(t, router, boundedModule, "v1.0.0", buildModuleZip(t, boundedModule, "v1.0.0"))                                              // 201
+	requireStatus(t, e.upload(t, router, e.hosted, boundedModule, "v1.0.0", buildModuleZip(t, boundedModule, "v1.0.0")), http.StatusConflict) // 409
+	requireStatus(t, e.upload(t, router, e.hosted, boundedModule, "v1.0.1", []byte("not a zip")), http.StatusBadRequest)                      // 400
+	requireStatus(t, e.upload(t, router, e.hosted, boundedModule, "bad", buildModuleZip(t, boundedModule, "v1.0.0")), http.StatusBadRequest)  // 400 before the zip
+
+	left, err := filepath.Glob(filepath.Join(tmp, "kurra-gomod-upload-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		entries, _ := os.ReadDir(tmp)
+		t.Fatalf("temporary files left behind: %v (dir: %v)", left, entries)
+	}
+}
+
 // A go.mod whose header declares a few bytes but whose data inflates to
 // 64 MiB is refused without inflating it. Guard test: archive/zip already
-// stops at the declared size, so this passed before the size limits were added too.
-func TestGoModuleUpload_GoModInflationBombRejected(t *testing.T) {
+// stops at the declared size.
+func TestUpload_GoModInflationBombRejected(t *testing.T) {
 	var deflated bytes.Buffer
 	fw, err := flate.NewWriter(&deflated, flate.BestCompression)
 	if err != nil {
@@ -199,18 +195,18 @@ func TestGoModuleUpload_GoModInflationBombRejected(t *testing.T) {
 		t.Fatalf("close zip: %v", err)
 	}
 
-	router, packages := newBoundedGoModRouter(t, 1<<20)
-	body, ct := buildModuleUploadBody(t, boundedModule, buf.Bytes())
+	e := newBoundedEnv(t, 1<<20)
+	body, ct := uploadBody(t, boundedModule, "v1.0.0", buf.Bytes())
 
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	rec, _ := doCountedModuleUpload(router, body, ct, int64(len(body)))
+	rec, _ := e.doCountedUpload(body, ct, int64(len(body)))
 	runtime.ReadMemStats(&after)
 
-	assertGoModStatus(t, rec, http.StatusBadRequest)
+	assertEnvelopeStatus(t, rec, http.StatusBadRequest)
 	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 16<<20 {
 		t.Fatalf("handler allocated %d bytes for a %d-byte zip", alloc, buf.Len())
 	}
-	assertGoModMissing(t, packages)
+	assertNothingStored(t, e)
 }

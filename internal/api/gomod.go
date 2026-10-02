@@ -9,6 +9,7 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -31,40 +32,72 @@ func withGoAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Handle
 	return withToken(tokens, resolver, bearerOrBasicToken)
 }
 
-// goModHandler serves the GOPROXY protocol under one catch-all route —
-// gin's *wildcard, like stdlib's {wildcard...}, can't be followed by a
-// literal segment, so the @v/list, @latest, and @v/{version}.{info,mod,zip}
-// suffixes are parsed here instead of in the route pattern. Wire as:
+// registerGoRoutes mounts the GOPROXY protocol under /go/<slug>/: every
+// request is authenticated, then resolved to one of the tenant's Go registries
+// (404 for an unknown or removed slug), then served by that registry's kind.
+// Errors are plain text, which the go command prints. Nothing is registered
+// without Deps.RegistryResolver.
+func registerGoRoutes(engine *gin.Engine, deps Deps) {
+	if deps.RegistryResolver == nil {
+		return
+	}
+	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
+	g := engine.Group("/go/:slug",
+		withGoAuth(deps.Tokens, deps.PermissionResolver),
+		ResolveRegistry(deps.RegistryResolver, registries.Go, "slug", asText),
+		TenantRateLimit(deps))
+	// The registry root is a route too, so a request without a slug is
+	// answered by the slug lookup.
+	g.GET("", goModHandler(deps))
+	g.GET("/*module", goModHandler(deps))
+}
+
+// goModHandler serves the GOPROXY protocol of the resolved registry under one
+// catch-all route — gin's *wildcard, like stdlib's {wildcard...}, can't be
+// followed by a literal segment, so the @v/list, @latest, and
+// @v/{version}.{info,mod,zip} suffixes are parsed here instead of in the
+// route pattern.
 //
-//	engine.GET("/go/*module", withGoAuth(deps.Tokens), goModHandler(deps))
-//
-// @latest and @v/list are mutable — new versions get published — so
-// they're proxied live, uncached, like npm's package doc. A specific
-// version's .info/.mod/.zip is immutable once published (the protocol
-// guarantees this), so it goes through the cache.
+// A hosted registry answers from the modules uploaded to it; a miss is a 404
+// and never reaches an upstream. A mirror proxies its upstream: @latest and
+// @v/list are mutable — new versions get published — so they're proxied live,
+// uncached, like npm's package doc, and a specific version's .info/.mod/.zip
+// is immutable once published (the protocol guarantees this), so it goes
+// through the cache.
 //
 // @Summary		Go module proxy (GOPROXY protocol)
 // @Description	https://go.dev/ref/mod#goproxy-protocol. module captures the whole
-// @Description	remaining path, one of: {module}/@latest, {module}/@v/list (both
-// @Description	live-proxied, mutable), or {module}/@v/{version}.{info,mod,zip}
-// @Description	(cache-through, immutable once published).
+// @Description	remaining path, one of: {module}/@latest, {module}/@v/list, or
+// @Description	{module}/@v/{version}.{info,mod,zip}. A hosted registry answers from its
+// @Description	uploaded modules, and a module or version it does not have is a 404 that
+// @Description	never reaches an upstream. A mirror live-proxies @latest and @v/list and
+// @Description	serves a version's files cache-through. Accepts Bearer (GOAUTH) and Basic
+// @Description	(netrc, any user name) credentials.
 // @Tags			go
 // @Security		BearerAuth
+// @Param			slug	path	string	true	"Registry slug"
 // @Param			module	path	string	true	"Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}"
 // @Success		200	{object}	object	"module .info JSON, a newline-separated version list, .mod text, or .zip bytes"
-// @Failure		404	{string}	string	"malformed @v path"
-// @Failure		502	{string}	string	"upstream unavailable"
-// @Router			/go/{module} [get]
+// @Failure		404	{string}	string	"unknown registry, module or version, or a malformed @v path"
+// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Router			/go/{slug}/{module} [get]
 func goModHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		modPath := strings.TrimPrefix(c.Param("module"), "/")
+		reg := RegistryFrom(c)
+		hosted := reg.Kind == registries.KindHosted
+		if hosted && deps.GoModuleHosted == nil {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
 
 		if module, ok := strings.CutSuffix(modPath, "/@latest"); ok {
 			if !goValidModule(module) {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeMeta(c, PrincipalFrom(c), module, "@latest") {
+			if hosted {
+				deps.GoModuleHosted.ServeMeta(c, reg, module, "@latest")
 				return
 			}
 			proxyGoModuleMeta(c, deps, module, "@latest")
@@ -75,7 +108,8 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeMeta(c, PrincipalFrom(c), module, "@v/list") {
+			if hosted {
+				deps.GoModuleHosted.ServeMeta(c, reg, module, "@v/list")
 				return
 			}
 			proxyGoModuleMeta(c, deps, module, "@v/list")
@@ -105,12 +139,10 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Try a tenant's own uploaded module first (Deps.GoModuleHosted),
-		// falling through to the mirror only if nothing's been uploaded by
-		// this exact (module, version). module is already escaped by the go
-		// tool (uppercase as "!"+lowercase), same key space a tenant's own
-		// upload was stored under.
-		if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeContent(c, PrincipalFrom(c), module, version, ext) {
+		// module and version are already escaped by the go tool (uppercase as
+		// "!"+lowercase), the same key space an upload is stored under.
+		if hosted {
+			deps.GoModuleHosted.ServeContent(c, reg, module, version, ext)
 			return
 		}
 
