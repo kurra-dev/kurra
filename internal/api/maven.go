@@ -17,9 +17,10 @@ import (
 // Maven's wagon-http transport sends for a private repository. Unlike
 // nuget.go's bearer choice (see tests/nuget/README.md's caveat), this one
 // is a well-established convention; still unverified against a real `mvn`
-// in this environment (see tests/maven/README.md).
+// in this environment (see tests/maven/README.md). Maven and Gradle send
+// GET credentials only after a challenge, so 401s carry one (UP-MVN-02).
 func withMavenAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, basicPasswordToken)
+	return withTokenChallenge(tokens, resolver, basicPasswordToken, basicChallenge)
 }
 
 // mavenIsMetadataPath reports whether path's filename is maven-metadata.xml

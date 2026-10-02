@@ -47,9 +47,23 @@ type tokenExtractor func(r *http.Request) (string, bool)
 // check on any route reached through this path can yet enforce for real
 // (see HasPermission's doc).
 func withToken(tokens auth.TokenStore, resolver *PermissionResolver, extract tokenExtractor) gin.HandlerFunc {
+	return withTokenChallenge(tokens, resolver, extract, "")
+}
+
+// basicChallenge is the WWW-Authenticate value for clients that send
+// credentials only after a 401 challenge (Maven, Gradle, NuGet).
+const basicChallenge = `Basic realm="kurra"`
+
+// withTokenChallenge is withToken plus a WWW-Authenticate header on every
+// 401 when challenge is non-empty. Only ecosystems whose client waits for
+// a challenge opt in, so other ecosystems' 401s stay unchanged.
+func withTokenChallenge(tokens auth.TokenStore, resolver *PermissionResolver, extract tokenExtractor, challenge string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := extract(c.Request)
 		if !ok || token == "" {
+			if challenge != "" {
+				c.Header("WWW-Authenticate", challenge)
+			}
 			c.String(http.StatusUnauthorized, "missing or malformed Authorization header")
 			c.Abort()
 			return
@@ -57,6 +71,9 @@ func withToken(tokens auth.TokenStore, resolver *PermissionResolver, extract tok
 
 		principal, err := tokens.VerifyToken(c.Request.Context(), token)
 		if err != nil {
+			if challenge != "" {
+				c.Header("WWW-Authenticate", challenge)
+			}
 			c.String(http.StatusUnauthorized, "invalid or revoked token")
 			c.Abort()
 			return
