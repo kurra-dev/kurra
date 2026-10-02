@@ -224,9 +224,9 @@ stored:
   didn't before), so it's actually reachable through that lookup at all.
 - Gated by `entitlement.FeatureSLSAProvenance`: a downgraded org keeps
   serving whatever was already verified while licensed, same posture as
-  SBOM/private-registry. `Extension.Provenance` is nil-safe: an
-  unlicensed or OSS build just skips recognition, the publish still
-  succeeds as if the attachment weren't there.
+  SBOM/private-registry. `npmhosted.Handler.Provenance` is nil-safe: an
+  unlicensed or open-source-only build just skips recognition, the publish
+  still succeeds as if the attachment weren't there.
 - Verified end-to-end against two real, live-fetched, mutually-consistent
   artifacts (the actual npm tarball for `sigstore@5.0.0` and its actual
   attestation from `registry.npmjs.org`), not fabricated fixtures.
@@ -582,8 +582,8 @@ The namespace rules add `guardrail.probe_unavailable`,
   stars (`npm star`) aren't implemented and answer 501 (see "Write
   classification"): every published package is visible to any token for its
   tenant, there's no separate private/public/team-restricted state.
-  `npm star` and `npm access list` also fail earlier, on `GET -/whoami`,
-  which hosted registries don't serve.
+  `npm star` and `npm access` otherwise answer 501 after their lookups, and
+  the client prints the message after its own retries.
 - `dist-tag add/rm` carries no `_rev` and is not compare-and-swap; two
   concurrent tag changes are serialized by the package row lock and both
   apply, bumping the revision once each.
