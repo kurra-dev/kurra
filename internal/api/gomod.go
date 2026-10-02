@@ -64,7 +64,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@latest") {
+			if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeMeta(c, PrincipalFrom(c), module, "@latest") {
 				return
 			}
 			proxyGoModuleMeta(c, deps, module, "@latest")
@@ -75,7 +75,7 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			if deps.GoModulePublish != nil && deps.GoModulePublish.ServeMeta(c, PrincipalFrom(c), module, "@v/list") {
+			if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeMeta(c, PrincipalFrom(c), module, "@v/list") {
 				return
 			}
 			proxyGoModuleMeta(c, deps, module, "@v/list")
@@ -105,13 +105,12 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Try a tenant's own uploaded module first (an enterprise-only
-		// capability — see GoModulePublishExtension), falling through
-		// to the mirror only if nothing's been uploaded by this exact
-		// (module, version). module is already escaped by the go tool
-		// (uppercase as "!"+lowercase), same key space a tenant's own
-		// upload was stored under (see enterprise/gomodpublish).
-		if deps.GoModulePublish != nil && deps.GoModulePublish.ServeContent(c, PrincipalFrom(c), module, version, ext) {
+		// Try a tenant's own uploaded module first (Deps.GoModuleHosted),
+		// falling through to the mirror only if nothing's been uploaded by
+		// this exact (module, version). module is already escaped by the go
+		// tool (uppercase as "!"+lowercase), same key space a tenant's own
+		// upload was stored under.
+		if deps.GoModuleHosted != nil && deps.GoModuleHosted.ServeContent(c, PrincipalFrom(c), module, version, ext) {
 			return
 		}
 

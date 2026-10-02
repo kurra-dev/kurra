@@ -15,23 +15,24 @@ while `@latest`/`@v/list` are still live-proxied. Ecosystem label is
 `"go"`, not `"gomod"`: matches the wire route and `Artifact.Ecosystem`;
 `gomod` is only the internal Go package/test-directory name.
 
-A tenant can also use kurra as the *origin* for its own Go modules, an
-**enterprise-only capability** (`api.Deps.GoModulePublish`) with a
-structurally different write side from every other ecosystem here:
-GOPROXY has no public write protocol at all (modules are "published" by
-pushing to VCS; proxy.golang.org only ever mirrors, it never accepts
-uploads), so instead of an ecosystem-adapter route, uploading is a plain
-`POST /api/v1/tenants/{tenant_id}/go-modules` admin endpoint (multipart:
-`module`, `version`, and the module source `zip`). Every GOPROXY read
-route still checks a tenant's own uploaded module first, falling
-through to the mirror only if nothing's been uploaded by that path.
-Upload validates the zip for real against
+A tenant can also use kurra as the *origin* for its own Go modules
+(`api.Deps.GoModuleHosted`, implemented by `internal/gomodhosted`, open
+source like the mirror), with a structurally different write side from
+every other ecosystem here: GOPROXY has no public write protocol at all
+(modules are "published" by pushing to VCS; proxy.golang.org only ever
+mirrors, it never accepts uploads), so instead of an ecosystem route,
+uploading is a plain `POST /api/v1/tenants/{tenant_id}/go-modules` admin
+endpoint (multipart: `module`, `version`, and the module source `zip`).
+Uploads need the hosted-registry license
+(`entitlement.FeatureHostedRegistry`), checked per request: an
+unlicensed organization's upload is answered `403`. Reading uploaded
+modules is never license-gated, so a lapsed organization keeps serving
+what it uploaded. Every GOPROXY read route checks a tenant's own
+uploaded module first, falling through to the mirror only if nothing's
+been uploaded by that path. Upload validates the zip for real against
 [`golang.org/x/mod/zip`](https://pkg.go.dev/golang.org/x/mod/zip)'s own
 module-zip rules (the `<module>@<version>/` layout, size limits, no
-symlinks, `go.mod` naming). `api.GoModulePublishExtension` is the
-extension-point seam this plugs into. This ecosystem's publish support
-looks different from every other one specifically because GOPROXY itself
-has no write protocol to adapt, unlike npm/PyPI/Maven/NuGet/Cargo.
+symlinks, `go.mod` naming).
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -45,10 +46,10 @@ has no write protocol to adapt, unlike npm/PyPI/Maven/NuGet/Cargo.
   ecosystem gets.
 - Inbound auth (`withGoAuth`): Bearer, or HTTP Basic with the token as
   the password (netrc); see the auth caveat below.
-- **Enterprise-only:** self-hosted publish: a tenant's own uploaded
-  modules, kurra as origin rather than a mirror, via an admin-API
-  upload endpoint (GOPROXY itself has no write protocol). See the
-  paragraph above and `enterprise/gomodpublish`.
+- Self-hosted publish (hosted-registry license): a tenant's own
+  uploaded modules, kurra as origin rather than a mirror, via an
+  admin-API upload endpoint (GOPROXY itself has no write protocol). See
+  the paragraph above and `internal/gomodhosted`.
 
 ## SLSA/in-toto build provenance
 

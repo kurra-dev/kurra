@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scripted version of tests/gomod/README.md's "Publish flow" section —
-# enterprise-only (entitlement.FeaturePrivateRegistry), needs
-# `make dev-up-ee` running, not the OSS `make dev-up`. Verified live
+# needs the hosted-registry license (entitlement.FeatureHostedRegistry),
+# so `make dev-up-ee` running, not the unlicensed `make dev-up`. Verified live
 # against a real dev-up-ee server; see that section for the walkthrough.
 # Unlike the mirror's own functional-gomod.sh, this needs no real `go`
 # CLI and isn't affected by its plain-HTTP credential refusal — the

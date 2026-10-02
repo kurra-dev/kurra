@@ -169,6 +169,8 @@ import (
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/gomodhosted"
+	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
@@ -917,13 +919,19 @@ func main() {
 		pypiHosted.RegisterRoutes(admin, d.Registries)
 	}
 
-	// Uploading a tenant's own Go modules is likewise an enterprise-only
-	// capability — nil in the OSS build. See
-	// newGoModulePublishExtension's _oss.go/_enterprise.go twins and
-	// api.GoModulePublishExtension's doc. Unlike every other ecosystem
-	// here, the write side is entirely admin-API (GOPROXY has no public
-	// write protocol) — see extendGoModuleRoutes.
-	goModulePublish, extendGoModuleRoutes := newGoModulePublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Go)
+	// A tenant's own uploaded Go modules. Uploads check the
+	// hosted-registry entitlement per request. GOPROXY has no public write
+	// protocol, so the write side is an admin-API route.
+	goModuleHosted := &gomodhosted.Handler{
+		Store:          gomodpackagepg.New(database),
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		MaxUploadBytes: cfg.PublishLimits.Go,
+	}
+	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		goModuleHosted.RegisterRoutes(admin)
+	}
 
 	// Uploading a tenant's own Terraform modules is likewise an
 	// enterprise-only capability — nil in the OSS build. See
@@ -1271,7 +1279,7 @@ func main() {
 		NuGetPublish:           nugetPublish,
 		CargoHosted:            cargoHosted,
 		PyPIHosted:             pypiHosted,
-		GoModulePublish:        goModulePublish,
+		GoModuleHosted:         goModuleHosted,
 		TerraformModulePublish: terraformModulePublish,
 		ComposerPublish:        composerPublish,
 		RPMPublish:             rpmPublish,
