@@ -22,6 +22,19 @@ const defaultUpstream = "https://repo1.maven.org/maven2"
 type Adapter struct {
 	Upstream string
 	Client   *http.Client
+	// MaxMetadataBytes caps a buffered metadata body; zero means DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+}
+
+// DefaultMaxMetadataBytes bounds maven-metadata.xml and its checksums (UP-MVN-07);
+// the 16 MiB figure is the plan's, not measured against a real repository (UNVERIFIED).
+const DefaultMaxMetadataBytes int64 = 16 << 20
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return DefaultMaxMetadataBytes
 }
 
 // New returns an Adapter pointed at Maven Central.
@@ -75,7 +88,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
