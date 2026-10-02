@@ -26,8 +26,9 @@ path without a slug, such as `/go/github.com/...`, is not served (the first
 path element is read as a slug).
 
 Creating a hosted registry and uploading to it need the license's
-hosted-registry feature, checked per request. Reading never does, so an
-organization whose license lapses keeps serving what it uploaded.
+hosted-registry feature, checked per request. Reading, removing, restoring and
+purging never do, so an organization whose license lapses keeps serving what it
+uploaded and can still take it away.
 
 ## Using a registry
 
@@ -161,6 +162,72 @@ its netrc credentials after such a challenge and hands the challenge to a
 `GOAUTH` command; kurra also accepts `Authorization: Bearer`, which is what a
 `GOAUTH` header provider sends.
 
+### Removal, restore and purge
+
+The Go protocol has no unpublish, and `retract` only advises clients (see
+below), so an administrator removes a version through the admin API. Three
+routes under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules` take a JSON
+body with the `module` path as the go command spells it (capitals included), an
+optional `version` in any spelling of the release (`v1.0.0` and `v1.0.0+meta`
+are one) and, for a removal, an optional `reason`:
+
+| Route | Permission | What it does |
+|---|---|---|
+| `POST .../remove` | `registries:admin` | Soft-removes the version, or every published version of the module when `version` is empty. |
+| `POST .../restore` | `registries:admin` | Brings a removed version back; `version` is required. |
+| `POST .../purge` | `registries:hard_delete` | Deletes the content of one removed version, or of every removed version of the module when `version` is empty. |
+
+None of them checks the license, and each is audited (`hosted.delete` with
+`via=admin`, `hosted.restore`, `hosted.purge`).
+
+A removal is one transaction: the version row turns `removed` and a permanent
+`removed` tombstone is written on the module path and canonical version. From
+that moment the version is out of `@v/list`, `@latest` moves to the highest
+remaining release, and its `.info`, `.mod` and `.zip` answer `404` on `GET` and
+`HEAD`. The answer never reaches a mirror, so the module path is not served
+from a public proxy in its place, and the list's validators change so a client
+revalidating sees the removal at once. The same module path and version can
+never be uploaded again: the tombstone is keyed on the case-folded path and the
+canonical version, so no spelling of either gets past it, and the refusal
+writes nothing. Entries in the public checksum database are not affected, and a
+client's own module cache keeps what it already downloaded. Removing a whole
+module keeps its row, so the path stays the registry's and a new version
+uploads at once. The zip stays in storage until a purge.
+
+A restore works within the registry's `retention_days` of the removal (30 by
+default), clears the removed tombstone and serves the version again. After the
+retention period, or once the version is purged, it is a `409`, as it is for a
+version that is not removed.
+
+A purge marks the version `purged`, upgrades the tombstone to a permanent
+`purged` one and deletes the zip, unless another version row of the registry
+still references the same content. It needs the version removed first (a
+published one is a `409`; purging a whole module needs every version removed).
+It is repeatable: a purge whose storage delete failed leaves the version
+purged, and calling it again repeats the delete. A purge is allowed on a
+registry that was itself removed, so content can be deleted before its
+retention period ends.
+
+The purge and the claim of an upload serialise on a per-registry lock, so an
+upload never claims content that a purge is deleting. Purging a registry deletes
+its rows through a purge hook and keeps the tombstones, so a removed or purged
+version stays refused. The handler also answers the ever-hosted release check:
+a module path is released only when every one of its versions, in every hosted
+Go registry of the tenant and in any letter case, is purged.
+
+### Pending uploads
+
+An upload that crashes after it claimed its version leaves a `pending` row. A
+periodic job (`internal/gomodpackage/reaper`) deletes pending rows older than a
+grace period, their module row when nothing else is in it, and the zips nothing
+else references, which frees the version for a retry. It never touches a
+`ready`, `removed` or `purged` row, checks no license, and records each reap in
+the audit log. An upload that finishes after its claim was reaped is told so
+(`409`, nothing is published). Two settings control it:
+`KURRA_GO_PENDING_GRACE` (default `15m`) and `KURRA_GO_REAPER_INTERVAL`
+(default `5m`).
+
 ### Retracted and deprecated versions
 
 A module author withdraws a version with a
@@ -275,6 +342,8 @@ checksum database request, so the client asks the next proxy or the database.
 - Hosted modules: validated, claim-first uploads; tombstone check on every
   upload; rows carry the tenant and registry; purging a registry deletes its
   rows (and its storage prefix).
+- Soft removal, restore and purge of hosted versions, and a reaper for
+  abandoned uploads.
 
 ## SLSA/in-toto build provenance
 
@@ -300,6 +369,6 @@ still works against a hosted module; nothing populates it automatically.
 - The `.info` `Time` of a hosted module is the upload time unless the uploader
   gave a commit time, and `@latest` is the approximation described above.
 - A hosted registry answers no branch or commit queries (see above).
-- No removal, restore or purge of a hosted version yet. A hosted upload does
-  not yet enforce strict mode or add the module to the ever-hosted record, so
-  a mirror's deny list currently works from explicit reservations alone.
+- A hosted upload does not yet enforce strict mode or add the module to the
+  ever-hosted record, so a mirror's deny list currently works from explicit
+  reservations alone.

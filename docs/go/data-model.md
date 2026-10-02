@@ -52,6 +52,17 @@ erDiagram
   after a removal. Readers see only `ready` versions. Rows are never deleted by
   a removal; a removed or purged version, and any tombstone on the module path
   and version, makes an upload of it a `409`.
+- **Removal.** A removal sets `state = removed`, `removed_at` and `removed_by`
+  and writes a `removed` tombstone (`internal/tombstones`) on the case-folded
+  module path and the canonical version in the same transaction; the zip stays.
+  A restore within the registry's `retention_days` returns the row to `ready`
+  and clears that tombstone. A purge sets `state = purged`, upgrades the
+  tombstone to `purged` (permanent) and deletes the zip when no row of the
+  registry that is not `purged` has the same `content_digest`. Tombstones live
+  outside these tables, so purging a registry keeps them.
+- **Pending rows.** A `pending` row always has `pending_since`. The reaper
+  deletes the ones older than its grace period, and the module row when it was
+  the module's only version row.
 - **Storage.** The zip is written once, content-addressed, to
   `<registry-id>/go/blobs/sha256/<digest>`, under the registry's storage prefix
   (`registries.StoragePrefix`). Nothing is ever written to a key that could hold
