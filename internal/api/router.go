@@ -459,9 +459,8 @@ type Deps struct {
 
 	// CargoPublish optionally serves a tenant's own published Cargo
 	// crates. Nil (the default) means every /cargo/ request is the
-	// index.crates.io mirror (with config.json's "api" field left
-	// pointing at the real service, unchanged from before this
-	// existed), and PUT/DELETE aren't registered at all. A real
+	// index.crates.io mirror, and PUT/DELETE aren't registered at all
+	// (config.json's "api" still points at kurra). A real
 	// implementation is an enterprise-only capability — see
 	// CargoPublishExtension's doc and the architecture doc's "Extending
 	// kurra" section.
