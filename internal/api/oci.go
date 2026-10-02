@@ -697,7 +697,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	}
 	defer func() { _ = rc.Close() }()
 
-	body, err := io.ReadAll(rc)
+	body, err := registry.ReadAllBounded(rc, -1, ociMaxManifestBytes)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "manifest read failed", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
 		c.String(http.StatusBadGateway, "manifest read failed")
@@ -812,6 +812,21 @@ var (
 	ociTagPattern      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
 )
 
+const (
+	// ociMaxManifestBytes is the distribution spec's recommended manifest ceiling (4 MiB).
+	ociMaxManifestBytes = 4 << 20
+	// ociMaxTagsBytes bounds tags/list and referrers bodies (UP-OCI-17); the 1 MiB figure is the plan's, UNVERIFIED against a real registry.
+	ociMaxTagsBytes = 1 << 20
+)
+
+// ociResponseLimit picks the byte cap for a buffered upstream response from its "/v2/" path.
+func ociResponseLimit(path string) int64 {
+	if strings.HasPrefix(path, "manifests/") || strings.Contains(path, "/manifests/") {
+		return ociMaxManifestBytes
+	}
+	return ociMaxTagsBytes
+}
+
 // ociMaxRepoNameLen is the spec's 255-character name limit.
 const ociMaxRepoNameLen = 255
 
@@ -867,7 +882,7 @@ func ociProxyGet(c *gin.Context, base, path, accept string) {
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
-	relayOCIResponse(c, resp)
+	relayOCIResponse(c, resp, ociResponseLimit(path))
 }
 
 // ociProxyGetAuthenticated live-proxies a single GET for a live,
@@ -952,7 +967,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body := relayOCIResponse(c, resp)
+	body := relayOCIResponse(c, resp, ociResponseLimit(artPath))
 
 	// This is the *only* place a tag ever resolves to a digest anywhere
 	// in kurra — see internal/ociimage's package doc. Guarded to the
@@ -1025,7 +1040,10 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 // relayed challenge by sending the client's kurra credentials to the
 // upstream's realm (UP-OCI-11). It becomes kurra's own 403 DENIED, and
 // no upstream WWW-Authenticate is ever copied.
-func relayOCIResponse(c *gin.Context, resp *http.Response) []byte {
+//
+// The body is read through registry.ReadAllBounded with limit; past it
+// the client gets a 502 and nothing of the body (UP-OCI-17).
+func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
 			"code":    "DENIED",
@@ -1037,8 +1055,9 @@ func relayOCIResponse(c *gin.Context, resp *http.Response) []byte {
 		c.Header("Docker-Content-Digest", digest)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
 	if err != nil {
+		slog.WarnContext(c.Request.Context(), "upstream read failed", "err", err)
 		c.String(http.StatusBadGateway, "upstream read failed")
 		return nil
 	}
