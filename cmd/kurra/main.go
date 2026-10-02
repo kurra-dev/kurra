@@ -711,7 +711,7 @@ func main() {
 	// api.NuGetPublishExtension's doc. Unlike Maven, NuGet's own wire
 	// protocol has a real delete, so there's no extendRoutes closure
 	// needed here.
-	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker)
+	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.NuGet)
 
 	// Publishing a tenant's own Cargo crates is likewise an
 	// enterprise-only capability — nil in the OSS build. See
