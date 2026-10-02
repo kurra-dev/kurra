@@ -1,7 +1,7 @@
 ##@ Client matrix (real clients in containers)
 
 # Regression checks driven by real clients (mvn, gradle, dotnet, go,
-# crane, terraform, npm, pip, twine, uv, ...) in containers. Containers and networks are
+# crane, terraform, npm, pip, twine, uv, cargo, gem, bundler, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
 # (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-go test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -62,3 +62,7 @@ test-clients-pypi: ## pip (current + 22.1), twine, uv, Poetry: hosted upload/ins
 .PHONY: test-clients-cargo
 test-clients-cargo: ## cargo: hosted publish/add/build/yank/remove/restore, rename round trip, strict mode, mirror credential and deny
 	./tests/scripts/matrix/cargo.sh
+
+.PHONY: test-clients-rubygems
+test-clients-rubygems: ## gem + Bundler: hosted push/install/yank/remove/restore, strict mode, mirror credential and deny, oversize 413
+	./tests/scripts/matrix/rubygems.sh
