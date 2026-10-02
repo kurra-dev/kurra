@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -62,45 +63,58 @@ func nugetIndexHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		var doc map[string]any
-		if err := json.Unmarshal(body, &doc); err == nil {
-			if resources, ok := doc["resources"].([]any); ok {
-				base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
-				// dotnet sends the kurra token to whatever push @id is
-				// advertised (UP-NUGET-02): PackagePublish points at
-				// kurra when publishing is wired in, and is dropped
-				// otherwise; kurra never accepts symbol pushes.
-				pushBase := SelfBaseURL(c) + "/nuget/v3/push"
-				kept := resources[:0]
-				for _, res := range resources {
-					entry, ok := res.(map[string]any)
-					if !ok {
-						kept = append(kept, res)
-						continue
-					}
-					t, _ := entry["@type"].(string)
-					switch {
-					case strings.HasPrefix(t, "PackageBaseAddress/"):
-						entry["@id"] = base
-					case strings.HasPrefix(t, "PackagePublish/"):
-						if deps.NuGetPublish == nil {
-							continue
-						}
-						entry["@id"] = pushBase
-					case strings.HasPrefix(t, "SymbolPackagePublish/"):
-						continue
-					}
-					kept = append(kept, entry)
-				}
-				doc["resources"] = kept
-			}
-			if rewritten, err := json.Marshal(doc); err == nil {
-				body = rewritten
-			}
+		rewritten, ok := rewriteOrFail(c, "nuget", body, func(b []byte) ([]byte, error) {
+			return rewriteNugetServiceIndex(b, c, deps.NuGetPublish != nil)
+		})
+		if !ok {
+			return
 		}
 
-		c.Data(http.StatusOK, "application/json", body)
+		c.Data(http.StatusOK, "application/json", rewritten)
 	}
+}
+
+// rewriteNugetServiceIndex points PackageBaseAddress (and PackagePublish,
+// when publishing is wired in) at kurra and drops the other publish
+// resources. A body without a resources array is an error.
+func rewriteNugetServiceIndex(body []byte, c *gin.Context, publish bool) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return nil, err
+	}
+	resources, ok := doc["resources"].([]any)
+	if !ok {
+		return nil, errors.New("invalid upstream service index: no resources array")
+	}
+	base := SelfBaseURL(c) + "/nuget/v3-flatcontainer/"
+	// dotnet sends the kurra token to whatever push @id is
+	// advertised (UP-NUGET-02): PackagePublish points at
+	// kurra when publishing is wired in, and is dropped
+	// otherwise; kurra never accepts symbol pushes.
+	pushBase := SelfBaseURL(c) + "/nuget/v3/push"
+	kept := resources[:0]
+	for _, res := range resources {
+		entry, ok := res.(map[string]any)
+		if !ok {
+			kept = append(kept, res)
+			continue
+		}
+		t, _ := entry["@type"].(string)
+		switch {
+		case strings.HasPrefix(t, "PackageBaseAddress/"):
+			entry["@id"] = base
+		case strings.HasPrefix(t, "PackagePublish/"):
+			if !publish {
+				continue
+			}
+			entry["@id"] = pushBase
+		case strings.HasPrefix(t, "SymbolPackagePublish/"):
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	doc["resources"] = kept
+	return json.Marshal(doc)
 }
 
 // nugetVersionsHandler proxies the flat-container version list through
