@@ -36,6 +36,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/session"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -377,6 +378,9 @@ type Deps struct {
 	// cached mirror deny decisions are dropped at once. Nil is fine when
 	// nothing caches.
 	DenyInvalidator reservations.Invalidator
+	// SigningKeys backs the public signing keys registered on hosted
+	// registries (internal/signingkeys).
+	SigningKeys signingkeys.Store
 	// Tombstones backs the tombstone listing of a registry.
 	Tombstones tombstones.Store
 	// RegistryContent resolves the blob store holding a tenant's registry
@@ -1194,6 +1198,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listReservationsHandler(deps))
 	tenants.POST("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addReservationHandler(deps))
 	tenants.DELETE("/registries/:registry_id/reservations/:reservation_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeReservationHandler(deps))
+	// Public keys kurra verifies a hosted registry's signatures against.
+	tenants.GET("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listSigningKeysHandler(deps))
+	tenants.POST("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addSigningKeyHandler(deps))
+	tenants.POST("/registries/:registry_id/signing-keys/:key_id/revoke", RequireAdminPermission(rbac.PermissionRegistriesAdmin), revokeSigningKeyHandler(deps))
 	// Permanent record of removed versions; read like the registry itself.
 	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionUpstreamsRead), listTombstonesHandler(deps))
 	// The tenant's record of every name ever published to a hosted

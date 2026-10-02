@@ -323,6 +323,7 @@ type registryEnv struct {
 	creds  *fakeUpstreamCredStore
 	ent    *fakeEntitlement
 	rs     *fakeReservationStore
+	sk     *fakeSigningKeyStore
 	eh     *fakeEverHostedStore
 	purge  *fakePurgeCheck
 	deny   *recordingDenyInvalidator
@@ -384,6 +385,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	}
 	// t1 and t2 share an organization; t3 is in another.
 	e.rs = newFakeReservationStore(e.store, map[string]string{"t1": "o1", "t2": "o1", "t3": "o2"})
+	e.sk = newFakeSigningKeyStore(e.store)
 	e.eh, e.purge, e.deny = newFakeEverHostedStore(), &fakePurgeCheck{}, &recordingDenyInvalidator{}
 	auditLogger, auditStore := newRecordingAudit()
 	e.audit = auditStore
@@ -392,6 +394,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 		PermissionResolver:   NewPermissionResolver(rbacStore, nil),
 		Registries:           e.store,
 		Reservations:         e.rs,
+		SigningKeys:          e.sk,
 		EverHosted:           e.eh,
 		EverHostedPurgeCheck: e.purge,
 		DenyInvalidator:      e.deny,
