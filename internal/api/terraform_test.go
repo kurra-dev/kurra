@@ -473,7 +473,10 @@ func TestTerraformModuleDownloadMetaHandler_RewritesCacheableSource(t *testing.T
 	if !strings.HasPrefix(got, wantPrefix) {
 		t.Fatalf("X-Terraform-Get = %q, want prefix %q", got, wantPrefix)
 	}
-	decoded, tenantID, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(got, wantPrefix))
+	if !strings.HasSuffix(got, "?archive=zip") {
+		t.Fatalf("X-Terraform-Get = %q, want ?archive=zip suffix (UP-TF-04)", got)
+	}
+	decoded, tenantID, err := tfregistry.DecodeUpstreamURL(strings.TrimSuffix(strings.TrimPrefix(got, wantPrefix), "?archive=zip"))
 	if err != nil {
 		t.Fatalf("DecodeUpstreamURL: %v", err)
 	}
@@ -579,12 +582,60 @@ func TestTerraformModuleDownloadMetaHandler_NormalisesUpstreamResponse(t *testin
 			if !strings.HasPrefix(got, prefix) {
 				t.Fatalf("X-Terraform-Get = %q, want prefix %q", got, prefix)
 			}
-			decoded, _, err := tfregistry.DecodeUpstreamURL(strings.TrimPrefix(got, prefix))
+			decoded, _, err := tfregistry.DecodeUpstreamURL(strings.TrimSuffix(strings.TrimPrefix(got, prefix), "?archive=tar.gz"))
 			if err != nil {
 				t.Fatalf("DecodeUpstreamURL: %v", err)
 			}
 			if want := strings.Replace(tc.wantSource, "UPSTREAM", upstream.URL, 1); decoded != want {
 				t.Fatalf("decoded source = %q, want %q", decoded, want)
+			}
+		})
+	}
+}
+
+// TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam pins UP-TF-04:
+// the archive URL carries ?archive=<type> (an upstream hint wins over the
+// extension), and a source with neither is passed through unrewritten.
+func TestTerraformModuleDownloadMetaHandler_ArchiveTypeParam(t *testing.T) {
+	cases := []struct {
+		name, source, wantSuffix string // wantSuffix "" means passed through
+	}{
+		{"zip extension", "https://example.test/m.zip", "?archive=zip"},
+		{"tar.gz extension", "https://example.test/m.tar.gz", "?archive=tar.gz"},
+		{"tgz extension", "https://example.test/m.tgz", "?archive=tgz"},
+		{"upstream hint wins", "https://gitlab.example/api/pkg?archive=tgz", "?archive=tgz"},
+		{"no extension or hint", "https://api.example/tarball/v1", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Terraform-Get", tc.source)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer upstream.Close()
+			orig := terraformModulesUpstream
+			terraformModulesUpstream = upstream.URL
+			defer func() { terraformModulesUpstream = orig }()
+
+			req := httptest.NewRequest(http.MethodGet, "/terraform/modules/v1/ns/m/aws/1.0.0/download", nil)
+			rec := httptest.NewRecorder()
+			c := newTestContext(rec, req)
+			c.Params = gin.Params{
+				{Key: "namespace", Value: "ns"}, {Key: "name", Value: "m"},
+				{Key: "system", Value: "aws"}, {Key: "version", Value: "1.0.0"},
+			}
+			withTestPrincipal(c)
+			terraformModuleDownloadMetaHandler(Deps{})(c)
+
+			got := rec.Header().Get("X-Terraform-Get")
+			if tc.wantSuffix == "" {
+				if got != tc.source {
+					t.Fatalf("X-Terraform-Get = %q, want unmodified %q", got, tc.source)
+				}
+				return
+			}
+			if !strings.Contains(got, "/terraform/modules/v1/archive/") || !strings.HasSuffix(got, tc.wantSuffix) {
+				t.Fatalf("X-Terraform-Get = %q, want kurra archive URL ending %q", got, tc.wantSuffix)
 			}
 		})
 	}
