@@ -70,6 +70,11 @@ func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (re
 	if r.RetentionDays == 0 {
 		r.RetentionDays = registries.DefaultRetentionDays
 	}
+	r.StrictMode = nil
+	if r.Kind == registries.KindHosted {
+		on := true
+		r.StrictMode = &on
+	}
 	r.State = registries.StateActive
 	r.CreatedAt = time.Now()
 	r.UpdatedAt = r.CreatedAt
@@ -188,6 +193,12 @@ func (f *fakeRegistryStore) Update(_ context.Context, tenantID, id string, u reg
 	if u.RetentionDays != nil {
 		r.RetentionDays = *u.RetentionDays
 	}
+	if u.StrictMode != nil {
+		if r.Kind != registries.KindHosted {
+			return registries.Registry{}, registries.ErrInvalid
+		}
+		r.StrictMode = u.StrictMode
+	}
 	r.UpdatedAt = time.Now()
 	f.rows[id] = r
 	return r, nil
@@ -289,6 +300,7 @@ type registryEnv struct {
 	store  *fakeRegistryStore
 	creds  *fakeUpstreamCredStore
 	ent    *fakeEntitlement
+	rs     *fakeReservationStore
 	audit  *recordingAuditStore
 	// content is the tenant blob store purge deletes from. A test can swap
 	// in a store without the prefix seam or one that fails.
@@ -338,16 +350,21 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		tokens.tokens[token] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: role.ID, UserID: "u-" + token}
 	}
 
+	tokens.tokens["tok-admin-o2"] = auth.Principal{TenantID: "t3", OrganizationID: "o2", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-o2"}
+
 	e := &registryEnv{
 		store: newFakeRegistryStore(), creds: newFakeUpstreamCredStore(),
 		ent: &fakeEntitlement{licensed: true}, content: memstore.New(),
 	}
+	// t1 and t2 share an organization; t3 is in another.
+	e.rs = newFakeReservationStore(e.store, map[string]string{"t1": "o1", "t2": "o1", "t3": "o2"})
 	auditLogger, auditStore := newRecordingAudit()
 	e.audit = auditStore
 	e.router = NewRouter(Deps{
 		Tokens:              tokens,
 		PermissionResolver:  NewPermissionResolver(rbacStore, nil),
 		Registries:          e.store,
+		Reservations:        e.rs,
 		UpstreamCredentials: e.creds,
 		Entitlement:         e.ent,
 		Audit:               auditLogger,

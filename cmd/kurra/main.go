@@ -187,6 +187,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -1032,6 +1033,7 @@ func main() {
 		UpstreamCredentials:   upstreamcredpg.New(database),
 		Registries:            registryStore,
 		RegistryInvalidator:   registryResolver,
+		Reservations:          reservationspg.New(database),
 		RegistryContent:       gateway.TenantStorage,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,

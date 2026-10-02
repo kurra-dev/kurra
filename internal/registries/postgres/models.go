@@ -23,6 +23,7 @@ type dbRegistry struct {
 	UpstreamURL          *string        `bun:"upstream_url"`
 	UpstreamCredentialID *string        `bun:"upstream_credential_id,type:uuid"`
 	RetentionDays        int            `bun:"retention_days,notnull,default:30"`
+	StrictMode           *bool          `bun:"strict_mode"`
 	State                string         `bun:"state,notnull,default:'active'"`
 	CreatedAt            time.Time      `bun:"created_at,notnull,default:now()"`
 	UpdatedAt            time.Time      `bun:"updated_at,notnull,default:now()"`
@@ -44,6 +45,7 @@ func (r dbRegistry) toDomain() registries.Registry {
 		UpstreamURL:          strVal(r.UpstreamURL),
 		UpstreamCredentialID: strVal(r.UpstreamCredentialID),
 		RetentionDays:        r.RetentionDays,
+		StrictMode:           r.StrictMode,
 		State:                registries.State(r.State),
 		CreatedAt:            r.CreatedAt,
 		UpdatedAt:            r.UpdatedAt,
