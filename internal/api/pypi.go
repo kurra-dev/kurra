@@ -101,15 +101,17 @@ func pypiUploadHandler(deps Deps) gin.HandlerFunc {
 // @Description	representation Accept selects (q-values honoured, JSON by default, 406 when none is
 // @Description	acceptable, Vary: Accept), converting between the two when needed. Every file's url
 // @Description	is rewritten to the registry's own files route; yanked, requires-python and
-// @Description	core-metadata information is kept. On a hosted registry, builds the index from the
-// @Description	files uploaded to it; a project it does not have is a 404 and never reaches an
-// @Description	upstream.
+// @Description	core-metadata information is kept. A name reserved by a hosted registry is a 403
+// @Description	with a plain-text reason, also when a copy is cached. On a hosted registry, builds
+// @Description	the index from the files uploaded to it; a project it does not have is a 404 and
+// @Description	never reaches an upstream.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
 // @Success		200	{object}	object	"PEP 691 simple-index JSON document, or the PEP 503 HTML page"
 // @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		403	{string}	string	"name reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry or project"
 // @Failure		406	{string}	string	"no acceptable representation"
 // @Failure		502	{string}	string	"upstream unavailable"
@@ -168,12 +170,41 @@ func pypiMirrorAdapter(deps Deps, reg registries.Registry) (*pypireg.Adapter, bo
 	return pypireg.NewForUpstream(upstream, deps.UpstreamHTTPClient), true
 }
 
+// checkPypiMirrorDenied refuses (the denial's status, a plain-text reason pip
+// prints) a project the tenant's hosted registries reserve or have ever
+// hosted, and reports whether the request may continue. It runs before any
+// cache or upstream access, so content cached earlier, or a stale copy of an
+// index, is not served either. A failed lookup refuses too (502): a name that
+// might be hosted here is not worth serving. The reason does not say which
+// registry or tenant reserved the name.
+func checkPypiMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, names ...string) bool {
+	if deps.MirrorDenier == nil {
+		return true
+	}
+	for _, name := range names {
+		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.PyPI, name, reg.Addressing)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "pypi mirror deny lookup failed", "name", name, "err", err)
+			c.String(http.StatusBadGateway, "could not check whether this project name is reserved")
+			return false
+		}
+		if den.Denied {
+			c.String(den.Status, "project %q is reserved by a hosted registry and is not served by mirror registries", name)
+			return false
+		}
+	}
+	return true
+}
+
 // serveMirrorIndex answers a mirror registry's project page: the upstream's
 // page (PEP 691 JSON or PEP 503 HTML, whichever it offers) converted to the
 // representation the client asked for, with every file's url rewritten to the
 // registry's own files route.
 func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name string) {
 	principal := PrincipalFrom(c)
+	if !checkPypiMirrorDenied(c, deps, principal, reg, name) {
+		return
+	}
 	format, ok := pypiindex.Negotiate(c.GetHeader("Accept"))
 	c.Header("Vary", "Accept")
 	if !ok {
@@ -304,6 +335,11 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
+	// A filename can read as more than one project ("a-1-1.0.tar.gz" is
+	// "a" or "a-1"); none of them may be reserved, whichever the path names.
+	if !checkPypiMirrorDenied(c, deps, principal, reg, projects...) {
+		return
+	}
 
 	adapter, ok := pypiMirrorAdapter(deps, reg)
 	if !ok {
@@ -330,10 +366,11 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 // @Description	`.metadata` core metadata) from the host named in the rewritten index url:
 // @Description	path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
 // @Description	host or a host its own index for the project names is served. The file name must
-// @Description	belong to the project in the path (404 otherwise). On a hosted registry, serves a
-// @Description	ready file uploaded to it (or its `.metadata` core metadata when it has one); a
-// @Description	removed or unknown file is a 404 and never reaches an upstream. path captures the
-// @Description	whole remaining path.
+// @Description	belong to the project in the path (404 otherwise), and a name reserved by a hosted
+// @Description	registry is a 403 also for cached files. On a hosted registry, serves a ready file
+// @Description	uploaded to it (or its `.metadata` core metadata when it has one); a removed or
+// @Description	unknown file is a 404 and never reaches an upstream. path captures the whole
+// @Description	remaining path.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -341,6 +378,7 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 // @Param			path	path	string	true	"File path"
 // @Success		200	{file}		binary
 // @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		403	{string}	string	"name reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry or file"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/pypi/{slug}/files/{name}/{path} [get]
