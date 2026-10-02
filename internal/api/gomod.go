@@ -118,12 +118,14 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 		// module is already escaped by the go tool (uppercase as
 		// "!"+lowercase) — passed through as-is to upstream and as the
 		// cache key, never re-escaped.
-		serveArtifact(c, deps, registry.Artifact{
+		// 404/410 are the only statuses GOPROXY=a,b falls through on
+		// (UP-GO-01).
+		serveArtifactRelaying(c, deps, registry.Artifact{
 			Ecosystem: "go",
 			Name:      module,
 			Version:   version,
 			Path:      ext,
-		})
+		}, http.StatusNotFound, http.StatusGone)
 	}
 }
 
