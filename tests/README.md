@@ -43,6 +43,8 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
   the committed tree ([`stack.sh`](scripts/matrix/stack.sh): `kurra-matrix-kurra`
   on `:18080`/`:18081` with its own `kurra-matrix-pg` and a throwaway
   `kurra-matrix-registry`), runs the matrix, and removes the stack. The
+  stack mints its own license under the dev keypair with every feature,
+  hosted registries included, which the dev stack's license may predate. The
   dev stack is never started, reset or restarted. `make
   test-clients-stack-up` keeps the stack for running single targets
   (`make test-clients-<name>`; `make test-clients-stack-down` removes it).
@@ -69,7 +71,8 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 | `test-clients-go` | go (golang image) | Basic credentials via `~/.netrc` (`machine localhost:8080`) and via a `GOAUTH` command (Basic and Bearer); wrong password rejected; with `GOPROXY=<kurra>,<file proxy>` a module absent upstream is 404/410 and go falls through (the fall-through asks proxy.golang.org about one nonexistent path) |
 | `test-clients-oci` | crane | HEAD on mirror manifests and blobs (200, digest/length headers, no body); `crane digest` agrees with the GET manifest; `crane pull`; `crane copy` into a mirror is refused; the 401 realm is kurra's; wrong password rejected. Upstream is the throwaway `kurra-matrix-registry`. The Docker daemon is not used (it would hit the host's `localhost:8081`) |
 | `test-clients-terraform` | terraform, OpenTofu | module download is 204 with an `X-Terraform-Get` URL carrying `archive=`; HEAD and GET on the archive work without Authorization; `terraform init` and `tofu init` install a hosted module (source `127.0.0.1:8080/...`, terraform needs a dotted host); wrong token rejected. Terraform modules are immutable, so each run leaves one uniquely named version on the stack |
-| `test-clients-publish` | npm, pip (raw upload + real `pip install`), cargo (raw wire) | a duplicate publish is rejected (409) and the original file stays byte-identical; npm `owner add` removes nothing (real client, plus the `-rev` PUT replayed on the wire, 501); a 2 MiB publish is 413 (the stack sets 1 MiB limits). Real cargo pre-checks the index and cannot send a duplicate, so cargo is raw-wire; no external registries |
+| `test-clients-npm` | npm 10 (node:20), npm 11 (node:24) | against two hosted registries and a mirror of a throwaway fake registry container (no npmjs traffic): scoped and unscoped publish; lockfile `resolved` URLs under `/npm/<slug>/`; packument `time` and `npm install --before`; `view`, `whoami`, `ping`, `audit`; a duplicate publish is refused and the tarball unchanged; strict mode refuses an unreserved name until it is reserved; `deprecate` (still installable, warning shown); `dist-tag add/rm`; `owner add` is refused (real client, and the `-rev` PUT on the wire is 501) and removes nothing; `unpublish` is 403 for a publish-only token and works with `npm:unpublish`, after which a pinned lockfile install is a 404 on a clean cache until the admin restore route brings it back; the same name in two hosted registries is independent; the mirror answers 403 for a name a hosted registry published and its audit route does not forward it; a 2 MiB publish is 413 (the stack sets 1 MiB limits) |
+| `test-clients-publish` | pip (raw upload + real `pip install`), cargo (raw wire) | a duplicate publish is rejected (409) and the original file stays byte-identical; a 2 MiB publish is 413 (the stack sets 1 MiB limits). Real cargo pre-checks the index and cannot send a duplicate, so cargo is raw-wire; no external registries |
 
 ## Prerequisites
 
