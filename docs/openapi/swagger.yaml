@@ -17,6 +17,12 @@ definitions:
           prefix, an OCI repository-name prefix, a Helm chart-name prefix, or a
           name or glob (acme-*) for apt, rpm, PyPI, Cargo and RubyGems.
         type: string
+      shadow_public_override:
+        description: |-
+          ShadowPublicOverride records the guardrail override for an exact
+          name along with the reservation: the name is not probed against the
+          tenant's mirrors, and later publishes of it are not either.
+        type: boolean
     type: object
   AddSigningKeyRequest:
     properties:
@@ -945,6 +951,21 @@ definitions:
       role:
         type: string
     type: object
+  GuardrailWarning:
+    properties:
+      ecosystem:
+        type: string
+      kind:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_reservations.WarningKind'
+      message:
+        type: string
+      mirror_registry_ids:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+    type: object
   HelmChart:
     properties:
       app_version:
@@ -1623,6 +1644,32 @@ definitions:
       tenant_id:
         type: string
     type: object
+  ReservationResult:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      ecosystem:
+        type: string
+      id:
+        type: string
+      normalized_pattern:
+        type: string
+      pattern:
+        description: |-
+          Pattern is what the admin entered; NormalizedPattern is the form that
+          is stored, compared and matched.
+        type: string
+      registry_id:
+        type: string
+      tenant_id:
+        type: string
+      warnings:
+        items:
+          $ref: '#/definitions/GuardrailWarning'
+        type: array
+    type: object
   SbomDownloadResponse:
     properties:
       expires_at:
@@ -1819,6 +1866,17 @@ definitions:
       mode:
         type: string
     type: object
+  SetShadowOverrideRequest:
+    properties:
+      ecosystem:
+        description: Ecosystem is the package ecosystem, for example npm.
+        type: string
+      name:
+        description: |-
+          Name is the exact package name to accept shadowing a public package
+          with.
+        type: string
+    type: object
   SetTenantUserRoleRequest:
     properties:
       role:
@@ -1829,6 +1887,23 @@ definitions:
       settings:
         additionalProperties: {}
         type: object
+    type: object
+  ShadowPublicOverride:
+    properties:
+      ecosystem:
+        type: string
+      name:
+        description: Name is the normalised name key.
+        type: string
+      override_at:
+        type: string
+      override_by:
+        description: |-
+          OverrideBy is the user or token that set the override and
+          OverrideAt when.
+        type: string
+      tenant_id:
+        type: string
     type: object
   SigningKey:
     properties:
@@ -2248,6 +2323,16 @@ definitions:
     - StateActive
     - StateRemoved
     - StatePurged
+  github_com_kurra-dev_kurra_internal_reservations.WarningKind:
+    enum:
+    - probe_unavailable
+    - public_name
+    - public_prefix
+    type: string
+    x-enum-varnames:
+    - WarnProbeUnavailable
+    - WarnPublicName
+    - WarnPublicPrefix
   github_com_kurra-dev_kurra_internal_tombstones.Kind:
     enum:
     - removed
@@ -7128,7 +7213,12 @@ paths:
         the organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and
         `com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
         conflicting reservation only when it belongs to this tenant. Only hosted registries
-        have reservations.
+        have reservations. A pattern that covers a package another hosted registry of the
+        organization already holds is a 409 as well. A reservation of one exact name is
+        checked against the public names the tenant's mirrors serve: when a mirror's upstream has
+        the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
+        (which records the override). A scope or glob only produces a `warnings` entry in the
+        201 body, as does a name whose upstreams could not be asked.
       parameters:
       - description: Tenant ID
         in: path
@@ -7152,7 +7242,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/Reservation'
+            $ref: '#/definitions/ReservationResult'
         "400":
           description: 'bad_request: malformed body'
           schema:
@@ -7167,13 +7257,14 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: overlaps an existing reservation, or the registry
-            is removed'
+          description: 'conflict: overlaps an existing reservation, covers a package
+            hosted in another registry, is a name a mirror already serves, or the
+            registry is removed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: invalid pattern, or the registry is not
-            hosted'
+          description: 'validation_error: invalid pattern, shadow_public_override
+            on a pattern that is not one exact name, or the registry is not hosted'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -8292,6 +8383,147 @@ paths:
       summary: Set tenant settings
       tags:
       - tenants
+  /api/v1/tenants/{tenant_id}/shadow-overrides:
+    delete:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Allowed whatever the license
+        state. The name is probed again at its next publish or reservation; names already
+        published stay published.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package name
+        in: query
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: there is no override for the name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown ecosystem or invalid name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a guardrail override
+      tags:
+      - registries
+    get:
+      description: Requires the `registries:admin` permission on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Only this ecosystem
+        in: query
+        name: ecosystem
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/ShadowPublicOverride'
+                type: array
+            type: object
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown ecosystem'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List guardrail overrides
+      tags:
+      - registries
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id` and a license that includes
+        hosted registries. Publishing a name to a hosted registry, or reserving it, is refused
+        with a 409 when one of the tenant's mirrors already serves a public package of that
+        name, because every mirror of the tenant would refuse it from then on. Recording an
+        override for the exact name accepts that: later publishes and reservations of the name
+        are no longer probed. The override stores who set it and when, and is audited.
+        Setting it again keeps the first record.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Override
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetShadowOverrideRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ShadowPublicOverride'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
+            the license does not include hosted registries'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown ecosystem or invalid name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Override the public-name guardrail for a name
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/terraform-modules:
     post:
       description: |-
@@ -9856,8 +10088,9 @@ paths:
           schema:
             type: object
         "403":
-          description: missing npm:publish (or npm:unpublish) permission, or the license
-            does not include hosted registries (JSON error)
+          description: missing npm:publish (or npm:unpublish) permission, the license
+            does not include hosted registries, or strict mode is on and no reservation
+            of the registry covers the name (JSON error)
           schema:
             type: object
         "405":
@@ -9865,8 +10098,10 @@ paths:
           schema:
             type: object
         "409":
-          description: version already published, stale _rev, or an unpublish that
-            would remove more than one version
+          description: version already published, stale _rev, an unpublish that would
+            remove more than one version, or the name is already served by a mirror
+            of the tenant and has no shadow_public_override (JSON error naming the
+            mirror)
           schema:
             type: object
         "501":

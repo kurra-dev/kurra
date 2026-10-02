@@ -269,6 +269,12 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 // the principal's organization is licensed for hosted registries. A failed
 // lookup denies: this gates a paid capability.
 func requireHostedLicense(c *gin.Context, deps Deps) bool {
+	return requireHostedLicenseFor(c, deps, "creating a hosted registry")
+}
+
+// requireHostedLicenseFor is requireHostedLicense for an action other than
+// creating a registry, named in the 403's message.
+func requireHostedLicenseFor(c *gin.Context, deps Deps, action string) bool {
 	licensed := false
 	if deps.Entitlement != nil {
 		var err error
@@ -279,7 +285,7 @@ func requireHostedLicense(c *gin.Context, deps Deps) bool {
 		}
 	}
 	if !licensed {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, "creating a hosted registry requires a license that includes hosted registries")
+		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, action+" requires a license that includes hosted registries")
 		return false
 	}
 	return true

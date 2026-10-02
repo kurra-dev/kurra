@@ -18,6 +18,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
 // ErrNotFound is returned by a Store lookup when the requested package or
@@ -389,4 +390,19 @@ type Store interface {
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.
 	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
+
+	// AllVersionsPurged reports whether nothing of the package is left to
+	// serve or restore in any hosted registry of the tenant: every version
+	// row of every package of that name is purged (or there is no row, as
+	// after a registry purge). A ready, pending or removed version makes it
+	// false.
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
+
+	// FindHostedName returns a package whose name matches one of globs
+	// ("*" is any run of characters) in a hosted registry of the tenant's
+	// organisation other than excludeRegistryID, which may be another
+	// tenant's. A package with nothing but purged versions no longer holds
+	// its name. It backs the rule that a reservation cannot cover a name
+	// another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 }

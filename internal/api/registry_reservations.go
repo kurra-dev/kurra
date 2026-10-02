@@ -20,6 +20,10 @@ type addReservationRequest struct {
 	// prefix, an OCI repository-name prefix, a Helm chart-name prefix, or a
 	// name or glob (acme-*) for apt, rpm, PyPI, Cargo and RubyGems.
 	Pattern string `json:"pattern"`
+	// ShadowPublicOverride records the guardrail override for an exact
+	// name along with the reservation: the name is not probed against the
+	// tenant's mirrors, and later publishes of it are not either.
+	ShadowPublicOverride bool `json:"shadow_public_override,omitempty"`
 } //@name AddReservationRequest
 
 // writeReservationError maps the reservation store's errors to the admin
@@ -76,7 +80,12 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // @Description	the organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and
 // @Description	`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
 // @Description	conflicting reservation only when it belongs to this tenant. Only hosted registries
-// @Description	have reservations.
+// @Description	have reservations. A pattern that covers a package another hosted registry of the
+// @Description	organization already holds is a 409 as well. A reservation of one exact name is
+// @Description	checked against the public names the tenant's mirrors serve: when a mirror's upstream has
+// @Description	the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
+// @Description	(which records the override). A scope or glob only produces a `warnings` entry in the
+// @Description	201 body, as does a name whose upstreams could not be asked.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -84,12 +93,12 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			registry_id	path	string					true	"Registry ID"
 // @Param			body		body	addReservationRequest	true	"Reservation"
-// @Success		201	{object}	reservations.Reservation
+// @Success		201	{object}	reservationResult
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: overlaps an existing reservation, or the registry is removed"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid pattern, or the registry is not hosted"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: overlaps an existing reservation, covers a package hosted in another registry, is a name a mirror already serves, or the registry is removed"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid pattern, shadow_public_override on a pattern that is not one exact name, or the registry is not hosted"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations [post]
 func addReservationHandler(deps Deps) gin.HandlerFunc {
@@ -120,6 +129,27 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 		if !requireHostedLicense(c, deps) {
 			return
 		}
+		normalized, _ := reservations.NormalizePattern(reg.Ecosystem, req.Pattern)
+		if req.ShadowPublicOverride && !reservations.IsExactName(reg.Ecosystem, normalized) {
+			validationFailure(c, "shadow_public_override", "applies to a reservation of one exact package name")
+			return
+		}
+		if !checkHostedElsewhere(c, deps, tenantID, reg, normalized) {
+			return
+		}
+		var warnings []reservations.Warning
+		if !req.ShadowPublicOverride && deps.Guardrail != nil {
+			verdict, err := deps.Guardrail.CheckReservation(ctx, PrincipalFrom(c).OrganizationID, tenantID, reg.Ecosystem, normalized)
+			if err != nil {
+				WriteInternalError(c, err, "check public names")
+				return
+			}
+			if verdict.Refused {
+				WriteError(c, http.StatusConflict, CodeConflict, verdict.Reason, FieldError{Field: "pattern", Message: "a mirror already serves this name"})
+				return
+			}
+			warnings = verdict.Warnings
+		}
 		r, err := deps.Reservations.Add(ctx, tenantID, reg.ID, req.Pattern, PrincipalFrom(c).UserID)
 		if err != nil {
 			writeReservationError(c, tenantID, err, "add reservation")
@@ -127,8 +157,41 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateDeny(deps, reg.Ecosystem)
 		recordReservationAudit(c, deps, audit.ActionReservationAdd, reg, r)
-		c.JSON(http.StatusCreated, r)
+		if req.ShadowPublicOverride && deps.ShadowOverrides != nil {
+			o, err := deps.ShadowOverrides.Set(ctx, tenantID, reg.Ecosystem, r.NormalizedPattern, PrincipalFrom(c).UserID)
+			if err != nil {
+				WriteInternalError(c, err, "record override")
+				return
+			}
+			recordOverrideAudit(c, deps, audit.ActionShadowOverrideSet, o)
+		}
+		recordGuardrailWarnings(c, deps, reg, warnings)
+		c.JSON(http.StatusCreated, reservationResult{Reservation: r, Warnings: warnings})
 	}
+}
+
+// checkHostedElsewhere refuses (409) a reservation that covers a package
+// another hosted registry of the organization already holds, and reports
+// whether the reservation may go ahead. Names of another tenant's registries
+// are not disclosed.
+func checkHostedElsewhere(c *gin.Context, deps Deps, tenantID string, reg registries.Registry, pattern string) bool {
+	if deps.HostedNameFinders == nil {
+		return true
+	}
+	found, ok, err := deps.HostedNameFinders.FindForPattern(c.Request.Context(), tenantID, reg.Ecosystem, pattern, reg.ID)
+	if err != nil {
+		WriteInternalError(c, err, "check hosted names")
+		return false
+	}
+	if !ok {
+		return true
+	}
+	msg := "a package this pattern covers already exists in another hosted registry of your organization"
+	if found.TenantID == tenantID {
+		msg = "the package " + strconv.Quote(found.Name) + " already exists in hosted registry " + found.RegistryID + ", which this pattern covers; remove and purge it there first"
+	}
+	WriteError(c, http.StatusConflict, CodeConflict, msg, FieldError{Field: "pattern", Message: "covers a name hosted in another registry"})
+	return false
 }
 
 // listReservationsHandler lists a hosted registry's reservations.
