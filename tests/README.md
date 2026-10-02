@@ -68,6 +68,7 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 | `test-clients-nuget` | dotnet 8 SDK | 401 carries a Basic challenge; Basic and `X-NuGet-ApiKey` accepted; service index has no `RepositorySignatures`; `dotnet nuget push` publishes, a duplicate is 409 and keeps the original; `dotnet restore` with NuGet.Config credentials works, wrong password fails (UP-NUGET-01/05) |
 | `test-clients-go` | go (golang image) | Basic credentials via `~/.netrc` (`machine localhost:8080`) and via a `GOAUTH` command (Basic and Bearer); wrong password rejected; with `GOPROXY=<kurra>,<file proxy>` a module absent upstream is 404/410 and go falls through (UP-GO-01/03; the fall-through asks proxy.golang.org about one nonexistent path) |
 | `test-clients-oci` | crane | HEAD on mirror manifests and blobs (200, digest/length headers, no body); `crane digest` agrees with the GET manifest; `crane pull`; `crane copy` into a mirror is refused; the 401 realm is kurra's; wrong password rejected. Upstream is the throwaway `kurra-matrix-registry`. The Docker daemon is not used (it would hit the host's `localhost:8081`) |
+| `test-clients-terraform` | terraform, OpenTofu | module download is 204 with an `X-Terraform-Get` URL carrying `archive=`; HEAD and GET on the archive work without Authorization; `terraform init` and `tofu init` install a hosted module (source `127.0.0.1:8080/...`, terraform needs a dotted host); wrong token rejected. Terraform modules are immutable, so each run leaves one uniquely named version on the stack |
 
 ## Prerequisites
 
