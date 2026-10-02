@@ -228,6 +228,120 @@ the audit log. An upload that finishes after its claim was reaped is told so
 `KURRA_GO_PENDING_GRACE` (default `15m`) and `KURRA_GO_REAPER_INTERVAL`
 (default `5m`).
 
+### Namespace and trust
+
+A hosted Go registry reserves module path prefixes. A reservation is a path
+such as `example.com/acme`, and it covers that path and everything below it on
+a path-element boundary: `example.com/acme` covers `example.com/acme` and
+`example.com/acme/tools/v2`, not `example.com/acmeextra`. The first element
+must contain a dot (it is a domain name, as the go command requires of a
+non-standard-library path), every element must be valid in a module path, and
+`golang.org/toolchain` and the paths below it cannot be reserved, because the go
+command downloads its toolchains through the proxy. Paths compare
+case-insensitively, since a case-insensitive file system cannot hold two that
+differ only by case. Reservations are unique across the organization: no two
+hosted registries of one organization may reserve overlapping prefixes. They
+are managed with the shared reservation routes (see
+[api.md](api.md#namespace-admin-api)).
+
+**Strict mode.** It is on by default for a hosted registry: an upload whose
+module path no reservation of the registry covers is refused with `403` in the
+admin API's error envelope, and turning it off (`PATCH` the registry with
+`"strict_mode": false`, which needs the license) admits every path. The check
+runs after the form and the zip have been read and validated, so a refusal never
+hides a more basic problem:
+
+```
+HTTP/1.1 403 Forbidden
+{"error":{"code":"forbidden","message":"no reservation of this registry covers the module path \"example.com/pad/lib\", and the registry is in strict mode: a user with the registries:admin permission must reserve a path prefix covering it on the registry, or turn strict mode off. Nothing was uploaded."}}
+```
+
+**The ever-hosted record.** Once a version is stored, the module path is written
+to the tenant's ever-hosted record (case-folded), and the tenant's Go mirrors
+answer `403` for that path from then on: its `@v/list`, `@latest`, `.info`,
+`.mod` and `.zip`, its checksum database lookups, and copies cached or listed
+earlier (see [Reserved module paths](#reserved-module-paths)). The record is
+written after the version is ready, not as part of its claim: it is another
+store, and a failed upload must not leave a path behind. Recording is
+idempotent and is tried three times; if it still fails the upload stands (the
+module is already served) and `ever_hosted.record_failed` is audited, and the
+next upload of the path, a refused duplicate included, records it. The same path
+in two hosted registries of a tenant is held once, against the registry that
+uploaded it first. A module that was uploaded in a different letter case from
+the one a client asks for is the same record. `golang.org/toolchain` is never
+refused by a mirror, whatever the record says.
+
+**The public-name guardrail.** Uploading a path that a mirror already serves
+would make every mirror of the tenant refuse that public module, which is
+rarely intended. So before the first upload of a path that is not yet in the
+ever-hosted record, kurra asks every Go mirror of the tenant whether its
+upstream has the module (`GET <upstream>/<escaped module>/@v/list`) with the
+mirror's own credential, through the same SSRF-guarded client, per-upstream rate
+limit and backoff as a mirror fetch, with a 5 second limit and a bounded read.
+A module proxy looks a module up by its escaped path (capitals as `!` and the
+lowercase letter), so an upload asks for the path as uploaded and, when that
+differs, in lowercase. Mirrors that share an upstream and a credential are asked
+once.
+
+- The list exists (`200`, an empty list included: the proxy knows the module,
+  it only has no tagged version): the upload is refused with `409`, naming the
+  mirror and the override needed:
+
+  ```
+  HTTP/1.1 409 Conflict
+  {"error":{"code":"conflict","message":"the name \"example.com/pub/foo\" is already public: the mirror go-proxy serves it, and a hosted registry would make every mirror of this tenant refuse it; a user with the registries:admin permission must record a shadow_public_override for the name first. Nothing was uploaded."}}
+  ```
+
+- `404` or `410` from every upstream: the path is not public and the upload goes
+  ahead.
+- An upstream that cannot answer (an error, a timeout, a throttling window, any
+  other status): kurra's own records of the mirror decide, which are a version
+  list or `@latest` document it fetched earlier (held in memory) or a `.info`,
+  `.mod` or `.zip` it cached under the mirror's prefix. A record refuses like a
+  found path (the message says the cache holds a record); with no record the
+  upload **fails open**, goes ahead and audits `guardrail.probe_unavailable`. A
+  cached file below `<path>/v<digit>...` counts as a record of `<path>`, so a
+  module whose own path continues with a major-version element
+  (`example.com/m/v2`) can read as a version of the shorter path; this matters
+  only when the upstream could not be asked.
+- A reservation is a prefix, so it is never probed: there is no exact module to
+  ask for. It only warns (`guardrail.public_prefix`) that the mirrors will
+  refuse everything it covers, and `shadow_public_override` on a reservation is
+  rejected, because that flag applies to one exact name. The uploads a prefix
+  admits are still checked path by path.
+
+A user with `registries:admin` accepts the shadowing with
+`PUT /api/v1/tenants/{tenant_id}/shadow-overrides` (`{"ecosystem": "go", "name":
+"example.com/pub/foo"}`): it records who and when, is audited, is per tenant and
+path, and a path with an override is not probed. Once such a module is uploaded
+the mirrors refuse the public one.
+
+**Releasing a path.** `DELETE .../ever-hosted?ecosystem=go&name=<module path>`
+removes a path from the record so the mirrors may serve the public module again,
+when every version of it is purged in every hosted Go registry of the tenant (or
+with `confirm=true`). It is audited and works under a lapsed license. A
+reservation that still covers the path keeps the mirrors refusing it.
+
+**License lapse.** A lapsed hosted-registry license blocks uploading, adding a
+reservation, changing strict mode and recording an override. Removal, restore,
+purge, releasing a path and removing an override keep working, and reading is
+never gated.
+
+**What the go command prints.** The go command never uploads, so the refusals
+above are the admin API's JSON. What it prints is the mirror's refusal of a path
+the tenant hosts. A `403` is not a `404`, so a comma-separated `GOPROXY` does not
+move on to the next entry, and the hosted registry listed after the mirror is
+never asked:
+
+```
+$ GOPROXY=https://kurra.example.com/go/go-proxy go list -m -versions example.com/pub/foo
+go: module example.com/pub/foo: reading https://kurra.example.com/go/go-proxy/example.com/pub/foo/@v/list: 403 Forbidden
+	server response: module "example.com/pub/foo" is reserved by a hosted registry and is not served by mirror registries
+```
+
+List the hosted registry first (`GOPROXY=<hosted>,<mirror>`) to read the module
+from it: the hosted registry answers and the mirror's upstream is not asked.
+
 ### Retracted and deprecated versions
 
 A module author withdraws a version with a
@@ -344,6 +458,8 @@ checksum database request, so the client asks the next proxy or the database.
   rows (and its storage prefix).
 - Soft removal, restore and purge of hosted versions, and a reaper for
   abandoned uploads.
+- Strict mode, the ever-hosted record that feeds the mirrors' deny list, the
+  public-name guardrail with admin overrides, and release of paths.
 
 ## SLSA/in-toto build provenance
 
@@ -369,6 +485,10 @@ still works against a hosted module; nothing populates it automatically.
 - The `.info` `Time` of a hosted module is the upload time unless the uploader
   gave a commit time, and `@latest` is the approximation described above.
 - A hosted registry answers no branch or commit queries (see above).
-- A hosted upload does not yet enforce strict mode or add the module to the
-  ever-hosted record, so a mirror's deny list currently works from explicit
-  reservations alone.
+- The public-name check asks for the module's version list. A proxy that
+  answers `200` for every path (some private proxies do, with an empty list)
+  makes every upload read as a public path, which an override then accepts.
+- A reservation names a path prefix, so it cannot be checked against the mirrors'
+  upstreams; only the uploads below it are.
+- A mirror's deny list is keyed on the module path, so a public module whose
+  path differs only by case from a hosted one is refused as well.

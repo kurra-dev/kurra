@@ -69,3 +69,23 @@ erDiagram
   other bytes, and a failed write never deletes one.
 - **Purging a registry** deletes both tables' rows for it through a purge hook
   (`gomodpackage.NewPurgeHook`) and its storage prefix.
+
+### Namespace and trust tables
+
+Not Go-specific, shared with the other ecosystems (`internal/reservations`):
+`registry_reserved_names` (per-registry reservations, unique across the
+organisation), `ever_hosted_names` (primary key tenant, ecosystem, name; the
+first registry that uploaded it) and `shadow_public_overrides` (primary key
+tenant, ecosystem, name; `override_by`, `override_at`). The Go name in all three
+is the case-folded module path, unescaped. `gomodpackage.Store` answers the two
+Go questions those need: `AllVersionsPurged(tenant, path)` (true when no version
+of the module in any of the tenant's registries is in a state other than
+`purged`, or there is no row) and `FindHostedName` (a module whose case-folded
+path matches reservation globs in another hosted registry of the organisation
+that still has a non-purged version; `escaped_module` with its `!` characters
+dropped is the case-folded path). Both are registered per ecosystem in
+`cmd/kurra` (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The
+Go prober (`internal/gomodhosted.Prober`) and `catalog.PrefixChecker` (is
+anything cached under a mirror's key prefix, here
+`<registry-id>/go/<registry-id>/<escaped module>/v<digit>`) back the
+guardrail's cache fallback.

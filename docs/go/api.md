@@ -50,9 +50,9 @@ error envelope:
 |---|---|
 | `201` | `{"ok": true, "module": ..., "version": ...}` |
 | `400` | invalid module path, version, time or zip (the message names the reason); a pseudo-version without `allow_pseudo`; malformed multipart |
-| `403` | tenant mismatch, missing permission, or the organization is not licensed for hosted registries |
+| `403` | tenant mismatch, missing permission, the organization is not licensed for hosted registries, or strict mode is on and no reservation of the registry covers the module path |
 | `404` | the registry does not exist, is not a Go registry, or was removed |
-| `409` | the version exists, was removed earlier, or another upload of it is in progress (`Retry-After`); or the registry is a mirror |
+| `409` | the version exists, was removed earlier, or another upload of it is in progress (`Retry-After`); or the registry is a mirror; or a mirror of the tenant already serves the module path and no override exists (the message names the mirror) |
 | `413` | the zip (or a form field) is over the limit |
 | `424` | the tenant has no storage bucket configured |
 
@@ -81,6 +81,23 @@ envelope:
 | `404` | the registry does not exist, is not a Go registry or (except for purge) was removed; or the module or version does not exist, or is not published (a remove of a removed version) |
 | `409` | the registry is a mirror; restore of a version that is not removed, past its retention or purged; purge of a version that is still published |
 | `422` | `module` is not a valid module path, `version` is not a module version, or restore has no `version` |
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). Reservations
+are module path prefixes, and paths compare case-insensitively.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a module path prefix (`example.com/acme`); `422` for a path whose first element has no dot, `golang.org/toolchain` and anything invalid. `409` when it overlaps an existing reservation of the organisation or covers a module another hosted registry holds. The `201` body carries a `public_prefix` warning. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "go", "name": "example.com/pub/foo"}`: records the override (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=go` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=go&name=example.com/pub/foo` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=go` | Lists the module paths ever uploaded. |
+| `DELETE` | `/ever-hosted?ecosystem=go&name=example.com/pub/foo[&confirm=true]` | Releases a path: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
 
 Registries themselves are managed with the shared registries API
 (`/api/v1/tenants/{tenant_id}/registries`); upstream credentials of a mirror
