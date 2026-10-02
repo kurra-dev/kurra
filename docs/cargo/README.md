@@ -30,7 +30,8 @@ for real (the cksum is always server-computed from the uploaded
 are real state transitions, not stubs. The served sparse-index document
 is built from stored version rows on every read, remapping each
 dependency's publish-payload `version_req` key to the index format's
-own `req` key: see the gap below for what that remap doesn't yet cover.
+own `req` key, and swapping a renamed dependency's `name`/`package`
+(`explicit_name_in_toml`) to the index's convention.
 `cargo owner` is a documented no-op stub: see the gap below.
 `api.CargoPublishExtension` is the extension-point seam this plugs into.
 
@@ -79,11 +80,7 @@ nothing populates it automatically yet.
   sparse-index file) bypass `cache.Gateway`: no credential, no
   per-upstream rate limit, no coalescing, no conditional requests.
 - Single fixed upstream pair: no per-tenant private-registry hostname.
-- **Self-hosted publish's own documented gaps**: a dependency
-  renamed via `package = "..."` in `Cargo.toml` (the publish payload's
-  `explicit_name_in_toml`) isn't remapped to the index format's
-  `package` key: only the far more common `version_req` -> `req` rename
-  is handled. `cargo owner --add`/`--remove` is a no-op stub: kurra has
+- **Self-hosted publish's own documented gaps**: `cargo owner --add`/`--remove` is a no-op stub: kurra has
   no per-crate ownership model separate from tenant RBAC, so these
   always report success without persisting anything. This is also the
   first real exercise of Cargo's wire protocol anywhere in this
