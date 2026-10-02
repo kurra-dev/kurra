@@ -181,11 +181,11 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, name 
 		return
 	}
 
-	rewritten, err := rewriteNpmTarballURLs(body, c, upstreamBase)
-	if err != nil {
-		// Fall back to the unmodified upstream body rather than failing
-		// the request outright over a rewrite issue.
-		rewritten = body
+	rewritten, ok := rewriteOrFail(c, "npm", body, func(b []byte) ([]byte, error) {
+		return rewriteNpmTarballURLs(b, c, upstreamBase)
+	})
+	if !ok {
+		return
 	}
 
 	c.Data(http.StatusOK, "application/json", rewritten)

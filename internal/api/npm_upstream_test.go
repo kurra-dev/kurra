@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -168,5 +169,37 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+// TestNpmMetadataGET_RewriteFailureIs502 checks that a packument kurra
+// can't rewrite is a 502, never the raw upstream body (UP-NPM-01).
+func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"left-pad","versions":{"1.0.0":{"dist":{"tarball":"http://` + r.Host + `/left-pad/-/left-pad-1.0.0.tgz"}}}`))
+	}))
+	defer private.Close()
+
+	reg := registry.NewManager()
+	reg.Register(npm.New())
+	deps := Deps{
+		Registry: reg,
+		Gateway:  cache.New(reg, memstore.New()),
+		Tokens: &fakeOCITokenStore{
+			validToken: "cg_test",
+			principal:  auth.Principal{TenantID: "t1"},
+		},
+		Usage:                &fakeOCIUsageStore{},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+	}
+	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{npmUpstreamSettingsKey: private.URL}}
+
+	rec := doNpmRequest(NewRouter(deps), http.MethodGet, "/npm/left-pad", "cg_test", nil)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502; body = %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), strings.TrimPrefix(private.URL, "http://")) {
+		t.Fatalf("response leaked the upstream URL: %s", rec.Body.String())
 	}
 }
