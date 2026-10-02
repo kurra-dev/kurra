@@ -193,6 +193,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
+	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 	"github.com/kurra-dev/kurra/web"
 	webnew "github.com/kurra-dev/kurra/web-new"
@@ -1017,6 +1018,7 @@ func main() {
 		ComposerUpstreams:     composerUpstreamStore,
 		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
+		UpstreamCredentials:   upstreamcredpg.New(database),
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,

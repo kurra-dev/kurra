@@ -89,7 +89,7 @@ kept, just with tags added.
 | `POST`   | Create a resource with a server-generated id.                                                    | `201`, body is the created resource             |
 | `PUT`    | Replace a singleton or an addressed resource wholesale. Idempotent.                              | `200` (returns the resource) or `204` (no body) |
 | `DELETE` | Remove a resource. Idempotent.                                                                   | `204`, no body                                  |
-| `PATCH`  | Not used yet — reserve for a genuine partial-update need rather than reaching for it by default. | —                                               |
+| `PATCH`  | Partial update where the client cannot resend the whole resource, e.g. a write-only secret (`/upstream-credentials/:id`). Not a default. | `200` (returns the resource) |
 
 Error statuses, and what each one means — pick the most specific one that
 applies, don't default everything to `400`/`500`:

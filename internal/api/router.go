@@ -36,6 +36,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -346,7 +347,11 @@ type Deps struct {
 	// docs/rpm/README.md.
 	RPMUpstreams rpmupstream.Store
 	Credentials  credential.Store
-	Usage        usage.Store
+	// UpstreamCredentials is the named, encrypted credential object
+	// mirror registries reference (internal/upstreamcred), as opposed to
+	// Credentials above, the per-ecosystem credential.
+	UpstreamCredentials upstreamcred.Store
+	Usage               usage.Store
 
 	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
 	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
@@ -1132,6 +1137,14 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/credentials", RequireAdminPermission(rbac.PermissionCredentialsWrite), createCredentialHandler(deps))
 	tenants.GET("/credentials", RequireAdminPermission(rbac.PermissionCredentialsRead), listCredentialsHandler(deps))
 	tenants.DELETE("/credentials/:credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), deleteCredentialHandler(deps))
+
+	// Named upstream credentials that mirror registries reference — see
+	// internal/upstreamcred. Same permissions as /credentials above.
+	tenants.POST("/upstream-credentials", RequireAdminPermission(rbac.PermissionCredentialsWrite), createUpstreamCredentialHandler(deps))
+	tenants.GET("/upstream-credentials", RequireAdminPermission(rbac.PermissionCredentialsRead), listUpstreamCredentialsHandler(deps))
+	tenants.GET("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsRead), getUpstreamCredentialHandler(deps))
+	tenants.PATCH("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), updateUpstreamCredentialHandler(deps))
+	tenants.DELETE("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), deleteUpstreamCredentialHandler(deps))
 
 	// Search/inspect what's actually cached — see internal/api/artifacts.go
 	// and internal/catalog. /artifacts groups by package (one row per

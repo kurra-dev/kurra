@@ -106,22 +106,37 @@ func ValidScheme(s string) bool {
 	return s == SchemeBasic || s == SchemeBearer || s == SchemeRaw
 }
 
+// InvalidError is the error Validate returns: it names the field at fault
+// and matches ErrInvalid.
+type InvalidError struct {
+	Field   string
+	Message string
+}
+
+func (e *InvalidError) Error() string {
+	return fmt.Sprintf("%s: %s %s", ErrInvalid.Error(), e.Field, e.Message)
+}
+
+func (e *InvalidError) Unwrap() error { return ErrInvalid }
+
+func invalid(field, message string) error { return &InvalidError{Field: field, Message: message} }
+
 // Validate checks the fields shared by create and the merged result of an
-// update. The error wraps ErrInvalid and names the offending field first.
+// update.
 func Validate(name, description, scheme, username string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
-		return fmt.Errorf("%w: name is required", ErrInvalid)
+		return invalid("name", "is required")
 	case len(name) > MaxNameLen:
-		return fmt.Errorf("%w: name must be at most %d characters", ErrInvalid, MaxNameLen)
+		return invalid("name", fmt.Sprintf("must be at most %d characters", MaxNameLen))
 	case len(description) > MaxDescriptionLen:
-		return fmt.Errorf("%w: description must be at most %d characters", ErrInvalid, MaxDescriptionLen)
+		return invalid("description", fmt.Sprintf("must be at most %d characters", MaxDescriptionLen))
 	case !ValidScheme(scheme):
-		return fmt.Errorf("%w: scheme must be basic, bearer, or raw", ErrInvalid)
+		return invalid("scheme", "must be basic, bearer, or raw")
 	case len(username) > MaxUsernameLen:
-		return fmt.Errorf("%w: username must be at most %d characters", ErrInvalid, MaxUsernameLen)
+		return invalid("username", fmt.Sprintf("must be at most %d characters", MaxUsernameLen))
 	case scheme == SchemeBasic && username == "":
-		return fmt.Errorf("%w: username is required for the basic scheme", ErrInvalid)
+		return invalid("username", "is required for the basic scheme")
 	}
 	return nil
 }
@@ -130,9 +145,9 @@ func Validate(name, description, scheme, username string) error {
 func ValidateSecret(secret string) error {
 	switch {
 	case secret == "":
-		return fmt.Errorf("%w: secret is required", ErrInvalid)
+		return invalid("secret", "is required")
 	case len(secret) > MaxSecretLen:
-		return fmt.Errorf("%w: secret must be at most %d characters", ErrInvalid, MaxSecretLen)
+		return invalid("secret", fmt.Sprintf("must be at most %d characters", MaxSecretLen))
 	}
 	return nil
 }
