@@ -411,6 +411,8 @@ type PublishLimits struct {
 	NuGet int64
 	Go    int64
 
+	RubyGems int64
+
 	TerraformModule int64
 }
 
@@ -424,6 +426,9 @@ const (
 	// DefaultCargoMaxPublishBytes matches crates.io ("a 10MB size limit on
 	// the .crate file", https://doc.rust-lang.org/cargo/reference/publishing.html).
 	DefaultCargoMaxPublishBytes int64 = 10 << 20
+	// DefaultRubyGemsMaxPushBytes: rubygems.org documents no limit
+	// (UNVERIFIED); 100 MiB, in line with the npm and PyPI defaults.
+	DefaultRubyGemsMaxPushBytes int64 = 100 << 20
 	// DefaultMavenMaxDeployBytes caps one deployed file at Central's whole
 	// upload ("an archive up to 1GB in size",
 	// https://central.sonatype.org/publish/publish-portal-upload/); Central
@@ -484,6 +489,8 @@ func Load() Config {
 			Maven: getEnvBytes("KURRA_MAVEN_MAX_DEPLOY_BYTES", DefaultMavenMaxDeployBytes),
 			NuGet: getEnvBytes("KURRA_NUGET_MAX_PUSH_BYTES", DefaultNuGetMaxPushBytes),
 			Go:    getEnvBytes("KURRA_GO_MAX_UPLOAD_BYTES", DefaultGoMaxUploadBytes),
+
+			RubyGems: getEnvBytes("KURRA_RUBYGEMS_MAX_PUSH_BYTES", DefaultRubyGemsMaxPushBytes),
 
 			TerraformModule: getEnvBytes("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", DefaultTerraformModuleMaxUploadBytes),
 		},

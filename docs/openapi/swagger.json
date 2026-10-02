@@ -13443,17 +13443,30 @@
                 }
             }
         },
-        "/rubygems/api/v1/gems": {
+        "/rubygems/{slug}/api/v1/gems": {
             "post": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
+                "description": "The body is the .gem file (a tar of metadata.gz, data.tar.gz and optionally\nchecksums.yaml.gz, which must match when present). The gem name must be one\nrubygems.org accepts (ASCII letters, digits, '-', '_' and '.', at least one\nletter, at most 255 characters) and the version a gem version; names compare\ncase-insensitively. Pushing a version again, in any spelling that has the same\ncanonical version for the platform (1.0 and 1.0.0), answers 409. The\nhosted-registry license is required; a mirror answers 405.",
+                "consumes": [
+                    "application/octet-stream"
+                ],
                 "tags": [
                     "rubygems"
                 ],
                 "summary": "gem push",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Successfully registered gem",
@@ -13473,8 +13486,26 @@
                             "type": "string"
                         }
                     },
+                    "404": {
+                        "description": "unknown registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "409": {
-                        "description": "version already published",
+                        "description": "version already published, removed earlier, or being published",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "413": {
+                        "description": "gem too large",
                         "schema": {
                             "type": "string"
                         }
@@ -13482,19 +13513,163 @@
                 }
             }
         },
-        "/rubygems/gems/{filename}": {
+        "/rubygems/{slug}/api/v1/gems/unyank": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "gem un-yank",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "gem_name",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Platform, ruby when omitted",
+                        "name": "platform",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successfully updated gem",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "gem_name and version are required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/api/v1/gems/yank": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Takes a version out of service: it leaves the info document, is marked\nwith a \"-\" in versions and its .gem answers 404, so new resolutions skip it\nand it can be un-yanked. Parameters come from the query or a form body. Not\ngated by the license.",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "gem yank",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Gem name",
+                        "name": "gem_name",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Platform, ruby when omitted",
+                        "name": "platform",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successfully yanked gem",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "gem_name and version are required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/gems/{filename}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Cache-through fetch of an immutable .gem file.",
+                "description": "A hosted registry serves the .gem pushed to it; a mirror does a\ncache-through fetch of an immutable .gem file, verified against the\nchecksum in the info document.",
                 "tags": [
                     "rubygems"
                 ],
                 "summary": "Fetch a RubyGems .gem file",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Gem file name",
@@ -13509,23 +13684,36 @@
                         "schema": {
                             "type": "file"
                         }
+                    },
+                    "404": {
+                        "description": "unknown registry, gem or yanked version",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             }
         },
-        "/rubygems/info/{name}": {
+        "/rubygems/{slug}/info/{name}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies rubygems.org's compact-index `info/{name}` dependency\ndocument for name.",
+                "description": "The compact index's `info/{name}` dependency document for name. A hosted\nregistry builds it from the versions pushed to it (yanked versions are\nleft out) and answers 404 for a gem it does not have; a mirror live-proxies\nrubygems.org's.",
                 "tags": [
                     "rubygems"
                 ],
                 "summary": "RubyGems compact index: gem info",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Gem name",
@@ -13541,6 +13729,12 @@
                             "type": "string"
                         }
                     },
+                    "404": {
+                        "description": "unknown registry or gem",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
                         "description": "upstream unavailable",
                         "schema": {
@@ -13550,21 +13744,110 @@
                 }
             }
         },
-        "/rubygems/versions": {
+        "/rubygems/{slug}/names": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies rubygems.org's compact-index `versions` document — one\nglobal, gem-agnostic flat file listing every gem's known versions and a\nchecksum of them.",
+                "description": "The compact index's `names` document: \"---\" and every gem name, one per line.",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "RubyGems compact index: names",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "compact-index names document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/specs.4.8.gz": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "specs.4.8.gz, latest_specs.4.8.gz, prerelease_specs.4.8.gz, quick/Marshal.4.8/*\nand api/v1/dependencies are Ruby Marshal-era formats that kurra does not\nimplement. A hosted registry answers 404 with a plain-text explanation that\nthe registry serves Bundler (the compact index) only.",
+                "tags": [
+                    "rubygems"
+                ],
+                "summary": "RubyGems legacy indexes (not served)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "not served",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rubygems/{slug}/versions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The compact index's `versions` document — one flat file listing every\ngem's known versions and a checksum of each gem's info document. A hosted\nregistry builds it from the gems pushed to it (an ETag of the body's md5,\nas Bundler checks); a mirror live-proxies rubygems.org's.",
                 "tags": [
                     "rubygems"
                 ],
                 "summary": "RubyGems compact index: versions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "compact-index versions document",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
                         "schema": {
                             "type": "string"
                         }
@@ -17687,7 +17970,7 @@
             "name": "rpm"
         },
         {
-            "description": "RubyGems compact-index protocol: `versions`, per-gem `info/{name}`, and `.gem` downloads, proxied from the public rubygems.org.",
+            "description": "RubyGems compact-index protocol under `/rubygems/{slug}/`: `versions`, `names`, per-gem `info/{name}` and `.gem` downloads, served by a mirror of rubygems.org or a hosted registry, plus `gem push`, yank and un-yank on hosted registries.",
             "name": "rubygems"
         },
         {

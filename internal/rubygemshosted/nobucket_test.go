@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -17,12 +16,15 @@ func (noBucketResolver) ResolveStore(context.Context, string) (storage.Store, bo
 }
 
 func TestPush_NoBucket_Returns424WithMessage(t *testing.T) {
-	deps := newDeps(t, true)
-	deps.Gateway.Buckets = noBucketResolver{}
-	router := api.NewRouter(deps)
+	eachStore(t, func(t *testing.T, e *env) {
+		e.gateway.Buckets = noBucketResolver{}
+		router := e.router()
 
-	rec := do(router, http.MethodPost, "/rubygems/api/v1/gems", fixture(t), nil)
-	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
-		t.Fatalf("push without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
-	}
+		rec := push(router, hostedURL, fixture(t))
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+			t.Fatalf("push without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
+		}
+		// The failed push left no claim behind.
+		requireStatus(t, get(router, hostedURL+"/info/kurra-test"), http.StatusNotFound)
+	})
 }

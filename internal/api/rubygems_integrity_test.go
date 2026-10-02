@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -46,9 +47,12 @@ func checksumField(sum string) string {
 
 func getGem(deps Deps, filename string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/rubygems/gems/"+filename, nil))
+	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/rubygems/rubygems/gems/"+filename, nil))
 	c.Params = gin.Params{{Key: "filename", Value: filename}}
 	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "rubygems", Addressing: registries.AddressingPath,
+	})
 	callHandler(c, rubygemsGemFileHandler(deps))
 	return rec
 }

@@ -229,22 +229,20 @@ type RPMPublishExtension interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 }
 
-// RubyGemsHosted serves a tenant's own pushed gems alongside the
-// rubygems.org mirror — see Deps.RubyGemsHosted's doc. The implementation
-// (internal/rubygemshosted) imports this package, so the router reaches it
-// through this interface. ServeInfo/ServeGemFile are ordinary name-keyed
-// shadow-checks (false = fall through to the mirror). The compact
-// index's `versions` document is different: it's one global, gem-agnostic
-// file, so it can't be shadow-checked per name —
-// AppendPublishedVersionLines instead composes the tenant's gems into the
-// already-proxied mirror body (dropping mirror lines for gem names the
-// tenant published) and returns the merged document. HandlePush/
-// HandleYank/HandleUnyank are `gem yank` and its inverse (no current `gem` client calls unyank)
-// (yank params arrive form-encoded, possibly in a DELETE body).
+// RubyGemsHosted serves the RubyGems registries of kind hosted — see
+// Deps.RubyGemsHosted's doc. ServeVersions, ServeNames, ServeInfo and
+// ServeGemFile answer a GET for the resolved registry reg from what was pushed
+// to it, a miss being a 404 and never a fall-through to the rubygems.org
+// mirror. HandlePush/HandleYank/HandleUnyank are `gem push`, `gem yank` and
+// its inverse (no current `gem` client calls unyank), and read the registry
+// from the request (RegistryFrom); yank params arrive form-encoded, possibly in
+// a DELETE body. The implementation (internal/rubygemshosted) imports this
+// package, so the router reaches it through this interface.
 type RubyGemsHosted interface {
-	AppendPublishedVersionLines(ctx context.Context, principal auth.Principal, body []byte) ([]byte, error)
-	ServeInfo(c *gin.Context, principal auth.Principal, gemName string) (served bool)
-	ServeGemFile(c *gin.Context, principal auth.Principal, filename string) (served bool)
+	ServeVersions(c *gin.Context, reg registries.Registry)
+	ServeNames(c *gin.Context, reg registries.Registry)
+	ServeInfo(c *gin.Context, reg registries.Registry, gemName string)
+	ServeGemFile(c *gin.Context, reg registries.Registry, filename string)
 	HandlePush(c *gin.Context)
 	HandleYank(c *gin.Context)
 	HandleUnyank(c *gin.Context)
@@ -587,10 +585,10 @@ type Deps struct {
 	// "Extending kurra" section.
 	ComposerPublish ComposerPublishExtension
 
-	// RubyGemsHosted serves a tenant's own pushed gems alongside the
-	// rubygems.org mirror. cmd/kurra always sets it; when nil (router tests
-	// that don't exercise pushes) every /rubygems/ request is the mirror
-	// and the push/yank routes aren't registered.
+	// RubyGemsHosted serves the RubyGems registries of kind hosted under
+	// /rubygems/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404 on reads
+	// and 405 on writes.
 	RubyGemsHosted RubyGemsHosted
 
 	// RPMPublish optionally serves a tenant's own published RPM
@@ -865,22 +863,9 @@ func NewRouter(deps Deps) http.Handler {
 		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandleDelete)
 	}
 
-	// RubyGems — see rubygems.go's doc comments. Fixed public upstream
-	// (rubygems.org), same registration shape as npm/PyPI/NuGet above —
-	// unlike apt/composer/rpm, there's no per-tenant multi-upstream CRUD
-	// here.
-	rubygemsGroup := engine.Group("/rubygems")
-	rubygemsGroup.GET("/versions", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsVersionsHandler(deps))
-	rubygemsGroup.GET("/info/:name", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsInfoHandler(deps))
-	rubygemsGroup.GET("/gems/:filename", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rubygemsGemFileHandler(deps))
-	// `gem push`/`gem yank` back a tenant's own gems, gated by
-	// rubygems:publish like every other publish route; the hosted-registry
-	// license is checked per push inside the handler.
-	if deps.RubyGemsHosted != nil {
-		rubygemsGroup.POST("/api/v1/gems", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandlePush)
-		rubygemsGroup.DELETE("/api/v1/gems/yank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandleYank)
-		rubygemsGroup.PUT("/api/v1/gems/unyank", withRubyGemsAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionRubyGemsPublish), deps.RubyGemsHosted.HandleUnyank)
-	}
+	// RubyGems — registry-addressed under /rubygems/<slug>/; see
+	// registerRubyGemsRoutes.
+	registerRubyGemsRoutes(engine, deps)
 
 	// Go modules — see gomod.go's doc comment.
 	engine.GET("/go/*module", withGoAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), goModHandler(deps))

@@ -106,7 +106,7 @@
 // @tag.name					rpm
 // @tag.description			yum/dnf repository layout: `repodata/repomd.xml` and its indexed files, plus `.rpm` downloads, proxied from a configured, tenant-specific RPM upstream.
 // @tag.name					rubygems
-// @tag.description			RubyGems compact-index protocol: `versions`, per-gem `info/{name}`, and `.gem` downloads, proxied from the public rubygems.org.
+// @tag.description			RubyGems compact-index protocol under `/rubygems/{slug}/`: `versions`, `names`, per-gem `info/{name}` and `.gem` downloads, served by a mirror of rubygems.org or a hosted registry, plus `gem push`, yank and un-yank on hosted registries.
 // @tag.name					helm-classic
 // @tag.description			Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
 // @tag.name					oci-distribution-spec
@@ -201,6 +201,7 @@ import (
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
+	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
@@ -693,12 +694,16 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm, PyPI and Cargo rows
-	// (hooks).
+	// Purging a registry also deletes its hosted npm, PyPI, Cargo and RubyGems
+	// rows (hooks).
 	npmPackages := npmpackagepg.New(database)
 	pypiPackages := pypipackagepg.New(database)
 	cargoPackages := cargopackagepg.New(database)
-	registryPurgeHooks := []registries.PurgeHook{npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages), cargopackage.NewPurgeHook(cargoPackages)}
+	rubygemsPackages := rubygemspackagepg.New(database)
+	registryPurgeHooks := []registries.PurgeHook{
+		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
+		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
+	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire registry retention: %v", err)
@@ -933,10 +938,11 @@ func main() {
 	// entitlement per request. `gem push` is a real client protocol, so
 	// there are no admin routes to extend.
 	rubygemsHosted := &rubygemshosted.Handler{
-		Store:       rubygemspackagepg.New(database),
-		Gateway:     gateway,
-		Usage:       usageStore,
-		Entitlement: entitlementChecker,
+		Store:        rubygemsPackages,
+		Gateway:      gateway,
+		Usage:        usageStore,
+		Entitlement:  entitlementChecker,
+		MaxPushBytes: cfg.PublishLimits.RubyGems,
 	}
 
 	// entitlementChecker (what this deployment is actually licensed for)
