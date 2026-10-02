@@ -968,6 +968,7 @@ func NewRouter(deps Deps) http.Handler {
 	// ordinary middleware (no principal exists until the handler decodes
 	// {enc}); the handler calls checkTenantRateLimit itself instead.
 	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
+	providersGroup.HEAD("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
 	// Literal "shasums"/"signature" siblings of the :os param above, at
 	// the same tree depth — registered after it, per the same
 	// param-before-literal ordering rule as nuget's routes (see
@@ -983,6 +984,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Not withTerraformAuth / TenantRateLimit — see the provider archive
 	// route's comment above; same self-authenticating shape.
 	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
+	modulesGroup.HEAD("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
 	// withAdminAuth/AdminTenantRateLimit are shared at the group level
