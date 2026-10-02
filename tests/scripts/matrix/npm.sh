@@ -1,0 +1,337 @@
+#!/usr/bin/env bash
+# npm against hosted and mirror registries, with real npm 10 (node:20) and
+# npm 11 (node:24) in containers. Each run creates two hosted registries and
+# one mirror (of a throwaway fake registry container: nothing reaches
+# registry.npmjs.org) and removes them at exit. Every npm command gets its own
+# HOME, userconfig and cache under a temp dir, never the host's.
+#   publish/install: scoped and unscoped publish, lockfile `resolved` URLs
+#     carry /npm/<slug>/, the packument has `time`, `npm install --before`,
+#     `npm view`, `whoami`, `ping`, `audit`
+#   writes: a duplicate publish is refused and keeps the original tarball;
+#     strict mode refuses an unreserved name until it is reserved; deprecate,
+#     dist-tag add/rm; `npm owner add` is refused and removes nothing
+#   unpublish: a publish-only token gets 403 and the version stays; with
+#     npm:unpublish a pinned lockfile install 404s on a clean cache and an
+#     admin restore brings it back
+#   isolation: the same name in two hosted registries is two packages; a
+#     mirror answers 403 for a name a hosted registry ever published, and its
+#     audit route does not forward that name upstream
+#   limits: an oversize publish is 413
+# Hosted versions cannot be deleted, so each run leaves uniquely named
+# packages on the stack; the isolated stack is removed afterwards.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+source tests/scripts/matrix/lib.sh
+
+NPM10_IMG="node:20"
+NPM11_IMG="node:24"
+PY_IMG="python:3-alpine"
+mx_pull "$NPM10_IMG"
+mx_pull "$NPM11_IMG"
+mx_pull "$PY_IMG"
+mx_init
+
+RUNID="${MX_RUN//[^0-9]/}"
+WORK="$(mktemp -d)"
+mx_on_exit "rm -rf '${WORK}'"
+T="/api/v1/tenants/${MX_TENANT_ID}"
+
+fail_setup() {
+  echo "setup failed: $*" >&2
+  exit 2
+}
+
+# ---------------------------------------------------------------- fixtures
+SA="mx-npm-a-${RUNID}"
+SB="mx-npm-b-${RUNID}"
+SM="mx-npm-m-${RUNID}"
+SCOPE="@mxa${RUNID}"
+PLAIN="mxp${RUNID}-plain"
+UNP="mxp${RUNID}-unp"
+N11="mxp${RUNID}-n11"
+SCOPED="${SCOPE}/lib"
+STRICT="mxz${RUNID}-strict"
+UPSTREAM_PKG="mxup${RUNID}"
+SHADOW="mxshadow${RUNID}"
+BIG="mxp${RUNID}-big"
+URL_A="${MX_BASE}/npm/${SA}"
+URL_B="${MX_BASE}/npm/${SB}"
+URL_M="${MX_BASE}/npm/${SM}"
+
+# Fake upstream registry: a container on a random host port that the mirror
+# reaches through the host gateway (allowlisted by stack.sh).
+FAKE_CT="kurra-matrix-fakenpm-${MX_RUN}"
+docker run -d --name "$FAKE_CT" --label "kurra-matrix=${MX_RUN}" -p 8080 \
+  -v "${PWD}/tests/scripts/matrix/files/fake-npm-registry.py:/fake.py:ro" \
+  "$PY_IMG" python /fake.py 8080 "$UPSTREAM_PKG" "$SHADOW" >/dev/null
+FAKE_PORT="$(docker port "$FAKE_CT" 8080/tcp | head -n 1 | awk -F: '{print $NF}')"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  curl -sf -o /dev/null "http://localhost:${FAKE_PORT}/-/ping" && break
+  sleep 0.5
+done
+curl -sf -o /dev/null "http://localhost:${FAKE_PORT}/-/ping" || fail_setup "fake registry did not start"
+fake_requests() { curl -sf "http://localhost:${FAKE_PORT}/__requests"; }
+
+create_registry() { # BODY -> id
+  local id
+  id="$(mx_api -X POST -d "$1" "${T}/registries" | jq -r '.id // empty')"
+  [ -n "$id" ] || fail_setup "could not create registry: $1"
+  mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/registries/${id}"
+  echo "$id"
+}
+REG_A="$(create_registry "{\"ecosystem\":\"npm\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
+REG_B="$(create_registry "{\"ecosystem\":\"npm\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
+create_registry "{\"ecosystem\":\"npm\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"http://host.docker.internal:${FAKE_PORT}\"}" >/dev/null
+
+reserve() { # REGISTRY PATTERN [EXTRA-JSON] -> HTTP status
+  mx_api -o /dev/null -w '%{http_code}' -X POST -d "{\"pattern\":\"$2\"${3:-}}" "${T}/registries/$1/reservations"
+}
+[ "$(reserve "$REG_A" "$SCOPE")" = 201 ] || fail_setup "reserve ${SCOPE}"
+[ "$(reserve "$REG_A" "mxp${RUNID}-*")" = 201 ] || fail_setup "reserve mxp${RUNID}-*"
+# Registry B publishes names registry A also uses, so it runs unreserved.
+[ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"strict_mode":false}' "${T}/registries/${REG_B}")" = 200 ] \
+  || fail_setup "turn strict mode off on ${SB}"
+# SHADOW is served by the mirror's upstream, so publishing it needs the override.
+OVERRIDE_BODY="{\"ecosystem\":\"npm\",\"name\":\"${SHADOW}\"}"
+[ "$(mx_api -o /dev/null -w '%{http_code}' -X PUT -d "$OVERRIDE_BODY" "${T}/shadow-overrides")" = 200 ] \
+  || fail_setup "shadow override for ${SHADOW}"
+mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=npm&name=${SHADOW}'"
+
+# Tokens: MX_TOKEN (admin, holds npm:unpublish) and a member token that can
+# publish but not unpublish.
+PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
+PUB_TOKEN="$(printf '%s' "$PUB" | jq -r '.plaintext // empty')"
+[ -n "$PUB_TOKEN" ] || fail_setup "could not mint the publish-only token"
+mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$PUB" | jq -r .id)"
+
+write_npmrc() { # FILE TOKEN
+  {
+    for s in "$SA" "$SB" "$SM"; do
+      printf '//localhost:8080/npm/%s/:_authToken=%s\n' "$s" "$2"
+    done
+  } >"$WORK/$1"
+}
+write_npmrc npmrc "$MX_TOKEN"
+write_npmrc npmrc-pub "$PUB_TOKEN"
+mkdir -p "$WORK/cache"
+dd if=/dev/urandom of="$WORK/big.bin" bs=1024 count=2048 2>/dev/null
+
+# ----------------------------------------------------------------- helpers
+IMG="$NPM10_IMG"
+NPMRC=npmrc
+CACHE=main
+# npm_run CMD: run `sh -c CMD` in a node container with its own HOME,
+# userconfig and cache; /work is the shared temp dir.
+npm_run() {
+  MX_ARGS=(-u "$(id -u):$(id -g)" -v "${WORK}:/work" -w /work -e HOME=/tmp/home
+    -e "npm_config_userconfig=/work/${NPMRC}" -e "npm_config_cache=/work/cache/${CACHE}"
+    -e npm_config_update_notifier=false -e npm_config_fund=false -e npm_config_audit=false)
+  mx_client npm "$IMG" sh -c "$1"
+}
+npm_pub() { NPMRC=npmrc-pub npm_run "$1"; }
+npm11() { IMG="$NPM11_IMG" CACHE=n11 npm_run "$1"; }
+
+mkpkg() { # DIR NAME VERSION
+  mkdir -p "$WORK/$1"
+  printf '{"name":"%s","version":"%s","main":"index.js"}\n' "$2" "$3" >"$WORK/$1/package.json"
+  echo "module.exports = '$2@$3'" >"$WORK/$1/index.js"
+}
+publish() { # DIR NAME VERSION URL
+  mkpkg "$1" "$2" "$3"
+  npm_run "cd $1 && npm publish --registry $4/"
+}
+fresh_consumer() { # DIR
+  rm -rf "${WORK:?}/$1"
+  mkdir -p "$WORK/$1"
+  printf '{"name":"consumer","version":"1.0.0","private":true}\n' >"$WORK/$1/package.json"
+}
+install() { # DIR URL SPEC [NPM-ARGS]
+  fresh_consumer "$1"
+  npm_run "cd $1 && npm install $3 --registry $2/ ${4:-}"
+}
+resolved_under() { # DIR URL: every resolved URL of the lockfile starts with URL/
+  jq -e --arg p "$2/" '[.packages[] | .resolved? | select(. != null)] | length > 0 and all(startswith($p))' \
+    "$WORK/$1/package-lock.json" >/dev/null || {
+    echo "lockfile resolved URLs are not all under $2/:"
+    jq -r '.packages[] | .resolved? | select(. != null)' "$WORK/$1/package-lock.json"
+    return 1
+  }
+}
+sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | awk '{print $1}'; }
+tarball_sha() { # URL PKG TOKEN: sha256 of the version tarball named by npm view
+  local t
+  t="$(npm_run "npm view $2 dist.tarball --registry $1/")" || return 1
+  mx_curl -f -H "Authorization: Bearer $3" "$t" | sha256
+}
+packument() { mx_curl -f -H "Authorization: Bearer ${MX_TOKEN}" "$1/$2"; }
+expect_output() { # REGEX CMD...: CMD must succeed and print a match
+  local re="$1" out
+  shift
+  out="$("$@" 2>&1)" || { printf '%s\n' "$out"; return 1; }
+  printf '%s' "$out" | grep -Eqi "$re" || { echo "output did not match /${re}/:"; printf '%s\n' "$out"; return 1; }
+}
+
+# --------------------------------------------------------------- versions
+mx_check "npm 10 client (node:20)" expect_output '^10\.' npm_run "npm --version"
+mx_check "npm 11 client (node:24)" expect_output '^11\.' npm11 "npm --version"
+
+# --------------------------------------------- hosted registry A: publish
+mx_check "publish an unscoped package (1.0.0)" publish p-plain1 "$PLAIN" 1.0.0 "$URL_A"
+mx_check "publish a second unscoped version (1.1.0)" publish p-plain2 "$PLAIN" 1.1.0 "$URL_A"
+mx_check "publish a scoped package" publish p-scoped "$SCOPED" 1.0.0 "$URL_A"
+mx_check "npm view lists the versions and the latest dist-tag" \
+  expect_output '^1\.0\.0.*1\.1\.0|1\.1\.0' npm_run "npm view ${PLAIN} versions dist-tags.latest --registry ${URL_A}/"
+mx_check "the packument tarball URL is under /npm/<slug>/" \
+  expect_output "${URL_A}/${PLAIN}/-/" npm_run "npm view ${PLAIN} dist.tarball --registry ${URL_A}/"
+has_time() { packument "$URL_A" "$PLAIN" | jq -e '.time["1.0.0"] and .time["1.1.0"] and .time.modified' >/dev/null; }
+mx_check "the packument has a publish time for each version" has_time
+
+install_and_check() { # DIR URL SPEC
+  install "$1" "$2" "$3" >/dev/null || return 1
+  resolved_under "$1" "$2"
+}
+mx_check "npm install of the unscoped package: lockfile resolved is under /npm/<slug>/" install_and_check c-plain "$URL_A" "$PLAIN"
+mx_check "npm install of the scoped package: lockfile resolved is under /npm/<slug>/" install_and_check c-scoped "$URL_A" "$SCOPED"
+
+future() { date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+1d +%Y-%m-%dT%H:%M:%SZ; }
+mx_check "npm install --before a later date picks the package" install c-before "$URL_A" "$PLAIN" "--before $(future)"
+mx_check_fails "npm install --before an earlier date finds no version (uses the packument time)" 'ENOVERSIONS|ETARGET|No matching version|No versions available' \
+  install c-before-old "$URL_A" "$PLAIN" "--before 2001-01-01"
+
+mx_check "npm whoami answers" expect_output '.+' npm_run "npm whoami --registry ${URL_A}/"
+mx_check "npm ping answers" expect_output 'PONG' npm_run "npm ping --registry ${URL_A}/"
+audit_a() { install c-audit "$URL_A" "$PLAIN" >/dev/null && npm_run "cd c-audit && npm audit --audit-level=low --registry ${URL_A}/"; }
+mx_check "npm audit against a hosted registry finds nothing" expect_output '0 vulnerabilities|no vulnerabilities' audit_a
+
+# --------------------------------------------------------- duplicate publish
+ORIG_SHA="$(tarball_sha "$URL_A" "${PLAIN}@1.0.0" "$MX_TOKEN" 2>/dev/null || true)"
+mx_check "tarball of 1.0.0 downloads" bash -c "[ -n '${ORIG_SHA}' ]"
+mx_check_fails "publishing the same version again is refused" 'E403|E409|403|409|previously published|cannot publish over' \
+  publish p-plain1 "$PLAIN" 1.0.0 "$URL_A"
+same_tarball() { [ "$(tarball_sha "$URL_A" "${PLAIN}@1.0.0" "$MX_TOKEN")" = "$ORIG_SHA" ] || { echo "tarball changed after the duplicate"; return 1; }; }
+mx_check "the original tarball is byte-identical after the duplicate publish" same_tarball
+
+# ------------------------------------------------------------- strict mode
+mx_check_fails "strict mode refuses a name no reservation covers" 'E403|403|reserv|strict' \
+  publish p-strict "$STRICT" 1.0.0 "$URL_A"
+add_strict_reservation() {
+  [ "$(reserve "$REG_A" "$STRICT")" = 201 ] || { echo "reservation not created"; return 1; }
+  publish p-strict "$STRICT" 1.0.0 "$URL_A" && npm_run "npm view ${STRICT} version --registry ${URL_A}/" | grep -q 1.0.0
+}
+mx_check "after reserving the name, the strict-mode publish succeeds" add_strict_reservation
+
+# ------------------------------------------------------------ deprecate/tags
+mx_check "npm deprecate sets the message" npm_run "npm deprecate '${PLAIN}@1.0.0' 'mx matrix deprecated' --registry ${URL_A}/"
+mx_check "the deprecation shows in npm view" expect_output 'mx matrix deprecated' \
+  npm_run "npm view ${PLAIN}@1.0.0 deprecated --registry ${URL_A}/"
+deprecated_install_warn() { install c-depr "$URL_A" "${PLAIN}@1.0.0" 2>&1; }
+mx_check "a deprecated version is still installable and the warning is shown" expect_output 'npm warn deprecated.*mx matrix deprecated' deprecated_install_warn
+mx_check "dist-tag add" npm_run "npm dist-tag add ${PLAIN}@1.0.0 beta --registry ${URL_A}/"
+mx_check "dist-tag ls lists the new tag" expect_output 'beta: 1\.0\.0' npm_run "npm dist-tag ls ${PLAIN} --registry ${URL_A}/"
+mx_check "dist-tag rm" npm_run "npm dist-tag rm ${PLAIN} beta --registry ${URL_A}/"
+no_beta() { ! npm_run "npm dist-tag ls ${PLAIN} --registry ${URL_A}/" | grep -q beta; }
+mx_check "dist-tag ls no longer lists the tag" no_beta
+
+# ---------------------------------------------------------------- owner add
+owner_add() {
+  local out
+  out="$(npm_run "npm owner add kurra-matrix-someone ${PLAIN} --registry ${URL_A}/" 2>&1)" && { echo "owner add succeeded"; return 1; }
+  printf '%s' "$out" | grep -qi 'not supported' || { echo "no unsupported message:"; printf '%s\n' "$out"; return 1; }
+  npm_run "npm view ${PLAIN} versions --registry ${URL_A}/" | grep -q '1.0.0' || { echo "1.0.0 lost"; return 1; }
+  npm_run "npm view ${PLAIN} versions --registry ${URL_A}/" | grep -q '1.1.0' || { echo "1.1.0 lost"; return 1; }
+  same_tarball
+}
+mx_check "npm owner add prints the unsupported message and every version stays" owner_add
+
+# The client stops at its user lookup, so the PUT it would send next
+# ({_id,_rev,maintainers} to /<pkg>/-rev/<rev>) is replayed on the wire.
+owner_put_wire() {
+  local got
+  got="$(mx_curl -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer ${MX_TOKEN}" \
+    -H 'Content-Type: application/json' \
+    -d "{\"_id\":\"${PLAIN}\",\"_rev\":\"1-x\",\"maintainers\":[{\"name\":\"someone\",\"email\":\"s@example.com\"}]}" \
+    "${URL_A}/${PLAIN}/-rev/1-x")"
+  [ "$got" = 501 ] || { echo "metadata-only -rev PUT answered ${got}, expected 501"; return 1; }
+  same_tarball
+}
+mx_check "the metadata-only -rev PUT of owner add is 501 and removes nothing" owner_put_wire
+
+# ---------------------------------------------------------------- unpublish
+mx_check "publish the package used for unpublish (1.0.0)" publish p-unp1 "$UNP" 1.0.0 "$URL_A"
+mx_check "publish the package used for unpublish (1.1.0)" publish p-unp2 "$UNP" 1.1.0 "$URL_A"
+mx_check "install 1.0.0 into a project and keep its lockfile" install c-pinned "$URL_A" "${UNP}@1.0.0"
+publish_only_unpublish() { npm_pub "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"; }
+mx_check_fails "unpublish with a publish-only token is refused with the 403 body printed" 'npm:unpublish' publish_only_unpublish
+still_installable() { CACHE=still-clean install c-still "$URL_A" "${UNP}@1.0.0" >/dev/null; }
+mx_check "the version is still installable after the refused unpublish" still_installable
+mx_check "unpublish with an npm:unpublish token succeeds" npm_run "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"
+no_unp_version() { ! npm_run "npm view ${UNP} versions --registry ${URL_A}/" | grep -q '1\.0\.0'; }
+mx_check "the unpublished version is gone from the packument" no_unp_version
+pinned_ci() { CACHE=$1 npm_run "cd c-pinned && rm -rf node_modules && npm ci --registry ${URL_A}/"; }
+mx_check_fails "a pinned lockfile install of the unpublished version is a 404 on a clean cache" '404|E404' pinned_ci clean1
+restore_unp() {
+  local code
+  code="$(mx_api -o /dev/null -w '%{http_code}' -X POST -d "{\"name\":\"${UNP}\",\"version\":\"1.0.0\",\"reason\":\"matrix\"}" \
+    "${T}/registries/${REG_A}/npm/restore")"
+  [ "$code" = 200 ] || { echo "restore answered ${code}"; return 1; }
+}
+mx_check "the admin restore route restores the version" restore_unp
+mx_check "after the restore the pinned lockfile install works on a clean cache" pinned_ci clean2
+
+# ------------------------------------------------- independent hosted names
+mx_check "publish the same package name to hosted registry B (2.0.0)" publish p-plainb "$PLAIN" 2.0.0 "$URL_B"
+independent() {
+  local a b
+  a="$(npm_run "npm view ${PLAIN} versions --json --registry ${URL_A}/")"
+  b="$(npm_run "npm view ${PLAIN} versions --json --registry ${URL_B}/")"
+  printf '%s' "$b" | jq -e '. == ["2.0.0"] or . == "2.0.0"' >/dev/null || { echo "B lists: $b"; return 1; }
+  printf '%s' "$a" | jq -e 'index("1.0.0") != null and index("2.0.0") == null' >/dev/null || { echo "A lists: $a"; return 1; }
+}
+mx_check "the same name in two hosted registries is two independent packages" independent
+
+# ------------------------------------------------------------------- mirror
+mx_check "a mirror serves the upstream package" expect_output '1\.0\.0' npm_run "npm view ${UPSTREAM_PKG} version --registry ${URL_M}/"
+mirror_install() { install_and_check c-mirror "$URL_M" "$UPSTREAM_PKG"; }
+mx_check "npm install through the mirror (upstream integrity verified), resolved under /npm/<mirror>/" mirror_install
+mirror_publish_refused() { publish p-mirror "$PLAIN" 3.0.0 "$URL_M"; }
+mx_check_fails "the mirror refuses a publish" '405|E405|403|E403|not allowed|read-only' mirror_publish_refused
+
+mx_check "publish a name the mirror's upstream also serves (override recorded) to registry B" publish p-shadow "$SHADOW" 1.0.0 "$URL_B"
+shadow_403() {
+  mx_status 403 -H "Authorization: Bearer ${MX_TOKEN}" "${URL_M}/${SHADOW}" || return 1
+  mx_status 403 -H "Authorization: Bearer ${MX_TOKEN}" "${URL_M}/${SHADOW}/-/${SHADOW}-1.0.0.tgz"
+}
+mx_check "the mirror answers 403 for a name published to a hosted registry, packument and tarball" shadow_403
+audit_shape() {
+  local body
+  body="$(mx_curl -f -X POST -H "Authorization: Bearer ${MX_TOKEN}" -H 'Content-Type: application/json' \
+    -d "{\"${SHADOW}\":[\"1.0.0\"]}" "${URL_M}/-/npm/v1/security/advisories/bulk")" || return 1
+  printf '%s' "$body" | jq -e '. == {}' >/dev/null || { echo "audit answered: $body"; return 1; }
+  if fake_requests | grep -q "security.*${SHADOW}"; then
+    echo "the hosted name was forwarded to the upstream's audit endpoint"
+    return 1
+  fi
+}
+mx_check "the mirror's audit route answers {} for the hosted name and does not forward it" audit_shape
+
+# ------------------------------------------------------------------ npm 11
+pub11() { mkpkg p-n11 "$N11" 1.0.0 && npm11 "cd p-n11 && npm publish --registry ${URL_A}/"; }
+mx_check "npm 11: publish" pub11
+install11() { fresh_consumer c-n11 && npm11 "cd c-n11 && npm install ${N11} --registry ${URL_A}/" && resolved_under c-n11 "$URL_A"; }
+mx_check "npm 11: install, lockfile resolved is under /npm/<slug>/" install11
+mx_check "npm 11: view" expect_output '1\.0\.0' npm11 "npm view ${N11} version --registry ${URL_A}/"
+mx_check "npm 11: whoami" expect_output '.+' npm11 "npm whoami --registry ${URL_A}/"
+mx_check "npm 11: ping" expect_output 'PONG' npm11 "npm ping --registry ${URL_A}/"
+mx_check "npm 11: dist-tag add" npm11 "npm dist-tag add ${N11}@1.0.0 next --registry ${URL_A}/"
+mx_check "npm 11: deprecate" npm11 "npm deprecate ${N11}@1.0.0 'n11 deprecated' --registry ${URL_A}/"
+
+# -------------------------------------------------------------- oversize
+mkdir -p "$WORK/p-big"
+printf '{"name":"%s","version":"1.0.0"}\n' "$BIG" >"$WORK/p-big/package.json"
+cp "$WORK/big.bin" "$WORK/p-big/blob.bin"
+mx_check_fails "publish of a ~2 MiB package is rejected with 413" 'E413|413|too large|Payload' \
+  npm_run "cd p-big && npm publish --registry ${URL_A}/"
+mx_check "the rejected oversize package was not stored (404)" \
+  mx_status 404 -H "Authorization: Bearer ${MX_TOKEN}" "${URL_A}/${BIG}"
+
+mx_finish

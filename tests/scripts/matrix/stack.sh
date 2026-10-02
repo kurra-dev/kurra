@@ -64,6 +64,12 @@ up() {
   down quiet
   mkdir -p "$MX_STATE"
   chmod 700 "$MX_STATE"
+  # The stack's own license under the dev keypair: the one `make dev-up-ee`
+  # mints predates hosted registries, which the npm checks need.
+  go run -tags enterprise ./enterprise/license/cmd/mint \
+    -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \
+    -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,private_registry,hosted_registry,distributed_runtime,advisory_quarantine,osv_proactive_sync,private_network_allowlist,audit_export,workload_identity \
+    -max-tenants 1000 -max-upstreams 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
 
   docker network create "$NET" >/dev/null
   docker run -d --name "$PG" --network "$NET" --label kurra-matrix=stack \
@@ -71,7 +77,8 @@ up() {
   docker run -d --name "$REG" --label kurra-matrix=stack -p "${REG_PORT}:5000" registry:2 >/dev/null
   local i
   for i in $(seq 1 40); do
-    docker exec "$PG" pg_isready -U kurra >/dev/null 2>&1 && break
+    # TCP, not the socket: the image's init server listens on the socket only.
+    docker exec "$PG" pg_isready -h 127.0.0.1 -U kurra >/dev/null 2>&1 && break
     sleep 0.5
   done
 
@@ -79,7 +86,7 @@ up() {
   docker run -d --name "$APP" --network "$NET" --label kurra-matrix=stack \
     --add-host host.docker.internal:host-gateway \
     -p "${API_PORT}:8080" -p "${OCI_PORT}:8081" \
-    -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${ROOT}/deploy/dev-license:/dev-license:ro" \
+    -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${MX_STATE}/license:/dev-license/license:ro" \
     -e KURRA_ADDR=:8080 -e KURRA_OCI_ADDR=:8081 \
     -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
     -e KURRA_TLS_CERT_FILE=/certs/cert.pem -e KURRA_TLS_KEY_FILE=/certs/key.pem \
