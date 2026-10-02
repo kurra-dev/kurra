@@ -26,9 +26,9 @@ raw unprefixed `Authorization: <token>` header (what `gem push`/`gem yank` send
 from the API key).
 
 Not supported / not verified: `gem install --source` (real `gem` reads the legacy
-Marshal `specs.4.8.gz` index, which kurra 404s on a hosted registry and a mirror
-alike; use Bundler); `bundle config mirror.<url>` is unverified; current `gem` has
-no un-yank command, so `PUT .../unyank` has no real client.
+Marshal `quick/Marshal.4.8/` gemspecs, which kurra 404s on a hosted registry and
+a mirror alike; use Bundler); `bundle config mirror.<url>` is unverified. RubyGems
+has no unyank, so kurra has no such route.
 
 See `../README.md` first for how to start the server and get a token.
 
@@ -119,11 +119,8 @@ curl -sk -H "Authorization: $KURRA_TOKEN" $BASE/gems/kurra-test-1.0.0.gem | cmp 
 
 curl -sk -X DELETE -H "Authorization: $KURRA_TOKEN" \
   -d gem_name=kurra-test -d version=1.0.0 $BASE/api/v1/gems/yank
-# info no longer lists 1.0.0; versions shows "-1.0.0"; the .gem download 404s
-
-curl -sk -X PUT -H "Authorization: $KURRA_TOKEN" \
-  -d gem_name=kurra-test -d version=1.0.0 $BASE/api/v1/gems/unyank
-# restores all three; curl-only: current `gem` has no un-yank command
+# info no longer lists 1.0.0; versions shows "-1.0.0"; the .gem download 404s,
+# and 1.0.0 can never be pushed again (RubyGems has no unyank)
 ```
 
 A pushed version stays pushed (there is no administrative removal yet), so on a

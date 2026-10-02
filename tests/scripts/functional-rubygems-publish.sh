@@ -6,9 +6,7 @@
 # `gem build` (unique version per run), pushed with the raw API key in
 # GEM_HOST_API_KEY, installed by bundler from a fresh gem path (a hosted
 # registry is a whole source of its own, so the dependency is pushed to it too),
-# then yanked. (Current `gem` has no un-yank command, so kurra's
-# PUT .../api/v1/gems/unyank has no real client to drive it and isn't exercised
-# here.)
+# then yanked. (A yank removes the version for good: RubyGems has no unyank.)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
