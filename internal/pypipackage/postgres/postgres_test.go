@@ -379,6 +379,218 @@ func TestStore_RemoveRelease(t *testing.T) {
 	}
 }
 
+// Every write bumps the project's revision (so the index ETag changes), and a
+// write that changes nothing does not.
+func TestStore_RevisionBumpsOnEveryWrite(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	revision := func() int64 {
+		t.Helper()
+		pkg, err := e.store.GetPackage(ctx, tenantID, registryID, "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pkg.Revision
+	}
+	step := func(name string, write func(), wantChange bool) {
+		t.Helper()
+		before := revision()
+		write()
+		if changed := revision() != before; changed != wantChange {
+			t.Fatalf("%s: revision changed = %v (%d -> %d), want %v", name, changed, before, revision(), wantChange)
+		}
+	}
+
+	if _, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", testFile("1.0.0", "demo-1.0.0.tar.gz", "aaa"), noop); err != nil {
+		t.Fatal(err)
+	}
+	if revision() < 2 {
+		t.Fatalf("revision = %d after the first upload, want it bumped past the initial 1", revision())
+	}
+	step("second file", func() {
+		if _, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", testWheel("1.0.0", "demo-1.0.0-py3-none-any.whl", "bbb"), noop); err != nil {
+			t.Fatal(err)
+		}
+	}, true)
+	step("identical re-upload", func() {
+		_, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", testFile("1.0.0", "demo-1.0.0.tar.gz", "aaa"), noop)
+		if !errors.Is(err, pypipackage.ErrFileIdentical) {
+			t.Fatalf("err = %v, want ErrFileIdentical", err)
+		}
+	}, false)
+	step("failed upload", func() {
+		boom := errors.New("storage down")
+		if _, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", testFile("2.0.0", "demo-2.0.0.tar.gz", "ccc"), func(context.Context) error { return boom }); !errors.Is(err, boom) {
+			t.Fatalf("err = %v", err)
+		}
+	}, false)
+	step("yank", func() {
+		if _, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1", true, "r", "u"); err != nil || !changed {
+			t.Fatalf("SetYanked = %v, %v", changed, err)
+		}
+	}, true)
+	step("yank again, same reason", func() {
+		if _, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", true, "r", "u"); err != nil || changed {
+			t.Fatalf("SetYanked = %v, %v, want no change", changed, err)
+		}
+	}, false)
+	step("yank reason change", func() {
+		if _, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", true, "r2", "u"); err != nil || !changed {
+			t.Fatalf("SetYanked = %v, %v", changed, err)
+		}
+	}, true)
+	step("unyank", func() {
+		if _, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", false, "", "u"); err != nil || !changed {
+			t.Fatalf("SetYanked = %v, %v", changed, err)
+		}
+	}, true)
+	step("unyank again", func() {
+		if _, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", false, "", "u"); err != nil || changed {
+			t.Fatalf("SetYanked = %v, %v, want no change", changed, err)
+		}
+	}, false)
+	step("removal", func() {
+		if _, err := e.store.RemoveRelease(ctx, tenantID, registryID, "demo", "1.0.0", "u", ""); err != nil {
+			t.Fatal(err)
+		}
+	}, true)
+}
+
+// Yank is a flag on the release: it shows on every file read (including a
+// file added later), clears on unyank, is scoped to one registry of one
+// tenant, and leaves the release active (nothing tombstoned).
+func TestStore_SetYanked(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	otherRegistry := e.hostedRegistry(t, tenantID)
+	otherTenant := e.tenant(t)
+	ctx := context.Background()
+
+	for _, reg := range []string{registryID, otherRegistry} {
+		if _, _, err := e.store.PutFile(ctx, tenantID, reg, "demo", "demo", testFile("1.0.0", "demo-1.0.0.tar.gz", "aaa"), noop); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rel, changed, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "v1.0", true, "security issue", "user-7")
+	if err != nil || !changed || !rel.Yanked || rel.YankedReason != "security issue" || rel.YankedBy != "user-7" || rel.YankedAt == nil || rel.State != pypipackage.ReleaseActive || rel.Version != "1.0.0" {
+		t.Fatalf("SetYanked = %+v, %v, %v", rel, changed, err)
+	}
+
+	if _, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", testWheel("1.0.0", "demo-1.0.0-py3-none-any.whl", "bbb"), noop); err != nil {
+		t.Fatalf("a yanked release takes another file: %v", err)
+	}
+	files, err := e.store.ListFiles(ctx, tenantID, registryID, "demo")
+	if err != nil || len(files) != 2 {
+		t.Fatalf("ListFiles = %+v, %v", files, err)
+	}
+	for _, f := range files {
+		if !f.Yanked || f.YankedReason != "security issue" {
+			t.Fatalf("file %s = yanked %v %q, want the release's flag", f.Filename, f.Yanked, f.YankedReason)
+		}
+	}
+	got, err := e.store.GetFile(ctx, tenantID, registryID, "demo", "demo-1.0.0.tar.gz")
+	if err != nil || !got.Yanked || got.YankedReason != "security issue" {
+		t.Fatalf("GetFile = %+v, %v, want the yank flag", got, err)
+	}
+	if ok, err := e.tomb.IsTombstoned(ctx, tenantID, registryID, registries.PyPI, "demo", "1.0.0"); err != nil || ok {
+		t.Fatalf("IsTombstoned = %v, %v: a yank is not a removal", ok, err)
+	}
+
+	// The same project in another registry of the tenant is untouched.
+	other, err := e.store.ListFiles(ctx, tenantID, otherRegistry, "demo")
+	if err != nil || len(other) != 1 || other[0].Yanked {
+		t.Fatalf("other registry = %+v, %v, want no yank", other, err)
+	}
+	// Another tenant cannot reach the release.
+	if _, _, err := e.store.SetYanked(ctx, otherTenant, registryID, "demo", "1.0.0", true, "", "u"); !errors.Is(err, pypipackage.ErrNotFound) {
+		t.Fatalf("another tenant: err = %v, want ErrNotFound", err)
+	}
+	if _, _, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "3.0.0", true, "", "u"); !errors.Is(err, pypipackage.ErrNotFound) {
+		t.Fatalf("unknown release: err = %v, want ErrNotFound", err)
+	}
+	if _, _, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "garbage", true, "", "u"); !errors.Is(err, pypipackage.ErrNotFound) {
+		t.Fatalf("invalid version: err = %v, want ErrNotFound", err)
+	}
+
+	rel, changed, err = e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", false, "ignored", "user-7")
+	if err != nil || !changed || rel.Yanked || rel.YankedReason != "" || rel.YankedAt != nil {
+		t.Fatalf("unyank = %+v, %v, %v", rel, changed, err)
+	}
+	if got, _ := e.store.GetFile(ctx, tenantID, registryID, "demo", "demo-1.0.0.tar.gz"); got.Yanked {
+		t.Fatalf("file still yanked after unyank: %+v", got)
+	}
+
+	// A removed release cannot be yanked.
+	if _, err := e.store.RemoveRelease(ctx, tenantID, registryID, "demo", "1.0.0", "u", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.store.SetYanked(ctx, tenantID, registryID, "demo", "1.0.0", true, "", "u"); !errors.Is(err, pypipackage.ErrNotFound) {
+		t.Fatalf("removed release: err = %v, want ErrNotFound", err)
+	}
+}
+
+// ListPackages lists the registry's projects by name, including one whose
+// releases were all removed, and no other registry's or tenant's.
+func TestStore_ListPackages(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	otherRegistry := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	for _, name := range []string{"zeta", "alpha", "mid"} {
+		if _, _, err := e.store.PutFile(ctx, tenantID, registryID, name, name, testFile("1.0.0", name+"-1.0.0.tar.gz", "s"+name), noop); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := e.store.PutFile(ctx, tenantID, otherRegistry, "elsewhere", "elsewhere", testFile("1.0.0", "elsewhere-1.0.0.tar.gz", "sx"), noop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.RemoveRelease(ctx, tenantID, registryID, "mid", "1.0.0", "u", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	pkgs, err := e.store.ListPackages(ctx, tenantID, registryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range pkgs {
+		names = append(names, p.NormalizedName)
+	}
+	if len(names) != 3 || names[0] != "alpha" || names[1] != "mid" || names[2] != "zeta" {
+		t.Fatalf("names = %v, want [alpha mid zeta]", names)
+	}
+	if pkgs, err := e.store.ListPackages(ctx, e.tenant(t), registryID); err != nil || len(pkgs) != 0 {
+		t.Fatalf("another tenant sees %d projects, %v", len(pkgs), err)
+	}
+}
+
+// A file keeps the digest of the attestations its upload carried.
+func TestStore_ProvenanceDigestRoundTrips(t *testing.T) {
+	e := setup(t)
+	tenantID := e.tenant(t)
+	registryID := e.hostedRegistry(t, tenantID)
+	ctx := context.Background()
+
+	f := testFile("1.0.0", "demo-1.0.0.tar.gz", "aaa")
+	f.ProvenanceSHA256 = "prov-digest"
+	if _, _, err := e.store.PutFile(ctx, tenantID, registryID, "demo", "demo", f, noop); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.GetFile(ctx, tenantID, registryID, "demo", "demo-1.0.0.tar.gz")
+	if err != nil || got.ProvenanceSHA256 != "prov-digest" {
+		t.Fatalf("GetFile = %+v, %v, want the provenance digest", got, err)
+	}
+	if plain, _ := e.store.GetFile(ctx, tenantID, registryID, "demo", "demo-1.0.0.tar.gz"); plain.ProvenanceKey(registryID) == "" {
+		t.Fatal("ProvenanceKey is empty")
+	}
+}
+
 // A release removed while a file of it is being written is not published
 // behind the removal: the upload fails and the file never becomes ready.
 func TestStore_PutFile_ReleaseRemovedMidUpload(t *testing.T) {

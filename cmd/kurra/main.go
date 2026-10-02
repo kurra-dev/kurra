@@ -823,20 +823,22 @@ func main() {
 	cargoPublish := newCargoPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.Cargo)
 
 	// A tenant's own uploaded PyPI releases. Uploads check the
-	// hosted-registry entitlement per request; the provenance ingester is
-	// threaded through so a real PEP 740 attestations field is recognized
-	// inline. The admin-API release delete is registered unconditionally.
+	// hosted-registry entitlement per request; the provenance verifier is
+	// threaded through so a registry's attestation policy can be enforced
+	// (nil in the OSS build). The admin-API release delete, yank and unyank
+	// are registered unconditionally.
 	pypiHosted := &pypihosted.Handler{
 		Store:          pypiPackages,
 		Gateway:        gateway,
 		Usage:          usageStore,
 		Entitlement:    entitlementChecker,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Provenance:     pypiProvenanceIngester(provenanceIngester),
 		MaxUploadBytes: cfg.PublishLimits.PyPI,
 		BaseURL:        publicBaseURL,
 	}
 	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		pypihosted.RegisterRoutes(admin, pypiPackages, d.Registries)
+		pypiHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Uploading a tenant's own Go modules is likewise an enterprise-only

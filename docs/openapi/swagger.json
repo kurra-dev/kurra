@@ -6607,7 +6607,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release\n(any spelling of the version): its files leave the index at once, the file routes\nanswer 404, and a permanent tombstone stops the same version being uploaded again.\nThe content is kept in storage. twine upload's own protocol has no delete operation,\nso this is the only way to remove an uploaded release.\nNot gated on the hosted-registry license, so a lapsed organization can still remove its releases.",
+                "description": "Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release\n(any spelling of the version): its files leave the index at once, the file routes\nanswer 404, and a permanent tombstone stops the same version being uploaded again.\nThe content is kept in storage. twine upload's own protocol has no delete operation,\nso this is the only way to remove an uploaded release. To keep a release downloadable\nbut steer resolvers away from it, yank it instead.\nNot gated on the hosted-registry license, so a lapsed organization can still remove its releases.",
                 "produces": [
                     "application/json"
                 ],
@@ -6663,6 +6663,187 @@
                     },
                     "409": {
                         "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/unyank": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `pypi:publish` permission on `tenant_id`. Clears PEP 592's yank flag\nand its reason; unyanking a release that is not yanked changes nothing.\nNot gated on the hosted-registry license.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Unyank a release of a hosted PyPI registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "PyPI project name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to unyank",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PyPIYankResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or active release",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/yank": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `pypi:publish` permission on `tenant_id`, the permission that governs\nuploading and removing. Sets PEP 592's yank flag on the release (any spelling of\nthe version): the index lists its files with `yanked` (the reason, or true), pip\nand uv skip it unless an exact `==` pin selects it, and the files stay downloadable.\nIt is not a removal: nothing is tombstoned or purged and the flag is reversible.\nYanking a yanked release with a new reason changes the reason; with the same\nreason it changes nothing. Not gated on the hosted-registry license.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Yank a release of a hosted PyPI registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "PyPI project name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to yank",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional reason",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/PyPIYankRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PyPIYankResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or active release",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: reason too long or not text",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -11624,7 +11805,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a mirror registry, a cache-through fetch of an immutable package file (or its\n`.metadata` core metadata) from the host named in the rewritten index url:\npath is \"\u003cscheme\u003e/\u003chost\u003e/\u003cpath on that host\u003e\", and only the registry's upstream\nhost or a host its own index for the project names is served. The file name must\nbelong to the project in the path (404 otherwise), and a name reserved by a hosted\nregistry is a 403 also for cached files. On a hosted registry, serves a ready file\nuploaded to it (or its `.metadata` core metadata when it has one); a removed or\nunknown file is a 404 and never reaches an upstream. path captures the whole\nremaining path.",
+                "description": "On a mirror registry, a cache-through fetch of an immutable package file (or its\n`.metadata` core metadata) from the host named in the rewritten index url:\npath is \"\u003cscheme\u003e/\u003chost\u003e/\u003cpath on that host\u003e\", and only the registry's upstream\nhost or a host its own index for the project names is served. The file name must\nbelong to the project in the path (404 otherwise), and a name reserved by a hosted\nregistry is a 403 also for cached files. On a hosted registry, serves a ready file\nuploaded to it (or its `.metadata` core metadata when it has one), yanked or not;\na removed or unknown file is a 404 and never reaches an upstream. Hosted files\ncarry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support\nHEAD, If-None-Match (304), Range and If-Range (206, served from a temporary copy).\npath captures the whole remaining path.",
                 "tags": [
                     "pypi"
                 ],
@@ -11659,6 +11840,15 @@
                             "type": "file"
                         }
                     },
+                    "206": {
+                        "description": "hosted: the requested byte range",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified (hosted: If-None-Match matched the ETag)"
+                    },
                     "401": {
                         "description": "missing/invalid token",
                         "schema": {
@@ -11677,8 +11867,175 @@
                             "type": "string"
                         }
                     },
+                    "405": {
+                        "description": "HEAD on a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "416": {
+                        "description": "hosted: range not satisfiable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
                         "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "On a mirror registry, a cache-through fetch of an immutable package file (or its\n`.metadata` core metadata) from the host named in the rewritten index url:\npath is \"\u003cscheme\u003e/\u003chost\u003e/\u003cpath on that host\u003e\", and only the registry's upstream\nhost or a host its own index for the project names is served. The file name must\nbelong to the project in the path (404 otherwise), and a name reserved by a hosted\nregistry is a 403 also for cached files. On a hosted registry, serves a ready file\nuploaded to it (or its `.metadata` core metadata when it has one), yanked or not;\na removed or unknown file is a 404 and never reaches an upstream. Hosted files\ncarry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support\nHEAD, If-None-Match (304), Range and If-Range (206, served from a temporary copy).\npath captures the whole remaining path.",
+                "tags": [
+                    "pypi"
+                ],
+                "summary": "Fetch a PyPI package file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File path",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "206": {
+                        "description": "hosted: the requested byte range",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified (hosted: If-None-Match matched the ETag)"
+                    },
+                    "401": {
+                        "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "416": {
+                        "description": "hosted: range not satisfiable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/pypi/{slug}/integrity/{name}/{version}/{filename}/provenance": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "On a hosted registry, the PEP 740 provenance object for a file: the attestations its\nupload carried (application/vnd.pypi.integrity.v1+json). 404 when the file has\nnone, was removed or does not exist. A mirror answers 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pypi"
+                ],
+                "summary": "PyPI file provenance",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Project name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Release version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File name",
+                        "name": "filename",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PEP 740 provenance object",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, file or provenance",
                         "schema": {
                             "type": "string"
                         }
@@ -11693,7 +12050,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "multipart/form-data per Warehouse's legacy upload API\n(https://docs.pypi.org/api/upload/). name/version are read from the form's own\n\"name\"/\"version\" fields. At least one of sha256_digest, md5_digest and\nblake2_256_digest is required and must match. Uploading the same file again\nanswers 200; a different file with the same name answers 400, a claim held by\nanother upload of the same file 503 with Retry-After, and a removed filename 400.\nThe hosted-registry license is required; a mirror answers 405.",
+                "description": "multipart/form-data per Warehouse's legacy upload API\n(https://docs.pypi.org/api/upload/). name/version are read from the form's own\n\"name\"/\"version\" fields. At least one of sha256_digest, md5_digest and\nblake2_256_digest is required and must match. Uploading the same file again\nanswers 200; a different file with the same name answers 400, a claim held by\nanother upload of the same file 503 with Retry-After, and a removed filename 400.\nThe hosted-registry license is required; a mirror answers 405.\nAn `attestations` field (PEP 740, a JSON array of attestations) is handled by the\nregistry's `attestations` setting: `ignore` drops it, `accept` (the default)\nstores it and serves it at the integrity route, verifying it without blocking\nthe upload, and `require-valid` rejects an upload whose attestations are missing,\nmalformed or fail verification (400), or a build with no verifier (403). Only the\nbundle is verified: kurra does not check which publisher signed.",
                 "tags": [
                     "pypi"
                 ],
@@ -11759,6 +12116,55 @@
                 }
             }
         },
+        "/pypi/{slug}/simple/": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "On a hosted registry, lists the registry's projects (PEP 691 JSON or PEP 503 HTML per\nAccept, Vary: Accept, ETag and 304). A mirror does not list its upstream's projects\nand answers 404.",
+                "tags": [
+                    "pypi"
+                ],
+                "summary": "PyPI simple index root",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PEP 691 root JSON document, or the PEP 503 HTML page",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, or a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "406": {
+                        "description": "no acceptable representation",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/pypi/{slug}/simple/{name}/": {
             "get": {
                 "security": [
@@ -11766,7 +12172,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a mirror registry, live-proxies the upstream's simple-index page for name\n(PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the\nrepresentation Accept selects (q-values honoured, JSON by default, 406 when none is\nacceptable, Vary: Accept), converting between the two when needed. Every file's url\nis rewritten to the registry's own files route; yanked, requires-python and\ncore-metadata information is kept. A name reserved by a hosted registry is a 403\nwith a plain-text reason, also when a copy is cached. On a hosted registry, builds\nthe index from the files uploaded to it; a project it does not have is a 404 and\nnever reaches an upstream.",
+                "description": "On a mirror registry, live-proxies the upstream's simple-index page for name\n(PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the\nrepresentation Accept selects (q-values honoured, JSON by default, 406 when none is\nacceptable, Vary: Accept), converting between the two when needed. Every file's url\nis rewritten to the registry's own files route; yanked, requires-python and\ncore-metadata information is kept. A name reserved by a hosted registry is a 403\nwith a plain-text reason, also when a copy is cached. On a hosted registry, builds\nthe index (PEP 691 api-version 1.3: normalized name, versions, per-file size,\nupload-time, requires-python, yanked, core-metadata, hashes and a provenance url\nwhen the upload carried attestations) from the files uploaded to it. A project it\nhas never had is a 404 and never reaches an upstream; one whose releases were all\nremoved is a 200 with no files. The response has a strong ETag per representation\nthat changes on every write to the project, so If-None-Match is a 304; HEAD is\nsupported on hosted registries.",
                 "tags": [
                     "pypi"
                 ],
@@ -11794,6 +12200,9 @@
                             "type": "object"
                         }
                     },
+                    "304": {
+                        "description": "not modified (hosted registries: If-None-Match matched the ETag)"
+                    },
                     "401": {
                         "description": "missing/invalid token",
                         "schema": {
@@ -11808,6 +12217,87 @@
                     },
                     "404": {
                         "description": "unknown registry or project",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "406": {
+                        "description": "no acceptable representation",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "On a mirror registry, live-proxies the upstream's simple-index page for name\n(PEP 691 JSON or PEP 503 HTML, whichever the upstream offers) and answers in the\nrepresentation Accept selects (q-values honoured, JSON by default, 406 when none is\nacceptable, Vary: Accept), converting between the two when needed. Every file's url\nis rewritten to the registry's own files route; yanked, requires-python and\ncore-metadata information is kept. A name reserved by a hosted registry is a 403\nwith a plain-text reason, also when a copy is cached. On a hosted registry, builds\nthe index (PEP 691 api-version 1.3: normalized name, versions, per-file size,\nupload-time, requires-python, yanked, core-metadata, hashes and a provenance url\nwhen the upload carried attestations) from the files uploaded to it. A project it\nhas never had is a 404 and never reaches an upstream; one whose releases were all\nremoved is a 200 with no files. The response has a strong ETag per representation\nthat changes on every write to the project, so If-None-Match is a 304; HEAD is\nsupported on hosted registries.",
+                "tags": [
+                    "pypi"
+                ],
+                "summary": "PyPI simple index",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PEP 691 simple-index JSON document, or the PEP 503 HTML page",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified (hosted registries: If-None-Match matched the ETag)"
+                    },
+                    "401": {
+                        "description": "missing/invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "name reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or project",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
                         "schema": {
                             "type": "string"
                         }
@@ -13579,7 +14069,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific.",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\".",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -14678,6 +15168,32 @@
                 }
             }
         },
+        "PyPIYankRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason is shown to clients next to the yanked release (PEP 592).",
+                    "type": "string"
+                }
+            }
+        },
+        "PyPIYankResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "yanked": {
+                    "type": "boolean"
+                }
+            }
+        },
         "RPMUpstream": {
             "type": "object",
             "properties": {
@@ -15511,7 +16027,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings replaces the settings object.",
+                    "description": "Settings replaces the settings object; see createRegistryRequest.",
                     "type": "object",
                     "additionalProperties": {}
                 },

@@ -105,8 +105,12 @@ type Package struct {
 	RegistryID     string
 	NormalizedName string // PEP 503-normalized: the lookup key
 	DisplayName    string // as the first upload declared it
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Revision counts the writes to the project (upload, removal, yank,
+	// unyank): it changes whenever the index could, so it keys the index's
+	// ETag without reading the files.
+	Revision  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Release is one version of a project.
@@ -116,10 +120,16 @@ type Release struct {
 	Version          string // the spelling the first upload used
 	CanonicalVersion string // tombstones.CanonicalVersion: "1.0" and "1.0.0" share it
 	State            string
-	RemovedAt        *time.Time
-	RemovedBy        string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// Yanked is PEP 592's flag, set on the release and shown on each of its
+	// files: they stay listed and downloadable.
+	Yanked       bool
+	YankedReason string
+	YankedAt     *time.Time
+	YankedBy     string
+	RemovedAt    *time.Time
+	RemovedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // File is one uploaded file (an sdist or a wheel) of a release.
@@ -145,19 +155,23 @@ type File struct {
 	SizeBytes      int64
 	RequiresPython string
 	UploadTime     time.Time
-	// Yanked is PEP 592's flag: the file stays listed and downloadable.
+	// Yanked and YankedReason are the release's PEP 592 flag as of the read;
+	// the store takes them from the release, never from the file row.
 	Yanked       bool
 	YankedReason string
 	// HasMetadata says the file's core metadata (a wheel's METADATA) was
 	// stored; MetadataSHA256 is its digest and blob key.
 	HasMetadata    bool
 	MetadataSHA256 string
-	UploadedBy     string
-	State          string
-	PendingSince   *time.Time
-	RemovedAt      *time.Time
-	RemovedBy      string
-	CreatedAt      time.Time
+	// ProvenanceSHA256 is the digest and blob key of the PEP 740
+	// attestations the upload carried, empty when it carried none.
+	ProvenanceSHA256 string
+	UploadedBy       string
+	State            string
+	PendingSince     *time.Time
+	RemovedAt        *time.Time
+	RemovedBy        string
+	CreatedAt        time.Time
 }
 
 // BlobKey is the object key of the file's content in its registry.
@@ -165,6 +179,9 @@ func (f File) BlobKey(registryID string) string { return BlobKey(registryID, f.S
 
 // MetadataKey is the object key of the file's core metadata.
 func (f File) MetadataKey(registryID string) string { return BlobKey(registryID, f.MetadataSHA256) }
+
+// ProvenanceKey is the object key of the file's attestations.
+func (f File) ProvenanceKey(registryID string) string { return BlobKey(registryID, f.ProvenanceSHA256) }
 
 // Store persists the PyPI projects of hosted registries. Every method is
 // scoped to one registry of one tenant; a registry id of another tenant
@@ -199,6 +216,18 @@ type Store interface {
 	// removed while store runs, the file becomes removed and the upload
 	// fails with ErrReleaseRemoved.
 	PutFile(ctx context.Context, tenantID, registryID, normalizedName, displayName string, f File, store func(ctx context.Context) error) (Package, File, error)
+
+	// ListPackages returns every project of the registry, including those
+	// whose releases were all removed, ordered by normalized name, for the
+	// simple index's root page.
+	ListPackages(ctx context.Context, tenantID, registryID string) ([]Package, error)
+
+	// SetYanked sets (or clears) PEP 592's yank flag on the release whose
+	// canonical version is that of version (any spelling) and bumps the
+	// project's revision. Setting a flag a release already has is a no-op
+	// that reports changed false. ErrNotFound if there is no active release.
+	// The files, their content and the release's state are untouched.
+	SetYanked(ctx context.Context, tenantID, registryID, normalizedName, version string, yanked bool, reason, by string) (rel Release, changed bool, err error)
 
 	// RemoveRelease soft-removes the release whose canonical version is that
 	// of version (any spelling): the release and its ready files turn

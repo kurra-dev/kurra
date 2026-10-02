@@ -33,7 +33,9 @@ type createRegistryRequest struct {
 	Kind        string `json:"kind"` // "mirror" | "hosted"
 	Slug        string `json:"slug"`
 	DisplayName string `json:"display_name"` // defaults to the slug
-	// Settings is kind- and ecosystem-specific.
+	// Settings is kind- and ecosystem-specific. A hosted PyPI registry
+	// accepts "attestations": "ignore", "accept" (the default) or
+	// "require-valid".
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
 	UpstreamURL string `json:"upstream_url"`
@@ -48,7 +50,7 @@ type createRegistryRequest struct {
 // kind and addressing are immutable; sending any of them is a 422.
 type updateRegistryRequest struct {
 	DisplayName *string `json:"display_name"`
-	// Settings replaces the settings object.
+	// Settings replaces the settings object; see createRegistryRequest.
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL changes a mirror's upstream.
 	UpstreamURL *string `json:"upstream_url"`
@@ -66,6 +68,18 @@ type updateRegistryRequest struct {
 func validationFailure(c *gin.Context, field, message string) {
 	WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, field+" "+message,
 		FieldError{Field: field, Message: message})
+}
+
+// checkRegistrySettings writes a 422 naming the offending setting and returns
+// false when the ecosystem does not accept settings.
+func checkRegistrySettings(c *gin.Context, ecosystem string, kind registries.Kind, settings map[string]any) bool {
+	err := registries.ValidateSettings(ecosystem, kind, settings)
+	var bad *registries.SettingsError
+	if errors.As(err, &bad) {
+		validationFailure(c, "settings."+bad.Key, bad.Message)
+		return false
+	}
+	return true
 }
 
 // writeRegistryError maps the store's sentinel errors to the admin API's
@@ -220,6 +234,9 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		if err := registries.ValidateSlugFor(addressing, req.Slug); err != nil {
 			writeRegistryError(c, err, "create registry")
+			return
+		}
+		if !checkRegistrySettings(c, req.Ecosystem, kind, req.Settings) {
 			return
 		}
 		if !checkDisplayName(c, req.DisplayName) {
@@ -439,6 +456,9 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		current, err := deps.Registries.Get(ctx, tenantID, c.Param("registry_id"))
 		if err != nil {
 			writeRegistryError(c, err, "update registry")
+			return
+		}
+		if req.Settings != nil && !checkRegistrySettings(c, current.Ecosystem, current.Kind, req.Settings) {
 			return
 		}
 		u := registries.Update{

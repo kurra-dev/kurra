@@ -35,6 +35,16 @@ func serveBuffered(c *gin.Context, contentType string, v responseValidators, bod
 	http.ServeContent(c.Writer, c.Request, "", v.LastModified, bytes.NewReader(body))
 }
 
+// ServeBuffered is serveBuffered for hosted-registry handlers in other packages.
+func ServeBuffered(c *gin.Context, contentType, etag string, lastModified time.Time, body []byte) {
+	serveBuffered(c, contentType, responseValidators{ETag: etag, LastModified: lastModified}, body)
+}
+
+// WriteNotModified is writeNotModified for hosted-registry handlers in other packages.
+func WriteNotModified(c *gin.Context, etag string, lastModified time.Time) bool {
+	return writeNotModified(c, responseValidators{ETag: etag, LastModified: lastModified})
+}
+
 // writeNotModified sets v's headers and writes a 304 if the request's preconditions match, for bodies that stream and cannot seek.
 func writeNotModified(c *gin.Context, v responseValidators) bool {
 	v.setHeaders(c.Writer.Header())

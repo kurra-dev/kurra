@@ -111,3 +111,31 @@ func TestPyPIProvenanceIngester(t *testing.T) {
 		t.Fatal("want an adapter for a real ingester")
 	}
 }
+
+// The PyPI adapter reports the verification outcome: a failed verification is
+// a successful call that says not verified, malformed evidence is not
+// verified rather than an error, and a genuine bundle is verified.
+func TestPyPIProvenanceIngester_ReportsOutcome(t *testing.T) {
+	bundle, err := os.ReadFile("../../internal/npmhosted/testdata/sigstore-5.0.0-slsa-bundle.json")
+	if err != nil {
+		t.Fatalf("read bundle fixture: %v", err)
+	}
+	ing := pypiProvenanceIngester(&provenance.Ingester{
+		Store:    &memProvenanceStore{},
+		Verifier: provenance.SigstoreVerifier{},
+		Settings: emptySettings{},
+	})
+	const digest = "sha512:849a897e81bf7b8a8541a6ae40bd3473a27a16b1cb0462ad905bd6dc96d34881053a12eb4a375233f81677fc9439f628fe0b0445e8535c60b5559597fbd5f80e"
+	ctx := context.Background()
+
+	if ok, err := ing.IngestProvenance(ctx, "t1", "pypi-published", "sigstore", digest, bundle); err != nil || !ok {
+		t.Fatalf("genuine bundle: verified = %v, err = %v", ok, err)
+	}
+	wrong := "sha512:" + digest[len("sha512:"):len(digest)-1] + "0"
+	if ok, err := ing.IngestProvenance(ctx, "t1", "pypi-published", "sigstore", wrong, bundle); err != nil || ok {
+		t.Fatalf("bundle for another digest: verified = %v, err = %v, want not verified and no error", ok, err)
+	}
+	if ok, err := ing.IngestProvenance(ctx, "t1", "pypi-published", "sigstore", digest, []byte("not a bundle")); err != nil || ok {
+		t.Fatalf("malformed evidence: verified = %v, err = %v, want not verified and no error", ok, err)
+	}
+}

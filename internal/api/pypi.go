@@ -68,8 +68,14 @@ func registerPyPIRoutes(engine *gin.Engine, deps Deps) {
 		withPypiAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, registries.PyPI, "slug", plainErrors),
 		TenantRateLimit(deps))
+	pypi.GET("/simple/", pypiSimpleRootHandler(deps))
+	pypi.HEAD("/simple/", pypiSimpleRootHandler(deps))
 	pypi.GET("/simple/:name/", pypiSimpleHandler(deps))
+	pypi.HEAD("/simple/:name/", pypiSimpleHandler(deps))
 	pypi.GET("/files/:name/*path", pypiFileHandler(deps))
+	pypi.HEAD("/files/:name/*path", pypiFileHandler(deps))
+	pypi.GET("/integrity/:name/:version/:filename/provenance", pypiProvenanceHandler(deps))
+	pypi.HEAD("/integrity/:name/:version/:filename/provenance", pypiProvenanceHandler(deps))
 	// `twine upload` publishes to a hosted registry; ResolveRegistry has
 	// already checked the pypi:publish permission for the POST, and the
 	// hosted-registry license is checked per upload inside the handler. No
@@ -90,6 +96,73 @@ func pypiUploadHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// pypiMirrorHeadRefused answers a HEAD to a mirror, which only serves GET:
+// answering it would fetch the whole upstream object, and it reports whether
+// it did.
+func pypiMirrorHeadRefused(c *gin.Context, reg registries.Registry) bool {
+	if c.Request.Method != http.MethodHead || reg.Kind == registries.KindHosted {
+		return false
+	}
+	c.Header("Allow", http.MethodGet)
+	c.Status(http.StatusMethodNotAllowed)
+	return true
+}
+
+// pypiSimpleRootHandler serves the simple index's root page: the projects of
+// a hosted registry.
+//
+// @Summary		PyPI simple index root
+// @Description	On a hosted registry, lists the registry's projects (PEP 691 JSON or PEP 503 HTML per
+// @Description	Accept, Vary: Accept, ETag and 304). A mirror does not list its upstream's projects
+// @Description	and answers 404.
+// @Tags			pypi
+// @Security		BasicAuth
+// @Param			slug	path	string	true	"Registry slug"
+// @Success		200	{object}	object	"PEP 691 root JSON document, or the PEP 503 HTML page"
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		404	{string}	string	"unknown registry, or a mirror"
+// @Failure		406	{string}	string	"no acceptable representation"
+// @Router			/pypi/{slug}/simple/ [get]
+func pypiSimpleRootHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind != registries.KindHosted || deps.PyPIHosted == nil {
+			c.String(http.StatusNotFound, "this registry does not list its projects")
+			return
+		}
+		deps.PyPIHosted.ServeSimpleRoot(c, reg)
+	}
+}
+
+// pypiProvenanceHandler serves a hosted file's PEP 740 provenance.
+//
+// @Summary		PyPI file provenance
+// @Description	On a hosted registry, the PEP 740 provenance object for a file: the attestations its
+// @Description	upload carried (application/vnd.pypi.integrity.v1+json). 404 when the file has
+// @Description	none, was removed or does not exist. A mirror answers 404.
+// @Tags			pypi
+// @Security		BasicAuth
+// @Produce		json
+// @Param			slug		path	string	true	"Registry slug"
+// @Param			name		path	string	true	"Project name"
+// @Param			version		path	string	true	"Release version"
+// @Param			filename	path	string	true	"File name"
+// @Success		200	{object}	object	"PEP 740 provenance object"
+// @Failure		401	{string}	string	"missing/invalid token"
+// @Failure		404	{string}	string	"unknown registry, file or provenance"
+// @Router			/pypi/{slug}/integrity/{name}/{version}/{filename}/provenance [get]
+func pypiProvenanceHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		name, ok := pypiValidNormalizedName(c.Param("name"))
+		if reg.Kind != registries.KindHosted || deps.PyPIHosted == nil || !ok {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
+		deps.PyPIHosted.ServeProvenance(c, reg, name, c.Param("version"), c.Param("filename"))
+	}
+}
+
 // pypiSimpleHandler serves a project's simple index. A mirror proxies its
 // upstream's page through cache.Gateway.FetchMetadataLiveStale — credentialed,
 // rate-limited against the upstream's own budget, coalesced, reputation-checked
@@ -103,18 +176,26 @@ func pypiUploadHandler(deps Deps) gin.HandlerFunc {
 // @Description	is rewritten to the registry's own files route; yanked, requires-python and
 // @Description	core-metadata information is kept. A name reserved by a hosted registry is a 403
 // @Description	with a plain-text reason, also when a copy is cached. On a hosted registry, builds
-// @Description	the index from the files uploaded to it; a project it does not have is a 404 and
-// @Description	never reaches an upstream.
+// @Description	the index (PEP 691 api-version 1.3: normalized name, versions, per-file size,
+// @Description	upload-time, requires-python, yanked, core-metadata, hashes and a provenance url
+// @Description	when the upload carried attestations) from the files uploaded to it. A project it
+// @Description	has never had is a 404 and never reaches an upstream; one whose releases were all
+// @Description	removed is a 200 with no files. The response has a strong ETag per representation
+// @Description	that changes on every write to the project, so If-None-Match is a 304; HEAD is
+// @Description	supported on hosted registries.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
 // @Success		200	{object}	object	"PEP 691 simple-index JSON document, or the PEP 503 HTML page"
+// @Success		304	"not modified (hosted registries: If-None-Match matched the ETag)"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		403	{string}	string	"name reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry or project"
+// @Failure		405	{string}	string	"HEAD on a mirror"
 // @Failure		406	{string}	string	"no acceptable representation"
 // @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/pypi/{slug}/simple/{name}/ [head]
 // @Router			/pypi/{slug}/simple/{name}/ [get]
 func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -125,6 +206,9 @@ func pypiSimpleHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		reg := RegistryFrom(c)
+		if pypiMirrorHeadRefused(c, reg) {
+			return
+		}
 		if raw != name {
 			// PEP 503: a repository MAY redirect unnormalized URLs to the
 			// canonical normalized URL.
@@ -368,19 +452,26 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 // @Description	host or a host its own index for the project names is served. The file name must
 // @Description	belong to the project in the path (404 otherwise), and a name reserved by a hosted
 // @Description	registry is a 403 also for cached files. On a hosted registry, serves a ready file
-// @Description	uploaded to it (or its `.metadata` core metadata when it has one); a removed or
-// @Description	unknown file is a 404 and never reaches an upstream. path captures the whole
-// @Description	remaining path.
+// @Description	uploaded to it (or its `.metadata` core metadata when it has one), yanked or not;
+// @Description	a removed or unknown file is a 404 and never reaches an upstream. Hosted files
+// @Description	carry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support
+// @Description	HEAD, If-None-Match (304), Range and If-Range (206, served from a temporary copy).
+// @Description	path captures the whole remaining path.
 // @Tags			pypi
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Package name"
 // @Param			path	path	string	true	"File path"
 // @Success		200	{file}		binary
+// @Success		206	{file}		binary	"hosted: the requested byte range"
+// @Success		304	"not modified (hosted: If-None-Match matched the ETag)"
 // @Failure		401	{string}	string	"missing/invalid token"
 // @Failure		403	{string}	string	"name reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry or file"
+// @Failure		405	{string}	string	"HEAD on a mirror"
+// @Failure		416	{string}	string	"hosted: range not satisfiable"
 // @Failure		502	{string}	string	"upstream unavailable"
+// @Router			/pypi/{slug}/files/{name}/{path} [head]
 // @Router			/pypi/{slug}/files/{name}/{path} [get]
 func pypiFileHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -399,6 +490,9 @@ func pypiFileHandler(deps Deps) gin.HandlerFunc {
 		// A hosted registry serves only its own files, as the index route
 		// above does.
 		reg := RegistryFrom(c)
+		if pypiMirrorHeadRefused(c, reg) {
+			return
+		}
 		if reg.Kind == registries.KindHosted {
 			if deps.PyPIHosted == nil {
 				c.String(http.StatusNotFound, "file not found")
