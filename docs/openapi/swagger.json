@@ -10132,6 +10132,37 @@
                 }
             }
         },
+        "/npm/{slug}/-/whoami": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Served at /npm/{slug}/-/whoami as part of the npm registry protocol\nroute; answers {\"username\": ...} for the calling token.",
+                "tags": [
+                    "npm"
+                ],
+                "summary": "npm whoami",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{username}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
         "/npm/{slug}/{pkg}": {
             "get": {
                 "security": [
@@ -10139,7 +10170,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Package metadata when pkg has no \"/-/\" tarball segment, or a tarball\nfetch when it does; name/version returns one version's document. A\nhosted registry serves what was published to it; a mirror proxies the\nupstream URL of its registry row (with the registry's upstream\ncredential, if any) and rewrites dist.tarball URLs to point back here.\nA mirror answers 403 for a name reserved by a hosted registry or ever\npublished to one in this tenant, including content it has cached. pkg\ncaptures the whole remaining path; it's not a single path segment.",
+                "description": "Package metadata when pkg has no \"/-/\" tarball segment, or a tarball\nfetch when it does; name/version returns one version's document (on a\nhosted registry a dist-tag such as latest works too). A hosted registry\nserves what was published to it: the full packument with publish times,\nor the abbreviated install document for the application/vnd.npm.install-v1+json\nAccept (Vary: Accept), with an ETag and 304 for If-None-Match. It also\nanswers -/ping, -/package/{name}/visibility and -/package/{name}/dist-tags.\nA mirror proxies the\nupstream URL of its registry row (with the registry's upstream\ncredential, if any) and rewrites dist.tarball URLs to point back here.\nA mirror answers 403 for a name reserved by a hosted registry or ever\npublished to one in this tenant, including content it has cached. pkg\ncaptures the whole remaining path; it's not a single path segment.",
                 "tags": [
                     "npm"
                 ],
