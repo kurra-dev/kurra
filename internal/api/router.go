@@ -94,6 +94,9 @@ type NpmHosted interface {
 type MavenHosted interface {
 	ServeFile(c *gin.Context, reg registries.Registry, path string)
 	HandlePut(c *gin.Context)
+	// ServeUnsupported answers a method the layout does not use (POST, PATCH,
+	// DELETE): 405, and the refused attempt is audited.
+	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
 // NuGetHosted serves the NuGet registries of kind hosted — see

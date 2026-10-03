@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -43,6 +44,81 @@ func clientEnv(t *testing.T) *env {
 // the script is returned with its output and exit status.
 func runClient(t *testing.T, e *env, image, script string) map[string]clientStep {
 	t.Helper()
+	steps, _ := runClientLogged(t, e, image, script)
+	return steps
+}
+
+// loggedRequest is one request the client sent, as the server saw it.
+type loggedRequest struct {
+	method, path string
+	status       int
+	conditional  bool // sent If-None-Match or If-Modified-Since
+}
+
+// requestLog records the requests a client container sent.
+type requestLog struct {
+	mu   sync.Mutex
+	rows []loggedRequest
+}
+
+func (l *requestLog) add(r loggedRequest) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rows = append(l.rows, r)
+}
+
+// count returns how many logged requests of the method have a path ending in
+// suffix and, when status is non-zero, that status.
+func (l *requestLog) count(method, suffix string, status int) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, r := range l.rows {
+		if r.method == method && strings.HasSuffix(r.path, suffix) && (status == 0 || r.status == status) {
+			n++
+		}
+	}
+	return n
+}
+
+// countConditional is count restricted to requests that carried a validator.
+func (l *requestLog) countConditional(suffix string, status int) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, r := range l.rows {
+		if r.conditional && strings.HasSuffix(r.path, suffix) && (status == 0 || r.status == status) {
+			n++
+		}
+	}
+	return n
+}
+
+func (l *requestLog) dump() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var b strings.Builder
+	for _, r := range l.rows {
+		fmt.Fprintf(&b, "%s %s %d cond=%v\n", r.method, r.path, r.status, r.conditional)
+	}
+	return b.String()
+}
+
+// statusRecorder keeps the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// runClientLogged is runClient that also returns the requests the client sent.
+func runClientLogged(t *testing.T, e *env, image, script string) (map[string]clientStep, *requestLog) {
+	t.Helper()
+	log := &requestLog{}
 	if os.Getenv("KURRA_TEST_SKIP_MAVEN_CLIENTS") != "" {
 		t.Skip("KURRA_TEST_SKIP_MAVEN_CLIENTS is set")
 	}
@@ -57,7 +133,14 @@ func runClient(t *testing.T, e *env, image, script string) map[string]clientStep
 		t.Skipf("cannot listen on all interfaces: %v", err)
 	}
 	var router http.Handler
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { router.ServeHTTP(w, r) }))
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		router.ServeHTTP(rec, r)
+		log.add(loggedRequest{
+			method: r.Method, path: r.URL.Path, status: rec.status,
+			conditional: r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Modified-Since") != "",
+		})
+	}))
 	_ = srv.Listener.Close()
 	srv.Listener = ln
 	srv.Start()
@@ -97,7 +180,7 @@ mkdir -p /work && cd /work
 		_, _ = fmt.Sscanf(m[3], "%d", &rc)
 		steps[m[1]] = clientStep{output: m[2], rc: rc}
 	}
-	return steps
+	return steps, log
 }
 
 // expectStep fails the test unless the step ran, exited with want (0 or
@@ -297,4 +380,87 @@ step snapshot-metadata curl -s -u "ci:$TOKEN" "$REPO/com/acme/mvn/lib/1.1.0-SNAP
 	expectStep(t, steps, "metadata", true, "<release>1.0.0</release>")
 	expectStep(t, steps, "jar", true, "jar bytes")
 	expectStep(t, steps, "snapshot-metadata", true, "<buildNumber>2</buildNumber>")
+}
+
+// gradleHeaderFuncs publish and resolve with the token in a Bearer header
+// (Gradle's HttpHeaderCredentials) instead of a user name and password.
+const gradleHeaderFuncs = `
+publish_header() { # DIR VERSION
+  export VERSION=$2
+  mkdir -p $1/src/main/java/acme && cd $1 || return 1
+  echo "rootProject.name = 'bearer-client'" > settings.gradle
+  echo 'package acme; public class Hi {}' > src/main/java/acme/Hi.java
+  cat > build.gradle <<'GRADLE'
+plugins { id 'java-library'; id 'maven-publish' }
+group = 'com.acme.bearer'
+version = System.getenv('VERSION')
+publishing {
+  publications { mavenJava(MavenPublication) { from components.java } }
+  repositories {
+    maven {
+      url = uri(System.getenv('REPO'))
+      allowInsecureProtocol = true
+      credentials(HttpHeaderCredentials) { name = 'Authorization'; value = 'Bearer ' + System.getenv('TOKEN') }
+      authentication { header(HttpHeaderAuthentication) }
+    }
+  }
+}
+GRADLE
+  gradle --no-daemon -q publish
+}
+resolve_header() { # GAV [gradle flags]
+  export GAV=$1; shift
+  d=/work/use-$RANDOM; mkdir -p $d && cd $d || return 1
+  echo "rootProject.name = 'consumer'" > settings.gradle
+  cat > build.gradle <<'GRADLE'
+repositories {
+  maven {
+    url = uri(System.getenv('REPO'))
+    allowInsecureProtocol = true
+    credentials(HttpHeaderCredentials) { name = 'Authorization'; value = 'Bearer ' + System.getenv('TOKEN') }
+    authentication { header(HttpHeaderAuthentication) }
+  }
+}
+configurations { c }
+dependencies { c System.getenv('GAV') }
+tasks.register('resolve') { doLast { configurations.c.files.each { println 'RESOLVED ' + it.name } } }
+GRADLE
+  # The same cache for both resolutions, so the second one revalidates what
+  # the first one stored.
+  GRADLE_USER_HOME=/tmp/gradle-home-bearer gradle --no-daemon -q "$@" resolve
+}
+`
+
+// Gradle publishes and resolves with the token in a Bearer header, and a
+// refreshing resolution revalidates what it cached with the validators the
+// registry sent: the generated metadata and the files answer 304 to the
+// conditional requests Gradle sends.
+func TestGradle_BearerHeaderAndRevalidation(t *testing.T) {
+	e := clientEnv(t)
+	script := gradleHeaderFuncs + `
+step publish publish_header /work/bearer 1.0.0
+step resolve resolve_header com.acme.bearer:bearer-client:latest.release
+step refresh resolve_header com.acme.bearer:bearer-client:latest.release --refresh-dependencies
+`
+	steps, log := runClientLogged(t, e, gradleImage, script)
+	expectStep(t, steps, "publish", true, "")
+	expectStep(t, steps, "resolve", true, "RESOLVED bearer-client-1.0.0.jar")
+	expectStep(t, steps, "refresh", true, "RESOLVED bearer-client-1.0.0.jar")
+
+	// The Bearer header is sent preemptively: no request was challenged.
+	if n := log.count("GET", "", http.StatusUnauthorized) + log.count("PUT", "", http.StatusUnauthorized) + log.count("HEAD", "", http.StatusUnauthorized); n != 0 {
+		t.Errorf("%d requests were answered 401 although the header carried the token\n%s", n, log.dump())
+	}
+	// The refresh asks with HEAD (Gradle compares the checksum headers it
+	// gets back) and does not download the jar a second time.
+	const jar = "/bearer-client-1.0.0.jar"
+	if got := log.count("GET", jar, http.StatusOK); got != 1 {
+		t.Errorf("the jar was downloaded %d times, want 1\n%s", got, log.dump())
+	}
+	if got := log.count("HEAD", jar, http.StatusOK); got < 1 {
+		t.Errorf("the refresh sent no HEAD for the jar\n%s", log.dump())
+	}
+	if got := log.count("HEAD", "/maven-metadata.xml", http.StatusOK); got < 1 {
+		t.Errorf("the refresh sent no HEAD for the metadata\n%s", log.dump())
+	}
 }

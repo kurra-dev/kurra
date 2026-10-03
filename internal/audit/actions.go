@@ -56,6 +56,7 @@ const (
 	ActionHostedUnyank               = "hosted.unyank"
 	ActionHostedUnlist               = "hosted.unlist"
 	ActionHostedRelist               = "hosted.relist"
+	ActionHostedDeployFile           = "hosted.deploy_file"
 	ActionHostedDistTag              = "hosted.dist_tag"
 	ActionHostedRefused              = "hosted.refused"
 	ActionHostedRestore              = "hosted.restore"

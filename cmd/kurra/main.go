@@ -873,6 +873,7 @@ func main() {
 		Store:          mavenPackages,
 		Gateway:        gateway,
 		Usage:          usageStore,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:    entitlementChecker,
 		SigningKeys:    signingkeyspg.New(database),
 		Provenance:     mavenProvenanceIngester(provenanceIngester),

@@ -6,19 +6,26 @@ Every route is under `/maven/{slug}/`, where `{slug}` is the slug of one of the
 tenant's Maven registries; `{path}` is the Maven 2 layout path below it. An
 unknown or removed slug is a 404, and so is every unprefixed path. Errors are
 plain text. The 401 of every route carries `WWW-Authenticate: Basic realm="kurra"`;
-the credential is the Basic password (any username).
+the credential is the Basic password (any username), a Bearer header, or the user
+name of a Basic header with an empty password.
 
 | Method | Path | Registry | Notes |
 |---|---|---|---|
 | `GET` | `/maven/{slug}/{path}` | both | Mirror: `maven-metadata.xml` (and `maven-metadata.xml.*`, any depth) and `.meta/` files live-proxied unmodified (served stale when the upstream is down or throttling), everything else cache-through, all from the registry's own upstream URL and credential; 400 for an unsafe or malformed path, 403 for a group or artifact a hosted registry reserves or ever held (also when a copy is cached), 404 (or 410) for what the upstream does not have, 429 or 503 with `Retry-After` while the upstream is throttling and no copy exists, 502 for another upstream failure, an upstream 401 or 403, or an upstream credential that cannot be resolved. Hosted: a file, a checksum of it (`.sha1`, `.md5`, `.sha256`, `.sha512`) or the generated `maven-metadata.xml`; 404 for anything it does not have, including a version that is still staged or was removed and `.meta/prefixes.txt`; 502 when storage fails. Never reaches an upstream. |
-| `HEAD` | `/maven/{slug}/{path}` | hosted | The headers of the same `GET`. A mirror answers 404. |
+| `HEAD` | `/maven/{slug}/{path}` | hosted | The headers of the same `GET` (a file's HEAD checks that its object is in storage). A mirror answers 404. |
 | `PUT` | `/maven/{slug}/{path}` | hosted | A deploy: a file, a checksum sidecar, a signature, a Sigstore bundle or `maven-metadata.xml`. `maven:publish` and the hosted-registry license. 201, 400, 401, 403, 404, 409, 413, 424, 502, 503. A mirror answers 405 with `Allow: GET`. |
-| `POST`, `PATCH`, `DELETE` | `/maven/{slug}/{path}` | both | 405 with `Allow` (`GET, HEAD, PUT` on a hosted registry, `GET` on a mirror). |
+| `POST`, `PATCH`, `DELETE` | `/maven/{slug}/{path}` | both | 405 with `Allow` (`GET, HEAD, PUT` on a hosted registry, where the attempt is audited; `GET` on a mirror, where a token without `maven:publish` gets 403 instead). Nothing changes. |
 
 A hosted file is served with `Content-Length`, `Content-Type` by extension, a
-strong `ETag` (its sha256, answering `If-None-Match` with 304) and
-`x-checksum-sha1`, `x-checksum-md5`, `x-checksum-sha256` and `x-checksum-sha512`
-headers. The generated metadata carries the same checksum headers and `ETag`.
+strong `ETag` (its sha256), `Last-Modified`, `Accept-Ranges: bytes`, `Cache-Control:
+private` and `x-checksum-sha1`, `x-checksum-md5`, `x-checksum-sha256` and
+`x-checksum-sha512` headers. `If-None-Match` and `If-Modified-Since` answer 304;
+`Range` and `If-Range` answer 206 (or 416 for a range outside the file). The
+generated metadata carries the same checksum headers, a strong `ETag` (the digest
+of the document), `Last-Modified` from its `lastUpdated` and `Cache-Control:
+private, no-cache`, and answers conditional requests the same way; each checksum
+of a file or of the metadata has a tag of its own. See
+[the README](README.md#reading-validators-and-ranges).
 
 The status of a deploy tells the client what to do:
 
@@ -26,7 +33,7 @@ The status of a deploy tells the client what to do:
 |---|---|
 | 201 | Stored (or identical to what is stored), or a sidecar or metadata document accepted. |
 | 400 | Not a layout path, a file not named for its directory, a version the registry's `version_policy` refuses, a checksum that is malformed or does not match, malformed or mismatched `maven-metadata.xml`, a snapshot build with no files, a version a signature policy refuses, or a signature that does not verify on an available version. |
-| 403 | The organization has no hosted-registry license, or the token lacks `maven:publish`. |
+| 403 | The organization has no hosted-registry license, or the token lacks `maven:publish`. The attempt is audited either way. |
 | 409 | Different bytes at a path of an available version, a removed version, or a staged version held by another principal. |
 | 413 | A body past its limit. |
 | 424 | The tenant has no storage bucket. |
@@ -41,7 +48,7 @@ the slug is permanent). `version_policy` is `release`, `snapshot` or `mixed` and
 
 | Method | Path | Notes |
 |---|---|---|
-| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:publish`; not license-gated. 204; 403, 404 (no such deployed version), 409 (a mirror). A release is tombstoned for good, a snapshot deleted. |
+| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:publish`; not license-gated; audited, a refusal included. 204; 403, 404 (no such deployed version), 409 (a mirror). A release is tombstoned for good, a snapshot deleted. |
 | `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:promote` | Make a staged version available. `registries:admin`; not license-gated. 200 `{"group_id","artifact_id","version","state"}`; 400 (the signature policy refuses it), 403, 404, 409 (a mirror, a removed version, files still being written). |
 
 `groupId` and `artifactId` are the literal coordinates, and `version` the literal

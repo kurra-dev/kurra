@@ -225,6 +225,74 @@ An ingress in front of kurra must allow the largest jar: nginx's default
 `client_max_body_size` of 1 MiB fails any larger deploy, and request buffering
 should be off.
 
+### Reading, validators and ranges
+
+Only available versions are read: the files of a staged version and its entry in
+`maven-metadata.xml` do not exist for readers (404), so a client never sees a
+half-deployed version. `maven-metadata.xml` is regenerated from what is
+available on every read, in Maven's version order, with `lastUpdated` moving
+forward on each change, and its four checksums come from the same generation as
+the document, so a body and the checksum fetched after it never straddle a deploy.
+
+Every hosted response carries validators:
+
+| Response | `ETag` | `Last-Modified` |
+|---|---|---|
+| A file | its sha256, quoted | when the file was stored, or its version became available if later |
+| A checksum of a file | `"<sha256>-<algorithm>"`, a tag of its own | the file's |
+| `maven-metadata.xml` | the sha256 of the generated document | its `lastUpdated` (a group-level document has none) |
+| A checksum of the metadata | `"<document sha256>-<algorithm>"` | the document's |
+
+`If-None-Match` and `If-Modified-Since` answer 304 with no body. A file also
+sends `Accept-Ranges: bytes` and answers `Range` and `If-Range` with 206
+([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#name-range-requests)); storage
+streams whole objects, so a ranged request is served from a temporary copy while
+a plain GET streams straight through. `Cache-Control` is `private` for files and
+`private, no-cache` for metadata, so a proxy never shares them and a client
+revalidates the metadata.
+
+HEAD is answered on every route with the headers of the GET. Maven Resolver reads
+the `x-checksum-sha1`, `-md5`, `-sha256` and `-sha512` headers
+([resolver configuration](https://maven.apache.org/resolver/configuration.html),
+`aether.checksums.smartChecksums`) instead of fetching the checksum files, and
+Gradle's refreshing resolution asks with HEAD and compares them to what it cached,
+so it downloads nothing again. A HEAD checks that the object is in storage. The
+Gradle module metadata file (`.module`) is stored and served as deployed, with a
+JSON content type, like any other file. `.meta/prefixes.txt` (Maven 4) and other
+paths outside the layout are a 404 on GET and HEAD.
+
+Downloads are metered with the bytes served; a HEAD, a 304, a checksum, the
+metadata and a miss are not downloads.
+
+### Credentials and refusals
+
+A client's token is accepted as the Basic password (`settings.xml` and Gradle's
+`credentials { username; password }`), as a Bearer header (Gradle's
+`HttpHeaderCredentials` with `HttpHeaderAuthentication`, Maven's `<httpHeaders>`
+configuration), or as the user name of a Basic header with an empty password. A
+request without one, or with one that is not valid, is a 401 with
+`WWW-Authenticate: Basic realm="kurra"`; the token is never echoed.
+
+Maven has no yank, unlist, deprecate or delete on the wire (Central itself does not
+let a released component change:
+[FAQ](https://central.sonatype.org/faq/can-i-change-a-component/)), so kurra has
+no flag for a version; removal is the administrator's action below. A method the
+layout does not use (POST, PATCH, DELETE) is a 405 with `Allow: GET, HEAD, PUT`
+that changes nothing; for DELETE the message says where removal is done.
+
+Every write is audited through the hosted-registry governance seam, with the
+principal, the registry and the coordinates it named:
+
+| Event | Action | When |
+|---|---|---|
+| A file stored | `hosted.deploy_file` | a content file, signature or Sigstore bundle was stored (`changed=true`) or found stored with identical bytes (`changed=false`); plugin entries merged from a group-level `maven-metadata.xml` |
+| A version available | `hosted.publish` | the metadata commit, the last file of a committed version, a snapshot build's commit or an administrator's promotion made it readable |
+| A removal | `hosted.delete` | an administrator removed a version |
+| A refusal | `hosted.refused` | any deploy, removal or promotion that did not succeed: a missing permission, no license, an invalid path or checksum, a signature that does not verify, a conflict, a storage failure, an unsupported method. The line carries the operation, the status and the reason the client was told, and its outcome is one of `refused`, `conflict`, `unsupported` or `failed` |
+
+Checksum sidecars and metadata uploads that change nothing are not audited when
+they succeed; a refused one is.
+
 ### Snapshots
 
 A timestamped file `a-1.0-20260101.120000-3.jar` belongs to build `20260101.120000`

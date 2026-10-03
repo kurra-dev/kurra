@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 )
@@ -77,6 +78,19 @@ type pluginEntry struct {
 
 // lastUpdatedFormat is the layout of lastUpdated and updated, in UTC.
 const lastUpdatedFormat = "20060102150405"
+
+// modified is when the document last changed, from its lastUpdated; zero
+// for a group-level document, which has none.
+func (d metadataDoc) modified() time.Time {
+	if d.Versioning == nil || d.Versioning.LastUpdated == "" {
+		return time.Time{}
+	}
+	t, err := time.ParseInLocation(lastUpdatedFormat, d.Versioning.LastUpdated, time.UTC)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
 
 // generated is a metadata document with the digests its sidecars serve.
 type generated struct {

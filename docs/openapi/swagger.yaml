@@ -7976,7 +7976,8 @@ paths:
         a signature that does not verify, or a missing or unverified one when the
         registry requires signatures, answers 400 and the version stays staged. A
         version that is already available is returned unchanged. For a snapshot, every
-        staged build is promoted. Not gated on the hosted-registry license. The path
+        staged build is promoted. Not gated on the hosted-registry license. Every
+        attempt is audited, a refused one included. The path
         segment is the version followed by `:promote`, for example `1.0.0:promote`.
       parameters:
       - description: Tenant ID
@@ -8050,7 +8051,8 @@ paths:
         the only way to remove a deployed version. Clients that already downloaded the
         version keep their copy, and a client that cached the 404 keeps it until its
         update interval passes or it runs with `-U`. Not gated on the hosted-registry
-        license, so a lapsed organization can still remove its versions.
+        license, so a lapsed organization can still remove its versions. Every
+        attempt is audited, a refused one included.
       parameters:
       - description: Tenant ID
         in: path
@@ -12544,8 +12546,13 @@ paths:
         deployed, with x-checksum headers, and maven-metadata.xml is generated from the
         versions that are available: versions of the artifact in Maven's version order,
         the latest ready build of a snapshot, the plugin prefixes of a group. A version
-        still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is
-        answered with the same headers. A mirror works from its own upstream URL and
+        still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. Every
+        response carries a strong ETag (a file's sha256; the digest of a generated
+        document, or of a checksum, with its own tag) and Last-Modified, so
+        If-None-Match and If-Modified-Since answer 304; a file answers Range and
+        If-Range with 206 (Accept-Ranges: bytes). HEAD is answered with the same
+        headers. The token is the Basic password, a Bearer header, or the user name of a
+        Basic header with an empty password; a 401 carries a Basic challenge. A mirror works from its own upstream URL and
         upstream credential: maven-metadata.xml (and its checksums) and `.meta/` files
         are live-proxied unmodified (denied prefixes stay listed in a passed-through
         prefixes.txt, and are refused when requested), served stale when the upstream is
@@ -12573,6 +12580,12 @@ paths:
           description: maven-metadata.xml, or the requested jar/pom/checksum bytes
           schema:
             type: object
+        "206":
+          description: the requested range of a hosted file
+          schema:
+            type: object
+        "304":
+          description: 'not modified: the validators match'
         "400":
           description: invalid maven path
           schema:
@@ -12606,7 +12619,8 @@ paths:
     head:
       description: |-
         On a hosted registry the same headers as GET (Content-Length, Content-Type,
-        ETag and the x-checksum headers) without the body. A mirror answers 404.
+        ETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,
+        and 304 for matching validators. A mirror answers 404.
       parameters:
       - description: Registry slug
         in: path
@@ -12623,6 +12637,8 @@ paths:
           description: headers only
           schema:
             type: string
+        "304":
+          description: 'not modified: the validators match'
         "400":
           description: invalid maven path
           schema:
@@ -12653,8 +12669,11 @@ paths:
         (.sigstore.json) are stored and served as deployed. The registry's version policy
         decides whether release or snapshot versions are accepted, and its signature
         policy whether a version needs verified signatures before it becomes available.
-        A request without a valid token gets 401 with a Basic challenge. The
-        hosted-registry license is required; a mirror answers 405.
+        A request without a valid token gets 401 with a Basic challenge. The token
+        needs the maven:publish permission (403 otherwise) and the hosted-registry
+        license is required; a mirror answers 405. Every attempt is audited: each file
+        stored (and one found already stored), the version becoming available, and each
+        refusal with the coordinates it named and the reason given.
       parameters:
       - description: Registry slug
         in: path
@@ -12677,7 +12696,7 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed
+          description: missing the maven:publish permission, or not licensed
           schema:
             type: string
         "404":

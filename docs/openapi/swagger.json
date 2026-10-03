@@ -7350,7 +7350,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Makes a staged\nversion available to readers, whatever principal deployed it, for publishers\nthat never upload maven-metadata.xml (curl, custom tooling). The version must\nhave no file still being written, and the registry's signature policy applies:\na signature that does not verify, or a missing or unverified one when the\nregistry requires signatures, answers 400 and the version stays staged. A\nversion that is already available is returned unchanged. For a snapshot, every\nstaged build is promoted. Not gated on the hosted-registry license. The path\nsegment is the version followed by `:promote`, for example `1.0.0:promote`.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Makes a staged\nversion available to readers, whatever principal deployed it, for publishers\nthat never upload maven-metadata.xml (curl, custom tooling). The version must\nhave no file still being written, and the registry's signature policy applies:\na signature that does not verify, or a missing or unverified one when the\nregistry requires signatures, answers 400 and the version stays staged. A\nversion that is already available is returned unchanged. For a snapshot, every\nstaged build is promoted. Not gated on the hosted-registry license. Every\nattempt is audited, a refused one included. The path\nsegment is the version followed by `:promote`, for example `1.0.0:promote`.",
                 "produces": [
                     "application/json"
                 ],
@@ -7442,7 +7442,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `maven:publish` permission on `tenant_id`. Removes the version at\nonce: every file answers 404 and the version leaves maven-metadata.xml. A\nremoved release also gets a permanent tombstone, so the same version can never be\ndeployed again, and its content is kept in storage. A snapshot is mutable content\nand a version that was never made available has nothing to protect: both are\ndeleted outright. `mvn deploy`'s own protocol has no delete operation, so this is\nthe only way to remove a deployed version. Clients that already downloaded the\nversion keep their copy, and a client that cached the 404 keeps it until its\nupdate interval passes or it runs with `-U`. Not gated on the hosted-registry\nlicense, so a lapsed organization can still remove its versions.",
+                "description": "Requires the `maven:publish` permission on `tenant_id`. Removes the version at\nonce: every file answers 404 and the version leaves maven-metadata.xml. A\nremoved release also gets a permanent tombstone, so the same version can never be\ndeployed again, and its content is kept in storage. A snapshot is mutable content\nand a version that was never made available has nothing to protect: both are\ndeleted outright. `mvn deploy`'s own protocol has no delete operation, so this is\nthe only way to remove a deployed version. Clients that already downloaded the\nversion keep their copy, and a client that cached the 404 keeps it until its\nupdate interval passes or it runs with `-U`. Not gated on the hosted-registry\nlicense, so a lapsed organization can still remove its versions. Every\nattempt is audited, a refused one included.",
                 "produces": [
                     "application/json"
                 ],
@@ -13648,7 +13648,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). On a hosted registry a file, its\nchecksums (.sha1, .md5, .sha256, .sha512) and signature (.asc) are served as\ndeployed, with x-checksum headers, and maven-metadata.xml is generated from the\nversions that are available: versions of the artifact in Maven's version order,\nthe latest ready build of a snapshot, the plugin prefixes of a group. A version\nstill being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is\nanswered with the same headers. A mirror works from its own upstream URL and\nupstream credential: maven-metadata.xml (and its checksums) and `.meta/` files\nare live-proxied unmodified (denied prefixes stay listed in a passed-through\nprefixes.txt, and are refused when requested), served stale when the upstream is\ndown, and answered with the upstream's own 429 or 503 and Retry-After when it\nis throttling and no copy exists; everything else (a specific version's\njar/pom/checksum) is cache-through under the registry's own prefix, immutable\nonce published. An upstream 404 or 410 is answered as it is; a 401 or 403 from\nthe upstream is a 502. A group or artifact reserved by a hosted registry, or ever\ndeployed to one, is a 403 on a mirror (also when a copy is cached), checked on\nevery reading of the path: com/acme/billing is the group com.acme.billing and the\nartifact billing of com.acme.",
+                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). On a hosted registry a file, its\nchecksums (.sha1, .md5, .sha256, .sha512) and signature (.asc) are served as\ndeployed, with x-checksum headers, and maven-metadata.xml is generated from the\nversions that are available: versions of the artifact in Maven's version order,\nthe latest ready build of a snapshot, the plugin prefixes of a group. A version\nstill being deployed is invisible (404). `.meta/prefixes.txt` is a 404. Every\nresponse carries a strong ETag (a file's sha256; the digest of a generated\ndocument, or of a checksum, with its own tag) and Last-Modified, so\nIf-None-Match and If-Modified-Since answer 304; a file answers Range and\nIf-Range with 206 (Accept-Ranges: bytes). HEAD is answered with the same\nheaders. The token is the Basic password, a Bearer header, or the user name of a\nBasic header with an empty password; a 401 carries a Basic challenge. A mirror works from its own upstream URL and\nupstream credential: maven-metadata.xml (and its checksums) and `.meta/` files\nare live-proxied unmodified (denied prefixes stay listed in a passed-through\nprefixes.txt, and are refused when requested), served stale when the upstream is\ndown, and answered with the upstream's own 429 or 503 and Retry-After when it\nis throttling and no copy exists; everything else (a specific version's\njar/pom/checksum) is cache-through under the registry's own prefix, immutable\nonce published. An upstream 404 or 410 is answered as it is; a 401 or 403 from\nthe upstream is a 502. A group or artifact reserved by a hosted registry, or ever\ndeployed to one, is a 403 on a mirror (also when a copy is cached), checked on\nevery reading of the path: com/acme/billing is the group com.acme.billing and the\nartifact billing of com.acme.",
                 "tags": [
                     "maven"
                 ],
@@ -13675,6 +13675,15 @@
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    "206": {
+                        "description": "the requested range of a hosted file",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified: the validators match"
                     },
                     "400": {
                         "description": "invalid maven path",
@@ -13720,7 +13729,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "PUT of one Maven 2 layout path to a hosted registry. A new version starts\nstaged, invisible to readers; the artifact-level maven-metadata.xml the client\nuploads last commits it, and it becomes available as soon as none of its files\nis still being written. Re-running an interrupted deploy is safe: an identical\nfile answers 201 and changes nothing, and the principal that holds a staged\nversion may replace its files. A file of a version that is already available\nnever changes: different bytes answer 409. Another principal deploying a staged\nversion answers 409 until the first one's lease (one hour after its last write)\nexpires, so use a distinct token per pipeline. A removed release can never be\ndeployed again (409). Checksum sidecars (.sha1, .md5, .sha256, .sha512) are\nchecked against the deployed file (400 on a mismatch) and not stored: kurra\nserves the digests it computed. Signatures (.asc) and Sigstore bundles\n(.sigstore.json) are stored and served as deployed. The registry's version policy\ndecides whether release or snapshot versions are accepted, and its signature\npolicy whether a version needs verified signatures before it becomes available.\nA request without a valid token gets 401 with a Basic challenge. The\nhosted-registry license is required; a mirror answers 405.",
+                "description": "PUT of one Maven 2 layout path to a hosted registry. A new version starts\nstaged, invisible to readers; the artifact-level maven-metadata.xml the client\nuploads last commits it, and it becomes available as soon as none of its files\nis still being written. Re-running an interrupted deploy is safe: an identical\nfile answers 201 and changes nothing, and the principal that holds a staged\nversion may replace its files. A file of a version that is already available\nnever changes: different bytes answer 409. Another principal deploying a staged\nversion answers 409 until the first one's lease (one hour after its last write)\nexpires, so use a distinct token per pipeline. A removed release can never be\ndeployed again (409). Checksum sidecars (.sha1, .md5, .sha256, .sha512) are\nchecked against the deployed file (400 on a mismatch) and not stored: kurra\nserves the digests it computed. Signatures (.asc) and Sigstore bundles\n(.sigstore.json) are stored and served as deployed. The registry's version policy\ndecides whether release or snapshot versions are accepted, and its signature\npolicy whether a version needs verified signatures before it becomes available.\nA request without a valid token gets 401 with a Basic challenge. The token\nneeds the maven:publish permission (403 otherwise) and the hosted-registry\nlicense is required; a mirror answers 405. Every attempt is audited: each file\nstored (and one found already stored), the version becoming available, and each\nrefusal with the coordinates it named and the reason given.",
                 "tags": [
                     "maven"
                 ],
@@ -13755,7 +13764,7 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed",
+                        "description": "missing the maven:publish permission, or not licensed",
                         "schema": {
                             "type": "string"
                         }
@@ -13798,7 +13807,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a hosted registry the same headers as GET (Content-Length, Content-Type,\nETag and the x-checksum headers) without the body. A mirror answers 404.",
+                "description": "On a hosted registry the same headers as GET (Content-Length, Content-Type,\nETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,\nand 304 for matching validators. A mirror answers 404.",
                 "tags": [
                     "maven"
                 ],
@@ -13825,6 +13834,9 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    "304": {
+                        "description": "not modified: the validators match"
                     },
                     "400": {
                         "description": "invalid maven path",
