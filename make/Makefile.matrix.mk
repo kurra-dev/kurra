@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-helm-mirror test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -46,6 +46,10 @@ test-clients-oci: ## crane, skopeo, docker (classic + containerd stores), OCI co
 .PHONY: test-clients-helm
 test-clients-helm: ## Helm 4 + 3: hosted push/pull oci:// and repo add/update/pull per registry, ChartMuseum upload, immutable versions, provenance, strict mode, remove/restore, oversize 413
 	./tests/scripts/matrix/helm.sh
+
+.PHONY: test-clients-helm-mirror
+test-clients-helm-mirror: ## Helm 4 + 3: classic mirrors of an index.yaml repository: repo add/update/search/pull, cache, upstream credential, digest check, pruned versions, reserved charts, stale index
+	./tests/scripts/matrix/helm-mirror.sh
 
 .PHONY: test-clients-terraform
 test-clients-terraform: ## terraform + OpenTofu: hosted module/provider install on registry hostnames, strict mode, duplicates, remove/restore, mirror credential and reserved namespaces, oversize 413
