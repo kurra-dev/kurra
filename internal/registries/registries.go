@@ -183,7 +183,8 @@ func RetentionEnd(r Registry) time.Time {
 	if r.State != StateRemoved || r.DeletedAt == nil {
 		return time.Time{}
 	}
-	return r.DeletedAt.AddDate(0, 0, r.RetentionDays)
+	// UTC so a day is always 24h; local calendar days shift across DST.
+	return r.DeletedAt.UTC().AddDate(0, 0, r.RetentionDays)
 }
 
 // RestoreCutoff is the oldest removal time that can still be restored at now
@@ -191,7 +192,7 @@ func RetentionEnd(r Registry) time.Time {
 // the cutoff is past its retention (the same rule as PastRetention), for
 // content removed one item at a time instead of a whole registry.
 func RestoreCutoff(retentionDays int, now time.Time) time.Time {
-	return now.AddDate(0, 0, -retentionDays)
+	return now.UTC().AddDate(0, 0, -retentionDays)
 }
 
 // PastRetention reports whether r is a removed registry whose retention
