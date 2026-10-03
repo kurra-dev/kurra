@@ -21,9 +21,15 @@ RBAC permission beyond a valid token is needed. A hosted registry's rows are
 looked up only under the registry resolved from the host and the tenant that
 owns it, so one tenant's token never reaches another tenant's rows.
 
+Terraform and OpenTofu send only a bearer credential and do not wait for a
+challenge; a `401` still carries `WWW-Authenticate: Bearer realm="kurra"` and the
+registry protocols' `{"errors": [...]}` body. A write method on a protocol route
+needs the same token and is `405`, audited on a hosted registry.
+
 Publishing is different: the upload routes live on the API host, are admin-API
 routes (`withAdminAuth`), and need the `terraform_modules:write` permission and
-the hosted-registry license. kurra holds no private signing key, so there is no
+the hosted-registry license. The permission is checked inside the handler, after
+the registry is found, so a refused attempt is audited with the registry it named. kurra holds no private signing key, so there is no
 permission for signing: the tenant signs a provider's `SHA256SUMS` itself and
 kurra verifies the signature against a key registered on the registry.
 

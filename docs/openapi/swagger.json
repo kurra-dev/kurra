@@ -10006,7 +10006,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"name\", \"system\"\n(the module's target provider, such as \"aws\"), \"version\" (a semantic version, with\nor without a leading \"v\"; build metadata such as 1.0.0+build is kept for display\nand ignored for identity) and \"archive\" (the module as a gzip-compressed tar\narchive with its .tf files at the root). Addresses are case-insensitive and stored\nin lowercase. A release cannot be uploaded twice, in any spelling of its version,\nnor again after it was removed.",
+                "description": "Requires the `terraform_modules:write` permission on `tenant_id`, and a license\nthat includes hosted registries for the organization. Every attempt, refused\nones included, is audited. Multipart form: \"namespace\", \"name\", \"system\"\n(the module's target provider, such as \"aws\"), \"version\" (a semantic version, with\nor without a leading \"v\"; build metadata such as 1.0.0+build is kept for display\nand ignored for identity) and \"archive\" (the module as a gzip-compressed tar\narchive with its .tf files at the root). Addresses are case-insensitive and stored\nin lowercase. A release cannot be uploaded twice, in any spelling of its version,\nnor again after it was removed.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -10082,7 +10082,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: not licensed",
+                        "description": "forbidden: missing the terraform_modules:write permission, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -10115,7 +10115,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"type\" (for example\n\"random\" for terraform-provider-random), \"version\" (a semantic version, with or\nwithout a leading \"v\"), \"protocols\" (optional, comma separated plugin protocol\nversions such as \"5.0,6.0\"; \"5.0\" when omitted), \"shasums\" (the SHA256SUMS file),\n\"shasums_sig\" (its binary detached OpenPGP signature, made with `gpg --detach-sign`\nand not `--armor`) and one \"package\" file per platform, each named\nterraform-provider-\u003ctype\u003e_\u003cversion\u003e_\u003cos\u003e_\u003carch\u003e.zip. Every package must be listed\nin SHA256SUMS with its sha256, and the signature must verify against a public key\nregistered on the registry (see signing-keys): kurra verifies signatures and never\nsigns. A release cannot be uploaded twice, in any spelling of its version, nor\nagain after it was removed.",
+                "description": "Requires the `terraform_modules:write` permission on `tenant_id`, and a license\nthat includes hosted registries for the organization. Every attempt, refused\nones included, is audited. Multipart form: \"namespace\", \"type\" (for example\n\"random\" for terraform-provider-random), \"version\" (a semantic version, with or\nwithout a leading \"v\"), \"protocols\" (optional, comma separated plugin protocol\nversions such as \"5.0,6.0\"; \"5.0\" when omitted), \"shasums\" (the SHA256SUMS file),\n\"shasums_sig\" (its binary detached OpenPGP signature, made with `gpg --detach-sign`\nand not `--armor`) and one \"package\" file per platform, each named\nterraform-provider-\u003ctype\u003e_\u003cversion\u003e_\u003cos\u003e_\u003carch\u003e.zip. Every package must be listed\nin SHA256SUMS with its sha256, and the signature must verify against a public key\nregistered on the registry (see signing-keys): kurra verifies signatures and never\nsigns. A release cannot be uploaded twice, in any spelling of its version, nor\nagain after it was removed.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -10204,7 +10204,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: not licensed",
+                        "description": "forbidden: missing the terraform_modules:write permission, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

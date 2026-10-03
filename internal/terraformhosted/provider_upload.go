@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
@@ -40,8 +40,9 @@ var (
 )
 
 // @Summary		Upload a Terraform provider version to a hosted registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "namespace", "type" (for example
+// @Description	Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+// @Description	that includes hosted registries for the organization. Every attempt, refused
+// @Description	ones included, is audited. Multipart form: "namespace", "type" (for example
 // @Description	"random" for terraform-provider-random), "version" (a semantic version, with or
 // @Description	without a leading "v"), "protocols" (optional, comma separated plugin protocol
 // @Description	versions such as "5.0,6.0"; "5.0" when omitted), "shasums" (the SHA256SUMS file),
@@ -67,7 +68,7 @@ var (
 // @Param			package			formData	file	true	"Platform zip (repeat for each platform)"
 // @Success		201	{object}	object	"{ok: true, namespace, type, version, platforms, warnings}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields, checksums or signature"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, or not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"upload too large"
@@ -75,7 +76,7 @@ var (
 func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxPackage := e.maxProviderPackageBytes()
 	return func(c *gin.Context) {
-		reg, ok := e.hostedTerraformRegistry(c, regs, "providers")
+		reg, ok := hostedTerraformRegistry(c, regs, "providers")
 		if !ok {
 			return
 		}
@@ -84,10 +85,14 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		principal := api.PrincipalFrom(c)
+		u := e.newUpload(c, reg, "upload provider")
+		if !u.authorize("provider") {
+			return
+		}
 
 		var up upload
 		defer up.close()
-		if !readUpload(c, &up, uploadLimits{
+		if !readUpload(u, &up, uploadLimits{
 			body: maxPackage*maxPlatforms + maxShasumsBytes + maxSignatureBytes + formAllowance,
 			file: func(field string) (int64, bool) {
 				switch field {
@@ -106,9 +111,13 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 
 		bad := func(format string, args ...any) {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf(format, args...))
+			u.invalid(fmt.Sprintf(format, args...))
 		}
 		namespace, typ := strings.ToLower(up.field("namespace")), strings.ToLower(up.field("type"))
+		if namespace != "" && typ != "" {
+			u.name = terraformpackage.ProviderName(namespace, typ)
+		}
+		u.version = up.field("version")
 		if namespace == "" || typ == "" || up.field("version") == "" {
 			bad("missing namespace, type, or version")
 			return
@@ -125,6 +134,7 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		display := terraformpackage.DisplayVersion(up.field("version"))
+		u.version = display
 
 		protocols, warnings, err := parseProtocols(up.fields["protocols"])
 		if err != nil {
@@ -150,7 +160,7 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 
 		shasumsBytes, err := shasums.bytes()
 		if err != nil {
-			api.WriteInternalError(c, err, "read uploaded SHA256SUMS")
+			u.failed(err, "read uploaded SHA256SUMS")
 			return
 		}
 		if err := checkShasums(shasumsBytes, packages); err != nil {
@@ -159,10 +169,10 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		sigBytes, err := sig.bytes()
 		if err != nil {
-			api.WriteInternalError(c, err, "read uploaded signature")
+			u.failed(err, "read uploaded signature")
 			return
 		}
-		signer, ok := e.verifySignature(c, reg, shasumsBytes, sigBytes)
+		signer, ok := e.verifySignature(u, shasumsBytes, sigBytes)
 		if !ok {
 			return
 		}
@@ -217,9 +227,14 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return nil
 		}
 		_, _, err = e.Providers.PublishProviderVersion(c.Request.Context(), reg.TenantID, reg.ID, namespace, typ, pv, storeAll)
-		if !publishError(c, err, "provider", terraformpackage.ProviderName(namespace, typ), display) {
+		if !u.publishError(err, "provider", u.name, display) {
 			return
 		}
+		var total int64
+		for _, p := range pv.Packages {
+			total += p.SizeBytes
+		}
+		u.published(u.name, display, total, "platforms="+strconv.Itoa(len(pv.Packages))+" signing_key="+strconv.Quote(signer.KeyID)+" shasums_sha256="+shasums.sha256)
 		c.JSON(http.StatusCreated, gin.H{
 			"ok": true, "namespace": namespace, "type": typ, "version": display,
 			"platforms": platforms, "warnings": warnings,
@@ -326,9 +341,9 @@ func checkShasums(data []byte, packages []uploadedPackage) error {
 // verifySignature checks sig is a binary detached signature of shasums made
 // by a registered, unrevoked key of the registry. It writes the error and
 // returns false otherwise.
-func (e *Handler) verifySignature(c *gin.Context, reg registries.Registry, shasums, sig []byte) (signingkeys.Key, bool) {
+func (e *Handler) verifySignature(u *uploadCall, shasums, sig []byte) (signingkeys.Key, bool) {
 	bad := func(format string, args ...any) (signingkeys.Key, bool) {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf(format, args...))
+		u.invalid(fmt.Sprintf(format, args...))
 		return signingkeys.Key{}, false
 	}
 	if bytes.HasPrefix(bytes.TrimSpace(sig), []byte("-----BEGIN")) {
@@ -336,9 +351,9 @@ func (e *Handler) verifySignature(c *gin.Context, reg registries.Registry, shasu
 	}
 	var keys []signingkeys.Key
 	if e.SigningKeys != nil {
-		all, err := e.SigningKeys.List(c.Request.Context(), reg.TenantID, reg.ID)
+		all, err := e.SigningKeys.List(u.c.Request.Context(), u.reg.TenantID, u.reg.ID)
 		if err != nil {
-			api.WriteInternalError(c, err, "list signing keys")
+			u.failed(err, "list signing keys")
 			return signingkeys.Key{}, false
 		}
 		for _, k := range all {

@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -28,8 +28,9 @@ const (
 )
 
 // @Summary		Upload a Terraform module to a hosted registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "namespace", "name", "system"
+// @Description	Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+// @Description	that includes hosted registries for the organization. Every attempt, refused
+// @Description	ones included, is audited. Multipart form: "namespace", "name", "system"
 // @Description	(the module's target provider, such as "aws"), "version" (a semantic version, with
 // @Description	or without a leading "v"; build metadata such as 1.0.0+build is kept for display
 // @Description	and ignored for identity) and "archive" (the module as a gzip-compressed tar
@@ -49,7 +50,7 @@ const (
 // @Param			archive			formData	file	true	"Module archive (.tar.gz)"
 // @Success		201	{object}	object	"{ok: true, namespace, name, system, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields or archive"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, or not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"module archive too large"
@@ -57,15 +58,19 @@ const (
 func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxArchive := e.maxModuleBytes()
 	return func(c *gin.Context) {
-		reg, ok := e.hostedTerraformRegistry(c, regs, "modules")
+		reg, ok := hostedTerraformRegistry(c, regs, "modules")
 		if !ok {
 			return
 		}
 		principal := api.PrincipalFrom(c)
+		u := e.newUpload(c, reg, "upload module")
+		if !u.authorize("module") {
+			return
+		}
 
 		var up upload
 		defer up.close()
-		if !readUpload(c, &up, uploadLimits{
+		if !readUpload(u, &up, uploadLimits{
 			body:     maxArchive + formAllowance,
 			file:     func(field string) (int64, bool) { return maxArchive, field == "archive" },
 			maxFiles: 1,
@@ -73,36 +78,41 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		namespace, name, system := strings.ToLower(up.field("namespace")), strings.ToLower(up.field("name")), strings.ToLower(up.field("system"))
+		if namespace != "" && name != "" && system != "" {
+			u.name = terraformpackage.ModuleName(namespace, name, system)
+		}
+		u.version = up.field("version")
 		if namespace == "" || name == "" || system == "" || up.field("version") == "" {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "missing namespace, name, system, or version")
+			u.invalid("missing namespace, name, system, or version")
 			return
 		}
 		for field, value := range map[string]string{"namespace": namespace, "name": name, "system": system} {
 			if !addressPattern.MatchString(value) {
-				api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, field+" must be letters and digits with - and _ inside, at most 64 characters")
+				u.invalid(field + " must be letters and digits with - and _ inside, at most 64 characters")
 				return
 			}
 		}
 		versionKey, err := terraformpackage.VersionKey(up.field("version"))
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "version must be a semantic version such as 1.2.3: "+err.Error())
+			u.invalid("version must be a semantic version such as 1.2.3: " + err.Error())
 			return
 		}
 		archive := firstFile(up.files["archive"])
 		if archive == nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "missing \"archive\" form field")
+			u.invalid("missing \"archive\" form field")
 			return
 		}
 		if archive.size == 0 {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "empty archive")
+			u.invalid("empty archive")
 			return
 		}
 		if err := validateModuleArchive(archive.file.Name()); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid module archive: "+err.Error())
+			u.invalid("invalid module archive: " + err.Error())
 			return
 		}
 
 		display := terraformpackage.DisplayVersion(up.field("version"))
+		u.version = display
 		v := terraformpackage.Version{
 			Version:       display,
 			VersionKey:    versionKey,
@@ -125,9 +135,10 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return e.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: archive.size, SHA256: archive.sha256})
 		}
 		_, _, err = e.Store.PublishVersion(c.Request.Context(), reg.TenantID, reg.ID, namespace, name, system, v, storeArchive)
-		if !publishError(c, err, "module", terraformpackage.ModuleName(namespace, name, system), display) {
+		if !u.publishError(err, "module", u.name, display) {
 			return
 		}
+		u.published(u.name, display, archive.size, "sha256="+archive.sha256+" size="+strconv.FormatInt(archive.size, 10))
 		c.JSON(http.StatusCreated, gin.H{"ok": true, "namespace": namespace, "name": name, "system": system, "version": display})
 	}
 }
@@ -137,31 +148,6 @@ func firstFile(files []*spooled) *spooled {
 		return nil
 	}
 	return files[0]
-}
-
-// publishError answers the outcome of a publish and reports whether it
-// succeeded.
-func publishError(c *gin.Context, err error, kind, name, version string) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, terraformpackage.ErrVersionExists):
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "cannot publish over the previously published version (build metadata and a leading v are ignored when versions are compared)")
-	case errors.Is(err, terraformpackage.ErrVersionPending):
-		c.Header("Retry-After", uploadRetryAfter)
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "another upload of this version is in progress; retry shortly")
-	case errors.Is(err, terraformpackage.ErrVersionRemoved):
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "this version was removed and cannot be published again; publish a new version")
-	case errors.Is(err, terraformpackage.ErrClaimLost):
-		c.Header("Retry-After", uploadRetryAfter)
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "the upload took too long and was abandoned; nothing was published, run it again")
-	case api.IsBucketNotConfigured(err):
-		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
-	default:
-		slog.WarnContext(c.Request.Context(), "terraform upload failed", "kind", kind, "name", name, "version", version, "err", err)
-		api.WriteInternalError(c, err, "publish terraform "+kind)
-	}
-	return false
 }
 
 // validateModuleArchive checks the spooled file at p is a gzip-compressed tar

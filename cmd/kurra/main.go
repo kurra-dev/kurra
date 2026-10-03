@@ -1045,6 +1045,7 @@ func main() {
 		SigningKeys:             signingkeyspg.New(database),
 		Gateway:                 gateway,
 		Usage:                   usageStore,
+		Governance:              hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:             entitlementChecker,
 		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
 		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,

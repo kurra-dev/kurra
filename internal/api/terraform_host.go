@@ -12,6 +12,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
 
+// terraformDiscoveryPath is where Terraform looks for a host's service
+// discovery document.
+const terraformDiscoveryPath = "/.well-known/terraform.json"
+
 // terraformError answers in the shape the Terraform registry protocols use:
 // {"errors": ["message"]}.
 func terraformError(c *gin.Context, status int, message string) {
@@ -37,21 +41,30 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
 	engine.Use(terraformHostRegistry)
 
-	engine.GET("/.well-known/terraform.json", terraformDiscoveryHandler(deps))
+	engine.GET(terraformDiscoveryPath, terraformDiscoveryHandler(deps))
+	engine.HEAD(terraformDiscoveryPath, terraformDiscoveryHandler(deps))
 
 	authed := func(h gin.HandlerFunc) []gin.HandlerFunc {
 		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, TenantRateLimit(deps), h}
 	}
 
+	// authedRead registers a document route for GET and HEAD. A hosted registry
+	// answers both; a mirror proxies the document and answers GET only.
+	authedRead := func(g *gin.RouterGroup, path string, mirror gin.HandlerFunc, hosted func(c *gin.Context, reg registries.Registry)) {
+		chain := authed(terraformByKind(deps, terraformMirrorGetOnly(mirror), hosted))
+		g.GET(path, chain...)
+		g.HEAD(path, chain...)
+	}
+
 	providers := engine.Group("/terraform/providers/v1")
-	providers.GET("/:namespace/:type/versions", authed(terraformByKind(deps, terraformProviderVersionsHandler(deps),
+	authedRead(providers, "/:namespace/:type/versions", terraformProviderVersionsHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ProviderVersions(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")))
-		}))...)
-	providers.GET("/:namespace/:type/:version/download/:os/:arch", authed(terraformByKind(deps, terraformProviderDownloadMetaHandler(deps),
+		})
+	authedRead(providers, "/:namespace/:type/:version/download/:os/:arch", terraformProviderDownloadMetaHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ProviderDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")), c.Param("version"), c.Param("os"), c.Param("arch"))
-		}))...)
+		})
 	// The archive routes authenticate off the token in their URL: no
 	// principal exists until it is decoded, so the rate limit is checked
 	// there too.
@@ -61,29 +74,80 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	providers.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
 	providers.HEAD("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
 	file := func(kind, mirrorKind string) gin.HandlerFunc {
-		return terraformByKind(deps, terraformMirrorArchiveHandler(deps, mirrorKind), hostedArchive(deps, kind, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+		return terraformByKind(deps, terraformMirrorGetOnly(terraformMirrorArchiveHandler(deps, mirrorKind)), hostedArchive(deps, kind, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 			deps.TerraformHosted.ProviderFile(c, reg, tok)
 		}))
 	}
-	providers.GET("/archive/:namespace/:type/:version/shasums/:enc", file(tfregistry.HostedProviderShasum, tfregistry.MirrorProviderShasums))
-	providers.GET("/archive/:namespace/:type/:version/signature/:enc", file(tfregistry.HostedProviderSig, tfregistry.MirrorProviderSig))
+	shasums, signature := file(tfregistry.HostedProviderShasum, tfregistry.MirrorProviderShasums), file(tfregistry.HostedProviderSig, tfregistry.MirrorProviderSig)
+	providers.GET("/archive/:namespace/:type/:version/shasums/:enc", shasums)
+	providers.HEAD("/archive/:namespace/:type/:version/shasums/:enc", shasums)
+	providers.GET("/archive/:namespace/:type/:version/signature/:enc", signature)
+	providers.HEAD("/archive/:namespace/:type/:version/signature/:enc", signature)
 
 	modules := engine.Group("/terraform/modules/v1")
-	modules.GET("/:namespace/:name/:system/versions", authed(terraformByKind(deps, terraformModuleVersionsHandler(deps),
+	authedRead(modules, "/:namespace/:name/:system/versions", terraformModuleVersionsHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ModuleVersions(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("name")), strings.ToLower(c.Param("system")))
-		}))...)
-	modules.GET("/:namespace/:name/:system/:version/download", authed(terraformByKind(deps, terraformModuleDownloadMetaHandler(deps),
+		})
+	authedRead(modules, "/:namespace/:name/:system/:version/download", terraformModuleDownloadMetaHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ModuleDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("name")), strings.ToLower(c.Param("system")), c.Param("version"))
-		}))...)
+		})
 	module := terraformByKind(deps, terraformMirrorArchiveHandler(deps, tfregistry.MirrorModule), hostedArchive(deps, tfregistry.HostedModule, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 		deps.TerraformHosted.ModuleArchive(c, reg, tok)
 	}))
 	modules.GET("/archive/:namespace/:name/:system/:version/:enc", module)
 	modules.HEAD("/archive/:namespace/:name/:system/:version/:enc", module)
 
+	// The protocols define no write operation. A write method is answered
+	// with a clear 405, authenticated first so a hosted registry can audit
+	// who tried; discovery needs no token, so its 405 does not either.
+	engine.NoMethod(terraformDiscoveryMethod, withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformUnsupported(deps))
+	engine.NoRoute(terraformNotFound)
+
 	return engine
+}
+
+// terraformDiscoveryMethod answers a wrong method on the unauthenticated
+// discovery document without asking for a token.
+func terraformDiscoveryMethod(c *gin.Context) {
+	if c.Request.URL.Path == terraformDiscoveryPath {
+		c.Header("Allow", "GET, HEAD")
+		terraformError(c, http.StatusMethodNotAllowed, "the discovery document is read-only")
+	}
+}
+
+// terraformNotFound answers an unknown path in the registry protocols' error
+// shape.
+func terraformNotFound(c *gin.Context) {
+	terraformError(c, http.StatusNotFound, "not found")
+}
+
+// terraformMirrorGetOnly refuses HEAD on a mirror route that proxies a
+// document: the upstream's answer is not mirrored for HEAD.
+func terraformMirrorGetOnly(h gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method == http.MethodHead {
+			c.Header("Allow", "GET")
+			terraformError(c, http.StatusMethodNotAllowed, "this route of a mirror registry answers GET only")
+			return
+		}
+		h(c)
+	}
+}
+
+// terraformUnsupported answers a method a route does not have. A hosted
+// registry audits the attempt; a mirror takes no writes and records nothing.
+func terraformUnsupported(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted && deps.TerraformHosted != nil {
+			deps.TerraformHosted.ServeUnsupported(c, reg)
+			return
+		}
+		c.Header("Allow", "GET, HEAD")
+		terraformError(c, http.StatusMethodNotAllowed, "this registry is read-only")
+	}
 }
 
 // terraformHostRegistry attaches the registry the host listener resolved to
