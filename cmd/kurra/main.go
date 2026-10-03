@@ -1074,6 +1074,7 @@ func main() {
 		Reservations: reservationStore,
 		EverHosted:   mirrorDenier,
 		Names:        ociMeta,
+		MaxBlobBytes: cfg.PublishLimits.OCIBlob,
 	})
 	everHostedPurgeCheck[registries.Docker] = ociHosted
 	hostedNameFinders[registries.Docker] = ociHosted
