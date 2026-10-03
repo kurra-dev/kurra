@@ -9,6 +9,7 @@
 package ociregistry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,9 @@ const (
 	DefaultMaxManifestBytes int64 = 4 << 20
 	DefaultUploadTTL              = 24 * time.Hour
 	DefaultLeaseTTL               = 15 * time.Minute
+	// DefaultGCGrace is how long an unreferenced blob is kept before garbage
+	// collection may delete it.
+	DefaultGCGrace = 24 * time.Hour
 
 	// DefaultTagPage is the page size of a tag listing without n; MaxTagPage
 	// caps n.
@@ -45,6 +49,9 @@ type Config struct {
 	MaxManifestBytes int64
 	UploadTTL        time.Duration // idle time after which an upload session expires
 	LeaseTTL         time.Duration // how long one chunk request may hold a session
+	// GCGrace is how long a blob link or blob nothing refers to is kept; a
+	// read of a blob restarts it once a quarter of it has passed.
+	GCGrace time.Duration
 
 	// Now and NewID exist for tests.
 	Now   func() time.Time
@@ -79,6 +86,9 @@ func New(cfg Config) (*Engine, error) {
 	if cfg.LeaseTTL <= 0 {
 		cfg.LeaseTTL = DefaultLeaseTTL
 	}
+	if cfg.GCGrace <= 0 {
+		cfg.GCGrace = DefaultGCGrace
+	}
 	if cfg.Now == nil {
 		cfg.Now = func() time.Time { return time.Now().UTC() }
 	}
@@ -94,8 +104,24 @@ func (e *Engine) MaxManifestBytes() int64 { return e.cfg.MaxManifestBytes }
 
 func (e *Engine) blobKey(id string) string { return e.cfg.RegistryID + "/oci/blobs/" + id }
 
+// manifestKey is a fresh object key for a push of the manifest. Keys are
+// never reused, so deleting the object of a purged manifest cannot remove
+// the bytes a later push of the same digest wrote.
 func (e *Engine) manifestKey(digest string) string {
-	return e.cfg.RegistryID + "/oci/manifests/" + digest[len("sha256:"):]
+	return e.cfg.RegistryID + "/oci/manifests/" + digest[len("sha256:"):] + "-" + e.cfg.NewID()
+}
+
+type actorKey struct{}
+
+// WithActor returns ctx carrying the identity recorded on removals the
+// engine makes for a client's DELETE request.
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+func actorFrom(ctx context.Context) string {
+	a, _ := ctx.Value(actorKey{}).(string)
+	return a
 }
 
 // chunkKey is where an upload's n-th chunk is stored. The first chunk lives

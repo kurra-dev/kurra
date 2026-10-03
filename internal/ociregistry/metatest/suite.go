@@ -50,10 +50,24 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		"referrers filter by subject and type":    referrers,
 		"deleting tags, manifests and blob links": deletions,
 		"registries are isolated from each other": isolation,
+		"remove, restore and purge manifests":     removeRestorePurge,
+		"removal is per registry":                 removalIsolation,
+		"cleanup writes no tombstone":             cleanupWritesNoTombstone,
+		"removal keeps layers a live image names": removalKeepsSharedLayers,
+		"removal and referrers":                   removalAndReferrers,
+		"restore needs the image's content":       restoreNeedsItsContent,
+		"expired removals and untagged manifests": expiredRemovalsAndUntagged,
+		"sweeping blob links and blobs":           sweepBlobs,
+		"use holds a sweep off":                   sweepIsHeldOffByUse,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, newEnv(t)) })
 	}
+}
+
+func put(ctx context.Context, s ociregistry.MetaStore, sc ociregistry.Scope, repo string, m ociregistry.Manifest, tag string) error {
+	_, err := s.PutManifest(ctx, sc, repo, m, tag)
+	return err
 }
 
 func must(t *testing.T, err error) {
@@ -143,7 +157,7 @@ func blobRefs(t *testing.T, e Env) {
 	}
 	_, err := e.Store.RecordBlob(ctx, e.A, "b", layer)
 	must(t, err)
-	must(t, e.Store.PutManifest(ctx, e.A, "a", manifest(10,
+	must(t, put(ctx, e.Store, e.A, "a", manifest(10,
 		ociregistry.Ref{Kind: ociregistry.RefConfig, Digest: cfg.Digest},
 		ociregistry.Ref{Kind: ociregistry.RefLayer, Digest: layer.Digest}), "v1"))
 	refs, err := e.Store.BlobRefs(ctx, e.A, layer.Digest)
@@ -281,7 +295,7 @@ func manifestAtomic(t *testing.T, e Env) {
 	must(t, err)
 
 	m := manifest(10, ociregistry.Ref{Kind: ociregistry.RefLayer, Digest: have.Digest})
-	err = e.Store.PutManifest(ctx, e.A, "app", m, "v1")
+	err = put(ctx, e.Store, e.A, "app", m, "v1")
 	var missing *ociregistry.MissingRefError
 	if !errors.As(err, &missing) || missing.Digest != have.Digest {
 		t.Fatalf("PutManifest = %v, want a MissingRefError for %s", err, have.Digest)
@@ -298,7 +312,7 @@ func manifestAtomic(t *testing.T, e Env) {
 
 	child := manifest(11)
 	index := manifest(12, ociregistry.Ref{Kind: ociregistry.RefChild, Digest: child.Digest})
-	err = e.Store.PutManifest(ctx, e.A, "app", index, "")
+	err = put(ctx, e.Store, e.A, "app", index, "")
 	if !errors.As(err, &missing) || missing.Kind != ociregistry.RefChild {
 		t.Fatalf("index without its child = %v, want a MissingRefError", err)
 	}
@@ -307,7 +321,7 @@ func manifestAtomic(t *testing.T, e Env) {
 func manifestTags(t *testing.T, e Env) {
 	ctx := context.Background()
 	m1, m2 := manifest(1), manifest(2)
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m1, "latest"))
+	must(t, put(ctx, e.Store, e.A, "app", m1, "latest"))
 	got, err := e.Store.FindTag(ctx, e.A, "app", "latest")
 	must(t, err)
 	if got.Digest != m1.Digest || got.MediaType != m1.MediaType || got.Size != 100 || got.StorageKey != m1.StorageKey {
@@ -320,8 +334,8 @@ func manifestTags(t *testing.T, e Env) {
 	}
 
 	// Pushing the same digest again is a no-op; a new tag repoints.
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m1, ""))
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m2, "latest"))
+	must(t, put(ctx, e.Store, e.A, "app", m1, ""))
+	must(t, put(ctx, e.Store, e.A, "app", m2, "latest"))
 	got, _ = e.Store.FindTag(ctx, e.A, "app", "latest")
 	if got.Digest != m2.Digest {
 		t.Fatalf("repointed tag -> %s", got.Digest)
@@ -332,7 +346,7 @@ func manifestTags(t *testing.T, e Env) {
 		t.Fatalf("manifest in an unrelated repo: %v", err)
 	}
 	index := manifest(3, ociregistry.Ref{Kind: ociregistry.RefChild, Digest: m1.Digest})
-	must(t, e.Store.PutManifest(ctx, e.A, "app", index, "multi"))
+	must(t, put(ctx, e.Store, e.A, "app", index, "multi"))
 	present, err := e.Store.FindManifests(ctx, e.A, "app", []string{m1.Digest, digest(50)})
 	must(t, err)
 	if !present[m1.Digest] || present[digest(50)] {
@@ -345,7 +359,7 @@ func tagPaging(t *testing.T, e Env) {
 	m := manifest(1)
 	tags := []string{"b", "A", "a", "10", "2", "v1.0", "_x"}
 	for _, tag := range tags {
-		must(t, e.Store.PutManifest(ctx, e.A, "app", m, tag))
+		must(t, put(ctx, e.Store, e.A, "app", m, tag))
 	}
 	all, err := e.Store.ListTags(ctx, e.A, "app", "", 100)
 	must(t, err)
@@ -370,7 +384,7 @@ func tagPaging(t *testing.T, e Env) {
 func referrers(t *testing.T, e Env) {
 	ctx := context.Background()
 	subject := manifest(1)
-	must(t, e.Store.PutManifest(ctx, e.A, "app", subject, ""))
+	must(t, put(ctx, e.Store, e.A, "app", subject, ""))
 	sig := manifest(2)
 	sig.SubjectDigest, sig.ArtifactType = subject.Digest, "application/vnd.example.sig"
 	sig.Annotations = map[string]string{"k": "v"}
@@ -379,11 +393,11 @@ func referrers(t *testing.T, e Env) {
 	other := manifest(4)
 	other.SubjectDigest = digest(77)
 	for _, m := range []ociregistry.Manifest{sig, sbom, other} {
-		must(t, e.Store.PutManifest(ctx, e.A, "app", m, ""))
+		must(t, put(ctx, e.Store, e.A, "app", m, ""))
 	}
 	elsewhere := manifest(5)
 	elsewhere.SubjectDigest = subject.Digest
-	must(t, e.Store.PutManifest(ctx, e.A, "other", elsewhere, ""))
+	must(t, put(ctx, e.Store, e.A, "other", elsewhere, ""))
 
 	all, err := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "")
 	must(t, err)
@@ -414,9 +428,9 @@ func deletions(t *testing.T, e Env) {
 	}
 	refs := []ociregistry.Ref{{Kind: ociregistry.RefConfig, Digest: cfg.Digest}, {Kind: ociregistry.RefLayer, Digest: layer.Digest}}
 	m := manifest(10, refs...)
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v1"))
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v2"))
-	must(t, e.Store.PutManifest(ctx, e.A, "other", m, "v1"))
+	must(t, put(ctx, e.Store, e.A, "app", m, "v1"))
+	must(t, put(ctx, e.Store, e.A, "app", m, "v2"))
+	must(t, put(ctx, e.Store, e.A, "other", m, "v1"))
 
 	// A blob a linked manifest names stays linked; the refusal names the manifest.
 	var held *ociregistry.BlobReferencedError
@@ -439,13 +453,14 @@ func deletions(t *testing.T, e Env) {
 		t.Fatalf("manifest after deleting a tag: %v", err)
 	}
 
-	// Deleting a manifest drops its tags in that repository only.
-	must(t, e.Store.DeleteManifest(ctx, e.A, "app", m.Digest))
-	if err := e.Store.DeleteManifest(ctx, e.A, "app", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
-		t.Fatalf("DeleteManifest twice = %v", err)
+	// Removing a manifest removes its tags in that repository only.
+	rm := ociregistry.Removal{By: "tester", Reason: "test", Now: time.Now().UTC()}
+	must(t, e.Store.RemoveManifest(ctx, e.A, "app", m.Digest, rm))
+	if err := e.Store.RemoveManifest(ctx, e.A, "app", m.Digest, rm); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("RemoveManifest twice = %v", err)
 	}
-	if err := e.Store.DeleteManifest(ctx, e.A, "ghost", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
-		t.Fatalf("DeleteManifest in an unknown repo = %v", err)
+	if err := e.Store.RemoveManifest(ctx, e.A, "ghost", m.Digest, rm); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("RemoveManifest in an unknown repo = %v", err)
 	}
 	if _, err := e.Store.FindTag(ctx, e.A, "app", "v2"); !errors.Is(err, ociregistry.ErrNotFound) {
 		t.Fatalf("tag of a deleted manifest: %v", err)
@@ -464,14 +479,14 @@ func deletions(t *testing.T, e Env) {
 	if _, err := e.Store.FindBlob(ctx, e.A, "other", layer.Digest); err != nil {
 		t.Fatalf("another repository's link: %v", err)
 	}
-	// A manifest that is gone cannot be pushed over a missing blob.
-	if err := e.Store.PutManifest(ctx, e.A, "app", m, "v3"); err == nil {
+	// A manifest cannot be pushed over a missing blob.
+	if err := put(ctx, e.Store, e.A, "app", manifest(11, refs...), "v3"); err == nil {
 		t.Fatal("manifest pushed over an unlinked blob")
 	}
 
 	// Another registry cannot delete anything here.
-	if err := e.Store.DeleteManifest(ctx, e.B, "other", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
-		t.Fatalf("DeleteManifest across registries = %v", err)
+	if err := e.Store.RemoveManifest(ctx, e.B, "other", m.Digest, rm); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("RemoveManifest across registries = %v", err)
 	}
 	if err := e.Store.UnlinkBlob(ctx, e.B, "other", cfg.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
 		t.Fatalf("UnlinkBlob across registries = %v", err)
@@ -487,7 +502,7 @@ func isolation(t *testing.T, e Env) {
 	_, err := e.Store.RecordBlob(ctx, e.A, "app", b)
 	must(t, err)
 	m := manifest(2)
-	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v1"))
+	must(t, put(ctx, e.Store, e.A, "app", m, "v1"))
 	u := newUpload(t, e, time.Now().UTC())
 
 	if _, err := e.Store.FindBlob(ctx, e.B, "app", b.Digest); !errors.Is(err, ociregistry.ErrNotFound) {

@@ -151,8 +151,12 @@ type MetaStore interface {
 	// tag is not empty, points the tag at it. Every config, layer and child in
 	// m.Refs must be visible in repo, else a *MissingRefError is returned and
 	// nothing is written. Storing a digest the repo already holds is a no-op
-	// apart from the tag.
-	PutManifest(ctx context.Context, s Scope, repo string, m Manifest, tag string) error
+	// apart from the tag. A digest removed from repo with a tombstone is
+	// refused with a *ManifestRemovedError; one removed by cleanup is brought
+	// back. It returns the storage key the registry holds the manifest at:
+	// when it differs from m.StorageKey the digest already existed and the
+	// caller deletes its own object.
+	PutManifest(ctx context.Context, s Scope, repo string, m Manifest, tag string) (string, error)
 	// ListTags returns up to limit tags of repo in byte order, after last.
 	ListTags(ctx context.Context, s Scope, repo, last string, limit int) ([]string, error)
 	// Referrers returns the manifests of repo whose subject is subject,
@@ -162,15 +166,110 @@ type MetaStore interface {
 	// DeleteTag removes the tag from repo, leaving the manifest it pointed
 	// at. ErrNotFound when the tag is absent.
 	DeleteTag(ctx context.Context, s Scope, repo, tag string) error
-	// DeleteManifest unlinks the manifest from repo together with every tag
-	// of repo that points at it. ErrNotFound when repo does not hold it.
-	DeleteManifest(ctx context.Context, s Scope, repo, digest string) error
+	// RemoveManifest soft-deletes the manifest in repo together with the tags
+	// that point at it: it is no longer served or listed, and the blobs only
+	// it names are hidden, but its rows stay until RestoreManifest or
+	// PurgeManifest. Unless r.Cleanup, a digest tombstone is written in the
+	// same transaction. ErrNotFound when repo holds no such live manifest.
+	RemoveManifest(ctx context.Context, s Scope, repo, digest string, r Removal) error
+	// RestoreManifest makes a removed manifest live again with the tags the
+	// removal took, and clears its removed tombstone. ErrNotFound when there
+	// is nothing of that digest, ErrNotRemoved when it is live, ErrPurged
+	// when it was purged, ErrRetentionEnded when it was removed at or
+	// before cutoff and ErrIncomplete when a blob or child it names is gone.
+	RestoreManifest(ctx context.Context, s Scope, repo, digest string, cutoff time.Time) error
+	// PurgeManifest deletes a removed manifest's rows for good, turns its
+	// tombstone into a permanent purged one and queues the manifest's object,
+	// once no other repository holds the digest, for deletion. ErrNotFound
+	// when there is no such manifest, ErrNotRemoved when it is live.
+	PurgeManifest(ctx context.Context, s Scope, repo, digest string) error
+	// ListManifests lists repo's live manifests, or with removed its removed
+	// ones.
+	ListManifests(ctx context.Context, s Scope, repo string, removed bool) ([]RepoManifest, error)
+	// ExpiredRemovals lists up to limit manifests removed at or before cutoff,
+	// oldest removal first.
+	ExpiredRemovals(ctx context.Context, s Scope, cutoff time.Time, limit int) ([]RepoManifest, error)
+	// UntaggedManifests lists up to limit live manifests first pushed before
+	// pushedBefore that no tag points at, that no live index names as a child
+	// and that are not the artifact of a live subject (a signature or an
+	// SBOM), oldest first.
+	UntaggedManifests(ctx context.Context, s Scope, pushedBefore time.Time, limit int) ([]RepoManifest, error)
 	// UnlinkBlob removes repo's link to the blob unless a manifest linked in
 	// repo still names it as its config or a layer, which gives a
 	// *BlobReferencedError and changes nothing. ErrNotFound when repo does
 	// not link the blob. The check and the removal are atomic with respect
 	// to PutManifest.
 	UnlinkBlob(ctx context.Context, s Scope, repo, digest string) error
+	// TouchBlob restarts the grace period of repo's link to the blob when it
+	// was last touched before olderThan. A missing link is not an error.
+	TouchBlob(ctx context.Context, s Scope, repo, digest string, olderThan time.Time) error
+
+	// SweepBlobs deletes, in the registry, the blob links no manifest of their
+	// repository names and that were last touched before cutoff, and then the
+	// blobs no repository links and that were last touched before cutoff. It
+	// looks at up to limit of each, rechecks every candidate under a lock a
+	// concurrent push takes too, and queues a deleted blob's object for
+	// deletion.
+	SweepBlobs(ctx context.Context, s Scope, cutoff time.Time, limit int) (SweepResult, error)
+	// PendingDeletes lists up to limit object keys waiting for deletion from
+	// the bucket, and ForgetDeletes drops keys that were deleted.
+	PendingDeletes(ctx context.Context, s Scope, limit int) ([]string, error)
+	ForgetDeletes(ctx context.Context, s Scope, keys []string) error
+}
+
+// Removal says how a manifest is removed.
+type Removal struct {
+	// By is the actor and Reason the text recorded on the tombstone.
+	By, Reason string
+	// Now is the time of the removal.
+	Now time.Time
+	// Cleanup marks housekeeping of untagged manifests, not a removal of
+	// something that must stay gone: no tombstone is written, so the digest
+	// can be pushed again.
+	Cleanup bool
+}
+
+// RepoManifest is a manifest of one repository, as listed for removal and
+// cleanup.
+type RepoManifest struct {
+	Repo   string
+	Digest string
+	// PushedAt is when the repository first held the digest. RemovedAt is
+	// zero for a live manifest.
+	PushedAt, RemovedAt time.Time
+	// Tombstoned is set when the removal wrote a digest tombstone.
+	Tombstoned bool
+}
+
+// SweepResult counts what SweepBlobs deleted.
+type SweepResult struct {
+	Links, Blobs int
+}
+
+// Sentinel errors of removal.
+var (
+	// ErrNotRemoved means the manifest is live, where a removed one is needed.
+	ErrNotRemoved = errors.New("ociregistry: manifest is not removed")
+	// ErrPurged means the manifest was purged and is gone for good.
+	ErrPurged = errors.New("ociregistry: manifest was purged")
+	// ErrRetentionEnded means the retention period of a removed manifest has
+	// ended, so it can no longer be restored.
+	ErrRetentionEnded = errors.New("ociregistry: retention period has ended")
+	// ErrIncomplete means a blob or index child the removed manifest names
+	// was deleted since, so restoring it would give an image that cannot be
+	// pulled.
+	ErrIncomplete = errors.New("ociregistry: a blob or manifest the removed manifest names is gone")
+)
+
+// ManifestRemovedError is returned by PutManifest for a digest that was
+// removed from the repository and has a tombstone: pushing the same digest
+// again waits for a restore.
+type ManifestRemovedError struct {
+	Digest string
+}
+
+func (e *ManifestRemovedError) Error() string {
+	return "ociregistry: manifest " + e.Digest + " was removed from the repository"
 }
 
 // BlobReferencedError is returned by UnlinkBlob while a manifest of the

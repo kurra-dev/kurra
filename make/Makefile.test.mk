@@ -21,22 +21,32 @@ OCI_CONFORMANCE_IMAGE ?= ghcr.io/opencontainers/distribution-spec/conformance:v1
 OCI_CONFORMANCE_PORT  ?= 5077
 # The registry mounts a blob without `from` from any repository of the same
 # registry, and refuses to delete a blob while a manifest still names it.
-OCI_TEST_CONTENT_MANAGEMENT ?= 1
 OCI_AUTOMATIC_CROSSMOUNT ?= true
 OCI_DELETE_MANIFEST_BEFORE_BLOBS ?= 1
+# The suite runs one category at a time, each in repositories of its own: the
+# registry refuses to take a deleted manifest's digest again, and the
+# categories push and delete the same content.
+OCI_CONFORMANCE_CATEGORIES ?= PULL PUSH CONTENT_DISCOVERY CONTENT_MANAGEMENT
 
 .PHONY: test-conformance-oci-hosted
 test-conformance-oci-hosted: ## Run the OCI Distribution conformance suite (container) against the hosted registry engine over in-memory stores
 	@mkdir -p $(CURDIR)/bin/oci-conformance
 	go test -c -o $(CURDIR)/bin/oci-conformance/ociwire.test ./internal/ociwire/
 	@OCI_CONFORMANCE_LISTEN=0.0.0.0:$(OCI_CONFORMANCE_PORT) $(CURDIR)/bin/oci-conformance/ociwire.test -test.run TestServeForConformance -test.timeout 10m >$(CURDIR)/bin/oci-conformance/serve.log 2>&1 & \
-	pid=$$!; sleep 2; \
-	docker run --rm -e OCI_ROOT_URL=http://host.docker.internal:$(OCI_CONFORMANCE_PORT) \
-		-e OCI_NAMESPACE=myorg/myrepo -e OCI_CROSSMOUNT_NAMESPACE=myorg/other \
-		-e OCI_TEST_PULL=1 -e OCI_TEST_PUSH=1 -e OCI_TEST_CONTENT_DISCOVERY=1 -e OCI_TEST_CONTENT_MANAGEMENT=$(OCI_TEST_CONTENT_MANAGEMENT) \
-		-e OCI_AUTOMATIC_CROSSMOUNT=$(OCI_AUTOMATIC_CROSSMOUNT) -e OCI_DELETE_MANIFEST_BEFORE_BLOBS=$(OCI_DELETE_MANIFEST_BEFORE_BLOBS) \
-		-v $(CURDIR)/bin/oci-conformance:/report -e OCI_REPORT_DIR=/report $(OCI_CONFORMANCE_IMAGE); \
-	status=$$?; kill -INT $$pid; wait $$pid; exit $$status
+	pid=$$!; sleep 2; status=0; \
+	for category in $(OCI_CONFORMANCE_CATEGORIES); do \
+		flags=""; \
+		for c in PULL PUSH CONTENT_DISCOVERY CONTENT_MANAGEMENT; do \
+			on=0; if [ "$$c" = "$$category" ]; then on=1; fi; \
+			flags="$$flags -e OCI_TEST_$$c=$$on"; \
+		done; \
+		ns=$$(echo $$category | tr 'A-Z_' 'a-z-'); \
+		docker run --rm -e OCI_ROOT_URL=http://host.docker.internal:$(OCI_CONFORMANCE_PORT) \
+			-e OCI_NAMESPACE=myorg/$$ns -e OCI_CROSSMOUNT_NAMESPACE=myorg/$$ns-other $$flags \
+			-e OCI_AUTOMATIC_CROSSMOUNT=$(OCI_AUTOMATIC_CROSSMOUNT) -e OCI_DELETE_MANIFEST_BEFORE_BLOBS=$(OCI_DELETE_MANIFEST_BEFORE_BLOBS) \
+			-v $(CURDIR)/bin/oci-conformance:/report -e OCI_REPORT_DIR=/report $(OCI_CONFORMANCE_IMAGE) || status=1; \
+	done; \
+	kill -INT $$pid; wait $$pid; exit $$status
 
 .PHONY: test-conformance-oci-hosted-live
 test-conformance-oci-hosted-live: ## The same OCI conformance run over a fresh registry in dev-db and the dev bucket (needs dev-db and dev-rustfs)

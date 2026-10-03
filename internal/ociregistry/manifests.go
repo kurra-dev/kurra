@@ -71,12 +71,21 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	if !IsDigest(ref) {
 		tag = ref
 	}
-	if err := e.meta.PutManifest(ctx, e.scope, repo, m, tag); err != nil {
+	stored, err := e.meta.PutManifest(ctx, e.scope, repo, m, tag)
+	if err != nil {
+		e.discard(key)
 		var missing *MissingRefError
-		if errors.As(err, &missing) {
+		var removed *ManifestRemovedError
+		switch {
+		case errors.As(err, &missing):
 			return PutResult{}, errManifestBlobUnknown(missing.Digest, "a referenced "+string(missing.Kind)+" is not in the repository")
+		case errors.As(err, &removed):
+			return PutResult{}, errManifestRemoved(digest)
 		}
 		return PutResult{}, err
+	}
+	if stored != key {
+		e.discard(key)
 	}
 	return PutResult{Digest: digest, Subject: p.subject}, nil
 }
@@ -185,9 +194,11 @@ func (e *Engine) StatManifest(ctx context.Context, repo, ref string) (Manifest, 
 	return m, err
 }
 
-// DeleteManifest removes the manifest ref names from repo: a digest unlinks
-// the manifest and the tags pointing at it, a tag removes only the tag. The
-// manifest's and blobs' bytes stay in storage for the registry's cleanup.
+// DeleteManifest removes the manifest ref names from repo. A digest removes
+// the manifest and the tags pointing at it: it stops being served at once,
+// its digest can no longer be pushed to the repository and an administrator
+// can restore it within the retention period. A tag removes only the tag. The
+// bytes stay in storage until the content is purged or collected.
 func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 	if err := e.checkRepo(repo); err != nil {
 		return err
@@ -197,7 +208,7 @@ func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 	}
 	var err error
 	if IsDigest(ref) {
-		err = e.meta.DeleteManifest(ctx, e.scope, repo, ref)
+		err = e.meta.RemoveManifest(ctx, e.scope, repo, ref, Removal{By: actorFrom(ctx), Reason: "removed with a registry DELETE request", Now: e.cfg.Now()})
 	} else {
 		err = e.meta.DeleteTag(ctx, e.scope, repo, ref)
 	}

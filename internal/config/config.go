@@ -245,6 +245,12 @@ type Config struct {
 	TerraformPendingGrace   time.Duration
 	TerraformReaperInterval time.Duration
 
+	// OCIGCInterval is how often the housekeeping of hosted Docker registries
+	// runs: expired upload sessions, purging of removed images past their
+	// retention, untagged cleanup and blob collection
+	// (internal/ociregistry/gc). KURRA_OCI_GC_INTERVAL, default 1h.
+	OCIGCInterval time.Duration
+
 	// MavenPendingGrace and MavenReaperInterval are the same for pending
 	// hosted Maven file claims (internal/mavenpackage/reaper).
 	MavenPendingGrace   time.Duration
@@ -573,6 +579,7 @@ func Load() Config {
 		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
 		TerraformPendingGrace:      getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),
 		TerraformReaperInterval:    getEnvDuration("KURRA_TERRAFORM_REAPER_INTERVAL", 5*time.Minute),
+		OCIGCInterval:              getEnvDuration("KURRA_OCI_GC_INTERVAL", time.Hour),
 		MavenPendingGrace:          getEnvDuration("KURRA_MAVEN_PENDING_GRACE", 15*time.Minute),
 		MavenReaperInterval:        getEnvDuration("KURRA_MAVEN_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),

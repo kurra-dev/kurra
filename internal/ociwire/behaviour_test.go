@@ -151,6 +151,8 @@ func runBehaviours(t *testing.T, mk func(t *testing.T) *env) {
 		"names and references":           namesAndReferences,
 		"delete content":                 deleteContent,
 		"delete is per repository":       deleteIsPerRepository,
+		"removal hides blobs":            removedManifestHidesItsBlobs,
+		"removal and referrers":          removedManifestLeavesReferrers,
 		"delete keeps indexes pullable":  deleteKeepsIndexConsistent,
 		"concurrent chunk is refused":    concurrentChunk,
 		"registries are isolated":        registryIsolation,
@@ -782,10 +784,60 @@ func deleteContent(t *testing.T, e *env) {
 	e.do("DELETE", "/v2/app/blobs/"+configDigest, nil).code(t, 202, "")
 	e.do("DELETE", "/v2/app/blobs/not-a-digest", nil).code(t, 400, "DIGEST_INVALID")
 
-	// The same image can be pushed again.
+	// A manifest removed by digest is refused for good (until restored): the
+	// same bytes would sit behind pins that were told they are gone.
 	m = e.image("app", layer)
-	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, m).code(t, 201, "")
+	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, m).code(t, 409, "DENIED")
+	e.putManifest("app", md, ociregistry.MediaTypeOCIManifest, m).code(t, 409, "DENIED")
+	e.do("GET", "/v2/app/manifests/v1", nil).code(t, 404, "MANIFEST_UNKNOWN")
+
+	// A different image can take the tag.
+	other := e.image("app", []byte("another layer"))
+	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, other).code(t, 201, "")
 	e.do("GET", "/v2/app/manifests/v1", nil).code(t, 200, "")
+}
+
+// removedManifestHidesItsBlobs checks a manifest removed by digest leaves no
+// way to read its layers through the repository, while another manifest that
+// names the same layer keeps it readable.
+func removedManifestHidesItsBlobs(t *testing.T, e *env) {
+	shared, own := []byte("shared layer"), []byte("own layer")
+	first := e.image("app", shared, own)
+	second := e.image("app", shared)
+	e.putManifest("app", "one", ociregistry.MediaTypeOCIManifest, first).code(t, 201, "")
+	e.putManifest("app", "two", ociregistry.MediaTypeOCIManifest, second).code(t, 201, "")
+
+	e.do("DELETE", "/v2/app/manifests/"+sum(first), nil).code(t, 202, "")
+	e.do("HEAD", "/v2/app/blobs/"+sum(own), nil).code(t, 404, "")
+	e.do("GET", "/v2/app/blobs/"+sum(own), nil).code(t, 404, "BLOB_UNKNOWN")
+	e.do("HEAD", "/v2/app/blobs/"+sum(shared), nil).code(t, 200, "")
+	e.do("GET", "/v2/app/manifests/two", nil).code(t, 200, "")
+	// A hidden blob cannot be mounted into another repository.
+	e.do("POST", "/v2/elsewhere/blobs/uploads/?mount="+sum(own)+"&from=app", nil).code(t, 202, "")
+	e.do("HEAD", "/v2/elsewhere/blobs/"+sum(own), nil).code(t, 404, "")
+}
+
+// removedManifestLeavesReferrers checks a removed referrer drops out of the
+// referrers list and a removed subject has none.
+func removedManifestLeavesReferrers(t *testing.T, e *env) {
+	subject := e.image("app", []byte("subject layer"))
+	sd := sum(subject)
+	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, subject).code(t, 201, "")
+	sig := []byte(fmt.Sprintf(`{"schemaVersion":2,"mediaType":%q,"artifactType":"application/vnd.example.sig","config":{"mediaType":"application/vnd.oci.empty.v1+json","digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","size":2},"layers":[{"mediaType":"application/vnd.oci.empty.v1+json","digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","size":2}],"subject":{"mediaType":%q,"digest":%q,"size":%d}}`,
+		ociregistry.MediaTypeOCIManifest, ociregistry.MediaTypeOCIManifest, sd, len(subject)))
+	e.putManifest("app", sum(sig), ociregistry.MediaTypeOCIManifest, sig).code(t, 201, "")
+	listed := e.do("GET", "/v2/app/referrers/"+sd, nil)
+	listed.code(t, 200, "")
+	if !strings.Contains(string(listed.body), sum(sig)) {
+		t.Fatalf("referrers before removal: %s", listed.body)
+	}
+
+	e.do("DELETE", "/v2/app/manifests/"+sd, nil).code(t, 202, "")
+	listed = e.do("GET", "/v2/app/referrers/"+sd, nil)
+	listed.code(t, 200, "")
+	if strings.Contains(string(listed.body), sum(sig)) {
+		t.Fatalf("a removed subject still lists referrers: %s", listed.body)
+	}
 }
 
 // deleteIsPerRepository checks removal in one repository leaves the others'
