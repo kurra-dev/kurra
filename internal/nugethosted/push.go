@@ -13,11 +13,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -30,6 +33,9 @@ const pushRetryAfter = "5"
 // multipartAllowance covers the push body's multipart framing around the
 // .nupkg.
 const multipartAllowance int64 = 64 << 10
+
+// symbolsPackageType is the package type of a symbol package (.snupkg).
+const symbolsPackageType = "SymbolsPackage"
 
 // spooledPackage is the .nupkg of a push, streamed to a temporary file while
 // it was hashed.
@@ -81,7 +87,8 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // part is streamed to a temporary file while it is hashed, the id, version
 // and metadata are read from the package's own .nuspec, and the .nupkg is
 // stored content-addressed under the registry's storage prefix once a pending
-// claim on the id and version is held.
+// claim on the id and version is held. Every attempt, refused ones included,
+// is audited with the id and version it named when they could be read.
 //
 // @Summary		nuget push
 // @Description	Multipart PUT whose first part, whatever its name, is the .nupkg. The
@@ -94,52 +101,64 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Description	version that exists in any spelling answers 409 whatever its bytes. Only a
 // @Description	true duplicate answers 409, because `--skip-duplicate` treats every 409 as
 // @Description	success: a version that was removed earlier answers 403, a push of the same
-// @Description	version in flight answers 503 with Retry-After. The hosted-registry license
-// @Description	is required; a mirror answers 405. The token is sent as X-NuGet-ApiKey, or
-// @Description	as the Basic password after a challenge.
+// @Description	version in flight answers 503 with Retry-After. A symbol package (.snupkg) is
+// @Description	refused with 501 and nothing is stored. Needs the nuget:publish permission
+// @Description	and the hosted-registry license; a mirror answers 405. The token is sent as
+// @Description	X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
+// @Description	token. Every attempt is audited.
+// @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package
 // @Tags			nuget
 // @Security		BearerAuth
 // @Accept			mpfd
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		201		{string}	string	"pushed"
 // @Failure		400		{string}	string	"invalid package"
-// @Failure		403		{string}	string	"not licensed, or the version was removed earlier"
+// @Failure		403		{string}	string	"missing the nuget:publish permission, not licensed, or the version was removed earlier"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
 // @Failure		409		{string}	string	"version already pushed"
 // @Failure		413		{string}	string	"package too large"
 // @Failure		422		{string}	string	"package id not supported"
+// @Failure		501		{string}	string	"symbol packages are not supported"
 // @Failure		503		{string}	string	"a push of this version is in progress"
 // @Router			/nuget/{slug}/v3/push [put]
 func (e *Handler) HandlePush(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
+	w := e.newWrite(c, opPush, "", "")
+	if !w.requirePublishPermission() || !w.requireHostedLicensed() {
 		return
 	}
-	reg := api.RegistryFrom(c)
-	principal := api.PrincipalFrom(c)
+	reg, principal := w.reg, w.principal
 
 	var pkg spooledPackage
 	defer pkg.close()
-	if !e.spoolPush(c, &pkg) {
+	if !e.spoolPush(w, &pkg) {
 		return
 	}
 
 	parsed, err := readNuspec(pkg.file, pkg.size)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid package: "+err.Error())
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid package: "+err.Error())
 		return
+	}
+	w.name, w.version = parsed.ID, parsed.Version
+	for _, t := range parsed.Metadata.PackageTypes {
+		if strings.EqualFold(t.Name, symbolsPackageType) {
+			w.op = opSymbols
+			w.fail(http.StatusNotImplemented, hosted.OutcomeUnsupported, "symbol packages (.snupkg) are not supported by this registry; push the .nupkg alone")
+			return
+		}
 	}
 	if err := nugetpackage.ValidateID(parsed.ID); err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, nugetpackage.ErrUnsupportedID) {
 			status = http.StatusUnprocessableEntity
 		}
-		c.String(status, "invalid package: "+err.Error())
+		w.fail(status, hosted.OutcomeRefused, "invalid package: "+err.Error())
 		return
 	}
 	versionKey, err := nugetpackage.ParseVersion(parsed.Version)
 	if err != nil {
-		c.String(http.StatusBadRequest, fmt.Sprintf("invalid package: version %q is not a NuGet version", parsed.Version))
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid package: version %q is not a NuGet version", parsed.Version))
 		return
 	}
 
@@ -173,40 +192,49 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, nugetpackage.ErrVersionExists):
-		c.String(http.StatusConflict, fmt.Sprintf("The feed already contains '%s %s'.", parsed.ID, parsed.Version))
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("The feed already contains '%s %s'.", parsed.ID, parsed.Version))
 		return
 	case errors.Is(err, nugetpackage.ErrVersionPending):
 		c.Header("Retry-After", pushRetryAfter)
-		c.String(http.StatusServiceUnavailable, fmt.Sprintf("another push of %s %s is in progress; retry shortly", parsed.ID, parsed.Version))
+		w.fail(http.StatusServiceUnavailable, hosted.OutcomeConflict, fmt.Sprintf("another push of %s %s is in progress; retry shortly", parsed.ID, parsed.Version))
 		return
 	case errors.Is(err, nugetpackage.ErrVersionRemoved):
-		c.String(http.StatusForbidden, fmt.Sprintf("%s %s was removed and cannot be pushed again; push a new version", parsed.ID, parsed.Version))
+		w.fail(http.StatusForbidden, hosted.OutcomeRefused, fmt.Sprintf("%s %s was removed and cannot be pushed again; push a new version", parsed.ID, parsed.Version))
 		return
 	case errors.Is(err, nugetpackage.ErrClaimLost):
 		c.Header("Retry-After", pushRetryAfter)
-		c.String(http.StatusServiceUnavailable, "the push took too long and was abandoned; nothing was published, run it again")
+		w.fail(http.StatusServiceUnavailable, hosted.OutcomeConflict, "the push took too long and was abandoned; nothing was published, run it again")
 		return
 	case errors.Is(err, tombstones.ErrInvalidVersion):
-		c.String(http.StatusBadRequest, "invalid package: "+err.Error())
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid package: "+err.Error())
 		return
 	case api.IsBucketNotConfigured(err):
-		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		w.fail(api.BucketNotConfiguredStatus, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 		return
 	default:
 		slog.WarnContext(c.Request.Context(), "nuget push failed", "id", parsed.ID, "version", parsed.Version, "err", err)
-		c.String(http.StatusBadGateway, "push failed")
+		w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "push failed")
 		return
 	}
+	e.report(c.Request.Context(), reg, principal, hosted.Event{
+		Kind: hosted.EventPublish, Name: parsed.ID, Version: parsed.Version, Outcome: hosted.OutcomeSuccess, Bytes: pkg.size,
+		Detail: "canonical_version=" + strconv.Quote(versionKey) + " sha256=" + pkg.sha256 + " size=" + strconv.FormatInt(pkg.size, 10),
+	})
 	c.String(http.StatusCreated, "pushed")
 }
 
 // spoolPush streams the first part of the multipart body into pkg, bounded by
-// the push limit against Content-Length and as bytes arrive. It writes 413 or
+// the push limit against Content-Length and as bytes arrive. It answers 413 or
 // 400 and returns false when it cannot.
-func (e *Handler) spoolPush(c *gin.Context, pkg *spooledPackage) bool {
+func (e *Handler) spoolPush(w *writeCall, pkg *spooledPackage) bool {
+	c := w.c
 	limit := e.maxPushBytes()
 	tooLarge := func() bool {
-		c.String(http.StatusRequestEntityTooLarge, fmt.Sprintf("package too large: the limit is %d bytes", limit))
+		w.fail(http.StatusRequestEntityTooLarge, hosted.OutcomeRefused, fmt.Sprintf("package too large: the limit is %d bytes", limit))
+		return false
+	}
+	invalid := func(message string) bool {
+		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, message)
 		return false
 	}
 	bodyLimit := limit + multipartAllowance
@@ -216,91 +244,25 @@ func (e *Handler) spoolPush(c *gin.Context, pkg *spooledPackage) bool {
 	c.Request.Body = io.NopCloser(registry.NewBoundedReader(c.Request.Body, bodyLimit))
 	mr, err := c.Request.MultipartReader()
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid multipart push: "+err.Error())
-		return false
+		return invalid("invalid multipart push: " + err.Error())
 	}
 	part, err := mr.NextPart()
 	switch {
 	case errors.Is(err, registry.ErrTooLarge):
 		return tooLarge()
 	case errors.Is(err, io.EOF):
-		c.String(http.StatusBadRequest, "missing package part")
-		return false
+		return invalid("missing package part")
 	case err != nil:
-		c.String(http.StatusBadRequest, "invalid multipart push: "+err.Error())
-		return false
+		return invalid("invalid multipart push: " + err.Error())
 	}
 	if err := pkg.spool(registry.NewBoundedReader(part, limit)); err != nil {
 		if errors.Is(err, registry.ErrTooLarge) {
 			return tooLarge()
 		}
-		c.String(http.StatusBadRequest, "read package: "+err.Error())
-		return false
+		return invalid("read package: " + err.Error())
 	}
 	if pkg.size == 0 {
-		c.String(http.StatusBadRequest, "invalid package: the package part is empty")
-		return false
+		return invalid("invalid package: the package part is empty")
 	}
 	return true
-}
-
-// HandleDelete serves `nuget delete`/`dotnet nuget delete` — DELETE
-// /nuget/{slug}/v3/push/{id}/{version}. As on nuget.org it unlists the
-// version: it stays in the flat container and downloadable by exact version,
-// so restore and lock files keep working, but leaves search and is marked
-// unlisted in registration. Not gated on the hosted-registry license.
-//
-// @Summary		nuget delete (unlist)
-// @Description	Unlists the version: still downloadable by exact version and listed in the
-// @Description	flat container, but marked unlisted in registration and left out of search
-// @Description	and autocomplete. The id and version are matched as NuGet matches them, so
-// @Description	the client's spelling does not matter. Not gated by the license; a mirror
-// @Description	answers 405.
-// @Tags			nuget
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			id		path	string	true	"Package ID"
-// @Param			version	path	string	true	"Version to unlist"
-// @Success		204	{string}	string	"unlisted"
-// @Failure		404	{string}	string	"unknown registry, package or version"
-// @Failure		405	{string}	string	"the registry is a mirror"
-// @Router			/nuget/{slug}/v3/push/{id}/{version} [delete]
-func (e *Handler) HandleDelete(c *gin.Context) {
-	e.setListed(c, false)
-}
-
-// HandleRelist serves the relist call — POST
-// /nuget/{slug}/v3/push/{id}/{version}.
-//
-// @Summary		nuget relist
-// @Description	Lists a version again. Succeeds when the version is already listed. Not
-// @Description	gated by the license; a mirror answers 405.
-// @Tags			nuget
-// @Security		BearerAuth
-// @Param			slug	path	string	true	"Registry slug"
-// @Param			id		path	string	true	"Package ID"
-// @Param			version	path	string	true	"Version to list"
-// @Success		200	{string}	string	"listed"
-// @Failure		404	{string}	string	"unknown registry, package or version"
-// @Failure		405	{string}	string	"the registry is a mirror"
-// @Router			/nuget/{slug}/v3/push/{id}/{version} [post]
-func (e *Handler) HandleRelist(c *gin.Context) {
-	e.setListed(c, true)
-}
-
-func (e *Handler) setListed(c *gin.Context, listed bool) {
-	reg := api.RegistryFrom(c)
-	_, err := e.Store.SetListed(c.Request.Context(), reg.TenantID, reg.ID, c.Param("id"), c.Param("version"), listed)
-	switch {
-	case errors.Is(err, nugetpackage.ErrNotFound):
-		c.String(http.StatusNotFound, "no such package version")
-	case err != nil:
-		slog.WarnContext(c.Request.Context(), "nuget list change failed", "id", c.Param("id"), "version", c.Param("version"), "listed", listed, "err", err)
-		c.String(http.StatusBadGateway, "request failed")
-	case listed:
-		c.String(http.StatusOK, "listed")
-	default:
-		c.Status(http.StatusNoContent)
-		c.Writer.WriteHeaderNow()
-	}
 }

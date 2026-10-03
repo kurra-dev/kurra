@@ -54,6 +54,8 @@ const (
 	ActionHostedDeprecate            = "hosted.deprecate"
 	ActionHostedYank                 = "hosted.yank"
 	ActionHostedUnyank               = "hosted.unyank"
+	ActionHostedUnlist               = "hosted.unlist"
+	ActionHostedRelist               = "hosted.relist"
 	ActionHostedDistTag              = "hosted.dist_tag"
 	ActionHostedRefused              = "hosted.refused"
 	ActionHostedRestore              = "hosted.restore"

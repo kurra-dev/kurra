@@ -7681,6 +7681,168 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/nuget-packages/{id}/versions/{version}/deprecation": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `nuget:publish` permission on `tenant_id`. Sets the version's\ndeprecation: its registration entry carries the reasons, message and\nalternate package, and `dotnet list package --deprecated` and Visual Studio\nshow it. The id and version are matched as NuGet matches them. It is not a\nremoval: the version stays listed and downloadable, nothing is tombstoned and\nthe flag is reversible (DELETE). Setting the deprecation the version already\nhas changes nothing. Every attempt is audited. Not gated on the\nhosted-registry license.\nhttps://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Deprecate a NuGet package version of a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted NuGet registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version, in any spelling",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reasons, message and alternate package",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NuGetDeprecationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/NuGetDeprecationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body or deprecation",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or missing the nuget:publish permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry, package or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `nuget:publish` permission on `tenant_id`. Clears the version's\ndeprecation; clearing one that is not set changes nothing. Every attempt is\naudited. Not gated on the hosted-registry license.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Clear the deprecation of a NuGet package version of a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted NuGet registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version, in any spelling",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/NuGetDeprecationResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or missing the nuget:publish permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry, package or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/purge": {
             "post": {
                 "security": [
@@ -13732,7 +13894,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Multipart PUT whose first part, whatever its name, is the .nupkg. The\npackage id, version and metadata are read from the .nupkg's own .nuspec\n(an XML file at the root of the package; id, version, authors and\ndescription are required), never from a client-declared value. Package ids\nmust be ASCII (letters, digits and '_', separated by '.' or '-', at most 100\ncharacters): another id is refused with 422. Versions compare as NuGet\ncompares them, so 1.0, 1.0.0 and 1.0.0+build are one version, and pushing a\nversion that exists in any spelling answers 409 whatever its bytes. Only a\ntrue duplicate answers 409, because `--skip-duplicate` treats every 409 as\nsuccess: a version that was removed earlier answers 403, a push of the same\nversion in flight answers 503 with Retry-After. The hosted-registry license\nis required; a mirror answers 405. The token is sent as X-NuGet-ApiKey, or\nas the Basic password after a challenge.",
+                "description": "Multipart PUT whose first part, whatever its name, is the .nupkg. The\npackage id, version and metadata are read from the .nupkg's own .nuspec\n(an XML file at the root of the package; id, version, authors and\ndescription are required), never from a client-declared value. Package ids\nmust be ASCII (letters, digits and '_', separated by '.' or '-', at most 100\ncharacters): another id is refused with 422. Versions compare as NuGet\ncompares them, so 1.0, 1.0.0 and 1.0.0+build are one version, and pushing a\nversion that exists in any spelling answers 409 whatever its bytes. Only a\ntrue duplicate answers 409, because `--skip-duplicate` treats every 409 as\nsuccess: a version that was removed earlier answers 403, a push of the same\nversion in flight answers 503 with Retry-After. A symbol package (.snupkg) is\nrefused with 501 and nothing is stored. Needs the nuget:publish permission\nand the hosted-registry license; a mirror answers 405. The token is sent as\nX-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer\ntoken. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -13763,7 +13925,7 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed, or the version was removed earlier",
+                        "description": "missing the nuget:publish permission, not licensed, or the version was removed earlier",
                         "schema": {
                             "type": "string"
                         }
@@ -13798,6 +13960,12 @@
                             "type": "string"
                         }
                     },
+                    "501": {
+                        "description": "symbol packages are not supported",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "503": {
                         "description": "a push of this version is in progress",
                         "schema": {
@@ -13814,7 +13982,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists a version again. Succeeds when the version is already listed. Not\ngated by the license; a mirror answers 405.",
+                "description": "Lists a version again. Succeeds when the version is already listed. Needs the\nnuget:publish permission and is not gated by the license; a mirror answers\n405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package",
                 "tags": [
                     "nuget"
                 ],
@@ -13849,6 +14017,12 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "missing the nuget:publish permission",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, package or version",
                         "schema": {
@@ -13869,7 +14043,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Unlists the version: still downloadable by exact version and listed in the\nflat container, but marked unlisted in registration and left out of search\nand autocomplete. The id and version are matched as NuGet matches them, so\nthe client's spelling does not matter. Not gated by the license; a mirror\nanswers 405.",
+                "description": "Unlists the version: still downloadable by exact version and listed in the\nflat container, but marked unlisted in registration and left out of search\nand autocomplete. The id and version are matched as NuGet matches them, so\nthe client's spelling does not matter. Unlisting a version that is unlisted\nanswers 204 and changes nothing. It is not a removal: it is reversible with a\nrelist and nothing is deleted or purged. Needs the nuget:publish permission and\nis not gated by the license; a mirror answers 405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package",
                 "tags": [
                     "nuget"
                 ],
@@ -13900,6 +14074,12 @@
                 "responses": {
                     "204": {
                         "description": "unlisted",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "missing the nuget:publish permission",
                         "schema": {
                             "type": "string"
                         }
@@ -18174,6 +18354,75 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "NuGetDeprecationAlternate": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "ID is the alternate package's id.",
+                    "type": "string"
+                },
+                "range": {
+                    "description": "Range is a NuGet version range of it; empty means any version.",
+                    "type": "string"
+                }
+            }
+        },
+        "NuGetDeprecationRequest": {
+            "type": "object",
+            "properties": {
+                "alternate_package": {
+                    "description": "AlternatePackage names the package to use instead.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/NuGetDeprecationAlternate"
+                        }
+                    ]
+                },
+                "message": {
+                    "description": "Message is free text shown with the deprecation.",
+                    "type": "string"
+                },
+                "reasons": {
+                    "description": "Reasons are one or more of Legacy, CriticalBugs and Other.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "Legacy",
+                            "CriticalBugs",
+                            "Other"
+                        ]
+                    }
+                }
+            }
+        },
+        "NuGetDeprecationResponse": {
+            "type": "object",
+            "properties": {
+                "alternate_package": {
+                    "$ref": "#/definitions/NuGetDeprecationAlternate"
+                },
+                "deprecated": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version is the version's canonical form.",
+                    "type": "string"
                 }
             }
         },

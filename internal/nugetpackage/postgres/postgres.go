@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ type dbPackage struct {
 	RegistryID string    `bun:"registry_id,notnull"`
 	PackageKey string    `bun:"package_key,notnull"`
 	DisplayID  string    `bun:"display_id,notnull"`
+	Revision   int64     `bun:"revision,notnull,default:1"`
 	CreatedAt  time.Time `bun:"created_at,notnull,default:now()"`
 	UpdatedAt  time.Time `bun:"updated_at,notnull,default:now()"`
 }
@@ -32,32 +34,47 @@ type dbPackage struct {
 func (p dbPackage) toDomain() nugetpackage.Package {
 	return nugetpackage.Package{
 		ID: p.ID, TenantID: p.TenantID, RegistryID: p.RegistryID, Key: p.PackageKey, DisplayID: p.DisplayID,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Revision: p.Revision, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
+}
+
+// bumpPackage records a change to the package: its revision counts it and
+// updated_at moves forward by at least a second, so a client revalidating
+// with If-Modified-Since alone sees it.
+func bumpPackage(ctx context.Context, tx bun.Tx, row *dbPackage) error {
+	_, err := tx.NewUpdate().Model(row).
+		Set("updated_at = GREATEST(now(), updated_at + interval '1 second')").
+		Set("revision = revision + 1").
+		Where("id = ?", row.ID).
+		Returning("*").
+		Exec(ctx)
+	return err
 }
 
 type dbVersion struct {
 	bun.BaseModel `bun:"table:nuget_package_versions,alias:v"`
 
-	ID            string                `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID      string                `bun:"tenant_id,notnull"`
-	RegistryID    string                `bun:"registry_id,notnull"`
-	PackageID     string                `bun:"package_id,notnull"`
-	Version       string                `bun:"version,notnull"`
-	VersionKey    string                `bun:"version_key,notnull"`
-	IsSemVer2     bool                  `bun:"is_semver2,notnull"`
-	Listed        bool                  `bun:"listed,notnull"`
-	NuspecXML     string                `bun:"nuspec_xml,notnull"`
-	Metadata      nugetpackage.Metadata `bun:"metadata,type:jsonb,notnull"`
-	ContentDigest string                `bun:"content_digest,notnull"`
-	PackageHash   string                `bun:"package_hash,notnull"`
-	SizeBytes     int64                 `bun:"size_bytes,notnull"`
-	PublishedBy   string                `bun:"published_by,notnull"`
-	State         string                `bun:"state,notnull,default:'ready'"`
-	PendingSince  *time.Time            `bun:"pending_since"`
-	RemovedAt     *time.Time            `bun:"removed_at"`
-	RemovedBy     string                `bun:"removed_by,notnull"`
-	CreatedAt     time.Time             `bun:"created_at,notnull,default:now()"`
+	ID            string                    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID      string                    `bun:"tenant_id,notnull"`
+	RegistryID    string                    `bun:"registry_id,notnull"`
+	PackageID     string                    `bun:"package_id,notnull"`
+	Version       string                    `bun:"version,notnull"`
+	VersionKey    string                    `bun:"version_key,notnull"`
+	IsSemVer2     bool                      `bun:"is_semver2,notnull"`
+	Listed        bool                      `bun:"listed,notnull"`
+	NuspecXML     string                    `bun:"nuspec_xml,notnull"`
+	Metadata      nugetpackage.Metadata     `bun:"metadata,type:jsonb,notnull"`
+	ContentDigest string                    `bun:"content_digest,notnull"`
+	PackageHash   string                    `bun:"package_hash,notnull"`
+	SizeBytes     int64                     `bun:"size_bytes,notnull"`
+	PublishedBy   string                    `bun:"published_by,notnull"`
+	Deprecation   *nugetpackage.Deprecation `bun:"deprecation,type:jsonb"`
+	State         string                    `bun:"state,notnull,default:'ready'"`
+	PendingSince  *time.Time                `bun:"pending_since"`
+	RemovedAt     *time.Time                `bun:"removed_at"`
+	RemovedBy     string                    `bun:"removed_by,notnull"`
+	CreatedAt     time.Time                 `bun:"created_at,notnull,default:now()"`
+	PublishedAt   time.Time                 `bun:"published_at,notnull,default:now()"`
 }
 
 func (v dbVersion) toDomain() nugetpackage.Version {
@@ -73,11 +90,13 @@ func (v dbVersion) toDomain() nugetpackage.Version {
 		PackageHash:   v.PackageHash,
 		SizeBytes:     v.SizeBytes,
 		PublishedBy:   v.PublishedBy,
+		Deprecation:   v.Deprecation,
 		State:         v.State,
 		PendingSince:  v.PendingSince,
 		RemovedAt:     v.RemovedAt,
 		RemovedBy:     v.RemovedBy,
 		CreatedAt:     v.CreatedAt,
+		PublishedAt:   v.PublishedAt,
 	}
 }
 
@@ -121,6 +140,14 @@ func lockPackage(ctx context.Context, tx bun.Tx, tenantID, registryID, id string
 		return nugetpackage.ErrNotFound
 	}
 	return err
+}
+
+func (s *Store) GetPackage(ctx context.Context, tenantID, registryID, id string) (nugetpackage.Package, error) {
+	pkg, err := s.getPackageRow(ctx, tenantID, registryID, id)
+	if err != nil {
+		return nugetpackage.Package{}, err
+	}
+	return pkg.toDomain(), nil
 }
 
 func (s *Store) ListVersions(ctx context.Context, tenantID, registryID, id string) (nugetpackage.Package, []nugetpackage.Version, error) {
@@ -229,6 +256,7 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, id str
 		res, err := tx.NewUpdate().Model(&verRow).
 			Set("state = ?", nugetpackage.StateReady).
 			Set("pending_since = NULL").
+			Set("published_at = now()").
 			Where("id = ?", claim.ID).
 			Where("state = ?", nugetpackage.StatePending).
 			Returning("*").
@@ -241,12 +269,7 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, id str
 		} else if n == 0 {
 			return nugetpackage.ErrClaimLost
 		}
-		_, err = tx.NewUpdate().Model(&pkgRow).
-			Set("updated_at = now()").
-			Where("id = ?", pkgRow.ID).
-			Returning("*").
-			Exec(ctx)
-		return err
+		return bumpPackage(ctx, tx, &pkgRow)
 	})
 	if err != nil {
 		return nugetpackage.Package{}, nugetpackage.Version{}, err
@@ -364,32 +387,67 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 	}
 }
 
-func (s *Store) SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (nugetpackage.Version, error) {
+func (s *Store) SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (nugetpackage.Version, bool, error) {
+	return s.updateReady(ctx, tenantID, registryID, id, version, "listed", func(row *dbVersion) bool {
+		if row.Listed == listed {
+			return false
+		}
+		row.Listed = listed
+		return true
+	})
+}
+
+func (s *Store) SetDeprecation(ctx context.Context, tenantID, registryID, id, version string, d *nugetpackage.Deprecation) (nugetpackage.Version, bool, error) {
+	return s.updateReady(ctx, tenantID, registryID, id, version, "deprecation", func(row *dbVersion) bool {
+		if reflect.DeepEqual(row.Deprecation, d) {
+			return false
+		}
+		row.Deprecation = d
+		return true
+	})
+}
+
+// updateReady changes one column of the ready version of id whose canonical
+// key equals that of version. apply edits the locked row and reports whether
+// it changed anything; only then is the row written and the package's
+// revision bumped, in the same transaction.
+func (s *Store) updateReady(ctx context.Context, tenantID, registryID, id, version, column string, apply func(*dbVersion) bool) (out nugetpackage.Version, changed bool, err error) {
 	key, err := nugetpackage.ParseVersion(version)
 	if err != nil {
-		return nugetpackage.Version{}, nugetpackage.ErrNotFound
+		return nugetpackage.Version{}, false, nugetpackage.ErrNotFound
 	}
-	pkg, err := s.getPackageRow(ctx, tenantID, registryID, id)
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var pkg dbPackage
+		if err := lockPackage(ctx, tx, tenantID, registryID, id, &pkg); err != nil {
+			return err
+		}
+		var row dbVersion
+		err := tx.NewSelect().Model(&row).
+			Where("package_id = ?", pkg.ID).
+			Where("version_key = ?", key).
+			Where("state = ?", nugetpackage.StateReady).
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nugetpackage.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out = row.toDomain()
+		if !apply(&row) {
+			return nil
+		}
+		if _, err := tx.NewUpdate().Model(&row).Column(column).WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		changed = true
+		out = row.toDomain()
+		return bumpPackage(ctx, tx, &pkg)
+	})
 	if err != nil {
-		return nugetpackage.Version{}, err
+		return nugetpackage.Version{}, false, err
 	}
-	row := new(dbVersion)
-	res, err := s.db.NewUpdate().Model(row).
-		Set("listed = ?", listed).
-		Where("package_id = ?", pkg.ID).
-		Where("version_key = ?", key).
-		Where("state = ?", nugetpackage.StateReady).
-		Returning("*").
-		Exec(ctx)
-	if err != nil {
-		return nugetpackage.Version{}, err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return nugetpackage.Version{}, err
-	} else if n == 0 {
-		return nugetpackage.Version{}, nugetpackage.ErrNotFound
-	}
-	return row.toDomain(), nil
+	return out, changed, nil
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {

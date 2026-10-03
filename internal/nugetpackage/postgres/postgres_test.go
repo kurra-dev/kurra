@@ -153,7 +153,7 @@ func TestStore_PublishVersion_PendingClaim(t *testing.T) {
 	if got, err := f.store.Search(ctx, f.tenant, f.a, ""); err != nil || len(got) != 0 {
 		t.Errorf("a pending version is searchable: %v, %v", got, err)
 	}
-	if _, err := f.store.SetListed(ctx, f.tenant, f.a, "pend", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
+	if _, _, err := f.store.SetListed(ctx, f.tenant, f.a, "pend", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
 		t.Errorf("a pending version can be unlisted: err = %v", err)
 	}
 	// A different version of the package is not held up.
@@ -217,7 +217,7 @@ func TestStore_ScopedByRegistryAndTenant(t *testing.T) {
 	if got, _ := f.store.Search(ctx, other, f.a, ""); len(got) != 0 {
 		t.Errorf("another tenant searches the registry: %v", got)
 	}
-	if _, err := f.store.SetListed(ctx, other, f.a, "shared", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
+	if _, _, err := f.store.SetListed(ctx, other, f.a, "shared", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
 		t.Errorf("another tenant unlists: %v", err)
 	}
 	if n, err := f.store.DeleteRegistryRows(ctx, other, f.a); err != nil || n != 0 {
@@ -290,7 +290,7 @@ func TestStore_TombstonesAndRemovedVersions(t *testing.T) {
 		if _, _, err := f.store.GetVersion(ctx, f.tenant, f.a, "rem", "1.0.0"); !errors.Is(err, nugetpackage.ErrNotFound) {
 			t.Errorf("a %s version is served: %v", state, err)
 		}
-		if _, err := f.store.SetListed(ctx, f.tenant, f.a, "rem", "1.0.0", true); !errors.Is(err, nugetpackage.ErrNotFound) {
+		if _, _, err := f.store.SetListed(ctx, f.tenant, f.a, "rem", "1.0.0", true); !errors.Is(err, nugetpackage.ErrNotFound) {
 			t.Errorf("a %s version can be relisted: %v", state, err)
 		}
 	}
@@ -317,8 +317,8 @@ func TestStore_ListedAndSearch(t *testing.T) {
 		t.Errorf("another registry's search returned %d versions", len(got))
 	}
 
-	v, err := f.store.SetListed(ctx, f.tenant, f.a, "ALPHA.pkg", "2", false)
-	if err != nil || v.Listed {
+	v, changed, err := f.store.SetListed(ctx, f.tenant, f.a, "ALPHA.pkg", "2", false)
+	if err != nil || v.Listed || !changed {
 		t.Fatalf("SetListed(false) = %+v, %v", v, err)
 	}
 	if got, _ := f.store.Search(ctx, f.tenant, f.a, "alpha"); len(got) != 1 || got[0].VersionKey != "1.0.0" {
@@ -332,9 +332,10 @@ func TestStore_ListedAndSearch(t *testing.T) {
 		t.Errorf("ListVersions = %d versions, %v; want both", len(all), err)
 	}
 	// Relisting a listed version succeeds and leaves it listed.
-	for range 2 {
-		if v, err := f.store.SetListed(ctx, f.tenant, f.a, "alpha.pkg", "2.0.0", true); err != nil || !v.Listed {
-			t.Fatalf("SetListed(true) = %+v, %v", v, err)
+	for i := range 2 {
+		v, changed, err := f.store.SetListed(ctx, f.tenant, f.a, "alpha.pkg", "2.0.0", true)
+		if err != nil || !v.Listed || changed != (i == 0) {
+			t.Fatalf("SetListed(true) #%d = %+v, changed %v, %v", i, v, changed, err)
 		}
 	}
 }

@@ -1343,6 +1343,52 @@ definitions:
           type: string
         type: array
     type: object
+  NuGetDeprecationAlternate:
+    properties:
+      id:
+        description: ID is the alternate package's id.
+        type: string
+      range:
+        description: Range is a NuGet version range of it; empty means any version.
+        type: string
+    type: object
+  NuGetDeprecationRequest:
+    properties:
+      alternate_package:
+        allOf:
+        - $ref: '#/definitions/NuGetDeprecationAlternate'
+        description: AlternatePackage names the package to use instead.
+      message:
+        description: Message is free text shown with the deprecation.
+        type: string
+      reasons:
+        description: Reasons are one or more of Legacy, CriticalBugs and Other.
+        items:
+          enum:
+          - Legacy
+          - CriticalBugs
+          - Other
+          type: string
+        type: array
+    type: object
+  NuGetDeprecationResponse:
+    properties:
+      alternate_package:
+        $ref: '#/definitions/NuGetDeprecationAlternate'
+      deprecated:
+        type: boolean
+      id:
+        type: string
+      message:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      version:
+        description: Version is the version's canonical form.
+        type: string
+    type: object
   OciChartDependency:
     properties:
       name:
@@ -8116,6 +8162,125 @@ paths:
       summary: Restore a removed npm version
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/nuget-packages/{id}/versions/{version}/deprecation:
+    delete:
+      description: |-
+        Requires the `nuget:publish` permission on `tenant_id`. Clears the version's
+        deprecation; clearing one that is not set changes nothing. Every attempt is
+        audited. Not gated on the hosted-registry license.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted NuGet registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version, in any spelling
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NuGetDeprecationResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or missing the nuget:publish permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry, package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Clear the deprecation of a NuGet package version of a hosted registry
+      tags:
+      - publish
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `nuget:publish` permission on `tenant_id`. Sets the version's
+        deprecation: its registration entry carries the reasons, message and
+        alternate package, and `dotnet list package --deprecated` and Visual Studio
+        show it. The id and version are matched as NuGet matches them. It is not a
+        removal: the version stays listed and downloadable, nothing is tombstoned and
+        the flag is reversible (DELETE). Setting the deprecation the version already
+        has changes nothing. Every attempt is audited. Not gated on the
+        hosted-registry license.
+        https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted NuGet registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version, in any spelling
+        in: path
+        name: version
+        required: true
+        type: string
+      - description: Reasons, message and alternate package
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NuGetDeprecationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NuGetDeprecationResponse'
+        "400":
+          description: 'bad_request: malformed body or deprecation'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or missing the nuget:publish permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry, package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Deprecate a NuGet package version of a hosted registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/purge:
     post:
       description: |-
@@ -12541,9 +12706,12 @@ paths:
         version that exists in any spelling answers 409 whatever its bytes. Only a
         true duplicate answers 409, because `--skip-duplicate` treats every 409 as
         success: a version that was removed earlier answers 403, a push of the same
-        version in flight answers 503 with Retry-After. The hosted-registry license
-        is required; a mirror answers 405. The token is sent as X-NuGet-ApiKey, or
-        as the Basic password after a challenge.
+        version in flight answers 503 with Retry-After. A symbol package (.snupkg) is
+        refused with 501 and nothing is stored. Needs the nuget:publish permission
+        and the hosted-registry license; a mirror answers 405. The token is sent as
+        X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
+        token. Every attempt is audited.
+        https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package
       parameters:
       - description: Registry slug
         in: path
@@ -12560,7 +12728,8 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed, or the version was removed earlier
+          description: missing the nuget:publish permission, not licensed, or the
+            version was removed earlier
           schema:
             type: string
         "404":
@@ -12583,6 +12752,10 @@ paths:
           description: package id not supported
           schema:
             type: string
+        "501":
+          description: symbol packages are not supported
+          schema:
+            type: string
         "503":
           description: a push of this version is in progress
           schema:
@@ -12598,8 +12771,11 @@ paths:
         Unlists the version: still downloadable by exact version and listed in the
         flat container, but marked unlisted in registration and left out of search
         and autocomplete. The id and version are matched as NuGet matches them, so
-        the client's spelling does not matter. Not gated by the license; a mirror
-        answers 405.
+        the client's spelling does not matter. Unlisting a version that is unlisted
+        answers 204 and changes nothing. It is not a removal: it is reversible with a
+        relist and nothing is deleted or purged. Needs the nuget:publish permission and
+        is not gated by the license; a mirror answers 405. Every attempt is audited.
+        https://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package
       parameters:
       - description: Registry slug
         in: path
@@ -12621,6 +12797,10 @@ paths:
           description: unlisted
           schema:
             type: string
+        "403":
+          description: missing the nuget:publish permission
+          schema:
+            type: string
         "404":
           description: unknown registry, package or version
           schema:
@@ -12636,8 +12816,10 @@ paths:
       - nuget
     post:
       description: |-
-        Lists a version again. Succeeds when the version is already listed. Not
-        gated by the license; a mirror answers 405.
+        Lists a version again. Succeeds when the version is already listed. Needs the
+        nuget:publish permission and is not gated by the license; a mirror answers
+        405. Every attempt is audited.
+        https://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package
       parameters:
       - description: Registry slug
         in: path
@@ -12657,6 +12839,10 @@ paths:
       responses:
         "200":
           description: listed
+          schema:
+            type: string
+        "403":
+          description: missing the nuget:publish permission
           schema:
             type: string
         "404":

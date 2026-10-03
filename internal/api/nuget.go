@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -49,15 +50,22 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
-	// Writes need the nuget:publish permission, checked by ResolveRegistry;
-	// the hosted-registry license is checked per push in the handler.
+	// Writes need the nuget:publish permission, checked in the handler so a
+	// refused attempt is audited with the package it named; the
+	// hosted-registry license is checked per push there too.
 	g := engine.Group("/nuget/:slug",
 		withNugetAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText),
+		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText, WithHandlerPermissions()),
 		TenantRateLimit(deps))
+	// The documents are read-only: any write method on them is a 405 that
+	// names what is allowed, and is audited on a hosted registry.
+	unsupported := nugetUnsupportedHandler(deps)
 	read := func(path string, h gin.HandlerFunc) {
 		g.GET(path, h)
 		g.HEAD(path, h)
+		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+			g.Handle(method, path, unsupported)
+		}
 	}
 	m := newNugetMirror(deps)
 	read("/v3/index.json", nugetIndexHandler(deps, m))
@@ -80,6 +88,30 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 	g.PUT("/v3/push/", push)
 	g.DELETE("/v3/push/:id/:version", nugetWriteHandler(deps, func(h NuGetHosted, c *gin.Context) { h.HandleDelete(c) }))
 	g.POST("/v3/push/:id/:version", nugetWriteHandler(deps, func(h NuGetHosted, c *gin.Context) { h.HandleRelist(c) }))
+	// The push resource takes a PUT; the id and version forms take a DELETE
+	// or POST.
+	for _, method := range []string{http.MethodPost, http.MethodPatch, http.MethodDelete} {
+		g.Handle(method, "/v3/push", unsupported)
+		g.Handle(method, "/v3/push/", unsupported)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		g.Handle(method, "/v3/push/:id/:version", unsupported)
+	}
+}
+
+// nugetUnsupportedHandler answers a method a route does not have with a 405
+// and an Allow header, changing nothing. A hosted registry audits the
+// attempt; a mirror takes no writes at all.
+func nugetUnsupportedHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted && deps.NuGetHosted != nil {
+			deps.NuGetHosted.ServeUnsupported(c, reg)
+			return
+		}
+		c.Header("Allow", "GET, HEAD")
+		c.String(http.StatusMethodNotAllowed, "this route is read-only")
+	}
 }
 
 // nugetHostedFor reports whether the resolved registry is a hosted one this
@@ -97,10 +129,17 @@ func nugetHostedFor(c *gin.Context, deps Deps) (hosted, ok bool) {
 }
 
 // nugetWriteHandler dispatches a write (push, unlist, relist) to the hosted
-// registry's handler. A mirror takes no writes: 405.
+// registry's handler, which checks the nuget:publish permission itself. A
+// mirror takes no writes: nothing is audited for it, but the permission still
+// decides between 403 and 405.
 func nugetWriteHandler(deps Deps, pick func(NuGetHosted, *gin.Context)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if RegistryFrom(c).Kind != registries.KindHosted || deps.NuGetHosted == nil {
+			if !HasPermission(PrincipalFrom(c), rbac.PermissionNuGetPublish) {
+				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionNuGetPublish)+" permission")
+				return
+			}
+			c.Header("Allow", "GET, HEAD")
 			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
 			return
 		}

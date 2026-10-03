@@ -17,6 +17,8 @@ erDiagram
         uuid registry_id FK
         text package_key "lowercase id; UNIQUE with registry_id"
         text display_id "spelling of the first push"
+        bigint revision "counts every change a document shows; the ETag derives from it"
+        timestamptz updated_at "moves forward at least a second per change"
     }
 
     NUGET_PACKAGE_VERSIONS {
@@ -28,6 +30,8 @@ erDiagram
         text version_key "canonical, lowercase; UNIQUE with package_id"
         bool is_semver2
         bool listed
+        jsonb deprecation "reasons, message and alternate package; null when not deprecated"
+        timestamptz published_at "when the version became ready"
         text nuspec_xml "the pushed nuspec"
         jsonb metadata "authors, description, tags, dependency groups, ..."
         text content_digest "sha256 hex of the .nupkg = blob key"
@@ -47,6 +51,12 @@ erDiagram
         uuid upstream_credential_id "mirrors only, optional"
     }
 ```
+
+A package's `revision` is incremented, with `updated_at`, in the transaction of
+every push that becomes ready and of every list, unlist, deprecation or
+clearing of it that changes something; the validators of a package's documents
+derive from it. `listed` and `deprecation` are flags on a ready version: neither
+removes it, tombstones it or schedules it for purge.
 
 A version row is the claim on its canonical version while a push is pending;
 reads (flat container, registration, search) see only `ready` rows. A package row

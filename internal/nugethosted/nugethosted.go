@@ -9,20 +9,29 @@
 package nugethosted
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -38,11 +47,15 @@ const nugetPublishedEcosystem = "nuget-published"
 type Handler struct {
 	Store   nugetpackage.Store
 	Gateway *cache.Gateway
-	Usage   usage.Store
+	// Usage meters package downloads when Governance is nil.
+	Usage usage.Store
+	// Governance audits every write, including refused attempts, and meters
+	// downloads. Nil skips auditing.
+	Governance hosted.Governance
 	// Entitlement gates pushes behind entitlement.FeatureHostedRegistry.
-	// Reads, unlist and relist are never gated, so a lapsed organization
-	// keeps serving and can still take a version out of search. Required: a
-	// nil Entitlement is a caller bug, not "unlicensed."
+	// Reads, unlist, relist and deprecation are never gated, so a lapsed
+	// organization keeps serving and can still take a version out of search.
+	// Required: a nil Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
 	// MaxPushBytes caps a pushed .nupkg; 0 means
 	// config.DefaultNuGetMaxPushBytes.
@@ -58,29 +71,66 @@ func (e *Handler) maxPushBytes() int64 {
 
 var _ api.NuGetHosted = (*Handler)(nil)
 
-// requireHostedLicensed answers 403 (a plain-text body, which is what the
-// nuget client prints) when the organization lacks the hosted-registry
-// entitlement. Called only for pushes: reads, unlist and relist stay
-// available after a license lapses.
-func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
-	orgID := api.PrincipalFrom(c).OrganizationID
-	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "entitlement lookup failed")
-		return false
-	}
-	if !licensed {
-		c.String(http.StatusForbidden, "hosted NuGet publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
-
 // lookupFailed answers a store error with a 502 and never falls back to a
 // mirror.
 func lookupFailed(c *gin.Context, what string, err error) {
 	slog.WarnContext(c.Request.Context(), "nuget hosted lookup failed", "what", what, "err", err)
 	c.String(http.StatusBadGateway, "lookup failed")
+}
+
+func principalActor(p auth.Principal) string {
+	if p.UserID != "" {
+		return p.UserID
+	}
+	if p.TokenID != "" {
+		return "token:" + p.TokenID
+	}
+	return ""
+}
+
+// auditText bounds text the client supplied before it reaches the audit line.
+func auditText(s string) string {
+	const limit = 256
+	if len(s) > limit {
+		return s[:limit]
+	}
+	return s
+}
+
+// report records ev through the governance seam. An audit failure is logged:
+// it cannot undo the write that already happened.
+func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event) {
+	if e.Governance == nil {
+		return
+	}
+	ev.Registry = reg
+	ev.Actor = principalActor(p)
+	ev.OrganizationID = p.OrganizationID
+	ev.Name = auditText(ev.Name)
+	ev.Version = auditText(ev.Version)
+	if err := e.Governance.Report(context.WithoutCancel(ctx), ev); err != nil {
+		slog.WarnContext(ctx, "nuget hosted audit record failed", "kind", string(ev.Kind), "name", ev.Name, "err", err)
+	}
+}
+
+// meterRead meters a download through the governance seam, or the usage
+// recorder when there is none. A request that served no bytes (HEAD, 304) is
+// not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+	if bytes <= 0 {
+		return
+	}
+	ctx := c.Request.Context()
+	if e.Governance != nil {
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		return
+	}
+	if e.Usage == nil {
+		return
+	}
+	if err := e.Usage.RecordRequest(ctx, reg.TenantID, nugetPublishedEcosystem, bytes, true); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
 }
 
 // packageArtifact is the gateway artifact for a pushed .nupkg: its key is
@@ -102,6 +152,69 @@ func sortedVersions(versions []nugetpackage.Version) []nugetpackage.Version {
 	return out
 }
 
+// cacheControl is what every document answers: a client may keep a copy but
+// must revalidate it, which a matching ETag makes a 304.
+const cacheControl = "private, no-cache"
+
+// bytesETag is a strong entity tag for a body: equal tags mean equal bytes.
+func bytesETag(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+// packageETag is the entity tag of a document built from a package's rows. The
+// package's revision counts every change to them, so the tag follows from the
+// package row alone. variant tells apart the documents built from one package
+// (the version list, each registration hive and the URLs they carry). It is
+// strong: equal tags mean equal bytes.
+func packageETag(pkg nugetpackage.Package, variant string) string {
+	sum := sha256.Sum256([]byte(pkg.ID + "/" + strconv.FormatInt(pkg.Revision, 10) + "/" + variant))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+// notModified answers a conditional request for a document of pkg with a 304
+// when its validators still match, after one indexed read of the package row.
+// It sets the validators and Cache-Control either way. done reports that the
+// response is written: a 304, or the 404 or 502 of a package that cannot be
+// read.
+func (e *Handler) notModified(c *gin.Context, reg registries.Registry, id, variant string) (pkg nugetpackage.Package, etag string, done bool) {
+	pkg, err := e.Store.GetPackage(c.Request.Context(), reg.TenantID, reg.ID, id)
+	switch {
+	case errors.Is(err, nugetpackage.ErrNotFound):
+		c.String(http.StatusNotFound, "package not found")
+		return pkg, "", true
+	case err != nil:
+		lookupFailed(c, "package "+id, err)
+		return pkg, "", true
+	}
+	etag = packageETag(pkg, variant)
+	c.Header("Cache-Control", cacheControl)
+	return pkg, etag, api.WriteNotModified(c, etag, pkg.UpdatedAt)
+}
+
+// dropValidators removes the validators set before a 404 or 502 that
+// followed them.
+func dropValidators(c *gin.Context) {
+	c.Writer.Header().Del("ETag")
+	c.Writer.Header().Del("Last-Modified")
+}
+
+// serveJSON writes v as a JSON document with the validators, answering HEAD.
+func serveJSON(c *gin.Context, v any, etag string, lastModified time.Time) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		dropValidators(c)
+		slog.WarnContext(c.Request.Context(), "nuget hosted document encode failed", "err", err)
+		c.String(http.StatusInternalServerError, "document could not be encoded")
+		return
+	}
+	if etag == "" {
+		etag = bytesETag(body)
+	}
+	c.Header("Cache-Control", cacheControl)
+	api.ServeBuffered(c, "application/json", etag, lastModified, body)
+}
+
 // resource is one entry of the service index.
 type resource struct {
 	ID      string `json:"@id"`
@@ -113,7 +226,7 @@ type resource struct {
 // whose clients reach it at publicURL. Every resource is a URL under the
 // registry's own prefix. RepositorySignatures is not advertised: it would
 // make .NET require every package to be repository-signed (NU3004), which
-// kurra does not do.
+// kurra does not do. The document's ETag follows from its bytes.
 func (e *Handler) ServeServiceIndex(c *gin.Context, _ registries.Registry, publicURL string) {
 	repeat := func(base string, types ...string) []resource {
 		out := make([]resource, len(types))
@@ -130,20 +243,28 @@ func (e *Handler) ServeServiceIndex(c *gin.Context, _ registries.Registry, publi
 	add(repeat(publicURL+"/v3/registration-semver2/", "RegistrationsBaseUrl/3.6.0"))
 	add(repeat(publicURL+"/v3/search", "SearchQueryService", "SearchQueryService/3.0.0-beta", "SearchQueryService/3.0.0-rc", "SearchQueryService/3.5.0"))
 	add(repeat(publicURL+"/v3/autocomplete", "SearchAutocompleteService", "SearchAutocompleteService/3.0.0-beta", "SearchAutocompleteService/3.0.0-rc", "SearchAutocompleteService/3.5.0"))
-	c.JSON(http.StatusOK, gin.H{"version": "3.0.0", "resources": resources})
+	serveJSON(c, gin.H{"version": "3.0.0", "resources": resources}, "", time.Time{})
 }
 
 // ServeVersions serves id's flat-container version list from the hosted
 // registry reg: every ready version, listed or not, as canonical lowercase
 // versions in NuGet order. A package with no ready version is a 404; it never
-// reaches an upstream.
+// reaches an upstream. The list has a strong ETag and Last-Modified from the
+// package row, so a conditional request is a 304 after one indexed read.
+// https://learn.microsoft.com/nuget/api/package-base-address-resource
 func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry, id string) {
+	pkg, etag, done := e.notModified(c, reg, id, "versions")
+	if done {
+		return
+	}
 	_, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, id)
 	switch {
 	case errors.Is(err, nugetpackage.ErrNotFound):
+		dropValidators(c)
 		c.String(http.StatusNotFound, "package not found")
 		return
 	case err != nil:
+		dropValidators(c)
 		lookupFailed(c, "versions "+id, err)
 		return
 	}
@@ -151,7 +272,7 @@ func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry, id stri
 	for _, v := range sortedVersions(versions) {
 		keys = append(keys, v.VersionKey)
 	}
-	c.JSON(http.StatusOK, gin.H{"versions": keys})
+	serveJSON(c, gin.H{"versions": keys}, etag, pkg.UpdatedAt)
 }
 
 // ServePackageFile serves id/version/filename from the hosted registry reg:
@@ -174,14 +295,7 @@ func (e *Handler) ServePackageFile(c *gin.Context, reg registries.Registry, id, 
 	}
 	switch {
 	case strings.EqualFold(filename, pkg.Key+".nuspec"):
-		c.Header("Content-Type", "text/xml")
-		c.Header("Content-Length", strconv.Itoa(len(v.NuspecXML)))
-		if c.Request.Method == http.MethodHead {
-			c.Status(http.StatusOK)
-			c.Writer.WriteHeaderNow()
-			return
-		}
-		c.String(http.StatusOK, "%s", v.NuspecXML)
+		e.serveNuspec(c, reg, pkg, v)
 	case strings.EqualFold(filename, pkg.Key+"."+version+".nupkg"):
 		e.servePackage(c, reg, pkg, v)
 	default:
@@ -189,34 +303,109 @@ func (e *Handler) ServePackageFile(c *gin.Context, reg registries.Registry, id, 
 	}
 }
 
+// serveNuspec serves the XML the package was pushed with. The version never
+// changes, so the tag follows from its bytes and Last-Modified is when it
+// was published.
+func (e *Handler) serveNuspec(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version) {
+	body := []byte(v.NuspecXML)
+	c.Header("Cache-Control", cacheControl)
+	api.ServeBuffered(c, "text/xml", bytesETag(body), v.PublishedAt, body)
+	if c.Writer.Status() == http.StatusOK && c.Request.Method == http.MethodGet {
+		e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(len(body)))
+	}
+}
+
+// servePackage serves the .nupkg. Responses carry Content-Length, a strong
+// ETag (the package's sha256, which never changes for a version),
+// Last-Modified and Accept-Ranges. HEAD and conditional requests are answered
+// from the version row without reading the content. A Range request is
+// answered from a temporary copy of the object, because the storage layer
+// streams whole objects only; a plain GET streams straight through.
 func (e *Handler) servePackage(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version) {
 	ctx := c.Request.Context()
+	principal := api.PrincipalFrom(c)
+
+	if api.WriteNotModified(c, `"`+v.ContentDigest+`"`, v.PublishedAt) {
+		return
+	}
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Accept-Ranges", "bytes")
+	c.Header("Cache-Control", "private")
+	art := packageArtifact(reg, pkg.Key, v)
+
 	if c.Request.Method == http.MethodHead {
-		c.Header("Content-Type", "application/octet-stream")
+		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
+		if err != nil {
+			e.storageFailed(c, pkg.Key, v, err)
+			return
+		}
+		if !present {
+			e.storageFailed(c, pkg.Key, v, errMissingObject)
+			return
+		}
 		c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
 		c.Status(http.StatusOK)
 		c.Writer.WriteHeaderNow()
 		return
 	}
-	rc, err := e.Gateway.GetDirect(ctx, api.PrincipalFrom(c), packageArtifact(reg, pkg.Key, v))
-	switch {
-	case api.IsBucketNotConfigured(err):
-		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
-		return
-	case err != nil:
-		slog.WarnContext(ctx, "nuget hosted package read failed", "id", pkg.Key, "version", v.VersionKey, "err", err)
-		c.String(http.StatusBadGateway, "package storage unavailable")
+
+	rc, err := e.Gateway.GetDirect(ctx, principal, art)
+	if err != nil {
+		e.storageFailed(c, pkg.Key, v, err)
 		return
 	}
 	defer func() { _ = rc.Close() }()
 
-	c.Header("Content-Type", "application/octet-stream")
+	if c.GetHeader("Range") != "" {
+		e.serveRange(c, reg, pkg, v, rc)
+		return
+	}
 	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(ctx, "nuget pushed package copy interrupted", "id", pkg.Key, "version", v.VersionKey, "err", copyErr)
 	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, nugetPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
+	e.meterRead(c, reg, pkg.Key, v.VersionKey, n)
+}
+
+// errMissingObject is the failure of a HEAD that found no object for a ready
+// version.
+var errMissingObject = errors.New("nugethosted: object missing")
+
+// storageFailed answers a failed read of a package's object: a tenant without
+// a bucket gets its own error and anything else, a missing object included, a
+// 502, never a 404 that NuGet would read as "not in this source".
+func (e *Handler) storageFailed(c *gin.Context, id string, v nugetpackage.Version, err error) {
+	dropValidators(c)
+	c.Writer.Header().Del("Accept-Ranges")
+	if api.IsBucketNotConfigured(err) {
+		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		return
 	}
+	slog.WarnContext(c.Request.Context(), "nuget hosted package read failed", "id", id, "version", v.VersionKey, "err", err)
+	c.String(http.StatusBadGateway, "package storage unavailable")
+}
+
+// serveRange answers a Range or If-Range request: the object is copied to a
+// temporary file, which http.ServeContent can seek, and the ranges are served
+// from it.
+func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version, rc io.Reader) {
+	ctx := c.Request.Context()
+	tmp, err := os.CreateTemp("", "kurra-nuget-range-*")
+	if err != nil {
+		slog.WarnContext(ctx, "nuget hosted range spool failed", "id", pkg.Key, "err", err)
+		e.storageFailed(c, pkg.Key, v, err)
+		return
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+	n, err := io.Copy(tmp, io.LimitReader(rc, v.SizeBytes+1))
+	if err != nil || n != v.SizeBytes {
+		e.storageFailed(c, pkg.Key, v, fmt.Errorf("range spool: copied %d of %d bytes: %v", n, v.SizeBytes, err))
+		return
+	}
+	http.ServeContent(c.Writer, c.Request, "", v.PublishedAt, tmp)
+	e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(max(c.Writer.Size(), 0)))
 }
