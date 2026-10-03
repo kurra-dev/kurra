@@ -74,9 +74,18 @@ written, and is deleted again if the write fails. In the transaction that turns
 it ready, an earlier `ready` row of the same dev version becomes `superseded`
 (`removed_at` is the supersede time, the start of its retention window) and the
 package's revision is bumped. Readers list only `ready` versions; a download by
-reference also finds a `superseded` row until its window ends. `removed` and
-`purged` are reserved for removal and are never published over (a release): a
-tombstone check runs inside the claim transaction too.
+reference also finds a `superseded` row until its window ends. An administrator's
+removal turns a `ready` row `removed` (and, for a dev version, the `superseded`
+rows with it), and a purge turns removed rows `purged`; neither state is ever
+served, and a release in either is never published over: a tombstone check runs
+inside the claim transaction too. A release's removal and purge write
+`registry_tombstones` rows (removed, then upgraded to purged) on the package name
+and `version_key` in the same transaction; a dev version has none.
+
+A zip is referenced by every row of the registry with its `content_digest` that is
+not `purged`, so a purge or reap deletes an object only when no such row is left.
+The delete runs under a per-registry advisory lock that an upload's claim takes
+shared.
 
 A package that has rows other than a pending claim is known to the registry in
 every state, an all-removed one included; a package whose only row is a pending
