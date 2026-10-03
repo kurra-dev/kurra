@@ -55,12 +55,17 @@ once, so two mirrors of one upstream never share an entry.
 ## Docker Hub quota: not a Postgres table
 
 `cache.UpstreamQuota`'s snapshot (`Limit`, `Remaining`, `ResetAt`,
-`ObservedAt`; a real implementation is an enterprise capability) lives in
-**Valkey** (`quota.ValkeyStore`) or an in-memory map (`quota.MemStore`,
-single-replica/test posture), never in Postgres: it is a short-lived,
-best-effort cache of Docker Hub's own signal. Keyed by
-`"dockerhub-quota:" + tenantID + ":" + upstreamHost`, per tenant and upstream.
-A lookup failure fails open.
+`ObservedAt`) lives in **Valkey** (`quota.ValkeyStore`) or an in-memory map
+(`quota.MemStore`, single-replica/test posture), never in Postgres: it is a
+short-lived, best-effort cache of Docker Hub's own signal. A mirror registry
+with an upstream credential is keyed by
+`"dockerhub-quota:credential:" + credentialID`; one without by
+`"dockerhub-quota:anonymous:" + upstreamHost`, shared across tenants, because
+the anonymous limit is per egress address. Anything else (Helm upstream rows)
+keeps `"dockerhub-quota:" + tenantID + ":" + upstreamHost`. A lookup failure
+fails open. The upstream rate-limit bucket follows the same split: per
+`upstreamHost#credentialID` for a credentialed mirror, per upstream host
+otherwise.
 
 ## What goes with a registry
 

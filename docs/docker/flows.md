@@ -67,12 +67,13 @@ sequenceDiagram
     participant Up as upstream registry
 
     Docker->>H: GET /v2/library/alpine/manifests/sha256:<digest>
+    H->>H: repository reserved? (explicit reservations only)
     H->>GW: FetchWithAdapterAndMode(artifact scoped to the mirror registry)
-    GW->>Q: Get(tenant+upstream quota key)
+    GW->>Q: Get(quota key: the mirror's credential, else the shared anonymous budget)
     alt already known exhausted
         Q-->>GW: exhausted
         GW-->>H: ErrUpstreamQuotaExhausted
-        H-->>Docker: 429/502 (no upstream call made)
+        H-->>Docker: 429 TOOMANYREQUESTS + Retry-After (anonymous Docker Hub: add a credential) (no upstream call made)
     else not exhausted / unknown
         GW->>Up: GET /v2/library/alpine/manifests/sha256:<digest> (referenced credential, else anonymous)
         Up-->>GW: response + RateLimit-* headers
@@ -83,6 +84,9 @@ sequenceDiagram
     end
 ```
 
-A tag-addressed manifest and `tags/list` are fetched live and never cached; the
-manifest a tag resolved to is then stored under its digest. A blob GET is a
-`307` to a presigned bucket URL when the resolved store supports it.
+A tag-addressed manifest, `tags/list` and referrers are fetched live (a
+conditional request each time) and never stored as artifacts; the last good
+answer is kept in memory and served with `Warning` and `Age` headers when the
+upstream fails, and the manifest a tag resolved to is stored under its digest.
+A blob GET is a `307` to a presigned bucket URL when the resolved store
+supports it. See [Mirror registries](README.md#mirror-registries).
