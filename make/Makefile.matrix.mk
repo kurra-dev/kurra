@@ -40,7 +40,7 @@ test-clients-nuget: ## dotnet 8: hosted push/restore/unlist/deprecate/remove/res
 	./tests/scripts/matrix/nuget.sh
 
 .PHONY: test-clients-oci
-test-clients-oci: ## crane: HEAD on mirror manifests/blobs, digest check, push refusal, kurra-owned challenge
+test-clients-oci: ## crane + skopeo: hosted push/pull/removal/restore per registry hostname, permissions, audit, mirror cache and push refusal
 	./tests/scripts/matrix/oci.sh
 
 .PHONY: test-clients-terraform
