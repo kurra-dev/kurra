@@ -130,16 +130,84 @@ func DockerBlobFetchMode(settings map[string]any) string {
 	return BlobFetchCacheFirst
 }
 
+// Settings of a hosted Docker registry's garbage collection.
+const (
+	// SettingGCGraceHours is how long a blob nothing refers to is kept
+	// before it is deleted. A push that is still under way has until then
+	// to refer to the blobs it uploaded.
+	SettingGCGraceHours = "gc_grace_hours"
+	// SettingUntaggedRetentionDays, when set, removes manifests no tag, index
+	// or subject keeps once they were first pushed that many days ago.
+	// Unset keeps untagged manifests for ever.
+	SettingUntaggedRetentionDays = "untagged_retention_days"
+)
+
+// Bounds and default of the garbage collection settings.
+const (
+	DefaultGCGraceHours = 24
+	MinGCGraceHours     = 1
+	MaxGCGraceHours     = 720
+	MaxUntaggedDays     = 3650
+)
+
+// settingInt reads a whole number from a settings value, which is a float64
+// after JSON decoding.
+func settingInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		if n == float64(int(n)) {
+			return int(n), true
+		}
+	}
+	return 0, false
+}
+
+// DockerGCGraceHours is the grace period in settings, 24 hours when unset.
+func DockerGCGraceHours(settings map[string]any) int {
+	if h, ok := settingInt(settings[SettingGCGraceHours]); ok && h >= MinGCGraceHours {
+		return h
+	}
+	return DefaultGCGraceHours
+}
+
+// DockerUntaggedRetentionDays is the untagged cleanup period in settings, 0
+// (keep untagged manifests) when unset.
+func DockerUntaggedRetentionDays(settings map[string]any) int {
+	if d, ok := settingInt(settings[SettingUntaggedRetentionDays]); ok && d > 0 {
+		return d
+	}
+	return 0
+}
+
 func validateDockerSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
-		switch {
-		case key != SettingBlobFetchMode:
-			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; the only one is " + SettingBlobFetchMode}
-		case kind != KindMirror:
-			return &SettingsError{Key: key, Message: "applies to mirror registries only"}
-		}
-		if m, ok := value.(string); !ok || (m != BlobFetchCacheFirst && m != BlobFetchDirect) {
-			return &SettingsError{Key: key, Message: "must be one of " + BlobFetchCacheFirst + ", " + BlobFetchDirect}
+		switch key {
+		case SettingBlobFetchMode:
+			if kind != KindMirror {
+				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+			}
+			if m, ok := value.(string); !ok || (m != BlobFetchCacheFirst && m != BlobFetchDirect) {
+				return &SettingsError{Key: key, Message: "must be one of " + BlobFetchCacheFirst + ", " + BlobFetchDirect}
+			}
+		case SettingGCGraceHours, SettingUntaggedRetentionDays:
+			if kind != KindHosted {
+				return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+			}
+			n, ok := settingInt(value)
+			lo, hi := MinGCGraceHours, MaxGCGraceHours
+			if key == SettingUntaggedRetentionDays {
+				lo, hi = 1, MaxUntaggedDays
+			}
+			if !ok || n < lo || n > hi {
+				return &SettingsError{Key: key, Message: fmt.Sprintf("must be a whole number from %d to %d", lo, hi)}
+			}
+		default:
+			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; they are " + SettingBlobFetchMode +
+				" (mirrors) and " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays + " (hosted)"}
 		}
 	}
 	return nil

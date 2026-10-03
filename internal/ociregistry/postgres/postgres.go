@@ -13,6 +13,8 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/registries"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
 // Store implements ociregistry.MetaStore against a *bun.DB opened with
@@ -68,7 +70,7 @@ const blobsOfRepo = `SELECT b.digest, b.size, b.storage_key
 	FROM oci_repo_blobs l
 	JOIN oci_repos r ON r.id = l.repo_id
 	JOIN oci_blobs b ON b.registry_id = l.registry_id AND b.digest = l.digest
-	WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ?`
+	WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND l.hidden_at IS NULL`
 
 func (st *Store) FindBlob(ctx context.Context, s ociregistry.Scope, repo, digest string) (ociregistry.Blob, error) {
 	var row blobRow
@@ -101,8 +103,10 @@ func recordBlob(ctx context.Context, tx bun.IDB, s ociregistry.Scope, repo strin
 	if err != nil {
 		return ociregistry.Blob{}, err
 	}
+	// An existing digest keeps its object; the update restarts its grace
+	// period and holds the row against a concurrent sweep.
 	if _, err := tx.NewRaw(`INSERT INTO oci_blobs (tenant_id, registry_id, digest, size, storage_key) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (registry_id, digest) DO NOTHING`, s.TenantID, s.RegistryID, b.Digest, b.Size, b.StorageKey).Exec(ctx); err != nil {
+		ON CONFLICT (registry_id, digest) DO UPDATE SET touched_at = now()`, s.TenantID, s.RegistryID, b.Digest, b.Size, b.StorageKey).Exec(ctx); err != nil {
 		return ociregistry.Blob{}, err
 	}
 	var row blobRow
@@ -118,7 +122,7 @@ func recordBlob(ctx context.Context, tx bun.IDB, s ociregistry.Scope, repo strin
 
 func linkBlob(ctx context.Context, tx bun.IDB, s ociregistry.Scope, repoID, digest string) error {
 	_, err := tx.NewRaw(`INSERT INTO oci_repo_blobs (tenant_id, registry_id, repo_id, digest) VALUES (?, ?, ?, ?)
-		ON CONFLICT (repo_id, digest) DO UPDATE SET touched_at = now()`, s.TenantID, s.RegistryID, repoID, digest).Exec(ctx)
+		ON CONFLICT (repo_id, digest) DO UPDATE SET touched_at = now(), hidden_at = NULL`, s.TenantID, s.RegistryID, repoID, digest).Exec(ctx)
 	return err
 }
 
@@ -134,19 +138,31 @@ func (st *Store) RecordBlob(ctx context.Context, s ociregistry.Scope, repo strin
 func (st *Store) MountBlob(ctx context.Context, s ociregistry.Scope, repo, digest, from string) (bool, error) {
 	mounted := false
 	err := st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var visible bool
+		// Touching the source link is the visibility check: it holds the link
+		// against a concurrent sweep until the new link exists.
+		var res sql.Result
 		var err error
 		if from != "" {
-			err = tx.NewRaw(`SELECT EXISTS (`+blobsOfRepo+` AND l.digest = ?)`, s.TenantID, s.RegistryID, from, digest).Scan(ctx, &visible)
+			res, err = tx.NewRaw(`UPDATE oci_repo_blobs l SET touched_at = now() FROM oci_repos r
+				WHERE r.id = l.repo_id AND r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND l.digest = ? AND l.hidden_at IS NULL`,
+				s.TenantID, s.RegistryID, from, digest).Exec(ctx)
 		} else {
-			err = tx.NewRaw(`SELECT EXISTS (SELECT 1 FROM oci_repo_blobs WHERE tenant_id = ? AND registry_id = ? AND digest = ?)`,
-				s.TenantID, s.RegistryID, digest).Scan(ctx, &visible)
+			res, err = tx.NewRaw(`UPDATE oci_repo_blobs SET touched_at = now()
+				WHERE tenant_id = ? AND registry_id = ? AND digest = ? AND hidden_at IS NULL`,
+				s.TenantID, s.RegistryID, digest).Exec(ctx)
 		}
-		if err != nil || !visible {
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
 		}
 		id, err := repoID(ctx, tx, s, repo, true)
 		if err != nil {
+			return err
+		}
+		if _, err := tx.NewRaw(`UPDATE oci_blobs SET touched_at = now() WHERE tenant_id = ? AND registry_id = ? AND digest = ?`,
+			s.TenantID, s.RegistryID, digest).Exec(ctx); err != nil {
 			return err
 		}
 		mounted = true
@@ -332,7 +348,7 @@ func (st *Store) FindManifest(ctx context.Context, s ociregistry.Scope, repo, di
 	err := st.db.NewRaw(`SELECT `+manifestColumns+` FROM oci_repo_manifests rm
 		JOIN oci_repos r ON r.id = rm.repo_id
 		JOIN oci_manifests m ON m.registry_id = rm.registry_id AND m.digest = rm.digest
-		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND rm.digest = ?`,
+		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND rm.digest = ? AND rm.removed_at IS NULL`,
 		s.TenantID, s.RegistryID, repo, digest).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ociregistry.Manifest{}, ociregistry.ErrNotFound
@@ -345,7 +361,8 @@ func (st *Store) FindTag(ctx context.Context, s ociregistry.Scope, repo, tag str
 	err := st.db.NewRaw(`SELECT `+manifestColumns+` FROM oci_tags t
 		JOIN oci_repos r ON r.id = t.repo_id
 		JOIN oci_manifests m ON m.registry_id = t.registry_id AND m.digest = t.manifest_digest
-		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND t.tag = ?`,
+		JOIN oci_repo_manifests rm ON rm.repo_id = t.repo_id AND rm.digest = t.manifest_digest
+		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND t.tag = ? AND t.removed_at IS NULL AND rm.removed_at IS NULL`,
 		s.TenantID, s.RegistryID, repo, tag).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ociregistry.Manifest{}, ociregistry.ErrNotFound
@@ -360,7 +377,7 @@ func (st *Store) FindManifests(ctx context.Context, s ociregistry.Scope, repo st
 	}
 	var found []string
 	err := st.db.NewRaw(`SELECT rm.digest FROM oci_repo_manifests rm JOIN oci_repos r ON r.id = rm.repo_id
-		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND rm.digest IN (?)`,
+		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND rm.digest IN (?) AND rm.removed_at IS NULL`,
 		s.TenantID, s.RegistryID, repo, bun.List(digests)).Scan(ctx, &found)
 	for _, d := range found {
 		out[d] = true
@@ -381,8 +398,12 @@ func missingRef(ctx context.Context, tx bun.Tx, table, repoID string, kind ocire
 	if len(digests) == 0 {
 		return nil, nil
 	}
+	live := "hidden_at IS NULL"
+	if table == "oci_repo_manifests" {
+		live = "removed_at IS NULL"
+	}
 	var have []string
-	if err := tx.NewRaw(`SELECT digest FROM `+table+` WHERE repo_id = ? AND digest IN (?) FOR SHARE`, repoID, bun.List(digests)).Scan(ctx, &have); err != nil {
+	if err := tx.NewRaw(`SELECT digest FROM `+table+` WHERE repo_id = ? AND digest IN (?) AND `+live+` FOR SHARE`, repoID, bun.List(digests)).Scan(ctx, &have); err != nil {
 		return nil, err
 	}
 	held := map[string]bool{}
@@ -397,10 +418,36 @@ func missingRef(ctx context.Context, tx bun.Tx, table, repoID string, kind ocire
 	return nil, nil
 }
 
-func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo string, m ociregistry.Manifest, tag string) error {
+// checkNotRemoved locks repo's link to the digest and refuses a digest that
+// was removed with a tombstone, or purged. It reports whether the digest is
+// held but removed (by cleanup), for the caller to bring back.
+func checkNotRemoved(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID, repo, digest string) (revive bool, err error) {
+	var removedAt sql.NullTime
+	var tombstoned bool
+	err = tx.NewRaw(`SELECT removed_at, tombstoned FROM oci_repo_manifests WHERE repo_id = ? AND digest = ? FOR UPDATE`,
+		repoID, digest).Scan(ctx, &removedAt, &tombstoned)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest)
+		if err != nil {
+			return false, err
+		}
+		if purged {
+			return false, &ociregistry.ManifestRemovedError{Digest: digest}
+		}
+		return false, nil
+	case err != nil:
+		return false, err
+	case removedAt.Valid && tombstoned:
+		return false, &ociregistry.ManifestRemovedError{Digest: digest}
+	}
+	return removedAt.Valid, nil
+}
+
+func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo string, m ociregistry.Manifest, tag string) (string, error) {
 	annotations, err := json.Marshal(m.Annotations)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if m.Annotations == nil {
 		annotations = []byte("{}")
@@ -409,8 +456,13 @@ func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo stri
 	if m.SubjectDigest != "" {
 		subject = m.SubjectDigest
 	}
-	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	var key string
+	err = st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		id, err := repoID(ctx, tx, s, repo, true)
+		if err != nil {
+			return err
+		}
+		revive, err := checkNotRemoved(ctx, tx, s, id, repo, m.Digest)
 		if err != nil {
 			return err
 		}
@@ -429,6 +481,9 @@ func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo stri
 		if _, err := tx.NewRaw(`INSERT INTO oci_manifests (tenant_id, registry_id, digest, media_type, size, storage_key, artifact_type, subject_digest, annotations)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT (registry_id, digest) DO NOTHING`,
 			s.TenantID, s.RegistryID, m.Digest, m.MediaType, m.Size, m.StorageKey, m.ArtifactType, subject, string(annotations)).Exec(ctx); err != nil {
+			return err
+		}
+		if err := tx.NewRaw(`SELECT storage_key FROM oci_manifests WHERE registry_id = ? AND digest = ?`, s.RegistryID, m.Digest).Scan(ctx, &key); err != nil {
 			return err
 		}
 		var blobDigests []string
@@ -451,20 +506,27 @@ func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo stri
 			ON CONFLICT (repo_id, digest) DO NOTHING`, s.TenantID, s.RegistryID, id, m.Digest).Exec(ctx); err != nil {
 			return err
 		}
+		if revive {
+			if _, err := tx.NewRaw(`UPDATE oci_repo_manifests SET removed_at = NULL, removed_by = '' WHERE repo_id = ? AND digest = ?`,
+				id, m.Digest).Exec(ctx); err != nil {
+				return err
+			}
+		}
 		if tag == "" {
 			return nil
 		}
 		_, err = tx.NewRaw(`INSERT INTO oci_tags (tenant_id, registry_id, repo_id, tag, manifest_digest) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (repo_id, tag) DO UPDATE SET manifest_digest = EXCLUDED.manifest_digest, updated_at = now()`,
+			ON CONFLICT (repo_id, tag) DO UPDATE SET manifest_digest = EXCLUDED.manifest_digest, updated_at = now(), removed_at = NULL`,
 			s.TenantID, s.RegistryID, id, tag, m.Digest).Exec(ctx)
 		return err
 	})
+	return key, err
 }
 
 func (st *Store) ListTags(ctx context.Context, s ociregistry.Scope, repo, last string, limit int) ([]string, error) {
 	var tags []string
 	err := st.db.NewRaw(`SELECT t.tag FROM oci_tags t JOIN oci_repos r ON r.id = t.repo_id
-		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND t.tag > ? COLLATE "C"
+		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND t.tag > ? COLLATE "C" AND t.removed_at IS NULL
 		ORDER BY t.tag LIMIT ?`, s.TenantID, s.RegistryID, repo, last, limit).Scan(ctx, &tags)
 	return tags, err
 }
@@ -475,7 +537,7 @@ func (st *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID st
 	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		for _, table := range []string{
 			"oci_uploads", "oci_tags", "oci_manifest_refs", "oci_repo_manifests",
-			"oci_manifests", "oci_repo_blobs", "oci_blobs", "oci_repos",
+			"oci_manifests", "oci_repo_blobs", "oci_blobs", "oci_pending_deletes", "oci_repos",
 		} {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE tenant_id = ? AND registry_id = ?", tenantID, registryID); err != nil {
 				return err
@@ -496,29 +558,6 @@ func (st *Store) DeleteTag(ctx context.Context, s ociregistry.Scope, repo, tag s
 		return ociregistry.ErrNotFound
 	}
 	return nil
-}
-
-func (st *Store) DeleteManifest(ctx context.Context, s ociregistry.Scope, repo, digest string) error {
-	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		id, err := repoID(ctx, tx, s, repo, false)
-		if err != nil {
-			return err
-		}
-		if id == "" {
-			return ociregistry.ErrNotFound
-		}
-		if _, err := tx.NewRaw(`DELETE FROM oci_tags WHERE repo_id = ? AND manifest_digest = ?`, id, digest).Exec(ctx); err != nil {
-			return err
-		}
-		res, err := tx.NewRaw(`DELETE FROM oci_repo_manifests WHERE repo_id = ? AND digest = ?`, id, digest).Exec(ctx)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ociregistry.ErrNotFound
-		}
-		return nil
-	})
 }
 
 func (st *Store) UnlinkBlob(ctx context.Context, s ociregistry.Scope, repo, digest string) error {
@@ -543,7 +582,7 @@ func (st *Store) UnlinkBlob(ctx context.Context, s ociregistry.Scope, repo, dige
 		var holder string
 		err = tx.NewRaw(`SELECT rm.digest FROM oci_repo_manifests rm
 			JOIN oci_manifest_refs f ON f.registry_id = rm.registry_id AND f.manifest_digest = rm.digest
-			WHERE rm.repo_id = ? AND f.ref_digest = ? AND f.ref_kind <> 'child' ORDER BY rm.digest LIMIT 1`, id, digest).Scan(ctx, &holder)
+			WHERE rm.repo_id = ? AND rm.removed_at IS NULL AND f.ref_digest = ? AND f.ref_kind <> 'child' ORDER BY rm.digest LIMIT 1`, id, digest).Scan(ctx, &holder)
 		if err == nil {
 			return &ociregistry.BlobReferencedError{Manifest: holder}
 		}
@@ -561,9 +600,11 @@ func (st *Store) Referrers(ctx context.Context, s ociregistry.Scope, repo, subje
 		JOIN oci_repos r ON r.id = rm.repo_id
 		JOIN oci_manifests m ON m.registry_id = rm.registry_id AND m.digest = rm.digest
 		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND m.subject_digest = ?
+			AND rm.removed_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests s WHERE s.repo_id = rm.repo_id AND s.digest = ? AND s.removed_at IS NOT NULL)
 			AND (? = '' OR m.artifact_type = ?)
 		ORDER BY rm.pushed_at, m.digest LIMIT ?`,
-		s.TenantID, s.RegistryID, repo, subject, artifactType, artifactType, ociregistry.MaxReferrers).Scan(ctx, &rows)
+		s.TenantID, s.RegistryID, repo, subject, subject, artifactType, artifactType, ociregistry.MaxReferrers).Scan(ctx, &rows)
 	out := make([]ociregistry.Manifest, len(rows))
 	for i, r := range rows {
 		out[i] = r.manifest()

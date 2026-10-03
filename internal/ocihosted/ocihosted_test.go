@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -119,6 +121,7 @@ func (m *meter) TenantUsage(context.Context, string) ([]usage.Counters, error) {
 type stack struct {
 	t        *testing.T
 	handler  http.Handler
+	admin    http.Handler // the admin API router
 	license  *license
 	audit    *auditLog
 	meter    *meter
@@ -127,6 +130,7 @@ type stack struct {
 	hostA    string
 	hostB    string
 	regA     registries.Registry
+	regB     registries.Registry
 	regs     *registriespg.Store
 	resolver *registries.Resolver
 }
@@ -150,29 +154,39 @@ func newStack(t *testing.T) *stack {
 	}
 
 	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(),
-		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regs: regs,
+		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regB: regB, regs: regs,
 		resolver: registries.NewResolver(regs)}
 	member := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
 	readOnly := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)}
 	stranger := member
 	stranger.TenantID = "00000000-0000-4000-8000-000000000999"
+	admin := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-3", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
+	otherAdmin := admin
+	otherAdmin.TenantID = stranger.TenantID
 
 	manager := registry.NewManager()
+	hostedHandler := ocihosted.New(ocihosted.Handler{
+		Meta:        ocipg.New(f.DB),
+		Storage:     func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
+		Governance:  hosted.NewDefault(s.audit, s.meter, nil),
+		Entitlement: s.license,
+	})
 	deps := api.Deps{
 		Registry:             manager,
 		Gateway:              cache.New(manager, s.bucket),
-		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger},
+		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		Usage:                s.meter,
-		OCIHosted: ocihosted.New(ocihosted.Handler{
-			Meta:        ocipg.New(f.DB),
-			Storage:     func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
-			Governance:  hosted.NewDefault(s.audit, s.meter, nil),
-			Entitlement: s.license,
-		}),
+		OCIHosted:            hostedHandler,
+		Registries:           regs,
+		RegistryResolver:     s.resolver,
+		ExtendRoutes: func(_ *gin.Engine, adminGroup *gin.RouterGroup, d api.Deps) {
+			hostedHandler.RegisterRoutes(adminGroup, d.Registries)
+		},
 	}
+	s.admin = api.NewRouter(deps)
 	s.handler = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: base, Resolver: s.resolver,
 		Factories: map[string]hostlistener.HandlerFactory{

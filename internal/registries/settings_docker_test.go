@@ -22,6 +22,15 @@ func TestValidateSettings_Docker(t *testing.T) {
 		{"not a string", registries.KindMirror, map[string]any{"blob_fetch_mode": true}, false},
 		{"unknown setting", registries.KindMirror, map[string]any{"unknown": "x"}, false},
 		{"on a hosted registry", registries.KindHosted, map[string]any{"blob_fetch_mode": "direct"}, false},
+		{"grace on a hosted registry", registries.KindHosted, map[string]any{"gc_grace_hours": float64(48)}, true},
+		{"untagged days on a hosted registry", registries.KindHosted, map[string]any{"untagged_retention_days": 14}, true},
+		{"grace on a mirror", registries.KindMirror, map[string]any{"gc_grace_hours": float64(48)}, false},
+		{"untagged days on a mirror", registries.KindMirror, map[string]any{"untagged_retention_days": float64(14)}, false},
+		{"grace of zero", registries.KindHosted, map[string]any{"gc_grace_hours": float64(0)}, false},
+		{"grace above the bound", registries.KindHosted, map[string]any{"gc_grace_hours": float64(721)}, false},
+		{"grace with a fraction", registries.KindHosted, map[string]any{"gc_grace_hours": 1.5}, false},
+		{"untagged days of zero", registries.KindHosted, map[string]any{"untagged_retention_days": float64(0)}, false},
+		{"untagged days as text", registries.KindHosted, map[string]any{"untagged_retention_days": "14"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -30,6 +39,21 @@ func TestValidateSettings_Docker(t *testing.T) {
 				t.Fatalf("err = %v, want ok = %v", err, tc.ok)
 			}
 		})
+	}
+}
+
+func TestDockerGCSettingsDefaults(t *testing.T) {
+	if got := registries.DockerGCGraceHours(nil); got != registries.DefaultGCGraceHours {
+		t.Errorf("grace default = %d", got)
+	}
+	if got := registries.DockerGCGraceHours(map[string]any{"gc_grace_hours": float64(6)}); got != 6 {
+		t.Errorf("grace = %d, want 6", got)
+	}
+	if got := registries.DockerUntaggedRetentionDays(nil); got != 0 {
+		t.Errorf("untagged default = %d, want 0 (keep)", got)
+	}
+	if got := registries.DockerUntaggedRetentionDays(map[string]any{"untagged_retention_days": float64(14)}); got != 14 {
+		t.Errorf("untagged = %d, want 14", got)
 	}
 }
 

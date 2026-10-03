@@ -24,6 +24,13 @@ func (e *Engine) StatBlob(ctx context.Context, repo, digest string) (Blob, error
 	if errors.Is(err, ErrNotFound) {
 		return Blob{}, errBlobUnknown(digest)
 	}
+	if err == nil {
+		// A client that found the blob is about to refer to it, so its
+		// grace period restarts once a quarter of it has passed.
+		if terr := e.meta.TouchBlob(ctx, e.scope, repo, digest, e.cfg.Now().Add(-e.cfg.GCGrace/4)); terr != nil {
+			return Blob{}, terr
+		}
+	}
 	return b, err
 }
 

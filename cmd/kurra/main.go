@@ -1073,6 +1073,24 @@ func main() {
 	everHostedPurgeCheck[registries.Terraform] = terraformHosted
 	hostedNameFinders[registries.Terraform] = terraformHosted
 
+	// Housekeeping of hosted Docker registries: upload sessions, retention
+	// purges, untagged cleanup and blob collection. No entitlement check.
+	stopOCIGC, err := newOCIGarbageCollectionExtension(ctx, jobqueuePool, ociMeta, ociMeta, gateway.TenantStorage, auditLogger,
+		cfg.OCIGCInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire oci garbage collection: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopOCIGC(stopCtx); err != nil {
+			slog.Error("oci garbage collection job queue client stop timed out", "err", err)
+		}
+	}()
+	extendOCIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		ociHosted.RegisterRoutes(admin, d.Registries)
+	}
+
 	// Removes pending hosted-Terraform version rows that crashed uploads left
 	// behind. No entitlement check.
 	stopTerraformReaper, err := newTerraformReaperExtension(ctx, jobqueuePool,
@@ -1503,6 +1521,7 @@ func main() {
 			extendRubyGemsRoutes,
 			extendGoModuleRoutes,
 			extendTerraformRoutes,
+			extendOCIRoutes,
 			extendComposerRoutes,
 			extendRPMRoutes,
 			extendNetAllowlistRoutes,

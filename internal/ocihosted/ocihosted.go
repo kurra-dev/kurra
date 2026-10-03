@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -66,17 +67,24 @@ func (h *Handler) engine(r *http.Request) (*ociregistry.Engine, error) {
 	if !ok {
 		return nil, &ociregistry.Error{Status: http.StatusNotFound, Code: ociregistry.CodeNameUnknown, Message: "registry not found"}
 	}
-	store, err := h.Storage(r.Context(), reg.TenantID)
+	eng, err := h.newEngine(r.Context(), reg)
+	if api.IsBucketNotConfigured(err) {
+		return nil, &ociregistry.Error{Status: api.BucketNotConfiguredStatus, Code: "UNKNOWN", Message: api.BucketNotConfiguredMessage}
+	}
+	return eng, err
+}
+
+// newEngine builds the engine of a hosted registry over its tenant's bucket.
+func (h *Handler) newEngine(ctx context.Context, reg registries.Registry) (*ociregistry.Engine, error) {
+	store, err := h.Storage(ctx, reg.TenantID)
 	if err != nil {
-		if api.IsBucketNotConfigured(err) {
-			return nil, &ociregistry.Error{Status: api.BucketNotConfiguredStatus, Code: "UNKNOWN", Message: api.BucketNotConfiguredMessage}
-		}
 		return nil, err
 	}
 	return ociregistry.New(ociregistry.Config{
 		TenantID: reg.TenantID, RegistryID: reg.ID,
 		Meta: h.Meta, Blobs: ociregistry.NewBlobStore(store),
 		MaxBlobBytes: h.MaxBlobBytes, MaxManifestBytes: h.MaxManifestBytes,
+		GCGrace: time.Duration(registries.DockerGCGraceHours(reg.Settings)) * time.Hour,
 	})
 }
 
@@ -91,6 +99,7 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 	}
 
 	w := &countingWriter{ResponseWriter: c.Writer}
+	c.Request = c.Request.WithContext(ociregistry.WithActor(c.Request.Context(), actor(principal)))
 	h.wire.ServeHTTP(w, c.Request)
 
 	switch {

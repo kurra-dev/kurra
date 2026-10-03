@@ -28,7 +28,7 @@ func TestDeleteRegistryRowsKeepsOtherRegistries(t *testing.T) {
 			Digest: fmt.Sprintf("sha256:%064x", 2), MediaType: ociregistry.MediaTypeOCIManifest, Size: 10, StorageKey: "m-" + s.RegistryID,
 			Refs: []ociregistry.Ref{{Kind: ociregistry.RefLayer, Digest: layer.Digest}},
 		}
-		if err := store.PutManifest(ctx, s, "app", m, "v1"); err != nil {
+		if _, err := store.PutManifest(ctx, s, "app", m, "v1"); err != nil {
 			t.Fatalf("PutManifest: %v", err)
 		}
 		now := time.Now().UTC()
