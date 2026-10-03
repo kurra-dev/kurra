@@ -47,7 +47,7 @@
 //
 // The three-step exchange itself follows the spec: an authorization code
 // (terraformOAuthCode) signed the same way registry/terraform's
-// EncodeUpstreamURL signs archive URLs — HMAC'd, expiring, and rejected if
+// EncodeMirrorURL signs archive URLs — HMAC'd, expiring, and rejected if
 // tampered — carrying the verified principal plus the PKCE code_challenge
 // and redirect_uri so the token endpoint can check both without any extra
 // server-side state. PKCE (RFC 7636, S256 only) and a loopback-only,
@@ -475,8 +475,8 @@ type terraformOAuthCode struct {
 }
 
 // signTerraformOAuthCode encodes c as an HMAC-signed, expiring, opaque
-// string — the same convention registry/terraform's EncodeUpstreamURL uses
-// for archive URLs (see that function's doc for the full rationale), keyed
+// string — the same convention registry/terraform's EncodeMirrorURL uses
+// for archive URLs (see registry.EncodeOpaqueUpstreamURL's doc for the full rationale), keyed
 // by its own signing key rather than sharing that package's. c.Nonce is
 // overwritten with a fresh random value here; whatever the caller passed is
 // ignored, since a code has to carry a nonce this package itself generated

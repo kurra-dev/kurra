@@ -38,11 +38,22 @@ itself, minted moments earlier for an already-authenticated caller; the signatur
 plays the role a bearer token plays elsewhere. `checkTenantRateLimit` is called
 explicitly once the token has been decoded, since no principal exists before.
 
-**Mirror:** the token carries the upstream URL and the tenant. It must have been
-issued for the tenant that owns the registry the request resolved to. The
-signature is what stops a client with nothing more than a valid API token handing
-kurra an arbitrary URL, including an internal address, to fetch and cache: an
-SSRF primitive.
+**Mirror:** the token carries the upstream URL, the tenant and the tenant's
+organization (the fetch needs it to apply the organization's private-network
+allowlist), and it is signed for one target: the registry, the kind of file (zip,
+`SHA256SUMS`, signature, module archive), the address, the version and, for a zip,
+the platform. The route's own address, version and platform are what the target is
+rebuilt from, so a URL edited to name anything else, a token issued for another
+registry, kind of file or tenant, or one minted for a hosted registry is `401`, and
+the name the deny list is asked about is the one the token binds. The signature is
+what stops a client with nothing more than a valid API token handing kurra an
+arbitrary URL, including an internal address, to fetch and cache: an SSRF
+primitive.
+
+The mirror's upstream credential is never in the token and never sent to a second
+host: it goes to the upstream registry's own origin (scheme, host, port) only, so a
+download location on a release server or CDN is fetched anonymously. A
+registry with no credential sends no `Authorization` header at all.
 
 **Hosted:** the token carries no URL (there is none) but the artifact: the
 registry id, the kind of file (module archive, provider zip, `SHA256SUMS`,

@@ -144,8 +144,10 @@ it accepts the version. The Go tests cover this end to end with real clients.
   reduce a plain `http://`/`https://` URL with no `//subdir` suffix to a single
   cached GET; anything else is passed through unrewritten, and the client fetches
   it directly. Many real modules (`terraform-aws-modules/vpc/aws`) use a git
-  source, which is why no public module is pinned in `main.tf`.
-- **A mirror's upstream is the public registry**, always requested without
-  credentials; private namespaces on a mirror are not supported.
+  source, which is why no public module is pinned in `main.tf`. A mirror's
+  `module_passthrough` setting can turn such a source into a `502`.
+- **A mirror's upstream and credential come from its registry row.** The default
+  mirror is of `registry.terraform.io` and anonymous; a mirror with a credential
+  sends it to the upstream registry's own host only.
 - **Removing a published version** and the namespace controls for hosted
   registries are not available yet.

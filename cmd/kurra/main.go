@@ -1399,6 +1399,8 @@ func main() {
 		TerraformAttestations: terraformAttestationStore,
 		Provenance:            provenanceReader,
 
+		TerraformAttestationRecorder: terraformAttestationStore,
+
 		// RBAC/PermissionResolver back the fine-grained permission
 		// engine — see the RBAC model review (Phase 2).
 		RBAC:               rbacStore,

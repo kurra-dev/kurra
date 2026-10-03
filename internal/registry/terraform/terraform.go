@@ -1,77 +1,72 @@
-// Package terraform is a registry.Adapter for Terraform provider and module
-// archives. Unlike npm/PyPI/NuGet, a provider or module's download location
-// isn't derivable from its name/version — the provider registry protocol's
-// download-metadata endpoint returns an opaque download_url (typically
-// releases.hashicorp.com, but not required to be), and the module registry
-// protocol's download endpoint returns an opaque go-getter source string in
-// a response header. internal/api/terraform.go base64url-encodes that
-// upstream URL — plus the requesting tenant and a short expiry — into
-// kurra's own download route. See EncodeUpstreamURL's doc for the full
-// convention, including why the encoded value is HMAC-signed and carries
-// tenant identity at all.
+// Package terraform is a registry.Adapter for the provider and module archives
+// of a Terraform mirror registry, and a registry.MetadataAdapter for its
+// service discovery document, version lists and download metadata. Each
+// Adapter is bound to one mirror registry: its upstream URL, the provider and
+// module service locations that registry's discovery document names, and the
+// registry's id, which scopes what is verified and cached for it.
 //
-// That encoded value is a route-authentication artifact, not this
-// adapter's cache key: internal/api/terraform.go calls DecodeUpstreamURL
-// once, at the HTTP layer, to authenticate the request and recover the
-// plain upstream URL, then builds this adapter's registry.Artifact.Path
-// from that plain URL — never the token itself. Fetch's doc explains why:
-// the embedded expiry would otherwise make every independent request for
-// the same upstream URL cache separately.
+// A provider or module archive's location is not derivable from its name and
+// version: the provider protocol's download-metadata document returns an
+// opaque download_url (typically releases.hashicorp.com, but not required to be
+// the registry's own host), and the module protocol's download endpoint returns
+// a go-getter source string. internal/api's Terraform handlers put that URL
+// into a signed token (see MirrorTarget) in kurra's own download route, and the
+// archive handlers decode the token once, at the HTTP layer, and build the
+// registry.Artifact whose Path is the plain upstream URL, never the token: the
+// token's expiry would otherwise make every request for the same archive cache
+// separately.
 //
-// EncodeUpstreamURL/DecodeUpstreamURL/SetSigningKey are thin,
-// purpose-scoped wrappers around registry.EncodeOpaqueUpstreamURL et al
-// — internal/registry/composer needs the identical opaque-third-party-URL
-// mechanism for dist tarball downloads, so the encoding/signing/expiry
-// logic itself lives there now, shared, rather than duplicated per
-// ecosystem. See that package's doc for the full convention.
-//
-// Deliberately does not implement registry.CredentialedAdapter, unlike
-// every other ecosystem adapter: the URL Fetch requests is opaque and can
-// legitimately point at a third-party host unrelated to the tenant's
-// Terraform registry (releases.hashicorp.com, an arbitrary CDN). Attaching
-// a tenant's registry credential to that fetch would hand it to whatever
-// unrelated host the metadata happened to name. See the architecture doc.
+// The registry's credential is attached only to requests for the registry's
+// own origin. A download location on any other host (a CDN, a release server)
+// is fetched anonymously, because the metadata that named it is not trusted
+// with the credential.
 package terraform
 
 import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// archiveURLPurpose scopes this package's opaque-URL tokens to
-// terraform-archive downloads — see registry.EncodeOpaqueUpstreamURL's
-// doc on why a fixed, ecosystem-specific purpose string matters.
-const archiveURLPurpose = "terraform-archive"
-
-// Adapter fetches provider/module archives from whatever upstream URL is
-// encoded into an Artifact's Path.
+// Adapter fetches from one Terraform registry.
 type Adapter struct {
 	Client *http.Client
 
-	// ProvidersUpstream overrides where a provider archive's signature
-	// verification re-fetches download-metadata from (see attestation.go)
-	// — a var, not a const, so tests can point it at a fake server, same
-	// reason internal/api/terraform.go's terraformProvidersUpstream is a
-	// var. Empty means defaultProvidersUpstream.
-	ProvidersUpstream string
+	// Upstream is the registry's base URL, the one discovery is requested
+	// from and the only origin its credential is sent to.
+	Upstream string
+
+	// ProvidersURL and ModulesURL are the locations of the provider and
+	// module services, absolute and without a trailing slash, as the
+	// registry's discovery document names them. Empty means the registry
+	// does not offer that service. WithServices sets them.
+	ProvidersURL string
+	ModulesURL   string
+
+	// RegistryID scopes the verified SHA256SUMS this adapter remembers, so
+	// two registries that serve the same provider address never share one.
+	RegistryID string
 
 	// Attestations records a successful provider-archive signature
-	// verification, if set — see AttestationRecorder's doc. nil in every
-	// build until cmd/kurra wires a concrete recorder; a provider archive
-	// still verifies and still blocks a failed check either way.
+	// verification, if set. A provider archive still verifies and a failed
+	// check still blocks it either way.
 	Attestations AttestationRecorder
 
 	// MaxFetchBytes caps each small upstream read (download-metadata,
 	// SHASUMS, its signature); zero means DefaultMaxFetchBytes.
 	MaxFetchBytes int64
+
+	// MaxMetadataBytes caps a buffered discovery, version list or
+	// download-metadata document; zero means registry.DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
 }
 
-// DefaultMaxFetchBytes is the 1 MiB cap on download-metadata,
-// SHASUMS and signature reads; not measured against a real
-// registry (UNVERIFIED), though a SHASUMS file is a few KB.
+// DefaultMaxFetchBytes is the 1 MiB cap on download-metadata, SHASUMS and
+// signature reads; a SHASUMS file is a few KB.
 const DefaultMaxFetchBytes int64 = 1 << 20
 
 func (a *Adapter) fetchLimit() int64 {
@@ -81,80 +76,104 @@ func (a *Adapter) fetchLimit() int64 {
 	return DefaultMaxFetchBytes
 }
 
-// New returns an Adapter using http.DefaultClient. There's no single
-// "upstream" host to default to — see the package doc.
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return registry.DefaultMaxMetadataBytes
+}
+
+// New returns an Adapter with no upstream, for the adapter manager. Requests
+// are served by adapters NewForUpstream builds per mirror registry.
 func New() *Adapter {
 	return &Adapter{Client: http.DefaultClient}
+}
+
+// NewForUpstream returns an Adapter for the mirror registry whose base URL is
+// upstream, fetching through client (the SSRF-safe upstream client). Its
+// service locations are unknown until WithServices sets them from the
+// registry's discovery document.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Client: client, Upstream: strings.TrimRight(strings.TrimSpace(upstream), "/")}
+}
+
+// ValidUpstream reports whether u can be the base URL of a registry: an http
+// or https URL with a host and no credentials in it.
+func ValidUpstream(u string) bool {
+	p, err := url.Parse(strings.TrimSpace(u))
+	return err == nil && (p.Scheme == "http" || p.Scheme == "https") && p.Host != "" && p.User == nil
+}
+
+// WithServices returns a copy that talks to the provider and module services
+// at the given locations.
+func (a *Adapter) WithServices(providers, modules string) *Adapter {
+	c := *a
+	c.ProvidersURL = strings.TrimRight(providers, "/")
+	c.ModulesURL = strings.TrimRight(modules, "/")
+	return &c
+}
+
+// WithRegistryID returns a copy scoped to the registry with the given id.
+func (a *Adapter) WithRegistryID(id string) *Adapter {
+	c := *a
+	c.RegistryID = id
+	return &c
+}
+
+// WithAttestations returns a copy that records provider verifications to r.
+func (a *Adapter) WithAttestations(r AttestationRecorder) *Adapter {
+	c := *a
+	c.Attestations = r
+	return &c
 }
 
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "terraform" }
 
-// SetSigningKey sets the key EncodeUpstreamURL/DecodeUpstreamURL use to
-// authenticate an issued archive URL as kurra's own — a thin wrapper
-// around registry.SetOpaqueURLSigningKey; see that function's doc for the
-// operational detail (call once at startup, same key across every
-// instance in an HA deployment).
+// UpstreamHost implements cache.upstreamHoster: the host requests go to, so
+// each registry has its own rate-limit bucket.
+func (a *Adapter) UpstreamHost() string {
+	if u, err := url.Parse(a.Upstream); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return a.Upstream
+}
+
+// SetSigningKey sets the key the download tokens are signed with, a thin
+// wrapper around registry.SetOpaqueURLSigningKey; see that function's doc for
+// the operational detail (call once at startup, the same key on every
+// instance of a highly available deployment).
 func SetSigningKey(key []byte) {
 	registry.SetOpaqueURLSigningKey(key)
 }
 
-// EncodeUpstreamURL is the encoding half of this adapter's Artifact.Path
-// convention: since a provider/module archive's real location is an
-// opaque URL handed back by upstream (not something reconstructable from
-// name/version), internal/api/terraform.go encodes that URL, alongside
-// the requesting tenant, into the path segment of kurra's own download
-// route — see registry.EncodeOpaqueUpstreamURL's doc for the full
-// mechanism (signing, expiry, why tenantID rides along).
-//
-// tenantID doubles as the archive route's only proof of tenant identity:
-// real `terraform` never forwards the registry's stored credentials to
-// download_url/X-Terraform-Get, even when kurra rewrites it to point
-// back at its own host — it treats that URL as opaque and possibly
-// third-party (confirmed against a real `terraform init`, see
-// tests/terraform/README.md). So internal/api/terraform.go decodes this
-// token directly into an auth.Principal instead of verifying a bearer
-// token; the signature is what makes that safe.
-func EncodeUpstreamURL(u, tenantID string) string {
-	return registry.EncodeOpaqueUpstreamURL(archiveURLPurpose, u, tenantID)
-}
-
-// DecodeUpstreamURL reverses EncodeUpstreamURL, rejecting a missing,
-// malformed, tampered, or expired token.
-func DecodeUpstreamURL(s string) (u, tenantID string, err error) {
-	return registry.DecodeOpaqueUpstreamURL(archiveURLPurpose, s)
-}
-
-// Fetch implements registry.Adapter. art.Path is expected to be the plain
-// upstream URL — internal/api/terraform.go's archive handlers already
-// called DecodeUpstreamURL once (as part of authenticating the request off
-// the signed {enc} route value; see terraformProviderArchiveHandler's doc)
-// before constructing art, so Fetch trusts it directly rather than
-// decoding again. Deliberately NOT the signed token itself: that embeds an
-// expiry, which would make every independent request for the same
-// upstream URL mint a different Path — and therefore a different
-// registry.Artifact.CacheKey() — defeating the whole point of caching it.
+// Fetch implements registry.Adapter, anonymously. art.Path is the plain
+// upstream URL: the archive handlers already decoded the signed token (see the
+// package doc) before building art, so Fetch trusts it directly.
 //
 // A provider archive (art.Name "providers/{namespace}/{type}", art.Platform
-// set — see terraformProviderArchiveHandler's construction of art) is
-// verified against its SHA256SUMS+signature before being returned at all;
-// see attestation.go's package doc for why, and
-// fetchVerifiedProviderArchive for how. A module archive has no such
-// scheme to verify against and falls through to the plain fetch below,
-// same as before.
+// set) is verified against its SHA256SUMS and signature before being returned
+// at all; see attestation.go. Other files, a module archive, SHA256SUMS and
+// its signature among them, are passed through.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, nil)
+}
+
+// FetchWithCredential implements registry.CredentialedAdapter. The credential
+// belongs to the registry's origin: a file on another origin is fetched
+// without it.
+func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
+	return a.fetch(ctx, art, &cred)
+}
+
+func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	if namespace, typ, ok := ParseProviderName(art.Name); ok && art.Platform != "" {
-		return a.fetchVerifiedProviderArchive(ctx, art, namespace, typ)
+		return a.fetchVerifiedProviderArchive(ctx, art, namespace, typ, cred)
 	}
-
-	upstreamURL := art.Path
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := a.Client.Do(req)
+	resp, err := a.do(ctx, art.Path, cred)
 	if err != nil {
 		return nil, err
 	}
@@ -165,4 +184,34 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	return resp.Body, nil
 }
 
-var _ registry.Adapter = (*Adapter)(nil)
+// do requests target, with cred only when target is on the registry's origin.
+func (a *Adapter) do(ctx context.Context, target string, cred *registry.Credential) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	if cred != nil && a.sameOrigin(target) {
+		registry.ApplyCredential(req, *cred)
+	}
+	return a.Client.Do(req)
+}
+
+// sameOrigin reports whether target has the registry's scheme and host (port
+// included).
+func (a *Adapter) sameOrigin(target string) bool {
+	t, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	base, err := url.Parse(a.Upstream)
+	if err != nil || base.Host == "" {
+		return false
+	}
+	return strings.EqualFold(t.Scheme, base.Scheme) && strings.EqualFold(t.Host, base.Host)
+}
+
+var (
+	_ registry.Adapter             = (*Adapter)(nil)
+	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
+)

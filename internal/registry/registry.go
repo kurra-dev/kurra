@@ -64,7 +64,7 @@ type Artifact struct {
 	// OS/arch dimension rather than an opaque Path a human would have to
 	// parse to find it — Terraform's provider download route is the only
 	// one that does today (internal/api/terraform.go's
-	// terraformProviderArchiveHandler, from the route's own {os}/{arch}
+	// terraformMirrorArchiveHandler, from the route's own {os}/{arch}
 	// path params). Empty for every other ecosystem. Purely descriptive:
 	// CacheKey doesn't need it, since Path (the full upstream URL, for
 	// Terraform) already makes each platform's row unique on its own —
@@ -274,8 +274,7 @@ func ApplyCredential(req *http.Request, cred Credential) {
 // tenant-supplied Credential to their upstream request instead of
 // fetching anonymously. Optional — cache.Gateway falls back to Fetch when
 // an adapter doesn't implement this or no credential is configured, so
-// existing adapters and tests are unaffected. internal/registry/terraform
-// deliberately does not implement this — see its package doc.
+// existing adapters and tests are unaffected.
 type CredentialedAdapter interface {
 	Adapter
 	FetchWithCredential(ctx context.Context, a Artifact, cred Credential) (io.ReadCloser, error)

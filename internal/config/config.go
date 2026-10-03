@@ -58,7 +58,7 @@ type Config struct {
 	// URLSigningKey authenticates upstream URLs kurra embeds into its
 	// own rewritten routes (currently just Terraform's archive routes) as
 	// its own, so a client can't substitute an arbitrary URL — see
-	// internal/registry/terraform's EncodeUpstreamURL. Optional for a
+	// internal/registry/terraform's EncodeMirrorURL. Optional for a
 	// single instance (a random key is generated if unset); a
 	// highly-available deployment running more than one instance behind
 	// a load balancer must set the same value on every instance, or a

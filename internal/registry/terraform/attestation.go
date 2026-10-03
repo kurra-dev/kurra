@@ -121,23 +121,67 @@ type verifiedShasums struct {
 	key  SigningKeyInfo
 }
 
-// shasumsCache holds one verifiedShasums per {namespace/type/version},
-// keyed as a plain string. A version's SHASUMS file and signature cover
-// every platform archive it publishes, but Fetch is called once per
-// platform independently — without this, the first request for each of a
-// version's platforms would re-fetch and re-verify the identical
-// SHASUMS+signature. Populated once per version, never invalidated: a
-// published release's SHASUMS content is immutable.
-var shasumsCache sync.Map // string -> verifiedShasums
+// A version's SHASUMS file and signature cover every platform archive it
+// publishes, but Fetch is called once per platform independently, so the
+// verified SHASUMS of a version is kept for a while instead of being fetched
+// and verified again for each platform. The entries are per registry: two
+// registries that serve the same address (a mirror of the HashiCorp registry
+// and one of the OpenTofu registry, which rebuilds providers with its own
+// SHA256SUMS) never share one. The cache is bounded and entries expire.
+const (
+	shasumsCacheMaxEntries = 1024
+	shasumsCacheTTL        = time.Hour
+)
 
-func shasumsCacheKey(namespace, typ, version string) string {
-	return namespace + "/" + typ + "/" + version
+type shasumsEntry struct {
+	value   verifiedShasums
+	expires time.Time
+}
+
+var shasumsCache = struct {
+	sync.Mutex
+	entries map[string]shasumsEntry
+}{entries: map[string]shasumsEntry{}}
+
+func shasumsCacheKey(registryID, namespace, typ, version string) string {
+	return registryID + "|" + namespace + "/" + typ + "/" + version
+}
+
+func loadShasums(key string) (verifiedShasums, bool) {
+	shasumsCache.Lock()
+	defer shasumsCache.Unlock()
+	e, ok := shasumsCache.entries[key]
+	if !ok || time.Now().After(e.expires) {
+		delete(shasumsCache.entries, key)
+		return verifiedShasums{}, false
+	}
+	return e.value, true
+}
+
+func storeShasums(key string, v verifiedShasums) {
+	shasumsCache.Lock()
+	defer shasumsCache.Unlock()
+	now := time.Now()
+	if len(shasumsCache.entries) >= shasumsCacheMaxEntries {
+		for k, e := range shasumsCache.entries {
+			if now.After(e.expires) {
+				delete(shasumsCache.entries, k)
+			}
+		}
+		for k := range shasumsCache.entries {
+			if len(shasumsCache.entries) < shasumsCacheMaxEntries {
+				break
+			}
+			delete(shasumsCache.entries, k)
+		}
+	}
+	shasumsCache.entries[key] = shasumsEntry{value: v, expires: now.Add(shasumsCacheTTL)}
 }
 
 // ParseProviderName reports whether name (a Fetch art.Name, or a
 // catalog.Record's Name for a cached provider archive) is a provider
 // archive's "providers/{namespace}/{type}" shape — see
-// terraformProviderArchiveHandler's construction of it — as opposed to a
+// terraformMirrorArchiveHandler's construction of it — as opposed to a
 // module archive's "modules/..." shape, which has no SHASUMS/signature
 // scheme to verify. Exported so internal/api/artifacts.go can look up a
 // recorded verification with the same identity Fetch verified it under.
@@ -155,28 +199,30 @@ func ParseProviderName(name string) (namespace, typ string, ok bool) {
 // SHASUMS file. It never returns the archive's bytes itself — that's
 // still Fetch's own upstream request, checked against the sha256
 // returned here.
-func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, version, platform string) (filename, expectedSHA256 string, key SigningKeyInfo, err error) {
+func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, version, platform string, cred *registry.Credential) (filename, expectedSHA256 string, key SigningKeyInfo, err error) {
 	os_, arch, ok := strings.Cut(platform, "_")
 	if !ok {
 		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: malformed platform %q", platform)
 	}
+	if a.ProvidersURL == "" {
+		return "", "", SigningKeyInfo{}, ErrNoService
+	}
 
-	metaURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", a.providersUpstream(), namespace, typ, version, os_, arch)
-	meta, err := a.fetchProviderDownloadMeta(ctx, metaURL)
+	metaURL := fmt.Sprintf("%s/%s/%s/%s/download/%s/%s", a.ProvidersURL, namespace, typ, version, os_, arch)
+	meta, err := a.fetchProviderDownloadMeta(ctx, metaURL, cred)
 	if err != nil {
 		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: fetch download metadata: %w", err)
 	}
 
-	cacheKey := shasumsCacheKey(namespace, typ, version)
-	cached, ok := shasumsCache.Load(cacheKey)
+	cacheKey := shasumsCacheKey(a.RegistryID, namespace, typ, version)
+	entry, ok := loadShasums(cacheKey)
 	if !ok {
-		verified, err := a.fetchAndVerifyShasums(ctx, namespace, meta)
+		entry, err = a.fetchAndVerifyShasums(ctx, namespace, meta, cred)
 		if err != nil {
 			return "", "", SigningKeyInfo{}, err
 		}
-		cached, _ = shasumsCache.LoadOrStore(cacheKey, verified)
+		storeShasums(cacheKey, entry)
 	}
-	entry := cached.(verifiedShasums)
 
 	sha256Hex, ok := entry.sums[meta.Filename]
 	if !ok {
@@ -185,9 +231,9 @@ func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, ver
 	return meta.Filename, sha256Hex, entry.key, nil
 }
 
-func (a *Adapter) fetchProviderDownloadMeta(ctx context.Context, metaURL string) (providerDownloadMeta, error) {
+func (a *Adapter) fetchProviderDownloadMeta(ctx context.Context, metaURL string, cred *registry.Credential) (providerDownloadMeta, error) {
 	var meta providerDownloadMeta
-	body, err := a.get(ctx, metaURL)
+	body, err := a.get(ctx, metaURL, cred)
 	if err != nil {
 		return meta, err
 	}
@@ -204,14 +250,14 @@ func (a *Adapter) fetchProviderDownloadMeta(ctx context.Context, metaURL string)
 // signature, verifies the signature against the trust-model key(s) (see
 // package doc), and parses the verified content into a filename->sha256
 // map.
-func (a *Adapter) fetchAndVerifyShasums(ctx context.Context, namespace string, meta providerDownloadMeta) (verifiedShasums, error) {
+func (a *Adapter) fetchAndVerifyShasums(ctx context.Context, namespace string, meta providerDownloadMeta, cred *registry.Credential) (verifiedShasums, error) {
 	var out verifiedShasums
 
-	sums, err := a.get(ctx, meta.ShasumsURL)
+	sums, err := a.get(ctx, meta.ShasumsURL, cred)
 	if err != nil {
 		return out, fmt.Errorf("terraform: fetch shasums: %w", err)
 	}
-	sig, err := a.get(ctx, meta.ShasumsSignatureURL)
+	sig, err := a.get(ctx, meta.ShasumsSignatureURL, cred)
 	if err != nil {
 		return out, fmt.Errorf("terraform: fetch shasums signature: %w", err)
 	}
@@ -312,16 +358,10 @@ func parseShasums(body []byte) map[string]string {
 	return sums
 }
 
-// get is a plain authenticated-by-nothing GET — every URL this file
-// fetches (download-metadata, shasums, its signature) is a public
-// registry-protocol endpoint, same as the rest of this adapter's
-// unauthenticated upstream fetches.
-func (a *Adapter) get(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := a.Client.Do(req)
+// get is a bounded GET of one small file (download-metadata, SHASUMS, its
+// signature). cred is attached only when the URL is on the registry's origin.
+func (a *Adapter) get(ctx context.Context, url string, cred *registry.Credential) ([]byte, error) {
+	resp, err := a.do(ctx, url, cred)
 	if err != nil {
 		return nil, err
 	}
@@ -332,22 +372,6 @@ func (a *Adapter) get(ctx context.Context, url string) ([]byte, error) {
 	return registry.ReadAllBounded(resp.Body, resp.ContentLength, a.fetchLimit())
 }
 
-// providersUpstream returns where to re-fetch download-metadata from —
-// see fetchVerifiedProviderArchive's doc for why the adapter can't just
-// receive internal/api/terraform.go's already-parsed copy.
-func (a *Adapter) providersUpstream() string {
-	if a.ProvidersUpstream != "" {
-		return a.ProvidersUpstream
-	}
-	return defaultProvidersUpstream
-}
-
-// defaultProvidersUpstream mirrors internal/api/terraform.go's
-// terraformProvidersUpstream. Duplicated, not imported, deliberately: a
-// registry.Adapter is upstream-fetch-only (see the architecture doc's
-// "Extending kurra") and must not import internal/api.
-const defaultProvidersUpstream = "https://registry.terraform.io/v1/providers"
-
 // fetchVerifiedProviderArchive is Fetch's provider-archive path: verify
 // against the registry protocol's SHASUMS+signature before returning
 // anything, then stream the already-verified bytes back from a temp
@@ -355,17 +379,13 @@ const defaultProvidersUpstream = "https://registry.terraform.io/v1/providers"
 // Fetch does, specifically so a failed check never reaches storage or
 // the client — see this package's doc and cache.Gateway.populate, which
 // treats any Fetch error as fatal before writing anything).
-func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry.Artifact, namespace, typ string) (io.ReadCloser, error) {
-	filename, expectedSHA256, key, err := a.verifyProviderArchive(ctx, namespace, typ, art.Version, art.Platform)
+func (a *Adapter) fetchVerifiedProviderArchive(ctx context.Context, art registry.Artifact, namespace, typ string, cred *registry.Credential) (io.ReadCloser, error) {
+	filename, expectedSHA256, key, err := a.verifyProviderArchive(ctx, namespace, typ, art.Version, art.Platform, cred)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, art.Path, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := a.Client.Do(req)
+	resp, err := a.do(ctx, art.Path, cred)
 	if err != nil {
 		return nil, err
 	}

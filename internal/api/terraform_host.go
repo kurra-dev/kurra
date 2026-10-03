@@ -44,29 +44,29 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	}
 
 	providers := engine.Group("/terraform/providers/v1")
-	providers.GET("/:namespace/:type/versions", authed(terraformByKind(deps, terraformProviderVersionsHandler,
+	providers.GET("/:namespace/:type/versions", authed(terraformByKind(deps, terraformProviderVersionsHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ProviderVersions(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")))
 		}))...)
-	providers.GET("/:namespace/:type/:version/download/:os/:arch", authed(terraformByKind(deps, terraformProviderDownloadMetaHandler,
+	providers.GET("/:namespace/:type/:version/download/:os/:arch", authed(terraformByKind(deps, terraformProviderDownloadMetaHandler(deps),
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ProviderDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")), c.Param("version"), c.Param("os"), c.Param("arch"))
 		}))...)
 	// The archive routes authenticate off the token in their URL: no
 	// principal exists until it is decoded, so the rate limit is checked
 	// there too.
-	zip := terraformByKind(deps, terraformProviderArchiveHandler(deps), hostedArchive(deps, tfregistry.HostedProviderZip, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+	zip := terraformByKind(deps, terraformMirrorArchiveHandler(deps, tfregistry.MirrorProviderZip), hostedArchive(deps, tfregistry.HostedProviderZip, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 		deps.TerraformHosted.ProviderArchive(c, reg, tok)
 	}))
 	providers.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
 	providers.HEAD("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
-	file := func(kind string) gin.HandlerFunc {
-		return terraformByKind(deps, terraformProviderVerificationFileHandler(deps), hostedArchive(deps, kind, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+	file := func(kind, mirrorKind string) gin.HandlerFunc {
+		return terraformByKind(deps, terraformMirrorArchiveHandler(deps, mirrorKind), hostedArchive(deps, kind, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 			deps.TerraformHosted.ProviderFile(c, reg, tok)
 		}))
 	}
-	providers.GET("/archive/:namespace/:type/:version/shasums/:enc", file(tfregistry.HostedProviderShasum))
-	providers.GET("/archive/:namespace/:type/:version/signature/:enc", file(tfregistry.HostedProviderSig))
+	providers.GET("/archive/:namespace/:type/:version/shasums/:enc", file(tfregistry.HostedProviderShasum, tfregistry.MirrorProviderShasums))
+	providers.GET("/archive/:namespace/:type/:version/signature/:enc", file(tfregistry.HostedProviderSig, tfregistry.MirrorProviderSig))
 
 	modules := engine.Group("/terraform/modules/v1")
 	modules.GET("/:namespace/:name/:system/versions", authed(terraformByKind(deps, terraformModuleVersionsHandler(deps),
@@ -77,7 +77,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 		func(c *gin.Context, reg registries.Registry) {
 			deps.TerraformHosted.ModuleDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("name")), strings.ToLower(c.Param("system")), c.Param("version"))
 		}))...)
-	module := terraformByKind(deps, terraformModuleArchiveHandler(deps), hostedArchive(deps, tfregistry.HostedModule, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+	module := terraformByKind(deps, terraformMirrorArchiveHandler(deps, tfregistry.MirrorModule), hostedArchive(deps, tfregistry.HostedModule, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 		deps.TerraformHosted.ModuleArchive(c, reg, tok)
 	}))
 	modules.GET("/archive/:namespace/:name/:system/:version/:enc", module)

@@ -127,10 +127,11 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // check before serving from cache. On error the caller should fail closed
 // (refuse) rather than serve a name that might be hosted here.
 //
-// The npm, PyPI, Cargo, RubyGems, Go, Composer, NuGet and Maven mirrors call
-// it; the other ecosystems' mirror handlers do not yet. golang.org/toolchain and the paths
-// below it are never denied: the go command downloads its own toolchains
-// through the proxy.
+// The npm, PyPI, Cargo, RubyGems, Go, Composer, NuGet, Maven and Terraform
+// mirrors call it; the other ecosystems' mirror handlers do not yet. A
+// Terraform name is "namespace/type" or "namespace/name/system", and only the
+// namespace is matched. golang.org/toolchain and the paths below it are never
+// denied: the go command downloads its own toolchains through the proxy.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
 	if ecosystem == registries.Go && IsGoToolchain(name) {
 		return Denial{}, nil

@@ -79,6 +79,47 @@ func MavenSignaturePolicy(settings map[string]any) string {
 	return SignaturePolicyVerify
 }
 
+// SettingModulePassthrough is a Terraform mirror's policy for module sources
+// that are not a plain archive over http(s): a "git::", "hg::", "s3::" or
+// "gcs::" source, or one with a "//subdirectory" suffix. Terraform fetches
+// those from their own host, so kurra cannot cache them.
+const SettingModulePassthrough = "module_passthrough" //nolint:gosec // a setting name, not a credential
+
+// Module passthrough policies.
+const (
+	// ModulePassthroughAllow hands such a source to the client unchanged
+	// (the default).
+	ModulePassthroughAllow = "allow"
+	// ModulePassthroughBlock answers a module whose source kurra cannot
+	// cache with an error, for teams that need every module byte to come
+	// through kurra.
+	ModulePassthroughBlock = "block"
+)
+
+// ModulePassthrough is the module passthrough policy in settings, allow when
+// unset.
+func ModulePassthrough(settings map[string]any) string {
+	if p, _ := settings[SettingModulePassthrough].(string); p != "" {
+		return p
+	}
+	return ModulePassthroughAllow
+}
+
+func validateTerraformSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		switch {
+		case key != SettingModulePassthrough:
+			return &SettingsError{Key: key, Message: "is not a setting of a Terraform registry; the only one is " + SettingModulePassthrough}
+		case kind != KindMirror:
+			return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+		}
+		if p, ok := value.(string); !ok || (p != ModulePassthroughAllow && p != ModulePassthroughBlock) {
+			return &SettingsError{Key: key, Message: "must be one of " + ModulePassthroughAllow + ", " + ModulePassthroughBlock}
+		}
+	}
+	return nil
+}
+
 func validateMavenSettings(kind Kind, settings map[string]any) error {
 	allowed := map[string][]string{
 		SettingVersionPolicy:   {VersionPolicyRelease, VersionPolicySnapshot, VersionPolicyMixed},
@@ -116,6 +157,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 	switch ecosystem {
 	case Maven:
 		return validateMavenSettings(kind, settings)
+	case Terraform:
+		return validateTerraformSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

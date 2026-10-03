@@ -15,8 +15,8 @@ host. The upload routes and the login endpoints are on the API host.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/terraform/providers/v1/{namespace}/{type}/versions` | Bearer, tenant of the registry | Hosted: the published versions with their protocols and platforms. Mirror: live-proxied version list. |
-| `GET` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Bearer, tenant of the registry | Hosted: the platform's file name, `shasum`, the three download URLs and the signing key. Mirror: live-proxied, `download_url` rewritten to a signed archive URL. |
+| `GET` | `/terraform/providers/v1/{namespace}/{type}/versions` | Bearer, tenant of the registry | Hosted: the published versions with their protocols and platforms. Mirror: live-proxied from the mirror's upstream, served stale when it is down; `403` for a namespace a hosted registry reserves. |
+| `GET` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Bearer, tenant of the registry | Hosted: the platform's file name, `shasum`, the three download URLs and the signing key. Mirror: live-proxied, `download_url`, `shasums_url` and `shasums_signature_url` rewritten to signed archive URLs. |
 | `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage. Mirror: cache-through. |
 | `GET` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{token}` | signed token | `SHA256SUMS`. Hosted: exactly as uploaded. Mirror: cache-through. |
 | `GET` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{token}` | signed token | The binary detached signature of `SHA256SUMS`. |
@@ -26,8 +26,12 @@ host. The upload routes and the login endpoints are on the API host.
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/versions` | Bearer, tenant of the registry | Hosted: published versions in semantic version order. Mirror: live-proxied. |
-| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | Bearer, tenant of the registry | `204` with the source in `X-Terraform-Get`. Hosted: always a root-relative archive URL with `archive=tar.gz` and `checksum=sha256:<digest>`. Mirror: rewritten only if the source is a plain `http(s)` URL. |
+| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | Bearer, tenant of the registry | `204` with the source in `X-Terraform-Get`. Hosted: always a root-relative archive URL with `archive=tar.gz` and `checksum=sha256:<digest>`. Mirror: always `204`, rewritten (with `archive=` and the upstream's `checksum=`) only if the source is a plain `http(s)` archive, otherwise passed through or, with `module_passthrough: block`, a `502`. |
 | `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. |
+
+A mirror answers in the same shape: `404` for a document the upstream does not
+have, `403` for a reserved namespace, and `502` when the upstream is unavailable,
+refuses kurra's credential, or the registry's credential cannot be resolved.
 
 Errors from a hosted registry use the registry protocols' shape,
 `{"errors": ["message"]}`: `404` for anything it does not hold (it never falls
