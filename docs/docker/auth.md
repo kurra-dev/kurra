@@ -1,42 +1,67 @@
 # Docker / OCI: authentication and authorization
 
-Identical mechanism to Helm's mirror side. See
-[docs/helm/auth.md](../helm/auth.md) for the full write-up of
-`withOCIAuth`, the `/v2/token` echo-back design, `requireHostTenant`
-(tenant-ownership enforcement on every hostname-routed request), and
-`ociRequirePush`'s `RoleMember`+ gate on writes. Verified live for Docker
-specifically: `docker login localhost:8081 -u kurra --password-stdin`
-followed by a real `docker pull`/`docker push`, both against `make
-dev-up`'s local stack and the standalone `tests/docker/example/run.sh`.
+## Logging in to a registry host
 
-## kurra's own outbound fetch: now the same challenge-response dance
+A client sends no credential until a request is answered `401` with a
+`WWW-Authenticate: Bearer realm="https://<host>/v2/token",service="<host>"`
+challenge, so kurra's challenge points at the token endpoint of the same
+registry host (`ociChallenge`). `docker login <host>`, `crane auth login` and
+the others store the credential per host (docker strips a path from the login
+address, which is why each registry has a host of its own) and then:
 
-Helm's mirror and Docker's mirror share the exact same code here, but it
-bit harder for Docker in practice, since Docker Hub enforces the challenge
-flow even for
-public images (confirmed live: Docker Hub's own `401` +
-`WWW-Authenticate` used to relay straight back through kurra
-untouched) where plenty of real-world Helm OCI registries don't.
-`registry/oci.Adapter.fetch` now runs that challenge-response dance
-client-side: the resource request 401s, the `WWW-Authenticate: Bearer`
-challenge is parsed, a token is exchanged at the challenge's realm
-(anonymous when no tenant credential is configured: Docker Hub still
-hands back an anonymous pull-scoped token for that case, which is what
-makes a public image resolve at all; credentialed against the realm
-otherwise, via `FetchWithCredential`), and the resource request is
-retried with the resulting bearer token. Unit-tested
-(`internal/registry/oci/oci_test.go`) and verified live against
-`registry-1.docker.io` for the anonymous case. A registry that accepts a
-credential directly on the resource request without ever challenging (a
-local dev registry, some private ECRs once IAM auth is otherwise
-satisfied) still works too; the retry only fires on an actual 401.
+1. `GET /v2/` answers `401` with the challenge.
+2. The client calls `GET /v2/token?service=<host>&scope=repository:<repo>:pull,push`
+   with the stored credential as HTTP Basic: any username, a kurra token as the
+   password.
+3. The token endpoint verifies the credential and echoes the same kurra token
+   back as the bearer token. It does not mint a new persisted token per
+   exchange: a client asks once per repository scope, which would leave an
+   unbounded trail of tokens, and kurra tokens have no expiry for a fresh one
+   to add.
+4. The client retries with `Authorization: Bearer <token>`.
+
+A bearer token and a Basic password are accepted on every route.
+
+## Authorization
+
+For every request of a Docker registry:
+
+- The token must belong to the tenant that owns the registry. A valid token of
+  another tenant is `403` `DENIED` on every route, the probe and the token
+  endpoint included, because registry hostnames are global.
+- Reads (`GET`, `HEAD`) need `oci:pull`. The version probe and the token
+  endpoint need only a valid token, so a token that can only push can still log
+  in.
+- Writes to a hosted registry need `oci:push` and, for anything that publishes
+  (starting an upload, uploading, putting a manifest), the hosted-registry
+  license. Cancelling an upload session needs `oci:push` only. A refused write
+  is a `403` `DENIED` with the reason, and is audited.
+- A mirror refuses every write with `405` whatever the token can do.
+
+The default roles hold `oci:pull` as the owner configured them: admin,
+member, read-only and auditor have it; member and admin also have `oci:push`.
+A custom role needs `oci:pull` to pull.
+
+## kurra's own outbound fetch: the challenge-response dance
+
+A mirror's fetch from its upstream runs the distribution-spec token flow
+client-side (`registry/oci.Adapter.fetch`): the resource request `401`s, the
+`WWW-Authenticate: Bearer` challenge is parsed, a token is exchanged at the
+challenge's realm (anonymous when the mirror references no credential, which is
+what makes a public Docker Hub image resolve at all; credentialed against the
+realm otherwise), and the request is retried with the bearer token. A registry
+that accepts a credential directly without ever challenging also works; the
+retry only fires on an actual `401`. An upstream `401` or `403` is never relayed
+to the client, because its challenge would make the client send its kurra
+credentials to the upstream's realm: it becomes kurra's own `403` `DENIED`.
+
+If the mirror references an upstream credential that cannot be resolved
+(deleted, another tenant's, undecryptable), the fetch is refused and nothing is
+sent to the upstream.
 
 ## Docker Hub quota is separate from auth
 
 The `RateLimit-*`/`Retry-After` signal `cache.UpstreamQuota` tracks (an
-enterprise-only capability, see [data-model.md](data-model.md)) is
-Docker Hub telling kurra "you've used up your *pull* budget," not an
-authentication or authorization concern: it short-circuits a request
-before it's sent, but a request
-that does reach Docker Hub still goes through the exact same fetch path
-either way.
+enterprise capability, see [data-model.md](data-model.md)) is Docker Hub telling
+kurra the pull budget is used up. It short-circuits a request before it is sent;
+a request that does reach Docker Hub goes through the same fetch path either way.

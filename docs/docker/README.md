@@ -1,93 +1,111 @@
 # Docker / OCI
 
-A pull-through cache for the [OCI Distribution
+Docker registries for the [OCI Distribution
 Spec](https://github.com/opencontainers/distribution-spec): what
-`docker`/`oras`/`crane` (and, on the OCI side, `helm`) all speak.
-`internal/registry/oci` + `internal/api/oci.go` implement it; the exact
-same code serves Helm's OCI-based chart traffic too, just labelled
-`"helm"` instead of `"docker"`. See [docs/helm](../helm/README.md),
-which documents the shared mechanics (auth handshake, hostname dispatch,
-presigning, tenant-ownership enforcement) in more depth than repeated
-here. This folder covers what's genuinely Docker-specific: image pulls, and
-Docker Hub's own rate-limit quota signal.
+`docker`, `podman`, `containerd`, `crane`, `skopeo` and `oras` speak. A tenant
+has any number of Docker registries, each either a **mirror** (a pull-through
+cache in front of one upstream registry) or **hosted** (kurra is the origin and
+accepts pushes). A registry is never both.
 
-Unlike npm/PyPI/etc., OCI has no single canonical upstream: Docker Hub,
-`ghcr.io`, a private ECR are all equally valid. So a *tenant* configures
-each upstream explicitly (`internal/upstream`, `POST .../upstreams` with
-`"ecosystem":"docker"`), each on its own hostname, matched exactly against
-the request's `Host` header on kurra's one shared listener
-(`internal/api.NewHostRouter`). That configured set is also the
-allowlist: kurra will never fetch from a host that isn't one of
-them (an earlier revision took the registry host from the request path
-itself, an SSRF hole, since fixed).
+OCI fixes the API at the root of a host (`https://<host>/v2/`), and clients
+accept no path prefix before `/v2/`, so every Docker registry is addressed by a
+hostname of its own: `<slug>.<registry base domain>`. The registry hostname
+listener (`internal/registries/hostlistener`) resolves the request's `Host` to
+the registry row and hands the request to `api.NewOCIHostHandler`, which
+dispatches by the registry's kind. The main API host serves no `/v2/` and
+answers `404` for a registry hostname.
+
+Helm's OCI mirrors and virtual registries still use the older per-upstream
+hostname routing (`api.NewHostRouter`); see [docs/helm](../helm/README.md).
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
+## Running the listener
+
+Set `KURRA_REGISTRY_BASE_DOMAIN` (for example `registry.example.com`) and
+`KURRA_REGISTRY_LISTEN_ADDR` (for example `:8443`), and point a wildcard DNS
+name and certificate (`*.registry.example.com`) at that listener. With
+`KURRA_REGISTRY_TLS_CERT_FILE` and `KURRA_REGISTRY_TLS_KEY_FILE` the listener
+terminates TLS itself; without them it speaks plain HTTP for an ingress that
+does. Without a base domain no hostname-addressed registry exists, Docker
+registries included.
+
+Create a registry with the registries admin API
+(`POST /api/v1/tenants/{tenant}/registries`, `{"ecosystem":"docker",
+"kind":"hosted","slug":"acme"}`), then log in and push:
+
+```sh
+echo "$KURRA_TOKEN" | docker login acme.registry.example.com -u kurra --password-stdin
+docker tag app:1 acme.registry.example.com/team/app:1
+docker push acme.registry.example.com/team/app:1
+```
+
+Every tenant also starts with a mirror of Docker Hub whose slug is
+`docker-hub-` plus a random suffix. A tenant can add mirrors of `ghcr.io`,
+`quay.io`, a private registry or any other, each with its own upstream URL and
+optional shared upstream credential. The slug is the registry's identity and is
+never reused: image references in manifests and lock files carry it.
+
 ## Current features
 
-- Digest-addressed manifest and blob GET cached through `cache.Gateway`;
-  tag-addressed manifest GET and `tags/list` live-proxied (mutable). A
-  sha256 digest-addressed fetch is hashed against the requested digest
-  before it is stored or served: a mismatch is 502 and nothing is cached.
-- Real distribution-spec `WWW-Authenticate: Bearer` challenge + `/v2/
-  token` exchange: verified live against a real `docker login`/`docker
-  pull` (`make dev-up`'s local stack, and the standalone
-  `tests/docker/example/run.sh`). That's kurra's *inbound* side, as a
-  registry to `docker`/`helm` clients.
-- **kurra's own *outbound* fetch now runs the same challenge-response
-  flow against the real upstream** (`registry/oci.Adapter.fetch`): a 401
-  with a `WWW-Authenticate: Bearer` challenge is followed to the
-  challenge's realm for a token: anonymous when no tenant credential is
-  configured (this is what lets a public Docker Hub image resolve at all,
-  since Docker Hub 401s an anonymous request even for public repos),
-  credentialed against the realm otherwise. The original request is
-  retried with the resulting bearer token. Unit-tested
-  (`internal/registry/oci/oci_test.go`) and verified live against
-  `registry-1.docker.io` for an anonymous public-image manifest fetch.
-- Mirrors are pull-through only: every push or delete against a mirror
-  hostname answers `405` `UNSUPPORTED` and writes nothing.
+- **Hosted registries** (`internal/ocihosted`, engine in `internal/ociregistry`,
+  wire handler in `internal/ociwire`): monolithic, chunked and mounted blob
+  uploads with sha256 verification and resumable sessions, manifests of image,
+  index and artifact types with their referenced blobs checked, tags with
+  pagination, referrers with the `artifactType` filter, ranged blob reads and
+  the spec's error codes. Bytes live in the tenant's bucket under the
+  registry's key prefix; metadata lives in `oci_*` tables.
+- **Mirrors**: digest-addressed manifest and blob GETs are cached through
+  `cache.Gateway`; tag-addressed manifest GETs and `tags/list` are live-proxied
+  (a tag can move). A sha256 digest-addressed fetch is hashed against the
+  requested digest before it is stored or served: a mismatch is `502` and
+  nothing is cached. Two mirrors of one upstream never share cache entries. A
+  mirror takes no pushes: every push or delete answers `405` `UNSUPPORTED`.
+- **Login per host**: `docker login <registry host>` works, because the
+  challenge and the token endpoint are on the registry's own host (see
+  [auth.md](auth.md)). docker stores the credential per host and strips any
+  path from a login address, which is why a registry needs a host of its own.
+- **Permissions**: `oci:pull` for reads of either kind of registry, `oci:push`
+  for pushes. Both are checked per request against the registry the host
+  resolved to; a token of another tenant is refused on every route.
+- **Hosted-registry license**: publishing to a hosted registry (starting an
+  upload, uploading, putting a manifest) needs the hosted-registry feature;
+  reads and cancelling an upload session never do, so an organization whose
+  license lapses keeps serving what it pushed.
+- **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
+  repository and tag or digest, a refused write (missing permission, missing
+  license) is audited as `hosted.refused`, and every download from a hosted
+  registry is metered through the same governance seam the other ecosystems
+  use.
+- **Registry lifecycle**: an admin removal makes the registry a `404` at once;
+  a restore brings it back with its content; a purge deletes its objects and
+  metadata rows.
 - **Docker Hub rate-limit awareness** *(enterprise)*: `RateLimit-Limit`/
-  `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub
-  response are parsed and stored per tenant+upstream, via the optional
-  `cache.Gateway.Quota` hook (`cache.UpstreamQuota`); once a tenant is
-  known to be exhausted, kurra fails fast *before* calling upstream
-  again, instead of finding out via another 429. Ground truth from
-  Docker Hub itself, a supplement to (not a replacement for) the
-  predictive per-upstream token bucket.
-- **HA-safe rate limiting** *(enterprise)*: both the per-upstream token
-  bucket and the quota store above can run backed by Valkey instead of
-  per-process memory, so N replicas behind a load balancer share one
-  real view of "how much is left" rather than each independently
-  believing it has its own budget. Self-hosted OSS enforces correctly on
-  a single replica; a multi-replica self-hosted deployment needs this
-  capability to share state across replicas.
-- Tenant ownership enforced on every hostname-routed request
-  (`requireHostTenant`): a token only authenticates against its own
-  tenant's upstream.
+  `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub response are
+  parsed and stored per tenant+upstream; once a tenant is known to be exhausted,
+  kurra fails fast before calling upstream again.
+- **HA-safe rate limiting** *(enterprise)*: the per-upstream token bucket and
+  the quota store can run backed by Valkey so replicas share one view.
+- kurra's own outbound fetch for a mirror runs the challenge-response flow
+  against the real upstream (`registry/oci.Adapter.fetch`): anonymous when the
+  mirror references no credential, credentialed against the realm otherwise.
+  A credential that is referenced but cannot be resolved refuses the fetch; it
+  never falls back to anonymous.
 
 ## Missing features / known gaps
 
-- **No SLSA/in-toto build provenance ingestion.** `docker buildx attest
-  --push` / `actions/attest-build-provenance --push-to-registry` push the
-  attestation as a second manifest, referencing the image's digest via
-  either a real OCI 1.1 Referrers-API `subject` descriptor (still
-  digest-addressed) or, on a registry that doesn't advertise Referrers-API
-  support (GHCR itself doesn't, and falls back to this), a manifest
-  tagged `sha256-<digest>.att`. A mirror accepts no pushes, so neither
-  form can land on one. npm/PyPI/Maven all have a working native
-  ingestion hook (see their own docs); this ecosystem doesn't yet, and
-  it's the missing push target that's in the way, not a missing
-  verifier. The same
-  Sigstore-verification engine those three use would work here unchanged
-  once a manifest can actually land. See `docs/helm/README.md` for why a
-  Helm **virtual registry** isn't blocked the same way.
-- STS `AssumeRole` against a real cross-account AWS setup isn't
-  verified (only exercised against local rustfs, which doesn't
-  meaningfully test cross-account STS).
-- Docker Hub quota tracking is Docker-Hub-shaped-header-specific by
-  design: a registry that doesn't send `RateLimit-*`/`Retry-After` in
-  that exact format is silently unaffected (not a bug, just out of
-  scope; no other OCI registry uses this header convention).
-- No per-repository RBAC: pulls are gated by tenant token only, not by
-  which repository the token may touch.
+- A hosted registry refuses `DELETE` of a manifest or blob (`405`): removal of
+  content, tag protection, namespace reservations, the ever-hosted record and
+  strict mode are not built for Docker yet.
+- Abandoned upload sessions are expired by the engine but nothing schedules the
+  reaper yet; their chunk objects stay until the registry is purged.
+- Per-upstream IP allowlists and token scopes, and SBOM generation's use of the
+  mirror's upstream credential, still key on the older upstream rows: they do
+  not apply to Docker mirror registries yet.
+- No SLSA/in-toto provenance ingestion on a mirror (it accepts no pushes); a
+  hosted registry stores attestations as ordinary manifests and serves them
+  through the referrers API.
+- No per-repository RBAC: pulls and pushes are gated by the registry-wide
+  permissions, not by repository.
+- STS `AssumeRole` against a real cross-account AWS setup isn't verified.

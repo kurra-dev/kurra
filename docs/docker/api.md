@@ -2,29 +2,37 @@
 
 ## Admin API
 
-Under `/api/v1/tenants/{tenantID}`, `withAdminAuth` (Bearer) + RBAC:
+Docker registries are created and managed with the registries API, under
+`/api/v1/tenants/{tenantID}`:
 
-| Method | Path | Role | Notes |
-|---|---|---|---|
-| `POST` | `/upstreams` | `member` | `{"name","hostname","upstream_host","ecosystem":"docker"}`. 409 on a hostname already claimed by any upstream or virtual Helm registry. Counts against `Tenant.MaxUpstreams` (shared with virtual Helm registries, see [docs/helm](../helm/api.md)). |
-| `GET` | `/upstreams` | `read_only` | Lists both `docker`- and `helm`-labelled upstreams. |
-| `DELETE` | `/upstreams/{upstreamID}` | `admin` | Drops the row and its hostname claim. Does not GC any cached blobs: a mirror's cache is just a cache. |
-| `POST` | `/credentials` | `admin` | `{"ecosystem":"docker","upstream_id":"<oci_upstreams.id>","scheme","secret"}`: see `internal/credential`. `upstream_id` is required here, unlike the 7 fixed-upstream ecosystems, since a tenant can have more than one `"docker"` upstream. |
-| `GET`/`DELETE` | `/credentials[/{id}]` | `read_only`/`admin` | Shared with every ecosystem. |
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/registries` | `{"ecosystem":"docker","kind":"mirror"|"hosted","slug", "display_name", "upstream_url" (mirrors), "upstream_credential_id" (optional)}`. The response carries the registry's `hostname`. A hosted registry needs the hosted-registry license. |
+| `GET`/`PATCH` | `/registries[/{id}]` | List, read, rename, change a mirror's upstream or credential. The slug, kind and hostname never change. |
+| `DELETE` | `/registries/{id}` | Soft delete: the registry is a `404` at once and can be restored until its retention period ends. |
+| `POST` | `/registries/{id}/restore`, `/registries/{id}/purge` | Restore a removed registry; purge deletes its objects and metadata rows for good. |
+| `POST` | `/upstream-credentials` | A shared upstream credential a mirror references; secrets are never returned. |
 
-## Wire protocol (`Host` = a tenant's configured mirror hostname)
+`POST /upstreams` no longer creates Docker mirrors (`422`); it remains for Helm
+([docs/helm](../helm/api.md)).
 
-Identical route set to [Helm's mirror side](../helm/api.md#wire-protocol--mirror-host--a-tenants-configured-mirror-hostname):
+## Wire protocol (`Host` = `<slug>.<registry base domain>`)
 
-| Method | Path | Cached? | Notes |
-|---|---|---|---|
-| `GET` | `/v2/` | no | Reachability probe: answered by kurra itself once auth passes, never proxied upstream (see [auth.md](auth.md)). |
-| `GET`/`POST` | `/v2/token` | no | Distribution-spec token exchange; see [auth.md](auth.md). |
-| `GET` | `/v2/{repo}/tags/list` | no | Always live-proxied. |
-| `GET` | `/v2/{repo}/manifests/{tag}` | no | Live-proxied; a tag can repoint upstream at any time. |
-| `GET` | `/v2/{repo}/manifests/sha256:...` | yes | Cache-first through `cache.Gateway`; Docker Hub quota checked first if `Gateway.Quota` is configured. |
-| `GET` | `/v2/{repo}/blobs/sha256:...` | yes | 307 to a presigned URL if the resolved store supports it, else proxied. |
-| `POST`/`PUT`/`PATCH`/`DELETE` | `/v2/{repo}/manifests/...`, `/v2/{repo}/blobs/...` | no | Refused: `405` `UNSUPPORTED`, nothing written. A mirror accepts no pushes. |
+Served at the root of the registry's host, for both kinds unless noted:
 
-`{repo}` is the full repository path (e.g. `library/alpine`,
-`myorg/myimage`): arbitrary depth, since repo names can contain slashes.
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/v2/` | Version probe. Needs a valid token of the registry's tenant, no pull or push permission. Unauthenticated: `401` with the bearer challenge. |
+| `GET`/`POST` | `/v2/token` | Token exchange; see [auth.md](auth.md). |
+| `GET` | `/v2/{repo}/tags/list` | Mirror: live-proxied. Hosted: byte order, `n` and `last`, `Link` header. |
+| `GET`/`HEAD` | `/v2/{repo}/manifests/{ref}` | Mirror: a tag is live-proxied, a digest is cached. Hosted: from the repository; `HEAD` answers the digest, media type and length. |
+| `GET`/`HEAD` | `/v2/{repo}/blobs/{digest}` | Mirror: `307` to a presigned URL when the store supports it, else proxied. Hosted: streamed with `Range`. |
+| `POST` | `/v2/{repo}/blobs/uploads/` | Hosted: start an upload, a monolithic upload (`?digest=`) or a mount (`?mount=&from=`). |
+| `GET`/`PATCH`/`PUT`/`DELETE` | `/v2/{repo}/blobs/uploads/{id}` | Hosted: status, chunk, finish (`?digest=`) and cancel of a resumable session. |
+| `PUT` | `/v2/{repo}/manifests/{ref}` | Hosted: referenced blobs and child manifests must exist in the repository. |
+| `GET` | `/v2/{repo}/referrers/{digest}` | Hosted: an image index of the manifests whose `subject` is the digest. |
+| `POST`/`PUT`/`PATCH`/`DELETE` | everything else | Mirror: `405` `UNSUPPORTED`, nothing written. Hosted: `DELETE` of a manifest or blob is `405` for now. |
+
+`{repo}` is the full repository path (for example `library/alpine` or
+`team/app`): arbitrary depth, since repository names can contain slashes.
+Errors use the spec's `{"errors":[{"code","message","detail"}]}` body.

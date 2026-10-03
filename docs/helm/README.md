@@ -69,8 +69,10 @@ pushed it. See [flows.md](flows.md) for exactly how.
   classic chart-version overwrite garbage-collects the superseded blob
   in the background, orphan-checked against every other live reference
   first (`enterprise/helmvirtual/gc.go`).
-- **Shared with Docker/OCI**: hostname-based dispatch on one listener,
-  tenant ownership enforced on every hostname-routed request
+- **Shared with Docker/OCI** (Docker registries now live on the registry
+  hostname listener, see `docs/docker/README.md`; Helm still dispatches by
+  the hostname of its upstream row): the mirror code, tenant ownership
+  enforced on every hostname-routed request
   (`requireHostTenant`: a token only works against its own tenant's
   mirror/registry, not any hostname it resolves to), tenant-owned-bucket
   presigning, per-upstream and per-tenant rate limiting. Push, on a
