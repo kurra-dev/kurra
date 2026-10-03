@@ -13697,6 +13697,8 @@ paths:
         setting `merge_pruned_versions` the versions it has cached that the upstream no longer lists
         are added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is
         down. An OCI mirror has no classic repository.
+        The response carries an `ETag` that changes only when the list of chart versions
+        does, and a request with a matching `If-None-Match` gets a 304.
       parameters:
       - description: Registry slug
         in: path
@@ -13708,6 +13710,10 @@ paths:
       responses:
         "200":
           description: index.yaml
+          schema:
+            type: string
+        "304":
+          description: the index is unchanged since the entity tag the request sent
           schema:
             type: string
         "401":

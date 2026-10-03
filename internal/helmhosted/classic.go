@@ -1,6 +1,8 @@
 package helmhosted
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"log/slog"
 	"maps"
@@ -41,7 +43,10 @@ import (
 // @Security		BasicAuth
 // @Produce		plain
 // @Param			slug	path	string	true	"Registry slug"
+// @Description	The response carries an `ETag` that changes only when the list of chart versions
+// @Description	does, and a request with a matching `If-None-Match` gets a 304.
 // @Success		200		{string}	string	"index.yaml"
+// @Success		304		{string}	string	"the index is unchanged since the entity tag the request sent"
 // @Failure		401		{string}	string	"missing or invalid token"
 // @Failure		403		{string}	string	"insufficient permission"
 // @Failure		404		{string}	string	"unknown or removed registry, an OCI mirror, or an upstream with no index"
@@ -72,6 +77,22 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	for _, list := range entries {
 		sortNewestFirst(list)
 	}
+	// The validator covers the entries alone: the generation time changes on
+	// every request and would defeat a conditional one.
+	listed, err := yaml.Marshal(entries)
+	if err != nil {
+		slog.ErrorContext(ctx, "helm index: marshal failed", "registry_id", reg.ID, "err", err)
+		c.String(http.StatusInternalServerError, "could not build the index")
+		return
+	}
+	sum := sha256.Sum256(listed)
+	etag := strconv.Quote(hex.EncodeToString(sum[:]))
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "no-cache")
+	if etagMatches(c.GetHeader("If-None-Match"), etag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
 	out, err := yaml.Marshal(map[string]any{
 		"apiVersion": "v1",
 		"entries":    entries,
@@ -82,8 +103,19 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 		c.String(http.StatusInternalServerError, "could not build the index")
 		return
 	}
-	c.Header("Cache-Control", "no-cache")
 	c.Data(http.StatusOK, "text/yaml; charset=utf-8", out)
+}
+
+// etagMatches reports whether an If-None-Match header names the entity tag,
+// comparing weakly as RFC 9110 requires for this header.
+func etagMatches(header, etag string) bool {
+	for _, t := range strings.Split(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // ChartPath is where the classic repository serves a chart version, relative to
@@ -173,6 +205,12 @@ func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, vers
 	hd.Set("Content-Type", contentType)
 	hd.Set("Content-Length", strconv.FormatInt(blob.Size, 10))
 	hd.Set("ETag", strconv.Quote(digest))
+	if etagMatches(c.GetHeader("If-None-Match"), strconv.Quote(digest)) {
+		hd.Del("Content-Length")
+		hd.Del("Content-Type")
+		c.Status(http.StatusNotModified)
+		return
+	}
 	if c.Request.Method == http.MethodHead {
 		c.Status(http.StatusOK)
 		return

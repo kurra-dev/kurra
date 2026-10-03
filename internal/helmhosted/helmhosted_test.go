@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goccy/go-yaml"
 
@@ -94,6 +95,56 @@ func TestPushedChartIsPulledAndListedByTheClassicIndex(t *testing.T) {
 	// The push is audited and the downloads are metered.
 	if s.audit.count(audit.ActionHostedPublish) == 0 || s.meter.bytes == 0 {
 		t.Fatalf("audit %v, metered %d", s.audit.actions(), s.meter.bytes)
+	}
+}
+
+func TestIndexAndChartAnswerConditionalRequests(t *testing.T) {
+	s := newStack(t)
+	index := "/helm/" + s.regA.Slug + "/index.yaml"
+	if rec := s.push(s.regA.Hostname, "member", "mychart", newChart(t, "mychart", "1.0.0", "a"), created1); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+
+	first := s.classic(http.MethodGet, index, "member", nil)
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" {
+		t.Fatalf("index = %d, ETag %q", first.Code, etag)
+	}
+	// The generation time differs between requests; the tag must not.
+	time.Sleep(2 * time.Millisecond)
+	again := s.classic(http.MethodGet, index, "member", nil)
+	if again.Header().Get("ETag") != etag {
+		t.Fatalf("ETag changed without a change: %q then %q", etag, again.Header().Get("ETag"))
+	}
+	for _, inm := range []string{etag, "W/" + etag, `"other", ` + etag, "*"} {
+		rec := s.classic(http.MethodGet, index, "member", nil, "If-None-Match", inm)
+		if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != etag {
+			t.Errorf("If-None-Match %s = %d with %d bytes", inm, rec.Code, rec.Body.Len())
+		}
+	}
+	// A conditional request still needs permission to read.
+	if rec := s.classic(http.MethodGet, index, "ocipull", nil, "If-None-Match", etag); rec.Code != http.StatusForbidden {
+		t.Fatalf("conditional request without helm:read = %d", rec.Code)
+	}
+
+	// A new version changes the tag, and the old one now gets the full index.
+	if rec := s.push(s.regA.Hostname, "member", "mychart", newChart(t, "mychart", "1.1.0", "b"), created1); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	rec := s.classic(http.MethodGet, index, "member", nil, "If-None-Match", etag)
+	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == etag || !strings.Contains(rec.Body.String(), "1.1.0") {
+		t.Fatalf("index after a push = %d, ETag %q", rec.Code, rec.Header().Get("ETag"))
+	}
+
+	// The chart download carries the digest as its tag.
+	chartURL := "/helm/" + s.regA.Slug + "/charts/mychart/mychart-1.0.0.tgz"
+	dl := s.classic(http.MethodGet, chartURL, "member", nil)
+	tag := dl.Header().Get("ETag")
+	if dl.Code != http.StatusOK || tag == "" {
+		t.Fatalf("chart = %d, ETag %q", dl.Code, tag)
+	}
+	if rec := s.classic(http.MethodGet, chartURL, "member", nil, "If-None-Match", tag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("conditional chart = %d with %d bytes", rec.Code, rec.Body.Len())
 	}
 }
 
