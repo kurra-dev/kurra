@@ -12693,7 +12693,14 @@ paths:
         needs the maven:publish permission (403 otherwise) and the hosted-registry
         license is required; a mirror answers 405. Every attempt is audited: each file
         stored (and one found already stored), the version becoming available, and each
-        refusal with the coordinates it named and the reason given.
+        refusal with the coordinates it named and the reason given. With strict mode on
+        (the default) the groupId must be covered by one of the registry's reservations,
+        or the first file is a 403. The first file of an artifact the registry does not
+        hold yet is checked against the tenant's Maven mirrors: when one serves its
+        maven-metadata.xml the deploy is a 409 naming the mirror, unless a
+        `registries:admin` user recorded a shadow override for the groupId:artifactId.
+        Once a version is available the artifact is recorded as hosted, and the
+        tenant's mirrors stop serving it.
       parameters:
       - description: Registry slug
         in: path
@@ -12716,7 +12723,8 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the maven:publish permission, or not licensed
+          description: missing the maven:publish permission, not licensed, or strict
+            mode is on and no reservation covers the groupId
           schema:
             type: string
         "404":
@@ -12728,8 +12736,9 @@ paths:
           schema:
             type: string
         "409":
-          description: different bytes at a published path, a removed version, or
-            a version deployed by another principal
+          description: different bytes at a published path, a removed version, a version
+            deployed by another principal, or an artifact a mirror of the tenant already
+            serves and that has no override
           schema:
             type: string
         "413":

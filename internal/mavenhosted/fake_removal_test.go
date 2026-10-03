@@ -2,10 +2,12 @@ package mavenhosted_test
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
+	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
 // digests returns the distinct content digests of a version's files.
@@ -179,6 +181,30 @@ func (f *fakeStore) AllVersionsPurged(_ context.Context, tenantID, name string) 
 		}
 	}
 	return true, nil
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.pkgs {
+		if p.pkg.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, v := range p.versions {
+			held = held || v.v.State != mavenpackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		for _, g := range globs {
+			if regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(g), `\*`, ".*") + "$").MatchString(strings.ToLower(p.pkg.GroupID)) {
+				return reservations.HostedName{TenantID: p.pkg.TenantID, RegistryID: p.pkg.RegistryID, Name: p.pkg.GroupID + ":" + p.pkg.ArtifactID}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
 }
 
 // backdateRemovals moves the removal time of a package's removed versions back

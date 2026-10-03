@@ -135,9 +135,11 @@ func (e *Handler) reportFile(c *gin.Context, reg registries.Registry, p mavenpac
 // reportAvailable audits a version, or a snapshot build of it, becoming
 // available to readers.
 func (e *Handler) reportAvailable(c *gin.Context, reg registries.Registry, name, version, detail string) {
-	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
+	principal := api.PrincipalFrom(c)
+	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: name, Version: version, Outcome: hosted.OutcomeSuccess, Detail: detail,
 	})
+	e.recordEverHosted(c.Request.Context(), reg, principal, name)
 }
 
 // ServeUnsupported answers a method the layout does not use (POST, PATCH,

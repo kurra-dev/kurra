@@ -31,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -80,6 +81,19 @@ type Handler struct {
 	// see requireHostedLicensed. Reads and the admin removal are never
 	// gated. Required: a nil Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved groupId prefixes, which
+	// strict mode checks a deploy against. Required: deploying is refused
+	// without it, because a missing store must not read as "nothing is
+	// reserved".
+	Reservations reservations.Store
+	// EverHosted records every groupId:artifactId once a version of it is
+	// available, which feeds the tenant's mirror deny list (the
+	// reservations.Denier also drops its cached decisions). nil skips
+	// recording.
+	EverHosted EverHostedRecorder
+	// Guardrail refuses deploying an artifact a mirror of the tenant already
+	// serves. nil skips it.
+	Guardrail *reservations.Guardrail
 	// SigningKeys supplies the public keys a registry's .asc files are
 	// verified against. Nil means none are registered anywhere.
 	SigningKeys signingkeys.Store
