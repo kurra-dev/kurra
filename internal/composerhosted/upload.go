@@ -43,13 +43,17 @@ const formAllowance int64 = 64 << 10
 // one.
 const maxComposerJSONBytes = 1 << 20
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
-// RegisterRoutes registers the admin-API upload endpoint for the packages of a
-// hosted Composer registry: Composer has no public write protocol to mimic.
+// RegisterRoutes registers the admin-API endpoints for the packages of a
+// hosted Composer registry: the upload, which Composer has no public write
+// protocol for, the abandoned flag, and the removal, restore and purge of
+// uploaded content.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -60,6 +64,7 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	packages.POST("", e.uploadHandler(regs))
 	packages.PUT("/:vendor/:name/abandoned", e.abandonHandler(regs))
 	packages.DELETE("/:vendor/:name/abandoned", e.unabandonHandler(regs))
+	e.registerAdminRoutes(packages, regs)
 }
 
 // uploadCall is one write request: it audits every refusal, so no attempt
@@ -233,8 +238,9 @@ func readPackageUpload(u *uploadCall, maxZip int64, up *packageUpload) bool {
 }
 
 // hostedComposerRegistry loads the hosted Composer registry of the request,
-// writing the error and returning false when there is none.
-func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
+// writing the error and returning false when there is none. includeRemoved
+// also finds a removed registry, for purging.
+func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -244,7 +250,11 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Reg
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.Composer {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "composer registry lookup")
@@ -254,7 +264,7 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Reg
 		return reg, false
 	}
 	if reg.Kind != registries.KindHosted {
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; packages can only be uploaded to a hosted registry")
+		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; only hosted registries hold uploaded packages")
 		return reg, false
 	}
 	return reg, true
@@ -293,7 +303,7 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Reg
 func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxZip := e.maxZipBytes()
 	return func(c *gin.Context) {
-		reg, ok := hostedComposerRegistry(c, regs)
+		reg, ok := hostedComposerRegistry(c, regs, false)
 		if !ok {
 			return
 		}

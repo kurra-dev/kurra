@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -420,6 +421,17 @@ func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -443,6 +455,7 @@ const (
 	mirrorSlug  = "packagist"
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	publicBase  = "https://kurra.example.com"
 )
 
@@ -475,6 +488,11 @@ type env struct {
 	// ageSuperseded sets the time the superseded uploads of a dev version of
 	// the main hosted registry were replaced.
 	ageSuperseded func(name, version string, at time.Time)
+	// ageRemovals moves the removal time of a package's removed uploads back
+	// by d, to pass a retention period.
+	ageRemovals func(name string, d time.Duration)
+	// database is set by newPostgresEnv only.
+	database *bun.DB
 	// gov records the events the handler reports through the governance seam.
 	gov *recorder
 }
@@ -505,6 +523,10 @@ func newEnv(t *testing.T) *env {
 	e.ageSuperseded = func(name, version string, at time.Time) {
 		vendor, pkg, _ := strings.Cut(name, "/")
 		e.fake.setRemovedAt(e.tenant, e.hosted, vendor, pkg, version, at)
+	}
+	e.ageRemovals = func(name string, d time.Duration) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		e.fake.backdateRemovals(e.tenant, e.hosted, vendor, pkg, d)
 	}
 	e.gov = &recorder{}
 
@@ -540,6 +562,7 @@ func newEnv(t *testing.T) *env {
 			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
@@ -605,11 +628,23 @@ func newPostgresEnv(t *testing.T) *env {
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
 		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A member of a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
 	e.deps.Registries = regStore
+	e.database = database
+	e.ageRemovals = func(name string, d time.Duration) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		_, err := database.NewRaw(`UPDATE composer_package_versions SET removed_at = removed_at - make_interval(secs => ?)
+			WHERE state = 'removed' AND removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ?
+			AND package_id IN (SELECT id FROM composer_packages WHERE vendor = ? AND name = ?)`,
+			d.Seconds(), tenant.ID, hostedReg.ID, vendor, pkg).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age removals: %v", err)
+		}
+	}
 	e.packages = composerpackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages

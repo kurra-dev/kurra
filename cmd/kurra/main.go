@@ -981,9 +981,24 @@ func main() {
 		MaxUploadBytes: cfg.PublishLimits.Composer,
 		BaseURL:        publicBaseURL,
 	}
+	everHostedPurgeCheck[registries.Composer] = composerHosted
 	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		composerHosted.RegisterRoutes(admin, d.Registries)
 	}
+
+	// Removes pending hosted-Composer version rows that crashed uploads left
+	// behind. No entitlement check.
+	stopComposerReaper, err := newComposerReaperExtension(ctx, jobqueuePool, composerPackages, gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire composer pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopComposerReaper(stopCtx); err != nil {
+			slog.Error("composer pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 
 	// Hosting a tenant's own published RPM packages is likewise an
 	// enterprise-only capability — nil in the OSS build. See

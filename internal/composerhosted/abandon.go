@@ -92,7 +92,7 @@ func (e *Handler) setAbandoned(regs RegistryLookup, abandon bool) gin.HandlerFun
 		operation = "abandon"
 	}
 	return func(c *gin.Context) {
-		reg, ok := hostedComposerRegistry(c, regs)
+		reg, ok := hostedComposerRegistry(c, regs, false)
 		if !ok {
 			return
 		}
