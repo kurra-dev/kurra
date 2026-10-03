@@ -231,6 +231,11 @@ type Config struct {
 	GoPendingGrace   time.Duration
 	GoReaperInterval time.Duration
 
+	// ComposerPendingGrace and ComposerReaperInterval are the same for pending
+	// hosted Composer version rows (internal/composerpackage/reaper).
+	ComposerPendingGrace   time.Duration
+	ComposerReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -541,6 +546,8 @@ func Load() Config {
 		RubyGemsReaperInterval:     getEnvDuration("KURRA_RUBYGEMS_REAPER_INTERVAL", 5*time.Minute),
 		GoPendingGrace:             getEnvDuration("KURRA_GO_PENDING_GRACE", 15*time.Minute),
 		GoReaperInterval:           getEnvDuration("KURRA_GO_REAPER_INTERVAL", 5*time.Minute),
+		ComposerPendingGrace:       getEnvDuration("KURRA_COMPOSER_PENDING_GRACE", 15*time.Minute),
+		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

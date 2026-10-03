@@ -47,6 +47,18 @@ var ErrVersionRemoved = errors.New("composerpackage: version was removed and can
 // disappeared before the upload finished. Nothing was published.
 var ErrClaimLost = errors.New("composerpackage: the upload took too long and its claim expired")
 
+// ErrNotRemoved is returned by a restore or purge of a version that is still
+// published: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("composerpackage: version is not removed")
+
+// ErrPurged is returned by a restore of a purged version: its content is
+// deleted.
+var ErrPurged = errors.New("composerpackage: version was purged")
+
+// ErrRetentionEnded is returned by a restore of a version removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("composerpackage: the retention period of the removed version has ended")
+
 // Version states. A version is pending while its upload is in flight (the row
 // is the claim on the version), ready once published, superseded once a newer
 // upload of the same dev version replaced it, removed after a soft removal and
@@ -258,6 +270,20 @@ func Reference(sha256Hex string) string {
 	return sha256Hex[:ReferenceLen]
 }
 
+// PendingClaim is a version row still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	// Vendor and Name are the two halves of the package's "vendor/name".
+	Vendor  string
+	Name    string
+	Version string
+	// Digest is the sha256 of the zip the claim would have stored.
+	Digest string
+	Since  time.Time
+}
+
 // Store persists the packages of hosted Composer registries. Every method is
 // scoped to one registry of one tenant; a registry id of another tenant finds
 // nothing.
@@ -316,6 +342,58 @@ type Store interface {
 	// deleted (store must clean up its own partial write). A crash leaves a
 	// pending row.
 	PublishVersion(ctx context.Context, tenantID, registryID, vendor, name string, v Version, store func(ctx context.Context) error) (Package, Version, error)
+
+	// RemoveVersion soft-removes the ready version, given in any spelling of
+	// it. The row turns removed and, for a release, a permanent removed
+	// tombstone is written on the package name and canonical version in the
+	// same transaction. A dev version is a branch and is never tombstoned,
+	// but the earlier uploads it superseded are removed with it, so none of
+	// them stays downloadable by its reference. The zips are kept. ErrNotFound
+	// if the package or a ready version does not exist, which includes one
+	// removed already.
+	RemoveVersion(ctx context.Context, tenantID, registryID, vendor, name, version, by, reason string) (Package, Version, error)
+
+	// RemovePackage removes every ready version of the package as
+	// RemoveVersion does each. The package row stays, so the name remains the
+	// registry's and its p2 document is an empty list. ErrNotFound if the
+	// package has no ready version.
+	RemovePackage(ctx context.Context, tenantID, registryID, vendor, name, by, reason string) (Package, []Version, error)
+
+	// RestoreVersion returns a removed version to ready and clears a release's
+	// removed tombstone. The version must have been removed after notBefore
+	// (registries.RestoreCutoff): ErrRetentionEnded otherwise, ErrPurged for a
+	// purged version and ErrNotRemoved for one that is not removed. Restoring
+	// a dev version brings back its newest removed upload, and the earlier
+	// uploads removed with it turn superseded again with a fresh retention
+	// window; it is refused with ErrVersionExists, or ErrVersionPending, when
+	// the version was uploaded again after the removal.
+	RestoreVersion(ctx context.Context, tenantID, registryID, vendor, name, version string, notBefore time.Time) (Package, Version, error)
+
+	// PurgeVersion marks the removed version (every removed upload of it, for
+	// a dev version) purged, keeps a permanent purged tombstone for a release
+	// and has deleteBlobs delete the content (object keys within the
+	// registry's prefix) no other version row still references. PurgePackage
+	// does it for every removed version of the package and refuses
+	// (ErrNotRemoved) while one is still published. Purging purged content
+	// repeats the delete, so a purge whose delete failed can be called again.
+	// The delete runs under a lock an upload's claim also takes, so an upload
+	// cannot claim content that is being deleted. ErrNotRemoved for a
+	// published version, ErrNotFound if there is none.
+	PurgeVersion(ctx context.Context, tenantID, registryID, vendor, name, version, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, Version, error)
+	PurgePackage(ctx context.Context, tenantID, registryID, vendor, name, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, []Version, error)
+
+	// ListStalePending returns the pending claims older than cutoff, oldest
+	// first. ReapPending deletes one of them, and its package row when nothing
+	// else is left in it, plus the content no other version references; it
+	// reports false when the claim was no longer pending or stale. It never
+	// touches a ready, superseded, removed or purged row.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+
+	// AllVersionsPurged reports whether every version of the package name, in
+	// every hosted Composer registry of the tenant, is purged (true also when
+	// there is none).
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

@@ -361,6 +361,9 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, vendor
 // the claim or the version exists in some state.
 func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, vendor, name string, v composerpackage.Version) (claim dbVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Vendor: vendor, Name: name}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, vendor, name) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -441,19 +444,25 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", composerpackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM composer_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "composer upload: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
+}
+
+// deleteClaim deletes a pending version row, and its package row when nothing
+// else is left in it. The caller holds the package lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", composerpackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM composer_package_versions WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 // HostedNames implements composerpackage.Store.
