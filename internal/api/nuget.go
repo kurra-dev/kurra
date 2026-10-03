@@ -87,7 +87,7 @@ func nugetIndexHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		rewritten, ok := rewriteOrFail(c, "nuget", body, func(b []byte) ([]byte, error) {
-			return rewriteNugetServiceIndex(b, c, deps.NuGetPublish != nil)
+			return rewriteNugetServiceIndex(b, c, deps.NuGetHosted != nil)
 		})
 		if !ok {
 			return
@@ -165,11 +165,10 @@ func nugetVersionsHandler(deps Deps) gin.HandlerFunc {
 
 		principal := PrincipalFrom(c)
 
-		// Try a tenant's own pushed package first (an enterprise-only
-		// capability — see NuGetPublishExtension), falling through to
-		// the api.nuget.org mirror only if nothing's been pushed by
-		// this id.
-		if deps.NuGetPublish != nil && deps.NuGetPublish.ServeVersions(c, principal, id) {
+		// Try a tenant's own pushed package first (see NuGetHosted),
+		// falling through to the api.nuget.org mirror only if nothing's
+		// been pushed by this id.
+		if deps.NuGetHosted != nil && deps.NuGetHosted.ServeVersions(c, principal, id) {
 			return
 		}
 
@@ -219,7 +218,7 @@ func nugetPackageHandler(deps Deps) gin.HandlerFunc {
 
 		// Try a tenant's own pushed package first — see
 		// nugetVersionsHandler's identical fallthrough above.
-		if deps.NuGetPublish != nil && deps.NuGetPublish.ServePackageFile(c, PrincipalFrom(c), id, version, filename) {
+		if deps.NuGetHosted != nil && deps.NuGetHosted.ServePackageFile(c, PrincipalFrom(c), id, version, filename) {
 			return
 		}
 

@@ -12450,10 +12450,6 @@ paths:
           description: deleted
           schema:
             type: string
-        "403":
-          description: not licensed
-          schema:
-            type: string
         "404":
           description: not found
           schema:

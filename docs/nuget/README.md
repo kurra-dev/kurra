@@ -17,18 +17,20 @@ lowercases it the same way real flat-container URLs do before using it
 as both the upstream path and the cache key.
 
 A tenant can also use kurra as the *origin* for its own NuGet packages,
-an **enterprise-only capability** (`api.Deps.NuGetPublish`), same
+part of the open-source build (`api.Deps.NuGetHosted`), gated on the
+hosted-registry license for pushes only (reads and `nuget delete` keep
+working after a license lapses), same
 split npm/Maven's own publish support makes: every request checks a
 tenant's own pushed package id first, falling through to the
 api.nuget.org mirror only if nothing's been pushed by that id. When
 configured, the service index's `PackagePublish/2.0.0` resource is also
 rewritten, to kurra's own `PUT /nuget/v3/push`; unlike
 `PackageBaseAddress`, this rewrite only happens for a deployment that
-has publishing wired in: an unconfigured/OSS deployment leaves it
+has publishing wired in; a router built without it leaves the entry
 pointing at the real service. `nuget delete`'s real wire-protocol
 `DELETE` is implemented too (as a full removal: see the gap below for
 the unlist-vs-delete simplification this makes).
-`api.NuGetPublishExtension` is the extension-point seam this plugs into.
+`internal/nugethosted` implements `api.NuGetHosted`.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -41,9 +43,9 @@ the unlist-vs-delete simplification this makes).
   ecosystem.
 - Inbound auth (`withNugetAuth`): Bearer, or HTTP Basic (password = token)
   after a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on push.
-- **Enterprise-only:** self-hosted publish: a tenant's own pushed
-  packages, kurra as origin rather than a mirror. See the paragraph
-  above and `enterprise/nugetpublish`.
+- Self-hosted publish: a tenant's own pushed packages, kurra as origin
+  rather than a mirror; pushes need the hosted-registry license. See the
+  paragraph above and `internal/nugethosted`.
 
 ## SLSA/in-toto build provenance
 
