@@ -28,9 +28,10 @@ unprefixed `/maven/com/acme/...` paths no longer exist. A write to a mirror is a
 registries (a release one and a snapshot one) or share one.
 
 Creating a hosted registry and deploying need the license's hosted-registry
-feature. Reading, the generated metadata, the admin removal and promotion never
-do, so an organization whose license lapses keeps serving and can still remove
-what it deployed.
+feature. Reading, the generated metadata, the admin removal, restore, purge and
+promotion and the pending-claim reaper never do, so an organization whose
+license lapses keeps serving and can still remove, restore and purge what it
+deployed.
 
 A hosted registry has two settings:
 
@@ -287,8 +288,11 @@ principal, the registry and the coordinates it named:
 |---|---|---|
 | A file stored | `hosted.deploy_file` | a content file, signature or Sigstore bundle was stored (`changed=true`) or found stored with identical bytes (`changed=false`); plugin entries merged from a group-level `maven-metadata.xml` |
 | A version available | `hosted.publish` | the metadata commit, the last file of a committed version, a snapshot build's commit or an administrator's promotion made it readable |
-| A removal | `hosted.delete` | an administrator removed a version |
-| A refusal | `hosted.refused` | any deploy, removal or promotion that did not succeed: a missing permission, no license, an invalid path or checksum, a signature that does not verify, a conflict, a storage failure, an unsupported method. The line carries the operation, the status and the reason the client was told, and its outcome is one of `refused`, `conflict`, `unsupported` or `failed` |
+| A removal | `hosted.delete` | an administrator removed a version (`state=removed via=admin` for a release, `state=deleted via=admin` for a snapshot or a version that was never available) |
+| A restore | `hosted.restore` | an administrator returned a removed release (`via=admin`) |
+| A purge | `hosted.purge` | an administrator purged a removed release (`via=admin`) |
+| A reaped claim | `hosted.pending_reaped` | the reaper deleted a file claim a crashed deploy left behind; the actor is `system:maven-pending-reaper` |
+| A refusal | `hosted.refused` | any deploy, removal, restore, purge or promotion that did not succeed: a missing permission, no license, an invalid path or checksum, a signature that does not verify, a conflict, a storage failure, an unsupported method. The line carries the operation, the status and the reason the client was told, and its outcome is one of `refused`, `conflict`, `unsupported` or `failed` |
 
 Checksum sidecars and metadata uploads that change nothing are not audited when
 they succeed; a refused one is.
@@ -350,25 +354,47 @@ repository".
 
 Its checksums are those of the document served.
 
-### Removal and promotion
+### Removal, restore, purge and promotion
 
 Maven has no wire-protocol delete or yank, so these are admin-API routes (see
 [api.md](api.md)):
 
 - `DELETE .../registries/{id}/maven-packages/{groupId}/{artifactId}/{version}`
-  (`maven:publish`) removes a version at once: every file answers 404 and the
-  version leaves the metadata. A release is kept in storage and tombstoned for
-  good, so it can never be deployed again; a snapshot, and a version that was
-  never made available, are deleted outright. Clients that already downloaded a
-  version keep their copy.
+  (`registries:admin`) removes a version at once. A release turns `removed`
+  and gets a permanent removal tombstone on `groupId:artifactId` and the
+  literal version, in the same transaction: every file, checksum and `HEAD` or
+  `Range` request answers 404, the version leaves `maven-metadata.xml` (the
+  metadata itself is a 404 when no other release is left), nothing reaches a
+  mirror, and the version can never be deployed again (409 for any file, any
+  principal, identical bytes included). The content stays in storage. A snapshot
+  is mutable content and a release that was never made available has nothing to
+  protect: both are deleted outright, with the objects no other file uses, and
+  can be deployed again. Clients that already downloaded a version keep their
+  copy, and a client that cached the 404 keeps it until its update interval
+  passes or it runs with `-U`.
+- `POST .../maven-packages/{groupId}/{artifactId}/{version}:restore`
+  (`registries:admin`) returns a removed release inside the registry's
+  `retention_days` of its removal and clears its removal tombstone, so it is
+  served, listed and accepted as a re-run again. After the retention period, after
+  a purge, or for a version that is not removed it is a 409.
+- `POST .../maven-packages/{groupId}/{artifactId}/{version}:purge`
+  (`registries:hard_delete`) is irreversible: the removed release turns
+  `purged`, the removal tombstone becomes a permanent purged one, and the objects
+  of its files that no file of another live version in the registry uses are
+  deleted. A release that is not removed is a 409. Purging a purged release
+  repeats the delete, so a purge whose storage delete failed part-way is retried
+  by calling it again; it also works on a removed registry. A file still being
+  written for the version loses its claim.
 - `POST .../maven-packages/{groupId}/{artifactId}/{version}:promote`
   (`registries:admin`) makes a staged version available on an administrator's
   say, for publishers that never upload `maven-metadata.xml`. It refuses a
   version with files still being written (409) or that breaks the signature
   policy (400); for a snapshot every staged build is promoted.
 
-Neither is gated by the license. Purging a registry deletes its Maven rows (a
-purge hook) along with its storage prefix.
+None is gated by the license, and each is audited. Purging a registry deletes its
+Maven rows (a purge hook) along with its storage prefix; the tombstones stay. The
+ever-hosted release check asks Maven whether every version of a
+`groupId:artifactId`, in every hosted Maven registry of the tenant, is purged.
 
 ### Storage layout
 
@@ -379,6 +405,21 @@ deploy holds a pending claim on the path (a database row), writes the bytes with
 no transaction or lock held, then completes the claim; a failed write deletes
 the claim. A claim older than 15 minutes is taken over, and a completion whose
 claim was taken over fails.
+
+A claim takes a per-registry lock shared and a purge, an outright delete or the
+reaper takes it exclusive while they decide which objects nothing references, so a
+deploy never claims bytes that are being deleted: it either committed first, and
+the object is kept, or it claims after the delete and writes its bytes afterwards.
+
+### Pending claims and the reaper
+
+A deploy that dies after claiming a file leaves a pending row (and maybe an
+object). A periodic job deletes pending claims older than a grace period, the
+staged build, version and package rows that were left empty, and the objects no
+other file uses. It never changes a ready, removed or purged version, and checks
+no license. `KURRA_MAVEN_PENDING_GRACE` sets the grace period (15 minutes by
+default) and `KURRA_MAVEN_REAPER_INTERVAL` how often it runs (5 minutes). A deploy
+whose claim was reaped meanwhile is told to retry (503 with `Retry-After`).
 
 ## Current features
 
@@ -391,7 +432,8 @@ claim was taken over fails.
   `x-checksum-*` headers; checksums of every file; HEAD and conditional GET.
 - `.asc` stored, served and verified against the registry's signing keys, and a
   signature policy.
-- Version policy per registry; admin removal and promotion.
+- Version policy per registry; admin removal, restore, purge and promotion.
+- Soft delete with tombstones, a retention window and a pending-claim reaper.
 - **Enterprise-only:** SLSA/in-toto build provenance for a deployed artifact.
 
 ## Verified with real clients
@@ -405,7 +447,11 @@ generated metadata, a wrong token refused with 401 and a misspelled version a 40
 and Maven 3.9 resolving an artifact as a build extension through a `<mirror>`
 with only `settings.xml` credentials. With `KURRA_TEST_MAVEN_ONLINE` set (Maven
 downloads its deploy plugin from Maven Central) Maven's `deploy:deploy-file` also
-deploys a release, an identical re-deploy and two snapshot builds. The client
+deploys a release, an identical re-deploy and two snapshot builds. Both clients
+also run the removal cycle against a hosted registry: a pinned resolution from a
+clean cache fails after an administrator removes the release, a deploy of it is
+refused with 409, it resolves again after a restore, and after a purge it fails
+for good and can be neither restored nor deployed. The client
 matrix (`make test-clients-maven`) runs both clients against a hosted registry
 created for the run. Maven 4 and Ivy are not covered.
 
@@ -439,11 +485,11 @@ available here.
 
 ## Missing features / known gaps
 
-- **Restore, purge, retention and the pending reaper.** Removal is immediate and
-  final in the sense that there is no restore: a removed release stays tombstoned
-  and its content stays in storage until the registry is purged. A staged version
-  or an unfinished claim that nobody completes stays until its principal re-runs
-  or another takes the lease over.
+- **Abandoned staged versions.** The reaper deletes an unfinished file claim, but a
+  staged version whose files all completed and that nobody commits or promotes
+  stays until its principal re-runs or another takes the lease over. The group
+  level plugin prefixes of an artifact whose releases were all removed stay in the
+  group's `maven-metadata.xml`.
 - **Namespace controls on hosted registries.** A deploy is not yet checked
   against reservations, strict mode or the public repository; a mirror already
   refuses what the deny list holds (see [Mirror](#mirror)).

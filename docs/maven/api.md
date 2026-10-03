@@ -48,8 +48,10 @@ the slug is permanent). `version_policy` is `release`, `snapshot` or `mixed` and
 
 | Method | Path | Notes |
 |---|---|---|
-| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:publish`; not license-gated; audited, a refusal included. 204; 403, 404 (no such deployed version), 409 (a mirror). A release is tombstoned for good, a snapshot deleted. |
+| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `registries:admin`; not license-gated; audited, a refusal included. 204; 403, 404 (no such deployed version), 409 (a mirror). A release turns removed with a permanent tombstone and its content is kept until a purge; a snapshot is deleted. |
 | `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:promote` | Make a staged version available. `registries:admin`; not license-gated. 200 `{"group_id","artifact_id","version","state"}`; 400 (the signature policy refuses it), 403, 404, 409 (a mirror, a removed version, files still being written). |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:restore` | Return a removed release within the registry's `retention_days` and clear its tombstone. `registries:admin`; not license-gated. 200 with the same body, state `ready`; 403, 404, 409 (a mirror, not removed, retention ended, purged). |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:purge` | Irreversibly purge a removed release: a permanent purged tombstone, and its objects no other live file uses are deleted. Repeatable; allowed on a removed registry. `registries:hard_delete`; not license-gated. 200 with the same body, state `purged`; 403, 404, 409 (a mirror, not removed). |
 
 `groupId` and `artifactId` are the literal coordinates, and `version` the literal
 version directory.

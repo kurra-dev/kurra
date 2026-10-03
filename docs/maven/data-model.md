@@ -104,10 +104,19 @@ sidecars are not rows. Package and version rows are created with
 `INSERT ... ON CONFLICT DO NOTHING` under a lock on the package row, so parallel
 PUTs of a new artifact all succeed.
 
-`removed` is set by the admin removal of a release, with a permanent record in
-`registry_tombstones` (keyed on the canonical `groupId:artifactId` and version)
-written in the same transaction; a snapshot, or a version that was never ready,
-is deleted. Purging a registry deletes every row through the purge hook.
+`removed` is set by the admin removal of a release (`removed_at`, `removed_by`),
+with a permanent record in `registry_tombstones` (keyed on the canonical
+`groupId:artifactId` and version) written in the same transaction; a snapshot, or
+a version that was never ready, is deleted. A restore inside the registry's
+retention period returns the row to `ready` and deletes the removal tombstone.
+`purged` is set by a purge: the tombstone becomes a purged one that is never
+cleared, the version's pending file claims are deleted and the objects no file of
+a live (not purged) version of the registry references are deleted; the version
+and file rows stay, so a repeated purge can retry the delete and the version key
+stays taken. The reaper deletes `pending` file rows whose `claimed_at` is older
+than the grace period, with the staged build, version and package rows they alone
+kept. Purging a registry deletes every row through the purge hook; the tombstones
+stay.
 
 Cached mirror bytes live in `storage.Store` under the registry's own prefix
 (`<registry-id>/` followed by
