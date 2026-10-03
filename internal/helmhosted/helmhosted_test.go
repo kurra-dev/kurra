@@ -61,7 +61,7 @@ func TestPushedChartIsPulledAndListedByTheClassicIndex(t *testing.T) {
 	}
 	e := entries[0]
 	if e.Name != "mychart" || e.Version != "1.0.0" || e.Digest != strings.TrimPrefix(sum(c.archive), "sha256:") ||
-		len(e.URLs) != 1 || e.URLs[0] != "charts/mychart/1.0.0.tgz" || e.Created == "" || e.Description != "a test chart" || len(e.Keywords) != 1 {
+		len(e.URLs) != 1 || e.URLs[0] != "charts/mychart/mychart-1.0.0.tgz" || e.Created == "" || e.Description != "a test chart" || len(e.Keywords) != 1 {
 		t.Fatalf("entry = %+v", e)
 	}
 
@@ -74,7 +74,7 @@ func TestPushedChartIsPulledAndListedByTheClassicIndex(t *testing.T) {
 	if head := s.classic(http.MethodHead, "/helm/"+s.regA.Slug+"/"+e.URLs[0], "member", nil); head.Code != http.StatusOK || head.Body.Len() != 0 {
 		t.Fatalf("HEAD = %d with %d bytes", head.Code, head.Body.Len())
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/9.9.9.tgz", "member", nil); rec.Code != http.StatusNotFound {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-9.9.9.tgz", "member", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown version = %d", rec.Code)
 	}
 
@@ -115,7 +115,7 @@ func TestIndexListsVersionsNewestFirst(t *testing.T) {
 	if rec := s.push(s.regA.Hostname, "member", "mychart", plus, created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push with build metadata = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/3.0.0+build.7.tgz", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), plus.archive) {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-3.0.0+build.7.tgz", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), plus.archive) {
 		t.Fatalf("download of a version with build metadata = %d", rec.Code)
 	}
 }
@@ -157,7 +157,7 @@ func TestAPublishedVersionCannotChangeContent(t *testing.T) {
 		t.Fatalf("upload of changed content = %d %s", rec.Code, rec.Body)
 	}
 	// The registry still serves what was published.
-	dl := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz", "member", nil)
+	dl := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil)
 	if !bytes.Equal(dl.Body.Bytes(), first.archive) {
 		t.Fatal("the published version changed")
 	}
@@ -173,7 +173,7 @@ func TestProvenanceCanBeAddedButNotDropped(t *testing.T) {
 	if rec := s.push(s.regA.Hostname, "member", "mychart", c, created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push without provenance = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz.prov", "member", nil); rec.Code != http.StatusNotFound {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz.prov", "member", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("provenance of a chart without any = %d", rec.Code)
 	}
 	signed := c.withProv("-----BEGIN PGP SIGNED MESSAGE-----\nsigned\n")
@@ -181,7 +181,7 @@ func TestProvenanceCanBeAddedButNotDropped(t *testing.T) {
 		t.Fatalf("push that adds provenance = %d %s", rec.Code, rec.Body)
 	}
 	// Helm fetches the provenance file next to the chart for --verify.
-	prov := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz.prov", "member", nil)
+	prov := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz.prov", "member", nil)
 	if prov.Code != http.StatusOK || !bytes.Equal(prov.Body.Bytes(), signed.prov) {
 		t.Fatalf("provenance = %d %s", prov.Code, prov.Body)
 	}
@@ -301,7 +301,7 @@ func TestDeletingATagRemovesTheChartVersionForGood(t *testing.T) {
 	if got, _ := s.indexVersions(s.regA, "member"); strings.Join(got["mychart"], " ") != "1.1.0" {
 		t.Fatalf("index = %v", got)
 	}
-	for _, path := range []string{"/charts/mychart/1.0.0.tgz", "/charts/mychart/1.0.0.tgz.prov"} {
+	for _, path := range []string{"/charts/mychart/mychart-1.0.0.tgz", "/charts/mychart/mychart-1.0.0.tgz.prov"} {
 		if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+path, "member", nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("GET %s = %d", path, rec.Code)
 		}
@@ -312,7 +312,7 @@ func TestDeletingATagRemovesTheChartVersionForGood(t *testing.T) {
 		}
 	}
 	// The other version is untouched.
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.1.0.tgz", "member", nil); rec.Code != http.StatusOK {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.1.0.tgz", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("other version = %d", rec.Code)
 	}
 
@@ -377,7 +377,7 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusOK || res.State != "removed" || len(res.Digests) != 1 {
 		t.Fatalf("remove = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz", "member", nil); rec.Code != http.StatusNotFound {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("download after the removal = %d", rec.Code)
 	}
 	if rec := s.api(http.MethodPost, path+"/remove", "admin", body); rec.Code != http.StatusNotFound {
@@ -386,7 +386,7 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	if rec := s.api(http.MethodPost, path+"/restore", "admin", body); rec.Code != http.StatusOK {
 		t.Fatalf("restore = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz", "member", nil); rec.Code != http.StatusOK {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("download after the restore = %d", rec.Code)
 	}
 	if rec := s.api(http.MethodPost, path+"/remove", "admin", body); rec.Code != http.StatusOK {
@@ -446,7 +446,7 @@ func TestChartMuseumUploadAndDelete(t *testing.T) {
 	if rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/blobs/"+sum(c.archive), "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), c.archive) {
 		t.Fatalf("pull of the uploaded chart = %d", rec.Code)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz.prov", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), signed.prov) {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz.prov", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), signed.prov) {
 		t.Fatalf("provenance of the uploaded chart = %d", rec.Code)
 	}
 	if got, _ := s.indexVersions(s.regA, "member"); strings.Join(got["mychart"], " ") != "1.0.0" {
@@ -552,7 +552,7 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 	if rec := s.push(s.regA.Hostname, "member", "mychart", c, created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	index, chartURL := "/helm/"+s.regA.Slug+"/index.yaml", "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz"
+	index, chartURL := "/helm/"+s.regA.Slug+"/index.yaml", "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz"
 
 	// Without a token, the classic repository challenges with Basic.
 	rec := s.classic(http.MethodGet, index, "", nil)
@@ -649,7 +649,7 @@ func TestLapsedLicenseKeepsReadsAndRemovalsAndRefusesPublishing(t *testing.T) {
 		t.Fatalf("upload without a license = %d %s", rec.Code, rec.Body)
 	}
 	// Reads and removals carry on.
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz", "member", nil); rec.Code != http.StatusOK {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("download without a license = %d", rec.Code)
 	}
 	if rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusOK {
@@ -720,7 +720,7 @@ func TestAClassicOnlyRegistryServesTheRepository(t *testing.T) {
 	if got, rec := s.indexVersions(s.regC, "member"); rec.Code != http.StatusOK || strings.Join(got["mychart"], " ") != "1.0.0" {
 		t.Fatalf("index = %v", got)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regC.Slug+"/charts/mychart/1.0.0.tgz", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), c.archive) {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regC.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), c.archive) {
 		t.Fatalf("download = %d", rec.Code)
 	}
 	// A bearer token works as well as Basic.

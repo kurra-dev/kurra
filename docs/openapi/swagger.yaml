@@ -757,7 +757,12 @@ definitions:
           "cache_first" (the default: a layer is downloaded, scanned and checked
           against policy before it is served) or "direct" (the layer is streamed
           to the client while it is stored, so the first pull of a layer is not
-          scanned or held by policy first; changing it is audited).
+          scanned or held by policy first; changing it is audited). A Helm
+          registry accepts "oci": true, which gives it a hostname for helm push
+          and helm pull oci:// (without it the registry is a path-addressed
+          classic chart repository at /helm/{slug}/ only; either way it has the
+          classic repository), and, when hosted, "gc_grace_hours" and
+          "untagged_retention_days".
         type: object
       slug:
         type: string
@@ -13602,12 +13607,13 @@ paths:
       summary: Remove a chart version (ChartMuseum API)
       tags:
       - helm-classic
-  /helm/{slug}/charts/{name}/{versionfile}:
+  /helm/{slug}/charts/{name}/{file}:
     get:
       description: |-
         Requires the `helm:read` permission. Streams the chart archive of a live version,
         or its provenance file when the file name ends in `.tgz.prov`; a removed version,
-        or a provenance file the version has none of, is a 404.
+        or a provenance file the version has none of, is a 404. The file name is
+        `{name}-{version}.tgz`, the URL the index entries carry.
       parameters:
       - description: Registry slug
         in: path
@@ -13619,9 +13625,9 @@ paths:
         name: name
         required: true
         type: string
-      - description: '{version}.tgz or {version}.tgz.prov'
+      - description: '{name}-{version}.tgz or {name}-{version}.tgz.prov'
         in: path
-        name: versionfile
+        name: file
         required: true
         type: string
       responses:

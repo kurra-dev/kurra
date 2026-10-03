@@ -86,10 +86,13 @@ URL is the one place a path appears.
   uploads, tags with pagination, ranged blob reads, `DELETE`. Bytes live in the
   tenant's bucket under the registry's key prefix.
 - **Classic chart repository** at `/helm/<slug>/`: `index.yaml`, chart download
-  at `charts/<name>/<version>.tgz` (the index entries carry that URL relative
-  to the repository) and the provenance file next to it at
-  `charts/<name>/<version>.tgz.prov`, which `helm pull --verify` and `helm
-  install --verify` fetch. The index digest is the sha256 of the chart archive.
+  at `charts/<name>/<name>-<version>.tgz` (the index entries carry that URL
+  relative to the repository) and the provenance file next to it at
+  `charts/<name>/<name>-<version>.tgz.prov`, which `helm pull --verify` and `helm
+  install --verify` fetch. The file is named `<name>-<version>.tgz` because Helm
+  saves a downloaded chart under the file name of its URL, and the chart name
+  in the directory above it keeps a hyphenated name from being ambiguous. The
+  index digest is the sha256 of the chart archive.
   Charts are streamed, never redirected, so a client that re-sends its
   credentials across a same-host redirect never meets one.
 - **Upload without OCI**: `POST /helm/<slug>/api/charts` (the ChartMuseum

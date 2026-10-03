@@ -39,7 +39,12 @@ type createRegistryRequest struct {
 	// "cache_first" (the default: a layer is downloaded, scanned and checked
 	// against policy before it is served) or "direct" (the layer is streamed
 	// to the client while it is stored, so the first pull of a layer is not
-	// scanned or held by policy first; changing it is audited).
+	// scanned or held by policy first; changing it is audited). A Helm
+	// registry accepts "oci": true, which gives it a hostname for helm push
+	// and helm pull oci:// (without it the registry is a path-addressed
+	// classic chart repository at /helm/{slug}/ only; either way it has the
+	// classic repository), and, when hosted, "gc_grace_hours" and
+	// "untagged_retention_days".
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
 	UpstreamURL string `json:"upstream_url"`

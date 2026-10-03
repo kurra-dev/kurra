@@ -14826,14 +14826,14 @@
                 }
             }
         },
-        "/helm/{slug}/charts/{name}/{versionfile}": {
+        "/helm/{slug}/charts/{name}/{file}": {
             "get": {
                 "security": [
                     {
                         "BasicAuth": []
                     }
                 ],
-                "description": "Requires the `helm:read` permission. Streams the chart archive of a live version,\nor its provenance file when the file name ends in `.tgz.prov`; a removed version,\nor a provenance file the version has none of, is a 404.",
+                "description": "Requires the `helm:read` permission. Streams the chart archive of a live version,\nor its provenance file when the file name ends in `.tgz.prov`; a removed version,\nor a provenance file the version has none of, is a 404. The file name is\n`{name}-{version}.tgz`, the URL the index entries carry.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -14855,8 +14855,8 @@
                     },
                     {
                         "type": "string",
-                        "description": "{version}.tgz or {version}.tgz.prov",
-                        "name": "versionfile",
+                        "description": "{name}-{version}.tgz or {name}-{version}.tgz.prov",
+                        "name": "file",
                         "in": "path",
                         "required": true
                     }
@@ -19587,7 +19587,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited).",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way it has the\nclassic repository), and, when hosted, \"gc_grace_hours\" and\n\"untagged_retention_days\".",
                     "type": "object",
                     "additionalProperties": {}
                 },
