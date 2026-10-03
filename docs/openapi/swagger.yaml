@@ -1343,6 +1343,40 @@ definitions:
           type: string
         type: array
     type: object
+  NuGetAdminRequest:
+    properties:
+      package:
+        description: Package is the package id, in any case.
+        type: string
+      reason:
+        description: Reason is recorded on the removal tombstone.
+        type: string
+      version:
+        description: |-
+          Version is one version in any spelling of it ("1.0", "1.0.0" and
+          "1.0.0+build" are one version). Remove and purge act on the whole
+          package when it is empty; restore requires it.
+        type: string
+    type: object
+  NuGetAdminResult:
+    properties:
+      package:
+        description: Package is the package id as the request named it.
+        type: string
+      state:
+        description: State is the state the listed versions are in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+      versions:
+        description: Versions are the versions the call acted on, as their .nuspec
+          spells them.
+        items:
+          type: string
+        type: array
+    type: object
   NuGetDeprecationAlternate:
     properties:
       id:
@@ -8281,6 +8315,206 @@ paths:
       summary: Deprecate a NuGet package version of a hosted registry
       tags:
       - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/nuget-packages/purge:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: marks
+        one removed version (or every removed version of the package when `version` is
+        empty) purged and deletes its .nupkg from storage, unless another version still
+        references the same content. A permanent purged tombstone stays, so the package id
+        and version can never be pushed again, and a purged version cannot be restored. The
+        content must be removed first (a published version is a 409). Purging purged
+        content repeats the delete, so a purge that failed part-way can be retried. Allowed
+        whatever the license state, and on a removed registry.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package and optional version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NuGetAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NuGetAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or removed version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the content is not removed, or the registry is a
+            mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge removed NuGet package content
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/nuget-packages/remove:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        (any spelling of it, listed or unlisted) or, when `version` is empty, every
+        published version of the package. The version leaves the flat container, registration
+        and search, and its .nupkg and .nuspec answer 404 at once; a removed version never
+        reaches a mirror. Unlike `nuget delete`, which only unlists a version, this is a
+        removal: the id and version are tombstoned for good under their canonical form, so
+        the same version cannot be pushed again in any spelling. The .nupkg is kept until it
+        is purged, so the version can be restored within the registry's `retention_days`.
+        Removing every version keeps the package with the registry. Allowed whatever the
+        license state. A client that already holds the package in its global packages
+        folder keeps using it, and one that cached the version list may see the version for
+        up to the client's own HTTP cache lifetime.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package, optional version, optional reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NuGetAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NuGetAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or published version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a NuGet package version from a hosted registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/nuget-packages/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
+        back within the registry's `retention_days` of its removal: it is listed and served
+        again and its removal tombstone is cleared. A version past its retention, or purged,
+        is a 409. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package and version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NuGetAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/NuGetAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, package or version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, or the registry
+            is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package or missing version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed NuGet package version
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/purge:
     post:
       description: |-

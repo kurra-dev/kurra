@@ -51,6 +51,9 @@ references a shared upstream credential (see [auth.md](auth.md)).
 |---|---|---|
 | `PUT` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/{id}/versions/{version}/deprecation` | Deprecate a version of a hosted registry. Body `{"reasons": ["Legacy" \| "CriticalBugs" \| "Other"], "message": "...", "alternate_package": {"id": "...", "range": "..."}}`. `nuget:publish`; not license-gated; audited. 200 with the version's deprecation; 400, 403, 404, 409 (a mirror). A flag: the version stays listed and downloadable. |
 | `DELETE` | same path | Clear the deprecation. 200 also when there was none. |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/remove` | Remove one version (listed or not) or, with no `version`, every published version of a package: `404` on every route at once, tombstoned for good. Body `{"package": "Acme.Widgets", "version": "1.0", "reason": "..."}`. `registries:admin`; not license-gated; audited. 200 `{"package", "state", "versions"}`; 400, 403, 404, 409 (a mirror), 422. The `.nupkg` is kept until purged. |
+| `POST` | `.../nuget-packages/restore` | Bring a removed version back within the registry's `retention_days` and clear its tombstone. Body as above, `version` required. `registries:admin`. 409 when the version is not removed, past retention or purged. |
+| `POST` | `.../nuget-packages/purge` | Delete the `.nupkg` of a removed version (every removed version when no `version`); a permanent purged tombstone stays. `registries:hard_delete`; repeatable; allowed on a removed registry. 409 while a version is still published. |
 
 `id` and `version` are matched as NuGet matches them (any case, any spelling of
 the version), and the response names the canonical form.
