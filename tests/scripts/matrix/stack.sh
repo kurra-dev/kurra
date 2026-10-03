@@ -10,6 +10,9 @@
 # as blob storage. Ports: API/TLS 18080, Helm OCI 18081, registry hostnames 18443
 # (<slug>.kurra.test: Terraform and Docker). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
 # publish limits (and the OCI blob limit) are 1 MiB so the oversize checks need only a 2 MiB body.
+# The per-tenant request rate limit is raised: the OCI conformance suite sends
+# hundreds of requests a second, two for each call once the token exchange is
+# counted.
 #
 # State (admin token, build rev) lives in $MX_STATE (default
 # ${TMPDIR:-/tmp}/kurra-matrix), mode 0700.
@@ -116,6 +119,7 @@ up() {
     -e KURRA_TENANT_BUCKETS_REQUIRED=true \
     -e KURRA_LICENSE_FILE=/dev-license/license \
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 \
+    -e KURRA_TENANT_RATE_LIMIT=2000 -e KURRA_TENANT_RATE_BURST=4000 -e KURRA_TENANT_CONCURRENCY_LIMIT=200 \
     -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token \
     "$IMAGE" >/dev/null
 

@@ -1,7 +1,7 @@
 ##@ Client matrix (real clients in containers)
 
 # Regression checks driven by real clients (mvn, gradle, dotnet, go,
-# crane, terraform, npm, pip, twine, uv, cargo, gem, bundler, composer, ...) in containers. Containers and networks are
+# crane, skopeo, docker, terraform, npm, pip, twine, uv, cargo, gem, bundler, composer, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
 # (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
@@ -40,7 +40,7 @@ test-clients-nuget: ## dotnet 8: hosted push/restore/unlist/deprecate/remove/res
 	./tests/scripts/matrix/nuget.sh
 
 .PHONY: test-clients-oci
-test-clients-oci: ## crane + skopeo: hosted push/pull/removal/restore per registry hostname, permissions, audit, mirror cache and push refusal
+test-clients-oci: ## crane, skopeo, docker (classic + containerd stores), OCI conformance suite: hosted push/pull/removal/restore per registry hostname, strict mode, mirror credential and deny, oversize 413
 	./tests/scripts/matrix/oci.sh
 
 .PHONY: test-clients-terraform
