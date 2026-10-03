@@ -453,6 +453,10 @@ type PublishLimits struct {
 	TerraformProvider int64
 
 	Composer int64
+
+	// OCIBlob caps one blob (a layer or config) pushed to a hosted Docker
+	// registry.
+	OCIBlob int64
 }
 
 const (
@@ -491,6 +495,9 @@ const (
 	// uploads and Packagist documents no archive limit (UNVERIFIED); 100 MiB,
 	// in line with the npm and PyPI defaults.
 	DefaultComposerMaxUploadBytes int64 = 100 << 20
+	// DefaultOCIMaxBlobBytes: the distribution spec sets no blob limit, and
+	// layers of machine-learning images run to tens of gigabytes.
+	DefaultOCIMaxBlobBytes int64 = 50 << 30
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -543,6 +550,8 @@ func Load() Config {
 			TerraformProvider: getEnvBytes("KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES", DefaultTerraformProviderMaxUploadBytes),
 
 			Composer: getEnvBytes("KURRA_COMPOSER_MAX_UPLOAD_BYTES", DefaultComposerMaxUploadBytes),
+
+			OCIBlob: getEnvBytes("KURRA_OCI_MAX_BLOB_BYTES", DefaultOCIMaxBlobBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),

@@ -85,6 +85,8 @@ never reused: image references in manifests and lock files carry it.
   a tag only the tag. A blob a manifest of the repository still names cannot
   be deleted (`409` `DENIED`), so an image that can be pulled never loses a
   layer.
+- **Limits**: a manifest over 4 MiB and a blob over `KURRA_OCI_MAX_BLOB_BYTES`
+  (default 50 GiB) are `413` `SIZE_INVALID`, and nothing of them is kept.
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
   repository and tag or digest, a manifest or blob delete as `hosted.delete`,
   an administrator's restore and purge as `hosted.restore` and `hosted.purge`,
