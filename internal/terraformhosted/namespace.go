@@ -1,0 +1,106 @@
+package terraformhosted
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
+)
+
+// EverHostedRecorder is the ever-hosted record's write side
+// (*reservations.Denier, which also drops its cached deny decisions).
+type EverHostedRecorder interface {
+	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+}
+
+// everHostedRetries and everHostedRetryDelay bound how hard an upload tries to
+// record its module or provider before giving up and leaving it to the next
+// upload.
+var (
+	everHostedRetries    = 3
+	everHostedRetryDelay = 100 * time.Millisecond
+)
+
+// FindHostedName implements reservations.HostedNameFinder for Terraform: it
+// looks for a module or a provider in the namespaces the globs match.
+func (e *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	found, ok, err := e.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+	if err != nil || ok || e.Providers == nil {
+		return found, ok, err
+	}
+	return e.Providers.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+}
+
+var (
+	_ reservations.PurgeChecker     = (*Handler)(nil)
+	_ reservations.HostedNameFinder = (*Handler)(nil)
+)
+
+// checkReserved applies strict mode: with it on (the default) a module or
+// provider whose namespace no reservation of the registry covers is refused
+// with 403. name is namespace/name/system for a module and namespace/type for
+// a provider; a reservation is a namespace, so it covers everything in it. It
+// reports whether the upload may continue.
+func (u *uploadCall) checkReserved(name string) bool {
+	e := u.h
+	if e.Reservations == nil {
+		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "reservations are not configured")
+		return false
+	}
+	dec, err := reservations.CheckPublish(u.c.Request.Context(), e.Reservations, u.reg, name)
+	if err != nil {
+		slog.ErrorContext(u.c.Request.Context(), "terraform upload: reservation lookup failed", "name", name, "registry_id", u.reg.ID, "err", err)
+		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "reservation lookup failed")
+		return false
+	}
+	if dec.Allowed {
+		return true
+	}
+	namespace, _, _ := strings.Cut(name, "/")
+	u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused,
+		"no reservation of this registry covers the namespace "+strconv.Quote(namespace)+", and the registry is in strict mode: "+
+			"a user with the registries:admin permission must reserve the namespace on the registry, or turn strict mode off. Nothing was uploaded.")
+	return false
+}
+
+// recordEverHosted records the uploaded module or provider in the tenant's
+// ever-hosted record. It runs after the version is ready, not inside its
+// claim: the record is another store, and a failed upload must not leave a
+// name behind. Recording is idempotent, so it is retried here and repeated by
+// every later upload of the name; if it still fails the upload stands (the
+// release is already served) and the failure is logged and audited. The record
+// does not make the tenant's mirrors refuse the name, because a Terraform
+// address carries the registry's own host; only reservations do.
+func (u *uploadCall) recordEverHosted(name string) {
+	e := u.h
+	if e.EverHosted == nil {
+		return
+	}
+	ctx := context.WithoutCancel(u.c.Request.Context())
+	var err error
+	for attempt := range everHostedRetries {
+		if attempt > 0 {
+			time.Sleep(everHostedRetryDelay)
+		}
+		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, registries.Terraform, name, u.reg.ID); err == nil {
+			return
+		}
+		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {
+			break
+		}
+	}
+	slog.ErrorContext(ctx, "terraform upload: recording the name in the ever-hosted record failed", "name", name, "registry_id", u.reg.ID, "err", err)
+	e.report(ctx, u.reg, u.principal, hosted.Event{
+		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: name,
+		Outcome: hosted.OutcomeFailed, Detail: "operation=" + strconv.Quote(u.operation) + " ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+	})
+}

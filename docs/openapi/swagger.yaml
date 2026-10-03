@@ -10011,7 +10011,11 @@ paths:
         and ignored for identity) and "archive" (the module as a gzip-compressed tar
         archive with its .tf files at the root). Addresses are case-insensitive and stored
         in lowercase. A release cannot be uploaded twice, in any spelling of its version,
-        nor again after it was removed.
+        nor again after it was removed. With strict mode on (the default) the
+        namespace must be reserved on the registry, or the upload is a 403. Once
+        the version is stored the module is recorded as hosted. A Terraform address
+        carries the registry's own host, so a public module of the same name on a
+        mirror is a different address and is not checked or refused.
       parameters:
       - description: Tenant ID
         in: path
@@ -10061,7 +10065,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: missing the terraform_modules:write permission,
-            or not licensed'
+            not licensed, or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -10298,7 +10302,11 @@ paths:
         in SHA256SUMS with its sha256, and the signature must verify against a public key
         registered on the registry (see signing-keys): kurra verifies signatures and never
         signs. A release cannot be uploaded twice, in any spelling of its version, nor
-        again after it was removed.
+        again after it was removed. With strict mode on (the default) the namespace
+        must be reserved on the registry, or the upload is a 403. Once the version is
+        stored the provider is recorded as hosted. A Terraform address carries the
+        registry's own host, so a public provider of the same name on a mirror is a
+        different address and is not checked or refused.
       parameters:
       - description: Tenant ID
         in: path
@@ -10357,7 +10365,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: missing the terraform_modules:write permission,
-            or not licensed'
+            not licensed, or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":

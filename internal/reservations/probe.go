@@ -55,6 +55,17 @@ type Prober interface {
 	Probe(ctx context.Context, organizationID, tenantID, ecosystem, name string) (ProbeResult, error)
 }
 
+// NoProbe is the Prober of an ecosystem whose names cannot be asked of a
+// mirror's upstream: it answers that nothing is public and sends no request.
+// Registering it keeps the guardrail's warning for reserving a namespace or
+// glob, which only warns, while an exact name is never refused.
+type NoProbe struct{}
+
+// Probe implements Prober.
+func (NoProbe) Probe(context.Context, string, string, string, string) (ProbeResult, error) {
+	return ProbeResult{Outcome: ProbeNotPublic}, nil
+}
+
 // WarningKind classifies a guardrail warning, and is the suffix of its
 // audit action.
 type WarningKind string

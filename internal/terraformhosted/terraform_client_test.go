@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
 
@@ -77,6 +78,12 @@ func selfSignedCert(t *testing.T) (tls.Certificate, []byte) {
 // registry's host:port as clients address it.
 func tlsRegistry(t *testing.T, e *env) (addr string, caPEM []byte) {
 	t.Helper()
+	return tlsRegistryFor(t, e, e.hosted)
+}
+
+// tlsRegistryFor is tlsRegistry addressed at the hostname of reg.
+func tlsRegistryFor(t *testing.T, e *env, reg registries.Registry) (addr string, caPEM []byte) {
+	t.Helper()
 	cert, caPEM := selfSignedCert(t)
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
@@ -89,7 +96,7 @@ func tlsRegistry(t *testing.T, e *env) (addr string, caPEM []byte) {
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	return e.hosted.Hostname + ":" + port, caPEM
+	return reg.Hostname + ":" + port, caPEM
 }
 
 // client runs one terraform or tofu command in a container with the registry

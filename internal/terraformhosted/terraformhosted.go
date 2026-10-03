@@ -37,6 +37,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
@@ -70,6 +71,14 @@ type Handler struct {
 	// organization keeps serving what it published. Required: a nil
 	// Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved namespaces, which strict
+	// mode checks an upload against. Required: uploading is refused without
+	// it, because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every module and provider uploaded (the
+	// reservations.Denier also drops its cached decisions). The record does
+	// not feed the mirror deny list of this ecosystem. nil skips recording.
+	EverHosted EverHostedRecorder
 	// MaxUploadBytes caps a module archive; 0 means
 	// config.DefaultTerraformModuleMaxUploadBytes.
 	MaxUploadBytes int64
