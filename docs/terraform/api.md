@@ -52,6 +52,22 @@ kind of file, or for an item other than the one the URL names is `401`.
 Every upload attempt, refused ones included, is audited. See
 [Audit](README.md#audit).
 
+## Removal, restore and purge (API host)
+
+The same actions exist for modules (`terraform-modules`) and providers
+(`terraform-providers`), under
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/`. None of them is
+license-gated, and each is audited.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `.../terraform-modules/remove` | Remove one version (any spelling) or, with no `version`, every published version of a module: `404` on every route at once, tombstoned for good. Body `{"namespace", "name", "system", "version", "reason"}`. `registries:admin`. `200` with `{name, state, versions}`; `400`, `403`, `404`, `409` (a mirror), `422`. The objects are kept until purged. |
+| `POST` | `.../terraform-modules/restore` | Bring a removed version back within the registry's `retention_days` and clear its tombstone. `version` required. `registries:admin`. `409` when the version is not removed, past retention or purged. |
+| `POST` | `.../terraform-modules/purge` | Delete the objects of a removed version (every removed version when no `version`); a permanent purged tombstone stays. `registries:hard_delete`; repeatable; allowed on a removed registry. `409` while a version is still published. |
+| `POST` | `.../terraform-providers/remove` | As for modules, with `{"namespace", "type", "version", "reason"}`. A version is removed with every platform. |
+| `POST` | `.../terraform-providers/restore` | As for modules. |
+| `POST` | `.../terraform-providers/purge` | As for modules; deletes the zips, `SHA256SUMS` and signature no other version references. |
+
 Signing keys are registered with the generic registry signing-keys API
 (`/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys`).
 

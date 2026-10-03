@@ -135,9 +135,8 @@ What an upload must satisfy:
 
 A release is immutable. Uploading one that exists, in any spelling of its
 version, is `409` and leaves the original untouched (the archive that was
-published first keeps being served). A release that was removed (once removal
-exists) is `409` too and is never accepted again, so what a lock file pinned can
-never change.
+published first keeps being served). A release that was removed is `409` too and
+is never accepted again, so what a lock file pinned can never change.
 
 The download answer is `204` with the archive's location in `X-Terraform-Get`:
 
@@ -257,6 +256,81 @@ signature by root-relative URLs with signed tokens, gives the zip's sha256 as
 for the versions it signed: clients need it to verify them, and revoking a key
 only stops it signing new releases.
 
+## Removal, restore and purge
+
+The registry protocols have no removal, so an administrator removes content
+through admin routes under
+`/api/v1/tenants/{tenant}/registries/{registry}`, one set for modules
+(`terraform-modules/...`, body `namespace`, `name`, `system`) and one for
+providers (`terraform-providers/...`, body `namespace`, `type`). Each takes an
+optional `version` in any spelling (a leading `v` and build metadata are ignored,
+so `1.0.0`, `v1.0.0` and `1.0.0+build` are one version):
+
+- `POST .../remove` (`registries:admin`) removes one version or, when no version
+  is given, every published version. A body may carry a `reason`.
+- `POST .../restore` (`registries:admin`) works within the registry's
+  `retention_days` of the removal (30 by default), serves the version again and
+  clears its removed tombstone. `version` is required. After the retention
+  period, once the version is purged, or for a version that is not removed, it is
+  a `409`.
+- `POST .../purge` (`registries:hard_delete`) marks a removed version (or every
+  removed version) purged and deletes its objects from storage, unless another
+  version row of the registry still references the same bytes. A published
+  version is a `409`. It is repeatable, so a purge whose storage delete failed is
+  retried by calling it again, and it is allowed on a registry that was itself
+  removed.
+
+None of them checks the license: a lapsed organization can still remove, restore
+and purge what it uploaded. Each is audited through the governance seam
+(`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A refused
+call is not audited. Terraform has no yank or deprecate flag for a version, so an
+administrator's removal is the only removal.
+
+A removal turns the version row `removed` (with `removed_at` and `removed_by`) in
+one transaction with a permanent removed tombstone on the module
+(`namespace/name/system`) or provider (`namespace/type`) and the canonical
+version, and takes effect at once: the version leaves the version list (its
+`ETag` changes), its download answer, archive, zips, `SHA256SUMS` and signature
+answer `404` on `GET` and `HEAD`, including a link issued before the removal, and
+a hosted registry never falls through to a mirror. The same release can never be
+uploaded again under any spelling (`409`). The objects stay in storage until a
+purge, which keeps a permanent `purged` tombstone. A provider version is removed
+whole, with every platform: its zips are one signed release, so no platform is
+removed on its own. Removing every version keeps the module or provider row, so
+the address stays with the registry and a new version can be uploaded; its
+version list is a `404`.
+
+What a client sees: a configuration that already installed a module keeps its
+`.terraform` copy, and a lock file pins a provider but no module, so the next
+`terraform init` of a pinned provider fails until the version is restored, and a
+module constraint that only the removed version satisfies fails the same way. A client that cached a version list may see
+the version until its own cache expires. A provider already in a plugin cache is
+used from there.
+
+Modules and providers share a registry's content-addressed objects, and an
+object can be held by several versions (equal bytes, or a module archive that is
+also a provider file). An upload's claim takes a per-registry lock shared, and a
+purge or reap takes it exclusive while it decides which objects no module
+archive, provider zip, `SHA256SUMS` file or signature of a non-purged version
+references and deletes them, so an upload never claims content that is being
+deleted. Purging a registry deletes its rows through a purge hook and keeps the
+tombstones. The handler also answers the ever-hosted release check: a module
+(`namespace/name/system`) or provider (`namespace/type`) is released only when
+every one of its versions, in every hosted Terraform registry of the tenant, is
+purged.
+
+### Pending uploads
+
+An upload that crashes after it claimed its version leaves a `pending` row. A
+periodic job (`internal/terraformpackage/reaper`) deletes pending module and
+provider rows older than a grace period, the module or provider row when nothing
+else is in it, and the objects nothing else references, which frees the version
+for a retry. It never touches a `ready`, `removed` or `purged` row, checks no
+license, and records each reap in the audit log. An upload that finishes after
+its claim was reaped is told so (`409` with `Retry-After`, nothing is published;
+run it again). Two settings control the job: `KURRA_TERRAFORM_PENDING_GRACE`
+(default `15m`) and `KURRA_TERRAFORM_REAPER_INTERVAL` (default `5m`).
+
 ## `terraform login` and `tofu login` on a registry hostname
 
 A registry hostname serves no web console and holds no session, so `login.v1` in
@@ -372,9 +446,10 @@ hosted module or provider; nothing populates it automatically.
 
 ## Missing features and known gaps
 
-- **Removal.** There is no way to remove, restore or purge a published module or
-  provider version yet; the data model carries the states and a permanent record
-  of removed versions, and a removed version can never be republished.
+- **Removal is not time-driven.** A removed version stays until an
+  administrator purges it: there is no job that purges after the retention
+  period. A provider version is removed whole; one platform cannot be removed on
+  its own.
 - **Namespace controls.** A hosted registry accepts a publish for any namespace.
   Reservations, strict mode and the public-name check are not built yet.
 - **Provider uploads are one request.** A provider version is a single multipart
@@ -423,6 +498,9 @@ containers against the handlers over TLS (they skip when docker or the images
 are not available locally): module and provider installs, a module published with
 build metadata installed under three version constraints, a wrong token reported
 as `401 Unauthorized`, another tenant's token, and a module archive or provider zip that no
-longer matches its checksum. `tests/scripts/matrix/terraform.sh`
+longer matches its checksum. `terraform_client_removal_test.go` removes a pinned
+module and a pinned provider through the admin routes: a fresh `init` fails while
+the version is removed, works after a restore and fails for good after a purge.
+`tests/scripts/matrix/terraform.sh`
 (`make test-clients-terraform`) runs the same clients against a stack built from
 the committed tree. See `tests/terraform/README.md`.
