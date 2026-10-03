@@ -96,6 +96,11 @@ URL is the one place a path appears.
   index digest is the sha256 of the chart archive.
   Charts are streamed, never redirected, so a client that re-sends its
   credentials across a same-host redirect never meets one.
+  A `Chart.yaml` dependency may name the repository by this URL or by the alias
+  of a `helm repo add` (`@alias`); `helm dependency update` takes the
+  credentials from the matching `helm repo add`. A client without the
+  permission gets `403` with `helm:read` named, on the repository and on the
+  registry hostname alike.
 - **Upload without OCI**: `POST /helm/<slug>/api/charts` (the ChartMuseum
   API, `chart` and optional `prov` form files, `201 {"saved": true}`) and the
   admin API's `POST .../registries/{id}/helm-charts`, which answers with the

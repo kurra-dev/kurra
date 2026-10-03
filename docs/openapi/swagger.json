@@ -14896,7 +14896,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,\nwith HTTP Basic (any user name, a token as the password) or a bearer token. It\nlists the live chart versions of a hosted Helm registry, whether they were pushed with\n`helm push` or uploaded; a removed version is absent at once. Use it with\n`helm repo add \u003cname\u003e \u003curl\u003e --username x --password \u003ctoken\u003e`.\nA classic mirror registry (a mirror without `settings.oci`) serves the index of its\nown upstream instead: every chart URL is rewritten to this registry's chart route, charts\nthat a reservation of the organisation's hosted registries covers are left out, and with the\nsetting `merge_pruned_versions` the versions it has cached that the upstream no longer lists\nare added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is\ndown. An OCI mirror has no classic repository.",
+                "description": "Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,\nwith HTTP Basic (any user name, a token as the password) or a bearer token. It\nlists the live chart versions of a hosted Helm registry, whether they were pushed with\n`helm push` or uploaded; a removed version is absent at once. Use it with\n`helm repo add \u003cname\u003e \u003curl\u003e --username x --password \u003ctoken\u003e`.\nA classic mirror registry (a mirror without `settings.oci`) serves the index of its\nown upstream instead: every chart URL is rewritten to this registry's chart route, charts\nthat a reservation of the organisation's hosted registries covers are left out, and with the\nsetting `merge_pruned_versions` the versions it has cached that the upstream no longer lists\nare added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is\ndown. An OCI mirror has no classic repository.\nThe response carries an `ETag` that changes only when the list of chart versions\ndoes, and a request with a matching `If-None-Match` gets a 304.",
                 "produces": [
                     "text/plain"
                 ],
@@ -14916,6 +14916,12 @@
                 "responses": {
                     "200": {
                         "description": "index.yaml",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "304": {
+                        "description": "the index is unchanged since the entity tag the request sent",
                         "schema": {
                             "type": "string"
                         }

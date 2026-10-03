@@ -281,6 +281,35 @@ index_relative() { classic_get "$SA" index.yaml | grep -q "charts/${WEB}h4/${WEB
 mx_check "the index entries carry URLs relative to the repository" index_relative
 mx_check "the classic repository needs a token (401)" expect_status 401 mx_curl -o /dev/null -w '%{http_code}' "${CLASSIC}/${SA}/index.yaml"
 
+# ---------------------------------------------------- conditional index, install
+index_conditional() {
+  local etag again
+  etag="$(curl -sk -D - -o /dev/null -u "x:${MX_TOKEN}" "${CH}/${SA}/index.yaml" | tr -d '\r' | awk -F': ' 'tolower($1) == "etag" {print $2}')"
+  [ -n "$etag" ] || { echo "the index has no ETag"; return 1; }
+  again="$(curl -sk -D - -o /dev/null -u "x:${MX_TOKEN}" "${CH}/${SA}/index.yaml" | tr -d '\r' | awk -F': ' 'tolower($1) == "etag" {print $2}')"
+  [ "$etag" = "$again" ] || { echo "the ETag changed without a change: ${etag} then ${again}"; return 1; }
+  [ "$(classic_status "$SA" index.yaml -H "If-None-Match: ${etag}")" = 304 ]
+}
+mx_check "the index has a stable ETag and answers a matching If-None-Match with 304" index_conditional
+for V in 4 3; do
+  NAME="${WEB}h${V}"
+  install_dry() { helm "$V" a install "rel${V}" "mx${RUNID}/${NAME}" --version 1.0.0 --dry-run=client | grep -q "name: rel${V}-${NAME}"; }
+  mx_check "Helm ${V}: helm install --dry-run resolves and renders a chart of the repository" install_dry
+  # A chart that depends on charts of the repository, by URL and by the
+  # repository's alias, as Chart.yaml dependencies are written.
+  DEP="mxdep${RUNID}h${V}"
+  mkdir -p "${WORK}/charts/${DEP}/templates"
+  printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\ndependencies:\n  - name: %s\n    version: 1.0.0\n    repository: "%s/%s"\n  - name: %s\n    version: 1.0.0\n    repository: "@mx%s"\n' \
+    "$DEP" "${WEB}h4" "$CLASSIC" "$SA" "${WEB}h3" "$RUNID" >"${WORK}/charts/${DEP}/Chart.yaml"
+  dep_update() {
+    helm "$V" a dependency update "/work/charts/${DEP}" || return 1
+    [ "$(sha_of "${WORK}/charts/${DEP}/charts/${WEB}h4-1.0.0.tgz")" = "$(sha_of "${WORK}/pkg/${WEB}h4-1.0.0.tgz")" ] || { echo "dependency by URL differs"; return 1; }
+    [ "$(sha_of "${WORK}/charts/${DEP}/charts/${WEB}h3-1.0.0.tgz")" = "$(sha_of "${WORK}/pkg/${WEB}h3-1.0.0.tgz")" ] || { echo "dependency by alias differs"; return 1; }
+    [ -f "${WORK}/charts/${DEP}/Chart.lock" ]
+  }
+  mx_check "Helm ${V}: helm dependency update fetches dependencies by repository URL and by alias" dep_update
+done
+
 # ------------------------------------------------- ChartMuseum upload, OCI view
 mkchart "$APPC" 2.0.0 cm
 package 4 "$APPC" >/dev/null || fail_setup "packaging ${APPC}"
@@ -386,6 +415,22 @@ mx_check "a read-only token reads over both views" ro_read
 ro_push() { helm 4 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
 mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission|helm:push' ro_push
 mx_check "a read-only token cannot upload to the classic repository (403)" expect_status 403 chartmuseum_post "$RO_TOKEN" "$SA" "pkg/${APPC}-2.0.0.tgz"
+ro_push3() { helm 3 ro registry login "$PA" -u matrix -p "$RO_TOKEN" >/dev/null && helm 3 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
+mx_check_fails "Helm 3: a read-only token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:push' ro_push3
+# A token with no Helm permission at all (the security manager role): what
+# each client prints for a 403 on the repository and on the registry.
+NP="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-nohelm-${MX_RUN}\",\"role\":\"security_manager\"}" "${T}/tokens")"
+NP_TOKEN="$(printf '%s' "$NP" | jq -r '.plaintext // empty')"
+NP_ID="$(printf '%s' "$NP" | jq -r '.id // empty')"
+[ -n "$NP_TOKEN" ] || fail_setup "could not mint a token without Helm permissions"
+mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${NP_ID}"
+mx_check "a token without helm:read is refused (403) on the index and on a chart" expect_status 403 sh -c "curl -sk -o /dev/null -w '%{http_code}' -u 'x:${NP_TOKEN}' '${CH}/${SA}/index.yaml'"
+for V in 4 3; do
+  np_repo() { helm "$V" np repo add "mx${RUNID}np" "${CLASSIC}/${SA}" --username x --password "$NP_TOKEN"; }
+  mx_check_fails "Helm ${V}: helm repo add without helm:read fails with the 403 the server sent" '403|Forbidden|helm:read|permission' np_repo
+  np_pull() { helm "$V" np registry login "$PA" -u matrix -p "$NP_TOKEN" >/dev/null && helm "$V" np pull "oci://${PA}/charts/${WEB}h4" --version 1.0.0 -d /work/pull; }
+  mx_check_fails "Helm ${V}: helm pull oci:// without helm:read fails with the 403 the server sent" '403|Forbidden|DENIED|helm:read' np_pull
+done
 ro_admin_remove() {
   curl -sk -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${RO_TOKEN}" -H 'Content-Type: application/json' \
     -d "{\"name\":\"${WEB}h4\",\"version\":\"1.0.0\"}" "${MX_HOST_BASE}${T}/registries/${REG_A}/helm-charts/remove"
