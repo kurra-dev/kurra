@@ -18,7 +18,10 @@ package oci
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -75,23 +78,6 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 	return a.fetch(ctx, art, nil)
 }
 
-// FetchResponse implements registry.ResponseFetchingAdapter: the same
-// challenge-response pull flow as Fetch/FetchWithCredential (see
-// fetchResponse), but returns the raw *http.Response instead of treating
-// a non-200 as an error — for a caller relaying upstream's status code
-// and headers verbatim (Content-Type, Docker-Content-Digest, an
-// unresolved tag's own 404) rather than caching the body. cred is nil
-// for an anonymous fetch, same as Fetch. Caller must close the response
-// body. See internal/api/oci.go's live-proxied (uncached) routes —
-// tags/list and tag-addressed manifest GET are both mutable upstream
-// state, so never go through cache.Gateway at all, but still need this
-// same challenge-response dance: a real registry (Docker Hub, GHCR,
-// Quay, registry.k8s.io all confirmed live) 401s an anonymous request
-// here exactly as it does for a digest-addressed one.
-func (a *Adapter) FetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
-	return a.fetchResponse(ctx, art, cred)
-}
-
 // FetchWithCredential implements registry.CredentialedAdapter, attaching
 // cred (per the distribution-spec token-auth flow — see fetch) rather
 // than sending it straight on the resource request the way a plain
@@ -102,11 +88,11 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
-// fetch runs fetchResponse and, unlike FetchResponse, treats anything but
+// fetch runs fetchResponseWith and, unlike FetchMetadata, treats anything but
 // a 200 as an error — the contract Fetch/FetchWithCredential's
 // io.ReadCloser-only signature has always had.
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	resp, err := a.fetchResponse(ctx, art, cred)
+	resp, err := a.fetchResponseWith(ctx, art, cred, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +103,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	return resp.Body, nil
 }
 
-// fetchResponse implements the OCI distribution-spec pull flow: request
+// fetchResponseWith implements the OCI distribution-spec pull flow: request
 // the resource; if that 401s with a Bearer WWW-Authenticate challenge,
 // exchange it for a token at the challenge's realm (attaching cred there,
 // not on the resource request — see FetchWithCredential) and retry once
@@ -129,17 +115,18 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 // request without ever challenging (some private registries gated by
 // plain HTTP Basic) still works too, since cred is attached to that
 // first request as well — the retry only fires on an actual 401.
-// Returns whatever response it ends up with regardless of status —
-// callers decide what a non-200 means (fetch: an error; FetchResponse: a
-// status to relay as-is).
-func (a *Adapter) fetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+// extra are additional request headers (a conditional request's
+// If-None-Match), sent on the retry too. Returns whatever response it ends up
+// with regardless of status — callers decide what a non-200 means (fetch: an
+// error; FetchMetadata: a result or a typed error).
+func (a *Adapter) fetchResponseWith(ctx context.Context, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
 	url := a.resourceURL(art)
 	client := a.Client
 	if client == nil {
 		client = http.DefaultClient
 	}
 
-	resp, err := a.doResourceRequest(ctx, client, url, art, cred)
+	resp, err := a.doResourceRequest(ctx, client, url, art, cred, extra)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +135,7 @@ func (a *Adapter) fetchResponse(ctx context.Context, art registry.Artifact, cred
 			_ = resp.Body.Close()
 			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
 				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
-				resp, err = a.doResourceRequest(ctx, client, url, art, &bearerCred)
+				resp, err = a.doResourceRequest(ctx, client, url, art, &bearerCred, extra)
 				if err != nil {
 					return nil, err
 				}
@@ -167,9 +154,7 @@ func (a *Adapter) fetchResponse(ctx context.Context, art registry.Artifact, cred
 	return resp, nil
 }
 
-// resourceURL builds the upstream URL for art — the same shape fetch has
-// always used, factored out so FetchResponse's callers can report it in
-// error/log context without re-deriving it themselves.
+// resourceURL builds the upstream URL for art.
 func (a *Adapter) resourceURL(art registry.Artifact) string {
 	scheme := a.Scheme
 	if scheme == "" {
@@ -181,7 +166,7 @@ func (a *Adapter) resourceURL(art registry.Artifact) string {
 // doResourceRequest issues one GET against a manifest/blob URL, attaching
 // cred directly (see fetch's doc for why this is still tried before any
 // challenge).
-func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, url string, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
+func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, url string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -189,10 +174,95 @@ func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, ur
 	if strings.HasPrefix(art.Path, "manifests/") {
 		req.Header.Set("Accept", acceptManifests)
 	}
+	for k, v := range extra {
+		req.Header[k] = v
+	}
 	if cred != nil {
 		registry.ApplyCredential(req, *cred)
 	}
 	return client.Do(req)
+}
+
+// ErrDigestMismatch is returned for a manifest whose bytes do not hash to the
+// digest the upstream claimed for it (or the digest it was asked for).
+var ErrDigestMismatch = errors.New("oci: manifest does not match its digest")
+
+// Bounds on a buffered upstream answer: the distribution spec's manifest
+// ceiling, and a generous one for a tag or referrers listing.
+const (
+	maxManifestBytes = 4 << 20
+	maxListingBytes  = 1 << 20
+	// maxErrorBodyBytes bounds the body kept of a non-200 answer.
+	maxErrorBodyBytes = 64 << 10
+)
+
+// FetchMetadata implements registry.MetadataAdapter for the live, mutable
+// routes of a mirror: a tag-addressed manifest, a tag listing and a referrers
+// listing (art.Path is the distribution-spec suffix after the repository,
+// query included). The request is conditional when etag is set. A 429 or 503
+// is an *registry.ErrUpstreamStatus carrying Retry-After so the gateway can
+// back off; every other status is a result. A manifest is hashed: bytes that
+// do not match the Docker-Content-Digest the upstream sent, or the digest in
+// the path, are ErrDigestMismatch and never reach a client or the cache.
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	var extra http.Header
+	if etag != "" {
+		extra = http.Header{"If-None-Match": {etag}}
+	}
+	resp, err := a.fetchResponseWith(ctx, art, cred, extra)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch resp.StatusCode {
+	case http.StatusNotModified:
+		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: etag != ""}, nil
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return registry.MetadataResult{}, registry.NewErrUpstreamStatus(art, resp)
+	case http.StatusOK:
+	default:
+		// Only the status and, for a 404, kurra's relay of the error body
+		// matter; an oversized or unreadable one is dropped.
+		body, _ := registry.ReadAllBounded(resp.Body, resp.ContentLength, maxErrorBodyBytes)
+		return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type")}, nil
+	}
+
+	limit := int64(maxListingBytes)
+	manifest := strings.HasPrefix(art.Path, "manifests/")
+	if manifest {
+		limit = maxManifestBytes
+	}
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
+	if err != nil {
+		return registry.MetadataResult{}, fmt.Errorf("oci: reading %s: %w", art.Path, err)
+	}
+	if manifest {
+		if err := verifyManifestDigest(art, resp.Header.Get("Docker-Content-Digest"), body); err != nil {
+			return registry.MetadataResult{}, err
+		}
+	}
+	return registry.MetadataResult{
+		StatusCode:  http.StatusOK,
+		Body:        body,
+		ContentType: resp.Header.Get("Content-Type"),
+		ETag:        resp.Header.Get("ETag"),
+		Link:        resp.Header.Get("Link"),
+	}, nil
+}
+
+// verifyManifestDigest checks body against the sha256 digest the upstream
+// claimed and against the one in the path, when either is a sha256 digest.
+func verifyManifestDigest(art registry.Artifact, claimed string, body []byte) error {
+	sum := sha256.Sum256(body)
+	computed := "sha256:" + hex.EncodeToString(sum[:])
+	if strings.HasPrefix(claimed, "sha256:") && claimed != computed {
+		return fmt.Errorf("%w: upstream claimed %s, bytes hash to %s", ErrDigestMismatch, claimed, computed)
+	}
+	if ref := strings.TrimPrefix(art.Path, "manifests/"); strings.HasPrefix(ref, "sha256:") && ref != computed {
+		return fmt.Errorf("%w: asked for %s, bytes hash to %s", ErrDigestMismatch, ref, computed)
+	}
+	return nil
 }
 
 // bearerChallenge is a parsed `WWW-Authenticate: Bearer ...` header, per
@@ -333,7 +403,7 @@ const acceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
 var (
-	_ registry.Adapter                 = (*Adapter)(nil)
-	_ registry.CredentialedAdapter     = (*Adapter)(nil)
-	_ registry.ResponseFetchingAdapter = (*Adapter)(nil)
+	_ registry.Adapter             = (*Adapter)(nil)
+	_ registry.CredentialedAdapter = (*Adapter)(nil)
+	_ registry.MetadataAdapter     = (*Adapter)(nil)
 )

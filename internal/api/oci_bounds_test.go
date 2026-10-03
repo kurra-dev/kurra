@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
@@ -42,49 +44,18 @@ func TestOCIManifestGetHandler_AtLimitManifestStillServed(t *testing.T) {
 	}
 }
 
-func relayOCIBody(body *countingBody, limit int64) *httptest.ResponseRecorder {
+// An upstream answer past its cap on a live route is a 502 with nothing of the
+// body; the cap itself is enforced where the answer is read (the adapter).
+func TestOCIMirror_OversizeLiveAnswerIs502(t *testing.T) {
+	deps, upstreams, _ := newOCITestDeps(t)
+	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", metaErr: fmt.Errorf("oci: reading tags/list: %w", registry.ErrTooLarge)})
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/v2/x", nil))
-	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: body, ContentLength: -1}
-	relayOCIResponse(c, resp, limit)
-	c.Writer.WriteHeaderNow()
-	return rec
-}
-
-// TestRelayOCIResponse_EndlessBodyStopsNearLimit covers the live-proxied
-// tag manifest and tags/list paths: reading stops near the cap and the
-// client gets 502.
-func TestRelayOCIResponse_EndlessBodyStopsNearLimit(t *testing.T) {
-	const limit = 4096
-	body := &countingBody{head: `{"schemaVersion":2`, endless: true}
-	rec := relayOCIBody(body, limit)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status = %d, want 502", rec.Code)
-	}
-	if got := body.read.Load(); got > limit+64<<10 {
-		t.Fatalf("read %d bytes of an endless body, want a stop near the %d byte cap", got, limit)
-	}
-}
-
-func TestRelayOCIResponse_AtLimitStillRelayed(t *testing.T) {
-	const limit = 4096
-	rec := relayOCIBody(&countingBody{head: strings.Repeat("y", limit)}, limit)
-	if rec.Code != http.StatusOK || rec.Body.Len() != limit {
-		t.Fatalf("status = %d, len = %d, want 200 and %d bytes", rec.Code, rec.Body.Len(), limit)
-	}
-}
-
-func TestOCIResponseLimit(t *testing.T) {
-	cases := map[string]int64{
-		"manifests/latest":                      ociMaxManifestBytes,
-		"library/alpine/manifests/sha256:abcd":  ociMaxManifestBytes,
-		"tags/list":                             ociMaxTagsBytes,
-		"library/alpine/tags/list":              ociMaxTagsBytes,
-		"library/alpine/referrers/sha256:abcde": ociMaxTagsBytes,
-	}
-	for path, want := range cases {
-		if got := ociResponseLimit(path); got != want {
-			t.Errorf("ociResponseLimit(%q) = %d, want %d", path, got, want)
-		}
+	ociTestHostRouter(deps).ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "UNAVAILABLE") {
+		t.Fatalf("status = %d, body = %s, want 502 UNAVAILABLE", rec.Code, rec.Body)
 	}
 }
