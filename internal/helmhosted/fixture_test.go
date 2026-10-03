@@ -174,6 +174,8 @@ type stack struct {
 
 	reservations reservations.Store
 	everHosted   reservations.EverHostedStore
+	denier       *reservations.Denier
+	recorder     *flakyRecorder
 	apiAudit     *auditLog
 }
 
@@ -278,13 +280,15 @@ func newStack(t *testing.T) *stack {
 	s.everHosted = reservationspg.NewEverHosted(database)
 	overrides := reservationspg.NewOverrides(database)
 	denier := reservations.NewDenier(s.reservations, s.everHosted, reservations.WithDenyTTL(0))
+	s.denier = denier
+	s.recorder = &flakyRecorder{inner: denier}
 	s.meta = ocipg.New(database)
 	s.charts = helmpg.New(database)
 	storageOf := func(context.Context, string) (storage.Store, error) { return s.bucket, nil }
 	s.handler = helmhosted.New(helmhosted.Config{
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,
 		Governance: hosted.NewDefault(s.audit, s.meter, nil), Entitlement: s.license,
-		Reservations: s.reservations, EverHosted: denier, Registries: regs,
+		Reservations: s.reservations, EverHosted: s.recorder, Registries: regs,
 	})
 
 	manager := registry.NewManager()
