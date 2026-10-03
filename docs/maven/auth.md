@@ -19,14 +19,15 @@ the answer for a token that has it is 405; a read needs only a valid token. The
 write permission is checked in the hosted handler, not by the resolver, so the
 refused attempt is audited with the coordinates it named. A
 deploy also needs the hosted-registry license (403 with a plain-text body saying
-so); reads, the generated metadata and the admin removal do not.
+so); reads, the generated metadata and the admin removal, restore and purge do not.
 
 The writer lease of a staged version is held by the token that deployed it (the
 session or the user when a request has no token id), so two pipelines that may
 deploy one version at the same time must use different tokens. The admin routes
-use the admin API's Bearer credential: removing a version needs `maven:publish`
-and promoting one needs `registries:admin`, on the tenant the token belongs to;
-both check the permission after the registry is found, so a refusal is audited.
+use the admin API's Bearer credential: removing, restoring and promoting a
+version need `registries:admin` and purging one needs `registries:hard_delete`,
+on the tenant the token belongs to; each checks the permission after the registry
+is found, so a refusal is audited.
 
 ## Signing keys
 

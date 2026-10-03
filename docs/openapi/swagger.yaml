@@ -1150,17 +1150,20 @@ definitions:
         description: ID of the user who last set this policy; empty if not attributed
         type: string
     type: object
-  MavenPromoteResponse:
+  MavenVersionResponse:
     properties:
       artifact_id:
         type: string
       group_id:
         type: string
       state:
-        description: State is ready once the version is available to readers.
+        description: |-
+          State is the state the version is in now: ready once it is available to
+          readers (after a promotion or a restore) and purged after a purge.
         enum:
         - staged
         - ready
+        - purged
         type: string
       version:
         type: string
@@ -7969,16 +7972,31 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action}:
     post:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Makes a staged
-        version available to readers, whatever principal deployed it, for publishers
-        that never upload maven-metadata.xml (curl, custom tooling). The version must
-        have no file still being written, and the registry's signature policy applies:
-        a signature that does not verify, or a missing or unverified one when the
-        registry requires signatures, answers 400 and the version stays staged. A
-        version that is already available is returned unchanged. For a snapshot, every
-        staged build is promoted. Not gated on the hosted-registry license. Every
-        attempt is audited, a refused one included. The path
-        segment is the version followed by `:promote`, for example `1.0.0:promote`.
+        The last path segment is the version followed by the action, for example
+        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
+        and every attempt is audited, a refused one included.
+
+        `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
+        staged version available to readers, whatever principal deployed it, for
+        publishers that never upload maven-metadata.xml (curl, custom tooling). The
+        version must have no file still being written, and the registry's signature
+        policy applies: a signature that does not verify, or a missing or unverified one
+        when the registry requires signatures, answers 400 and the version stays staged.
+        A version that is already available is returned unchanged. For a snapshot, every
+        staged build is promoted.
+
+        `:restore` requires the `registries:admin` permission. Returns a removed release
+        to the available state within the registry's `retention_days` of its removal and
+        clears its removal tombstone. After the retention period, or after a purge, it
+        answers 409. A client that cached the 404 of the removal keeps it until its
+        update interval passes or it runs with `-U`.
+
+        `:purge` requires the `registries:hard_delete` permission. Irreversible: marks a
+        removed release purged, keeps a permanent purged tombstone so the version can
+        never be deployed again, and deletes its content from storage unless another
+        version of the registry still uses the same bytes. The release must be removed
+        first (409 otherwise). Purging a purged release repeats the delete, so a purge
+        that failed part-way can be retried. Allowed on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -8000,7 +8018,7 @@ paths:
         name: artifact_id
         required: true
         type: string
-      - description: Version followed by :promote
+      - description: Version followed by :promote, :restore or :purge
         in: path
         name: version_action
         required: true
@@ -8011,7 +8029,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/MavenPromoteResponse'
+            $ref: '#/definitions/MavenVersionResponse'
         "400":
           description: 'bad_request: the registry''s signature policy refuses the
             version'
@@ -8026,8 +8044,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: the registry is a mirror, the version was removed
-            or files are still being written'
+          description: 'conflict: the registry is a mirror, the version is removed,
+            not removed, past retention or purged, or files are still being written'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -8036,18 +8054,20 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Promote a staged version of a hosted Maven registry
+      summary: Promote, restore or purge a version of a hosted Maven registry
       tags:
       - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}:
     delete:
       description: |-
-        Requires the `maven:publish` permission on `tenant_id`. Removes the version at
-        once: every file answers 404 and the version leaves maven-metadata.xml. A
-        removed release also gets a permanent tombstone, so the same version can never be
-        deployed again, and its content is kept in storage. A snapshot is mutable content
-        and a version that was never made available has nothing to protect: both are
-        deleted outright. `mvn deploy`'s own protocol has no delete operation, so this is
+        Requires the `registries:admin` permission on `tenant_id`. Removes the version at
+        once: every file answers 404 and the version leaves maven-metadata.xml; it never
+        falls through to a mirror. A removed release also gets a permanent tombstone, so
+        the same version can never be deployed again, and its content is kept in storage
+        until it is purged, so the version can be restored within the registry's
+        `retention_days`. A snapshot is mutable content and a version that was never made
+        available has nothing to protect: both are deleted outright, with the content no
+        other file uses. `mvn deploy`'s own protocol has no delete operation, so this is
         the only way to remove a deployed version. Clients that already downloaded the
         version keep their copy, and a client that cached the 404 keeps it until its
         update interval passes or it runs with `-U`. Not gated on the hosted-registry
