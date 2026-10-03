@@ -2,6 +2,7 @@ package composerhosted_test
 
 import (
 	"crypto/sha1" //nolint:gosec // the dist shasum Composer verifies is a sha1
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -9,7 +10,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/composerpackage"
 )
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
 
 type p2Doc struct {
 	Packages map[string][]map[string]any `json:"packages"`
@@ -63,9 +71,10 @@ func TestUploadThenPackagesJSONP2AndZip(t *testing.T) {
 			t.Fatalf("time = %v, want ISO 8601 with offset", entry["time"])
 		}
 		dist, _ := entry["dist"].(map[string]any)
-		wantURL := publicBase + "/composer/" + hostedSlug + "/files/acme/widgets/v1.2.3.zip"
-		if dist["type"] != "zip" || dist["url"] != wantURL {
-			t.Fatalf("dist = %v, want zip at %s", dist, wantURL)
+		wantRef := composerpackage.Reference(sha256Hex(zipBytes))
+		wantURL := publicBase + "/composer/" + hostedSlug + "/files/acme/widgets/v1.2.3/" + wantRef + ".zip"
+		if dist["type"] != "zip" || dist["url"] != wantURL || dist["reference"] != wantRef {
+			t.Fatalf("dist = %v, want zip at %s with reference %s", dist, wantURL, wantRef)
 		}
 		sum := sha1.Sum(zipBytes) //nolint:gosec // see the import
 		if dist["shasum"] != hex.EncodeToString(sum[:]) {
@@ -100,7 +109,7 @@ func TestP2SplitsTaggedAndDevVersions(t *testing.T) {
 		for _, en := range decodeP2(t, rec.Body.Bytes(), "acme/widgets") {
 			tagged = append(tagged, en["version"].(string))
 		}
-		if strings.Join(tagged, ",") != "1.0.0,1.1.0-beta1" {
+		if strings.Join(tagged, ",") != "1.1.0-beta1,1.0.0" {
 			t.Fatalf("plain document versions = %v", tagged)
 		}
 
@@ -112,7 +121,7 @@ func TestP2SplitsTaggedAndDevVersions(t *testing.T) {
 			dev = append(dev, en["version"].(string))
 			norm[en["version"].(string)] = en["version_normalized"].(string)
 		}
-		if strings.Join(dev, ",") != "dev-main,2.x-dev" || norm["dev-main"] != "dev-main" || norm["2.x-dev"] != "2.9999999.9999999.9999999-dev" {
+		if strings.Join(dev, ",") != "2.x-dev,dev-main" || norm["dev-main"] != "dev-main" || norm["2.x-dev"] != "2.9999999.9999999.9999999-dev" {
 			t.Fatalf("~dev document = %v %v", dev, norm)
 		}
 
@@ -179,15 +188,11 @@ func TestDuplicateVersionSemantics(t *testing.T) {
 		requireStatus(t, rec, http.StatusConflict)
 
 		// The first upload's bytes still stand.
-		rec = get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "cg_test")
+		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test")
 		requireStatus(t, rec, http.StatusOK)
 		if string(rec.Body.Bytes()) != string(buildZip(t, zipSpec{name: "acme/widgets", payload: "one"})) {
 			t.Fatal("a refused duplicate changed the stored zip")
 		}
-
-		// A dev version is held once like any other.
-		e.mustUpload(t, router, "dev-main", pkgZip(t, "acme/widgets"))
-		requireStatus(t, e.upload(t, router, e.hosted, "dev-main", pkgZip(t, "acme/widgets")), http.StatusConflict)
 
 		// The same name and version in another registry is not a duplicate.
 		requireStatus(t, e.upload(t, router, e.second, "1.0.0", pkgZip(t, "acme/widgets")), http.StatusCreated)
@@ -225,7 +230,7 @@ func TestLicense(t *testing.T) {
 		// Reads never check the license.
 		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json"), "cg_test"), http.StatusOK)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
-		rec = get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "cg_test")
+		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(zipBytes) {
 			t.Fatal("zip differs")
@@ -280,11 +285,12 @@ func TestRegistryResolutionAndAuth(t *testing.T) {
 		for _, p := range []string{"dist/abc", "api/security-advisories", "p2/acme/widgets.txt", "files/acme/widgets", "files/acme/widgets/1.0.0.tar", "files/acme/widgets/9.9.9.zip", "other.json"} {
 			requireStatus(t, get(router, composerPath(hostedSlug, p), "cg_test"), http.StatusNotFound)
 		}
-		// A POST to a hosted registry is not a thing.
+		// A hosted registry advertises no advisory API: a POST to it is a
+		// refused write, not a lookup.
 		req := httptest.NewRequest(http.MethodPost, composerPath(hostedSlug, "api/security-advisories/"), strings.NewReader("packages[]=acme/widgets"))
 		req.SetBasicAuth("token", "cg_test")
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		requireStatus(t, serve(router, req), http.StatusNotFound)
+		requireStatus(t, serve(router, req), http.StatusMethodNotAllowed)
 	})
 }
 

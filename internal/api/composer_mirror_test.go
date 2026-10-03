@@ -80,6 +80,8 @@ func newFakeComposerUpstream(t *testing.T, name string) *fakeComposerUpstream {
 			_, _ = w.Write([]byte(`{"metadata-url":"/p2/%package%.json","notify-batch":"/downloads/",` +
 				`"mirrors":[{"dist-url":"https://mirror.example/%package%/%version%.%type%","preferred":true}],` +
 				`"providers-url":"/p/%package%$%hash%.json",` +
+				`"list":"` + u.srv.URL + `/packages/list.json","search":"` + u.srv.URL + `/search.json?q=%query%","providers-api":"` + u.srv.URL + `/providers/%package%.json",` +
+				`"metadata-changes-url":"` + u.srv.URL + `/metadata/changes.json",` +
 				`"security-advisories":{"metadata":true,"api-url":"` + u.srv.URL + `/api/security-advisories/"}}`))
 		case r.URL.Path == "/p2/psr/log.json":
 			_, _ = w.Write([]byte(`{"minified":"composer/2.0","packages":{"psr/log":[` +
@@ -528,7 +530,9 @@ func TestComposerMirror_PackagesRootStripsAndRewrites(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"mirrors", "notify-batch", "providers-url"} {
+	// list, search and providers-api are absolute URLs of the upstream's own
+	// endpoints that kurra does not proxy.
+	for _, key := range []string{"mirrors", "notify-batch", "providers-url", "list", "search", "providers-api", "metadata-changes-url"} {
 		if _, ok := doc[key]; ok {
 			t.Fatalf("%s kept: %s", key, rec.Body.String())
 		}

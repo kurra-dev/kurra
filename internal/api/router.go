@@ -201,8 +201,11 @@ type TerraformModulePublishExtension interface {
 // reports whether repoRelativePath matched a recognized shape at all: false
 // means composerHandler writes a generic 404, while ServePath writes its own
 // 404 for a recognized shape naming an unknown package or version.
+// ServeUnsupported answers a write method sent to a repository route: 405,
+// and the refused attempt is audited.
 type ComposerHosted interface {
 	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
+	ServeUnsupported(c *gin.Context, reg registries.Registry)
 	// HostedNames reports which of names ("vendor/name") tenantID hosts in
 	// any of its registries, so the advisory API never forwards them.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)

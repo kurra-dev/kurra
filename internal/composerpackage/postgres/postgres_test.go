@@ -265,9 +265,12 @@ func TestStore_CanonicalVersionKey(t *testing.T) {
 	}
 	e.publish(t, tenantID, registryID, "acme/widgets", "1.0.0-rc1")
 	e.publish(t, tenantID, registryID, "acme/widgets", "dev-main")
-	_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "acme", "widgets", testVersion(t, "dev-main"), noop)
-	if !errors.Is(err, composerpackage.ErrVersionExists) {
-		t.Fatalf("dev-main twice: err = %v, want ErrVersionExists", err)
+	// A dev version is a branch: uploading it again supersedes the first.
+	again := testVersion(t, "dev-main")
+	again.ContentDigest = "e"
+	_, published, err := e.store.PublishVersion(ctx, tenantID, registryID, "acme", "widgets", again, noop)
+	if err != nil || published.Supersedes != "d" {
+		t.Fatalf("dev-main twice: err = %v, supersedes = %q, want the first upload superseded", err, published.Supersedes)
 	}
 	_, versions, err := e.store.ListVersions(ctx, tenantID, registryID, "acme", "widgets")
 	if err != nil {

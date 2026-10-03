@@ -48,17 +48,39 @@ import (
 // keys and tombstones.
 type fakeStore struct {
 	mu       sync.Mutex
-	packages map[string]*composerpackage.Package            // scope+name key
-	versions map[string]map[string]*composerpackage.Version // scope+name key -> version key
+	packages map[string]*composerpackage.Package // scope+name key
+	// versions holds every upload of a package in any state, in the order
+	// they were claimed.
+	versions map[string][]*composerpackage.Version
 	tombs    map[string]bool
+	// clock, when set, is the time the store reads, so a test can move it.
+	clock func() time.Time
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
 		packages: map[string]*composerpackage.Package{},
-		versions: map[string]map[string]*composerpackage.Version{},
+		versions: map[string][]*composerpackage.Version{},
 		tombs:    map[string]bool{},
 	}
+}
+
+func (f *fakeStore) now() time.Time {
+	if f.clock != nil {
+		return f.clock()
+	}
+	return time.Now()
+}
+
+// bump records a change to the package the way the real store does: the
+// revision increases and updated_at moves forward by at least a second.
+func (f *fakeStore) bump(p *composerpackage.Package) {
+	p.Revision++
+	next := f.now()
+	if min := p.UpdatedAt.Add(time.Second); next.Before(min) {
+		next = min
+	}
+	p.UpdatedAt = next
 }
 
 // key scopes a package to its registry; the tenant is part of the key so a
@@ -103,16 +125,20 @@ func (f *fakeStore) ListVersions(_ context.Context, tenantID, registryID, vendor
 		return composerpackage.Package{}, nil, composerpackage.ErrNotFound
 	}
 	var out []composerpackage.Version
+	known := false
 	for _, v := range f.versions[k] {
+		if v.State != composerpackage.StatePending {
+			known = true
+		}
 		if v.State == composerpackage.StateReady {
 			out = append(out, *v)
 		}
 	}
-	if len(out) == 0 {
+	if !known {
 		return composerpackage.Package{}, nil, composerpackage.ErrNotFound
 	}
 	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].CreatedAt.Before(out[j-1].CreatedAt); j-- {
+		for j := i; j > 0 && out[j].PublishedAt.Before(out[j-1].PublishedAt); j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
 	}
@@ -130,6 +156,79 @@ func (f *fakeStore) GetVersion(_ context.Context, tenantID, registryID, vendor, 
 	return composerpackage.Version{}, composerpackage.ErrNotFound
 }
 
+func (f *fakeStore) GetVersionByReference(_ context.Context, tenantID, registryID, vendor, name, version, reference string) (composerpackage.Version, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var best *composerpackage.Version
+	for _, v := range f.versions[key(tenantID, registryID, vendor, name)] {
+		if v.Version != version || v.Reference() != reference ||
+			(v.State != composerpackage.StateReady && v.State != composerpackage.StateSuperseded) {
+			continue
+		}
+		if best == nil || v.State == composerpackage.StateReady {
+			best = v
+		}
+	}
+	if best == nil {
+		return composerpackage.Version{}, composerpackage.ErrNotFound
+	}
+	return *best, nil
+}
+
+func (f *fakeStore) ListNames(_ context.Context, tenantID, registryID string) ([]string, time.Time, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var names []string
+	var modified time.Time
+	for k, p := range f.packages {
+		if p.TenantID != tenantID || p.RegistryID != registryID {
+			continue
+		}
+		for _, v := range f.versions[k] {
+			if v.State != composerpackage.StatePending {
+				names = append(names, p.Vendor+"/"+p.Name)
+				if p.UpdatedAt.After(modified) {
+					modified = p.UpdatedAt
+				}
+				break
+			}
+		}
+	}
+	sort.Strings(names)
+	return names, modified, nil
+}
+
+func (f *fakeStore) SetAbandoned(_ context.Context, tenantID, registryID, vendor, name string, abandoned bool, replacement string) (composerpackage.Package, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.packages[key(tenantID, registryID, vendor, name)]
+	if !ok {
+		return composerpackage.Package{}, false, composerpackage.ErrNotFound
+	}
+	if !abandoned {
+		replacement = ""
+	}
+	if p.Abandoned == abandoned && p.Replacement == replacement {
+		return *p, false, nil
+	}
+	p.Abandoned, p.Replacement = abandoned, replacement
+	f.bump(p)
+	return *p, true, nil
+}
+
+// setRemovedAt moves the time a superseded upload of version was replaced, to
+// age it past or inside the retention window.
+func (f *fakeStore) setRemovedAt(tenantID, registryID, vendor, name, version string, at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, v := range f.versions[key(tenantID, registryID, vendor, name)] {
+		if v.Version == version && v.State == composerpackage.StateSuperseded {
+			t := at
+			v.RemovedAt = &t
+		}
+	}
+}
+
 func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, vendor, name string, v composerpackage.Version, store func(ctx context.Context) error) (composerpackage.Package, composerpackage.Version, error) {
 	f.mu.Lock()
 	k := key(tenantID, registryID, vendor, name)
@@ -137,7 +236,14 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, ve
 		f.mu.Unlock()
 		return composerpackage.Package{}, composerpackage.Version{}, composerpackage.ErrVersionRemoved
 	}
-	if prev, ok := f.versions[k][v.VersionKey]; ok {
+	for _, prev := range f.versions[k] {
+		if prev.VersionKey != v.VersionKey || prev.Dev != v.Dev {
+			continue
+		}
+		// A dev version conflicts only with another pending upload of it.
+		if v.Dev && prev.State != composerpackage.StatePending {
+			continue
+		}
 		state := prev.State
 		f.mu.Unlock()
 		switch state {
@@ -151,19 +257,18 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, ve
 	created := false
 	pkg, ok := f.packages[k]
 	if !ok {
-		pkg = &composerpackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Vendor: vendor, Name: name, CreatedAt: time.Now()}
+		pkg = &composerpackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Vendor: vendor, Name: name, Revision: 1, CreatedAt: f.now(), UpdatedAt: f.now()}
 		f.packages[k] = pkg
-		f.versions[k] = map[string]*composerpackage.Version{}
 		created = true
 	}
 	claim := v
-	claim.State, claim.CreatedAt = composerpackage.StatePending, time.Now()
-	f.versions[k][v.VersionKey] = &claim
+	claim.State, claim.CreatedAt = composerpackage.StatePending, f.now()
+	f.versions[k] = append(f.versions[k], &claim)
 	f.mu.Unlock()
 
 	if err := store(ctx); err != nil {
 		f.mu.Lock()
-		delete(f.versions[k], v.VersionKey)
+		f.dropClaim(k, &claim)
 		if created && len(f.versions[k]) == 0 {
 			delete(f.packages, k)
 			delete(f.versions, k)
@@ -173,13 +278,34 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, ve
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	cur, ok := f.versions[k][v.VersionKey]
-	if !ok || cur.State != composerpackage.StatePending {
+	if claim.State != composerpackage.StatePending {
 		return composerpackage.Package{}, composerpackage.Version{}, composerpackage.ErrClaimLost
 	}
-	cur.State = composerpackage.StateReady
-	pkg.UpdatedAt = time.Now()
-	return *pkg, *cur, nil
+	supersedes := ""
+	if v.Dev {
+		for _, prev := range f.versions[k] {
+			if prev != &claim && prev.Dev && prev.VersionKey == v.VersionKey && prev.State == composerpackage.StateReady {
+				at := f.now()
+				prev.State, prev.RemovedAt = composerpackage.StateSuperseded, &at
+				supersedes = prev.ContentDigest
+			}
+		}
+	}
+	claim.State, claim.PublishedAt = composerpackage.StateReady, f.now()
+	claim.Supersedes = supersedes
+	f.bump(pkg)
+	return *pkg, claim, nil
+}
+
+// dropClaim removes a pending claim from the package's uploads.
+func (f *fakeStore) dropClaim(k string, claim *composerpackage.Version) {
+	kept := f.versions[k][:0]
+	for _, v := range f.versions[k] {
+		if v != claim {
+			kept = append(kept, v)
+		}
+	}
+	f.versions[k] = kept
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {
@@ -342,6 +468,15 @@ type env struct {
 	tombstone func(name, version string)
 	// removeRegistry soft-removes the hosted registry.
 	removeRegistry func()
+	// removeVersion marks every upload of a version of the main hosted
+	// registry removed and bumps the package's revision, as an
+	// administrator's removal does.
+	removeVersion func(name, version string)
+	// ageSuperseded sets the time the superseded uploads of a dev version of
+	// the main hosted registry were replaced.
+	ageSuperseded func(name, version string, at time.Time)
+	// gov records the events the handler reports through the governance seam.
+	gov *recorder
 }
 
 func newEnv(t *testing.T) *env {
@@ -355,6 +490,23 @@ func newEnv(t *testing.T) *env {
 		e.fake.tombstone(e.tenant, e.hosted, vendor, pkg, version)
 	}
 	e.removeRegistry = func() { e.regs.remove(e.hosted) }
+	e.removeVersion = func(name, version string) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		e.fake.mu.Lock()
+		defer e.fake.mu.Unlock()
+		k := key(e.tenant, e.hosted, vendor, pkg)
+		for _, v := range e.fake.versions[k] {
+			if v.Version == version && v.State != composerpackage.StatePending {
+				v.State = composerpackage.StateRemoved
+			}
+		}
+		e.fake.bump(e.fake.packages[k])
+	}
+	e.ageSuperseded = func(name, version string, at time.Time) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		e.fake.setRemovedAt(e.tenant, e.hosted, vendor, pkg, version, at)
+	}
+	e.gov = &recorder{}
 
 	var upstreamURL string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -380,7 +532,7 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "packagist", UpstreamURL: upstream.URL})
 
-	e.handler = &composerhosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent, BaseURL: publicBase}
+	e.handler = &composerhosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Governance: e.gov, Entitlement: e.ent, BaseURL: publicBase}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
@@ -475,6 +627,26 @@ func newPostgresEnv(t *testing.T) *env {
 			t.Fatalf("remove registry: %v", err)
 		}
 	}
+	e.removeVersion = func(name, version string) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		if _, err := database.ExecContext(ctx, `UPDATE composer_package_versions v SET state = 'removed', removed_at = now()
+			FROM composer_packages p WHERE v.package_id = p.id AND p.registry_id = ? AND p.vendor = ? AND p.name = ? AND v.version = ? AND v.state <> 'pending'`,
+			hostedReg.ID, vendor, pkg, version); err != nil {
+			t.Fatalf("remove version: %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `UPDATE composer_packages SET revision = revision + 1, updated_at = GREATEST(now(), updated_at + interval '1 second')
+			WHERE registry_id = ? AND vendor = ? AND name = ?`, hostedReg.ID, vendor, pkg); err != nil {
+			t.Fatalf("bump package: %v", err)
+		}
+	}
+	e.ageSuperseded = func(name, version string, at time.Time) {
+		vendor, pkg, _ := strings.Cut(name, "/")
+		if _, err := database.ExecContext(ctx, `UPDATE composer_package_versions v SET removed_at = ?
+			FROM composer_packages p WHERE v.package_id = p.id AND p.registry_id = ? AND p.vendor = ? AND p.name = ? AND v.version = ? AND v.state = 'superseded'`,
+			at, hostedReg.ID, vendor, pkg, version); err != nil {
+			t.Fatalf("age superseded: %v", err)
+		}
+	}
 	return e
 }
 
@@ -495,6 +667,30 @@ func (e *env) uploadPath(registryID string) string {
 
 // composerPath is the registry-addressed path of a hosted registry.
 func composerPath(slug, rest string) string { return "/composer/" + slug + "/" + rest }
+
+// zipPath is the request path of the dist URL the hosted registry's p2 document
+// gives version of name, found in the plain or ~dev document as the version
+// belongs.
+func (e *env) zipPath(t *testing.T, router http.Handler, name, version string) string {
+	t.Helper()
+	doc := "p2/" + name + ".json"
+	if strings.HasPrefix(version, "dev-") || strings.HasSuffix(version, "-dev") {
+		doc = "p2/" + name + "~dev.json"
+	}
+	rec := get(router, composerPath(hostedSlug, doc), "cg_test")
+	requireStatus(t, rec, http.StatusOK)
+	for _, entry := range decodeP2(t, rec.Body.Bytes(), name) {
+		if entry["version"] == version {
+			dist, _ := entry["dist"].(map[string]any)
+			return strings.TrimPrefix(dist["url"].(string), publicBase)
+		}
+	}
+	t.Fatalf("%s has no version %s in %s: %s", name, version, doc, rec.Body.String())
+	return ""
+}
+
+// noSuchRef is a well-formed reference no upload has.
+const noSuchRef = "0000000000000000000000000000000000000000"
 
 // zipSpec describes a package zip; zero fields take defaults.
 type zipSpec struct {
