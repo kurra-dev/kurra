@@ -338,6 +338,57 @@ func (s *Store) ListTags(_ context.Context, sc ociregistry.Scope, repo, last str
 	return out, nil
 }
 
+func (s *Store) DeleteTag(_ context.Context, sc ociregistry.Scope, repo, tag string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.tags[tagKey{sc, repo, tag}]; !ok {
+		return ociregistry.ErrNotFound
+	}
+	delete(s.tags, tagKey{sc, repo, tag})
+	return nil
+}
+
+func (s *Store) DeleteManifest(_ context.Context, sc ociregistry.Scope, repo, digest string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.repoMans[linkKey{sc, repo, digest}]; !ok {
+		return ociregistry.ErrNotFound
+	}
+	delete(s.repoMans, linkKey{sc, repo, digest})
+	for k, d := range s.tags {
+		if k.scope == sc && k.repo == repo && d == digest {
+			delete(s.tags, k)
+		}
+	}
+	return nil
+}
+
+func (s *Store) UnlinkBlob(_ context.Context, sc ociregistry.Scope, repo, digest string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.blobLinks[linkKey{sc, repo, digest}] {
+		return ociregistry.ErrNotFound
+	}
+	var holders []string
+	for k := range s.repoMans {
+		if k.scope != sc || k.repo != repo {
+			continue
+		}
+		for _, ref := range s.manifests[digestKey{sc, k.digest}].Refs {
+			if ref.Digest == digest && ref.Kind != ociregistry.RefChild {
+				holders = append(holders, k.digest)
+				break
+			}
+		}
+	}
+	if len(holders) > 0 {
+		sort.Strings(holders)
+		return &ociregistry.BlobReferencedError{Manifest: holders[0]}
+	}
+	delete(s.blobLinks, linkKey{sc, repo, digest})
+	return nil
+}
+
 func (s *Store) Referrers(_ context.Context, sc ociregistry.Scope, repo, subject, artifactType string) ([]ociregistry.Manifest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

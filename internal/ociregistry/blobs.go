@@ -27,6 +27,28 @@ func (e *Engine) StatBlob(ctx context.Context, repo, digest string) (Blob, error
 	return b, err
 }
 
+// DeleteBlob removes repo's link to a blob. It is refused while a manifest of
+// repo still names the blob, so a pullable image never loses a layer; delete
+// the manifest first. The blob's bytes stay in storage for the registry's
+// cleanup, and other repositories keep their links.
+func (e *Engine) DeleteBlob(ctx context.Context, repo, digest string) error {
+	if err := e.checkRepo(repo); err != nil {
+		return err
+	}
+	if err := checkDigest(digest); err != nil {
+		return err
+	}
+	err := e.meta.UnlinkBlob(ctx, e.scope, repo, digest)
+	var held *BlobReferencedError
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return errBlobUnknown(digest)
+	case errors.As(err, &held):
+		return errBlobReferenced(digest, held.Manifest)
+	}
+	return err
+}
+
 // OpenBlob opens length bytes of a blob from offset; a negative length reads
 // to the end. The caller validated the range against the blob's size.
 func (e *Engine) OpenBlob(ctx context.Context, b Blob, offset, length int64) (io.ReadCloser, error) {

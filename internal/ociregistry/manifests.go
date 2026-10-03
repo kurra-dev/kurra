@@ -185,6 +185,35 @@ func (e *Engine) StatManifest(ctx context.Context, repo, ref string) (Manifest, 
 	return m, err
 }
 
+// DeleteManifest removes the manifest ref names from repo: a digest unlinks
+// the manifest and the tags pointing at it, a tag removes only the tag. The
+// manifest's and blobs' bytes stay in storage for the registry's cleanup.
+func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
+	if err := e.checkRepo(repo); err != nil {
+		return err
+	}
+	if checkReference(ref) != nil {
+		return errManifestUnknown(ref)
+	}
+	var err error
+	if IsDigest(ref) {
+		err = e.meta.DeleteManifest(ctx, e.scope, repo, ref)
+	} else {
+		err = e.meta.DeleteTag(ctx, e.scope, repo, ref)
+	}
+	if errors.Is(err, ErrNotFound) {
+		exists, rerr := e.meta.RepoExists(ctx, e.scope, repo)
+		if rerr != nil {
+			return rerr
+		}
+		if !exists {
+			return errNameUnknown(repo)
+		}
+		return errManifestUnknown(ref)
+	}
+	return err
+}
+
 // ReadManifest returns a manifest's stored bytes.
 func (e *Engine) ReadManifest(ctx context.Context, m Manifest) ([]byte, error) {
 	rc, err := e.blobs.Get(ctx, m.StorageKey, 0, -1)
