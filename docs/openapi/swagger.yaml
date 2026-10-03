@@ -161,6 +161,12 @@ definitions:
         type: string
       governance:
         $ref: '#/definitions/GovernanceStatus'
+      integrity:
+        allOf:
+        - $ref: '#/definitions/IntegrityStatus'
+        description: |-
+          Integrity is set for a chart cached by a classic Helm mirror: whether
+          its bytes were checked against the digest the upstream's index gave.
       last_accessed_at:
         type: string
       name:
@@ -1189,6 +1195,19 @@ definitions:
       size_bytes:
         type: integer
       version:
+        type: string
+    type: object
+  IntegrityStatus:
+    properties:
+      digest:
+        description: Digest is the sha256 the index gave, when it gave one.
+        type: string
+      digest_verified:
+        description: |-
+          DigestVerified is false for a chart that was cached unchecked because the
+          index gave no usable digest.
+        type: boolean
+      warning:
         type: string
     type: object
   Invite:

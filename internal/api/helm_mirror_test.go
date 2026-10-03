@@ -12,7 +12,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
@@ -665,5 +668,59 @@ func TestHelmMirror_OCIMirrorHasNoClassicRoutes(t *testing.T) {
 	}
 	if n := e.repo.hitCount("/stable/index.yaml"); n != 0 {
 		t.Fatalf("%d upstream requests for an OCI mirror's classic route", n)
+	}
+}
+
+// The artifact detail of a chart a classic mirror cached says whether its
+// bytes were checked against the index's digest.
+func TestHelmMirror_ArtifactDetailReportsAnUncheckedChart(t *testing.T) {
+	e := newHelmMirrorEnv(t, newHelmMirrorDeps(t), nil)
+	checked := []byte("checked")
+	e.repo.set(func() {
+		e.repo.index = helmIndexOf(
+			helmIndexEntry("good", "1.0.0", "good-1.0.0.tgz", helmDigest(checked)),
+			helmIndexEntry("loose", "1.0.0", "loose-1.0.0.tgz", ""))
+		e.repo.files["/stable/good-1.0.0.tgz"] = checked
+		e.repo.files["/stable/loose-1.0.0.tgz"] = []byte("unchecked")
+	})
+	for _, n := range []string{"good", "loose"} {
+		if rec := e.get("up", helmChartPath(n, "1.0.0")); rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d", n, rec.Code)
+		}
+	}
+	reader := &fakeCatalogReader{records: map[string]catalog.Record{}}
+	for _, n := range []string{"good", "loose", "absent"} {
+		reader.records["helm/"+n+"/1.0.0/"+n+"-1.0.0.tgz"] = catalog.Record{Ecosystem: "helm", Name: n, Version: "1.0.0", Path: n + "-1.0.0.tgz", UpstreamID: e.reg.ID}
+	}
+	reader.records["helm/lib//manifests/sha256:abc"] = catalog.Record{Ecosystem: "helm", Name: "lib", Path: "manifests/sha256:abc", UpstreamID: e.reg.ID}
+	e.deps.Catalog = reader
+
+	detail := func(name, version, path string) artifactDetail {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=helm&name="+name+"&version="+version+"&path="+path, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		lookupArtifactHandler(e.deps)(c)
+		if w.Code != http.StatusOK {
+			t.Fatalf("lookup %s = %d %s", name, w.Code, w.Body)
+		}
+		var d artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if d := detail("good", "1.0.0", "good-1.0.0.tgz"); d.Integrity == nil || !d.Integrity.DigestVerified || d.Integrity.Digest != helmDigest(checked) || d.Integrity.Warning != "" {
+		t.Fatalf("checked chart: %+v", d.Integrity)
+	}
+	if d := detail("loose", "1.0.0", "loose-1.0.0.tgz"); d.Integrity == nil || d.Integrity.DigestVerified || d.Integrity.Warning == "" {
+		t.Fatalf("unchecked chart: %+v", d.Integrity)
+	}
+	if d := detail("absent", "1.0.0", "absent-1.0.0.tgz"); d.Integrity != nil {
+		t.Fatalf("a chart with no record has integrity %+v", d.Integrity)
+	}
+	if d := detail("lib", "", "manifests/sha256:abc"); d.Integrity != nil {
+		t.Fatalf("an OCI manifest has integrity %+v", d.Integrity)
 	}
 }

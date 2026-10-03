@@ -174,6 +174,9 @@ type artifactDetail struct {
 	// field discloses more detailed security-detector findings, so it's
 	// gated more tightly.
 	Reputation *reputationStatus `json:"reputation,omitempty"`
+	// Integrity is set for a chart cached by a classic Helm mirror: whether
+	// its bytes were checked against the digest the upstream's index gave.
+	Integrity *integrityStatus `json:"integrity,omitempty"`
 } //@name ArtifactDetail
 
 // artifactDownloadResponse is always returned with a 200 status for an
@@ -505,6 +508,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}
 		detail.Upstream = newArtifactUpstreamResolver(deps, tenantID).resolve(ctx, rec)
+		detail.Integrity = helmIntegrityForDetail(ctx, deps, tenantID, rec)
 		if deps.Blocklist != nil {
 			art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path}
 			verdict, err := deps.Blocklist.Check(ctx, auth.Principal{TenantID: tenantID}, art)

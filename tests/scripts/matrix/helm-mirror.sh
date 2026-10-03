@@ -68,6 +68,7 @@ sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else sh
 # ---------------------------------------------------------------- fixtures
 CH="mxm${RUNID}"          # the chart most checks use
 CHN="mxm${RUNID}n"        # its neighbour: a name that only resembles the reserved one
+CHU="mxm${RUNID}u"        # a chart nothing pulls until the upstream is down
 RESCH="mxres${RUNID}-db"  # a chart a hosted registry reserves
 BADCH="mxbad${RUNID}"
 NODIG="mxnd${RUNID}"
@@ -98,6 +99,8 @@ mkchart "$RESCH" 1.0.0 res
 package "$RESCH" up-plain >/dev/null || fail_setup "helm package"
 mkchart "$CHN" 1.0.0 neighbour
 package "$CHN" up-plain >/dev/null || fail_setup "helm package"
+mkchart "$CHU" 1.0.0 uncached
+package "$CHU" up-plain >/dev/null || fail_setup "helm package"
 mkchart "$BADCH" 1.0.0 genuine
 package "$BADCH" up-bad >/dev/null || fail_setup "helm package"
 mkchart "$NODIG" 1.0.0 nodigest
@@ -244,8 +247,13 @@ prov_pulled() {
   cmp -s "${WORK}/pull/prov/${CH}-1.1.0.tgz.prov" "${WORK}/up-plain/${CH}-1.1.0.tgz.prov"
 }
 mx_check "helm pull --prov fetches the provenance file next to the chart, as the upstream serves it" prov_pulled
-mx_check_fails "a chart whose upstream has no provenance file fails helm pull --prov" '404|not found|prov' \
-  helm 4 a pull "r4/${CH}" --version 1.0.0 --prov -d /work/pull/prov
+no_provenance() {
+  rm -rf "${WORK}/pull/prov0" && mkdir -p "${WORK}/pull/prov0"
+  helm 4 a pull "r4/${CH}" --version 1.0.0 --prov -d /work/pull/prov0 2>&1
+}
+mx_check "a chart whose upstream has no provenance file gets Helm's 404 warning, and the chart still downloads" \
+  expect_output 'verification not found.*404' no_provenance
+mx_check "the chart downloaded in spite of the missing provenance file" test -s "${WORK}/pull/prov0/${CH}-1.0.0.tgz"
 
 # ------------------------------------------------------------ credentials
 credential_sent() {
@@ -301,17 +309,20 @@ prune_upstream() {
   mv "${WORK}/${CH}-1.0.0.pruned" "${WORK}/up-plain/${CH}-1.0.0.tgz"
 }
 mx_check "the upstream drops 1.0.0 from its index" prune_upstream
-listed_versions() { authed "$(murl "$1")/index.yaml" | grep -E '^ *(- )?version:' | tr -d ' -' | sort | tr '\n' ' '; } # SLUG
+listed_versions() { # SLUG: the versions of $CH the mirror's index lists
+  authed "$(murl "$1")/index.yaml" |
+    awk -v ch="$CH" '/^ *(- )?name: / {n = $NF} /^ *(- )?version: / {if (n == ch) print $NF}' | sort | tr '\n' ' '
+}
 default_hides_pruned() {
   local v
   v="$(listed_versions "$SM")"
-  printf '%s' "$v" | grep -q 'version:1.1.0' && ! printf '%s' "$v" | grep -q 'version:1.0.0' || { echo "versions: ${v}"; return 1; }
+  [ "$v" = "1.1.0 " ] || { echo "versions: ${v}"; return 1; }
 }
 mx_check "the default mirror lists exactly what the upstream lists: 1.0.0 is gone" default_hides_pruned
 merging_keeps_pruned() {
   local v
   v="$(listed_versions "$SG")"
-  printf '%s' "$v" | grep -q 'version:1.1.0' && printf '%s' "$v" | grep -q 'version:1.0.0' || { echo "versions: ${v}"; return 1; }
+  [ "$v" = "1.0.0 1.1.0 " ] || { echo "versions: ${v}"; return 1; }
 }
 mx_check "the merging mirror still lists the cached 1.0.0" merging_keeps_pruned
 pinned_pull() { pull_via "$SG" 1.0.0 pg2; }
@@ -365,7 +376,7 @@ cached_while_down() {
     cmp -s "${WORK}/pull/down/${CH}-1.1.0.tgz" "${WORK}/up-plain/${CH}-1.1.0.tgz"
 }
 mx_check "a cached chart still pulls while the upstream is down" cached_while_down
-uncached_while_down() { helm 4 a pull "r4/${CHN}" --version 1.0.0 -d /work/pull/down 2>&1; }
+uncached_while_down() { helm 4 a pull "r4/${CHU}" --version 1.0.0 -d /work/pull/down 2>&1; }
 mx_check_fails "a chart that was never cached fails while the upstream is down" '502|503|429|bad gateway|unavailable|rate limit' uncached_while_down
 
 mx_finish
