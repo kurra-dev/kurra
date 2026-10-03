@@ -1,35 +1,57 @@
 #!/usr/bin/env bash
-# crane (go-containerregistry) and skopeo against kurra's Docker registries,
-# which are addressed by hostname (<slug>.kurra.test on the registry listener).
-# Each run creates two hosted registries; the stack seeds one mirror,
-# matrix-registry, of a throwaway registry that holds library/hello-world, so
-# nothing reaches an external registry.
+# Real Docker clients against kurra's Docker registries, which are addressed by
+# hostname (<slug>.kurra.test on the registry listener): crane, skopeo, a Docker
+# daemon with the classic image store, a Docker daemon with the containerd image
+# store, and the OCI Distribution conformance suite. Each run creates three
+# hosted registries and two mirrors (one with an upstream credential) of a
+# throwaway fake registry whose blobs sit on a second host name; the stack also
+# seeds one mirror, matrix-registry, of a throwaway registry that holds
+# library/hello-world. Nothing reaches an external registry.
 #   login: an unauthenticated /v2/ is 401 with a challenge whose realm is the
 #     registry's own host; `crane auth login` stores the token as the password
 #     for that host; a wrong password and another kind of token are refused
-#   hosted: crane pushes a new image and copies the mirror's image into a hosted
-#     registry; crane and skopeo pull it back with the digest unchanged; tags
-#     list; HEAD on a manifest and a blob answers with the digest and length;
-#     the push is audited
-#   isolation: the same repository in the other hosted registry is a miss
-#   permissions: a read-only token pulls but cannot push (DENIED)
-#   removal: an admin removal makes a pull fail until the restore route brings
-#     the registry back with its content
-#   mirror: HEAD on a manifest and a blob, `crane digest` agreeing with the GET
-#     manifest, `crane pull`, a push refused (UNSUPPORTED), a wrong password
-#     rejected, and the 401 challenge never pointing at an upstream
-# The Docker daemon is not used: it would have to resolve and trust the
-# registry hostnames from inside its own VM. The clients run in containers with
-# --add-host and the stack's wildcard certificate as their CA file. The
-# registries are removed on exit and the isolated stack afterwards.
+#   publish and pull: crane and skopeo push, crane, skopeo and docker pull; the
+#     digest never changes on the way; HEAD on a manifest and a blob answers
+#     with the digest and length; the registry's own host is in the references
+#     the clients print (`crane digest --full-ref`, docker's RepoDigests) and in
+#     the 401 realm
+#   writes: pushing the same image twice changes nothing; another image under
+#     the same tag moves the tag and the first digest still serves its original
+#     bytes; strict mode refuses a repository no reservation covers (also with
+#     docker push) until a prefix is reserved; the protocol has no yank or
+#     deprecate, deleting a tag unlists it and leaves the digest pullable;
+#     an oversize blob is 413 and so is an oversize manifest
+#   removal: an administrator's removal makes a pinned pull fail (crane and both
+#     docker stores) and the digest cannot be pushed again until the restore
+#     brings the image back; removing and restoring a registry does the same
+#   isolation: the same repository in two hosted registries is two independent
+#     images; a read-only token pulls but cannot push (DENIED)
+#   mirrors: pulls with and without an upstream credential (the credential goes
+#     to the upstream's token endpoint and never to the host its blobs redirect
+#     to); a repository a reservation covers is a 403 on every mirror, cached
+#     layers and manifests included, while a repository that was only hosted is
+#     not (the reference carries its own host, so the ever-hosted record does
+#     not feed the deny list); a mirror takes no pushes
+#   conformance: the OCI Distribution v1.1 suite (pull, push, content discovery,
+#     content management) against a hosted registry
+# The Docker daemons run in privileged containers (docker:dind) of their own;
+# every client runs in a container with the stack's wildcard certificate as its
+# trust root. The registries are removed on exit and the isolated stack
+# afterwards.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 source tests/scripts/matrix/lib.sh
 
 CRANE_IMG="gcr.io/go-containerregistry/crane:latest"
 SKOPEO_IMG="quay.io/skopeo/stable:latest"
+DIND_IMG="docker:dind"
+CONF_IMG="${OCI_CONFORMANCE_IMAGE:-ghcr.io/opencontainers/distribution-spec/conformance:v1.1.0}"
+PY_IMG="python:3-alpine"
 mx_pull "$CRANE_IMG"
 mx_pull "$SKOPEO_IMG"
+mx_pull "$DIND_IMG"
+mx_pull "$CONF_IMG"
+mx_pull "$PY_IMG"
 mx_init
 
 HOSTREG_PORT="${MX_PORT_HOSTREG:-18443}"
@@ -46,12 +68,52 @@ mx_on_exit "rm -rf '${WORK}'"
 T="/api/v1/tenants/${MX_TENANT_ID}"
 SA="mxoa${RUNID}"
 SB="mxob${RUNID}"
+SC="mxoc${RUNID}"
+SM1="mxom${RUNID}"
+SM2="mxon${RUNID}"
 MIRROR_HOST="matrix-registry.${HOSTREG_DOMAIN}"
+# Repository-name prefixes, unique per run so earlier runs' reservations never
+# overlap.
+TP="team${RUNID}"      # reserved on registry A: the images the clients push
+RP="resv${RUNID}"      # served by the fake upstream, later reserved on A
+EP="evh${RUNID}"       # served by the fake upstream, later hosted on B
+UP="up${RUNID}"        # served by the fake upstream
+CP="conf${RUNID}"      # reserved on A for the conformance suite
+STP="strict${RUNID}"   # strict-mode refusal on C, then reserved
+UPUSER="mxuser"
+UPSECRET="matrix-upstream-secret"
 
 fail_setup() {
   echo "setup failed: $*" >&2
   exit 2
 }
+
+# --------------------------------------------------------- fake upstream
+FAKE_CT="kurra-matrix-fakeoci-${MX_RUN}"
+docker run -d --name "$FAKE_CT" --label "kurra-matrix=${MX_RUN}" -p 8080 -p 8081 \
+  -v "${PWD}/tests/scripts/matrix/files/fake-oci-registry.py:/fake.py:ro" \
+  "$PY_IMG" python /fake.py 8080 8081 "$UPUSER" "$UPSECRET" \
+  "${UP}/anon" "${UP}/cred" "${RP}/app" "${EP}/app" >/dev/null
+FAKE_PORT="$(docker port "$FAKE_CT" 8080/tcp | head -n 1 | awk -F: '{print $NF}')"
+FILES_PORT="$(docker port "$FAKE_CT" 8081/tcp | head -n 1 | awk -F: '{print $NF}')"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  curl -sf -o /dev/null "http://localhost:${FAKE_PORT}/__requests" && break
+  sleep 0.5
+done
+curl -sf -o /dev/null "http://localhost:${FAKE_PORT}/__requests" || fail_setup "fake registry did not start"
+# The blobs are redirected to the host gateway's address rather than its name,
+# a different host name from the one the registry is reached by, as a registry
+# behind a CDN redirects.
+GATEWAY_IP="$(docker exec kurra-matrix-kurra getent ahostsv4 host.docker.internal | awk 'NR == 1 {print $1}')"
+[ -n "$GATEWAY_IP" ] || fail_setup "could not resolve host.docker.internal from the stack"
+curl -sf -o /dev/null -X PUT -d "http://${GATEWAY_IP}:${FILES_PORT}" "http://localhost:${FAKE_PORT}/__files_base" \
+  || fail_setup "could not configure the fake registry"
+fake_requests() { curl -sf "http://localhost:${FAKE_PORT}/__requests"; }
+UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
+
+CRED="$(mx_api -X POST -d "{\"name\":\"mx-oci-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${UPUSER}\",\"secret\":\"${UPSECRET}\"}" "${T}/upstream-credentials" | jq -r '.id // empty')"
+[ -n "$CRED" ] || fail_setup "creating the upstream credential"
+mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 
 create_registry() { # BODY ID_VAR HOST_VAR
   local out id host
@@ -66,18 +128,29 @@ create_registry() { # BODY ID_VAR HOST_VAR
   printf -v "$3" '%s' "$host"
 }
 
-REG_A="" HA="" REG_B="" HB=""
+REG_A="" HA="" REG_B="" HB="" REG_C="" HC="" REG_M1="" H1="" REG_M2="" H2=""
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}" REG_A HA
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}" REG_B HB
-# Strict mode is on for a new hosted registry; these checks push to any name.
-for rid in "$REG_A" "$REG_B"; do
-  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"strict_mode":false}' "${T}/registries/${rid}")" = 200 ] \
-    || fail_setup "turning strict mode off on ${rid}"
+create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SC}\"}" REG_C HC
+create_registry "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"${SM1}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" REG_M1 H1
+create_registry "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"${SM2}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" REG_M2 H2
+
+admin() { mx_api -o /dev/null -w '%{http_code}' -X "$1" ${3:+-d "$3"} "$2"; } # METHOD PATH [BODY] -> status
+reserve() { admin POST "${T}/registries/$1/reservations" "{\"pattern\":\"$2\"}"; } # REGISTRY PREFIX -> status
+# Registry A is strict with its prefixes reserved; B takes any name (it holds
+# names A also uses); C stays strict with nothing reserved.
+for p in "$TP" "$CP"; do
+  [ "$(reserve "$REG_A" "$p")" = 201 ] || fail_setup "reserve ${p} on ${SA}"
 done
+[ "$(admin PATCH "${T}/registries/${REG_B}" '{"strict_mode":false}')" = 200 ] || fail_setup "turning strict mode off on ${SB}"
+
 PA="${HA}:${HOSTREG_PORT}"
 PB="${HB}:${HOSTREG_PORT}"
+PC="${HC}:${HOSTREG_PORT}"
+P1="${H1}:${HOSTREG_PORT}"
+P2="${H2}:${HOSTREG_PORT}"
 PM="${MIRROR_HOST}:${HOSTREG_PORT}"
-echo "setup: hosted ${PA}, ${PB}; mirror ${PM}"
+echo "setup: hosted ${PA}, ${PB}, ${PC}; mirrors ${P1}, ${P2}, ${PM}"
 
 RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"read_only\"}" "${T}/tokens")"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
@@ -85,17 +158,33 @@ RO_ID="$(printf '%s' "$RO" | jq -r '.id // empty')"
 [ -n "$RO_TOKEN" ] || fail_setup "could not mint a read-only token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${RO_ID}"
 
+# ---------------------------------------------------------------- fixtures
+mkdir -p "$WORK/layer" "$WORK/layer2" "$WORK/bigl"
+printf 'hello from the matrix %s\n' "$RUNID" >"$WORK/layer/hello.txt"
+tar -C "$WORK/layer" -cf "$WORK/layer.tar" hello.txt
+printf 'another image %s\n' "$RUNID" >"$WORK/layer2/hello.txt"
+tar -C "$WORK/layer2" -cf "$WORK/layer2.tar" hello.txt
+dd if=/dev/urandom of="$WORK/bigl/big.bin" bs=1024 count=2048 2>/dev/null
+tar -C "$WORK/bigl" -cf "$WORK/big.tar" big.bin
+dd if=/dev/urandom of="$WORK/big-manifest.json" bs=1024 count=5120 2>/dev/null
+
 # ----------------------------------------------------------------- helpers
 cfg() { echo "${WORK}/cfg-$1"; } # NAME -> a docker config directory
-# The clients join the network namespace of one holder container, in which
-# every registry hostname points at the host and localhost:9000 is forwarded to
-# the bucket (the mirror redirects blob reads to presigned bucket URLs).
+HOST_ARGS=()
+for h in "$HA" "$HB" "$HC" "$H1" "$H2" "$MIRROR_HOST"; do
+  HOST_ARGS+=(--add-host "${h}:host-gateway")
+done
+# start_holder NAME: a container in whose network namespace every registry
+# hostname points at the host and localhost:9000 is forwarded to the bucket (the
+# mirrors redirect blob reads to presigned bucket URLs). Clients join it.
+start_holder() {
+  docker run -d --name "$1" --label "kurra-matrix=${MX_RUN}" "${HOST_ARGS[@]}" \
+    --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
+      socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
+      wait' >/dev/null || fail_setup "could not start the network holder ${1}"
+}
 OCI_NS="kurra-matrix-ocins-${MX_RUN}"
-docker run -d --name "$OCI_NS" --label "kurra-matrix=${MX_RUN}" \
-  --add-host "${HA}:host-gateway" --add-host "${HB}:host-gateway" --add-host "${MIRROR_HOST}:host-gateway" \
-  --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
-    socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
-    wait' >/dev/null || fail_setup "could not start the network holder"
+start_holder "$OCI_NS"
 
 # run_in IMAGE ENTRYPOINT-OR-EMPTY CFGDIR ARGS...: a client container with the
 # matrix certificate as its CA.
@@ -143,17 +232,32 @@ hhdr() { # HOST HEADER CURL_ARGS...: a response header's value
   hc "$host" -D - -o /dev/null "$@" | tr -d '\r' | awk -F': ' -v n="$(printf '%s' "$name" | tr 'A-Z' 'a-z')" 'tolower($1) == n {print $2}'
 }
 sha256_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | awk '{print "sha256:" $1}'; }
+expect_status() { # EXPECTED CMD...: CMD prints a status
+  local want="$1" got
+  shift
+  got="$("$@")"
+  [ "$got" = "$want" ] || { echo "expected ${want}, got ${got} from: $*"; return 1; }
+}
 ACCEPT="application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 AUTHH=(-u "matrix:${MX_TOKEN}")
+digest_of() { crane_run a digest "$1"; }               # REF
+manifest_sha() { crane_run a manifest "$1" | sha256_stdin; } # REF: sha256 of the bytes served
+remove_image() { # REGISTRY REPO REFERENCE -> status
+  admin POST "${T}/registries/$1/docker-images/remove" "{\"repository\":\"$2\",\"reference\":\"$3\",\"reason\":\"matrix\"}"
+}
+restore_image() { # REGISTRY REPO DIGEST -> status
+  admin POST "${T}/registries/$1/docker-images/restore" "{\"repository\":\"$2\",\"digest\":\"$3\"}"
+}
 
 # ------------------------------------------------------------------ checks
 registries_listed() {
-  mx_api "${T}/registries?ecosystem=docker" | jq -e --arg a "$SA" --arg b "$SB" '
+  mx_api "${T}/registries?ecosystem=docker" | jq -e --arg a "$SA" --arg b "$SB" --arg c "$SC" --arg m "$SM1" --arg n "$SM2" '
     [.data[] | select(.ecosystem == "docker") | {key: .slug, value: {kind: .kind, host: .hostname}}] | from_entries
-    | (.[$a].kind == "hosted") and (.[$b].kind == "hosted") and (.["matrix-registry"].kind == "mirror")
-    and ([.[$a].host, .[$b].host, .["matrix-registry"].host] | all(endswith(".kurra.test")))' >/dev/null
+    | (.[$a].kind == "hosted") and (.[$b].kind == "hosted") and (.[$c].kind == "hosted")
+    and (.[$m].kind == "mirror") and (.[$n].kind == "mirror") and (.["matrix-registry"].kind == "mirror")
+    and ([.[$a].host, .[$b].host, .[$c].host, .[$m].host, .[$n].host, .["matrix-registry"].host] | all(endswith(".kurra.test")))' >/dev/null
 }
-mx_check "two hosted registries and the matrix mirror exist through the admin API, each with its own hostname" registries_listed
+mx_check "three hosted registries and three mirrors exist through the admin API, each with its own hostname" registries_listed
 
 mx_check "unauthenticated /v2/ answers 401" hstatus "$HA" 401 "https://${PA}/v2/"
 challenge_is_own() {
@@ -166,25 +270,39 @@ mx_check "an unknown registry hostname is a 404" hstatus "nobody${RUNID}.${HOSTR
 mx_check "the API host does not serve a registry hostname's /v2/ (404)" mx_status 404 "${MX_BASE}/v2/"
 
 mx_check "crane auth login stores the token as the registry password" login a "$PA" "$MX_TOKEN"
-login a "$PB" "$MX_TOKEN" >/dev/null 2>&1 || fail_setup "login to ${PB}"
-login a "$PM" "$MX_TOKEN" >/dev/null 2>&1 || fail_setup "login to ${PM}"
-bad_login() { login bad "$PA" "wrong-password" && crane_run bad ls "${PA}/team/app"; }
+for p in "$PB" "$PC" "$P1" "$P2" "$PM"; do
+  login a "$p" "$MX_TOKEN" >/dev/null 2>&1 || fail_setup "login to ${p}"
+done
+bad_login() { login bad "$PA" "wrong-password" && crane_run bad ls "${PA}/${TP}/app"; }
 mx_check_fails "a wrong password is rejected (401)" '401|UNAUTHORIZED|unauthorized' bad_login
 
-# ----------------------------------------------------------------- hosted
-mkdir -p "$WORK/layer"
-printf 'hello from the matrix %s\n' "$RUNID" >"$WORK/layer/hello.txt"
-tar -C "$WORK/layer" -cf "$WORK/layer.tar" hello.txt
-APP="${PA}/team/app"
+# ------------------------------------------------------------ strict mode
+SPFX="${PC}/${STP}"
+strict_push() { crane_run a append -f /work/layer.tar -t "${SPFX}/app:v1"; }
+mx_check_fails "strict mode refuses a push to a repository no reservation covers (DENIED)" 'DENIED|strict mode' strict_push
+strict_message() {
+  local out
+  out="$(strict_push 2>&1 || true)"
+  printf '%s' "$out" | grep -Eqi "no reservation of this registry covers the repository \"${STP}/app\"" || { echo "$out"; return 1; }
+}
+mx_check "the refusal names the repository and strict mode" strict_message
+strict_stored_nothing() { hstatus "$HC" 404 "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PC}/v2/${STP}/app/manifests/v1"; }
+mx_check "the refused push stored nothing" strict_stored_nothing
+mx_check "reserving the prefix on the strict registry answers 201" expect_status 201 reserve "$REG_C" "$STP"
+mx_check "after the reservation the same push succeeds" strict_push
+strict_sibling() { crane_run a append -f /work/layer.tar -t "${PC}/${STP}-two/app:v1"; }
+mx_check_fails "a name that only shares the prefix's letters is still refused" 'DENIED|strict mode' strict_sibling
 
+# ----------------------------------------------------------------- hosted
+APP="${PA}/${TP}/app"
 push_new_image() { crane_run a append -f /work/layer.tar -t "${APP}:v1"; }
 mx_check "crane append pushes a new image to a hosted registry" push_new_image
+DIG1="$(digest_of "${APP}:v1" 2>/dev/null || true)"
 
 pulled_digest_matches() {
-  local pushed pulled
-  pushed="$(crane_run a digest "${APP}:v1")"
-  pulled="$(crane_run a manifest "${APP}:v1" | sha256_stdin)"
-  [ "$pushed" = "$pulled" ] || { echo "HEAD digest ${pushed} != sha256(GET manifest) ${pulled}"; return 1; }
+  local pulled
+  pulled="$(manifest_sha "${APP}:v1")"
+  [ "$DIG1" = "$pulled" ] || { echo "HEAD digest ${DIG1} != sha256(GET manifest) ${pulled}"; return 1; }
 }
 mx_check "crane digest (HEAD) matches the sha256 of the GET manifest" pulled_digest_matches
 
@@ -194,9 +312,16 @@ mx_check "crane pull of the pushed image succeeds" pull_tar
 tags_listed() { [ "$(crane_run a ls "$APP" | tr '\n' ' ')" = "v1 " ]; }
 mx_check "crane ls lists the pushed tag" tags_listed
 
+address_in_reference() {
+  local ref
+  ref="$(crane_run a digest --full-ref "${APP}:v1")"
+  [ "$ref" = "${APP}@${DIG1}" ] || { echo "full reference: ${ref}"; return 1; }
+}
+mx_check "the printed reference carries the registry's own host" address_in_reference
+
 head_manifest() {
   local h
-  h="$(hc "$HA" -I "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PA}/v2/team/app/manifests/v1")"
+  h="$(hc "$HA" -I "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PA}/v2/${TP}/app/manifests/v1")"
   printf '%s' "$h" | head -1 | grep -q ' 200' || { echo "$h"; return 1; }
   printf '%s' "$h" | grep -qi '^docker-content-digest: sha256:' || { echo "$h"; return 1; }
   printf '%s' "$h" | grep -qi '^content-length: [1-9]' || { echo "$h"; return 1; }
@@ -206,7 +331,7 @@ mx_check "HEAD manifest answers 200 with Docker-Content-Digest and Content-Lengt
 head_blob() {
   local d h
   d="$(crane_run a manifest "${APP}:v1" | jq -r '.layers[0].digest')"
-  h="$(hc "$HA" -I "${AUTHH[@]}" "https://${PA}/v2/team/app/blobs/${d}")"
+  h="$(hc "$HA" -I "${AUTHH[@]}" "https://${PA}/v2/${TP}/app/blobs/${d}")"
   printf '%s' "$h" | head -1 | grep -q ' 200' || { echo "$h"; return 1; }
   printf '%s' "$h" | grep -qi '^content-length: [1-9]' || { echo "$h"; return 1; }
 }
@@ -215,7 +340,7 @@ mx_check "HEAD blob answers 200 with Content-Length" head_blob
 blob_range() {
   local d part
   d="$(crane_run a manifest "${APP}:v1" | jq -r '.layers[0].digest')"
-  part="$(hc "$HA" "${AUTHH[@]}" -H 'Range: bytes=0-3' -w ' %{http_code}' "https://${PA}/v2/team/app/blobs/${d}" | tail -c 5)"
+  part="$(hc "$HA" "${AUTHH[@]}" -H 'Range: bytes=0-3' -w ' %{http_code}' "https://${PA}/v2/${TP}/app/blobs/${d}" | tail -c 5)"
   [ "$part" = " 206" ] || { echo "ranged blob read answered ${part}"; return 1; }
 }
 mx_check "a ranged blob read is a 206" blob_range
@@ -226,33 +351,79 @@ skopeo_pull() {
 }
 mx_check "skopeo copies the pushed image out of the registry" skopeo_pull
 
+skopeo_digest_same() {
+  [ "$(sha256_stdin <"${WORK}/skopeo-out/manifest.json")" = "$DIG1" ] || { echo "skopeo's manifest hashes differently from ${DIG1}"; return 1; }
+}
+mx_check "the manifest skopeo copied out hashes to the pushed digest" skopeo_digest_same
+
 skopeo_push() {
-  skopeo_run a copy --authfile /cfg/config.json dir:/work/skopeo-out "docker://${PA}/team/from-skopeo:v1"
-  crane_run a digest "${PA}/team/from-skopeo:v1" | grep -q '^sha256:'
+  skopeo_run a copy --authfile /cfg/config.json dir:/work/skopeo-out "docker://${PA}/${TP}/from-skopeo:v1"
+  crane_run a digest "${PA}/${TP}/from-skopeo:v1" | grep -q '^sha256:'
 }
 mx_check "skopeo pushes an image into the registry" skopeo_push
 
 copy_from_mirror() {
   local src dst
   src="$(crane_run a digest "${PM}/library/hello-world:latest")"
-  crane_run a copy "${PM}/library/hello-world:latest" "${PA}/library/hello-world:latest"
-  dst="$(crane_run a digest "${PA}/library/hello-world:latest")"
+  crane_run a copy "${PM}/library/hello-world:latest" "${PA}/${TP}/hello-world:latest"
+  dst="$(crane_run a digest "${PA}/${TP}/hello-world:latest")"
   [ "$src" = "$dst" ] || { echo "source ${src} != copy ${dst}"; return 1; }
 }
 mx_check "crane copy from the mirror into a hosted registry keeps the digest" copy_from_mirror
 
 published_audited() {
-  mx_api "${T}/audit-events?limit=200" | jq -e --arg r "docker/${SA}/team/app@v1" 'any(.data[]; .action == "hosted.publish" and .artifact == $r)' >/dev/null
+  mx_api "${T}/audit-events?limit=200" | jq -e --arg r "docker/${SA}/${TP}/app@v1" 'any(.data[]; .action == "hosted.publish" and .artifact == $r)' >/dev/null
 }
 mx_check "the push is recorded in the audit log" published_audited
 
-# -------------------------------------------------------------- isolation
-mx_check_fails "the same repository in the other hosted registry is a miss" 'MANIFEST_UNKNOWN|NAME_UNKNOWN|not found|404' \
-  crane_run a manifest "${PB}/team/app:v1"
+# ----------------------------------------------------- duplicate publish
+repush_same() { crane_run a push /work/pulled.tar "${APP}:v1"; }
+mx_check "pushing the same image again to the same tag succeeds" repush_same
+same_after_repush() { [ "$(digest_of "${APP}:v1")" = "$DIG1" ] && [ "$(manifest_sha "${APP}@${DIG1}")" = "$DIG1" ]; }
+mx_check "the digest and the served bytes are unchanged after the repeat push" same_after_repush
+repush_tags() { [ "$(crane_run a ls "$APP" | tr '\n' ' ')" = "v1 " ]; }
+mx_check "the tag list is unchanged after the repeat push" repush_tags
+
+move_tag() { crane_run a append -f /work/layer2.tar -t "${APP}:v1"; }
+mx_check "another image pushed under the same tag is accepted: tags are mutable" move_tag
+DIG2="$(digest_of "${APP}:v1" 2>/dev/null || true)"
+tag_moved() { [ -n "$DIG2" ] && [ "$DIG2" != "$DIG1" ]; }
+mx_check "the tag now names the other image" tag_moved
+original_bytes_kept() { [ "$(manifest_sha "${APP}@${DIG1}")" = "$DIG1" ]; }
+mx_check "the first image's digest still serves its original bytes" original_bytes_kept
+restore_tag() { crane_run a tag "${APP}@${DIG1}" v1 && [ "$(digest_of "${APP}:v1")" = "$DIG1" ]; }
+mx_check "the tag can be pointed back at the first image by digest" restore_tag
+
+# ---------------------------------------------- unlist: delete a tag only
+unlist_tag() {
+  crane_run a tag "${APP}@${DIG1}" old
+  crane_run a delete "${APP}:old"
+  [ "$(crane_run a ls "$APP" | grep -c '^old$')" = 0 ]
+}
+mx_check "deleting a tag unlists it from the tag list" unlist_tag
+unlisted_still_pullable() { [ "$(manifest_sha "${APP}@${DIG1}")" = "$DIG1" ] && [ "$(digest_of "${APP}:v1")" = "$DIG1" ]; }
+mx_check "the image stays pullable by digest and by its other tag after the tag was deleted" unlisted_still_pullable
+no_deprecate_route() { hstatus "$HA" 405 -X PATCH "${AUTHH[@]}" "https://${PA}/v2/${TP}/app/manifests/v1"; }
+mx_check "the protocol has no deprecate: a write method the spec does not define is refused (405)" no_deprecate_route
+
+# -------------------------------------------------- independent registries
+IMG_B="${PB}/${TP}/app"
+push_to_b() { crane_run a append -f /work/layer2.tar -t "${IMG_B}:v1"; }
+mx_check "the same repository name in a second hosted registry takes its own image" push_to_b
+independent() {
+  local a b
+  a="$(digest_of "${APP}:v1")"
+  b="$(digest_of "${IMG_B}:v1")"
+  [ "$a" = "$DIG1" ] && [ "$b" != "$a" ] && [ "$(crane_run a ls "$IMG_B" | tr '\n' ' ')" = "v1 " ] \
+    || { echo "A ${a}, B ${b}, A was ${DIG1}"; return 1; }
+}
+mx_check "the same name in two hosted registries is two independent images" independent
+mx_check_fails "an image of one hosted registry is a miss in the other" 'MANIFEST_UNKNOWN|NAME_UNKNOWN|not found|404' \
+  crane_run a manifest "${PB}/${TP}/from-skopeo:v1"
 cross_registry_blob() {
   local d
-  d="$(crane_run a manifest "${APP}:v1" | jq -r '.layers[0].digest')"
-  crane_run a blob "${PB}/team/app@${d}"
+  d="$(crane_run a manifest "${PA}/${TP}/from-skopeo:v1" | jq -r '.layers[0].digest')"
+  crane_run a blob "${PB}/${TP}/from-skopeo@${d}"
 }
 mx_check_fails "a blob of one hosted registry is not served by another" '404|BLOB_UNKNOWN|NAME_UNKNOWN|not found' cross_registry_blob
 
@@ -263,19 +434,190 @@ mx_check "a read-only token pulls" ro_pull
 ro_push() { crane_run ro append -f /work/layer.tar -t "${APP}:ro"; }
 mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission' ro_push
 
-# ---------------------------------------------------------------- removal
-removed_pull_fails() {
-  [ "$(mx_api -o /dev/null -w '%{http_code}' -X DELETE "${T}/registries/${REG_A}")" = 204 ] || { echo "remove did not answer 204"; return 1; }
-  hstatus "$HA" 404 "${AUTHH[@]}" "https://${PA}/v2/team/app/manifests/v1"
+# ---------------------------------------------------------------- oversize
+big_blob() { crane_run a append -f /work/big.tar -t "${PA}/${TP}/big:v1"; }
+mx_check_fails "an oversize layer (~2 MiB, the stack sets 1 MiB) is rejected with 413" 'SIZE_INVALID|413|exceeds' big_blob
+big_not_stored() { hstatus "$HA" 404 "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PA}/v2/${TP}/big/manifests/v1"; }
+mx_check "the rejected oversize push stored no manifest" big_not_stored
+big_manifest() {
+  hc "$HA" -o /dev/null -w '%{http_code}' -X PUT "${AUTHH[@]}" -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' \
+    --data-binary "@${WORK}/big-manifest.json" "https://${PA}/v2/${TP}/bigmanifest/manifests/v1"
 }
-mx_check "an admin removal makes the registry a 404 at once" removed_pull_fails
-restore_brings_back() {
-  [ "$(mx_api -o /dev/null -w '%{http_code}' -X POST "${T}/registries/${REG_A}/restore")" = 200 ] || { echo "restore did not answer 200"; return 1; }
+mx_check "an oversize manifest (5 MiB, the limit is 4 MiB) is rejected with 413" expect_status 413 big_manifest
+
+# ----------------------------------------------- remove one image, restore
+RM="${PA}/${TP}/rm"
+mx_check "push the image used for removal" crane_run a append -f /work/layer2.tar -t "${RM}:v1"
+RMD="$(digest_of "${RM}:v1" 2>/dev/null || true)"
+mx_check "an administrator's removal of the image answers 200" expect_status 200 remove_image "$REG_A" "${TP}/rm" v1
+removed_pinned_fails() { crane_run a manifest "${RM}@${RMD}"; }
+mx_check_fails "a pull pinned to the removed digest fails (MANIFEST_UNKNOWN)" 'MANIFEST_UNKNOWN|not found|404' removed_pinned_fails
+removed_tag_fails() { crane_run a manifest "${RM}:v1"; }
+mx_check_fails "a pull by the removed tag fails too" 'MANIFEST_UNKNOWN|not found|404|NAME_UNKNOWN' removed_tag_fails
+repush_removed() { crane_run a append -f /work/layer2.tar -t "${RM}:v1"; }
+mx_check_fails "the removed image cannot be pushed again (DENIED, tombstoned digest)" 'DENIED|409|removed' repush_removed
+mx_check "restoring the image answers 200" expect_status 200 restore_image "$REG_A" "${TP}/rm" "$RMD"
+restored_pull() { [ "$(digest_of "${RM}:v1")" = "$RMD" ] && crane_run a pull "${RM}:v1" /work/restored.tar; }
+mx_check "after the restore the pinned image and its tag pull again" restored_pull
+
+# ------------------------------------------------ remove one whole registry
+removed_registry_404() {
+  [ "$(admin DELETE "${T}/registries/${REG_A}")" = 204 ] || { echo "remove did not answer 204"; return 1; }
+  hstatus "$HA" 404 "${AUTHH[@]}" "https://${PA}/v2/${TP}/app/manifests/v1"
+}
+mx_check "an admin removal of the registry makes it a 404 at once" removed_registry_404
+registry_restore_brings_back() {
+  [ "$(admin POST "${T}/registries/${REG_A}/restore")" = 200 ] || { echo "restore did not answer 200"; return 1; }
   crane_run a manifest "${APP}:v1" >/dev/null
 }
-mx_check "the restore route brings the registry back with its content" restore_brings_back
+mx_check "the restore route brings the registry back with its content" registry_restore_brings_back
 
-# ----------------------------------------------------------------- mirror
+# ------------------------------------------------------------ Docker daemons
+# daemon NAME: the container running that docker daemon.
+daemon_name() { echo "kurra-matrix-dind-$1-${MX_RUN}"; }
+dk() { # MODE ARGS...: the docker CLI of that mode's daemon
+  local m="$1"
+  shift
+  docker exec "$(daemon_name "$m")" docker "$@"
+}
+start_daemon() { # MODE (classic|containerd)
+  local mode="$1" ns name snapshotter=false
+  ns="kurra-matrix-dindns-${mode}-${MX_RUN}"
+  name="$(daemon_name "$mode")"
+  start_holder "$ns"
+  if [ "$mode" = containerd ]; then snapshotter=true; fi
+  docker run -d --privileged --name "$name" --label "kurra-matrix=${MX_RUN}" --network "container:${ns}" \
+    -e DOCKER_TLS_CERTDIR= -v "${CA}:/ca.pem:ro" "$DIND_IMG" --feature "containerd-snapshotter=${snapshotter}" >/dev/null || return 1
+  # The removal carries -v so the daemon's anonymous volume goes too.
+  mx_on_exit "docker rm -f -v '${name}'"
+  local i
+  for i in $(seq 1 90); do
+    docker exec "$name" docker info >/dev/null 2>&1 && break
+    sleep 1
+  done
+  docker exec "$name" docker info >/dev/null 2>&1 || return 1
+  for h in "$PA" "$PB" "$PC"; do
+    docker exec "$name" sh -c "mkdir -p /etc/docker/certs.d/${h} && cp /ca.pem /etc/docker/certs.d/${h}/ca.crt"
+  done
+  dk "$mode" login "$PA" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 &&
+    dk "$mode" login "$PC" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1
+}
+
+docker_checks() { # MODE
+  local mode="$1" repo pfx img dd
+  repo="${TP}/dk-${mode}"
+  img="${PA}/${repo}:v1"
+  pfx="dk${mode}${RUNID}"
+  mx_check "docker (${mode} image store): the daemon starts and trusts the registry certificate" start_daemon "$mode"
+  if ! dk "$mode" info >/dev/null 2>&1; then
+    mx_skip "docker (${mode}) checks" "the daemon did not start"
+    return
+  fi
+  store_is_expected() {
+    if [ "$mode" = containerd ]; then
+      dk "$mode" info -f '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter'
+    else
+      ! dk "$mode" info -f '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter'
+    fi
+  }
+  mx_check "docker (${mode}): the daemon uses the ${mode} image store" store_is_expected
+
+  build_image() { tar -C "$WORK/layer" -c hello.txt | docker exec -i "$(daemon_name "$mode")" docker import - "$1"; }
+  mx_check "docker (${mode}): build an image to push" build_image "kurra-matrix/dk:${mode}"
+  dk "$mode" tag "kurra-matrix/dk:${mode}" "$img" || true
+  push_ok() { dk "$mode" push "$img" | tee "$WORK/dk-push-${mode}.out" | grep -q 'digest: sha256:'; }
+  mx_check "docker (${mode}): docker push to a reserved prefix of a hosted registry succeeds" push_ok
+  DDIG="$(grep -o 'sha256:[0-9a-f]\{64\}' "$WORK/dk-push-${mode}.out" | tail -1)"
+  push_digest_matches() { [ -n "$DDIG" ] && [ "$(digest_of "$img")" = "$DDIG" ]; }
+  mx_check "docker (${mode}): the digest docker printed is the one the registry serves" push_digest_matches
+  pull_back() { dk "$mode" rmi "$img" >/dev/null && dk "$mode" pull "$img" >/dev/null; }
+  mx_check "docker (${mode}): docker pull brings the image back after it was removed locally" pull_back
+  prefix_shown() {
+    dk "$mode" image inspect "$img" -f '{{json .RepoDigests}}' | grep -q "${PA}/${repo}@${DDIG}" || {
+      dk "$mode" image inspect "$img" -f '{{json .RepoDigests}}'
+      return 1
+    }
+  }
+  mx_check "docker (${mode}): the pulled image's RepoDigests carry the registry's own host" prefix_shown
+  listed_with_host() { dk "$mode" images --format '{{.Repository}}:{{.Tag}}' | grep -q "^${PA}/${repo}:v1$"; }
+  mx_check "docker (${mode}): docker images lists the reference with the registry's own host" listed_with_host
+
+  # Strict mode through docker: the daemon prints the registry's message.
+  dk "$mode" tag "kurra-matrix/dk:${mode}" "${PC}/${pfx}/app:v1" || true
+  strict_docker() { dk "$mode" push "${PC}/${pfx}/app:v1"; }
+  mx_check_fails "docker (${mode}): docker push to a repository no reservation covers is refused" 'error from registry:.*strict mode|no reservation' strict_docker
+  mx_check "docker (${mode}): reserving the prefix answers 201" expect_status 201 reserve "$REG_C" "$pfx"
+  mx_check "docker (${mode}): after the reservation docker push succeeds" bash -c "docker exec '$(daemon_name "$mode")' docker push '${PC}/${pfx}/app:v1' | grep -q 'digest: sha256:'"
+
+  # Removal and restore: a pinned pull fails, then works again.
+  local rmref="${PA}/${TP}/dkrm-${mode}"
+  dk "$mode" tag "kurra-matrix/dk:${mode}" "${rmref}:v1" || true
+  dk "$mode" push "${rmref}:v1" >"$WORK/dk-rm-${mode}.out" 2>&1 || true
+  dd="$(grep -o 'sha256:[0-9a-f]\{64\}' "$WORK/dk-rm-${mode}.out" | tail -1)"
+  mx_check "docker (${mode}): an administrator's removal of the pushed image answers 200" expect_status 200 remove_image "$REG_A" "${TP}/dkrm-${mode}" v1
+  dk "$mode" rmi "${rmref}:v1" >/dev/null 2>&1 || true
+  removed_pull() { dk "$mode" pull "${rmref}@${dd}"; }
+  mx_check_fails "docker (${mode}): a pull pinned to the removed digest fails" 'not found|manifest unknown|MANIFEST_UNKNOWN|404' removed_pull
+  mx_check "docker (${mode}): the restore answers 200" expect_status 200 restore_image "$REG_A" "${TP}/dkrm-${mode}" "$dd"
+  restored_pull_docker() { dk "$mode" pull "${rmref}@${dd}" >/dev/null; }
+  mx_check "docker (${mode}): after the restore the pinned pull works" restored_pull_docker
+}
+
+docker_checks classic
+docker_checks containerd
+
+# ----------------------------------------------------------------- mirrors
+mirror_pull_ref() { crane_run a pull "$1" "/work/m-$(echo "$1" | tr '/:@' '___').tar"; } # REF
+mx_check "mirror without a credential: crane pull of an image behind the upstream's token flow" mirror_pull_ref "${P1}/${UP}/anon:v1"
+mx_check "mirror with a credential: crane pull of an image behind the upstream's token flow" mirror_pull_ref "${P2}/${UP}/cred:v1"
+mirror_address() {
+  local ref
+  ref="$(crane_run a digest --full-ref "${P1}/${UP}/anon:v1")"
+  case "$ref" in "${P1}/${UP}/anon@sha256:"*) ;; *) echo "full reference: ${ref}"; return 1 ;; esac
+}
+mx_check "mirror: the printed reference carries the mirror's own host" mirror_address
+mirror_same_digest() {
+  local a b
+  a="$(digest_of "${P1}/${UP}/anon:v1")"
+  b="$(manifest_sha "${P1}/${UP}/anon:v1")"
+  [ "$a" = "$b" ] || { echo "HEAD ${a} != sha256(GET) ${b}"; return 1; }
+}
+mx_check "mirror: the digest of a pulled image agrees between HEAD and the served bytes" mirror_same_digest
+
+no_auth_seen() {
+  local reqs
+  reqs="$(fake_requests | jq -r '.[]')"
+  printf '%s\n' "$reqs" | grep -E "${UP}.*anon" | grep -q . || { echo "the mirror made no upstream requests:"; printf '%s\n' "$reqs"; return 1; }
+  ! printf '%s\n' "$reqs" | grep -E "${UP}.*anon" | grep -q 'auth=basic' || { echo "a credential reached the upstream for the anonymous mirror:"; printf '%s\n' "$reqs"; return 1; }
+  printf '%s\n' "$reqs" | grep -E "token.*${UP}.*anon" | grep -q 'auth=none' || { echo "the anonymous token request carried an Authorization:"; printf '%s\n' "$reqs"; return 1; }
+}
+mx_check "the mirror without a credential asked the upstream for an anonymous token and sent no credential" no_auth_seen
+credential_seen() {
+  local reqs
+  reqs="$(fake_requests | jq -r '.[]')"
+  printf '%s\n' "$reqs" | grep -E "^index GET /token.*${UP}.*cred" | grep -q 'auth=basic' \
+    || { echo "the token request carried no credential:"; printf '%s\n' "$reqs"; return 1; }
+  printf '%s\n' "$reqs" | grep -E "^index GET /v2/${UP}/cred/blobs/" | grep -q 'auth=bearer-cred' \
+    || { echo "the credentialed blob request was not made with the credentialed token:"; printf '%s\n' "$reqs"; return 1; }
+}
+mx_check "the credentialed mirror sent the credential to the upstream's token endpoint and used the token it earned" credential_seen
+files_host_clean() {
+  local reqs
+  reqs="$(fake_requests | jq -r '.[]')"
+  printf '%s\n' "$reqs" | grep -q '^files GET /blob/' || { echo "no blob was fetched from the second host:"; printf '%s\n' "$reqs"; return 1; }
+  ! printf '%s\n' "$reqs" | grep '^files ' | grep -vq 'auth=none' || { echo "an Authorization header reached the host the blobs redirect to:"; printf '%s\n' "$reqs"; return 1; }
+}
+mx_check "no Authorization header ever reached the second host the upstream redirects blobs to" files_host_clean
+
+mx_check_fails "mirror: crane copy into the mirror is refused (UNSUPPORTED)" 'UNSUPPORTED|pull-through only' \
+  crane_run a copy "${PA}/${TP}/hello-world:latest" "${PM}/library/hello-world:matrix-push"
+mirror_challenge_is_own() {
+  local h
+  h="$(hhdr "$MIRROR_HOST" www-authenticate "https://${PM}/v2/")"
+  printf '%s' "$h" | grep -q "realm=\"https://${PM}/v2/token\"" || { echo "challenge: ${h}"; return 1; }
+}
+mx_check "mirror: the 401 challenge realm is the mirror's own, never an upstream's" mirror_challenge_is_own
+
 head_mirror_manifest() {
   local h
   h="$(hc "$MIRROR_HOST" -I "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PM}/v2/library/hello-world/manifests/latest")"
@@ -284,15 +626,6 @@ head_mirror_manifest() {
   printf '%s' "$h" | grep -qi '^content-length: [1-9]' || { echo "$h"; return 1; }
 }
 mx_check "mirror: HEAD manifest answers 200 with Docker-Content-Digest and Content-Length" head_mirror_manifest
-
-mirror_digest_agrees() {
-  local head get
-  head="$(crane_run a digest "${PM}/library/hello-world:latest")"
-  get="$(crane_run a manifest "${PM}/library/hello-world:latest" | sha256_stdin)"
-  [ "$head" = "$get" ] || { echo "HEAD digest ${head} != sha256(GET manifest) ${get}"; return 1; }
-}
-mx_check "mirror: crane digest (HEAD) matches the sha256 of the GET manifest" mirror_digest_agrees
-
 mirror_head_blob() {
   local d h
   d="$(crane_run a manifest "${PM}/library/hello-world:latest" | jq -r '.config.digest')"
@@ -302,18 +635,69 @@ mirror_head_blob() {
 }
 mx_check "mirror: HEAD blob answers 200 with Content-Length" mirror_head_blob
 
-mirror_pull() { crane_run a pull "${PM}/library/hello-world:latest" /work/hello-world.tar && test -s "${WORK}/hello-world.tar"; }
-mx_check "mirror: crane pull of the mirrored image succeeds" mirror_pull
-mx_check "mirror: HEAD blob still answers 200 once the blob is cached" mirror_head_blob
-
-mx_check_fails "mirror: crane copy into the mirror is refused (UNSUPPORTED)" 'UNSUPPORTED|pull-through only' \
-  crane_run a copy "${PA}/library/hello-world:latest" "${PM}/library/hello-world:matrix-push"
-
-mirror_challenge_is_own() {
+# ------------------------------------- reserved prefix on every mirror
+cache_reserved() { mirror_pull_ref "${P1}/${RP}/app:v1" && mirror_pull_ref "${P2}/${RP}/app:v1"; }
+mx_check "the mirrors serve, and cache, a repository before it is reserved" cache_reserved
+RPD="$(digest_of "${P1}/${RP}/app:v1" 2>/dev/null || true)"
+RPL="$(crane_run a manifest "${P1}/${RP}/app:v1" 2>/dev/null | jq -r '.layers[0].digest // empty' || true)"
+RES_JSON="$(mx_api -X POST -d "{\"pattern\":\"${RP}\"}" "${T}/registries/${REG_A}/reservations")"
+RES_ID="$(printf '%s' "$RES_JSON" | jq -r '.id // empty')"
+mx_check "reserving a prefix the mirrors serve answers 201" bash -c "[ -n '${RES_ID}' ]"
+reservation_warns() { printf '%s' "$RES_JSON" | jq -e '[.warnings[]? | .code // .type // .kind // .] | tostring | test("public_prefix")' >/dev/null || { echo "$RES_JSON"; return 1; }; }
+mx_check "the reservation response carries the public_prefix warning" reservation_warns
+reserved_denied() {
   local h
-  h="$(hhdr "$MIRROR_HOST" www-authenticate "https://${PM}/v2/")"
-  printf '%s' "$h" | grep -q "realm=\"https://${PM}/v2/token\"" || { echo "challenge: ${h}"; return 1; }
+  for h in "$H1" "$H2"; do
+    hstatus "$h" 403 "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${h}:${HOSTREG_PORT}/v2/${RP}/app/manifests/v1" || return 1
+    hstatus "$h" 403 "${AUTHH[@]}" "https://${h}:${HOSTREG_PORT}/v2/${RP}/app/tags/list" || return 1
+  done
 }
-mx_check "mirror: the 401 challenge realm is the mirror's own, never an upstream's" mirror_challenge_is_own
+mx_check "every mirror answers 403 for a reserved prefix: tag manifest and tag list" reserved_denied
+cached_denied() {
+  [ -n "$RPD" ] && [ -n "$RPL" ] || { echo "nothing was cached before the reservation"; return 1; }
+  hstatus "$H1" 403 "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${H1}:${HOSTREG_PORT}/v2/${RP}/app/manifests/${RPD}" || return 1
+  hstatus "$H1" 403 "${AUTHH[@]}" "https://${H1}:${HOSTREG_PORT}/v2/${RP}/app/blobs/${RPL}"
+}
+mx_check "the manifest and the layer cached earlier are a 403 too" cached_denied
+reserved_pull() { crane_run a pull "${P1}/${RP}/app:v1" /work/reserved.tar; }
+mx_check_fails "crane pull through the mirror stops with a 403 for the reserved prefix" '403|DENIED' reserved_pull
+lift() { [ -n "$RES_ID" ] && [ "$(admin DELETE "${T}/registries/${REG_A}/reservations/${RES_ID}")" = 204 ]; }
+mx_check "lifting the reservation answers 204" lift
+lifted_ok() { crane_run a manifest "${P1}/${RP}/app:v1" >/dev/null; }
+mx_check "after the reservation is lifted the mirror serves the repository again" lifted_ok
+
+# Only a reservation denies: a repository that was merely hosted is still served.
+mx_check "host a repository on registry B that the upstream also serves" crane_run a append -f /work/layer.tar -t "${PB}/${EP}/app:v1"
+hosted_not_denied() {
+  crane_run a manifest "${P1}/${EP}/app:v1" >/dev/null && crane_run a pull "${P1}/${EP}/app:v1" /work/evh.tar
+}
+mx_check "the ever-hosted record does not feed the mirror deny list: the mirror still serves that repository" hosted_not_denied
+ever_hosted_listed() { mx_api "${T}/ever-hosted?ecosystem=docker" | jq -e --arg n "${EP}/app" 'tostring | contains($n)' >/dev/null; }
+mx_check "the repository is in the ever-hosted record" ever_hosted_listed
+ever_hosted_release() { [ "$(admin DELETE "${T}/ever-hosted?ecosystem=docker&name=${EP}/app&confirm=true")" = 204 ]; }
+mx_check "an administrator can release an ever-hosted repository (confirmed)" ever_hosted_release
+
+# ------------------------------------------------------------ conformance
+# conformance CATEGORY: the OCI Distribution suite, one category at a time in
+# repositories of its own (a deleted manifest's digest cannot be pushed again).
+conformance() {
+  local cat="$1" flags=() c on ns
+  for c in PULL PUSH CONTENT_DISCOVERY CONTENT_MANAGEMENT; do
+    on=0
+    [ "$c" = "$cat" ] && on=1
+    flags+=(-e "OCI_TEST_${c}=${on}")
+  done
+  ns="$(printf '%s' "$cat" | tr 'A-Z_' 'a-z-')"
+  mkdir -p "${WORK}/conf-${ns}"
+  docker run --rm --label "kurra-matrix=${MX_RUN}" --network "container:${OCI_NS}" -v "${CA}:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem \
+    -e "OCI_ROOT_URL=https://${PA}" -e OCI_USERNAME=matrix -e "OCI_PASSWORD=${MX_TOKEN}" \
+    -e "OCI_NAMESPACE=${CP}/${ns}" -e "OCI_CROSSMOUNT_NAMESPACE=${CP}/${ns}-other" "${flags[@]}" \
+    -e OCI_AUTOMATIC_CROSSMOUNT=true -e OCI_DELETE_MANIFEST_BEFORE_BLOBS=1 \
+    -v "${WORK}/conf-${ns}:/report" -e OCI_REPORT_DIR=/report "$CONF_IMG" 2>&1 | tail -n 25
+  return "${PIPESTATUS[0]}"
+}
+for cat in PULL PUSH CONTENT_DISCOVERY CONTENT_MANAGEMENT; do
+  mx_check "the OCI Distribution conformance suite passes: ${cat}" conformance "$cat"
+done
 
 mx_finish

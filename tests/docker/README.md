@@ -6,21 +6,27 @@ on the registry hostname listener, not on kurra's main port: see
 
 ## Real-client matrix (recommended)
 
-`make test-clients-oci` runs crane and skopeo against an isolated stack built
-from the committed tree (`make test-clients-stack-up`): two hosted registries
-created by the script, and the stack's `matrix-registry` mirror of a throwaway
-registry that holds `library/hello-world`. It covers login per host, push and
-pull with the digest unchanged, tag listing, HEAD and ranged reads, the audit
-record, isolation between registries, a read-only token, admin removal and
-restore, and the mirror's cache path and refused pushes. No external registry is
-contacted. See the `test-clients-oci` row of [../README.md](../README.md) for
-the full list.
+`make test-clients-oci` runs crane, skopeo, two Docker daemons (classic and
+containerd image store) and the OCI Distribution conformance suite against an
+isolated stack built from the committed tree (`make test-clients-stack-up`):
+three hosted registries and two mirrors created by the script, of a throwaway
+fake registry (`tests/scripts/matrix/files/fake-oci-registry.py`) that runs a
+public registry's token flow and redirects blobs to a second host name, plus the
+stack's `matrix-registry` mirror of a throwaway registry that holds
+`library/hello-world`. It covers login per host, strict mode and reservations,
+push and pull with the digest unchanged, tag moves and unlisting, HEAD and
+ranged reads, the audit record, isolation between registries, a read-only token,
+oversize pushes, an administrator's removal and restore of an image and of a
+registry, and the mirrors' credential handling, deny list, cache and refused
+pushes. No external registry is contacted. See the `test-clients-oci` row of
+[../README.md](../README.md) for the full list.
 
 The clients run in containers with `--add-host` and the stack's wildcard
 certificate as their CA file, because a registry hostname has to resolve to the
-machine running the stack and the certificate has to be trusted. The Docker
-daemon is not used: it would have to resolve and trust the hostname from inside
-its own VM.
+machine running the stack and the certificate has to be trusted. Each Docker
+daemon is a privileged `docker:dind` container sharing the network namespace of
+a holder container that maps the registry hostnames to the host, and the
+certificate is installed in its `certs.d`.
 
 ## By hand
 
