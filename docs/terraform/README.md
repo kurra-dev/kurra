@@ -577,6 +577,16 @@ the version is removed, works after a restore and fails for good after a purge.
 `terraform_client_namespace_test.go` reserves a namespace and runs both clients
 against a mirror: modules and providers in the namespace fail `init` with the
 `403` wording above, and the same names in another namespace reach the upstream.
-`tests/scripts/matrix/terraform.sh`
-(`make test-clients-terraform`) runs the same clients against a stack built from
-the committed tree. See `tests/terraform/README.md`.
+`tests/scripts/matrix/terraform.sh` (`make test-clients-terraform`) runs both
+clients against a stack built from the committed tree, with two hosted registries
+and two mirrors (one with an upstream credential) of a throwaway fake registry
+whose files sit on a second port. It covers hosted module and provider installs
+by hostname (the hostname in `modules.json` and the lock file, archive `HEAD`,
+`Range` and `If-None-Match`, edited or foreign archive URLs, a wrong token),
+duplicate uploads that leave the original bytes untouched, strict mode refusing an
+unreserved namespace until it is reserved, write methods that are `405` because the
+protocols have no yank or deprecate, removal and restore of a pinned module and
+provider, the same name in two hosted registries, a mirror's credential reaching
+only the upstream's index host, a reserved namespace that is `403` on every mirror
+(a cached archive included) while a name that was only hosted is still served, and
+oversize uploads that are `413`. See `tests/terraform/README.md`.
