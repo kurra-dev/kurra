@@ -534,8 +534,15 @@ registry in strict mode and into one whose artifact is public on the tenant's
 mirror, then resolves it from the hosted registry and from the mirror that now
 denies it, and Maven resolves the same artifact from the hosted registry and the
 denying mirror (see [Namespace and trust](#namespace-and-trust)). The client
-matrix (`make test-clients-maven`) runs both clients against a hosted registry
-created for the run. Maven 4 and Ivy are not covered.
+matrix (`make test-clients-maven`) runs both clients against an isolated stack
+with two hosted registries and two mirrors (one with an upstream credential) of
+a throwaway repository whose jars redirect to a second host: deploys and
+publishes, resolution of releases and snapshots from hosted and mirror
+registries, idempotent and conflicting re-deploys, strict mode, removal and
+restore, the same coordinates in two registries, credential scoping (the
+Authorization header reaches only the upstream's index host), the guardrail, the
+mirror deny list with cached copies, and an oversize deploy. Maven 4 and Ivy are
+not covered.
 
 ## SLSA/in-toto build provenance: enterprise-only
 
@@ -576,13 +583,12 @@ available here.
   `groupId:artifactId`, so a public artifact with capital letters in its
   coordinates is not detected; the mirror deny list still refuses it once the
   artifact is deployed.
-- **Audit events** are not written for deploys and admin actions yet.
 - **A mirror's HEAD route**, a metadata time-to-live (every `maven-metadata.xml`
   request revalidates with the upstream unless it is inside a throttle window), a
   separate release or snapshot policy per mirror and checksum verification of the
   bytes a mirror caches are not implemented.
-- No `Range` requests on downloads, no `.meta/prefixes.txt` on a hosted registry
-  (a 404), no group or repository directory listing and no
+- No `.meta/prefixes.txt` on a hosted registry (a 404), no `Range` requests
+  against a mirror, no group or repository directory listing and no
   `archetype-catalog.xml` (a mirror answers 400 to a path that is not a layout
   path).
 - The sha1 and md5 sidecars a client sends are checked but never stored; kurra
