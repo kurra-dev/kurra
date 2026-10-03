@@ -184,22 +184,21 @@ type GoModuleHosted interface {
 	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
-// TerraformModulePublishExtension optionally serves a tenant's own
-// uploaded Terraform module instead of (or alongside) the
-// registry.terraform.io mirror — see Deps.TerraformModulePublish's doc.
-// Same Group B shape as GoModulePublishExtension: no write method here
-// at all, since the module registry protocol has no public write API to
-// mimic — the write side is a plain /api/v1 admin route registered
-// directly (enterprise/tfmodulepublish.RegisterRoutes, via
-// ExtendRoutes). ServeVersions backs the versions-list route;
-// ServeDownloadMeta backs the download-metadata route's 204 +
-// X-Terraform-Get redirect, pointed at kurra's own archive route using
-// tfmodulepublish.PublishedArchiveSentinel instead of a signed upstream-
-// URL token (there's no upstream URL to sign); ServeArchive backs that
-// archive route once terraformModuleArchiveHandler recognizes the
-// sentinel. All three report false (caller falls through to the mirror)
-// if nothing's been uploaded by that namespace/name/system(/version).
-type TerraformModulePublishExtension interface {
+// TerraformModuleHosted serves a tenant's own uploaded Terraform module
+// instead of (or alongside) the registry.terraform.io mirror — see
+// Deps.TerraformModuleHosted's doc. The implementation
+// (internal/terraformhosted) imports this package, so the router reaches
+// it through this interface. There's no write method: the module registry
+// protocol has no public write API to mimic, so the write side is a plain
+// /api/v1 admin route the implementation registers through ExtendRoutes.
+// ServeVersions backs the versions-list route; ServeDownloadMeta backs the
+// download-metadata route's 204 + X-Terraform-Get redirect, pointed at
+// kurra's own archive route with a signed token carrying a marker in place
+// of an upstream URL (there's no upstream URL to sign); ServeArchive backs
+// that archive route once terraformModuleArchiveHandler recognizes the
+// marker. All three report false (caller falls through to the mirror) if
+// nothing's been uploaded by that namespace/name/system(/version).
+type TerraformModuleHosted interface {
 	ServeVersions(c *gin.Context, principal auth.Principal, namespace, name, system string) (served bool)
 	ServeDownloadMeta(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
 	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
@@ -572,13 +571,11 @@ type Deps struct {
 	// don't exercise hosted registries) a hosted registry answers 404.
 	GoModuleHosted GoModuleHosted
 
-	// TerraformModulePublish optionally serves a tenant's own uploaded
-	// Terraform modules. Nil (the default) means every module-registry
-	// request is the registry.terraform.io mirror, and the admin upload
-	// endpoint isn't registered at all. A real implementation is an
-	// enterprise-only capability — see TerraformModulePublishExtension's
-	// doc and the architecture doc's "Extending kurra" section.
-	TerraformModulePublish TerraformModulePublishExtension
+	// TerraformModuleHosted serves a tenant's own uploaded Terraform
+	// modules alongside the registry.terraform.io mirror. cmd/kurra always
+	// sets it; when nil (router tests that don't exercise uploads) every
+	// module-registry request is the mirror.
+	TerraformModuleHosted TerraformModuleHosted
 
 	// ComposerHosted serves the Composer registries of kind hosted under
 	// /composer/<slug>/. cmd/kurra always sets it; when nil (router tests

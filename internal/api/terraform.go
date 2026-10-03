@@ -30,13 +30,10 @@ var (
 var terraformMetadataMaxBytes int64 = 8 << 20
 
 // publishedModuleMarkerPrefix is an unexported copy of
-// enterprise/tfmodulepublish.PublishedModuleMarkerPrefix's own value —
-// internal/api can't import an enterprise-tagged package (the OSS build
-// must still compile), and this is small/self-contained enough that
-// duplicating it beats inventing a shared seam just for one constant
-// (same call npm/maven/cargo/pypi's own small helpers already made
-// against their enterprise twins). See terraformModuleArchiveHandler's
-// doc for how this is used.
+// terraformhosted.PublishedModuleMarkerPrefix's own value: that package
+// imports this one, so this one can't import it back, and duplicating one
+// constant beats inventing a shared seam for it. See
+// terraformModuleArchiveHandler's doc for how this is used.
 const publishedModuleMarkerPrefix = "kurra-published-module:"
 
 // Expected routes (added to internal/api/router.go by whoever integrates
@@ -293,11 +290,10 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		namespace, name, system := c.Param("namespace"), c.Param("name"), c.Param("system")
 
-		// Try a tenant's own uploaded module first (an enterprise-only
-		// capability — see TerraformModulePublishExtension), falling
-		// through to the mirror only if nothing's been uploaded by this
-		// namespace/name/system.
-		if deps.TerraformModulePublish != nil && deps.TerraformModulePublish.ServeVersions(c, PrincipalFrom(c), namespace, name, system) {
+		// Try a tenant's own uploaded module first (Deps.TerraformModuleHosted),
+		// falling through to the mirror only if nothing's been uploaded by
+		// this namespace/name/system.
+		if deps.TerraformModuleHosted != nil && deps.TerraformModuleHosted.ServeVersions(c, PrincipalFrom(c), namespace, name, system) {
 			return
 		}
 
@@ -342,7 +338,7 @@ func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 
 		// Try a tenant's own uploaded module first — see
 		// terraformModuleVersionsHandler's identical fallthrough above.
-		if deps.TerraformModulePublish != nil && deps.TerraformModulePublish.ServeDownloadMeta(c, principal, namespace, name, system, version) {
+		if deps.TerraformModuleHosted != nil && deps.TerraformModuleHosted.ServeDownloadMeta(c, principal, namespace, name, system, version) {
 			return
 		}
 
@@ -488,7 +484,7 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 		// as every other archive route here. A tenant's own uploaded
 		// module has no upstream URL to sign, so ServeDownloadMeta signs
 		// publishedModuleMarkerPrefix + its own coordinates instead (see
-		// tfmodulepublish's doc) — recognized here by that prefix, before
+		// terraformhosted's doc) — recognized here by that prefix, before
 		// falling through to the mirror's own upstream-URL fetch. This
 		// still gets the full protection a real signed/expiring/tenant-
 		// bound token gives (see tfregistry.EncodeUpstreamURL's doc): a
@@ -504,9 +500,9 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 		}
 		defer release()
 
-		if strings.HasPrefix(upstreamURL, publishedModuleMarkerPrefix) && deps.TerraformModulePublish != nil {
+		if strings.HasPrefix(upstreamURL, publishedModuleMarkerPrefix) && deps.TerraformModuleHosted != nil {
 			namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
-			if deps.TerraformModulePublish.ServeArchive(c, principal, namespace, name, system, version) {
+			if deps.TerraformModuleHosted.ServeArchive(c, principal, namespace, name, system, version) {
 				return
 			}
 			c.AbortWithStatus(http.StatusNotFound)

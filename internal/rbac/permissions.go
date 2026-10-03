@@ -62,9 +62,8 @@ const (
 	PermissionGoModulesWrite Permission = "go_modules:write"
 	// PermissionTerraformModulesWrite gates the admin-API upload
 	// endpoint for a tenant's own Terraform modules
-	// (enterprise/tfmodulepublish) — same Group B reasoning as
-	// PermissionGoModulesWrite: the module registry protocol has no
-	// public write API to mimic.
+	// (internal/terraformhosted), like PermissionGoModulesWrite: the
+	// module registry protocol has no public write API to mimic.
 	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
 	// PermissionComposerPackagesWrite gates the admin-API upload endpoint
 	// for a tenant's own published Composer packages

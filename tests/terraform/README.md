@@ -221,15 +221,16 @@ Confirm with `../README.md`'s usage check — `Ecosystem` will be
 `"terraform"` with `CacheHitCount >= 1`, for whichever provider/module
 archive request above actually hit `archive/{enc}`.
 
-## Publish flow (modules only, enterprise-only — `make dev-up-ee`)
+## Publish flow (modules only, needs a hosted-registry license — `make dev-up-ee`)
 
 Self-hosted publish — a tenant's own uploaded modules, kurra as *origin*
-rather than a mirror — is gated behind
-`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
-has it; bring up `make dev-up-ee` instead (mints a fully-featured local
-dev license — see `make/Makefile.enterprise.mk`). **Provider** publish
-isn't implemented at all — GPG signing infrastructure is a meaningfully
-larger, separate piece of work; see the self-hosted publish design.
+rather than a mirror — is open source but gated at runtime on
+`entitlement.FeatureHostedRegistry`. `make dev-up` runs without a
+license, so uploads there get `403`; bring up `make dev-up-ee` instead
+(mints a fully-featured local dev license — see
+`make/Makefile.enterprise.mk`). **Provider** publish isn't implemented
+at all — GPG signing infrastructure is a meaningfully larger, separate
+piece of work.
 
 Like Go modules, the module registry protocol has no public write API
 to mimic (Terraform Cloud's own module publish is a proprietary
