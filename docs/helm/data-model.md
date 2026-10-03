@@ -76,7 +76,7 @@ erDiagram
   at most one of `helm_registries` or `oci_upstreams` at a time: the
   diagram shows both relationships because either table *can* be the
   claimant, not because one hostname claim links to both simultaneously.
-- `helm_chart_tags` is `enterprise/manifesttag`'s table: it's the
+- `helm_chart_tags` is `internal/manifesttag`'s table: it's the
   tag→digest index a virtual registry needs because, unlike a mirror, it
   has no real upstream to defer tag resolution to live. One row per
   `(registry_id, repository, tag)`; re-pushing a tag overwrites it, same
@@ -84,7 +84,7 @@ erDiagram
 - `helm_charts` is the classic `index.yaml` catalog, one row per
   `(registry_id, name, version)`. `metadata` holds the full parsed
   `Chart.yaml` (keywords, maintainers, home, icon, dependencies, ...) so
-  `GET /index.yaml` can re-embed it without `enterprise/helmchart` tracking
+  `GET /index.yaml` can re-embed it without `internal/helmchart` tracking
   every possible `Chart.yaml` field.
 - Neither catalog table stores chart bytes: `content_digest` /
   `digest` are storage keys, not foreign keys to a DB row. The actual

@@ -6209,7 +6209,6 @@ paths:
       summary: List Helm registries
       tags:
       - helm-registries
-      - enterprise
     post:
       description: |-
         Requires the `admin` role on `tenant_id`. Counts against the tenant's shared
@@ -6259,7 +6258,6 @@ paths:
       summary: Create a Helm registry
       tags:
       - helm-registries
-      - enterprise
   /api/v1/tenants/{tenant_id}/helm-registries/{registry_id}:
     delete:
       description: |-
@@ -6294,7 +6292,6 @@ paths:
       summary: Delete a Helm registry
       tags:
       - helm-registries
-      - enterprise
     get:
       description: Requires the `read_only` role on `tenant_id`.
       parameters:
@@ -6328,7 +6325,6 @@ paths:
       summary: Get a Helm registry
       tags:
       - helm-registries
-      - enterprise
   /api/v1/tenants/{tenant_id}/helm-registries/{registry_id}/charts:
     get:
       description: |-
@@ -6370,7 +6366,6 @@ paths:
       summary: List a Helm registry's charts
       tags:
       - helm-registries
-      - enterprise
     post:
       consumes:
       - multipart/form-data
@@ -6421,7 +6416,6 @@ paths:
       summary: Upload a chart
       tags:
       - helm-registries
-      - enterprise
   /api/v1/tenants/{tenant_id}/invites:
     get:
       description: |-
@@ -16381,7 +16375,7 @@ tags:
   name: access-control
 - description: Plans, checkout, and an organization's active subscription.
   name: billing
-- description: OCI-based virtual Helm registries and chart uploads.
+- description: Hosted Helm registries and chart uploads.
   name: helm-registries
 - description: 'Self-hosted publish endpoints for ecosystems that need one: Go modules,
     Maven, PyPI and Terraform.'
@@ -16476,7 +16470,6 @@ x-tagGroups:
   - network-allowlist
   - access-control
   - billing
-  - helm-registries
   - publish
   - osv-sync
   - audit-export
@@ -16492,6 +16485,7 @@ x-tagGroups:
   - composer
   - rpm
   - rubygems
+  - helm-registries
   - helm-classic
   - oci-distribution-spec
   - terraform

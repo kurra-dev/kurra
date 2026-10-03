@@ -164,10 +164,9 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 // NewHostRouter wraps fallback with hostname-dispatched Helm OCI routing: a
 // request whose Host header matches a tenant-configured upstream.Store
 // hostname of a Helm upstream is served the OCI distribution-spec API for
-// it directly; failing that, deps.HelmRegistries.ServeHostname gets a try
-// (a tenant-hosted virtual Helm registry is an enterprise-only capability,
-// see HelmRegistryExtension). Anything else falls through to fallback
-// untouched.
+// it directly; failing that, deps.HelmHosted.ServeHostname gets a try (a
+// tenant-hosted virtual Helm registry, see HelmHosted). Anything else falls
+// through to fallback untouched.
 //
 // Docker registries are not routed here: they are registries of the
 // registry model, reached on their registry hostname through the shared
@@ -195,10 +194,9 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 				return
 			}
 		}
-		// A virtual Helm registry — an enterprise-only capability — is
-		// tried next: see HelmRegistryExtension's doc. deps.HelmRegistries
-		// is nil by default, so this is a no-op unless configured.
-		if deps.HelmRegistries != nil && deps.HelmRegistries.ServeHostname(w, r, host) {
+		// A hosted Helm registry is tried next. deps.HelmHosted is nil in
+		// tests that don't exercise one, so this is then a no-op.
+		if deps.HelmHosted != nil && deps.HelmHosted.ServeHostname(w, r, host) {
 			return
 		}
 		fallback.ServeHTTP(w, r)
@@ -715,7 +713,7 @@ func ociExpectedSHA256(ref string) string {
 // colon" test, which only distinguishes a digest-shaped ref from a
 // tag-shaped one and was never meant to double as a safety check.
 // Exported so every OCI-distribution-spec-shaped consumer — the OSS
-// mirror in this file and enterprise/helmvirtual's virtual registry
+// mirror in this file and internal/helmvirtual's virtual registry
 // alike — shares one implementation instead of maintaining independent
 // copies that can drift out of sync.
 func IsValidOCIDigest(ref string) bool {
@@ -891,11 +889,10 @@ const (
 
 // OCIParsedPath is a request path split into its distribution-spec parts.
 // Exported (along with OCIParsePath and everything else in this
-// "OCI"-prefixed group) so an enterprise-only virtual registry
-// (helmRegistryOCIHandler, moved to enterprise/helmvirtual) can reuse
+// "OCI"-prefixed group) so the hosted Helm registry
+// (helmRegistryOCIHandler, in internal/helmvirtual) can reuse
 // kurra's own distribution-spec parsing/upload/token machinery rather
-// than duplicating it — see the architecture doc's "Extending kurra"
-// section.
+// than duplicating it.
 type OCIParsedPath struct {
 	Kind OCIKind
 	Repo string // may itself contain slashes

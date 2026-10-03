@@ -23,7 +23,7 @@ var ErrNotFound = errors.New("upstream: not found")
 
 // ErrHostnameTaken is returned by CreateUpstream when hostname is already
 // claimed — by another upstream, or by a tenant-hosted virtual Helm
-// registry (enterprise/helmregistry) — see registry_hostname_claims in the
+// registry (internal/helmregistry) — see registry_hostname_claims in the
 // schema.
 var ErrHostnameTaken = errors.New("upstream: hostname already claimed")
 
@@ -66,7 +66,7 @@ type Store interface {
 	GetUpstream(ctx context.Context, tenantID, id string) (Upstream, error)
 	ListUpstreams(ctx context.Context, tenantID string, filter ListFilter) (UpstreamPage, error)
 	// CountUpstreams is the exact row count behind api.HostnameQuotaOK's
-	// shared hostname-claim quota check (see enterprise/helmvirtual's
+	// shared hostname-claim quota check (see internal/helmvirtual's
 	// identical CountRegistries) — a dedicated count, not len(ListUpstreams
 	// results), so quota enforcement stays correct regardless of page size.
 	CountUpstreams(ctx context.Context, tenantID string) (int, error)

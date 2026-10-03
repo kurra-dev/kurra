@@ -1567,7 +1567,7 @@ func IsValidHostname(host string) bool {
 // with a cap of 3 shouldn't be able to get 3 mirrors *and* 3 virtual
 // registries by exploiting the fact that they're different tables.
 // Writes a 403 quota_exceeded and returns false if the tenant is already
-// at its limit. deps.Upstreams/deps.HelmRegistries being nil (a caller
+// at its limit. deps.Upstreams/deps.HelmHosted being nil (a caller
 // that hasn't wired one in) counts as zero rows from that store rather
 // than erroring — see NewHostRouter's own "nil store means unused"
 // convention.
@@ -1609,8 +1609,8 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 		}
 		count += n
 	}
-	if deps.HelmRegistries != nil {
-		n, err := deps.HelmRegistries.CountRegistries(ctx, tenantID)
+	if deps.HelmHosted != nil {
+		n, err := deps.HelmHosted.CountRegistries(ctx, tenantID)
 		if err != nil {
 			WriteInternalError(c, err, "helm registry count")
 			return false
