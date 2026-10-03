@@ -65,7 +65,7 @@ func (e *Handler) putMetadata(c *gin.Context, reg registries.Registry, p mavenpa
 	}
 
 	if doc.Plugins != nil && len(doc.Plugins.Plugins) > 0 {
-		if !e.putPlugins(c, reg, strings.Join(dirs, "."), doc.Plugins.Plugins) {
+		if !e.checkReserved(c, reg, strings.Join(dirs, ".")) || !e.putPlugins(c, reg, strings.Join(dirs, "."), doc.Plugins.Plugins) {
 			return
 		}
 	}

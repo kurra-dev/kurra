@@ -33,6 +33,8 @@ import (
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/maven"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -123,8 +125,31 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the deploy tests
+		// need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
+}
+
+// List makes the fake serve the mirror listing the probe reads.
+func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var page registries.Page
+	for _, r := range f.rows {
+		if r.TenantID != tenantID || r.State != registries.StateActive {
+			continue
+		}
+		if (filter.Ecosystem != "" && r.Ecosystem != filter.Ecosystem) || (filter.Kind != "" && r.Kind != filter.Kind) {
+			continue
+		}
+		page.Records = append(page.Records, r)
+	}
+	return page, nil
 }
 
 func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
@@ -200,6 +225,13 @@ type env struct {
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake repo1.maven.org.
 	upstreamHits atomic.Int64
+	// upstreamOverride, when set, answers the fake repo1.maven.org instead of
+	// its built-in handler (enableNamespace sets it).
+	upstreamOverride atomic.Pointer[http.Handler]
+	// upstream is the controllable upstream enableNamespace installs, and
+	// namespace its wiring.
+	upstream  *fakeUpstream
+	namespace *namespaceWiring
 	// tenant, hosted and second are the tenant and the two hosted registries
 	// the requests of the tests address (the Postgres env uses real ids).
 	tenant, hosted, second string
@@ -234,6 +266,10 @@ func newEnv(t *testing.T) *env {
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
+		if h := e.upstreamOverride.Load(); h != nil {
+			(*h).ServeHTTP(w, r)
+			return
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "maven-metadata.xml"):
 			w.Header().Set("Content-Type", "application/xml")
@@ -258,7 +294,12 @@ func newEnv(t *testing.T) *env {
 		return e.regs.add(registries.Registry{TenantID: e.tenant, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, Settings: settings})
 	}
 
-	e.handler = &mavenhosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent, SigningKeys: e.keys}
+	e.handler = &mavenhosted.Handler{
+		Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent, SigningKeys: e.keys,
+		// Deploying needs a reservation store; the guardrail and the rest of
+		// the namespace and trust wiring come with enableNamespace.
+		Reservations: &reservationstest.Reservations{Regs: e.regs},
+	}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
@@ -343,6 +384,7 @@ func newPostgresEnv(t *testing.T) *env {
 	e.packages = mavenpackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages
+	e.handler.Reservations = reservationspg.New(database)
 	upstreamURL := e.regs.rows[2].UpstreamURL
 	mirrorReg := create(registries.KindMirror, mirrorSlug, upstreamURL, nil)
 	e.tenant, e.hosted, e.second, e.mirror = tenant.ID, hostedReg.ID, secondReg.ID, mirrorReg.ID

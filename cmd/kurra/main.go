@@ -840,6 +840,7 @@ func main() {
 			registries.Go:       &gomodhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Composer: &composerhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.NuGet:    &nugethosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -876,10 +877,14 @@ func main() {
 		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:    entitlementChecker,
 		SigningKeys:    signingkeyspg.New(database),
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
 		Provenance:     mavenProvenanceIngester(provenanceIngester),
 		MaxDeployBytes: cfg.PublishLimits.Maven,
 	}
 	everHostedPurgeCheck[registries.Maven] = mavenHosted
+	hostedNameFinders[registries.Maven] = mavenHosted
 
 	// Removes pending hosted-Maven file claims that crashed deploys left
 	// behind. No entitlement check.

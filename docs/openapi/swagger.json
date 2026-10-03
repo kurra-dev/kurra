@@ -13729,7 +13729,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "PUT of one Maven 2 layout path to a hosted registry. A new version starts\nstaged, invisible to readers; the artifact-level maven-metadata.xml the client\nuploads last commits it, and it becomes available as soon as none of its files\nis still being written. Re-running an interrupted deploy is safe: an identical\nfile answers 201 and changes nothing, and the principal that holds a staged\nversion may replace its files. A file of a version that is already available\nnever changes: different bytes answer 409. Another principal deploying a staged\nversion answers 409 until the first one's lease (one hour after its last write)\nexpires, so use a distinct token per pipeline. A removed release can never be\ndeployed again (409). Checksum sidecars (.sha1, .md5, .sha256, .sha512) are\nchecked against the deployed file (400 on a mismatch) and not stored: kurra\nserves the digests it computed. Signatures (.asc) and Sigstore bundles\n(.sigstore.json) are stored and served as deployed. The registry's version policy\ndecides whether release or snapshot versions are accepted, and its signature\npolicy whether a version needs verified signatures before it becomes available.\nA request without a valid token gets 401 with a Basic challenge. The token\nneeds the maven:publish permission (403 otherwise) and the hosted-registry\nlicense is required; a mirror answers 405. Every attempt is audited: each file\nstored (and one found already stored), the version becoming available, and each\nrefusal with the coordinates it named and the reason given.",
+                "description": "PUT of one Maven 2 layout path to a hosted registry. A new version starts\nstaged, invisible to readers; the artifact-level maven-metadata.xml the client\nuploads last commits it, and it becomes available as soon as none of its files\nis still being written. Re-running an interrupted deploy is safe: an identical\nfile answers 201 and changes nothing, and the principal that holds a staged\nversion may replace its files. A file of a version that is already available\nnever changes: different bytes answer 409. Another principal deploying a staged\nversion answers 409 until the first one's lease (one hour after its last write)\nexpires, so use a distinct token per pipeline. A removed release can never be\ndeployed again (409). Checksum sidecars (.sha1, .md5, .sha256, .sha512) are\nchecked against the deployed file (400 on a mismatch) and not stored: kurra\nserves the digests it computed. Signatures (.asc) and Sigstore bundles\n(.sigstore.json) are stored and served as deployed. The registry's version policy\ndecides whether release or snapshot versions are accepted, and its signature\npolicy whether a version needs verified signatures before it becomes available.\nA request without a valid token gets 401 with a Basic challenge. The token\nneeds the maven:publish permission (403 otherwise) and the hosted-registry\nlicense is required; a mirror answers 405. Every attempt is audited: each file\nstored (and one found already stored), the version becoming available, and each\nrefusal with the coordinates it named and the reason given. With strict mode on\n(the default) the groupId must be covered by one of the registry's reservations,\nor the first file is a 403. The first file of an artifact the registry does not\nhold yet is checked against the tenant's Maven mirrors: when one serves its\nmaven-metadata.xml the deploy is a 409 naming the mirror, unless a\n`registries:admin` user recorded a shadow override for the groupId:artifactId.\nOnce a version is available the artifact is recorded as hosted, and the\ntenant's mirrors stop serving it.",
                 "tags": [
                     "maven"
                 ],
@@ -13764,7 +13764,7 @@
                         }
                     },
                     "403": {
-                        "description": "missing the maven:publish permission, or not licensed",
+                        "description": "missing the maven:publish permission, not licensed, or strict mode is on and no reservation covers the groupId",
                         "schema": {
                             "type": "string"
                         }
@@ -13782,7 +13782,7 @@
                         }
                     },
                     "409": {
-                        "description": "different bytes at a published path, a removed version, or a version deployed by another principal",
+                        "description": "different bytes at a published path, a removed version, a version deployed by another principal, or an artifact a mirror of the tenant already serves and that has no override",
                         "schema": {
                             "type": "string"
                         }
