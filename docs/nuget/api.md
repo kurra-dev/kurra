@@ -17,7 +17,7 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 | `GET` | `/nuget/{slug}/v3/registration-semver2/{id}/...` | both | The same three documents in the SemVer 2.0.0 hive. |
 | `GET` | `/nuget/{slug}/v3/search` | both | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. A mirror forwards only these, 400 for a bad `skip`, `take` or `prerelease`. |
 | `GET` | `/nuget/{slug}/v3/autocomplete` | both | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
-| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403, 409, 413, 422, 501 (symbol package), 503. |
+| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403 (also strict mode with no covering reservation, or an id a mirror of the tenant already serves and no override exists: never a 409, which `--skip-duplicate` reads as success), 409 (version already pushed), 413, 422, 501 (symbol package), 503. |
 | `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist, a flag. `nuget:publish`. 204, 403, 404. |
 | `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:publish`. 200, 403, 404. |
 
@@ -57,3 +57,21 @@ references a shared upstream credential (see [auth.md](auth.md)).
 
 `id` and `version` are matched as NuGet matches them (any case, any spelling of
 the version), and the response names the canonical form.
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). Reservations
+are id prefixes of whole dot-separated segments, compared case-insensitively
+(`Acme` covers `Acme` and `Acme.*`; a trailing `.*` is accepted).
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an id prefix. `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry holds; `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "nuget", "name": "Newtonsoft.Json"}`: records the override for the exact id (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=nuget` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=nuget&name=newtonsoft.json` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=nuget` | Lists the ids ever pushed (lowercase). |
+| `DELETE` | `/ever-hosted?ecosystem=nuget&name=acme.core[&confirm=true]` | Releases an id: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
