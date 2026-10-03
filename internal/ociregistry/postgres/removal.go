@@ -367,13 +367,15 @@ func (st *Store) ForgetDeletes(ctx context.Context, s ociregistry.Scope, keys []
 	return err
 }
 
-// HostedRegistries lists up to limit active hosted Docker registries with an
-// id after afterID, in id order, for the jobs that look after every one.
-// Only the identity, retention and settings are filled in.
+// HostedRegistries lists up to limit active hosted Docker and Helm registries
+// (both keep their content in the OCI engine) with an id after afterID, in id
+// order, for the jobs that look after every one. Only the identity,
+// ecosystem, retention and settings are filled in.
 func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int) ([]registries.Registry, error) {
 	var rows []struct {
 		ID            string `bun:"id"`
 		TenantID      string `bun:"tenant_id"`
+		Ecosystem     string `bun:"ecosystem"`
 		Slug          string `bun:"slug"`
 		RetentionDays int    `bun:"retention_days"`
 		Settings      string `bun:"settings"`
@@ -382,8 +384,8 @@ func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int
 	if after == "" {
 		after = "00000000-0000-0000-0000-000000000000"
 	}
-	err := st.db.NewRaw(`SELECT id, tenant_id, slug, retention_days, settings::text AS settings FROM registries
-		WHERE ecosystem = 'docker' AND kind = 'hosted' AND state = 'active' AND id > ?::uuid ORDER BY id LIMIT ?`,
+	err := st.db.NewRaw(`SELECT id, tenant_id, ecosystem, slug, retention_days, settings::text AS settings FROM registries
+		WHERE ecosystem IN ('docker', 'helm') AND kind = 'hosted' AND state = 'active' AND id > ?::uuid ORDER BY id LIMIT ?`,
 		after, limit).Scan(ctx, &rows)
 	if err != nil {
 		return nil, err
@@ -391,7 +393,7 @@ func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int
 	out := make([]registries.Registry, len(rows))
 	for i, r := range rows {
 		out[i] = registries.Registry{ID: r.ID, TenantID: r.TenantID, Slug: r.Slug, RetentionDays: r.RetentionDays,
-			Ecosystem: registries.Docker, Kind: registries.KindHosted}
+			Ecosystem: r.Ecosystem, Kind: registries.KindHosted}
 		if err := json.Unmarshal([]byte(r.Settings), &out[i].Settings); err != nil {
 			return nil, err
 		}

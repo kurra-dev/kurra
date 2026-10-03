@@ -1,197 +1,119 @@
 # Helm: API flows
 
-Five flows cover everything Helm-specific: the shared auth handshake, a
-mirror pull, a virtual-registry OCI push (with its catalog sync), a
-virtual-registry classic upload (with its catalog sync, the reverse
-direction), and registry deletion. See [auth.md](auth.md) for the prose
-version of the handshake and [api.md](api.md) for every route referenced
-here.
+## Login, then pull or push
 
-## Auth handshake (mirror and virtual registry both)
-
-Every `/v2/*` route, mirror or virtual registry, sits behind the same
-`withOCIAuth` middleware and the same real distribution-spec challenge, so
-`helm`/`docker`/`oras` all authenticate identically regardless of which
-kind of registry they're pointed at.
+`helm registry login <slug>.<registry base domain>` and the OCI clients behind it
+authenticate the way Docker clients do (see [auth.md](auth.md)): an
+unauthenticated `GET /v2/` is answered `401` with a bearer challenge whose realm
+is the same host's `/v2/token`, which echoes the verified kurra token back.
 
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as kurra
+    participant K as kurra (registry listener)
     participant TS as auth.TokenStore
 
-    Helm->>CG: GET /v2/ (no Authorization)
-    CG-->>Helm: 401 WWW-Authenticate: Bearer realm=".../v2/token", service="<host>"
-
-    Helm->>CG: GET /v2/token (Basic user:<kurra-token>)
-    CG->>TS: VerifyToken(password)
-    TS-->>CG: Principal
-    CG-->>Helm: 200 {token, access_token, token_type:"bearer", expires_in}
-
-    Note over CG,TS: The returned token is the same plaintext just verified —<br/>not a new persisted auth.Token. See auth.md.
-
-    Helm->>CG: GET /v2/... Authorization: Bearer <token>
-    CG->>TS: VerifyToken(token)
-    TS-->>CG: Principal
-    CG-->>Helm: 200 ...
+    Helm->>K: GET /v2/ (no Authorization)
+    K-->>Helm: 401 WWW-Authenticate: Bearer realm=".../v2/token", service="<host>"
+    Helm->>K: GET /v2/token (Basic user:<kurra-token>)
+    K->>TS: VerifyToken(password)
+    K-->>Helm: 200 {token}
+    Helm->>K: GET /v2/ Authorization: Bearer <token>
+    K-->>Helm: 200
 ```
 
-## Mirror: `helm pull oci://mirror-host/repo --version v`
+## Push to a hosted registry: `helm push chart.tgz oci://<host>/charts`
 
-`Host` resolves to an `oci_upstreams` row (`upstreamCache`); everything
-below runs through `internal/registry/oci` + `internal/api/oci.go`:
-identical to a Docker pull, see `tests/docker/README.md`.
+Helm uploads the config, the chart and (when a `.prov` sits next to it) the
+provenance file as blobs, then puts the manifest by digest and again under the
+version tag. Every manifest put goes through the registry's gate, which holds
+Helm's rules; the version is recorded, and so published, when its tag is.
 
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as kurra
-    participant GW as cache.Gateway
-    participant Up as Real upstream registry
+    participant K as kurra
+    participant E as OCI engine
+    participant G as Helm gate
+    participant H as helm_chart_* tables
+    participant T as tombstones
 
-    Note over CG: Host header resolves to this tenant's oci_upstreams row
-
-    Helm->>CG: GET /v2/repo/manifests/v (tag — mutable, never cached)
-    CG->>Up: GET /v2/repo/manifests/v
-    Up-->>CG: manifest body (contains digest)
-    CG-->>Helm: 200 manifest
-
-    Helm->>CG: GET /v2/repo/manifests/sha256:<digest> (immutable)
-    CG->>GW: FetchWithAdapterAndMode(digest-addressed artifact)
-    alt cache hit
-        GW-->>CG: bytes from storage
-    else cache miss
-        GW->>Up: fetch manifest
-        Up-->>GW: manifest body
-        GW->>GW: write to storage
-    end
-    CG-->>Helm: 200 manifest (Content-Type sniffed, Docker-Content-Digest set)
-
-    Helm->>CG: GET /v2/repo/blobs/sha256:<layer-digest>
-    alt tenant bucket configured (presigning store)
-        CG-->>Helm: 307 Location: <presigned bucket URL>
-        Helm->>Up: (not fetched from upstream again — served from kurra's storage/bucket)
-    else no presigning store
-        CG->>GW: fetch/serve digest-addressed blob (cache-first)
-        GW-->>CG: bytes
-        CG-->>Helm: 200 (streamed)
-    end
+    Helm->>K: POST /v2/charts/mychart/blobs/uploads/ (x3), PUT ?digest= (x3)
+    K->>K: helm:push, license, strict mode (chart name "mychart")
+    K->>E: store blobs under the registry's prefix
+    Helm->>K: PUT /v2/charts/mychart/manifests/sha256:<manifest>
+    K->>E: PutManifest
+    E->>G: CheckManifest (blobs exist, nothing stored yet)
+    G->>E: read the config blob and the chart's Chart.yaml
+    G->>G: name = last repository component, semver version, tag = version
+    G->>H: chart name bound to another repository? other chart layer for this version? provenance dropped?
+    G->>T: version removed?
+    G-->>E: ok / 400 or 409
+    E->>E: store the manifest
+    Helm->>K: PUT /v2/charts/mychart/manifests/1.0.0 (the same manifest)
+    K->>E: PutManifest, same checks, then the tag
+    E->>G: ManifestStored
+    G->>H: Record (binds the name, adds the version)
+    K->>K: audit hosted.publish, record the chart name as ever hosted
+    K-->>Helm: 201
 ```
 
-## Virtual registry: `helm push oci://vhost/charts` (OCI, with classic sync)
+## Upload without OCI: classic repository and admin API
 
-No upstream involved anywhere: every write lands directly in kurra's
-own storage and catalogs.
+`POST /helm/<slug>/api/charts` and the admin `POST .../helm-charts` read the
+chart (and `.prov`), refuse names that are not valid OCI repository names and
+then push through the same engine and gate: the config blob is the chart's
+`Chart.yaml` as JSON, the manifest has no creation time (the same chart gives the
+same manifest), it goes in by digest and under the version tag, in the chart
+name's repository (its own name if the name is new).
+
+## `helm repo add`, `update`, `install`
 
 ```mermaid
 sequenceDiagram
     participant Helm as helm CLI
-    participant CG as kurra
-    participant MT as manifesttag.Store
-    participant HC as helmchart.Store
-    participant St as storage / tenant bucket
+    participant K as kurra (API host)
+    participant H as helm_chart_versions
+    participant E as OCI engine
 
-    Helm->>CG: POST /v2/charts/blobs/uploads/
-    CG-->>Helm: 202 Location: /v2/charts/blobs/uploads/<id>
-
-    Helm->>CG: PUT .../uploads/<id>?digest=sha256:<chart-layer> (chart .tgz bytes)
-    CG->>St: presigned PUT (307) or direct write
-    CG-->>Helm: 201
-
-    Helm->>CG: PUT .../uploads/<id>?digest=sha256:<config> (chart config JSON)
-    CG->>St: presigned PUT (307) or direct write
-    CG-->>Helm: 201
-
-    Helm->>CG: PUT /v2/charts/manifests/0.1.0 (tag-addressed)
-    CG->>St: verify every referenced blob digest exists
-    CG->>St: write manifest at its own sha256 digest
-    CG->>MT: UpsertTag(registry, "charts", "0.1.0", digest)
-    CG-->>Helm: 201 Docker-Content-Digest, Location: manifests/<digest>
-
-    par best-effort, detached from the request
-        CG->>St: read chart-content blob back
-        CG->>CG: helmchart.ParseArchive (extract Chart.yaml)
-        CG->>St: write chart bytes at the classic (name-scoped) storage key
-        CG->>HC: UpsertChart(registry, name, version, digest)
-        Note over CG: chart is now `helm repo update`-visible too
-    end
+    Note over Helm: helm repo add sends Basic with every request
+    Helm->>K: GET /helm/<slug>/index.yaml
+    K->>H: live versions (newest push per version, tag still points at it, manifest not removed)
+    K-->>Helm: 200 index.yaml (urls: charts/<name>/<version>.tgz, digest, metadata)
+    Helm->>K: GET /helm/<slug>/charts/<name>/<version>.tgz
+    K->>H: live version
+    K->>E: open the chart layer
+    K-->>Helm: 200 (streamed; no redirect)
+    Helm->>K: GET .../<version>.tgz.prov (only with --verify)
+    K-->>Helm: 200 provenance, or 404
 ```
 
-## Virtual registry: classic upload + `helm repo add`/`update`/`install` (with OCI sync)
-
-Classic repos have no client-native push protocol, so upload goes through
-kurra's own admin API instead of a `helm` subcommand.
+## Remove, restore, purge
 
 ```mermaid
 sequenceDiagram
-    participant Op as Operator/CI (curl)
-    participant Helm as helm CLI
-    participant CG as kurra
-    participant HC as helmchart.Store
-    participant MT as manifesttag.Store
-    participant St as storage / tenant bucket
+    participant C as helm client, ChartMuseum client or admin
+    participant K as kurra
+    participant E as OCI engine
+    participant T as tombstones
 
-    Op->>CG: POST /helm-registries/{id}/charts (multipart chart=@x.tgz, Bearer)
-    CG->>CG: helmchart.ParseArchive + sha256
-    CG->>St: PutDirect chart bytes (name-scoped key)
-    CG->>HC: UpsertChart(registry, name, version, digest)
-    CG-->>Op: 201 chart
-
-    par best-effort, detached from the request
-        CG->>CG: marshal Chart.yaml -> synthetic config blob
-        CG->>St: write config blob + synthesized OCI manifest
-        CG->>MT: UpsertTag(registry, repository=name, version, manifestDigest)
-        Note over CG: chart is now `helm pull oci://...`-able too
-    end
-
-    Note over Helm,CG: helm repo add stores credentials locally — no request yet
-
-    Helm->>CG: GET /index.yaml (Basic user:<token>)
-    alt indexCache hit (< 10s old)
-        CG-->>Helm: 200 cached YAML
-    else
-        CG->>HC: ListCharts(registry)
-        CG->>CG: build index.yaml, cache it
-        CG-->>Helm: 200 YAML
-    end
-
-    Helm->>CG: GET /charts/mychart/0.1.0.tgz (Basic)
-    CG->>HC: GetChart(registry, name, version)
-    alt presigning store configured
-        CG-->>Helm: 307 Location: <presigned bucket URL>
-    else
-        CG->>St: GetDirect
-        CG-->>Helm: 200 (streamed)
-    end
+    C->>K: DELETE /v2/charts/mychart/manifests/1.0.0 (or DELETE /helm/<slug>/api/charts/mychart/1.0.0, or admin remove)
+    K->>E: soft-remove the manifest (its tags go with it)
+    K->>E: soft-remove every other manifest of the version
+    K->>T: add "removed" (chart name, canonical version)
+    K-->>C: 202 / 200
+    Note over K: the version is 404 on the index, downloads and pulls at once
+    C->>K: admin restore (within retention_days)
+    K->>E: restore every manifest, with its tags
+    K->>T: clear the tombstone
+    C->>K: admin purge, or garbage collection after the retention period
+    K->>E: delete the manifests for good
+    K->>T: tombstone becomes "purged", permanent
 ```
 
-## Registry deletion
+## Registry removal
 
-GC runs synchronously, *before* the rows it needs as its worklist are
-removed: the one place this ecosystem's GC isn't detached/best-effort,
-because there's no "orphan check" needed once the registry itself is
-gone.
-
-```mermaid
-sequenceDiagram
-    participant Op as Operator (curl, Bearer)
-    participant CG as kurra
-    participant MT as manifesttag.Store
-    participant HC as helmchart.Store
-    participant St as storage / tenant bucket
-    participant DB as helm_registries row
-
-    Op->>CG: DELETE /helm-registries/{id}
-    CG->>DB: GetRegistry
-    CG->>MT: ListTags(registry)
-    loop each unique (repository, digest)
-        CG->>St: read manifest, delete every blob it references
-        CG->>St: delete the manifest itself
-    end
-    CG->>HC: ListCharts(registry)
-    loop each unique (name, content_digest)
-        CG->>St: delete the chart blob
-    end
-    CG->>DB: DeleteRegistry (cascades hostname claim, tags, charts rows)
-    CG-->>Op: 204
-```
+Removing a registry (`DELETE /registries/{id}`) soft-deletes it: it serves
+nothing and can be restored within its retention period. After that its storage
+prefix is deleted, then its chart and engine rows, and the slug stays used for
+good.

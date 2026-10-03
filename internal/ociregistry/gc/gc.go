@@ -1,4 +1,4 @@
-// Package gc is the periodic job that looks after every hosted Docker
+// Package gc is the periodic job that looks after every hosted Docker and Helm
 // registry: it removes expired upload sessions, purges removed images once
 // their retention period has ended, removes untagged images where a registry's
 // policy asks for it, deletes blob links and blobs nothing refers to once
@@ -24,7 +24,8 @@ import (
 
 const pageSize = 100
 
-// Lister lists the hosted Docker registries to look after, in id order.
+// Lister lists the hosted registries to look after, Docker and Helm ones, in
+// id order.
 type Lister interface {
 	HostedRegistries(ctx context.Context, afterID string, limit int) ([]registries.Registry, error)
 }
@@ -53,6 +54,9 @@ type Job struct {
 	BatchSize int
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// OnPurged, when set, hears of the manifests a run purged in a registry,
+	// for registries that keep records of their own about them.
+	OnPurged func(ctx context.Context, reg registries.Registry, purged []ociregistry.RepoManifest)
 
 	handled metric.Int64Counter
 }
@@ -147,6 +151,9 @@ func (j *Job) collect(ctx context.Context, reg registries.Registry, res *Result)
 	for _, m := range out.Purged {
 		j.audit(ctx, reg, audit.ActionHostedPurge, m, "via=retention")
 	}
+	if j.OnPurged != nil && len(out.Purged) > 0 {
+		j.OnPurged(ctx, reg, out.Purged)
+	}
 }
 
 func (j *Job) audit(ctx context.Context, reg registries.Registry, action string, m ociregistry.RepoManifest, detail string) {
@@ -157,7 +164,7 @@ func (j *Job) audit(ctx context.Context, reg registries.Registry, action string,
 		Actor:    ociregistry.GCActor,
 		Action:   action,
 		TenantID: reg.TenantID,
-		Detail:   "registry_id=" + reg.ID + " ecosystem=docker name=" + strconv.Quote(m.Repo) + " version=" + strconv.Quote(m.Digest) + " " + detail,
+		Detail:   "registry_id=" + reg.ID + " ecosystem=" + reg.Ecosystem + " name=" + strconv.Quote(m.Repo) + " version=" + strconv.Quote(m.Digest) + " " + detail,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "oci gc: audit record failed", "registry_id", reg.ID, "err", err)

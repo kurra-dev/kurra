@@ -1,102 +1,85 @@
 # Helm: data model
 
-Five tables are relevant to Helm, two of them (`oci_upstreams`,
-`registry_hostname_claims`) shared with Docker/OCI and not Helm-specific
-on their own.
+A hosted Helm registry is a row of `registries` (see the registries model) whose
+charts are OCI artifacts in the hosted OCI engine's `oci_*` tables, plus two
+tables of its own that carry what the engine does not know about a chart.
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ HELM_REGISTRIES : owns
-    TENANTS ||--o{ OCI_UPSTREAMS : owns
-    HELM_REGISTRIES ||--o{ HELM_CHART_TAGS : "OCI tag index"
-    HELM_REGISTRIES ||--o{ HELM_CHARTS : "classic catalog"
-    HELM_REGISTRIES |o--|| REGISTRY_HOSTNAME_CLAIMS : "claims (write-path only)"
-    OCI_UPSTREAMS |o--|| REGISTRY_HOSTNAME_CLAIMS : "claims (write-path only)"
+    TENANTS ||--o{ REGISTRIES : owns
+    REGISTRIES ||--o{ HELM_CHART_REPOS : "chart name -> repository"
+    REGISTRIES ||--o{ HELM_CHART_VERSIONS : "accepted pushes"
+    REGISTRIES ||--o{ OCI_REPOS : "engine metadata"
+    OCI_REPOS ||--o{ OCI_TAGS : ""
+    OCI_REPOS ||--o{ OCI_REPO_MANIFESTS : ""
+    HELM_CHART_VERSIONS }o--|| OCI_REPO_MANIFESTS : "manifest_digest in repo"
+    REGISTRIES ||--o{ REGISTRY_TOMBSTONES : "removed chart versions"
 
-    TENANTS {
-        uuid id PK
-        int max_upstreams "shared quota: mirrors + virtual registries"
-    }
-    HELM_REGISTRIES {
-        uuid id PK
+    HELM_CHART_REPOS {
         uuid tenant_id FK
-        text name
-        text hostname UK "matched against request Host"
-        timestamptz created_at
-    }
-    HELM_CHART_TAGS {
-        uuid id PK
         uuid registry_id FK
-        text repository
-        text tag
-        text digest "sha256:... of the manifest"
-        text media_type
-        bigint size_bytes
-        timestamptz updated_at
+        text chart_name PK "with registry_id"
+        text repo "the one repository the name lives in"
+        timestamptz created_at
     }
-    HELM_CHARTS {
-        uuid id PK
+    HELM_CHART_VERSIONS {
+        uuid tenant_id FK
+        uuid registry_id FK "PK with repo and manifest_digest"
+        text chart_name
+        text version "as published"
+        text version_key "canonical: build metadata dropped"
+        text repo
+        text tag "the version, + written as _"
+        text manifest_digest
+        text chart_digest "sha256 of the chart archive layer"
+        bigint chart_size
+        text prov_digest "empty without provenance"
+        jsonb metadata "the chart's own metadata (its config blob)"
+        timestamptz pushed_at
+    }
+    REGISTRY_TOMBSTONES {
         uuid registry_id FK
-        text name
-        text version
-        text content_digest "sha256:... of the .tgz; also its blob storage key"
-        bigint size_bytes
-        text app_version
-        text description
-        jsonb metadata "rest of Chart.yaml, re-embedded into index.yaml"
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    REGISTRY_HOSTNAME_CLAIMS {
-        text hostname PK
-        uuid tenant_id FK
-        timestamptz created_at
-    }
-    OCI_UPSTREAMS {
-        uuid id PK
-        uuid tenant_id FK
-        text name
-        text hostname UK
-        text upstream_host "the real registry, e.g. registry-1.docker.io"
-        text ecosystem "docker or helm — not a routing key, just a label"
-        timestamptz created_at
+        text ecosystem "helm"
+        text name_key "chart name"
+        text version_key "canonical version"
+        text kind "removed or purged"
     }
 ```
 
+Every table carries `tenant_id` and `registry_id`, and rows go with the registry.
+
 ## Reading this
 
-- `helm_registries` and `oci_upstreams` are the two tables that own a
-  hostname. `UNIQUE(hostname)` on each stops a collision *within* one
-  table; `registry_hostname_claims` is what stops a collision *across*
-  them (Postgres can't express a `UNIQUE` constraint spanning two
-  tables). It's a write-path-only ledger: `NewHostRouter`'s per-request
-  lookup never queries it, only `CreateRegistry`/`CreateUpstream`/their
-  `Delete` counterparts touch it, transactionally with the row they're
-  claiming or releasing a hostname for. A given hostname is claimed by
-  at most one of `helm_registries` or `oci_upstreams` at a time: the
-  diagram shows both relationships because either table *can* be the
-  claimant, not because one hostname claim links to both simultaneously.
-- `helm_chart_tags` is `internal/manifesttag`'s table: it's the
-  tag→digest index a virtual registry needs because, unlike a mirror, it
-  has no real upstream to defer tag resolution to live. One row per
-  `(registry_id, repository, tag)`; re-pushing a tag overwrites it, same
-  "repointing is normal" posture chart versions get.
-- `helm_charts` is the classic `index.yaml` catalog, one row per
-  `(registry_id, name, version)`. `metadata` holds the full parsed
-  `Chart.yaml` (keywords, maintainers, home, icon, dependencies, ...) so
-  `GET /index.yaml` can re-embed it without `internal/helmchart` tracking
-  every possible `Chart.yaml` field.
-- Neither catalog table stores chart bytes: `content_digest` /
-  `digest` are storage keys, not foreign keys to a DB row. The actual
-  blob lives in `storage.Store` (local disk, S3, or a tenant's own
-  bucket) under a key built from `registry.Artifact{Ecosystem: "helm",
-  Name, Path: "blobs/"+digest or "manifests/"+digest, UpstreamID:
-  registryID}`. `Name` is what makes classic and OCI storage keys
-  independent for the same chart content: classic scopes by chart name,
-  OCI scopes by repository path. That's why syncing the two catalogs
-  (see [flows.md](flows.md)) writes the bytes to *both* keys rather than
-  pointing one catalog at the other's.
-- An `oci_upstreams` row's `ecosystem` column (`"docker"` or `"helm"`)
-  is a caching/metering label, not a routing key: `internal/api/
-  oci.go`'s handlers are identical either way. It has no Helm-specific
-  columns; a mirror only ever proxies OCI wire traffic, never classic.
+- **The engine holds the charts.** A chart pushed with `helm push`, or uploaded
+  to the classic repository, is a manifest with the Helm config media type, a
+  config blob (the chart's metadata as JSON), a chart layer and an optional
+  provenance layer, in the `oci_*` tables described in
+  [docs/docker/data-model.md](../docker/data-model.md). Blob and manifest bytes
+  live in the tenant's bucket under the registry's key prefix, so deleting a
+  registry is a prefix delete.
+- `helm_chart_repos` binds a chart name to its repository on the first push.
+  The primary key is `(registry_id, chart_name)`, so a second repository for the
+  name cannot be recorded.
+- `helm_chart_versions` has one row per accepted push of a version, recorded once
+  its tag points at the manifest. Pushing the same chart again with another
+  manifest (a new creation time, or with provenance) adds a row with the same
+  `chart_digest`; a push with another `chart_digest` for the version is refused.
+  The rows feed the immutability rules and the repository index: the index lists,
+  per `(chart_name, version_key)`, the newest row whose tag still points at its
+  manifest and whose manifest is not removed, **joined to the engine's live tags**,
+  so a removal (which marks the manifest and its tags removed) takes a version
+  out of the index and a restore puts it back, with no write to these tables.
+- **`registry_tombstones`** holds a removed version under the registry, the
+  ecosystem `helm`, the chart name and the canonical version, regardless of
+  repository or manifest. Removal writes `removed`, a restore deletes it, a purge
+  makes it `purged` for good. The engine's own digest tombstones are not used for
+  Helm, because the manifest digest of an unchanged chart changes with every
+  push.
+- Reservations and the ever-hosted record live in `registry_reserved_names` and
+  `ever_hosted_names`, keyed by the chart name.
+
+## What goes with a registry
+
+Purging a registry (after its retention period) deletes its storage prefix, then
+its `helm_chart_*` rows and its `oci_*` rows. The `registries` row, its slug and
+the tombstones stay, so the slug is never reused.

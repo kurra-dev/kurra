@@ -103,7 +103,10 @@ func (r *Resolver) resolve(key string, want Addressing, load func() (Registry, e
 		}
 		r.put(key, reg)
 	}
-	if reg.Addressing != want {
+	// A Helm registry is found by its slug whichever way it is addressed:
+	// an OCI registry on its hostname also has the classic chart repository
+	// at /helm/<slug>/.
+	if reg.Addressing != want && (want != AddressingPath || reg.Ecosystem != Helm) {
 		return Registry{}, ErrNotFound
 	}
 	if reg.State != StateActive {

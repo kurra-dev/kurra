@@ -59,6 +59,12 @@ type Config struct {
 	// points at, as deleting its digest does, instead of removing only the
 	// tag. For registries whose protocol has no other way to remove.
 	TagDeleteRemoves bool
+	// NoDigestTombstones makes the removals the engine makes write no digest
+	// tombstone, for a registry that keeps its own record of what was removed
+	// under another key (a Helm chart version, whose manifest digest changes
+	// with every push of the same chart) and whose Gate refuses to publish it
+	// again.
+	NoDigestTombstones bool
 
 	// Now and NewID exist for tests.
 	Now   func() time.Time
@@ -125,6 +131,9 @@ type actorKey struct{}
 func WithActor(ctx context.Context, actor string) context.Context {
 	return context.WithValue(ctx, actorKey{}, actor)
 }
+
+// ActorFrom returns the identity WithActor put in ctx.
+func ActorFrom(ctx context.Context) string { return actorFrom(ctx) }
 
 func actorFrom(ctx context.Context) string {
 	a, _ := ctx.Value(actorKey{}).(string)

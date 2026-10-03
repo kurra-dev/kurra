@@ -226,7 +226,7 @@ func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 	}
 	if err == nil {
 		if IsDigest(digest) {
-			err = e.meta.RemoveManifest(ctx, e.scope, repo, digest, Removal{By: actorFrom(ctx), Reason: "removed with a registry DELETE request", Now: e.cfg.Now()})
+			err = e.meta.RemoveManifest(ctx, e.scope, repo, digest, e.removal(actorFrom(ctx), "removed with a registry DELETE request"))
 			if err == nil && e.cfg.Gate != nil {
 				e.cfg.Gate.ManifestRemoved(ctx, repo, digest)
 			}

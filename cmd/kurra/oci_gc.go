@@ -19,7 +19,7 @@ import (
 )
 
 // newOCIGarbageCollectionExtension schedules the periodic housekeeping of
-// hosted Docker registries (internal/ociregistry/gc): expired upload sessions,
+// hosted Docker and Helm registries (internal/ociregistry/gc): expired upload sessions,
 // purging of removed images past their retention, untagged cleanup, blob
 // collection and the deletion of the objects of all of it. It checks no
 // entitlement.
@@ -33,12 +33,13 @@ func newOCIGarbageCollectionExtension(
 	meta ociregistry.MetaStore,
 	content registries.ContentResolver,
 	auditor gc.Auditor,
+	onPurged func(context.Context, registries.Registry, []ociregistry.RepoManifest),
 	interval time.Duration,
 	tp trace.TracerProvider,
 	mp metric.MeterProvider,
 	logger *slog.Logger,
 ) (stop func(context.Context) error, err error) {
-	job := (&gc.Job{Registries: lister, Meta: meta, Content: content, Auditor: auditor}).WithMetrics(mp)
+	job := (&gc.Job{Registries: lister, Meta: meta, Content: content, Auditor: auditor, OnPurged: onPurged}).WithMetrics(mp)
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &gc.Worker{Job: job})

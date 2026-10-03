@@ -1,26 +1,25 @@
 package api
 
 // This file exists only to give swag something to hang @Router annotations
-// on for the OCI Distribution Spec surface: Docker registries (hosted by
-// internal/ocihosted, or mirrors, oci.go's ociMirrorHandler), served on their
-// registry hostname by NewOCIHostHandler, plus Helm upstream mirrors and
-// tenant-hosted virtual Helm-OCI registries (internal/helmvirtual/oci.go's
-// helmRegistryOCIHandler). Each dispatches every verb on a repo through one
+// on for the OCI Distribution Spec surface: Docker and Helm registries (hosted
+// by internal/ocihosted and internal/helmhosted, or mirrors, oci.go's
+// ociMirrorHandler), served on their registry hostname by NewOCIHostHandler,
+// plus Helm upstream mirrors on the hostname of their upstream row. Each
+// dispatches every verb on a repo through one
 // internal handler (method + path switch), matched to a real gin route only as
 // `Any("/*rest", ...)` / `Any("/v2/*rest", ...)` on a per-Host-header engine
 // — there's no single static path swag can annotate directly the way every
 // other ecosystem's routes work. These doc-only stubs are never called.
 //
 // The spec at https://github.com/opencontainers/distribution-spec is the
-// source of truth for exact semantics. A hosted Docker registry implements
-// pushes, mounts, chunked uploads, tags, referrers and deletes; a Docker mirror is a
-// pull-through cache; Helm upstream mirrors are pull-through, plus `helm push`
-// on a virtual registry.
+// source of truth for exact semantics. A hosted Docker or Helm registry
+// implements pushes, mounts, chunked uploads, tags, referrers and deletes; a
+// mirror is a pull-through cache. A hosted Helm registry also holds only Helm
+// charts, with the rules of docs/helm.
 
 // @Summary		OCI distribution API version check
-// @Description	Served on the registry hostname of a Docker registry (`<slug>.<registry base domain>`),
-// @Description	a Helm upstream mirror hostname, or a tenant-hosted virtual Helm-OCI registry
-// @Description	hostname, never on kurra's own primary host. An unauthenticated request is answered 401
+// @Description	Served on the registry hostname of a Docker or Helm registry (`<slug>.<registry base domain>`)
+// @Description	or a Helm upstream mirror hostname, never on kurra's own primary host. An unauthenticated request is answered 401
 // @Description	with a bearer challenge whose realm is the same host's `/v2/token`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -47,9 +46,9 @@ func ociDocProbe() {}
 func ociDocToken() {}
 
 // @Summary		Pull a manifest or image index
-// @Description	Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
-// @Description	tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
-// @Description	host. Needs the `oci:pull` permission on a Docker registry.
+// @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
+// @Description	never on kurra's own primary host. Needs the `oci:pull` permission on a Docker
+// @Description	registry and `helm:read` on a Helm one (`oci:pull` grants nothing there).
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -62,10 +61,14 @@ func ociDocToken() {}
 func ociDocManifestGet() {}
 
 // @Summary		Push a manifest or image index
-// @Description	Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
-// @Description	registry hostname, never on kurra's own primary host. A hosted Docker registry needs
-// @Description	the `oci:push` permission and the hosted-registry license; every blob and child
-// @Description	manifest the manifest names must already be in the repository. A mirror is
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
+// @Description	host. A hosted registry needs the `oci:push` permission (Docker) or `helm:push` (Helm)
+// @Description	and the hosted-registry license; every blob and child manifest the manifest names
+// @Description	must already be in the repository. A hosted Helm registry accepts only Helm charts:
+// @Description	the chart name must be the last component of the repository, the tag must be the
+// @Description	chart version (`+` written as `_`), a published version is immutable (the same chart
+// @Description	again is accepted, other content is a 409 `DENIED`), a removed version cannot be
+// @Description	pushed again, and an existing provenance layer cannot be dropped. A mirror is
 // @Description	pull-through only and answers 405 `UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -80,12 +83,15 @@ func ociDocManifestGet() {}
 func ociDocManifestPut() {}
 
 // @Summary		Delete a manifest or tag
-// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	A digest removes the manifest from the repository with every tag pointing at it: it
 // @Description	answers 404 at once, its digest cannot be pushed to the repository again, and an
-// @Description	administrator can restore it within the registry's retention period. A tag removes
-// @Description	only the tag. Needs `oci:push` but not the hosted-registry license. A mirror answers
-// @Description	405 `UNSUPPORTED`.
+// @Description	administrator can restore it within the registry's retention period. On a Docker
+// @Description	registry a tag removes only the tag; on a Helm registry a tag removes the chart version
+// @Description	(Helm has no other way to remove), with every manifest it was pushed as, and the version
+// @Description	cannot be published again until an administrator restores it. Needs `oci:push` (Docker)
+// @Description	or `helm:push` (Helm) but not the hosted-registry license. A mirror answers 405
+// @Description	`UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -99,10 +105,11 @@ func ociDocManifestPut() {}
 func ociDocManifestDelete() {}
 
 // @Summary		Delete a blob
-// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Removes the repository's link to the blob; other repositories keep theirs. Refused
 // @Description	with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-// @Description	the manifest first. Needs `oci:push` but not the hosted-registry license.
+// @Description	the manifest first. Needs `oci:push` (Docker) or `helm:push` (Helm) but not the
+// @Description	hosted-registry license.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -117,10 +124,10 @@ func ociDocManifestDelete() {}
 func ociDocBlobDelete() {}
 
 // @Summary		Pull a blob
-// @Description	Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
-// @Description	tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
-// @Description	host. A mirror may 307-redirect to a presigned storage URL instead of streaming the
-// @Description	blob directly; a hosted Docker registry streams it and honors `Range`.
+// @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
+// @Description	never on kurra's own primary host. A mirror may 307-redirect to a presigned storage
+// @Description	URL instead of streaming the blob directly; a hosted registry streams it and honors
+// @Description	`Range`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -134,8 +141,8 @@ func ociDocBlobDelete() {}
 func ociDocBlobGet() {}
 
 // @Summary		Start a blob upload
-// @Description	Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
-// @Description	registry hostname, never on kurra's own primary host. With `?digest=` the body is the
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
+// @Description	host. With `?digest=` the body is the
 // @Description	whole blob; with `?mount=<digest>&from=<repository>` an existing blob is linked
 // @Description	into the repository without a copy. Mirrors don't accept pushes.
 // @Tags			oci-distribution-spec
@@ -149,7 +156,7 @@ func ociDocBlobGet() {}
 func ociDocUploadInit() {}
 
 // @Summary		Upload a blob chunk
-// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Appends the body to the upload session; `Content-Range` is optional, and an
 // @Description	out-of-order chunk is answered 416 with the committed `Range`.
 // @Tags			oci-distribution-spec
@@ -163,9 +170,8 @@ func ociDocUploadInit() {}
 func ociDocUploadChunk() {}
 
 // @Summary		Complete a blob upload
-// @Description	Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
-// @Description	registry hostname, never on kurra's own primary host. Mirror upstreams don't accept
-// @Description	pushes.
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
+// @Description	host. Mirror upstreams don't accept pushes.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -178,9 +184,9 @@ func ociDocUploadChunk() {}
 func ociDocUploadFinalize() {}
 
 // @Summary		List tags
-// @Description	Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
-// @Description	tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
-// @Description	host. A hosted Docker registry lists in byte order and supports `n` and `last`.
+// @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
+// @Description	never on kurra's own primary host. A hosted registry lists in byte order and
+// @Description	supports `n` and `last`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
@@ -191,7 +197,7 @@ func ociDocUploadFinalize() {}
 func ociDocTagsList() {}
 
 // @Summary		List referrers of a digest
-// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Returns an image index of the manifests whose `subject` is the digest, filtered by
 // @Description	`artifactType` when given.
 // @Tags			oci-distribution-spec

@@ -457,6 +457,10 @@ type PublishLimits struct {
 	// OCIBlob caps one blob (a layer or config) pushed to a hosted Docker
 	// registry.
 	OCIBlob int64
+
+	// HelmChart caps one chart archive or provenance file pushed or uploaded
+	// to a hosted Helm registry.
+	HelmChart int64
 }
 
 const (
@@ -498,6 +502,10 @@ const (
 	// DefaultOCIMaxBlobBytes: the distribution spec sets no blob limit, and
 	// layers of machine-learning images run to tens of gigabytes.
 	DefaultOCIMaxBlobBytes int64 = 50 << 30
+	// DefaultHelmMaxChartBytes: Helm documents no chart size limit, and
+	// charts are configuration, not images; 100 MiB, in line with the npm and
+	// PyPI defaults.
+	DefaultHelmMaxChartBytes int64 = 100 << 20
 )
 
 // OCI (Docker/Helm) upstreams are no longer operator-configured here — a
@@ -552,6 +560,8 @@ func Load() Config {
 			Composer: getEnvBytes("KURRA_COMPOSER_MAX_UPLOAD_BYTES", DefaultComposerMaxUploadBytes),
 
 			OCIBlob: getEnvBytes("KURRA_OCI_MAX_BLOB_BYTES", DefaultOCIMaxBlobBytes),
+
+			HelmChart: getEnvBytes("KURRA_HELM_MAX_CHART_BYTES", DefaultHelmMaxChartBytes),
 		},
 
 		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),

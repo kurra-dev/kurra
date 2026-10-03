@@ -194,20 +194,51 @@ func validateDockerSettings(kind Kind, settings map[string]any) error {
 				return &SettingsError{Key: key, Message: "must be one of " + BlobFetchCacheFirst + ", " + BlobFetchDirect}
 			}
 		case SettingGCGraceHours, SettingUntaggedRetentionDays:
-			if kind != KindHosted {
-				return &SettingsError{Key: key, Message: "applies to hosted registries only"}
-			}
-			n, ok := settingInt(value)
-			lo, hi := MinGCGraceHours, MaxGCGraceHours
-			if key == SettingUntaggedRetentionDays {
-				lo, hi = 1, MaxUntaggedDays
-			}
-			if !ok || n < lo || n > hi {
-				return &SettingsError{Key: key, Message: fmt.Sprintf("must be a whole number from %d to %d", lo, hi)}
+			if err := validateGCSetting(kind, key, value); err != nil {
+				return err
 			}
 		default:
 			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; they are " + SettingBlobFetchMode +
 				" (mirrors) and " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays + " (hosted)"}
+		}
+	}
+	return nil
+}
+
+// validateGCSetting checks one of the garbage collection settings of a hosted
+// registry that keeps its content in the OCI engine.
+func validateGCSetting(kind Kind, key string, value any) error {
+	if kind != KindHosted {
+		return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+	}
+	n, ok := settingInt(value)
+	lo, hi := MinGCGraceHours, MaxGCGraceHours
+	if key == SettingUntaggedRetentionDays {
+		lo, hi = 1, MaxUntaggedDays
+	}
+	if !ok || n < lo || n > hi {
+		return &SettingsError{Key: key, Message: fmt.Sprintf("must be a whole number from %d to %d", lo, hi)}
+	}
+	return nil
+}
+
+// validateHelmSettings accepts "oci" (which makes the registry an OCI registry
+// on its own hostname, fixed at creation) and, for a hosted registry, the
+// garbage collection settings of its OCI content.
+func validateHelmSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		switch key {
+		case SettingHelmOCI:
+			if _, ok := value.(bool); !ok {
+				return &SettingsError{Key: key, Message: "must be true or false"}
+			}
+		case SettingGCGraceHours, SettingUntaggedRetentionDays:
+			if err := validateGCSetting(kind, key, value); err != nil {
+				return err
+			}
+		default:
+			return &SettingsError{Key: key, Message: "is not a setting of a Helm registry; they are " + SettingHelmOCI +
+				" and, for hosted registries, " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays}
 		}
 	}
 	return nil
@@ -269,6 +300,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 		return validateTerraformSettings(kind, settings)
 	case Docker:
 		return validateDockerSettings(kind, settings)
+	case Helm:
+		return validateHelmSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

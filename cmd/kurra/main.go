@@ -77,8 +77,6 @@
 // @tag.description			Per-upstream IP allowlists and token scoping.
 // @tag.name					billing
 // @tag.description			Plans, checkout, and an organization's active subscription.
-// @tag.name					helm-registries
-// @tag.description			Hosted Helm registries and chart uploads.
 // @tag.name					publish
 // @tag.description			Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.
 // @tag.name					osv-sync
@@ -108,12 +106,12 @@
 // @tag.name					rubygems
 // @tag.description			RubyGems compact-index protocol under `/rubygems/{slug}/`: `versions`, `names`, per-gem `info/{name}` and `.gem` downloads, served by a mirror of rubygems.org or a hosted registry, plus `gem push`, yank and un-yank on hosted registries.
 // @tag.name					helm-classic
-// @tag.description			Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
+// @tag.description			The classic chart repository of a hosted Helm registry under `/helm/{slug}/`: `index.yaml`, chart and provenance downloads, and the ChartMuseum-style upload and delete. `helm push` and `helm pull oci://` use the OCI routes on the registry's hostname instead.
 // @tag.name					oci-distribution-spec
-// @tag.description			OCI Distribution Spec: hosted and mirror Docker registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra's own host.
+// @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-registries","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -175,6 +173,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
+	"github.com/kurra-dev/kurra/internal/helmhosted"
+	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
@@ -726,8 +726,9 @@ func main() {
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
 	ociMeta := ociregistrypg.New(database)
+	helmCharts := helmhostedpg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
-		ociregistry.NewPurgeHook(ociMeta),
+		ociregistry.NewPurgeHook(ociMeta), helmhosted.NewPurgeHook(helmCharts, ociMeta),
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
@@ -814,10 +815,6 @@ func main() {
 	// capability — nil in the OSS build. See newTyposquatChecker's
 	// _oss.go/_enterprise.go twins and the typosquatting design.
 	gateway.Reputation = newTyposquatChecker(entitlementChecker)
-
-	// Tenant-hosted virtual Helm registries. Creation, chart upload and push
-	// check the hosted-registry entitlement per request.
-	helmHosted, extendHelmRoutes := newHelmHosted(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
 
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in
@@ -1076,12 +1073,34 @@ func main() {
 	})
 	everHostedPurgeCheck[registries.Docker] = ociHosted
 	hostedNameFinders[registries.Docker] = ociHosted
+
+	// The Helm registries of kind hosted: charts as OCI artifacts in the same
+	// engine, listed by a classic chart repository under /helm/<slug>/.
+	// Pushes and uploads check the hosted-registry entitlement per request;
+	// reads, removals, restores and purges never do.
+	helmHosted := helmhosted.New(helmhosted.Config{
+		Meta:          ociMeta,
+		Charts:        helmCharts,
+		Tombstones:    tombstonespg.New(database),
+		Storage:       gateway.TenantStorage,
+		Governance:    hosted.NewDefault(auditLogger, usageStore, nil),
+		Entitlement:   entitlementChecker,
+		Reservations:  reservationStore,
+		EverHosted:    mirrorDenier,
+		Registries:    registryStore,
+		MaxChartBytes: cfg.PublishLimits.HelmChart,
+	})
+	everHostedPurgeCheck[registries.Helm] = helmHosted
+	hostedNameFinders[registries.Helm] = helmHosted
+	extendHelmRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		helmHosted.RegisterRoutes(admin)
+	}
 	everHostedPurgeCheck[registries.Terraform] = terraformHosted
 	hostedNameFinders[registries.Terraform] = terraformHosted
 
 	// Housekeeping of hosted Docker registries: upload sessions, retention
 	// purges, untagged cleanup and blob collection. No entitlement check.
-	stopOCIGC, err := newOCIGarbageCollectionExtension(ctx, jobqueuePool, ociMeta, ociMeta, gateway.TenantStorage, auditLogger,
+	stopOCIGC, err := newOCIGarbageCollectionExtension(ctx, jobqueuePool, ociMeta, ociMeta, gateway.TenantStorage, auditLogger, helmHosted.Purged,
 		cfg.OCIGCInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire oci garbage collection: %v", err)
@@ -1598,12 +1617,15 @@ func main() {
 	// registries (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
 	var registryServer *http.Server
 	var registryServeErr chan error
-	// Terraform and Docker registries are addressed by hostname, so the
-	// listener is the only way to reach them.
+	// Terraform, Docker and OCI Helm registries are addressed by hostname, so
+	// the listener is the only way to reach them.
 	hostlistener.RegisterHostnameHandler(registries.Terraform, func(hostlistener.Env) http.Handler {
 		return api.NewTerraformHostHandler(deps)
 	})
 	hostlistener.RegisterHostnameHandler(registries.Docker, func(hostlistener.Env) http.Handler {
+		return api.NewOCIHostHandler(deps)
+	})
+	hostlistener.RegisterHostnameHandler(registries.Helm, func(hostlistener.Env) http.Handler {
 		return api.NewOCIHostHandler(deps)
 	})
 	if cfg.RegistryListenAddr != "" {

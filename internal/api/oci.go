@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,7 +22,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -164,14 +162,12 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 // NewHostRouter wraps fallback with hostname-dispatched Helm OCI routing: a
 // request whose Host header matches a tenant-configured upstream.Store
 // hostname of a Helm upstream is served the OCI distribution-spec API for
-// it directly; failing that, deps.HelmHosted.ServeHostname gets a try (a
-// tenant-hosted virtual Helm registry, see HelmHosted). Anything else falls
-// through to fallback untouched.
+// it directly. Anything else falls through to fallback untouched.
 //
-// Docker registries are not routed here: they are registries of the
-// registry model, reached on their registry hostname through the shared
-// hostname listener (NewOCIHostHandler), so a Docker upstream row is
-// ignored.
+// Docker registries and hosted Helm registries are not routed here: they are
+// registries of the registry model, reached on their registry hostname
+// through the shared hostname listener (NewOCIHostHandler), so a Docker
+// upstream row is ignored.
 func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 	// nil in a caller/test that doesn't populate the corresponding store —
 	// matching cache.Gateway.Buckets' own "nil means this feature isn't
@@ -193,11 +189,6 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 				ociEngine(deps, up).ServeHTTP(w, r)
 				return
 			}
-		}
-		// A hosted Helm registry is tried next. deps.HelmHosted is nil in
-		// tests that don't exercise one, so this is then a no-op.
-		if deps.HelmHosted != nil && deps.HelmHosted.ServeHostname(w, r, host) {
-			return
 		}
 		fallback.ServeHTTP(w, r)
 	})
@@ -511,29 +502,6 @@ func ociMirrorRefusesWrite(method string, kind OCIKind) bool {
 	return false
 }
 
-// OCIRequirePush reports whether c's principal may push (POST/PUT against
-// the upload/manifest routes), writing a 403 and returning false
-// otherwise. The first (and, deliberately, only) place RBAC gates the
-// ecosystem fetch path — see the architecture doc's note on
-// RequirePermission's usual admin-API-only scope. Calls HasPermission/
-// PrincipalFrom directly rather than RequirePermission's middleware
-// form, since this file's single wildcard route can't apply different
-// middleware per HTTP method the way router.go's per-route registrations
-// can.
-func OCIRequirePush(c *gin.Context) bool {
-	principal := PrincipalFrom(c)
-	if !HasPermission(principal, rbac.PermissionOCIPush) {
-		// OCI distribution-spec error body (DENIED), so helm/oras/docker
-		// print the reason instead of an opaque 403.
-		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
-			"code":    "DENIED",
-			"message": "insufficient permission: this token cannot push",
-		}}})
-		return false
-	}
-	return true
-}
-
 // postResponseContext returns a context for best-effort bookkeeping (usage
 // recording, recordOCIManifest/recordOCITag) that runs after a response
 // has already been written to the client. c.Request.Context() is tied to
@@ -671,29 +639,6 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	recordHealthSuccess(c, deps, principal, art, hit)
 }
 
-// OCIUploadInitHandler handles POST /v2/<repo>/blobs/uploads/ — the first
-// step of a monolithic blob push (see OCIUploadFinalizeHandler for the
-// second). Stateless: no upload session is persisted anywhere. The
-// returned id only needs to round-trip through the client's follow-up PUT
-// — kurra never looks it back up — so a random opaque value is
-// sufficient; there's no session state it could fail to find. Chunked
-// upload (PATCH against this Location) isn't supported — see
-// the architecture doc's scope-boundary note. Hosted registries only:
-// mirrors refuse pushes (ociMirrorRefusesWrite).
-func OCIUploadInitHandler(c *gin.Context, repo string) {
-	id := randomUploadID()
-	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/uploads/%s", repo, id))
-	c.Header("Docker-Upload-Uuid", id)
-	c.Header("Range", "0-0")
-	c.AbortWithStatus(http.StatusAccepted)
-}
-
-func randomUploadID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
-
 // ociDigestPattern matches a "sha256:<hex>" digest.
 var ociDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
@@ -704,72 +649,6 @@ func ociExpectedSHA256(ref string) string {
 		return ""
 	}
 	return strings.TrimPrefix(ref, "sha256:")
-}
-
-// IsValidOCIDigest reports whether ref is a well-formed "sha256:<hex>"
-// digest — the strict check every handler that uses a client-supplied
-// ref as a storage-key segment (registry.Artifact.Path/CacheKey never
-// strips ".." or "/") must apply, not OCIIsDigest's bare "contains a
-// colon" test, which only distinguishes a digest-shaped ref from a
-// tag-shaped one and was never meant to double as a safety check.
-// Exported so every OCI-distribution-spec-shaped consumer — the OSS
-// mirror in this file and internal/helmvirtual's virtual registry
-// alike — shares one implementation instead of maintaining independent
-// copies that can drift out of sync.
-func IsValidOCIDigest(ref string) bool {
-	return ociDigestPattern.MatchString(ref)
-}
-
-// OCIUploadFinalizeHandler handles the monolithic push's completion:
-// PUT /v2/<repo>/blobs/uploads/<uuid>?digest=sha256:<hex>. Bytes go
-// straight to the tenant's bucket via a 307 redirect on this very PUT when
-// the resolved store can presign — the client's HTTP stack has to replay
-// the request (method + body) against the redirect target, which not
-// every client library does automatically for a non-GET method (needs
-// something like Go's Request.GetBody); this needs empirical verification
-// against real docker/oras/crane/helm clients — see
-// the architecture doc. Falls back to reading the body into kurra
-// itself (verifying the digest as it goes) when no presigning store is
-// available. See the architecture doc for why chunked upload isn't
-// supported. Hosted registries only, like OCIUploadInitHandler.
-func OCIUploadFinalizeHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath) {
-	digest := c.Query("digest")
-	if !ociDigestPattern.MatchString(digest) {
-		c.String(http.StatusBadRequest, "digest query parameter (sha256:<hex>) is required")
-		return
-	}
-	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "blobs/" + digest, UpstreamID: upstreamID}
-	sha256Hex := strings.TrimPrefix(digest, "sha256:")
-
-	if url, ok, err := deps.Gateway.PresignPut(c.Request.Context(), principal, art, deps.PresignTTL, sha256Hex); err == nil && ok {
-		c.Header("Location", url)
-		c.AbortWithStatus(http.StatusTemporaryRedirect)
-		return
-	}
-
-	// Fallback: no presigning store — kurra reads the body itself,
-	// verifying the digest as it goes (free: these bytes are already
-	// being read fully into the process), same posture as
-	// cache.Gateway.populate.
-	h := sha256.New()
-	if _, err := deps.Gateway.PutDirect(c.Request.Context(), principal, art, io.TeeReader(c.Request.Body, h)); err != nil {
-		if errors.Is(err, cache.ErrBucketNotConfigured) {
-			c.String(http.StatusFailedDependency, "kurra: no storage bucket configured for this tenant\n")
-			return
-		}
-		c.String(http.StatusInternalServerError, "upload failed")
-		return
-	}
-	if hex.EncodeToString(h.Sum(nil)) != sha256Hex {
-		_ = deps.Gateway.DeleteDirect(c.Request.Context(), principal, art)
-		c.String(http.StatusBadRequest, "uploaded bytes do not match digest")
-		return
-	}
-
-	c.Header("Docker-Content-Digest", digest)
-	c.Header("Location", fmt.Sprintf("/v2/%s/blobs/%s", parsed.Repo, digest))
-	c.AbortWithStatus(http.StatusCreated)
 }
 
 // OCIManifestDigestPattern extracts every blob digest a manifest/index
@@ -889,10 +768,8 @@ const (
 
 // OCIParsedPath is a request path split into its distribution-spec parts.
 // Exported (along with OCIParsePath and everything else in this
-// "OCI"-prefixed group) so the hosted Helm registry
-// (helmRegistryOCIHandler, in internal/helmvirtual) can reuse
-// kurra's own distribution-spec parsing/upload/token machinery rather
-// than duplicating it.
+// "OCI"-prefixed group) for the consumers outside this package that share
+// kurra's distribution-spec parsing.
 type OCIParsedPath struct {
 	Kind OCIKind
 	Repo string // may itself contain slashes
