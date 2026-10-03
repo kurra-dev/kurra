@@ -10,7 +10,8 @@ import (
 )
 
 // The seeded Packagist mirror reports that its GitHub dist downloads are
-// anonymous, on the list and on a single registry; no other default does.
+// anonymous, on the list and on a single registry; no other default does but
+// the Docker Hub one, which has its own.
 func TestSeededPackagistMirrorCarriesTheAnonymousDistWarning(t *testing.T) {
 	e := newRegistryEnv(t)
 	if _, err := registries.EnsureSeedMirrors(context.Background(), e.store, "t1"); err != nil {
@@ -18,9 +19,14 @@ func TestSeededPackagistMirrorCarriesTheAnonymousDistWarning(t *testing.T) {
 	}
 	var packagist registries.Registry
 	for _, r := range listRegistriesFor(t, e, "t1", "tok-admin") {
-		switch r.Slug {
-		case "packagist":
+		switch {
+		case r.Slug == "packagist":
 			packagist = r
+		case r.SeedKey == "docker-hub":
+			// The anonymous Docker Hub default asks for a credential.
+			if len(r.Warnings) != 1 || !r.CredentialRecommended {
+				t.Errorf("%s: warnings %v, credential_recommended %v", r.Slug, r.Warnings, r.CredentialRecommended)
+			}
 		default:
 			if len(r.Warnings) != 0 {
 				t.Errorf("%s has warnings %v", r.Slug, r.Warnings)
