@@ -208,8 +208,48 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
 }
 
+// existsBodyLimit bounds how much of a probe response is read before the
+// connection is dropped; the body itself is not used.
+const existsBodyLimit = 32 << 10
+
+// packageName matches a vendor/name pair as the p2 path spells it.
+var packageName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+// Exists implements registry.ExistenceAdapter with the package's provider
+// request (GET {upstream}/p2/{vendor}/{package}.json). 200 is found; 404, 410
+// and 451, which Composer reads as "not in this repository", are not found;
+// any other status is an *registry.ErrUpstreamStatus. art.Name is the
+// package's vendor/name.
+func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *registry.Credential) (bool, error) {
+	if !packageName.MatchString(art.Name) || strings.Contains(art.Name, "..") {
+		return false, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.Upstream+"/p2/"+art.Name+".json", nil)
+	if err != nil {
+		return false, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.CopyN(io.Discard, resp.Body, existsBodyLimit)
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound, http.StatusGone, http.StatusUnavailableForLegalReasons:
+		return false, nil
+	}
+	return false, registry.NewErrUpstreamStatus(art, resp)
+}
+
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
+	_ registry.ExistenceAdapter    = (*Adapter)(nil)
 )

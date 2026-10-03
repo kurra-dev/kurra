@@ -7242,7 +7242,13 @@ paths:
         again replaces the earlier upload, which stays downloadable by its reference
         for the registry's retention window so a composer.lock that pins it keeps
         installing. The response carries the upload's `reference`, the dist reference
-        Composer records in the lock.
+        Composer records in the lock. With strict mode on (the default) the package's
+        vendor must be covered by one of the registry's reservations, or the upload is
+        a 403. The first upload of a name the tenant's hosted registries have not
+        recorded is checked against the tenant's Composer mirrors: when one serves the
+        package the upload is a 409, unless a `registries:admin` user recorded an
+        override for the name. Once the version is stored the name is recorded as
+        hosted, and the tenant's mirrors stop serving it.
       parameters:
       - description: Tenant ID
         in: path
@@ -7277,7 +7283,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: missing the composer_packages:write permission,
-            or not licensed'
+            not licensed, or strict mode is on and no reservation covers the vendor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -7286,7 +7292,8 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: release already published or removed, upload in
-            progress, or the registry is a mirror'
+            progress, the registry is a mirror, or the name is already served by a
+            mirror of the tenant and has no override'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "413":
@@ -8798,8 +8805,8 @@ paths:
         organization already holds is a 409 as well. A reservation of one exact name is
         checked against the public names the tenant's mirrors serve: when a mirror's upstream has
         the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
-        (which records the override). A scope or glob only produces a `warnings` entry in the
-        201 body, as does a name whose upstreams could not be asked.
+        (which records the override). A scope, a vendor or namespace, or a glob only produces a
+        `warnings` entry in the 201 body, as does a name whose upstreams could not be asked.
       parameters:
       - description: Tenant ID
         in: path

@@ -147,6 +147,36 @@ func TestIsExactName(t *testing.T) {
 	if IsExactName(registries.NPM, "") || IsExactName("nope", "x") {
 		t.Error("an invalid pattern is not an exact name")
 	}
+	// A vendor or a namespace has no wildcard but still names many packages.
+	if IsExactName(registries.Composer, "acme") || IsExactName(registries.Terraform, "acme") {
+		t.Error("a Composer vendor and a Terraform namespace are not exact names")
+	}
+}
+
+// A Composer vendor reservation is never probed as if it were a package name:
+// it only warns that every package of the vendor is refused by the mirrors.
+func TestGuardrail_CheckReservation_ComposerVendorOnlyWarns(t *testing.T) {
+	p := &fakeProber{res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{{ID: "m1", Slug: "packagist"}}}}
+	g, _, _ := newGuardrail(p)
+	g.Probers[registries.Composer] = p
+	v, err := g.CheckReservation(context.Background(), "org", "t1", registries.Composer, "acme")
+	if err != nil || v.Refused || p.calls != 0 {
+		t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
+	}
+	if len(v.Warnings) != 1 || v.Warnings[0].Kind != WarnPublicPrefix {
+		t.Fatalf("warnings = %+v", v.Warnings)
+	}
+}
+
+func TestNameKey_Composer(t *testing.T) {
+	if key, err := NameKey(registries.Composer, " Acme/Widget "); err != nil || key != "acme/widget" {
+		t.Fatalf("NameKey = %q, %v", key, err)
+	}
+	for _, bad := range []string{"acme", "acme/", "/widget", "acme/a/b"} {
+		if _, err := NameKey(registries.Composer, bad); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("NameKey(%q) = %v, want ErrInvalidName", bad, err)
+		}
+	}
 }
 
 func TestPurgeCheckers_RouteByEcosystem(t *testing.T) {

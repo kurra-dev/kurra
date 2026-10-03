@@ -84,8 +84,8 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // @Description	organization already holds is a 409 as well. A reservation of one exact name is
 // @Description	checked against the public names the tenant's mirrors serve: when a mirror's upstream has
 // @Description	the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
-// @Description	(which records the override). A scope or glob only produces a `warnings` entry in the
-// @Description	201 body, as does a name whose upstreams could not be asked.
+// @Description	(which records the override). A scope, a vendor or namespace, or a glob only produces a
+// @Description	`warnings` entry in the 201 body, as does a name whose upstreams could not be asked.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
