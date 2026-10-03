@@ -1,60 +1,70 @@
 # Docker / OCI: data model
 
+A Docker registry is a row of `registries` (`ecosystem = 'docker'`), hostname
+addressed, with a kind of `mirror` or `hosted`. A mirror's `upstream_url` and
+optional `upstream_credential_id` (a `registry_credentials` row, shared with
+every mirror that references it) say where it fetches from. The slug and the
+hostname never change and are never reused.
+
 ```mermaid
 erDiagram
-    TENANTS ||--o{ OCI_UPSTREAMS : owns
-    OCI_UPSTREAMS |o--|| REGISTRY_HOSTNAME_CLAIMS : "claims (write-path only)"
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure, per upstream"
+    TENANTS ||--o{ REGISTRIES : owns
+    REGISTRIES ||--o{ OCI_REPOS : "hosted: one per repository"
+    REGISTRIES ||--o{ OCI_BLOBS : "hosted: one per digest"
+    REGISTRIES ||--o{ OCI_MANIFESTS : "hosted: one per digest"
+    OCI_REPOS ||--o{ OCI_REPO_BLOBS : "links a blob (push or mount)"
+    OCI_REPOS ||--o{ OCI_REPO_MANIFESTS : "links a manifest"
+    OCI_REPOS ||--o{ OCI_TAGS : "tag -> manifest digest"
+    OCI_REPOS ||--o{ OCI_UPLOADS : "resumable sessions"
+    OCI_MANIFESTS ||--o{ OCI_MANIFEST_REFS : "config, layers, children"
 
-    OCI_UPSTREAMS {
-        uuid id PK
-        uuid tenant_id FK
-        text name
-        text hostname UK "matched against request Host"
-        text upstream_host "the real registry, e.g. registry-1.docker.io"
-        text ecosystem "docker or helm — a label, not a routing key"
-        timestamptz created_at
+    OCI_BLOBS {
+        uuid registry_id PK
+        text digest PK
+        bigint size
+        text storage_key "<registry id>/oci/blobs/..."
     }
-    REGISTRY_HOSTNAME_CLAIMS {
-        text hostname PK
-        uuid tenant_id FK
-        timestamptz created_at
-    }
-    UPSTREAM_CREDENTIALS {
-        uuid id PK
-        uuid tenant_id FK
-        text ecosystem "docker"
-        text upstream_id FK "scoped to one oci_upstreams row, unlike the 7 fixed-upstream ecosystems"
-        text scheme "bearer / basic / raw"
-        bytea secret_encrypted "AES-256-GCM"
+    OCI_MANIFESTS {
+        uuid registry_id PK
+        text digest PK
+        text media_type
+        text storage_key "<registry id>/oci/manifests/<sha256>"
+        text artifact_type
+        text subject_digest "set for referrers"
     }
 ```
 
-`registry_hostname_claims` is the same shared ledger [Helm's virtual
-registries](../helm/data-model.md) claim from: a hostname belongs to at
-most one of `oci_upstreams` or `helm_registries` at a time. See that
-file's "Reading this" section for why the diagram there shows both
-relationships without implying a hostname claims both simultaneously.
+Every table carries `tenant_id` and `registry_id`. A blob is stored once per
+registry and each repository holds a link to it, so the same digest in two
+repositories is one object, and a repository cannot read a blob it has no link
+to. Manifests are stored exactly as pushed; tags list in byte order.
+
+## Mirrors: catalog rows and cache entries
+
+A mirror's cache entries and its catalog and image-metadata rows are keyed by
+the mirror registry's id. The `upstream_id` columns of `cached_artifacts`,
+`oci_image_tags`, `oci_manifest_entries`, `oci_image_config_history` and
+`oci_helm_chart_metadata` hold that id for a Docker mirror (and the id of an
+upstream row for a Helm mirror), so they carry no foreign key to
+`oci_upstreams`. Cache entries are stored under
+`registry.Artifact{Ecosystem:"docker", UpstreamID:<registry id>,
+RegistryID:<registry id>, Name:<repository>,
+Path:"manifests/"+digest or "blobs/"+digest}.CacheKey()`, which names the id
+once, so two mirrors of one upstream never share an entry.
 
 ## Docker Hub quota: not a Postgres table
 
 `cache.UpstreamQuota`'s snapshot (`Limit`, `Remaining`, `ResetAt`,
-`ObservedAt`; a real implementation is an enterprise-only capability)
-lives in **Valkey** (`quota.ValkeyStore`) or an in-memory map
-(`quota.MemStore`, single-replica/test posture), never in
-Postgres: it's a short-lived, best-effort cache of Docker Hub's own
-signal, not durable state kurra is the source of truth for. Keyed by
-`"dockerhub-quota:" + tenantID + ":" + upstreamHost`
-(`cache.quotaKey`): unambiguous per tenant+upstream since kurra's
-outbound fetch is scoped that way already (see
-[auth.md](auth.md)). A lookup failure fails open (treated as "nothing
-observed yet"), since this is a proactive optimization, not a hard
-limiter. A real `cache.UpstreamQuota` implementation is enterprise-only.
+`ObservedAt`; a real implementation is an enterprise capability) lives in
+**Valkey** (`quota.ValkeyStore`) or an in-memory map (`quota.MemStore`,
+single-replica/test posture), never in Postgres: it is a short-lived,
+best-effort cache of Docker Hub's own signal. Keyed by
+`"dockerhub-quota:" + tenantID + ":" + upstreamHost`, per tenant and upstream.
+A lookup failure fails open.
 
-Manifest/blob bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"docker", Name:<repository>,
-Path:"manifests/"+digest or "blobs/"+digest,
-UpstreamID:<oci_upstreams.id>}.CacheKey()`: `UpstreamID` is what lets
-two tenants' independently-configured `"docker"`-labelled upstreams
-share the ecosystem name without colliding in storage or in the
-per-upstream rate limiter.
+## What goes with a registry
+
+Removing a registry hides it; purging it deletes everything under
+`<registry id>/` in the tenant's bucket and, through the registry purge hook,
+every `oci_*` row of the registry. The rows of the older `oci_upstreams` table
+and its hostname claims remain for Helm.

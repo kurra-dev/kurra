@@ -1,39 +1,88 @@
 # Docker / OCI: API flows
 
-The auth handshake (`GET /v2/` → `401` challenge → `GET /v2/token` → real
-pull) is identical to Helm's mirror path. See
-[docs/helm/flows.md](../helm/flows.md#auth-handshake-mirror-and-virtual-registry-both)
-rather than repeating it here. The flow below is Docker-specific: a
-pull with the Docker Hub quota short-circuit. A mirror accepts no
-pushes: every write answers `405` `UNSUPPORTED` and writes nothing.
+## Login, then pull or push
 
-## Pull, with Docker Hub quota short-circuit
+```mermaid
+sequenceDiagram
+    participant C as docker / crane / skopeo
+    participant L as registry listener
+    participant H as NewOCIHostHandler
+    participant E as hosted engine or mirror
+
+    C->>L: GET https://acme.registry.example.com/v2/
+    L->>L: Host -> registry row (404 if unknown or removed)
+    L->>H: request with the registry in its context
+    H-->>C: 401 + WWW-Authenticate: Bearer realm=".../v2/token"
+    C->>H: GET /v2/token (Basic: any user, kurra token)
+    H-->>C: 200 {"token": ...}
+    C->>H: GET /v2/team/app/manifests/1 (Bearer)
+    H->>H: same tenant? oci:pull?
+    H->>E: dispatch by kind
+    E-->>C: manifest
+```
+
+## Push to a hosted registry
+
+```mermaid
+sequenceDiagram
+    participant C as docker / crane
+    participant H as NewOCIHostHandler
+    participant O as ocihosted
+    participant E as ociregistry engine
+    participant S as tenant bucket + oci_* tables
+    participant G as governance (audit, usage)
+
+    C->>H: POST /v2/team/app/blobs/uploads/
+    H->>O: Serve (same tenant already checked)
+    O->>O: oci:push? hosted-registry license?
+    alt missing permission or license
+        O-->>C: 403 DENIED
+        O->>G: hosted.refused
+    else allowed
+        O->>E: StartUpload
+        E-->>C: 202 Location: /v2/team/app/blobs/uploads/<id>
+        C->>O: PATCH chunks, PUT ?digest=sha256:...
+        O->>E: append, finish (digest and size verified)
+        E->>S: object under <registry id>/oci/blobs/..., link in the repository
+        C->>O: HEAD blob (already there?), PUT /v2/team/app/manifests/1
+        O->>E: PutManifest (referenced blobs must exist in the repository)
+        E->>S: manifest object + tag, one transaction
+        E-->>C: 201 Docker-Content-Digest
+        O->>G: hosted.publish team/app@1
+    end
+```
+
+A blob is stored once per registry; each repository that pushed or mounted it
+holds a link, so one layer pushed to two repositories is one object and a
+repository cannot read a blob it has no link to.
+
+## Pull through a mirror
 
 ```mermaid
 sequenceDiagram
     participant Docker as docker CLI
-    participant CG as kurra
+    participant H as NewOCIHostHandler
     participant GW as cache.Gateway
     participant Q as quota.Store (Valkey or in-memory)
-    participant Up as Docker Hub
+    participant Up as upstream registry
 
-    Docker->>CG: GET /v2/library/alpine/manifests/sha256:<digest>
-    CG->>GW: FetchWithAdapterAndMode(artifact)
+    Docker->>H: GET /v2/library/alpine/manifests/sha256:<digest>
+    H->>GW: FetchWithAdapterAndMode(artifact scoped to the mirror registry)
     GW->>Q: Get(tenant+upstream quota key)
-    alt already known exhausted (Remaining<=0, ResetAt not yet passed)
+    alt already known exhausted
         Q-->>GW: exhausted
-        GW-->>CG: ErrUpstreamQuotaExhausted
-        CG-->>Docker: 429/502 (no upstream call made)
+        GW-->>H: ErrUpstreamQuotaExhausted
+        H-->>Docker: 429/502 (no upstream call made)
     else not exhausted / unknown
-        GW->>Up: GET /v2/library/alpine/manifests/sha256:<digest> (anonymous)
-        Up-->>GW: response + RateLimit-Limit/RateLimit-Remaining headers
+        GW->>Up: GET /v2/library/alpine/manifests/sha256:<digest> (referenced credential, else anonymous)
+        Up-->>GW: response + RateLimit-* headers
         GW->>Q: Set(parsed quota snapshot)
         GW->>GW: write to storage (cache hit next time)
-        GW-->>CG: manifest bytes
-        CG-->>Docker: 200 (Content-Type sniffed, Docker-Content-Digest set)
+        GW-->>H: manifest bytes
+        H-->>Docker: 200 (Content-Type sniffed, Docker-Content-Digest set)
     end
 ```
 
-Manifest GET is shown; blob GET follows the same shape and additionally
-307-redirects to a presigned bucket URL when the resolved store supports
-it, same as Helm's mirror blob path.
+A tag-addressed manifest and `tags/list` are fetched live and never cached; the
+manifest a tag resolved to is then stored under its digest. A blob GET is a
+`307` to a presigned bucket URL when the resolved store supports it.
