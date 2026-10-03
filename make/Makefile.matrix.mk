@@ -44,7 +44,7 @@ test-clients-oci: ## crane: HEAD on mirror manifests/blobs, digest check, push r
 	./tests/scripts/matrix/oci.sh
 
 .PHONY: test-clients-terraform
-test-clients-terraform: ## terraform + OpenTofu: module download ?archive= hint, HEAD/GET on the archive, init
+test-clients-terraform: ## terraform + OpenTofu: hosted module and provider installs on a registry hostname, ?archive= hint, checksums, tokens
 	./tests/scripts/matrix/terraform.sh
 
 .PHONY: test-clients-npm

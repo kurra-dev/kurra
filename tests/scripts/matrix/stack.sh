@@ -7,8 +7,9 @@
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
 # The shared dev stack is never touched; only its rustfs (:9000) is reused
-# as blob storage. Ports: API/TLS 18080, OCI 18081. npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven publish
-# limits are 1 MiB so the oversize checks need only a 2 MiB body.
+# as blob storage. Ports: API/TLS 18080, OCI 18081, registry hostnames 18443
+# (<slug>.kurra.test, Terraform). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
+# publish limits are 1 MiB so the oversize checks need only a 2 MiB body.
 #
 # State (admin token, build rev) lives in $MX_STATE (default
 # ${TMPDIR:-/tmp}/kurra-matrix), mode 0700.
@@ -25,6 +26,11 @@ REG="kurra-matrix-registry"
 API_PORT="${MX_PORT_API:-18080}"
 OCI_PORT="${MX_PORT_OCI:-18081}"
 REG_PORT="${MX_PORT_REGISTRY:-15001}"
+# The registry listener: hostname-addressed registries (Terraform) are served
+# at <slug>.kurra.test on this port, over TLS with a throwaway wildcard
+# certificate the matrix scripts hand to their clients.
+HOSTREG_PORT="${MX_PORT_HOSTREG:-18443}"
+HOSTREG_DOMAIN="kurra.test"
 
 api() {
   curl -sk -H "Authorization: Bearer $(cat "${MX_STATE}/admin-token")" -H 'Content-Type: application/json' "$@"
@@ -65,6 +71,14 @@ up() {
   down quiet
   mkdir -p "$MX_STATE"
   chmod 700 "$MX_STATE"
+  # Terraform and OpenTofu accept no certificate they do not trust and need a
+  # dotted host, so the listener gets its own wildcard certificate; the
+  # clients are handed it as their CA file.
+  mkdir -p "${MX_STATE}/registry-tls"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+    -keyout "${MX_STATE}/registry-tls/key.pem" -out "${MX_STATE}/registry-tls/cert.pem" \
+    -subj "/CN=kurra matrix registry" -addext "subjectAltName=DNS:*.${HOSTREG_DOMAIN}" 2>/dev/null
+  chmod 644 "${MX_STATE}/registry-tls/key.pem" "${MX_STATE}/registry-tls/cert.pem"
   # The stack's own license under the dev keypair: the one `make dev-up-ee`
   # mints predates hosted registries, which the npm checks need.
   go run -tags enterprise ./enterprise/license/cmd/mint \
@@ -86,9 +100,12 @@ up() {
   # Same settings as deploy/docker-compose.dev.yml's kurra-ee service.
   docker run -d --name "$APP" --network "$NET" --label kurra-matrix=stack \
     --add-host host.docker.internal:host-gateway \
-    -p "${API_PORT}:8080" -p "${OCI_PORT}:8081" \
+    -p "${API_PORT}:8080" -p "${OCI_PORT}:8081" -p "${HOSTREG_PORT}:8443" \
     -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${MX_STATE}/license:/dev-license/license:ro" \
+    -v "${MX_STATE}/registry-tls:/registry-certs:ro" \
     -e KURRA_ADDR=:8080 -e KURRA_OCI_ADDR=:8081 \
+    -e "KURRA_REGISTRY_BASE_DOMAIN=${HOSTREG_DOMAIN}" -e KURRA_REGISTRY_LISTEN_ADDR=:8443 \
+    -e KURRA_REGISTRY_TLS_CERT_FILE=/registry-certs/cert.pem -e KURRA_REGISTRY_TLS_KEY_FILE=/registry-certs/key.pem \
     -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
     -e KURRA_TLS_CERT_FILE=/certs/cert.pem -e KURRA_TLS_KEY_FILE=/certs/key.pem \
     -e KURRA_BASE_URL=https://localhost:8080 \
@@ -98,7 +115,7 @@ up() {
     -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
     -e KURRA_TENANT_BUCKETS_REQUIRED=true \
     -e KURRA_LICENSE_FILE=/dev-license/license \
-    -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 \
+    -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 \
     -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token \
     "$IMAGE" >/dev/null
 
@@ -143,7 +160,7 @@ up() {
   docker tag hello-world:latest "localhost:${REG_PORT}/library/hello-world:latest"
   docker push -q "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
   docker rmi "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
-  echo "matrix stack up: https://localhost:${API_PORT} (oci :${OCI_PORT})"
+  echo "matrix stack up: https://localhost:${API_PORT} (oci :${OCI_PORT}, registry hostnames :${HOSTREG_PORT})"
 }
 
 down() {

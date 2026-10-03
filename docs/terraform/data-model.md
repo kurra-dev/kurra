@@ -1,40 +1,92 @@
 # Terraform: data model
 
-**No Terraform-specific database table, and no outbound-credential row**
-(unlike every other fixed-upstream ecosystem): `registry/terraform.Adapter`
-deliberately doesn't implement `registry.CredentialedAdapter`, so there's
-nothing for a credential row to attach to. Terraform's only per-tenant
-state is what already exists generically: `auth.Token` rows (`api_tokens`,
-shared by every ecosystem) and cached archive bytes in `storage.Store`.
+A Terraform registry is a row of the registries table (`ecosystem = terraform`,
+`kind` mirror or hosted, `hostname = <slug>.<base domain>`). A mirror has no
+tables of its own and no outbound-credential row: `registry/terraform.Adapter`
+deliberately doesn't implement `registry.CredentialedAdapter`, so there is
+nothing for a credential row to attach to; its cached archive bytes live in
+`storage.Store`. A hosted registry has the five tables below, every one with
+`tenant_id` and `registry_id`, cascading from the registry.
 
-## Signed capabilities replace database state
-
-Where another ecosystem might reach for a DB row, Terraform uses a
-stateless, HMAC-signed, expiring token instead; the same pattern applied
-twice, independently:
-
-| | Archive URL (`EncodeUpstreamURL`) | Login authorization code (`signTerraformOAuthCode`) |
+| Table | One row per | Key |
 |---|---|---|
-| Carries | real upstream URL + tenant + expiry | verified principal (tenant/role/user) + PKCE `code_challenge` + `redirect_uri` + expiry + nonce |
-| Signed with | `KURRA_URL_SIGNING_KEY`-derived key (`registry/terraform.SetSigningKey`) | a *different* key, domain-separated from the one above via a distinct sha256 input (`api.SetTerraformOAuthSigningKey`): same operator secret, never shared key material |
-| TTL | 5 minutes (`archiveTokenTTL`) | 5 minutes (`terraformOAuthCodeTTL`) |
-| Replay | not tracked: re-requesting the same archive URL is a normal cache hit | tracked: `terraformOAuthConsumed`, an in-memory nonce set; a reused code is rejected |
-| Verified by | `DecodeUpstreamURL`, at the archive route itself, in place of a bearer-token check | `parseTerraformOAuthCode`, at the token-exchange route |
+| `terraform_module_packages` | module of a registry | unique `(registry_id, namespace, name, system)`; all three stored lowercase |
+| `terraform_module_package_versions` | uploaded module version | unique `(package_id, version_key)` |
+| `terraform_providers` | provider of a registry | unique `(registry_id, namespace, type)` |
+| `terraform_provider_versions` | published provider version | unique `(provider_id, version_key)` |
+| `terraform_provider_packages` | platform zip of a provider version | unique `(version_id, os, arch)` |
 
-Both signing keys are random-per-process if `KURRA_URL_SIGNING_KEY`
-is unset: fine for a single instance, but every replica in a
-highly-available deployment must be given the same operator-configured
-value, or a request that lands on a different instance than the one that
-issued the token/code fails signature verification. The nonce-replay set
-above is additionally in-memory-only regardless of key sharing: a
-different instance doesn't see another instance's consumed nonces, so a
-code could in principle be replayed once per instance within its 5-minute
-window (low severity: replay only mints another token for the same
-already-verified principal, never a privilege escalation).
+A version row keeps `version`, the spelling of the first upload without a leading
+`v`, which the versions list shows, and `version_key`, the canonical form
+(`tombstones.CanonicalVersion`: `MAJOR.MINOR.PATCH[-PRERELEASE]`, build metadata
+dropped), which is the identity. `1.0.0+a`, `1.0.0+b`, `v1.0.0` and `1.0.0` are
+one row. A version has a `state`: `pending` while its upload is in flight,
+`ready` once published, `removed` after a removal and `purged` once its content is
+deleted. Readers see only `ready` rows.
 
-Cached archive bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"terraform", Name:"providers/{ns}/{type}"
-or "modules/{ns}/{name}/{system}", Version:<version>, Path:<decoded
-plain upstream URL>}.CacheKey()`: `Path` is the real URL, never the
-signed token (see [flows.md](flows.md) for why that distinction is load-
-bearing, not stylistic).
+A provider version also records its `protocols`, the digests and size of its
+`SHA256SUMS` file and signature, and the id of the registered signing key
+(`registry_signing_keys`) the signature verified against at upload. kurra holds
+public keys only.
+
+## Publishing: claim first, bytes second
+
+Publishing is three steps, the same for modules and providers:
+
+1. A short transaction creates the module (or provider) row if it is the first
+   version, checks the permanent tombstone for the canonical version, and
+   inserts the version as `pending`. The unique key on `(package_id,
+   version_key)` is the claim: a second upload of the same release stops here
+   (`409`, with `Retry-After` while the claim is held) before it touches
+   storage. A provider's package rows are inserted in the same transaction.
+2. With no transaction or lock held, the blobs are written.
+3. A second short transaction turns the claim `ready`.
+
+A failed write deletes the claim, and the module row too when nothing else is in
+it; a crash leaves a `pending` row. An upload whose claim disappeared (reaped)
+before step 3 is refused with nothing published. Concurrent first uploads of a
+new module all succeed, and exactly one of concurrent uploads of one version
+does.
+
+## Storage layout
+
+Every object is content-addressed under the registry's storage prefix:
+
+```
+<registry-id>/terraform/blobs/sha256/<sha256 hex>
+```
+
+Module archives, provider zips, `SHA256SUMS` files and signatures all live
+there, so deleting a registry's content is a prefix delete and an object is never
+rewritten with different bytes. Rows are removed by the registry's purge hook
+(`terraformpackage.NewPurgeHook`), which deletes both the module and the provider
+rows of a purged registry; tombstones and other records outside these tables
+survive it.
+
+## Signed capabilities
+
+Where another ecosystem might reach for a database row, Terraform uses
+stateless, HMAC-signed, expiring tokens, three of them:
+
+| | Mirror archive URL (`EncodeUpstreamURL`) | Hosted download URL (`EncodeHostedToken`) | Login authorization code (`signTerraformOAuthCode`) |
+|---|---|---|---|
+| Carries | real upstream URL + tenant + expiry | registry id, kind, namespace, name, system, canonical version, platform + tenant + expiry | verified principal (tenant/role/user) + PKCE `code_challenge` + `redirect_uri` + client id + expiry + nonce |
+| Signed with | `KURRA_URL_SIGNING_KEY`-derived key (`registry/terraform.SetSigningKey`) | the same key, under its own purpose string, so the two kinds are never interchangeable | a different key, domain-separated via a distinct sha256 input (`api.SetTerraformOAuthSigningKey`) |
+| TTL | 5 minutes | 5 minutes | 5 minutes (`terraformOAuthCodeTTL`) |
+| Replay | not tracked: re-requesting the same URL is a normal cache hit | not tracked | tracked: `terraformOAuthConsumed`, an in-memory nonce set; a reused code is rejected |
+| Verified by | `DecodeUpstreamURL`, at the archive route | `DecodeHostedToken`, at the archive route, before the item is looked up | `parseTerraformOAuthCode`, at the token-exchange route |
+
+Both URL tokens are random-per-process if `KURRA_URL_SIGNING_KEY` is unset:
+fine for a single instance, but every replica in a highly-available deployment
+must be given the same operator-configured value, or a request that lands on a
+different instance than the one that issued the token fails verification. The
+nonce set above is in-memory-only regardless: a different instance does not see
+another's consumed nonces, so a code could in principle be replayed once per
+instance within its 5-minute window (low severity: replay only mints another
+token for the same already-verified principal).
+
+A mirror's cached archive bytes are keyed by `registry.Artifact{Ecosystem:
+"terraform", Name: "providers/{ns}/{type}" or "modules/{ns}/{name}/{system}",
+Version, Path: <decoded plain upstream URL>}.CacheKey()`: `Path` is the real URL,
+never the signed token, because the token embeds an expiry and would make every
+request for the same artifact cache separately.

@@ -22,7 +22,7 @@
 // admin invite for a real GitHub login (see githubInviteLogin's doc), so
 // signing in via real GitHub OAuth also lands as an admin on this tenant
 // immediately, with no manual admin-API invite call first. Exists so
-// `terraform login localhost:8080` and `docker login localhost:8081`
+// `terraform login <registry hostname>` and `docker login localhost:8081`
 // (see kurra-oci in deploy/docker-compose.dev.yml and
 // Config.OCIAddr's doc comment) work immediately after `make dev-up`,
 // with no manual admin-API call. See the architecture doc and
