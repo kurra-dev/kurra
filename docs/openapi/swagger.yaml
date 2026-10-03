@@ -949,6 +949,57 @@ definitions:
       region:
         type: string
     type: object
+  DockerImageAdminResult:
+    properties:
+      digests:
+        description: Digests are the manifests the call acted on.
+        items:
+          type: string
+        type: array
+      repository:
+        description: Repository is the repository the call acted on.
+        type: string
+      state:
+        description: State is the state the listed manifests are in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+    type: object
+  DockerImagePurgeRequest:
+    properties:
+      digest:
+        description: |-
+          Digest is the digest of one removed manifest. Every removed manifest of
+          the repository is purged when it is empty.
+        type: string
+      repository:
+        type: string
+    type: object
+  DockerImageRemoveRequest:
+    properties:
+      reason:
+        description: Reason is recorded on the removal tombstone.
+        type: string
+      reference:
+        description: |-
+          Reference is a manifest digest or a tag of the repository. The manifest
+          it names is removed with every tag that points at it. Every live
+          manifest of the repository is removed when it is empty.
+        type: string
+      repository:
+        description: Repository is the repository name, such as "team/app".
+        type: string
+    type: object
+  DockerImageRestoreRequest:
+    properties:
+      digest:
+        description: Digest is the digest of the removed manifest.
+        type: string
+      repository:
+        type: string
+    type: object
   Entitlements:
     properties:
       advanced_rbac:
@@ -7742,6 +7793,215 @@ paths:
       security:
       - BearerAuth: []
       summary: Restore a removed Composer package version
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/purge:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
+        one removed image (or every removed image of the repository when `digest` is empty)
+        for good and deletes its manifest from storage, unless another repository of the
+        registry still holds the digest. Layers nothing refers to any more are deleted by
+        the registry's garbage collection once their grace period has passed. A permanent
+        purged tombstone stays, so the digest can never be pushed again, and a purged image
+        cannot be restored. The image must be removed first (a live one is a 409). Allowed
+        whatever the license state, and on a removed registry.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Docker registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Repository and optional digest
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DockerImagePurgeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DockerImageAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, repository or removed image'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the image is not removed, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid repository or digest'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'conflict: the tenant has no storage bucket'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge removed Docker images
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/remove:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the manifest
+        `reference` (a digest or a tag) names, with every tag that points at it, or every
+        manifest of the repository when `reference` is empty. The image answers 404 at once
+        by tag and by digest, leaves tag listings and referrers, and the layers only it names
+        can no longer be read. The digest is tombstoned for good, so the same manifest cannot
+        be pushed to the repository again until it is restored; a tag can be pushed to a
+        different image. The content is kept until it is purged, so the image can be restored
+        within the registry's `retention_days`. Allowed whatever the license state. Clients
+        that already pulled the image keep their copy.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Docker registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Repository, optional reference, optional reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DockerImageRemoveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DockerImageAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, repository or live image'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid repository or reference'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'conflict: the tenant has no storage bucket'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a Docker image from a hosted registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed image
+        back within the registry's `retention_days` of its removal: it is served again with
+        the tags its removal took, and its digest tombstone is cleared so the image can be
+        pushed again. An image past its retention, a purged one, or one whose layers were
+        deleted since is a 409. Allowed whatever the license state.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Docker registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Repository and digest
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DockerImageRestoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DockerImageAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, repository or image'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, incomplete,
+            or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid repository or digest'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'conflict: the tenant has no storage bucket'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed Docker image
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules:
@@ -15886,9 +16146,11 @@ paths:
     delete:
       description: |-
         Served on a hosted Docker registry hostname, never on kurra's own primary host.
-        A digest unlinks the manifest from the repository with every tag pointing at it; a
-        tag removes only the tag. Needs `oci:push` but not the hosted-registry license. A
-        mirror answers 405 `UNSUPPORTED`.
+        A digest removes the manifest from the repository with every tag pointing at it: it
+        answers 404 at once, its digest cannot be pushed to the repository again, and an
+        administrator can restore it within the registry's retention period. A tag removes
+        only the tag. Needs `oci:push` but not the hosted-registry license. A mirror answers
+        405 `UNSUPPORTED`.
       parameters:
       - description: Repository name (may contain slashes)
         in: path

@@ -6969,6 +6969,291 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes\none removed image (or every removed image of the repository when `digest` is empty)\nfor good and deletes its manifest from storage, unless another repository of the\nregistry still holds the digest. Layers nothing refers to any more are deleted by\nthe registry's garbage collection once their grace period has passed. A permanent\npurged tombstone stays, so the digest can never be pushed again, and a purged image\ncannot be restored. The image must be removed first (a live one is a 409). Allowed\nwhatever the license state, and on a removed registry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge removed Docker images",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Docker registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Repository and optional digest",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DockerImagePurgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DockerImageAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, repository or removed image",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the image is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid repository or digest",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the manifest\n`reference` (a digest or a tag) names, with every tag that points at it, or every\nmanifest of the repository when `reference` is empty. The image answers 404 at once\nby tag and by digest, leaves tag listings and referrers, and the layers only it names\ncan no longer be read. The digest is tombstoned for good, so the same manifest cannot\nbe pushed to the repository again until it is restored; a tag can be pushed to a\ndifferent image. The content is kept until it is purged, so the image can be restored\nwithin the registry's `retention_days`. Allowed whatever the license state. Clients\nthat already pulled the image keep their copy.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove a Docker image from a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Docker registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Repository, optional reference, optional reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DockerImageRemoveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DockerImageAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, repository or live image",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid repository or reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/docker-images/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed image\nback within the registry's `retention_days` of its removal: it is served again with\nthe tags its removal took, and its digest tombstone is cleared so the image can be\npushed again. An image past its retention, a purged one, or one whose layers were\ndeleted since is a 409. Allowed whatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed Docker image",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Docker registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Repository and digest",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DockerImageRestoreRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DockerImageAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, repository or image",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, incomplete, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid repository or digest",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules": {
             "post": {
                 "security": [
@@ -17940,7 +18225,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nA digest unlinks the manifest from the repository with every tag pointing at it; a\ntag removes only the tag. Needs `oci:push` but not the hosted-registry license. A\nmirror answers 405 `UNSUPPORTED`.",
+                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nA digest removes the manifest from the repository with every tag pointing at it: it\nanswers 404 at once, its digest cannot be pushed to the repository again, and an\nadministrator can restore it within the registry's retention period. A tag removes\nonly the tag. Needs `oci:push` but not the hosted-registry license. A mirror answers\n405 `UNSUPPORTED`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -19270,6 +19555,72 @@
                     "type": "string"
                 },
                 "region": {
+                    "type": "string"
+                }
+            }
+        },
+        "DockerImageAdminResult": {
+            "type": "object",
+            "properties": {
+                "digests": {
+                    "description": "Digests are the manifests the call acted on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "repository": {
+                    "description": "Repository is the repository the call acted on.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the listed manifests are in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                }
+            }
+        },
+        "DockerImagePurgeRequest": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "description": "Digest is the digest of one removed manifest. Every removed manifest of\nthe repository is purged when it is empty.",
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "string"
+                }
+            }
+        },
+        "DockerImageRemoveRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason is recorded on the removal tombstone.",
+                    "type": "string"
+                },
+                "reference": {
+                    "description": "Reference is a manifest digest or a tag of the repository. The manifest\nit names is removed with every tag that points at it. Every live\nmanifest of the repository is removed when it is empty.",
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Repository is the repository name, such as \"team/app\".",
+                    "type": "string"
+                }
+            }
+        },
+        "DockerImageRestoreRequest": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "description": "Digest is the digest of the removed manifest.",
+                    "type": "string"
+                },
+                "repository": {
                     "type": "string"
                 }
             }
