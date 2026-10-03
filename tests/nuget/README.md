@@ -1,63 +1,72 @@
-# NuGet cache test
+# NuGet test
 
-Validates kurra's NuGet pull-through cache.
+Validates kurra's NuGet mirror and hosted registries. Every NuGet URL
+carries a registry slug: `/nuget/<slug>/`. A new tenant starts with a mirror
+of nuget.org whose slug is `nuget-org`; a hosted registry has whatever slug it
+was created with.
 
-**Caveat, unlike the npm/PyPI tests**: no `dotnet`/`nuget` CLI was
-available to verify this against a real client. kurra's `/nuget`
-routes currently accept only a bearer token (`withNugetAuth`, see
-the architecture doc), but standard NuGet.Config credentials
-(`packageSourceCredentials`) send HTTP Basic auth by convention — the same
-mismatch PyPI had before its auth wrapper was made Basic-only. If the
-`dotnet` steps below 401 with a real client, that's almost certainly why,
-and `withNugetAuth` likely needs to accept Basic too. The `curl` steps are
-what's actually been verified against the running server.
+The real `dotnet` client is exercised by the client matrix
+(`make test-clients-nuget`, `tests/scripts/matrix/nuget.sh`: push with an API
+key, a duplicate, restore with NuGet.Config credentials, a wrong password) and
+by the Go tests in `internal/nugethosted` (`dotnet_client_test.go`: pack, push,
+`--skip-duplicate`, restore by exact version and by a floating version, a
+dependency, search, `dotnet nuget delete`), which skip when docker or the SDK
+image is not available. The curl steps below are what to run by hand.
 
 See `../README.md` first for how to start the server and get a token.
 
-## Run (curl — verified)
+## Mirror (curl)
 
 ```sh
-curl -s -H "Authorization: Bearer $KURRA_TOKEN" http://localhost:8080/nuget/v3/index.json \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" http://localhost:8080/nuget/nuget-org/v3/index.json \
   | grep -o '"@id":"[^"]*","@type":"PackageBaseAddress[^"]*"'
-# -> the flat-container base is rewritten to point back at kurra
+# -> the flat-container base is rewritten to point back at the registry
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
+  http://localhost:8080/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
+  http://localhost:8080/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
 # cache hit
 ```
 
-Confirm with `../README.md`'s usage check — `Ecosystem` will be
-`"nuget"` with `CacheHitCount >= 1`.
+Confirm with `../README.md`'s usage check: `Ecosystem` will be `"nuget"` with
+`CacheHitCount >= 1`.
 
-## Run (dotnet CLI, if installed — unverified)
+## Mirror (dotnet CLI)
 
-`NuGet.Config` here already points a source at kurra. Register the
-token as this source's credentials and restore a throwaway project:
+`NuGet.Config` here already points a source at the mirror. Register the token
+as the source's credentials and restore a throwaway project:
 
 ```sh
 cd tests/nuget
-dotnet nuget add source http://localhost:8080/nuget/v3/index.json \
+dotnet nuget add source http://localhost:8080/nuget/nuget-org/v3/index.json \
   -n kurra --username x --password "$KURRA_TOKEN" --store-password-in-clear-text
 mkdir -p /tmp/kurra-nuget-test && cd /tmp/kurra-nuget-test
 dotnet new console -o . && dotnet add package Newtonsoft.Json --version 13.0.3 --source kurra
 ```
 
-## Publish flow (enterprise-only — `make dev-up-ee`)
+## Publish flow (`make dev-up-ee`)
 
-Self-hosted publish — a tenant's own pushed packages, kurra as *origin*
-rather than a mirror — is gated behind
-`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
-has it; bring up `make dev-up-ee` instead (mints a fully-featured local
-dev license — see `make/Makefile.enterprise.mk`).
+Hosting a tenant's own packages, with kurra as the *origin* rather than a mirror,
+needs the license's hosted-registry feature. `make dev-up`'s OSS build never has
+it; bring up `make dev-up-ee` instead (it mints a fully-featured local dev
+license, see `make/Makefile.enterprise.mk`).
 
-`nuget push`'s real wire protocol is a multipart `PUT` with the `.nupkg`
-under a `package` form field — id/version are read from the package's
-own embedded `.nuspec`, never a separate client-declared value. Build a
-minimal real `.nupkg` (a zip with one `.nuspec` at its root) first:
+Create a hosted registry. Its slug is permanent:
+
+```sh
+TENANT=...   # your tenant id
+curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ecosystem":"nuget","kind":"hosted","slug":"main"}' \
+  https://localhost:8080/api/v1/tenants/$TENANT/registries
+```
+
+`nuget push`'s wire protocol is a multipart `PUT` whose first part is the
+`.nupkg`; the id, version and metadata are read from the package's own embedded
+`.nuspec`, never a separate client-declared value. Build a minimal real
+`.nupkg` (a zip with one `.nuspec` at its root) first:
 
 ```sh
 mkdir -p /tmp/kurra-nuget-publish && cd /tmp/kurra-nuget-publish
@@ -76,42 +85,44 @@ zip PublishTest.1.0.0.nupkg PublishTest.nuspec
 ```
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
-  -H "Authorization: Bearer $KURRA_TOKEN" \
+HOSTED=https://localhost:8080/nuget/main
+
+# NuGet.Client sends the API key in X-NuGet-ApiKey and appends a "/" to the URL
+curl -sk -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "X-NuGet-ApiKey: $KURRA_TOKEN" \
   -F "package=@PublishTest.1.0.0.nupkg" \
-  http://localhost:8080/nuget/v3/push
+  $HOSTED/v3/push/
 # -> 201
 
-# NuGet's own flat-container convention lowercases the id
-curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/v3-flatcontainer/publishtest/1.0.0/publishtest.1.0.0.nupkg
+# NuGet's flat-container convention lowercases the id
+curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
+  $HOSTED/v3-flatcontainer/publishtest/1.0.0/publishtest.1.0.0.nupkg
 # -> 200
 
-curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/v3-flatcontainer/publishtest/index.json
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" $HOSTED/v3-flatcontainer/publishtest/index.json
 # -> {"versions":["1.0.0"]}
 
-# Re-pushing the exact same version is rejected — immutable once pushed
-curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
-  -H "Authorization: Bearer $KURRA_TOKEN" \
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" "$HOSTED/v3/search?q=publishtest"
+
+# Re-pushing the same version is rejected: immutable once pushed
+curl -sk -o /dev/null -w "%{http_code}\n" -X PUT \
+  -H "X-NuGet-ApiKey: $KURRA_TOKEN" \
   -F "package=@PublishTest.1.0.0.nupkg" \
-  http://localhost:8080/nuget/v3/push
+  $HOSTED/v3/push/
 # -> 409
 ```
 
-`nuget delete`'s real wire protocol *does* have a delete — unlike
-Maven/PyPI, no admin-API detour needed (kurra treats it as a full
-removal, not a real NuGet.org-style unlist — a documented
-simplification, see the self-hosted publish design):
+`nuget delete` unlists, as nuget.org does: the version stays in the flat
+container and downloadable by exact version, so restore and lock files keep
+working, but it leaves search. Relisting is a POST to the same path:
 
 ```sh
-curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
-  -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/v3/push/publishtest/1.0.0
-# -> 200
+curl -sk -o /dev/null -w "%{http_code}\n" -X DELETE \
+  -H "X-NuGet-ApiKey: $KURRA_TOKEN" \
+  $HOSTED/v3/push/publishtest/1.0.0
+# -> 204
 ```
 
-Confirm with `../README.md`'s usage check — a *tenant's own* pushed
-packages are tracked under `Ecosystem` `"nuget-published"`, separately
-from the `"nuget"` mirror above; `CacheHitCount >= 1` once the GET
-above has run.
+Confirm with `../README.md`'s usage check: a *tenant's own* pushed packages are
+tracked under `Ecosystem` `"nuget-published"`, separately from the `"nuget"`
+mirror above; `CacheHitCount >= 1` once the GET above has run.

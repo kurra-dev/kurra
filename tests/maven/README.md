@@ -10,9 +10,8 @@ this environment (only a bare `java` runtime) — this fixture has *never*
 been run against a real `mvn`. `internal/api`'s `withMavenAuth` accepts
 HTTP Basic auth, matching the long-established `~/.m2/settings.xml`
 `<server><username>/<password>` convention that Maven's `wagon-http`
-transport sends for a private repository — high-confidence, but, same as
-`tests/nuget/README.md`'s caveat about NuGet, genuinely unverified here.
-If the `mvn` steps below 401 with a real client, that's the first thing
+transport sends for a private repository — high-confidence, but genuinely
+unverified here. If the `mvn` steps below 401 with a real client, that's the first thing
 to check. The `curl` steps are what's actually been verified — both
 against the running kurra server and directly against
 `repo1.maven.org` to confirm the URL layout matches.
