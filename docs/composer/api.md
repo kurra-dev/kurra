@@ -29,14 +29,31 @@ The earlier tenant upstream routes remain, but nothing serves them:
 | `GET` | `/composer-upstreams` | `upstreams:read` | Lists the tenant's rows. |
 | `DELETE` | `/composer-upstreams/{upstreamID}` | `upstreams:write` | Drops the row. |
 
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). A Composer
+reservation is a vendor, compared case-insensitively.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a vendor (`acme`). `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry holds; `422` for a glob, a package name or `shadow_public_override`. A vendor is never probed: the `201` body carries a `guardrail.public_prefix` warning. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "composer", "name": "vendor/name"}`: records the override (who and when), idempotent. `422` for a name that is not `vendor/name`. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=composer` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=composer&name=vendor/name` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=composer` | Lists the package names ever uploaded. |
+| `DELETE` | `/ever-hosted?ecosystem=composer&name=vendor/name[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+
 Upload errors (all in the standard error envelope, see `contributing/api.md`):
 
 | Status | Code | When |
 |---|---|---|
 | 400 | `bad_request` | missing `version` or `zip`; a version that is not a Composer version; a body that is not multipart; a zip that is unreadable or has no `composer.json` in reach; `composer.json` that is not a JSON object, is over 1 MiB, or has a missing or invalid `name`; a `version` in `composer.json` that differs from the upload's |
-| 403 | `forbidden` | the token lacks `composer_packages:write`, the organization is not licensed for hosted registries, or the tenant in the path is not the caller's |
+| 403 | `forbidden` | the token lacks `composer_packages:write`, the organization is not licensed for hosted registries, the tenant in the path is not the caller's, or strict mode is on and no reservation of the registry covers the package's vendor |
 | 404 | `not_found` | the registry does not exist, belongs to another tenant or is removed |
-| 409 | `conflict` | the release, or another spelling of it, is already published or was removed; another upload of the same version is in progress (with `Retry-After`); the upload took too long and was abandoned; or the registry is a mirror |
+| 409 | `conflict` | the release, or another spelling of it, is already published or was removed; another upload of the same version is in progress (with `Retry-After`); the upload took too long and was abandoned; the registry is a mirror; or a mirror of the tenant already serves the package and no override exists (the message names the mirror) |
 | 413 | `bad_request` | the zip, or the form around it, is over its limit |
 | 424 | `conflict` | the tenant has no storage bucket configured |
 

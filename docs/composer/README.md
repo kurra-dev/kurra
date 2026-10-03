@@ -335,6 +335,104 @@ told so (`409`, nothing is published). Two settings control it:
 `KURRA_COMPOSER_PENDING_GRACE` (default `15m`) and
 `KURRA_COMPOSER_REAPER_INTERVAL` (default `5m`).
 
+### Namespace and trust
+
+A Composer name is `vendor/name`, and a hosted registry reserves vendors: the
+reservation `acme` covers every package `acme/...` and nothing else (`acmecorp/x`
+is not covered). The vendor is compared case-insensitively. A glob such as
+`acme-*` or a full package name is not a Composer reservation and is a `422`.
+Reservations are unique across the organisation: no two hosted registries of one
+organisation may reserve the same vendor. They are managed with the shared
+reservation routes (see [api.md](api.md#namespace-admin-api)).
+
+**Strict mode.** It is on by default for a hosted registry: an upload whose
+package vendor no reservation of the registry covers is refused with `403`, and
+turning it off (`PATCH` the registry with `"strict_mode": false`, which needs the
+license) admits every name. The check runs once the zip has been read and its
+`composer.json` validated, so the refusal names the package the zip really holds.
+Composer has no push client, so the answer is the admin API's error envelope:
+
+```
+HTTP/1.1 403 Forbidden
+{"error":{"code":"forbidden","message":"no reservation of this registry covers the vendor \"acme\" of the package \"acme/demo\", and the registry is in strict mode: a user with the registries:admin permission must reserve the vendor on the registry, or turn strict mode off. Nothing was uploaded."}}
+```
+
+**The ever-hosted record.** Once a version is stored, the package's name
+(`vendor/name`, lowercase) is written to the tenant's ever-hosted record, and the
+tenant's Composer mirrors answer `403` for that package from then on: its `p2`
+and `~dev` documents, its dists (copies cached earlier included) and its entry in
+the advisory route (see [Mirrors](#mirrors)). The record is written after the
+version is ready, not as part of its claim: it is another store, and a failed
+upload must not leave a name behind. Recording is idempotent and is tried three
+times; if it still fails the upload stands (the package is already served) and
+`ever_hosted.record_failed` is audited, and the next upload of the name, a refused
+duplicate included, records it. The record is per package: a mirror still serves
+another package of the same vendor unless a reservation covers the vendor. The
+same name in two hosted registries of a tenant is held once, against the
+registry that uploaded it first.
+
+**The public-name guardrail.** Uploading a name that a mirror already serves
+would make every mirror of the tenant refuse that public package, which is rarely
+intended. So before the first upload of a name that is not yet in the ever-hosted
+record, kurra asks every Composer mirror of the tenant for the package's provider
+document (`GET <upstream>/p2/<vendor>/<name>.json`) with the mirror's own
+credential, through the same SSRF-guarded client, per-upstream rate limit and
+backoff as a mirror fetch, with a 5 second limit and a bounded read. Mirrors that
+share an upstream and a credential are asked once.
+
+- The document exists (`200`): the upload is refused with `409`, naming the mirror
+  and the override needed:
+
+  ```
+  HTTP/1.1 409 Conflict
+  {"error":{"code":"conflict","message":"the name \"acme/demo\" is already public: the mirror packagist serves it, and a hosted registry would make every mirror of this tenant refuse it; a user with the registries:admin permission must record a shadow_public_override for the name first. Nothing was uploaded."}}
+  ```
+
+- `404`, `410` or `451` from every upstream: the name is not public and the
+  upload goes ahead.
+- An upstream that cannot answer (an error, a timeout, a throttling window, any
+  other status): kurra's own records of the mirror decide, which are a provider
+  document it fetched earlier (held in memory) or a dist it cached under
+  `dists/<vendor>/<name>/`. A record refuses like a found name (the message says
+  the cache holds a record); with no record the upload **fails open**, goes ahead
+  and audits `guardrail.probe_unavailable`. A dist served through an opaque
+  `dist/` token is cached under its upstream URL, which names no package, so it
+  leaves no record.
+- A vendor reservation is not probed, since a vendor is not a package name an
+  upstream can be asked about; it only warns (`guardrail.public_prefix`) that the
+  mirrors will refuse every package of the vendor, and the `201` carries the
+  warning. `shadow_public_override` is refused on a vendor reservation.
+
+A user with `registries:admin` accepts the shadowing with
+`PUT /api/v1/tenants/{tenant_id}/shadow-overrides` (`{"ecosystem": "composer",
+"name": "vendor/name"}`): it records who and when, is audited, is per tenant and
+package, and a name with an override is not probed. Once such a package is
+uploaded the mirrors refuse the public one.
+
+**Releasing a name.** `DELETE .../ever-hosted?ecosystem=composer&name=vendor/name`
+removes a name from the record so the mirrors may serve the public package again,
+when every version of it is purged in every hosted registry of the tenant (or
+with `confirm=true`). It is audited and works under a lapsed license. A
+reservation that still covers the vendor keeps the mirrors refusing it.
+
+**License lapse.** A lapsed hosted-registry license blocks uploading, adding a
+reservation, changing strict mode and recording an override. Removal, restore,
+purge, releasing a name and removing an override keep working, and reading is
+never gated.
+
+What the real client prints when a project asks the tenant's mirror for a package
+the tenant hosts (Composer 2 does not show the body, only the status):
+
+```
+Loading composer repositories with package information
+http://host.docker.internal:60119/composer/packagist could not be fully loaded (The 'http://host.docker.internal:60119/composer/packagist/p2/acme/demo.json' URL could not be accessed (HTTP 403): HTTP/1.1 403 Forbidden), package information was loaded from the local cache and may be out of date
+
+In AuthHelper.php line 225:
+  The 'http://host.docker.internal:60119/composer/packagist/p2/acme/demo.json' URL could not be accessed (HTTP 403): HTTP/1.1 403 Forbidden
+```
+
+The hosted registry itself still serves the package.
+
 **Unsupported operations.** The repository protocol has no write operations: a
 `POST`, `PUT`, `PATCH` or `DELETE` on any repository route answers `405` with
 `Allow: GET, HEAD` and a message that points at the upload endpoint, changes
@@ -358,9 +456,15 @@ it.
   lock cannot install a removed version from a clean cache, installs it again
   after a restore, and cannot after a purge; an all-removed package does not
   fall through to the same name in a later repository.
-- **No strict mode or ever-hosted record yet**: any `vendor/name` can be
-  uploaded to a hosted registry, and a mirror refuses a name only when a
-  reservation covers it. The advisory route also drops names the tenant hosts.
+- **Verified with real Composer 2** (`composer:2` image): the mirror's `403` for a
+  package the tenant hosts, shown above, while the hosted registry still serves
+  it. The upload route's strict-mode `403` and guardrail `409` are admin API
+  answers; there is no Composer client for them.
+- **The guardrail cannot probe a vendor.** A vendor reservation only warns, so a
+  public package under a reserved vendor is refused by the mirrors from then on
+  without having been checked. An upstream that does not serve `p2` documents (a
+  Satis repository that lists packages inline) answers `404` for every name, so
+  the probe finds nothing there.
 - **GitHub unauthenticated rate limits apply.** Dist downloads from GitHub are
   anonymous, since the registry's credential is never sent to a second host, so a
   cold cache on a large `composer install` can hit GitHub's anonymous limits.
