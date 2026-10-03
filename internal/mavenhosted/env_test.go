@@ -149,6 +149,17 @@ func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -200,6 +211,12 @@ type env struct {
 	tombstone func(groupID, artifactID, version string)
 	// removeRegistry soft-removes the hosted registry.
 	removeRegistry func()
+	// ageRemovals moves the removal time of the removed versions of an
+	// artifact back by d, to pass a retention period.
+	ageRemovals func(groupID, artifactID string, d time.Duration)
+	// ageClaims moves the claim time of every pending file of the hosted
+	// registry back by d, as if the deploys had stalled that long.
+	ageClaims func(d time.Duration)
 	// database is set by newPostgresEnv only.
 	database *bun.DB
 }
@@ -212,6 +229,8 @@ func newEnv(t *testing.T) *env {
 	e.packages = e.fake
 	e.tombstone = func(g, a, v string) { e.fake.tombstone(e.tenant, e.hosted, g, a, v) }
 	e.removeRegistry = func() { e.regs.remove(e.hosted) }
+	e.ageRemovals = func(g, a string, d time.Duration) { e.fake.backdateRemovals(e.tenant, e.hosted, g, a, d) }
+	e.ageClaims = func(d time.Duration) { e.fake.backdateClaims(e.tenant, e.hosted, d) }
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
@@ -329,6 +348,22 @@ func newPostgresEnv(t *testing.T) *env {
 	e.tenant, e.hosted, e.second, e.mirror = tenant.ID, hostedReg.ID, secondReg.ID, mirrorReg.ID
 	e.newHosted = func(slug string, settings map[string]any) registries.Registry {
 		return create(registries.KindHosted, slug, "", settings)
+	}
+	e.ageRemovals = func(g, a string, d time.Duration) {
+		_, err := database.NewRaw(`UPDATE maven_package_versions SET removed_at = removed_at - make_interval(secs => ?)
+			WHERE state = 'removed' AND removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ?
+			AND package_id IN (SELECT id FROM maven_packages WHERE group_id = ? AND artifact_id = ?)`,
+			d.Seconds(), tenant.ID, hostedReg.ID, g, a).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age removals: %v", err)
+		}
+	}
+	e.ageClaims = func(d time.Duration) {
+		_, err := database.NewRaw(`UPDATE maven_package_files SET claimed_at = claimed_at - make_interval(secs => ?)
+			WHERE state = 'pending' AND tenant_id = ? AND registry_id = ?`, d.Seconds(), tenant.ID, hostedReg.ID).Exec(ctx)
+		if err != nil {
+			t.Fatalf("age claims: %v", err)
+		}
 	}
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(g, a, v string) {

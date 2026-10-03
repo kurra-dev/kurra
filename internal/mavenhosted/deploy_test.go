@@ -421,7 +421,7 @@ func tryMetadata(router http.Handler, path string) (metadataXML, bool) {
 	return doc, len(doc.Versioning.Versions) > 0
 }
 
-// The removal route needs maven:publish on the tenant; a mirror registry and
+// The removal route needs registries:admin on the tenant; a mirror registry and
 // an unknown registry are refused.
 func TestAdminRemoval_Authorization(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {

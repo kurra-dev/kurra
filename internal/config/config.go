@@ -241,6 +241,11 @@ type Config struct {
 	NuGetPendingGrace   time.Duration
 	NuGetReaperInterval time.Duration
 
+	// MavenPendingGrace and MavenReaperInterval are the same for pending
+	// hosted Maven file claims (internal/mavenpackage/reaper).
+	MavenPendingGrace   time.Duration
+	MavenReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -555,6 +560,8 @@ func Load() Config {
 		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
 		NuGetPendingGrace:          getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
 		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
+		MavenPendingGrace:          getEnvDuration("KURRA_MAVEN_PENDING_GRACE", 15*time.Minute),
+		MavenReaperInterval:        getEnvDuration("KURRA_MAVEN_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

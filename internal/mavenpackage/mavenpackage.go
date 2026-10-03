@@ -52,6 +52,18 @@ var ErrClaimLost = errors.New("mavenpackage: the deploy's claim expired")
 // still being uploaded.
 var ErrPendingFiles = errors.New("mavenpackage: files of the version are still being uploaded")
 
+// ErrNotRemoved is returned by a restore or purge of a version that is not
+// removed: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("mavenpackage: version is not removed")
+
+// ErrPurged is returned by a restore of a purged version: its content is
+// deleted.
+var ErrPurged = errors.New("mavenpackage: version was purged")
+
+// ErrRetentionEnded is returned by a restore of a version removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("mavenpackage: the retention period of the removed version has ended")
+
 // PromotionError is returned when a promotion check refuses a version, for
 // example because a signature the registry requires is missing. The version
 // stays staged.
@@ -292,6 +304,34 @@ type SnapshotInfo struct {
 	Files   []File
 }
 
+// BlobDeleter deletes objects by key, within a registry's storage prefix. It
+// is called while the store holds the registry's content lock, so it must not
+// call back into the store.
+type BlobDeleter func(ctx context.Context, keys []string) error
+
+// Removal is what RemoveVersion did.
+type Removal struct {
+	Version Version
+	// Deleted is true when the rows were deleted outright (a snapshot, or a
+	// release that was never available) and false when the release turned
+	// removed and was tombstoned.
+	Deleted bool
+}
+
+// PendingClaim is a file claim still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	GroupID    string
+	ArtifactID string
+	Version    string
+	Path       string
+	// Digest is the sha256 (hex) of the content the claim would have stored.
+	Digest string
+	Since  time.Time
+}
+
 // Store persists the packages of hosted Maven registries. Every method is
 // scoped to one registry of one tenant; a registry id of another tenant
 // finds nothing.
@@ -379,12 +419,44 @@ type Store interface {
 	// ErrVersionRemoved, ErrPendingFiles or a *PromotionError otherwise.
 	PromoteVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by string, check PromotionCheck) (Version, error)
 
-	// RemoveVersion removes a version that is not already removed. A release
-	// turns removed and a permanent tombstone is written on it in the same
-	// transaction, so the same version is never deployed again; the content
-	// is kept. A snapshot is ordinary mutable content: its rows are
-	// deleted. ErrNotFound if there is no such version.
-	RemoveVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by, reason string) error
+	// RemoveVersion removes a version that is not already removed. A ready
+	// release turns removed and a permanent tombstone is written on it in the
+	// same transaction, so the same version is never deployed again; the
+	// content is kept until a purge. A snapshot is ordinary mutable content
+	// and a staged release was never available: their rows are deleted, and
+	// deleteBlobs (when not nil) then deletes the objects no other file still
+	// references. ErrNotFound if there is no such version.
+	RemoveVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by, reason string, deleteBlobs BlobDeleter) (Removal, error)
+
+	// RestoreVersion returns a removed release to ready and clears its removed
+	// tombstone. The version must have been removed after notBefore
+	// (registries.RestoreCutoff): ErrRetentionEnded otherwise, ErrPurged for a
+	// purged version and ErrNotRemoved for one that is not removed.
+	RestoreVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version string, notBefore time.Time) (Version, error)
+
+	// PurgeVersion marks the removed version purged, keeps a permanent purged
+	// tombstone and has deleteBlobs delete the objects (keys within the
+	// registry's prefix) no other file of a live version references. Files
+	// still being written for the version lose their claim. Purging a purged
+	// version repeats the delete, so a purge whose delete failed can be called
+	// again. The delete runs under a lock a deploy's claim also takes, so a
+	// deploy cannot claim content that is being deleted. ErrNotRemoved for a
+	// version that is not removed, ErrNotFound if there is none.
+	PurgeVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by string, deleteBlobs BlobDeleter) (Version, error)
+
+	// ListStalePending returns the file claims still pending since before
+	// cutoff, oldest first. ReapPending deletes one of them, the build,
+	// version and package rows that were left empty and staged, and the
+	// objects no other file references; it reports false when the claim was no
+	// longer pending or stale. It never changes a ready, removed or purged
+	// version.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs BlobDeleter) (bool, error)
+
+	// AllVersionsPurged reports whether every version of the artifact
+	// ("groupId:artifactId"), in every hosted Maven registry of the tenant, is
+	// purged or gone (true also when there is none).
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
 
 	// DeleteRegistryRows deletes every row of the registry, for a purged
 	// registry. It is idempotent.

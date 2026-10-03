@@ -673,25 +673,30 @@ func (f *fakeStore) PromoteVersion(_ context.Context, tenantID, registryID, grou
 	return v.v, nil
 }
 
-func (f *fakeStore) RemoveVersion(_ context.Context, tenantID, registryID, groupID, artifactID, version, by, _ string) error {
+func (f *fakeStore) RemoveVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by, _ string, deleteBlobs mavenpackage.BlobDeleter) (mavenpackage.Removal, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p, v, ok := f.version(tenantID, registryID, groupID, artifactID, version)
 	if !ok || v.v.State == mavenpackage.StateRemoved || v.v.State == mavenpackage.StatePurged {
-		return mavenpackage.ErrNotFound
+		return mavenpackage.Removal{}, mavenpackage.ErrNotFound
 	}
 	if v.v.Snapshot || v.v.State == mavenpackage.StateStaged {
+		out := mavenpackage.Removal{Version: v.v, Deleted: true}
+		digests := f.digests(v)
 		delete(p.versions, v.v.VersionKey)
 		if len(p.versions) == 0 {
 			delete(f.pkgs, pkgKey(tenantID, registryID, groupID, artifactID))
 		}
-		return nil
+		if deleteBlobs != nil {
+			_ = deleteBlobs(ctx, f.unreferenced(registryID, digests))
+		}
+		return out, nil
 	}
 	now := time.Now()
 	v.v.State, v.v.RemovedAt, v.v.RemovedBy = mavenpackage.StateRemoved, &now, by
 	f.tombs[pkgKey(tenantID, registryID, groupID, artifactID)+"|"+v.v.VersionKey] = true
 	f.bump(p)
-	return nil
+	return mavenpackage.Removal{Version: v.v}, nil
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {

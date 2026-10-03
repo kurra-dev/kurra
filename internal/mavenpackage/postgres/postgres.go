@@ -14,7 +14,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -471,6 +470,11 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 	var claim mavenpackage.Claim
 	unchanged := false
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// Shared with other claims; a purge or reap holds it exclusively while
+		// it decides which objects nothing references.
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		now, err := dbNow(ctx, tx)
 		if err != nil {
 			return err
@@ -814,28 +818,7 @@ func (s *Store) AbandonFile(ctx context.Context, claim mavenpackage.Claim) {
 			Where("state = ?", mavenpackage.FileStatePending).Exec(ctx); err != nil {
 			return err
 		}
-		if claim.BuildID != "" {
-			if _, err := tx.NewDelete().Model((*dbBuild)(nil)).
-				Where("id = ?", claim.BuildID).
-				Where("state = ?", mavenpackage.BuildStaged).
-				Where("NOT EXISTS (SELECT 1 FROM maven_package_files WHERE build_id = ?)", claim.BuildID).
-				Exec(ctx); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.VersionID).
-			Where("state = ?", mavenpackage.StateStaged).
-			Where("NOT EXISTS (SELECT 1 FROM maven_package_files WHERE version_id = ?)", claim.VersionID).
-			Where("NOT EXISTS (SELECT 1 FROM maven_snapshot_builds WHERE version_id = ?)", claim.VersionID).
-			Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM maven_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return dropEmpty(ctx, tx, claim.PackageID, claim.VersionID, claim.BuildID)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "maven deploy: abandon claim failed", "file_id", claim.FileID, "err", err)
@@ -1117,46 +1100,6 @@ func (s *Store) PromoteVersion(ctx context.Context, tenantID, registryID, groupI
 		return mavenpackage.Version{}, err
 	}
 	return out, nil
-}
-
-func (s *Store) RemoveVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by, reason string) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		pkg, ver, err := s.lookupVersion(ctx, tx, tenantID, registryID, groupID, artifactID, version, true)
-		if err != nil {
-			return err
-		}
-		if ver.State == mavenpackage.StateRemoved || ver.State == mavenpackage.StatePurged {
-			return mavenpackage.ErrNotFound
-		}
-		if ver.IsSnapshot || ver.State == mavenpackage.StateStaged {
-			// Mutable content, or a release that was never published: an
-			// ordinary delete with nothing to protect.
-			if _, err := tx.NewDelete().Model((*dbVersion)(nil)).Where("id = ?", ver.ID).Exec(ctx); err != nil {
-				return err
-			}
-			if _, err := tx.NewDelete().Model((*dbPackage)(nil)).
-				Where("id = ?", pkg.ID).
-				Where("NOT EXISTS (SELECT 1 FROM maven_package_versions WHERE package_id = ?)", pkg.ID).
-				Exec(ctx); err != nil {
-				return err
-			}
-			if ver.State != mavenpackage.StateReady {
-				return nil
-			}
-			return bumpIfPresent(ctx, tx, pkg.ID)
-		}
-		if _, err := tx.NewUpdate().Model((*dbVersion)(nil)).
-			Set("state = ?", mavenpackage.StateRemoved).
-			Set("removed_at = now()").
-			Set("removed_by = ?", by).
-			Where("id = ?", ver.ID).Exec(ctx); err != nil {
-			return err
-		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Maven, groupID+":"+artifactID, ver.Version, tombstones.KindRemoved, reason, by); err != nil {
-			return err
-		}
-		return bumpPackage(ctx, tx, pkg.ID)
-	})
 }
 
 // bumpIfPresent bumps the package unless the delete left it empty.
