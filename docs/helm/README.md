@@ -205,5 +205,8 @@ accepts no pushes (`405 UNSUPPORTED`). A mirror's reads need `helm:read`.
   (`helm:read`, `helm:push`), not scoped to a repository or chart name.
 - **The OCI view needs a registry base domain.** Without one only
   path-addressed (classic) registries can be created.
-- Helm 3 was not exercised by the client matrix beyond `helm push`, `helm pull`
-  and `helm repo`; the behaviours described here were verified with Helm 4.2.3.
+- The real-client matrix (`make test-clients-helm`) runs Helm 4.3.0 and Helm 3.17.3
+  through login, push, pull, show, repo add, update, search, pull and template.
+  Everything else it checks (removal, restore, strict mode, immutability and
+  provenance) runs with Helm 4; `helm install --verify` is not run, because
+  verifying needs a signed chart and a keyring, which is the client's side.
