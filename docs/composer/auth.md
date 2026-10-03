@@ -1,12 +1,18 @@
 # Composer: authentication and authorization
 
-`withComposerAuth` requires HTTP Basic (password = kurra token): Composer's
-`auth.json` `"http-basic": {host: {username, password}}` convention
-([docs](https://getcomposer.org/doc/articles/http-basic-authentication.md)).
-Composer has no native bearer convention. **Verified with real Composer 2**
-(`composer install`, `COMPOSER_AUTH` http-basic): see
-`tests/composer/README.md`. There is no RBAC beyond token validity on the
-fetch path; the registry a request addresses must belong to the token's tenant.
+`withComposerAuth` requires a kurra token as the HTTP Basic password (any user
+name): Composer's `auth.json` `"http-basic": {host: {username, password}}`
+convention
+([docs](https://getcomposer.org/doc/articles/http-basic-authentication.md)), or
+as a bearer token: its `"bearer": {host: token}` convention
+([docs](https://getcomposer.org/doc/articles/authentication-for-private-packages.md#bearer)),
+sent as `Authorization: Bearer <token>`. Every 401 carries
+`WWW-Authenticate: Basic realm="kurra"` (RFC 9110 section 11.6.1). **Verified
+with real Composer 2** (`composer install`, `COMPOSER_AUTH` http-basic and
+bearer; a wrong or missing credential is Composer's "required authentication
+(HTTP 401)" failure): see `tests/composer/README.md`. There is no RBAC beyond
+token validity on the fetch path; the registry a request addresses must belong
+to the token's tenant.
 
 The middleware covers every route under `/composer/<slug>/`, dist downloads
 included. Unlike `internal/registry/terraform`'s archive route (which
@@ -69,10 +75,13 @@ The admin upload requires all of:
 
 - the `composer_packages:write` RBAC permission (seeded onto the global `admin`
   and `member` roles; there is no `<eco>:publish` key since there is no client
-  write protocol to mimic);
+  write protocol to mimic), checked inside the handler so that a refused attempt
+  is audited with the registry it named;
 - `entitlement.FeatureHostedRegistry` on the tenant's organization (403
   `forbidden` otherwise; checked per upload, never on reads);
 - the caller's admin tenant matching `{tenant}` (`SameAdminTenant`), and a
   hosted Composer registry of that tenant in the path.
 
-Reads of a hosted registry go through the same Basic auth as a mirror.
+Setting or clearing the abandoned flag needs only `composer_packages:write`:
+it is not license-gated, so a lapsed organization can still flag a package.
+Reads of a hosted registry go through the same Basic or bearer auth as a mirror.

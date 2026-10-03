@@ -96,23 +96,25 @@ sequenceDiagram
         CP-->>Admin: 409
     else claim held
         PS->>GW: PutBlob(<registry>/composer/blobs/sha256/<digest>), no tx open
-        PS->>PS: tx 2: pending -> ready (a failed write deletes the claim)
-        CP-->>Admin: 201 {"ok": true, name, version}
+        PS->>PS: tx 2: pending -> ready, earlier dev upload -> superseded, revision + 1 (a failed write deletes the claim)
+        CP-->>Admin: 201 {"ok": true, name, version, reference}
     end
 
     Co->>CG: GET /composer/{slug}/packages.json
     CG->>CG: resolve registry: kind hosted -> ServePath
-    CG-->>Co: {"packages":{}, "metadata-url": "{base}/composer/{slug}/p2/%package%.json"}
-    Co->>CG: GET /composer/{slug}/p2/vendor/name.json
-    CP->>PS: ListVersions
-    CG-->>Co: composer.json + name, version, version_normalized, time, dist{zip, url, shasum}
-    Co->>CG: GET /composer/{slug}/files/vendor/name/{version}.zip
-    CP->>PS: GetVersion
+    CG-->>Co: metadata-url, available-packages, list (ETag, Last-Modified)
+    Co->>CG: GET /composer/{slug}/p2/vendor/name.json (If-Modified-Since)
+    CP->>PS: GetPackage (304 if the validators match), then ListVersions
+    CG-->>Co: composer.json + name, version, version_normalized, time, dist{zip, url, reference, shasum}
+    Co->>CG: GET /composer/{slug}/files/vendor/name/{version}/{reference}.zip
+    CP->>PS: GetVersionByReference
     CP->>GW: GetDirect
     CG-->>Co: 200 zip
 ```
 
 The `dist.url` of a hosted package is a plain, unsigned kurra URL under the
-registry's prefix (auth is the ordinary Basic check, with tenant-scoped
-lookups), unlike a mirror's signed opaque tokens. A miss anywhere in this flow is
-a 404 that stops at kurra.
+registry's prefix (auth is the ordinary Basic or bearer check, with
+tenant-scoped lookups), unlike a mirror's signed opaque tokens. A package or
+version the registry never held is a 404 that stops at kurra; a package whose
+versions were all removed is an empty list instead, so Composer does not go on
+to the next repository.

@@ -21,27 +21,31 @@ erDiagram
         uuid registry_id FK "ON DELETE CASCADE"
         text vendor "UK with registry_id, name"
         text name
+        bigint revision "bumped by every change to what the package serves"
+        boolean abandoned "Composer's abandoned flag"
+        text replacement "the replacement the flag names, if any"
         timestamptz created_at
-        timestamptz updated_at
+        timestamptz updated_at "moves forward at least a second per change"
     }
     COMPOSER_PACKAGE_VERSIONS {
         uuid id PK
         uuid tenant_id FK
         uuid registry_id FK
         uuid package_id FK
-        text version "UK with package_id, as published"
-        text version_key "UK with package_id, version_normalized"
+        text version "as published"
+        text version_key "version_normalized; UK with package_id for a release"
         boolean dev "a branch version, served in the ~dev document"
         jsonb composer_json "the uploaded composer.json, parsed at upload"
         text content_digest "sha256 of the zip; the blob key"
         text content_sha1 "the dist shasum"
         bigint size_bytes
         text published_by
-        text state "pending, ready, removed or purged"
+        text state "pending, ready, superseded, removed or purged"
         timestamptz pending_since "set while pending"
-        timestamptz removed_at
+        timestamptz removed_at "when removed, or when a dev upload was superseded"
         text removed_by
-        timestamptz created_at
+        timestamptz created_at "the claim"
+        timestamptz published_at "when it became ready; the entry's time"
     }
 ```
 
@@ -54,18 +58,29 @@ packages and versions, and purging one does it through a purge hook
 prefix. The tables were recreated with this shape (the earlier tables held
 disposable data and were scoped to a tenant's upstream row).
 
-A version is keyed twice per package: by the spelling it was published under
-(`version`) and by `version_key`, its `version_normalized`, which
-`tombstones.CanonicalVersion` computes (`1.0.0`, `v1.0.0` and `1.0.0.0` share
-`1.0.0.0`; `-b2` and `-beta2` share `-beta2`). A branch version (`dev-main`,
-`2.x-dev`, `1.0.0-dev`) is not tombstonable, since a branch moves, and is
-normalized separately; it is still held once.
+A version row records the spelling it was published under (`version`) and
+`version_key`, its `version_normalized`, which `tombstones.CanonicalVersion`
+computes (`1.0.0`, `v1.0.0` and `1.0.0.0` share `1.0.0.0`; `-b2` and `-beta2`
+share `-beta2`). A release has one row for good, in any state, so a unique index
+on `(package_id, version_key)` where the row is not a dev version holds it once.
+A branch version (`dev-main`, `2.x-dev`, `1.0.0-dev`) is not tombstonable, since
+a branch moves, and is normalized separately: it has at most one `pending` and
+one `ready` row at a time (partial unique indexes), and any number of
+`superseded` ones.
 
 The version row is the claim on its key while an upload is in flight
 (`state = 'pending'`, with `pending_since`), becomes `ready` when the zip is
-written, and is deleted again if the write fails. Readers see only `ready`
-versions. `removed` and `purged` are reserved for removal and are never published
-over: a tombstone check runs inside the claim transaction too.
+written, and is deleted again if the write fails. In the transaction that turns
+it ready, an earlier `ready` row of the same dev version becomes `superseded`
+(`removed_at` is the supersede time, the start of its retention window) and the
+package's revision is bumped. Readers list only `ready` versions; a download by
+reference also finds a `superseded` row until its window ends. `removed` and
+`purged` are reserved for removal and are never published over (a release): a
+tombstone check runs inside the claim transaction too.
+
+A package that has rows other than a pending claim is known to the registry in
+every state, an all-removed one included; a package whose only row is a pending
+first upload is not.
 
 ## Stored bytes
 
