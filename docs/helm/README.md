@@ -179,15 +179,58 @@ leaves a registry, and it is a soft delete:
 
 - **Strict mode** (default on for a hosted registry) accepts a chart only if a
   reservation of the registry covers its name; the refusal is `403 DENIED` in the
-  registry protocol's error shape, so `helm push` prints it after "error from
-  registry". A reservation is a literal prefix of the **chart name**, the last
-  component of the repository, whatever the repository path is: `acme-` covers
-  `charts/acme-web`. Reservations are unique across the organization's hosted
-  registries.
+  registry protocol's error shape. It applies to every write that names a chart:
+  the first request of a push (so `helm push` is refused before any blob is
+  sent, also with a digest or a mount), a manifest push, the ChartMuseum upload
+  and the admin upload. Reads and removals are never held to it, and a
+  reservation lifted in the middle of a push refuses the next request. A
+  reservation is a literal prefix of the **chart name**, the last component of
+  the repository, whatever the repository path is, with no boundary and compared
+  in lowercase: `acme` covers `acme`, `acme-web` and `acmeweb`, and `charts/acme-web`
+  as much as `acme-web`; a trailing `*` means the same. A prefix that is not a
+  chart name (spaces, a slash, a leading hyphen, a bare `*`) is a 422. A name the
+  protocol rejects stays that error. Reservations are unique across the
+  organization's hosted registries: a prefix that covers, or is covered by,
+  another registry's is a 409, and so is one that covers a chart another
+  registry holds (live or removed; a chart whose versions are all purged holds
+  nothing).
+- **What the clients print.** Helm 4 prints the registry's message:
+
+  ```
+  Error: failed to perform "Push" on destination: POST "https://acme.registry.example.com/v2/charts/other-web/blobs/uploads/": response status code 403: denied: no reservation of this registry covers the chart "other-web", and the registry is in strict mode: a user with the registries:admin permission must reserve a prefix of the chart name on the registry, or turn strict mode off. Nothing was pushed.
+  ```
+
+  Helm 3 prints only the status
+  (`Error: unexpected status from POST request to https://.../v2/charts/other-web/blobs/uploads/: 403 Forbidden`),
+  so the reason is in the audit log (`hosted.refused`) and in a `curl` of the same
+  request. The ChartMuseum upload answers `403` with the same text in its JSON
+  error. Without a license for hosted registries the same writes are refused
+  first, with "not licensed".
 - **Ever-hosted record**: every chart name published to a hosted registry is
-  recorded for the tenant. A Helm chart is named by a repository-qualified
-  reference, so the record does not make mirrors refuse the name; explicit
-  reservations still do.
+  recorded for the tenant, by the chart's name and not its repository path. It
+  is written once the manifest is stored (or the upload finished), not inside
+  the push, because it is another store and a failed push must not leave a name
+  behind; a blob upload or a refused manifest records nothing. Recording is
+  retried three times and repeated by every later publish of the chart; if it
+  still fails the publish stands and `ever_hosted.record_failed` is audited. A
+  Helm chart is named by a repository-qualified reference (an `oci://` URL with
+  the registry's own host, or a repository URL), so the record does not make
+  mirrors refuse the name, for classic and OCI mirrors alike; only explicit
+  reservations do, by prefix and cached copies included. An administrator
+  releases a name with `DELETE .../ever-hosted?ecosystem=helm&name=<chart>`: it
+  is a 409 while any version of the chart is live or removed and not purged,
+  unless `confirm=true`, and it is audited (`ever_hosted.release`).
+- **Warnings only.** Reserving a prefix answers `201` with a `public_prefix`
+  warning (audited as `guardrail.public_prefix`) because the tenant's Helm mirrors
+  refuse every chart the prefix covers from then on. kurra does not ask a
+  mirror's upstream whether a name exists: a chart reference carries its
+  repository, so a hosted `nginx` and a public `nginx` are different charts and
+  nothing is refused for shadowing a public name. The exact-name override flag
+  therefore does not apply and is a 422.
+- **The license.** Reserving a prefix and publishing need the hosted-registry
+  license. Lifting a reservation, releasing a name, reading, removing, restoring
+  and purging work under a lapsed license. The reservation and ever-hosted
+  routes need `registries:admin`.
 - **Provenance** (`.prov`) is stored and served as pushed; kurra does not verify
   it. `helm pull --verify` and `helm install --verify` verify it client-side
   against the keyring they are given.
