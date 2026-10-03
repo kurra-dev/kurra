@@ -11764,13 +11764,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, a license that includes private\nregistry hosting for the organization, and an upstream_id naming one of the\ntenant's own RPM upstreams with kind \"published\". Multipart form: \"rpm\" (the\n.rpm file itself — every field below is parsed straight out of its own\nheader, nothing else is taken from the request).",
+                "description": "Requires the `admin` role on `tenant_id`, a license that includes hosted\nregistries for the organization, and an upstream_id naming one of the\ntenant's own RPM upstreams with kind \"published\". Multipart form: \"rpm\" (the\n.rpm file itself — every field below is parsed straight out of its own\nheader, nothing else is taken from the request).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "publish",
-                    "enterprise"
+                    "publish"
                 ],
                 "summary": "Upload a tenant's own published RPM package",
                 "parameters": [
@@ -21073,7 +21072,7 @@
                     "type": "string"
                 },
                 "kind": {
-                    "description": "Kind is KindMirror (kurra proxies UpstreamBase, the only kind that\nexisted before this field did) or KindPublished (kurra is the\norigin: internal/api/rpm.go dispatches every request for this\nupstream to Deps.RPMPublish.ServePath instead of proxying\nanything — see that method's doc and\ndocs/rpm/README.md). Same one-row,\none-admin-resource shape as composerupstream.Upstream.Kind.",
+                    "description": "Kind is KindMirror (kurra proxies UpstreamBase, the only kind that\nexisted before this field did) or KindPublished (kurra is the\norigin: internal/api/rpm.go dispatches every request for this\nupstream to Deps.RPMHosted.ServePath instead of proxying\nanything — see that method's doc and\ndocs/rpm/README.md). Same one-row,\none-admin-resource shape as composerupstream.Upstream.Kind.",
                     "type": "string"
                 },
                 "name": {

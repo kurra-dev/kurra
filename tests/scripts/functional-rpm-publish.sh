@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Real `dnf install` of a package a tenant published to their own
-# "published"-kind RPM upstream (enterprise: needs `make dev-up-ee`).
+# "published"-kind RPM upstream (needs an organization license with hosted registries).
 # yum/dnf has no push protocol, so the upload is kurra's admin API
 # (curl); everything a package consumer does is the real client. The
 # generated repodata is unsigned by design, so repo_gpgcheck=0.
@@ -11,7 +11,7 @@ source tests/scripts/lib.sh
 tenant_id="$(kurra_tenant_id)"
 bearer="Bearer ${KURRA_TOKEN}"
 slug="rpmpub-$(date +%s)"
-fixture="$(pwd)/enterprise/rpmpublish/testdata/kurra-test-1.0.0-1.noarch.rpm"
+fixture="$(pwd)/internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm"
 
 echo "1. Creating a published rpm upstream (${slug})"
 upstream_id="$(curl -sk -H "Authorization: ${bearer}" -H "Content-Type: application/json" \

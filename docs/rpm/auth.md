@@ -33,12 +33,12 @@ metadata-vs-content credential gap. TLS client-certificate auth to an
 upstream isn't supported. A `published` upstream makes no outbound
 requests, so a credential on it is inert.
 
-## Upload authorization (enterprise-only)
+## Upload authorization
 
 The admin upload route needs a Bearer token with `rpm_packages:write`
 (granted to the built-in `admin` and `member` roles by migration), a
 same-tenant token (`SameAdminTenant`), and an organization license that
-includes `FeaturePrivateRegistry` (403 otherwise). Fetching a published
+includes `FeatureHostedRegistry` (403 otherwise). Fetching a published
 repo uses the same Basic-auth token as a mirror.
 
 ## GPG posture

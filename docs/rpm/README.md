@@ -61,13 +61,14 @@ and parsed like any other path segment: the same mechanism as apt
   `https://download.fedoraproject.org/pub/epel/9/Everything/x86_64`),
   so a fresh tenant can pull without a manual admin-API call.
 
-## Self-hosted publish (enterprise-only)
+## Self-hosted publish
 
-A tenant can also use kurra as the *origin* for its own RPMs: an
-**enterprise-only capability** (`api.Deps.RPMPublish`, implemented in
-`enterprise/rpmpublish` + `enterprise/rpmpackage`), gated by
-`entitlement.FeaturePrivateRegistry`. `api.RPMPublishExtension` is the
-extension-point seam this plugs into.
+A tenant can also use kurra as the *origin* for its own RPMs
+(`api.Deps.RPMHosted`, implemented in `internal/rpmhosted` +
+`internal/rpmpackage`, with the header parser in `internal/rpmheader`).
+Uploads need an organization license that includes
+`entitlement.FeatureHostedRegistry`; reads never do, so a lapsed
+organization keeps serving what it already published.
 
 - A `kind:"published"` upstream skips the mirror path entirely:
   `rpmHandler` dispatches every request for it to `ServePath`, which owns

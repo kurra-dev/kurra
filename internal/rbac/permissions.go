@@ -75,7 +75,7 @@ const (
 	// gates uploads to a hosted Composer registry.
 	PermissionComposerPackagesWrite Permission = "composer_packages:write"
 	// PermissionRPMPackagesWrite gates the admin-API upload endpoint for
-	// a tenant's own published RPM packages (enterprise/rpmpublish) —
+	// a tenant's own published RPM packages (internal/rpmhosted) —
 	// same reasoning and same per-upstream-row (not whole-ecosystem)
 	// scoping as PermissionComposerPackagesWrite: yum/dnf has no
 	// client-initiated push protocol either, and only some of a tenant's

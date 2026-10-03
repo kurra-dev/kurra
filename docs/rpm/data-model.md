@@ -58,7 +58,7 @@ erDiagram
 `kind` is added by a later migration with `CHECK (kind IN ('mirror',
 'published'))`; existing rows are mirrors.
 
-`rpm_packages` (enterprise) is a **flat table of NEVRA rows**, not a
+`rpm_packages` is a **flat table of NEVRA rows**, not a
 package-plus-versions split like `composer_packages`/Go modules: RPM's
 `primary.xml` lists every name+epoch+version+release+arch as its own
 `<package>`. `UNIQUE (upstream_id, name, epoch, version, release, arch)`

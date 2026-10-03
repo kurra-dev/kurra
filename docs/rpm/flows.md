@@ -80,7 +80,7 @@ sequenceDiagram
     CG-->>Dnf: 200
 ```
 
-## Publish: upload a package (enterprise-only)
+## Publish: upload a package
 
 ```mermaid
 sequenceDiagram
@@ -118,7 +118,7 @@ sequenceDiagram
     participant GW as cache.Gateway
 
     Dnf->>CG: GET /rpm/mine/repodata/repomd.xml
-    CG->>CG: upstream Kind == "published" -> RPMPublish.ServePath
+    CG->>CG: upstream Kind == "published" -> RPMHosted.ServePath
     CG->>PS: ListPackages(tenant, upstream)
     CG->>CG: build primary/filelists/other, gzip, checksum
     CG-->>Dnf: 200 repomd.xml (unsigned, revision = now)
