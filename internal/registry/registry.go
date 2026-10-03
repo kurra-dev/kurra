@@ -282,22 +282,6 @@ type CredentialedAdapter interface {
 	FetchWithCredential(ctx context.Context, a Artifact, cred Credential) (io.ReadCloser, error)
 }
 
-// ResponseFetchingAdapter is implemented by an adapter (internal/registry/
-// oci, so far) whose caller needs upstream's raw *http.Response — status
-// code and headers, not just a successful body — because it's relaying a
-// live, uncached route rather than populating the cache:
-// internal/api/oci.go's tags/list and tag-addressed manifest GET are both
-// mutable upstream state that can 404 or otherwise fail just as validly
-// as it can 200, and the caller needs to relay that (plus headers like
-// Docker-Content-Digest) verbatim rather than treat it as an error. Runs
-// the exact same challenge-response/credential flow as Fetch/
-// FetchWithCredential — cred nil for an anonymous fetch. The caller must
-// close the returned response's Body.
-type ResponseFetchingAdapter interface {
-	Adapter
-	FetchResponse(ctx context.Context, a Artifact, cred *Credential) (*http.Response, error)
-}
-
 // MetadataResult is MetadataAdapter.FetchMetadata's return value: either
 // upstream's fresh response (StatusCode/Body/ETag) or confirmation that
 // nothing changed since the ETag the caller sent (NotModified), in which

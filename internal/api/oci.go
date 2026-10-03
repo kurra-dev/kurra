@@ -22,7 +22,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -100,24 +99,22 @@ func ociChallenge(c *gin.Context) string {
 
 	path := strings.TrimPrefix(c.Request.URL.Path, "/v2/")
 	parsed, ok := OCIParsePath(path)
+	if !ok {
+		if repo, digest, isReferrers := ociParseReferrers(path); isReferrers {
+			parsed, ok = OCIParsedPath{Kind: ociKindReferrers, Repo: repo, Ref: digest}, true
+		}
+	}
 	if !ok || parsed.Repo == "" {
 		return challenge
 	}
 	switch parsed.Kind {
-	case OCIKindManifests, OCIKindBlobs, OCIKindTags, OCIKindUploadInit, OCIKindUploadFinalize:
+	case OCIKindManifests, OCIKindBlobs, OCIKindTags, ociKindReferrers, OCIKindUploadInit, OCIKindUploadFinalize:
 		scope := fmt.Sprintf("repository:%s:%s", parsed.Repo, ociChallengeActions(c.Request.Method))
 		return challenge + fmt.Sprintf(`,scope=%q`, scope)
 	default:
 		return challenge
 	}
 }
-
-// ociAcceptManifests mirrors internal/registry/oci's manifest Accept list,
-// for the live-proxied (tag-addressed) manifest path this file owns.
-const ociAcceptManifests = "application/vnd.oci.image.manifest.v1+json, " +
-	"application/vnd.oci.image.index.v1+json, " +
-	"application/vnd.docker.distribution.manifest.v2+json, " +
-	"application/vnd.docker.distribution.manifest.list.v2+json, */*"
 
 // upstreamCacheTTL bounds how stale a hostname→upstream lookup can be —
 // short enough that a newly created/deleted upstream (internal/api's admin
@@ -240,9 +237,43 @@ type ociMirror struct {
 	// scope and the shared upstream credential it references, if any.
 	registryID   string
 	credentialID string
+	// blobDirect streams a layer that is not cached yet to the client while
+	// storing it, instead of storing, scanning and gating it first.
+	blobDirect bool
 }
 
 const ociMirrorContextKey = "oci.mirror"
+
+// isDockerRegistry reports a Docker mirror registry, as opposed to a Helm
+// upstream served by the same handler.
+func (m ociMirror) isDockerRegistry() bool {
+	return m.registryID != "" && m.ecosystem == registries.Docker
+}
+
+// anonymousHub reports a Docker Hub mirror with no credential, whose pulls
+// draw on the limit shared by every anonymous caller of the egress address.
+func (m ociMirror) anonymousHub() bool {
+	return m.isDockerRegistry() && m.credentialID == "" && registries.IsDockerHubHost(m.host)
+}
+
+// ociMirrorFrom is the mirror the request is being served for.
+func ociMirrorFrom(c *gin.Context) (ociMirror, bool) {
+	v, ok := c.Get(ociMirrorContextKey)
+	if !ok {
+		return ociMirror{}, false
+	}
+	m, ok := v.(ociMirror)
+	return m, ok
+}
+
+// ociHubRepo is the name Docker Hub stores a repository under: a name with a
+// single segment ("alpine") lives in the library namespace.
+func ociHubRepo(m ociMirror, repo string) string {
+	if m.isDockerRegistry() && registries.IsDockerHubHost(m.host) && repo != "" && !strings.Contains(repo, "/") {
+		return "library/" + repo
+	}
+	return repo
+}
 
 // scopeOCIArtifact adds the mirror registry's cache scope and credential to
 // art, for a request served by a mirror registry. It leaves art alone for a
@@ -316,6 +347,11 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 
 		parsed, ok := OCIParsePath(path)
 		if !ok {
+			if repo, digest, isReferrers := ociParseReferrers(path); isReferrers {
+				parsed, ok = OCIParsedPath{Kind: ociKindReferrers, Repo: repo, Ref: digest}, true
+			}
+		}
+		if !ok {
 			c.String(http.StatusNotFound, "unrecognized OCI distribution path")
 			return
 		}
@@ -332,6 +368,18 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 			ociError(c, http.StatusBadRequest, "TAG_INVALID", "invalid tag")
 			return
 		}
+		// Docker Hub files "alpine" as library/alpine; the upstream URL, the
+		// token scope, the cache key and the reservation check all use that
+		// one name.
+		parsed.Repo = ociHubRepo(m, parsed.Repo)
+		switch parsed.Kind {
+		case OCIKindManifests, OCIKindBlobs, OCIKindTags, ociKindReferrers:
+			// Before any cache or upstream access, so a copy cached earlier is
+			// not served for a reserved name either.
+			if ociMirrorDenied(c, deps, m, parsed.Repo) {
+				return
+			}
+		}
 
 		switch parsed.Kind {
 		case OCIKindProbe:
@@ -345,7 +393,7 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 			// right after exchanging its credential for a bearer token,
 			// purely to verify that exchange worked — not to check
 			// whether the upstream kurra mirrors is itself up. This
-			// used to proxy the probe upstream (ociProxyGet) instead,
+			// used to proxy the probe upstream instead,
 			// which broke `docker login` against any upstream that
 			// gates its own anonymous /v2/ (Docker Hub, GHCR, Quay,
 			// registry.k8s.io all do — confirmed live): kurra's own
@@ -365,7 +413,22 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 				c.AbortWithStatus(http.StatusNotFound)
 				return
 			}
-			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, "tags/list")
+			artPath, ok := ociTagsPath(c, parsed.Repo)
+			if !ok {
+				return
+			}
+			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, artPath)
+
+		case ociKindReferrers:
+			if c.Request.Method != http.MethodGet {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			artPath, ok := ociReferrersPath(c, parsed.Ref)
+			if !ok {
+				return
+			}
+			ociProxyGetAuthenticated(c, deps, adapter, ecosystem, upstreamID, parsed.Repo, artPath)
 
 		case OCIKindManifests:
 			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
@@ -553,8 +616,18 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	}
 
 	ctx := c.Request.Context()
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
-	if !handleFetchError(c, deps, art, err) {
+	var (
+		rc  io.ReadCloser
+		hit bool
+		err error
+	)
+	if m, ok := ociMirrorFrom(c); ok && m.blobDirect {
+		rc, hit, err = deps.Gateway.FetchWithAdapterMode(ctx, principal, art, adapter, cache.FetchModeDirect)
+	} else {
+		rc, hit, err = deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	}
+	if err != nil {
+		ociFetchError(c, deps, art, err)
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -759,7 +832,8 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)})
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
-	if !handleFetchError(c, deps, art, err) {
+	if err != nil {
+		ociFetchError(c, deps, art, err)
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -879,20 +953,8 @@ var (
 	ociTagPattern      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
 )
 
-const (
-	// ociMaxManifestBytes is the distribution spec's recommended manifest ceiling (4 MiB).
-	ociMaxManifestBytes = 4 << 20
-	// ociMaxTagsBytes bounds tags/list and referrers bodies; 1 MiB is a generous ceiling, not measured against a real registry.
-	ociMaxTagsBytes = 1 << 20
-)
-
-// ociResponseLimit picks the byte cap for a buffered upstream response from its "/v2/" path.
-func ociResponseLimit(path string) int64 {
-	if strings.HasPrefix(path, "manifests/") || strings.Contains(path, "/manifests/") {
-		return ociMaxManifestBytes
-	}
-	return ociMaxTagsBytes
-}
+// ociMaxManifestBytes is the distribution spec's recommended manifest ceiling (4 MiB).
+const ociMaxManifestBytes = 4 << 20
 
 // ociMaxRepoNameLen is the spec's 255-character name limit.
 const ociMaxRepoNameLen = 255
@@ -923,92 +985,30 @@ func OCIIsDigest(ref string) bool {
 	return strings.Contains(ref, ":")
 }
 
-// ociProxyGet live-proxies a single, anonymous GET to base
-// ("<scheme>://<host>"), uncached. path is the portion after "/v2/".
-// accept, if non-empty, sets the Accept header — used for manifest
-// requests. Only ever safe to use unauthenticated against an upstream
-// that itself allows an anonymous request through — see
-// ociProxyGetAuthenticated for the distribution-spec-challenge-aware
-// version every real registry (Docker Hub, GHCR, Quay, registry.k8s.io)
-// actually needs.
-func ociProxyGet(c *gin.Context, base, path, accept string) {
-	url := fmt.Sprintf("%s/v2/%s", base, path)
-
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, url, nil)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "bad upstream request")
-		return
-	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-	defer func() { _ = resp.Body.Close() }()
-	relayOCIResponse(c, resp, ociResponseLimit(path))
-}
-
-// ociProxyGetAuthenticated live-proxies a single GET for a live,
-// never-cached route (tags/list, tag-addressed manifest GET) — unlike
-// ociProxyGet, it runs the same challenge-response/credential dance as
-// the cached digest-addressed path (via adapter's
-// registry.ResponseFetchingAdapter), rather than a bare anonymous
-// request. Needed because a real registry 401s an anonymous request even
-// against these routes for a public repo — confirmed live against
-// Docker Hub, GHCR, Quay, and registry.k8s.io — so the plain
-// ociProxyGet used here previously made any tag-based `docker pull`
-// fail outright against every one of them, even with a valid kurra
-// token: the upstream's own unrelated anonymous 401 got relayed back as
-// if kurra itself had rejected the client. See tests/docker/README.md.
-// repo/artPath split the same way registry.Artifact.Name/Path do
-// everywhere else in this file (e.g. ociManifestGetHandler) — artPath is
-// the distribution-spec suffix after repo, e.g. "tags/list" or
-// "manifests/latest".
+// ociProxyGetAuthenticated serves a live, mutable route (a tag-addressed
+// manifest, tags/list, referrers) through cache.Gateway.FetchMetadataLiveThrottled:
+// the same challenge-response/credential dance as the cached digest-addressed
+// path (a real registry 401s an anonymous request even for a public repo),
+// metered against the mirror's credential or the shared anonymous budget,
+// kept away from the upstream while it asks for time, and answered with the
+// last good copy (Warning and Age headers) when it is down or throttling.
+// repo/artPath split the same way registry.Artifact.Name/Path do everywhere
+// else in this file — artPath is the distribution-spec suffix after repo, e.g.
+// "tags/list?n=10" or "manifests/latest". Nothing of the upstream's response
+// reaches the client but the body, its content type and a pagination Link
+// rewritten to kurra.
 func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapter, ecosystem, upstreamID, repo, artPath string) {
-	respAdapter, ok := adapter.(registry.ResponseFetchingAdapter)
-	if !ok {
-		// Every production OCI/Helm adapter (ociAdapterFactory) implements
-		// this — only reachable if a test double doesn't, which is a test
-		// bug, not a runtime condition to degrade gracefully for.
-		c.String(http.StatusInternalServerError, "adapter does not support live-proxied fetch")
-		return
-	}
-
 	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID})
 	principal := PrincipalFrom(c)
 
-	// Security-audit follow-up (2026-09-29, on top of Finding 1's
-	// 2026-09-28 report): this is a live, never-cached proxy — it never
-	// goes through cache.Gateway, so it misses the org-context tagging
-	// Gateway.fetchMode/FetchMetadataLive apply as their own single
-	// choke point (see netguard.ContextWithOrgID's doc). Without this,
-	// an organization's configured private-network allowlist
-	// (enterprise/netallowlist) silently has no effect on tag-addressed
-	// manifest GETs / tags/list — the *default-deny* SSRF posture is
-	// unaffected (registry.NewUpstreamHTTPClient's dial-time check still
-	// runs either way), only the opt-in allowlist bypass silently
-	// no-ops for this one code path. ctx (not c.Request.Context()) is
-	// used for every call below that can reach the upstream.
-	ctx := netguard.ContextWithOrgID(c.Request.Context(), principal.OrganizationID)
-
-	// Checked before this ever reaches the upstream, not after — unlike
-	// the digest-addressed path (ociManifestGetHandler, via
-	// Gateway.FetchWithAdapterAndMode's own checkBlocklist), this
-	// function relays the response to the client live as it's read (see
-	// relayOCIResponse below), so by the time a tag-addressed manifest's
-	// digest is known there is nothing left to refuse — the body's
-	// already gone out. Version is always empty for docker/helm (see
-	// registry.Artifact.Version's doc), so a manual override only ever
-	// exists at this whole-name grain anyway — the same grain
-	// Blocklist.Check resolves to for the digest-addressed path too, and
-	// the reason this can run before repo's content is even known to be
-	// a chart or an image (see recordOCIManifest's doc on ecosystem vs.
-	// resolved). handleFetchError gives this the identical 451 response
-	// (and logging) a blocked digest-addressed fetch already gets.
+	// Checked before the upstream is contacted: the digest-addressed path
+	// gets this from the gateway's own checkBlocklist, but a live route never
+	// reaches that. Version is always empty for docker/helm (see
+	// registry.Artifact.Version's doc), so a manual override only ever exists
+	// at this whole-name grain anyway, which is also the grain Blocklist.Check
+	// resolves to for the digest-addressed path. handleFetchError gives this
+	// the identical 451 response a blocked digest-addressed fetch gets.
+	ctx := c.Request.Context()
 	if deps.Blocklist != nil {
 		verdict, err := deps.Blocklist.Check(ctx, principal, art)
 		if err != nil {
@@ -1022,48 +1022,61 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		}
 	}
 
-	cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
+	res, err := deps.Gateway.FetchMetadataLiveThrottled(c.Request.Context(), principal, art, adapter)
 	if err != nil {
-		handleFetchError(c, deps, art, err)
+		ociFetchError(c, deps, art, err)
+		return
+	}
+	switch res.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		// Relayed as the upstream's own answer: for referrers it is what
+		// tells the client to fall back to the referrers tag schema, and
+		// no index is ever made up.
+		if len(res.Body) == 0 {
+			ociError(c, http.StatusNotFound, ociNotFoundCode(artPath), "not found")
+			return
+		}
+		ociWriteBody(c, http.StatusNotFound, res.ContentType, res.Body)
+		c.Abort()
+		return
+	case http.StatusUnauthorized, http.StatusForbidden:
+		ociFetchError(c, deps, art, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: res.StatusCode})
+		return
+	default:
+		ociFetchError(c, deps, art, &registry.ErrUpstreamStatus{Artifact: art, StatusCode: http.StatusBadGateway})
 		return
 	}
 
-	resp, err := respAdapter.FetchResponse(ctx, art, cred)
-	if err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
+	body := res.Body
+	sum := sha256.Sum256(body)
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	contentType := res.ContentType
+	tag, isManifest := strings.CutPrefix(artPath, "manifests/")
+	if isManifest {
+		if mt := OCIManifestMediaType(body); mt != "" {
+			contentType = mt
+		}
+		c.Header("Docker-Content-Digest", digest)
+	} else if contentType == "" {
+		contentType = "application/json"
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body := relayOCIResponse(c, resp, ociResponseLimit(artPath))
+	if link := ociRewriteLink(res.Link); link != "" {
+		c.Header("Link", link)
+	}
+	setStaleHeaders(c, res)
+	ociWriteBody(c, http.StatusOK, contentType, body)
 
 	// This is the *only* place a tag ever resolves to a digest anywhere
 	// in kurra — see internal/ociimage's package doc. Guarded to the
 	// tag-addressed-manifest case specifically: this same function also
-	// serves tags/list (artPath == "tags/list", no digest to record) and
-	// can itself be reached for a digest-addressed manifest ref
-	// (ociMirrorHandler never actually does that — digests go through
-	// the cached path — but nothing else here enforces it).
-	if tag, isManifest := strings.CutPrefix(artPath, "manifests/"); isManifest && resp.StatusCode == http.StatusOK && !OCIIsDigest(tag) {
-		// Response already relayed to the client above — see
-		// postResponseContext's doc for why recording below can't reuse
-		// c.Request.Context().
+	// serves tags/list and referrers (no digest to record). A copy served
+	// stale was recorded when it was fresh.
+	if isManifest && !res.Stale && !OCIIsDigest(tag) {
+		// Response already written above — see postResponseContext's doc
+		// for why recording below can't reuse c.Request.Context().
 		ctx, cancel := postResponseContext(c.Request.Context())
 		defer cancel()
-		digest := resp.Header.Get("Docker-Content-Digest")
-		sum := sha256.Sum256(body)
-		computed := "sha256:" + hex.EncodeToString(sum[:])
-		if digest == "" {
-			// Not every registry echoes the digest back on a tag-addressed
-			// GET; the manifest is content-addressed by its own sha256
-			// regardless, so this is exactly the digest a client would
-			// compute itself, not a guess.
-			digest = computed
-		} else if ociDigestPattern.MatchString(digest) && digest != computed {
-			// Never file a body under a digest it doesn't hash to.
-			slog.ErrorContext(ctx, "tag manifest does not match its Docker-Content-Digest, not recorded",
-				"ecosystem", ecosystem, "name", repo, "tag", tag, "claimed", digest, "computed", computed)
-			return
-		}
 		mediaType := OCIManifestMediaType(body)
 		// recordOCIManifest first — its return is the ecosystem this tag
 		// pointer must be filed under too, not the raw upstream label
@@ -1091,60 +1104,10 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	}
 }
 
-// relayOCIResponse copies resp's status, the handful of headers a
-// distribution-spec client actually reads, and its body onto c — shared
-// by ociProxyGet and ociProxyGetAuthenticated, whose only difference is
-// how resp was obtained. Buffers the body into memory first rather than
-// io.Copy-ing it straight through: both routes this serves (tags/list,
-// a tag-addressed manifest) are always small JSON documents, never a
-// blob (blobs have their own presigned/proxied path — ociBlobGetHandler),
-// and a real `docker pull` hard-fails ("missing or empty Content-Length
-// header") against a chunked response with no Content-Length — which is
-// exactly what c.AbortWithStatus followed by io.Copy produces, since
-// Go's server can't compute one once headers are already flushed before
-// the body's written. Same buffer-then-c.Data shape
-// ociManifestGetHandler already uses for the cached digest-addressed
-// path, for the same reason. Returns the body it relayed (nil on a read
-// failure, having already written the error response) — ociProxyGet
-// discards it, but ociProxyGetAuthenticated's manifest-tag branch needs
-// it to record the manifest's structure (see recordOCIManifest).
-//
-// An upstream 401/403 is never relayed as-is: containerd answers a
-// relayed challenge by sending the client's kurra credentials to the
-// upstream's realm. It becomes kurra's own 403 DENIED, and
-// no upstream WWW-Authenticate is ever copied.
-//
-// The body is read through registry.ReadAllBounded with limit; past it
-// the client gets a 502 and nothing of the body.
-func relayOCIResponse(c *gin.Context, resp *http.Response, limit int64) []byte {
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		c.JSON(http.StatusForbidden, gin.H{"errors": []gin.H{{
-			"code":    "DENIED",
-			"message": "upstream registry denied access; check this mirror's upstream credential",
-		}}})
-		return nil
-	}
-	digest := resp.Header.Get("Docker-Content-Digest")
-
-	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
-	if err != nil {
-		slog.WarnContext(c.Request.Context(), "upstream read failed", "err", err)
-		c.String(http.StatusBadGateway, "upstream read failed")
-		return nil
-	}
-	if digest == "" && c.Request.Method == http.MethodHead && resp.StatusCode == http.StatusOK && strings.Contains(c.Request.URL.Path, "/manifests/") {
-		sum := sha256.Sum256(body)
-		digest = "sha256:" + hex.EncodeToString(sum[:])
-	}
-	if digest != "" {
-		c.Header("Docker-Content-Digest", digest)
-	}
-	ociWriteBody(c, resp.StatusCode, resp.Header.Get("Content-Type"), body)
-	return body
-}
-
 // ociWriteBody is c.Data, except HEAD gets the headers (with the Content-Length
-// the GET would carry) and no body.
+// the GET would carry) and no body. A buffered body always carries its
+// Content-Length: a real `docker pull` hard-fails ("missing or empty
+// Content-Length header") against a chunked response without one.
 func ociWriteBody(c *gin.Context, status int, contentType string, body []byte) {
 	if c.Request.Method != http.MethodHead {
 		c.Data(status, contentType, body)

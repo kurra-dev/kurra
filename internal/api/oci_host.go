@@ -125,5 +125,6 @@ func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
 	return ociMirror{
 		upstreamID: reg.ID, ecosystem: registries.Docker, host: u.Host, scheme: u.Scheme,
 		registryID: reg.ID, credentialID: reg.UpstreamCredentialID,
+		blobDirect: registries.DockerBlobFetchMode(reg.Settings) == registries.BlobFetchDirect,
 	}, true
 }

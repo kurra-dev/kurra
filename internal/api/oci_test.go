@@ -162,65 +162,145 @@ func TestOCIUpstreamScheme(t *testing.T) {
 	}
 }
 
-// --- ociProxyGet (live-proxy path: probe / tags / tag-manifest) -----------
+// --- live-proxied routes (tags / tag-manifest / referrers) ------------------
 
-func TestOCIProxyGet_CopiesStatusHeadersAndBody(t *testing.T) {
+// serveOCIMirrorOf serves req through a Docker mirror registry whose upstream
+// is the test server, with the real adapter.
+func serveOCIMirrorOf(t *testing.T, upstreamURL string, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	SetAllowPrivateUpstreams(true)
+	t.Cleanup(func() { SetAllowPrivateUpstreams(false) })
+	deps, upstreams, _ := newOCITestDeps(t)
+	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamURL, "http://")}
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	ociTestHostRouter(deps).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestOCIMirror_TagsListForwardsPagingAndRewritesLink(t *testing.T) {
+	var gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v2/library/alpine/tags/list" {
 			t.Errorf("unexpected upstream path: %s", r.URL.Path)
 		}
+		gotQuery = r.URL.RawQuery
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Docker-Content-Digest", "sha256:should-not-appear-on-a-tags-response")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"name":"library/alpine","tags":["latest"]}`))
+		w.Header().Set("Link", `<https://registry-1.docker.io/v2/library/alpine/tags/list?last=3.19&n=1&token=secret>; rel="next"`)
+		_, _ = w.Write([]byte(`{"name":"library/alpine","tags":["3.19"]}`))
 	}))
 	defer srv.Close()
 
-	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
-	rec := httptest.NewRecorder()
-	c := newTestContext(rec, req)
-
-	ociProxyGet(c, srv.URL, "library/alpine/tags/list", "")
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list?n=1&last=3.18&junk=x", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("status = %d, Content-Type = %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-		t.Fatalf("Content-Type = %q", ct)
+	if rec.Body.String() != `{"name":"library/alpine","tags":["3.19"]}` {
+		t.Fatalf("body = %s", rec.Body)
 	}
-	if body := rec.Body.String(); body != `{"name":"library/alpine","tags":["latest"]}` {
-		t.Fatalf("unexpected body: %s", body)
+	if gotQuery != "last=3.18&n=1" {
+		t.Fatalf("upstream query = %q, want only the validated n and last", gotQuery)
+	}
+	if got, want := rec.Header().Get("Link"), `</v2/library/alpine/tags/list?last=3.19&n=1>; rel="next"`; got != want {
+		t.Fatalf("Link = %q, want %q (kurra-relative, no upstream host or token)", got, want)
+	}
+	if rec.Header().Get("Docker-Content-Digest") != "" {
+		t.Fatal("a tags response carries no digest")
 	}
 }
 
-// TestOCIProxyGet_UpstreamAuthFailureNotRelayed pins that a relayed
-// upstream challenge makes containerd send the client's kurra credentials
-// to the upstream's realm, so an upstream 401/403 becomes kurra's own
-// 403 DENIED with no upstream WWW-Authenticate.
-func TestOCIProxyGet_UpstreamAuthFailureNotRelayed(t *testing.T) {
+// n=0 is an empty list with no Link and no upstream call; a bad n or last is a
+// 400.
+func TestOCIMirror_TagsListPagingValidation(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
+	defer srv.Close()
+
+	rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list?n=0", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"name":"library/alpine","tags":[]}` || rec.Header().Get("Link") != "" {
+		t.Fatalf("n=0: %d %s Link %q", rec.Code, rec.Body, rec.Header().Get("Link"))
+	}
+	for _, q := range []string{"n=-1", "n=abc", "last=bad%2Ftag"} {
+		rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list?"+q, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", q, rec.Code)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("%d upstream calls for requests that never reach it", calls)
+	}
+}
+
+// A referrers request is proxied live with its artifactType filter, and the
+// upstream's 404 is passed on as it is so the client falls back to the
+// referrers tag schema; an index is never made up.
+func TestOCIMirror_ReferrersAreProxiedAndA404PassesThrough(t *testing.T) {
+	subject := ociDigestOf("subject")
+	var gotPath, gotQuery string
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+		w.WriteHeader(status)
+		if status == http.StatusOK {
+			_, _ = w.Write([]byte(`{"schemaVersion":2,"manifests":[]}`))
+		} else {
+			_, _ = w.Write([]byte(`{"errors":[{"code":"NAME_UNKNOWN"}]}`))
+		}
+	}))
+	defer srv.Close()
+
+	rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/referrers/"+subject+"?artifactType=application%2Fvnd.example.sbom&x=y", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/vnd.oci.image.index.v1+json" {
+		t.Fatalf("status = %d, Content-Type = %q: %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+	if gotPath != "/v2/library/alpine/referrers/"+subject || gotQuery != "artifactType=application%2Fvnd.example.sbom" {
+		t.Fatalf("upstream got %s?%s", gotPath, gotQuery)
+	}
+
+	status = http.StatusNotFound
+	rec = serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/referrers/"+subject, nil))
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "NAME_UNKNOWN") {
+		t.Fatalf("upstream 404: %d %s, want it passed through", rec.Code, rec.Body)
+	}
+
+	for _, path := range []string{"/v2/library/alpine/referrers/not-a-digest", "/v2/library/alpine/referrers/" + subject + "?artifactType=nope"} {
+		if rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, path, nil)); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", path, rec.Code)
+		}
+	}
+}
+
+// An upstream 401 or 403 is kurra's own credential being refused. A relayed
+// challenge would make containerd send the client's kurra credentials to the
+// upstream's realm, so it is kurra's own 403 DENIED with no WWW-Authenticate
+// and nothing of the upstream's body, on every live and cached route.
+func TestOCIMirror_UpstreamAuthFailureNotRelayed(t *testing.T) {
+	digest := ociDigestOf("x")
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="https://auth.example/token",service="example",error="insufficient_scope"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="https://auth.example/token"`)
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(`{"errors":[{"code":"UNAUTHORIZED","message":"upstream detail"}]}`))
 		}))
-
-		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
-		rec := httptest.NewRecorder()
-		c := newTestContext(rec, req)
-
-		ociProxyGet(c, srv.URL, "library/alpine/manifests/latest", ociAcceptManifests)
+		for _, path := range []string{
+			"/v2/library/alpine/manifests/latest", "/v2/library/alpine/tags/list",
+			"/v2/library/alpine/referrers/" + digest, "/v2/library/alpine/manifests/" + digest, "/v2/library/alpine/blobs/" + digest,
+		} {
+			rec := serveOCIMirrorOf(t, srv.URL, httptest.NewRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("upstream %d %s: status = %d, want 403", status, path, rec.Code)
+			}
+			if wa := rec.Header().Get("WWW-Authenticate"); wa != "" {
+				t.Fatalf("upstream %d %s: WWW-Authenticate = %q relayed", status, path, wa)
+			}
+			if body := rec.Body.String(); !strings.Contains(body, `"DENIED"`) || strings.Contains(body, "upstream detail") {
+				t.Fatalf("upstream %d %s: body = %s", status, path, body)
+			}
+		}
 		srv.Close()
-
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("upstream %d: status = %d, want 403", status, rec.Code)
-		}
-		if wa := rec.Header().Get("WWW-Authenticate"); wa != "" {
-			t.Fatalf("upstream %d: WWW-Authenticate = %q relayed", status, wa)
-		}
-		if body := rec.Body.String(); !strings.Contains(body, `"DENIED"`) || strings.Contains(body, "upstream detail") {
-			t.Fatalf("upstream %d: body = %s", status, body)
-		}
 	}
 }
 
@@ -320,33 +400,42 @@ type fakeOCIAdapter struct {
 	lastArt   registry.Artifact
 	// lastCtx captures the ctx each call actually received — used by
 	// TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext to confirm
-	// netguard.ContextWithOrgID ran before FetchResponse, not just
+	// netguard.ContextWithOrgID ran before the live fetch, not just
 	// before the cached-path Fetch above.
 	lastCtx context.Context
+
+	// What the live (metadata) fetch answers: status (200 when zero), a
+	// content type, a Link header and an error that replaces the answer.
+	status      int
+	contentType string
+	link        string
+	metaErr     error
 }
 
 func (f *fakeOCIAdapter) Name() string { return f.ecosystem }
+
+// FetchMetadata implements registry.MetadataAdapter, so a test stubbing
+// ociAdapterFactory with this exercises the live-proxied routes (tags/list,
+// tag-addressed manifest GET, referrers).
+func (f *fakeOCIAdapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	f.calls++
+	f.lastArt = art
+	f.lastCtx = ctx
+	if f.metaErr != nil {
+		return registry.MetadataResult{}, f.metaErr
+	}
+	status := f.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	return registry.MetadataResult{StatusCode: status, Body: []byte(f.body), ContentType: f.contentType, Link: f.link}, nil
+}
 
 func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	f.calls++
 	f.lastArt = art
 	f.lastCtx = ctx
 	return io.NopCloser(bytes.NewBufferString(f.body)), nil
-}
-
-// FetchResponse implements registry.ResponseFetchingAdapter, so a test
-// stubbing ociAdapterFactory with this still exercises
-// ociProxyGetAuthenticated's live-proxied (tags/list, tag-addressed
-// manifest GET) routes rather than hitting its no-such-interface 500.
-func (f *fakeOCIAdapter) FetchResponse(ctx context.Context, art registry.Artifact, cred *registry.Credential) (*http.Response, error) {
-	f.calls++
-	f.lastArt = art
-	f.lastCtx = ctx
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{},
-		Body:       io.NopCloser(bytes.NewBufferString(f.body)),
-	}, nil
 }
 
 // stubOCIAdapterFactory substitutes a fixed adapter for whatever
@@ -1097,7 +1186,7 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 			w.Write([]byte(`{"name":"library/alpine","tags":["latest"]}`))
 		case r.URL.Path == "/v2/library/alpine/manifests/latest":
 			w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-			w.Header().Set("Docker-Content-Digest", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
+			w.Header().Set("Docker-Content-Digest", ociDigestOf(`{"schemaVersion":2}`))
 			w.Write([]byte(`{"schemaVersion":2}`))
 		default:
 			http.NotFound(w, r)
@@ -1131,8 +1220,8 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 	if manRec.Code != http.StatusOK {
 		t.Fatalf("tag-addressed manifest status = %d, want 200, body: %s", manRec.Code, manRec.Body.String())
 	}
-	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" {
-		t.Fatalf("Docker-Content-Digest = %q, want sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", digest)
+	if digest := manRec.Header().Get("Docker-Content-Digest"); digest != ociDigestOf(`{"schemaVersion":2}`) {
+		t.Fatalf("Docker-Content-Digest = %q, want the digest of the manifest bytes", digest)
 	}
 }
 
@@ -1203,22 +1292,13 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 	}
 }
 
-// TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext is the regression
-// test for the org-context-threading follow-up to security-audit
-// Finding 1/4 (2026-09-29): ociProxyGetAuthenticated (the live-proxied
-// tags/list / tag-addressed-manifest path) never goes through
-// cache.Gateway, so it used to reach the adapter's FetchResponse with a
-// bare c.Request.Context() carrying no organization id at all —
-// netguard.IsSafeHostContext (internal/registry/transport.go's dial-time/
-// redirect-time check) therefore could never consult that organization's
-// private-network allowlist (enterprise/netallowlist) for this one code
-// path, even though cache.Gateway.fetchMode/FetchMetadataLive already
-// tag every other adapter-touching entry point with it. Confirms the fix
-// by capturing the exact ctx the adapter received and checking
-// netguard.OrgIDFromContext against it — a unit-level assertion, since
-// this test's fakeOCIAdapter never dials real network (see
-// newOCITestDeps's doc on why the cached-path tests avoid a real
-// upstream) and so can't observe netguard's dial-time behavior directly.
+// TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext checks that the live
+// routes (tags/list, tag-addressed manifest GET) reach the adapter with the
+// caller's organization id in the context: netguard.IsSafeHostContext
+// (internal/registry/transport.go's dial-time/redirect-time check) uses it to
+// consult that organization's private-network allowlist. It captures the
+// exact ctx the adapter received and checks netguard.OrgIDFromContext against
+// it, a unit-level assertion since fakeOCIAdapter never dials the network.
 func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
@@ -1237,7 +1317,7 @@ func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
 	if adapter.lastCtx == nil {
-		t.Fatal("FetchResponse was never called")
+		t.Fatal("the adapter's FetchMetadata was never called")
 	}
 	if got := netguard.OrgIDFromContext(adapter.lastCtx); got != "org1" {
 		t.Fatalf("netguard.OrgIDFromContext(ctx) = %q, want %q — org id wasn't threaded through ociProxyGetAuthenticated", got, "org1")
@@ -1625,8 +1705,10 @@ func TestNewHostRouter_HeadManifestAndBlob(t *testing.T) {
 		name, path, body, wantType, wantDigest string
 	}{
 		{"manifest by digest", "/v2/library/alpine/manifests/" + manifestDigest, manifest, "application/vnd.oci.image.manifest.v1+json", manifestDigest},
-		// The tag route relays the upstream's own Content-Type; the fake sends none.
-		{"manifest by tag", "/v2/library/alpine/manifests/latest", manifest, "", ""},
+		// The tag route's Content-Type is the manifest's own media type even
+		// when the upstream sends none: containerd takes the descriptor type
+		// from the HEAD and skips the GET.
+		{"manifest by tag", "/v2/library/alpine/manifests/latest", manifest, "application/vnd.oci.image.manifest.v1+json", manifestDigest},
 		{"blob", "/v2/library/alpine/blobs/" + blobDigest, "blob-bytes", "application/octet-stream", blobDigest},
 	}
 	for _, tc := range cases {
