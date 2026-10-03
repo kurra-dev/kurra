@@ -7,8 +7,8 @@
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
 # The shared dev stack is never touched; only its rustfs (:9000) is reused
-# as blob storage. Ports: API/TLS 18080, OCI 18081, registry hostnames 18443
-# (<slug>.kurra.test, Terraform). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
+# as blob storage. Ports: API/TLS 18080, Helm OCI 18081, registry hostnames 18443
+# (<slug>.kurra.test: Terraform and Docker). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
 # publish limits are 1 MiB so the oversize checks need only a 2 MiB body.
 #
 # State (admin token, build rev) lives in $MX_STATE (default
@@ -150,12 +150,12 @@ up() {
       "https://localhost:${API_PORT}/api/v1/organizations/${org}/network-allowlist"
   done
 
-  # Throwaway OCI mirror upstream (hostname localhost, same shape as the
-  # dev stack's local-dev-registry) with a hello-world image to pull.
-  # Inserted directly into this stack's own database, like cmd/devseed:
-  # the API refuses private upstream hosts without an org allowlist entry.
-  docker exec "$PG" psql -U kurra -d kurra -q -c \
-    "insert into oci_upstreams (tenant_id, name, hostname, upstream_host, ecosystem) values ('${tenant}', 'matrix-registry', 'localhost', 'host.docker.internal:${REG_PORT}', 'docker')"
+  # Throwaway OCI upstream with a hello-world image to pull, mirrored as the
+  # Docker registry matrix-registry.${HOSTREG_DOMAIN} (the allowlist entry
+  # above is what lets the API accept its private address).
+  api -X POST -o /dev/null -w 'matrix-registry mirror: %{http_code}\n' \
+    -d "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"matrix-registry\",\"display_name\":\"matrix registry\",\"upstream_url\":\"http://host.docker.internal:${REG_PORT}\"}" \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/registries"
   docker pull -q hello-world:latest >/dev/null
   docker tag hello-world:latest "localhost:${REG_PORT}/library/hello-world:latest"
   docker push -q "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
