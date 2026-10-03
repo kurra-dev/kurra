@@ -32,7 +32,7 @@ test-clients-smoke: ## Matrix harness self-check (container reaches the stack ov
 	./tests/scripts/matrix/smoke.sh
 
 .PHONY: test-clients-maven
-test-clients-maven: ## Maven 3.9 + Gradle 8: hosted deploy/publish and commit on metadata, 401 Basic challenge, credentialed resolve, 404 fall-through
+test-clients-maven: ## Maven 3.9 + Gradle 8: hosted deploy/publish/resolve/remove/restore, strict mode, mirror credential and deny, oversize 413
 	./tests/scripts/matrix/maven.sh
 
 .PHONY: test-clients-nuget
