@@ -84,7 +84,8 @@ never reused: image references in manifests and lock files carry it.
   [Removing and collecting hosted content](#removing-and-collecting-hosted-content)),
   a tag only the tag. A blob a manifest of the repository still names cannot
   be deleted (`409` `DENIED`), so an image that can be pulled never loses a
-  layer.
+  layer. The protocol has no yank or deprecate: deleting a tag unlists an
+  image, which stays pullable by its digest.
 - **Limits**: a manifest over 4 MiB and a blob over `KURRA_OCI_MAX_BLOB_BYTES`
   (default 50 GiB) are `413` `SIZE_INVALID`, and nothing of them is kept.
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
@@ -102,9 +103,11 @@ never reused: image references in manifests and lock files carry it.
   against the hosted engine over in-memory stores, and `make test-conformance-oci-hosted-live` against a fresh
   registry in the dev database and bucket: 76 specs pass and none fail; the
   four the suite skips depend on environment it does not set up. Real-client
-  behaviour is covered by `make test-clients-oci` and, for `HEAD` of manifests
-  and blobs, the digest, media type and length headers containerd reads
-  without a `GET`.
+  behaviour is covered by `make test-clients-oci`, which runs crane, skopeo,
+  Docker with the classic image store and with the containerd image store, and
+  this conformance suite against a registry on the isolated stack, and, for
+  `HEAD` of manifests and blobs, the digest, media type and length headers
+  containerd reads without a `GET`.
 - **Registry lifecycle**: an admin removal makes the registry a `404` at once;
   a restore brings it back with its content; a purge deletes its objects and
   metadata rows.
