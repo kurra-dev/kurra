@@ -4,7 +4,8 @@ Helm registries for charts: what `helm push`, `helm pull oci://`, `helm repo
 add`, `helm repo update` and `helm install` speak. A tenant has any number of
 Helm registries, each either **hosted** (kurra is the origin of the charts
 pushed or uploaded to it) or a **mirror** (a pull-through cache in front of an
-OCI-based chart registry). A registry is never both.
+OCI-based chart registry, or of a classic `index.yaml` chart repository). A
+registry is never both.
 
 A hosted registry has two views of one set of charts:
 
@@ -185,20 +186,118 @@ leaves a registry, and it is a soft delete:
 
 ## Mirrors
 
-A mirror is a pull-through cache of an OCI-based Helm registry: the same code as
-Docker mirrors (`internal/registry/oci`, `internal/api/oci.go`), labelled `helm`.
-A mirror created in the registries model is addressed by hostname and served
-through the same dispatch as every OCI registry; a mirror created through the
-older upstreams API (`POST /upstreams`, `"ecosystem": "helm"`) is routed by the
-`Host` of its upstream row. Digest-addressed manifest and blob GETs are cached,
-tag-addressed manifest GETs and `tags/list` are live-proxied, and a mirror
-accepts no pushes (`405 UNSUPPORTED`). A mirror's reads need `helm:read`.
+A Helm mirror is a pull-through cache of a third party's chart registry, in one
+of two shapes, chosen when it is created. Each mirror has its own upstream URL
+(`upstream_url`) and may reference an upstream credential
+(`upstream_credential_id`); a credential that is named but cannot be resolved
+fails the request (`502`) instead of fetching anonymously. Mirrors never share
+cache entries, and what a mirror caches lives under its own storage prefix, so
+removing the registry removes the cache. Reads need `helm:read`, and a mirror
+accepts no writes. Kurra creates no Helm mirror by default; there is no single
+public upstream. Only pull-through reads ever reach the upstream.
+
+### OCI mirror (`"settings": {"oci": true}`)
+
+The same code as Docker mirrors (`internal/registry/oci`, `internal/api/oci.go`),
+labelled `helm`, addressed by hostname and served through the same dispatch as
+every OCI registry: `helm registry login <slug>.<base domain>` and `helm pull
+oci://<slug>.<base domain>/<repo>/<chart>`. `upstream_url` is the upstream
+registry's host (`https://ghcr.io`). Digest-addressed manifest and blob GETs are
+cached, tag-addressed manifest GETs, `tags/list` and referrers are live-proxied
+and served stale, with the usual warning headers, when the upstream is down. A
+push is `405 UNSUPPORTED`.
+
+### Classic mirror (a mirror without `oci`)
+
+A path-addressed mirror of an `index.yaml` chart repository (a ChartMuseum
+instance, GitHub Pages), at `/helm/<slug>/`:
+
+```sh
+helm repo add upstream https://kurra.example.com/helm/<slug> --username kurra --password "$KURRA_TOKEN"
+helm repo update
+helm install web upstream/web
+```
+
+`upstream_url` is the repository's base URL, path included
+(`https://charts.example.com/stable`), the URL that `helm repo add` would take.
+
+- **The index is rewritten.** `GET /helm/<slug>/index.yaml` serves the upstream's
+  index with the first URL of every entry resolved against the repository (as
+  Helm does) and replaced by this registry's own route,
+  `charts/<name>/<name>-<version>.tgz`, relative to the repository. Everything
+  else in an entry (description, keywords, maintainers, annotations) and in the
+  document is passed through. An entry that cannot be served is left out: an
+  invalid chart name or version, no URL, a URL that is not http or https or that
+  carries a user name, or a name that differs from the one it is listed under. A
+  document that is not a YAML mapping, or that uses anchors or aliases, is a
+  `502`; the upstream's body is never relayed.
+- **The rewrite is done once per upstream document.** The result is kept, keyed
+  by the registry and the digest of the upstream's document, in a cache bounded
+  by bytes (128 MiB per process), and parsing is limited to two at a time, so
+  `helm repo update` from many clients costs one parse per change of the
+  upstream's index. A parse of an index of 15,000 entries (9.5 MB) takes about a
+  second and allocates about 80 times its size; the largest index kurra reads is
+  24 MiB. Each replica computes its own copy.
+- **A chart is fetched from the URL the index lists**, never from a URL the
+  client names. The first request for a chart reads the index (served from the
+  last good copy if the upstream is down), finds the entry, downloads the
+  archive and stores it under the registry's prefix; every later request is
+  answered from storage without asking the upstream for anything, the index
+  included. `.prov` files are fetched from `<chart url>.prov`, cached, and passed
+  on as they are (a missing one is `404`); kurra does not verify them, `helm
+  pull --verify` does.
+- **Integrity.** Helm never checks the `digest` of an index entry against the
+  bytes it downloads, so kurra does: a chart whose sha256 differs from the
+  entry's digest is refused (`502`) and nothing is cached. An entry with **no
+  digest** is cached anyway, flagged: kurra logs a warning once when the chart
+  is first cached and records `digest_verified: false` in the chart's record in
+  the registry's storage (`helm-entries/<name>/<version>.json`); the served index
+  entry carries no digest, because kurra does not invent one.
+- **Hosts and credentials.** The upstream credential is sent only to a URL with
+  the repository's own scheme, host **and port**, and a redirect to any other
+  origin, the same host on another port included, is followed without it. Chart
+  URLs on another host (GitHub release assets, a CDN) are fetched only if the
+  host is listed in the mirror's `chart_hosts` setting (`["github.com"]`,
+  `host:port` allowed); a chart on any other host is `403` with a message that
+  names the setting. Dials are checked against the private-network rules and the
+  organization's allowlist as for every upstream.
+- **Pruned versions.** Upstreams drop old versions from their indexes (Bitnami
+  removed most of its history), which breaks a `Chart.lock` that pins one. A
+  version kurra has cached keeps being served by its chart route either way. The
+  setting `merge_pruned_versions` (default **off**) decides whether the mirror's
+  *index* still lists it: off, the index lists exactly what the upstream lists;
+  on, it also lists every version cached for this mirror that the upstream no
+  longer lists, from the entry kept when it was cached, so a pinned dependency
+  still resolves through `helm dependency update`. A version that was never
+  cached never appears. On also re-serves versions an upstream withdrew on
+  purpose; turning it on or off, and changing `chart_hosts`, is audited
+  (`registry.merge_pruned_versions`, `registry.chart_hosts`). With it on, a
+  newly cached version makes the next index request render again.
+- **Outage.** The index is served stale (`200`, `Warning: 110`, `Age`,
+  `X-Kurra-Stale: true`) when the upstream is down, times out or answers 5xx or
+  429, up to 24 hours after it last answered; cached charts are served
+  regardless. With no copy the error is `502`, or the upstream's `429`/`503` with
+  `Retry-After` while it is throttling. An upstream `401` or `403` is `502`, so a
+  client does not take it for a bad kurra token.
+- **Reservations.** A reserved chart-name prefix of the organization's hosted
+  registries (`acme-`) removes the matching charts from the index and answers
+  `403` on their chart and provenance routes, cached copies included, in the OCI
+  mirror on every route and path (the chart name is the last segment of the
+  repository path: `bitnamicharts/acme-db` is covered). References to a chart are
+  repository-qualified (`helm install <repo>/<chart>`, a dependency's
+  `repository:` URL), so the record of names once published to a hosted registry
+  does not make a mirror refuse them: only explicit reservations do. A denied
+  classic chart is therefore *not found* to `helm install`, and a direct download
+  of it is `403`; `helm pull oci://` reports the `403`.
+- **Limits:** the digest-less flag is not shown by the console or the cache
+  listing (it is in the registry's storage and the log).
+
+A mirror created through the older upstreams API (`POST /upstreams`,
+`"ecosystem": "helm"`) is routed by the `Host` of its upstream row and is
+not a registry; the registries model is the way to create one.
 
 ## Missing features / known gaps
 
-- **No classic mirror.** A mirror can only front an OCI-based Helm registry:
-  nothing proxies a third-party `index.yaml` repository (a ChartMuseum
-  instance, a GitHub Pages repository).
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an
   attestation lands as an ordinary extra manifest, unexamined.
 - **No per-repository RBAC.** Reading and pushing are tenant-wide permissions

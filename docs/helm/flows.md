@@ -88,6 +88,40 @@ sequenceDiagram
     K-->>Helm: 200 provenance, or 404
 ```
 
+## Classic mirror: `helm repo update` and `helm install` through a mirror
+
+```mermaid
+sequenceDiagram
+    participant Helm as helm CLI
+    participant K as kurra (API host)
+    participant D as reservations
+    participant I as rewritten index (cache)
+    participant S as bucket (registry prefix)
+    participant U as upstream repository
+
+    Helm->>K: GET /helm/<slug>/index.yaml
+    K->>U: GET index.yaml (If-None-Match, mirror's credential)
+    U-->>K: 200 or 304 (or an outage: the last good copy is served, marked stale)
+    K->>I: parsed and rewritten once per upstream document
+    K->>D: which chart names are reserved?
+    opt merge_pruned_versions
+        K->>S: list helm-entries/ (cached versions and their entries)
+    end
+    K-->>Helm: 200 index.yaml (urls: charts/<name>/<name>-<version>.tgz)
+    Helm->>K: GET /helm/<slug>/charts/<name>/<name>-<version>.tgz
+    K->>D: is the chart name reserved? (403)
+    K->>S: cached?
+    alt cached
+        K-->>Helm: 200 from storage, the upstream is not asked
+    else miss
+        K->>I: the entry's URL and digest
+        K->>U: GET the entry's URL (credential only on the repository's own origin and port)
+        K->>K: sha256 equals the entry's digest? (502 and nothing cached if not)
+        K->>S: store the chart and helm-entries/<name>/<version>.json
+        K-->>Helm: 200
+    end
+```
+
 ## Remove, restore, purge
 
 ```mermaid
