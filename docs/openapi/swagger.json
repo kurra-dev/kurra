@@ -6531,7 +6531,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"version\" (e.g. \"1.2.3\",\n\"v1.2.3-beta1\" or \"dev-main\"), \"zip\" (the package source, a zip with\ncomposer.json at its root or exactly one directory deep, the layout a GitHub\narchive download or `composer archive` produces). The composer.json must name\nthe package as lowercase vendor/name and, when it carries a \"version\", that\nversion must equal the form's. A version cannot be uploaded twice (not even\nas another spelling of it, such as v1.2.3 for 1.2.3), nor again after it was\nremoved.",
+                "description": "Requires the `composer_packages:write` permission on `tenant_id`, and a license\nthat includes hosted registries for the organization. Every attempt, refused\nones included, is audited. Multipart form: \"version\" (e.g. \"1.2.3\",\n\"v1.2.3-beta1\" or \"dev-main\"), \"zip\" (the package source, a zip with\ncomposer.json at its root or exactly one directory deep, the layout a GitHub\narchive download or `composer archive` produces). The composer.json must name\nthe package as lowercase vendor/name and, when it carries a \"version\", that\nversion must equal the form's. A release cannot be uploaded twice (not even\nas another spelling of it, such as v1.2.3 for 1.2.3), nor again after it was\nremoved. A dev version (dev-main, 2.x-dev) is a branch and moves: uploading it\nagain replaces the earlier upload, which stays downloadable by its reference\nfor the registry's retention window so a composer.lock that pins it keeps\ninstalling. The response carries the upload's `reference`, the dist reference\nComposer records in the lock.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -6574,9 +6574,9 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "{ok: true, name, version}",
+                        "description": "Created",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/ComposerUploadResponse"
                         }
                     },
                     "400": {
@@ -6586,7 +6586,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: not licensed",
+                        "description": "forbidden: missing the composer_packages:write permission, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6598,13 +6598,174 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "description": "conflict: release already published or removed, upload in progress, or the registry is a mirror",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "413": {
                         "description": "package zip too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages/{vendor}/{name}/abandoned": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `composer_packages:write` permission on `tenant_id`. Sets Composer's\nabandoned flag on the package: every version entry in its p2 documents carries\n`abandoned` (true, or the replacement package's name) and Composer warns anyone who\ninstalls it. https://getcomposer.org/doc/04-schema.md#abandoned\nIt is not a removal: the versions stay listed and downloadable, nothing is\ntombstoned and the flag is reversible (DELETE). Setting the flag it already has\nchanges nothing. Every attempt is audited. Not gated on the hosted-registry license.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Mark a package of a hosted Composer registry abandoned",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Composer registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Vendor",
+                        "name": "vendor",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional replacement",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/ComposerAbandonRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ComposerAbandonResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body or replacement",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or missing the composer_packages:write permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry or package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `composer_packages:write` permission on `tenant_id`. Clears\nComposer's abandoned flag and its replacement; clearing a flag that is not set\nchanges nothing. Every attempt is audited. Not gated on the hosted-registry license.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Clear the abandoned flag of a package of a hosted Composer registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Composer registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Vendor",
+                        "name": "vendor",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ComposerAbandonResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or missing the composer_packages:write permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry or package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12390,7 +12551,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages (p2 documents with version_normalized and dist URLs\nunder its own prefix, zips under files/{vendor}/{package}/{version}.zip),\nand a package or version it does not have is a 404 that never reaches\nan upstream. A mirror live-proxies packages.json and the p2 documents\nthrough its own upstream and credential (the last good copy is served\nwhen the upstream is down) with every dist.url rewritten to its own\ndists/{vendor}/{package}/{reference}.{type} download, or to\ndist/{vendor}/{package}/{token} when the upstream gives no usable\nreference. A dist download is cache-through under the registry's own\nstorage prefix. A package name that a hosted registry of the organisation\nreserves, or that the tenant has ever hosted, is a 403 on every mirror\nroute; the reason does not say which registry holds it. A rate-limited\ndist download is a 503 with Retry-After.",
+                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages: packages.json names every package it holds in\navailable-packages and points at its package list (packages/list.json,\noptional ?filter= with * wildcards); p2 documents carry version_normalized,\ntime, and a dist with the zip's reference and sha1 under files/{vendor}/{package}/{version}/{reference}.zip.\nA package whose versions were all removed keeps an empty version list, and\na package or version it never had is a 404 that never reaches an upstream.\nEvery hosted document has a strong ETag and Last-Modified and Cache-Control\nprivate, no-cache; If-None-Match and If-Modified-Since answer 304, HEAD is\nanswered, and a zip also answers Range. A write method is a 405 with Allow,\naudited on a hosted registry; packages are uploaded through the admin API.\nCredentials: HTTP Basic password or Bearer token; a 401 carries\nWWW-Authenticate: Basic realm=\"kurra\". A mirror live-proxies packages.json and the p2 documents\nthrough its own upstream and credential (the last good copy is served\nwhen the upstream is down) with every dist.url rewritten to its own\ndists/{vendor}/{package}/{reference}.{type} download, or to\ndist/{vendor}/{package}/{token} when the upstream gives no usable\nreference. A dist download is cache-through under the registry's own\nstorage prefix. A package name that a hosted registry of the organisation\nreserves, or that the tenant has ever hosted, is a 403 on every mirror\nroute; the reason does not say which registry holds it. A rate-limited\ndist download is a 503 with Retry-After.",
                 "tags": [
                     "composer"
                 ],
@@ -12432,6 +12593,84 @@
                     },
                     "404": {
                         "description": "unknown registry, package, version or route",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "a write method, or HEAD on a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream, credential or storage unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "upstream is rate limiting kurra; see Retry-After",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "path is the part after the registry slug: packages.json and\np2/{vendor}/{package}[~dev].json. A hosted registry answers from its\nuploaded packages: packages.json names every package it holds in\navailable-packages and points at its package list (packages/list.json,\noptional ?filter= with * wildcards); p2 documents carry version_normalized,\ntime, and a dist with the zip's reference and sha1 under files/{vendor}/{package}/{version}/{reference}.zip.\nA package whose versions were all removed keeps an empty version list, and\na package or version it never had is a 404 that never reaches an upstream.\nEvery hosted document has a strong ETag and Last-Modified and Cache-Control\nprivate, no-cache; If-None-Match and If-Modified-Since answer 304, HEAD is\nanswered, and a zip also answers Range. A write method is a 405 with Allow,\naudited on a hosted registry; packages are uploaded through the admin API.\nCredentials: HTTP Basic password or Bearer token; a 401 carries\nWWW-Authenticate: Basic realm=\"kurra\". A mirror live-proxies packages.json and the p2 documents\nthrough its own upstream and credential (the last good copy is served\nwhen the upstream is down) with every dist.url rewritten to its own\ndists/{vendor}/{package}/{reference}.{type} download, or to\ndist/{vendor}/{package}/{token} when the upstream gives no usable\nreference. A dist download is cache-through under the registry's own\nstorage prefix. A package name that a hosted registry of the organisation\nreserves, or that the tenant has ever hosted, is a 403 on every mirror\nroute; the reason does not say which registry holds it. A rate-limited\ndist download is a 503 with Retry-After.",
+                "tags": [
+                    "composer"
+                ],
+                "summary": "Composer repository protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "packages.json, a p2 document, a files path, or a dist download",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "packages.json/p2 JSON, or the requested archive",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid composer path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "package reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, package, version or route",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "a write method, or HEAD on a mirror",
                         "schema": {
                             "type": "string"
                         }
@@ -16238,6 +16477,47 @@
                     "type": "string"
                 },
                 "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "ComposerAbandonRequest": {
+            "type": "object",
+            "properties": {
+                "replacement": {
+                    "description": "Replacement is the package Composer tells users to use instead, as a\nlowercase vendor/name. Empty marks the package abandoned with no\nreplacement.",
+                    "type": "string"
+                }
+            }
+        },
+        "ComposerAbandonResponse": {
+            "type": "object",
+            "properties": {
+                "abandoned": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "replacement": {
+                    "type": "string"
+                }
+            }
+        },
+        "ComposerUploadResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "ok": {
+                    "type": "boolean"
+                },
+                "reference": {
+                    "description": "Reference identifies this upload: it is the dist reference of the\nversion's entry and part of its download URL.",
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }

@@ -39,7 +39,7 @@ func TestConcurrentUploadsOfOneVersion(t *testing.T) {
 		if created != 1 {
 			t.Fatalf("%d uploads succeeded, want exactly 1 (%v)", created, codes)
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/race/1.0.0.zip"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, "acme/race", "1.0.0"), "cg_test"), http.StatusOK)
 	})
 }
 

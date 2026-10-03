@@ -14,15 +14,18 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -52,9 +55,64 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	packages := admin.Group("/tenants/:tenant_id/registries/:registry_id/composer-packages")
-	packages.POST("",
-		api.RequireAdminPermission(rbac.PermissionComposerPackagesWrite),
-		e.uploadHandler(regs))
+	// The composer_packages:write check is in the handlers, so a refused
+	// attempt is audited with the registry it named.
+	packages.POST("", e.uploadHandler(regs))
+	packages.PUT("/:vendor/:name/abandoned", e.abandonHandler(regs))
+	packages.DELETE("/:vendor/:name/abandoned", e.unabandonHandler(regs))
+}
+
+// uploadCall is one write request: it audits every refusal, so no attempt
+// goes unrecorded.
+type uploadCall struct {
+	h         *Handler
+	c         *gin.Context
+	reg       registries.Registry
+	principal auth.Principal
+	// operation is what the request does, for the audit line.
+	operation string
+	// name and version are what the request named, once they have been read.
+	name, version string
+}
+
+// refuse answers with the admin API's error shape and audits the attempt as
+// having changed nothing.
+func (u *uploadCall) refuse(status int, code, outcome, message string) {
+	api.WriteError(u.c, status, code, message)
+	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
+		Kind:    hosted.EventRefused,
+		Name:    u.name,
+		Version: u.version,
+		Outcome: outcome,
+		Detail:  "operation=" + strconv.Quote(u.operation) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+	})
+}
+
+// invalid refuses a request whose content is not acceptable.
+func (u *uploadCall) invalid(message string) {
+	u.refuse(http.StatusBadRequest, api.CodeBadRequest, hosted.OutcomeRefused, message)
+}
+
+// conflict refuses a request that clashes with what the registry holds.
+func (u *uploadCall) conflict(message string) {
+	u.refuse(http.StatusConflict, api.CodeConflict, hosted.OutcomeConflict, message)
+}
+
+// failed refuses a request that hit an internal error: the cause is logged,
+// and the client sees the generic message.
+func (u *uploadCall) failed(err error, what string) {
+	slog.ErrorContext(u.c.Request.Context(), what, "error", err)
+	u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "internal error")
+}
+
+// auditText bounds text the uploader supplied before it reaches the audit
+// line.
+func auditText(s string) string {
+	const limit = 256
+	if len(s) > limit {
+		return s[:limit]
+	}
+	return s
 }
 
 // spooledZip is the package zip of an upload, streamed to a temporary file
@@ -114,13 +172,14 @@ type packageUpload struct {
 // temporary file as it arrives (at most maxZip bytes) and holding at most
 // formAllowance for everything else. Writes 413 (or 400) and returns false
 // when it can't. The caller closes up.zip, also after a failure.
-func readPackageUpload(c *gin.Context, maxZip int64, up *packageUpload) bool {
+func readPackageUpload(u *uploadCall, maxZip int64, up *packageUpload) bool {
+	c := u.c
 	tooLarge := func() bool {
-		api.WriteError(c, http.StatusRequestEntityTooLarge, api.CodeBadRequest, fmt.Sprintf("package zip too large: limit is %d bytes", maxZip))
+		u.refuse(http.StatusRequestEntityTooLarge, api.CodeBadRequest, hosted.OutcomeRefused, fmt.Sprintf("package zip too large: limit is %d bytes", maxZip))
 		return false
 	}
 	badRequest := func(err error) bool {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid multipart upload: %v", err))
+		u.invalid(fmt.Sprintf("invalid multipart upload: %v", err))
 		return false
 	}
 	bodyLimit := maxZip + formAllowance
@@ -202,15 +261,20 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Reg
 }
 
 // @Summary		Upload a Composer package to a hosted registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "version" (e.g. "1.2.3",
+// @Description	Requires the `composer_packages:write` permission on `tenant_id`, and a license
+// @Description	that includes hosted registries for the organization. Every attempt, refused
+// @Description	ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
 // @Description	"v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
 // @Description	composer.json at its root or exactly one directory deep, the layout a GitHub
 // @Description	archive download or `composer archive` produces). The composer.json must name
 // @Description	the package as lowercase vendor/name and, when it carries a "version", that
-// @Description	version must equal the form's. A version cannot be uploaded twice (not even
+// @Description	version must equal the form's. A release cannot be uploaded twice (not even
 // @Description	as another spelling of it, such as v1.2.3 for 1.2.3), nor again after it was
-// @Description	removed.
+// @Description	removed. A dev version (dev-main, 2.x-dev) is a branch and moves: uploading it
+// @Description	again replaces the earlier upload, which stays downloadable by its reference
+// @Description	for the registry's retention window so a composer.lock that pins it keeps
+// @Description	installing. The response carries the upload's `reference`, the dist reference
+// @Description	Composer records in the lock.
 // @Tags			publish
 // @Accept			mpfd
 // @Produce		json
@@ -219,11 +283,11 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup) (registries.Reg
 // @Param			registry_id		path	string	true	"Hosted Composer registry ID"
 // @Param			version			formData	string	true	"Composer version"
 // @Param			zip				formData	file	true	"Package zip"
-// @Success		201	{object}	object	"{ok: true, name, version}"
+// @Success		201	{object}	UploadResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid version or zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer_packages:write permission, or not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: release already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"package zip too large"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages [post]
 func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
@@ -234,50 +298,56 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		principal := api.PrincipalFrom(c)
+		u := &uploadCall{h: e, c: c, reg: reg, principal: principal, operation: "upload"}
+		if !api.HasPermission(principal, rbac.PermissionComposerPackagesWrite) {
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPackagesWrite)+" permission")
+			return
+		}
 		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
 		if err != nil {
-			api.WriteInternalError(c, err, "entitlement lookup")
+			u.failed(err, "entitlement lookup")
 			return
 		}
 		if !licensed {
-			api.WriteError(c, http.StatusForbidden, api.CodeForbidden, "hosted Composer package publishing is not licensed for this organization")
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "hosted Composer package publishing is not licensed for this organization")
 			return
 		}
 
 		var up packageUpload
 		defer up.zip.close()
-		if !readPackageUpload(c, maxZip, &up) {
+		if !readPackageUpload(u, maxZip, &up) {
 			return
 		}
+		u.version = auditText(up.version)
 		if up.version == "" {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "missing \"version\" form field")
+			u.invalid("missing \"version\" form field")
 			return
 		}
 		if up.zip.file == nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "missing \"zip\" form field")
+			u.invalid("missing \"zip\" form field")
 			return
 		}
 		versionKey, dev, err := composerpackage.ParseVersion(up.version)
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid version: %v", err))
+			u.invalid(fmt.Sprintf("invalid version: %v", err))
 			return
 		}
 
 		composerJSON, err := extractComposerJSON(up.zip.file.Name())
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid package zip: %v", err))
+			u.invalid(fmt.Sprintf("invalid package zip: %v", err))
 			return
 		}
 		name, _ := composerJSON["name"].(string)
+		u.name = auditText(name)
 		vendor, pkgName, err := composerpackage.ParseName(name)
 		if err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("composer.json \"name\" is invalid: %v", err))
+			u.invalid(fmt.Sprintf("composer.json \"name\" is invalid: %v", err))
 			return
 		}
 		if declared, ok := composerJSON["version"].(string); ok {
 			if declaredKey, _, err := composerpackage.ParseVersion(declared); err != nil || declaredKey != versionKey {
-				api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest,
-					fmt.Sprintf("composer.json declares version %q but the upload is for %q", declared, up.version))
+				u.invalid(fmt.Sprintf("composer.json declares version %q but the upload is for %q", declared, up.version))
 				return
 			}
 		}
@@ -307,35 +377,53 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			info := cache.BlobInfo{Size: up.zip.size, SHA256: up.zip.sha256, SHA1: up.zip.sha1}
 			return e.Gateway.PutBlob(ctx, principal, art, f, info)
 		}
-		_, _, err = e.Store.PublishVersion(c.Request.Context(), reg.TenantID, reg.ID, vendor, pkgName, v, storeZip)
+		_, published, err := e.Store.PublishVersion(c.Request.Context(), reg.TenantID, reg.ID, vendor, pkgName, v, storeZip)
 		switch {
 		case err == nil:
 		case errors.Is(err, composerpackage.ErrVersionExists):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "cannot publish over the previously published version")
+			u.conflict("cannot publish over the previously published version")
 			return
 		case errors.Is(err, composerpackage.ErrVersionPending):
 			c.Header("Retry-After", uploadRetryAfter)
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "another upload of this version is in progress; retry shortly")
+			u.conflict("another upload of this version is in progress; retry shortly")
 			return
 		case errors.Is(err, composerpackage.ErrVersionRemoved):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "this version was removed and cannot be published again; publish a new version")
+			u.conflict("this version was removed and cannot be published again; publish a new version")
 			return
 		case errors.Is(err, composerpackage.ErrClaimLost):
 			c.Header("Retry-After", uploadRetryAfter)
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "the upload took too long and was abandoned; nothing was published, run it again")
+			u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 			return
 		case api.IsBucketNotConfigured(err):
-			api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+			u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 			return
 		default:
 			slog.WarnContext(c.Request.Context(), "composer package upload failed", "package", name, "version", up.version, "err", err)
-			api.WriteInternalError(c, err, "publish composer package")
+			u.failed(err, "publish composer package")
 			return
 		}
 
-		c.JSON(http.StatusCreated, gin.H{"ok": true, "name": name, "version": up.version})
+		detail := "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10) + " reference=" + published.Reference()
+		if published.Supersedes != "" {
+			detail += " supersedes=" + composerpackage.Reference(published.Supersedes)
+		}
+		e.report(c.Request.Context(), reg, principal, hosted.Event{
+			Kind: hosted.EventPublish, Name: name, Version: up.version, Bytes: up.zip.size,
+			Outcome: hosted.OutcomeSuccess, Detail: detail,
+		})
+		c.JSON(http.StatusCreated, UploadResponse{OK: true, Name: name, Version: up.version, Reference: published.Reference()})
 	}
 }
+
+// UploadResponse is the body of a successful upload.
+type UploadResponse struct {
+	OK      bool   `json:"ok"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// Reference identifies this upload: it is the dist reference of the
+	// version's entry and part of its download URL.
+	Reference string `json:"reference"`
+} //@name ComposerUploadResponse
 
 // extractComposerJSON reads the composer.json of the zip at path: the entry
 // named composer.json at the zip root or exactly one directory deep (a GitHub

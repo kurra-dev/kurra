@@ -5,8 +5,10 @@
 // registries is two independent packages. See docs/composer/README.md.
 //
 // Packages are keyed by (registry, vendor, name), the two halves of
-// Composer's own "vendor/name", and nothing about a ready version ever
-// mutates afterward.
+// Composer's own "vendor/name". A release never changes once ready. A dev
+// version is a branch, which moves: uploading it again supersedes the earlier
+// upload, which stays downloadable by its reference for the registry's
+// retention window so a lock that pins it keeps installing.
 package composerpackage
 
 import (
@@ -25,10 +27,11 @@ import (
 // version doesn't exist (or isn't ready).
 var ErrNotFound = errors.New("composerpackage: not found")
 
-// ErrVersionExists is returned by PublishVersion when this version, or
+// ErrVersionExists is returned by PublishVersion when this release, or
 // another spelling of it (1.0.0 and v1.0.0 are one version), is already
-// published. Versions are immutable once published, so the content behind a
-// pinned composer.lock entry can never change.
+// published. Releases are immutable once published, so the content behind a
+// pinned composer.lock entry can never change. A dev version is not refused:
+// it supersedes the earlier upload.
 var ErrVersionExists = errors.New("composerpackage: version already published")
 
 // ErrVersionPending is returned by PublishVersion when another upload of the
@@ -45,14 +48,17 @@ var ErrVersionRemoved = errors.New("composerpackage: version was removed and can
 var ErrClaimLost = errors.New("composerpackage: the upload took too long and its claim expired")
 
 // Version states. A version is pending while its upload is in flight (the row
-// is the claim on the version), ready once published, removed after a soft
-// removal and purged once its content is deleted. Readers see only ready
-// versions.
+// is the claim on the version), ready once published, superseded once a newer
+// upload of the same dev version replaced it, removed after a soft removal and
+// purged once its content is deleted. Readers list only ready versions; a
+// superseded upload is served only by its reference, until its retention
+// window (counted from RemovedAt) ends.
 const (
-	StatePending = "pending"
-	StateReady   = "ready"
-	StateRemoved = "removed"
-	StatePurged  = "purged"
+	StatePending    = "pending"
+	StateReady      = "ready"
+	StateSuperseded = "superseded"
+	StateRemoved    = "removed"
+	StatePurged     = "purged"
 )
 
 // MaxNameLen bounds a "vendor/name" package name.
@@ -177,10 +183,20 @@ type Package struct {
 	// Vendor and Name are the two halves of "vendor/name", split into fields
 	// because callers parse them out of a p2/{vendor}/{package}.json path or
 	// the uploaded composer.json's "name" and never need them joined.
-	Vendor    string
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Vendor string
+	Name   string
+	// Revision increases with every change to what the package serves, so it
+	// and the package id identify one rendering of its documents. A write that
+	// changes what a read returns (a version becoming ready or being
+	// superseded, the abandoned flag, a removal or restore) bumps it in the
+	// same transaction and moves UpdatedAt forward by at least a second.
+	Revision int64
+	// Abandoned and Replacement are Composer's abandoned flag: every version
+	// entry of the package carries it, naming Replacement when set.
+	Abandoned   bool
+	Replacement string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Version is one published version of a Package.
@@ -214,6 +230,32 @@ type Version struct {
 	RemovedAt    *time.Time
 	RemovedBy    string
 	CreatedAt    time.Time
+	// PublishedAt is when the version became ready (the time its entry
+	// reports); zero until then.
+	PublishedAt time.Time
+	// Supersedes is set only on the version PublishVersion returns, when the
+	// upload replaced an earlier upload of the same dev version: the sha256
+	// of the replaced zip.
+	Supersedes string
+}
+
+// ReferenceLen is the length of a Version's Reference.
+const ReferenceLen = 40
+
+// Reference is what identifies this upload of the version: the first 40 hex
+// digits of the zip's sha256. It is the dist reference, so a lock records
+// which upload of a moving branch it holds, and part of the download URL, so a
+// superseded upload stays addressable.
+func (v Version) Reference() string {
+	return Reference(v.ContentDigest)
+}
+
+// Reference is the Reference of a zip with the given sha256 (hex).
+func Reference(sha256Hex string) string {
+	if len(sha256Hex) < ReferenceLen {
+		return sha256Hex
+	}
+	return sha256Hex[:ReferenceLen]
 }
 
 // Store persists the packages of hosted Composer registries. Every method is
@@ -229,26 +271,50 @@ type Store interface {
 	// registries. Keys are the names as given.
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 
-	// ListVersions returns the package and its ready versions, oldest first,
-	// and ErrNotFound if the package has no row or no ready version.
+	// ListVersions returns the package and its ready versions, oldest first.
+	// The list is empty, not an error, when every version was removed: the
+	// name stays the registry's. ErrNotFound means the package has no row, or
+	// only a pending upload that has not published anything yet.
 	ListVersions(ctx context.Context, tenantID, registryID, vendor, name string) (Package, []Version, error)
 
 	// GetVersion returns the ready version spelled exactly version, and
 	// ErrNotFound for any other state or a version that doesn't exist.
 	GetVersion(ctx context.Context, tenantID, registryID, vendor, name, version string) (Version, error)
 
+	// GetVersionByReference returns the upload of version whose Reference is
+	// reference, if it is ready or superseded (the caller decides whether a
+	// superseded upload is still inside its retention window). ErrNotFound
+	// for any other state, spelling or reference.
+	GetVersionByReference(ctx context.Context, tenantID, registryID, vendor, name, version, reference string) (Version, error)
+
+	// ListNames returns the "vendor/name" of every package that has a row
+	// other than a pending claim, in any state, sorted, and the latest time
+	// any of them changed. A package whose versions were all removed is
+	// listed: the registry still owns the name.
+	ListNames(ctx context.Context, tenantID, registryID string) (names []string, modified time.Time, err error)
+
+	// SetAbandoned sets or clears the package's abandoned flag and the
+	// replacement it names. It reports whether anything changed; setting the
+	// flag it already has changes nothing and does not bump the revision.
+	// ErrNotFound if the package has no row.
+	SetAbandoned(ctx context.Context, tenantID, registryID, vendor, name string, abandoned bool, replacement string) (pkg Package, changed bool, err error)
+
 	// PublishVersion creates the package row if this is its first version,
 	// and publishes v in three steps. It returns ErrVersionExists if the
-	// version (or another spelling of it) is published, ErrVersionPending if
+	// release (or another spelling of it) is published, ErrVersionPending if
 	// another upload holds its claim, and ErrVersionRemoved if it was removed
-	// or purged, without calling store.
+	// or purged, without calling store. A dev version is never refused for
+	// existing: the ready upload of the same dev version becomes superseded
+	// when this one turns ready, and the returned version's Supersedes names
+	// it.
 	//
 	// First a short transaction inserts v as a pending row: the unique key is
 	// the claim, so a concurrent upload of the same version is refused at
 	// once. Then, outside any transaction, store writes the zip. Then a
-	// second short transaction turns the row ready. If store fails the claim
-	// is deleted (store must clean up its own partial write). A crash leaves
-	// a pending row.
+	// second short transaction turns the row ready, supersedes the earlier dev
+	// upload and bumps the package revision. If store fails the claim is
+	// deleted (store must clean up its own partial write). A crash leaves a
+	// pending row.
 	PublishVersion(ctx context.Context, tenantID, registryID, vendor, name string, v Version, store func(ctx context.Context) error) (Package, Version, error)
 
 	// DeleteRegistryRows deletes every package and version row of the

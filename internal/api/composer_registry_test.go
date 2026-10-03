@@ -36,7 +36,8 @@ func TestComposerMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 }
 
 // The advisory API only reads, so a read-only member may use it on a mirror;
-// a hosted registry has no such route.
+// a hosted registry advertises no advisory API, so a POST to it is a refused
+// write.
 func TestComposerAdvisories_ReadOnlyMemberMayPost(t *testing.T) {
 	up := newFakePackagist(t)
 	deps := composerTestDeps(up.srv.URL, "", fakeHostedComposerPublish{})
@@ -53,8 +54,8 @@ func TestComposerAdvisories_ReadOnlyMemberMayPost(t *testing.T) {
 		t.Fatalf("read-only POST to the mirror's advisory API: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	rec = doComposerRequest(router, http.MethodPost, "/composer/hosted/api/security-advisories/", form)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("POST to a hosted registry: status = %d, want 404", rec.Code)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST to a hosted registry: status = %d, want 405", rec.Code)
 	}
 }
 

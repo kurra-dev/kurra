@@ -32,6 +32,10 @@ func (fakeHostedComposerPublish) ServePath(*gin.Context, registries.Registry, st
 	return false
 }
 
+func (fakeHostedComposerPublish) ServeUnsupported(c *gin.Context, _ registries.Registry) {
+	c.String(http.StatusMethodNotAllowed, "unsupported")
+}
+
 func (f fakeHostedComposerPublish) HostedNames(_ context.Context, _ string, names []string) (map[string]bool, error) {
 	if f.err != nil {
 		return nil, f.err

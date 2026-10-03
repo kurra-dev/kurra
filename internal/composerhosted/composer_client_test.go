@@ -11,15 +11,19 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/composerpackage"
 )
 
 // composerRun is the result of one real `composer` invocation.
 type composerRun struct {
-	output string
-	lock   map[string]any
-	err    error
+	output   string
+	lock     map[string]any
+	lockText string
+	err      error
 }
 
 // composerClient runs the real composer client (the composer:2 container
@@ -29,6 +33,48 @@ type composerRun struct {
 type composerClient struct {
 	t    *testing.T
 	base string
+
+	mu  sync.Mutex
+	log []loggedRequest
+}
+
+// loggedRequest is a request the server answered, with its status.
+type loggedRequest struct {
+	method, path string
+	status       int
+	ifModified   string
+	ifNoneMatch  string
+}
+
+// statusRecorder remembers the status a handler wrote.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+// requests returns the requests answered so far for paths ending in suffix.
+func (c *composerClient) requests(suffix string) []loggedRequest {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []loggedRequest
+	for _, r := range c.log {
+		if strings.HasSuffix(r.path, suffix) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func newComposerClient(t *testing.T, e *env) (*composerClient, http.Handler) {
@@ -41,21 +87,110 @@ func newComposerClient(t *testing.T, e *env) (*composerClient, http.Handler) {
 	}
 
 	var router http.Handler
+	client := &composerClient{t: t}
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Skipf("cannot listen on all interfaces: %v", err)
 	}
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { router.ServeHTTP(w, r) }))
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &statusRecorder{ResponseWriter: w}
+		router.ServeHTTP(rec, r)
+		client.mu.Lock()
+		client.log = append(client.log, loggedRequest{
+			method: r.Method, path: r.URL.Path, status: rec.status,
+			ifModified: r.Header.Get("If-Modified-Since"), ifNoneMatch: r.Header.Get("If-None-Match"),
+		})
+		client.mu.Unlock()
+	}))
 	_ = srv.Listener.Close()
 	srv.Listener = ln
 	srv.Start()
 	t.Cleanup(srv.Close)
 
-	base := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
-	e.deps.BaseURL = base
-	e.handler.BaseURL = base
+	client.base = fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
+	e.deps.BaseURL = client.base
+	e.handler.BaseURL = client.base
 	router = e.router()
-	return &composerClient{t: t, base: base}, router
+	return client, router
+}
+
+// project is what runProject does in a fresh container.
+type project struct {
+	// repositories are the project's repositories, in order.
+	repositories []any
+	require      map[string]string
+	stability    string
+	// auth is the COMPOSER_AUTH document.
+	auth map[string]any
+	// lock, when set, is written as composer.lock before the script runs.
+	lock string
+	// script is what runs after composer.json is written.
+	script string
+}
+
+// hostedRepo is the project repository entry for a registry of kurra.
+func (c *composerClient) hostedRepo(slug string) map[string]any {
+	return map[string]any{"type": "composer", "url": c.base + "/composer/" + slug}
+}
+
+// basicAuth is COMPOSER_AUTH with http-basic credentials for kurra's host.
+func (c *composerClient) basicAuth(token string) map[string]any {
+	host := strings.TrimPrefix(c.base, "http://")
+	return map[string]any{"http-basic": map[string]any{host: map[string]string{"username": "token", "password": token}}}
+}
+
+// bearerAuth is COMPOSER_AUTH with a bearer token for kurra's host.
+func (c *composerClient) bearerAuth(token string) map[string]any {
+	host := strings.TrimPrefix(c.base, "http://")
+	return map[string]any{"bearer": map[string]string{host: token}}
+}
+
+// runProject writes the project into a fresh container and runs its script.
+// The script's output follows; when it leaves a composer.lock, it is printed
+// after "---LOCK---" and parsed.
+func (c *composerClient) runProject(p project) composerRun {
+	c.t.Helper()
+	stability := p.stability
+	if stability == "" {
+		stability = "stable"
+	}
+	doc := map[string]any{
+		"repositories":      p.repositories,
+		"require":           p.require,
+		"config":            map[string]any{"secure-http": false},
+		"minimum-stability": stability,
+	}
+	projectJSON, err := json.Marshal(doc)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	authJSON, _ := json.Marshal(p.auth)
+	script := `printf '%s' "$PROJECT_JSON" > composer.json; if [ -n "$LOCK_JSON" ]; then printf '%s' "$LOCK_JSON" > composer.lock; fi; ` +
+		p.script + `; code=$?; echo "---LOCK---"; cat composer.lock 2>/dev/null; echo "---FILES---"; find vendor -name '*.php' -path '*acme*' 2>/dev/null; exit $code`
+	cmd := exec.Command("docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway",
+		"-e", "COMPOSER_ALLOW_SUPERUSER=1", "-e", "COMPOSER_AUTH="+string(authJSON), "-e", "PROJECT_JSON="+string(projectJSON), "-e", "LOCK_JSON="+p.lock,
+		"-w", "/tmp", "composer:2", "sh", "-c", script)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	done := make(chan error, 1)
+	if err := cmd.Start(); err != nil {
+		c.t.Fatal(err)
+	}
+	go func() { done <- cmd.Wait() }()
+	var runErr error
+	select {
+	case runErr = <-done:
+	case <-time.After(3 * time.Minute):
+		_ = cmd.Process.Kill()
+		c.t.Fatal("composer timed out")
+	}
+	res := composerRun{output: out.String(), err: runErr}
+	if _, after, ok := strings.Cut(res.output, "---LOCK---\n"); ok {
+		lockText, _, _ := strings.Cut(after, "---FILES---")
+		res.lockText = strings.TrimSpace(lockText)
+		_ = json.Unmarshal([]byte(lockText), &res.lock)
+	}
+	return res
 }
 
 // run requires packages from the registry slug with the given token, in a
@@ -146,9 +281,10 @@ func TestRealComposerClient(t *testing.T) {
 			t.Fatalf("locked version = %v, want 1.2.0 (highest stable ^1.0)", locked["version"])
 		}
 		dist, _ := locked["dist"].(map[string]any)
-		wantURL := client.base + "/composer/" + hostedSlug + "/files/acme/widgets/1.2.0.zip"
+		ref := composerpackage.Reference(sha256Hex(zips["1.2.0"]))
+		wantURL := client.base + "/composer/" + hostedSlug + "/files/acme/widgets/1.2.0/" + ref + ".zip"
 		sum := sha1.Sum(zips["1.2.0"]) //nolint:gosec // see the import
-		if dist["url"] != wantURL || dist["shasum"] != hex.EncodeToString(sum[:]) {
+		if dist["url"] != wantURL || dist["shasum"] != hex.EncodeToString(sum[:]) || dist["reference"] != ref {
 			t.Fatalf("locked dist = %v, want %s with the zip's sha1", dist, wantURL)
 		}
 		if !strings.Contains(res.output, "Widget.php") {

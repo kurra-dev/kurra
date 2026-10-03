@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -194,8 +196,16 @@ func composerProxyPackagesRoot(c *gin.Context, deps Deps, adapter *composerregis
 	if !ok {
 		return
 	}
+	serveComposerMirrorDoc(c, res, rewritten)
+}
+
+// serveComposerMirrorDoc writes a rewritten document with an ETag derived from
+// its bytes, so Composer's revalidation is a 304 when nothing changed. The
+// upstream's own validators are not passed on: the body is not the upstream's.
+func serveComposerMirrorDoc(c *gin.Context, res cache.MetadataResponse, body []byte) {
 	setStaleHeaders(c, res)
-	c.Data(http.StatusOK, "application/json", rewritten)
+	sum := sha256.Sum256(body)
+	serveBuffered(c, "application/json", responseValidators{ETag: `"` + hex.EncodeToString(sum[:16]) + `"`}, body)
 }
 
 // composerProxyP2 live-proxies a p2/{vendor}/{package}[~dev].json provider
@@ -225,8 +235,7 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter *composerregistry.Adapte
 	if !ok {
 		return
 	}
-	setStaleHeaders(c, res)
-	c.Data(http.StatusOK, "application/json", rewritten)
+	serveComposerMirrorDoc(c, res, rewritten)
 }
 
 // composerServeDistByReference serves dists/{vendor}/{package}/{reference}.{type}.
@@ -569,7 +578,13 @@ func rewriteComposerPackagesRoot(body []byte, registryURL string) ([]byte, error
 	}
 
 	doc["metadata-url"] = registryURL + "/p2/%package%.json"
-	for _, key := range []string{"providers-url", "provider-includes", "providers-lazy-url", "mirrors", "notify-batch"} {
+	// list, search and providers-api are absolute URLs of the upstream's own
+	// endpoints that kurra does not proxy; left in, they would send Composer
+	// to the upstream directly.
+	for _, key := range []string{
+		"providers-url", "provider-includes", "providers-lazy-url", "mirrors", "notify-batch",
+		"list", "search", "providers-api", "metadata-changes-url",
+	} {
 		delete(doc, key)
 	}
 	// Composer POSTs every required name to api-url.
