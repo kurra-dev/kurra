@@ -325,6 +325,9 @@ type MetadataResult struct {
 	// ETag is upstream's response ETag, when it sent one. Only
 	// meaningful when NotModified is false.
 	ETag string
+	// Link is upstream's Link response header, when it sent one: the next
+	// page of a paginated listing. Only meaningful when NotModified is false.
+	Link string
 	// NotModified reports a 304: upstream confirmed the document hasn't
 	// changed since the etag FetchMetadata was called with. Only ever
 	// true when that etag was non-empty.
