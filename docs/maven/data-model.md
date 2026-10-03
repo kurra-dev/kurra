@@ -1,8 +1,8 @@
 # Maven: data model
 
-A mirror's only per-tenant state is its registry row and, optionally, a generic
-outbound-credential row keyed by tenant + `ecosystem:"maven"`, as for
-[npm](../npm/data-model.md). A hosted registry owns packages, versions, snapshot
+A mirror's only per-tenant state is its registry row (`upstream_url` and
+optionally `upstream_credential_id`, which names a shared upstream credential of
+the tenant), as for [npm](../npm/data-model.md). A hosted registry owns packages, versions, snapshot
 builds and files, all scoped by tenant and registry, and a list of plugin
 prefixes per group.
 
@@ -109,8 +109,11 @@ PUTs of a new artifact all succeed.
 written in the same transaction; a snapshot, or a version that was never ready,
 is deleted. Purging a registry deletes every row through the purge hook.
 
-Cached mirror bytes live in `storage.Store`, keyed by
+Cached mirror bytes live in `storage.Store` under the registry's own prefix
+(`<registry-id>/` followed by
 `registry.Artifact{Ecosystem:"maven", Name:<groupId:artifactId>,
-Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`. A hosted
+Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`), so removing a
+registry removes its cache and two mirrors never share an object. Live-proxied
+metadata copies are kept in memory per tenant and registry. A hosted
 registry's files live under its own prefix at
 `<registry-id>/maven/blobs/sha256/<sha256>`.

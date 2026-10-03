@@ -33,11 +33,17 @@ that is expired or revoked in its own OpenPGP data, does not verify.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `maven` ecosystem
-(`Scheme:"basic"`, matching Maven's own inbound convention) so kurra's fetch to
-`repo1.maven.org` (or a private repository, if reconfigured) is authenticated by
-a mirror. Attached only on the cache-through artifact path and on the
-live-proxied `maven-metadata.xml` request (`FetchMetadataLive`). If a configured
-credential cannot be resolved, the fetch fails with 502 rather than falling back
-to anonymous. A hosted registry has no outbound credential: it never reaches an
-upstream.
+A mirror registry references a shared upstream credential
+(`upstream_credential_id`, a tenant-scoped object with a scheme, an optional
+username and an encrypted secret that many mirrors can use) so kurra's fetch to
+its upstream is authenticated: `basic` for a repository that takes HTTP Basic, as
+Maven's own inbound convention does, or `bearer`. It is attached to the
+cache-through artifact path, to the live-proxied `maven-metadata.xml` request and
+to `.meta/` files. A mirror with no reference fetches anonymously and sends no
+`Authorization` header at all, not even the client's own token. If a referenced
+credential cannot be resolved (it is missing, belongs to another tenant or cannot
+be decrypted), the request fails with 502 before any upstream request, rather
+than falling back to anonymous. The credential belongs to the upstream's own
+origin: a redirect to another origin is followed without it. An upstream 401 or
+403 is a 502, so a client does not take it for a bad kurra token. A hosted registry
+has no outbound credential: it never reaches an upstream.

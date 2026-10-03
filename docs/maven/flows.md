@@ -17,23 +17,29 @@ sequenceDiagram
     CG->>TS: VerifyToken(password)
     TS-->>CG: Principal
     CG->>RR: ResolvePath(tenant, maven, "maven-central")
-    RR-->>CG: mirror registry
-    CG->>Up: GET /com/google/code/gson/gson/maven-metadata.xml
-    Up-->>CG: metadata XML (no rewriting needed)
-    CG-->>Mvn: 200 (proxied verbatim)
+    RR-->>CG: mirror registry (upstream_url, upstream_credential_id)
+    CG->>CG: deny list: raw directories as group and as groupId:artifactId (403 if reserved or ever hosted)
+    CG->>GW: FetchMetadataLiveThrottled(artifact scoped to the registry)
+    opt upstream_credential_id set
+        GW->>GW: resolve the shared upstream credential (502 if it cannot be)
+    end
+    alt inside a throttle window
+        GW-->>CG: stale copy, or 429 + Retry-After without a request
+    else
+        GW->>Up: GET <upstream_url>/com/google/code/gson/gson/maven-metadata.xml
+        Up-->>GW: metadata XML (no rewriting needed)
+    end
+    CG-->>Mvn: 200 (proxied verbatim, marked stale when it is a stale copy)
 
     Mvn->>CG: GET /maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
-    CG->>CG: mavenParsePath -> name "com.google.code.gson:gson", version "2.10.1"
-    CG->>GW: FetchWithMode(artifact)
+    CG->>CG: deny list, then mavenParsePath -> name "com.google.code.gson:gson", version "2.10.1"
+    CG->>GW: FetchWithAdapterAndMode(artifact, adapter built from the registry row)
     alt cache hit
-        GW-->>CG: bytes from storage
+        GW-->>CG: bytes from <registry-id>/... in storage
     else cache miss
-        opt tenant credential configured for ecosystem "maven"
-            GW->>GW: attach credential.Resolved
-        end
-        GW->>Up: GET /com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
-        Up-->>GW: file bytes
-        GW->>GW: write to storage
+        GW->>Up: GET <upstream_url>/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom (with the credential, if any)
+        Up-->>GW: file bytes (a 429 or 503 opens a throttle window)
+        GW->>GW: write to <registry-id>/... in storage
     end
     CG-->>Mvn: 200 file bytes
     CG->>CG: record usage

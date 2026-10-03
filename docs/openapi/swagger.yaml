@@ -12545,9 +12545,18 @@ paths:
         versions that are available: versions of the artifact in Maven's version order,
         the latest ready build of a snapshot, the plugin prefixes of a group. A version
         still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is
-        answered with the same headers. On a mirror maven-metadata.xml (and its
-        checksums) are live-proxied, mutable; everything else (a specific version's
-        jar/pom/checksum) is cache-through, immutable once published.
+        answered with the same headers. A mirror works from its own upstream URL and
+        upstream credential: maven-metadata.xml (and its checksums) and `.meta/` files
+        are live-proxied unmodified (denied prefixes stay listed in a passed-through
+        prefixes.txt, and are refused when requested), served stale when the upstream is
+        down, and answered with the upstream's own 429 or 503 and Retry-After when it
+        is throttling and no copy exists; everything else (a specific version's
+        jar/pom/checksum) is cache-through under the registry's own prefix, immutable
+        once published. An upstream 404 or 410 is answered as it is; a 401 or 403 from
+        the upstream is a 502. A group or artifact reserved by a hosted registry, or ever
+        deployed to one, is a 403 on a mirror (also when a copy is cached), checked on
+        every reading of the path: com/acme/billing is the group com.acme.billing and the
+        artifact billing of com.acme.
       parameters:
       - description: Registry slug
         in: path
@@ -12572,12 +12581,21 @@ paths:
           description: missing or invalid token; carries a Basic challenge
           schema:
             type: string
+        "403":
+          description: group or artifact reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry, or nothing at the path
           schema:
             type: string
+        "429":
+          description: the upstream is throttling kurra; carries Retry-After
+          schema:
+            type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, or the upstream credential
+            could not be resolved
           schema:
             type: string
       security:
