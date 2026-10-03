@@ -16,8 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -47,18 +46,16 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	group := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	group.POST("/terraform-modules",
-		api.RequireAdminPermission(rbac.PermissionTerraformModulesWrite),
-		e.moduleUploadHandler(regs))
-	group.POST("/terraform-providers",
-		api.RequireAdminPermission(rbac.PermissionTerraformModulesWrite),
-		e.providerUploadHandler(regs))
+	// The terraform_modules:write check is in the handlers, so a refused
+	// attempt is audited with the registry it named.
+	group.POST("/terraform-modules", e.moduleUploadHandler(regs))
+	group.POST("/terraform-providers", e.providerUploadHandler(regs))
 }
 
-// hostedTerraformRegistry loads the hosted Terraform registry of the request
-// and checks the organization's hosted-registry license, writing the error and
-// returning false when there is no such registry or it is unlicensed.
-func (e *Handler) hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string) (registries.Registry, bool) {
+// hostedTerraformRegistry loads the hosted Terraform registry of the request,
+// writing the error and returning false when there is no such registry or it
+// is a mirror.
+func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -79,15 +76,6 @@ func (e *Handler) hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, w
 	}
 	if reg.Kind != registries.KindHosted {
 		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; "+what+" can only be uploaded to a hosted registry")
-		return reg, false
-	}
-	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), api.PrincipalFrom(c).OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		api.WriteInternalError(c, err, "entitlement lookup")
-		return reg, false
-	}
-	if !licensed {
-		api.WriteError(c, http.StatusForbidden, api.CodeForbidden, "hosted Terraform publishing is not licensed for this organization")
 		return reg, false
 	}
 	return reg, true
@@ -172,15 +160,16 @@ type uploadLimits struct {
 
 // readUpload streams the multipart body, writing each file to a temporary file
 // as it arrives (at most its field's limit) and holding at most formAllowance
-// for the text fields. It writes 413 or 400 and returns false when it can't.
-// The caller closes up, also after a failure.
-func readUpload(c *gin.Context, up *upload, lim uploadLimits) bool {
+// for the text fields. It refuses with 413 or 400 and returns false when it
+// can't. The caller closes up, also after a failure.
+func readUpload(u *uploadCall, up *upload, lim uploadLimits) bool {
+	c := u.c
 	badRequest := func(err error) bool {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("invalid multipart upload: %v", err))
+		u.invalid(fmt.Sprintf("invalid multipart upload: %v", err))
 		return false
 	}
 	tooLarge := func(what string) bool {
-		api.WriteError(c, http.StatusRequestEntityTooLarge, api.CodeBadRequest, what+" is too large")
+		u.refuse(http.StatusRequestEntityTooLarge, api.CodeBadRequest, hosted.OutcomeRefused, what+" is too large")
 		return false
 	}
 	if c.Request.ContentLength > lim.body {
@@ -222,11 +211,11 @@ func readUpload(c *gin.Context, up *upload, lim uploadLimits) bool {
 
 		limit, ok := lim.file(part.FormName())
 		if !ok {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("unexpected file field %q", part.FormName()))
+			u.invalid(fmt.Sprintf("unexpected file field %q", part.FormName()))
 			return false
 		}
 		if files++; files > lim.maxFiles {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, fmt.Sprintf("too many files: at most %d", lim.maxFiles))
+			u.invalid(fmt.Sprintf("too many files: at most %d", lim.maxFiles))
 			return false
 		}
 		s, err := spool(registry.NewBoundedReader(part, limit), part.FileName())

@@ -43,10 +43,34 @@ import (
 
 // withTerraformAuth requires a bearer token — what `terraform login` and
 // static `credentials` blocks in .terraformrc send. The archive routes
-// deliberately don't use it: Terraform sends no credentials to them.
+// deliberately don't use it: Terraform sends no credentials to them. Terraform
+// and OpenTofu send the token as a bearer credential only, never as Basic, and
+// do not wait for a challenge; the 401 still names the scheme (RFC 6750 section
+// 3) and uses the registry protocols' error shape.
 func withTerraformAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, bearerToken)
+	unauthorized := func(c *gin.Context, message string) {
+		c.Header("WWW-Authenticate", terraformChallenge)
+		terraformError(c, http.StatusUnauthorized, message)
+	}
+	return func(c *gin.Context) {
+		token, ok := bearerToken(c.Request)
+		if !ok || token == "" {
+			unauthorized(c, "missing or malformed Authorization header")
+			return
+		}
+		principal, err := tokens.VerifyToken(c.Request.Context(), token)
+		if err != nil {
+			unauthorized(c, "invalid or revoked token")
+			return
+		}
+		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
+		setPrincipal(c, principal)
+		c.Next()
+	}
 }
+
+// terraformChallenge is the WWW-Authenticate value of a 401.
+const terraformChallenge = `Bearer realm="kurra"`
 
 // terraformMirrorAdapter builds the adapter for reg's own upstream. The URL was
 // validated when the registry was written and again at dial time by the

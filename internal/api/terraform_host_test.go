@@ -69,6 +69,14 @@ func (s *spyHosted) ProviderFile(c *gin.Context, reg registries.Registry, tok tf
 	s.tok = tok
 	s.record(c, reg, "provider-file "+tok.Kind)
 }
+func (s *spyHosted) ServeUnsupported(c *gin.Context, reg registries.Registry) {
+	c.Header("Allow", "GET, HEAD")
+	s.mu.Lock()
+	s.calls = append(s.calls, "unsupported "+c.Request.Method)
+	s.reg = reg
+	s.mu.Unlock()
+	c.AbortWithStatusJSON(http.StatusMethodNotAllowed, gin.H{"errors": []string{"read-only"}})
+}
 
 const (
 	tfHostTenant  = "t1"

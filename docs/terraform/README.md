@@ -152,6 +152,63 @@ for an HTML page and neither Terraform nor OpenTofu can install the module.
 `checksum=` makes both clients verify the archive against the digest recorded at
 upload, and both refuse one that does not match.
 
+### What a hosted registry sends, and what it refuses
+
+The [module registry protocol](https://developer.hashicorp.com/terraform/internals/module-registry-protocol)
+and the [provider registry protocol](https://developer.hashicorp.com/terraform/internals/provider-registry-protocol)
+define read endpoints only, with no cache validators, no `HEAD`, no yank,
+deprecate or retract and no write operation. Terraform has no such flag for a
+module or provider version, so none is added; removing a version is an
+administrator's decision, not a client convention. What a hosted registry adds
+beyond the protocols is harmless to the clients and useful to proxies and
+tooling:
+
+- **Version lists** carry a strong `ETag` (a digest of the document), `Cache-Control:
+  private, no-cache`, and answer `If-None-Match` with `304`. They carry no
+  `Last-Modified`: a list changes when any version is published or removed, which
+  no single time describes. The tag changes when a version is published and does
+  not change when an upload is refused.
+- **Download answers** (the module `204` with `X-Terraform-Get`, and the provider
+  download metadata) carry URLs with a token that expires, so they are
+  `Cache-Control: no-store` and have no validators.
+- **Archives, zips, `SHA256SUMS` and signatures** carry a strong `ETag` (the
+  sha256 of the content, which never changes for a version), `Last-Modified`,
+  `Accept-Ranges: bytes` and `Content-Length`. `If-None-Match` and
+  `If-Modified-Since` answer `304`, `Range` and `If-Range` answer `206` (served
+  from a temporary copy, because storage streams whole objects), and `HEAD`
+  answers from the version row after checking the object is in storage. A
+  version whose object is missing from storage is a `502`, never a `404`, so a
+  client does not read damage as "this release does not exist".
+- **`HEAD`** is answered on every hosted route. A mirror answers `HEAD` on its
+  archive routes and `405` on the documents it proxies.
+- **Reads are metered** through the usage recorder with the bytes served: only a
+  download that served bytes counts, not a version list, a download answer, a
+  `HEAD`, a `304` or a miss.
+- **Credentials:** Terraform and OpenTofu send the token as `Authorization: Bearer`
+  only (a `credentials` block, `TF_TOKEN_<host>` or `terraform login`), and
+  do not wait for a challenge. A `401` carries `WWW-Authenticate: Bearer realm="kurra"`
+  and the registry protocols' `{"errors": [...]}` body; both clients print it as
+  `401 Unauthorized`.
+- **Write methods** (`POST`, `PUT`, `PATCH`, `DELETE`) on any protocol route are
+  `405` with `Allow: GET, HEAD` and a body that points at the upload endpoints,
+  changing nothing. The attempt needs a token of the registry's tenant and is
+  audited (`hosted.refused`, outcome `unsupported`); on a mirror it is `405` and
+  not audited. The discovery document answers `405` without a token.
+- **Unknown paths** are `404` in the same error shape.
+
+### Audit
+
+Every upload attempt is audited through the hosted-registry audit seam, refused
+ones included, with the registry, the module or provider and the version it
+named: a publish (`hosted.publish`, with the sha256 and size of a module or the
+platform count and signing key of a provider), and `hosted.refused` with the
+status and reason for a missing `terraform_modules:write` permission, a lapsed
+license, invalid fields, an invalid archive, a signature that does not verify, a
+duplicate, an upload in flight, a removed version, a missing bucket and an
+internal failure. The check for `terraform_modules:write` is made in the upload
+handler (after the registry is found) so a refused attempt is recorded with the
+registry it named. A mirror is never audited.
+
 ## Hosted providers
 
 A provider version is a zip per platform, a `SHA256SUMS` file and a binary
@@ -331,7 +388,12 @@ hosted module or provider; nothing populates it automatically.
   go-getter dependency, so anything but a bare URL passes through unrewritten and
   bypasses the cache (or is refused, with `module_passthrough` set to `block`).
   Many real public modules (`terraform-aws-modules/vpc/aws`) use a `git::` source,
-  so a mirror of the public registry caches few modules.
+  so a mirror of the public registry caches few modules. kurra never fetches from
+  version control on the server: a `git::` source is always the client's own
+  fetch, and `module_passthrough: block` is how a tenant forbids it.
+- **No tag-driven publishing.** A hosted registry is published to by an API call,
+  never by watching a repository; a CI job that runs on a tag and calls the upload
+  route (above) is the equivalent.
 - **A mirror's cache key for a file is its upstream URL**, so an upstream that
   puts a per-request token in its download URLs caches a new copy per request.
 - **A signature made by an expired key is refused by a mirror**, although
@@ -355,10 +417,12 @@ hosted module or provider; nothing populates it automatically.
 
 ## Real-client tests
 
-`internal/terraformhosted/terraform_client_test.go` runs the real `terraform`
-and `tofu` containers against the handlers over TLS (they skip when docker or
-the images are not available locally): module and provider installs, a wrong
-token, another tenant's token, and a module archive or provider zip that no
+`internal/terraformhosted/terraform_client_test.go` and
+`terraform_client_fidelity_test.go` run the real `terraform` and `tofu`
+containers against the handlers over TLS (they skip when docker or the images
+are not available locally): module and provider installs, a module published with
+build metadata installed under three version constraints, a wrong token reported
+as `401 Unauthorized`, another tenant's token, and a module archive or provider zip that no
 longer matches its checksum. `tests/scripts/matrix/terraform.sh`
 (`make test-clients-terraform`) runs the same clients against a stack built from
 the committed tree. See `tests/terraform/README.md`.

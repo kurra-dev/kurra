@@ -208,6 +208,9 @@ type TerraformHosted interface {
 	ProviderDownload(c *gin.Context, reg registries.Registry, namespace, typ, version, os, arch string)
 	ProviderArchive(c *gin.Context, reg registries.Registry, tok terraform.HostedToken)
 	ProviderFile(c *gin.Context, reg registries.Registry, tok terraform.HostedToken)
+	// ServeUnsupported answers a write method sent to a registry route: 405
+	// with Allow, and the refused attempt is audited.
+	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
 // ComposerHosted serves the Composer registries of kind hosted — see

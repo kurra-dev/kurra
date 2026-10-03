@@ -41,7 +41,7 @@ func (e *Handler) ProviderVersions(c *gin.Context, reg registries.Registry, name
 		}
 		entries[i] = gin.H{"version": v.Version, "protocols": v.Protocols, "platforms": platforms}
 	}
-	c.JSON(http.StatusOK, gin.H{"versions": entries})
+	serveJSON(c, gin.H{"versions": entries})
 }
 
 // providerKey returns the registered key that signed the version, or nil when
@@ -108,6 +108,8 @@ func (e *Handler) ProviderDownload(c *gin.Context, reg registries.Registry, name
 		return tfregistry.EncodeHostedToken(t, reg.TenantID)
 	}
 	base := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s", namespace, typ, url.PathEscape(v.Version))
+	// The URLs carry tokens that expire, so a copy must not be kept.
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"protocols":             v.Protocols,
 		"os":                    pkg.OS,
@@ -148,29 +150,37 @@ func (e *Handler) ProviderArchive(c *gin.Context, reg registries.Registry, tok t
 		notFound(c, "provider platform")
 		return
 	}
-	e.serveBlob(c, reg, providerArtifact(reg, tok.Namespace, tok.Name, v.Version, pkg.Filename, tok.OS+"_"+tok.Arch, pkg.SHA256), providerEcosystem, "application/zip", pkg.SizeBytes)
+	e.serveBlob(c, reg, blob{
+		art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, pkg.Filename, tok.OS+"_"+tok.Arch, pkg.SHA256), ecosystem: providerEcosystem,
+		contentType: "application/zip", digest: pkg.SHA256, size: pkg.SizeBytes, publishedAt: v.PublishedAt,
+		name: terraformpackage.ProviderName(tok.Namespace, tok.Name), version: v.Version,
+	})
 }
 
 // ProviderFile serves the SHA256SUMS file or its binary detached signature,
-// as tok says.
+// as tok says. Both are small and are served from memory, so they answer
+// validators, HEAD and ranges like any document.
 func (e *Handler) ProviderFile(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
 	v, ok := e.tokenProviderVersion(c, reg, tok)
 	if !ok {
 		return
 	}
+	name := terraformpackage.ProviderName(tok.Namespace, tok.Name)
 	switch tok.Kind {
 	case tfregistry.HostedProviderShasum:
-		e.serveBlob(c, reg, providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS", "", v.ShasumsDigest), providerEcosystem, "text/plain; charset=utf-8", v.ShasumsSize)
+		e.serveSmall(c, reg, blob{
+			art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS", "", v.ShasumsDigest), ecosystem: providerEcosystem,
+			contentType: "text/plain; charset=utf-8", digest: v.ShasumsDigest, publishedAt: v.PublishedAt, name: name, version: v.Version,
+		}, maxShasumsBytes)
 	case tfregistry.HostedProviderSig:
-		e.serveBlob(c, reg, providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS.sig", "", v.SignatureDigest), providerEcosystem, "application/octet-stream", signatureSize)
+		e.serveSmall(c, reg, blob{
+			art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS.sig", "", v.SignatureDigest), ecosystem: providerEcosystem,
+			contentType: "application/octet-stream", digest: v.SignatureDigest, publishedAt: v.PublishedAt, name: name, version: v.Version,
+		}, maxSignatureBytes)
 	default:
 		notFound(c, "file")
 	}
 }
-
-// signatureSize says serveBlob the length of the signature is not recorded, so
-// the response carries no Content-Length.
-const signatureSize = -1
 
 func (e *Handler) tokenProviderVersion(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) (terraformpackage.ProviderVersion, bool) {
 	if e.Providers == nil {
