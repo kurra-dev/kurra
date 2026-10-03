@@ -130,7 +130,9 @@ func (a Artifact) CacheKey() string {
 	if a.UpstreamID != "" {
 		segments = append(segments, a.UpstreamID)
 	}
-	if a.RegistryID != "" {
+	// A mirror that keys its catalog rows by its registry id sets both to
+	// the same value; one segment is enough.
+	if a.RegistryID != "" && a.RegistryID != a.UpstreamID {
 		segments = append(segments, a.RegistryID)
 	}
 	if a.Name != "" {

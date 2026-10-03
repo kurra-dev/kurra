@@ -1,0 +1,220 @@
+// Package ocihosted serves the Docker registries of kind hosted: kurra is the
+// origin of what is pushed to them, and a miss is a 404, never a fetch from
+// another registry. It puts the tenant's storage, the registry's metadata and
+// the engine in internal/ociregistry behind the wire handler in
+// internal/ociwire, and adds what the registry model needs around them: the
+// push permission, the hosted-registry license for writes, and audit and
+// usage through the governance seam. Handler satisfies api.OCIHosted.
+//
+// Hosted registries are addressed by hostname; the host listener
+// (internal/registries/hostlistener) resolves the Host to the registry and
+// api.NewOCIHostHandler calls into Handler.
+package ocihosted
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/ociwire"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/storage"
+)
+
+// Handler serves hosted Docker registries.
+type Handler struct {
+	// Meta holds the registries' repositories, blob links, manifests, tags
+	// and upload sessions.
+	Meta ociregistry.MetaStore
+	// Storage opens a tenant's blob store: blob, manifest and upload chunk
+	// bytes are written to the tenant's bucket under the registry's prefix.
+	Storage func(ctx context.Context, tenantID string) (storage.Store, error)
+	// Governance audits publishes and refused writes and meters downloads.
+	// Nil skips both.
+	Governance hosted.Governance
+	// Entitlement gates writes behind entitlement.FeatureHostedRegistry.
+	// Reads never check it, so a lapsed organization keeps serving what it
+	// pushed. Required: a nil Entitlement is a caller bug, not "unlicensed".
+	Entitlement entitlement.Checker
+	// Engine limits; zero values take the engine's defaults.
+	MaxBlobBytes     int64
+	MaxManifestBytes int64
+
+	wire http.Handler
+}
+
+var _ api.OCIHosted = (*Handler)(nil)
+
+// New returns a Handler ready to serve. Storage and Meta are required.
+func New(h Handler) *Handler {
+	h.wire = ociwire.NewHandler(ociwire.Options{Engine: h.engine})
+	return &h
+}
+
+// engine builds the engine of the registry the request resolved to.
+func (h *Handler) engine(r *http.Request) (*ociregistry.Engine, error) {
+	reg, ok := registries.FromContext(r.Context())
+	if !ok {
+		return nil, &ociregistry.Error{Status: http.StatusNotFound, Code: ociregistry.CodeNameUnknown, Message: "registry not found"}
+	}
+	store, err := h.Storage(r.Context(), reg.TenantID)
+	if err != nil {
+		if api.IsBucketNotConfigured(err) {
+			return nil, &ociregistry.Error{Status: api.BucketNotConfiguredStatus, Code: "UNKNOWN", Message: api.BucketNotConfiguredMessage}
+		}
+		return nil, err
+	}
+	return ociregistry.New(ociregistry.Config{
+		TenantID: reg.TenantID, RegistryID: reg.ID,
+		Meta: h.Meta, Blobs: ociregistry.NewBlobStore(store),
+		MaxBlobBytes: h.MaxBlobBytes, MaxManifestBytes: h.MaxManifestBytes,
+	})
+}
+
+// Serve answers the request for the hosted registry reg.
+func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
+	principal := api.PrincipalFrom(c)
+	target := ociwire.ParseTarget(c.Request.URL.Path)
+	write := isWrite(c.Request.Method)
+
+	if write && !h.authorize(c, reg, principal, target) {
+		return
+	}
+
+	w := &countingWriter{ResponseWriter: c.Writer}
+	h.wire.ServeHTTP(w, c.Request)
+
+	switch {
+	case !write && (target.Manifest || target.Blob) && w.Status() == http.StatusOK && w.n > 0:
+		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: w.n})
+	case write && target.Manifest && c.Request.Method == http.MethodPut:
+		h.reportManifestPut(c, reg, principal, target, w.Status())
+	}
+}
+
+// isWrite reports whether a method changes the registry.
+func isWrite(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return true
+}
+
+// authorize checks the token may push and, for a request that publishes,
+// that the organization is licensed for hosted registries, refusing (and
+// auditing) otherwise. Only publishing is licensed: reads, and cancelling an
+// upload session, are not.
+func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
+	if !api.HasPermission(principal, rbac.PermissionOCIPush) {
+		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
+			"insufficient permission: this token lacks the "+string(rbac.PermissionOCIPush)+" permission")
+		return false
+	}
+	if c.Request.Method == http.MethodDelete {
+		return true
+	}
+	licensed, err := h.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "entitlement lookup", "error", err)
+		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "internal error")
+		return false
+	}
+	if !licensed {
+		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
+			"hosted registry publishing is not licensed for this organization")
+		return false
+	}
+	return true
+}
+
+// refuse answers a refused write in the registry protocol's error shape and
+// audits the attempt as having changed nothing.
+func (h *Handler) refuse(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target, status int, outcome, message string) {
+	code := "DENIED"
+	if status >= http.StatusInternalServerError {
+		code = "UNKNOWN"
+	}
+	c.AbortWithStatusJSON(status, gin.H{"errors": []gin.H{{"code": code, "message": message}}})
+	h.report(c.Request.Context(), reg, principal, hosted.Event{
+		Kind: hosted.EventRefused, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: outcome,
+		Detail: "operation=" + strconv.Quote(c.Request.Method+" "+auditText(c.Request.URL.Path)) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+	})
+}
+
+// reportManifestPut audits a manifest push: a published manifest, or the
+// attempt that was refused. Blob uploads are not audited one by one.
+func (h *Handler) reportManifestPut(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target, status int) {
+	ctx := c.Request.Context()
+	if status == http.StatusCreated {
+		h.report(ctx, reg, principal, hosted.Event{
+			Kind: hosted.EventPublish, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: hosted.OutcomeSuccess,
+		})
+		return
+	}
+	outcome := hosted.OutcomeRefused
+	switch {
+	case status == http.StatusConflict:
+		outcome = hosted.OutcomeConflict
+	case status >= http.StatusInternalServerError:
+		outcome = hosted.OutcomeFailed
+	}
+	h.report(ctx, reg, principal, hosted.Event{
+		Kind: hosted.EventRefused, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: outcome,
+		Detail: "operation=" + strconv.Quote("PUT manifest") + " status=" + strconv.Itoa(status),
+	})
+}
+
+// report records ev through the governance seam. An audit failure is logged:
+// it cannot undo the write that already happened.
+func (h *Handler) report(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event) {
+	if h.Governance == nil {
+		return
+	}
+	ev.Registry = reg
+	ev.Actor = actor(p)
+	ev.OrganizationID = p.OrganizationID
+	if err := h.Governance.Report(context.WithoutCancel(ctx), ev); err != nil {
+		slog.WarnContext(ctx, "oci hosted audit record failed", "kind", string(ev.Kind), "name", ev.Name, "err", err)
+	}
+}
+
+func actor(p auth.Principal) string {
+	if p.UserID != "" {
+		return p.UserID
+	}
+	if p.TokenID != "" {
+		return "token:" + p.TokenID
+	}
+	return ""
+}
+
+// auditText bounds text the client supplied before it reaches the audit line.
+func auditText(s string) string {
+	const limit = 256
+	if len(s) > limit {
+		return s[:limit]
+	}
+	return s
+}
+
+// countingWriter counts the body bytes written through it, for metering.
+type countingWriter struct {
+	gin.ResponseWriter
+	n int64
+}
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(p)
+	w.n += int64(n)
+	return n, err
+}

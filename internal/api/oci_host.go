@@ -1,0 +1,129 @@
+package api
+
+import (
+	"net/http"
+	"net/url"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// OCIHosted serves the /v2/ API of the Docker registries of kind hosted: the
+// registry the request resolved to is passed in, and the implementation
+// (internal/ocihosted) checks the token's push permission and the license
+// for writes itself, so it can audit a refused attempt.
+type OCIHosted interface {
+	Serve(c *gin.Context, reg registries.Registry)
+}
+
+// ociTokenPath is the distribution-spec token endpoint the 401 challenge
+// points clients at.
+const ociTokenPath = "/v2/token"
+
+// NewOCIHostHandler returns the handler for Docker registries on their
+// registry hostnames (internal/registries/hostlistener): the registry the
+// request resolved to is attached to its context, and the handler serves the
+// distribution-spec API at the host root, which is where docker, containerd,
+// crane, skopeo and oras address it. Register it for the docker ecosystem with
+// hostlistener.RegisterHostnameHandler.
+//
+// Every request needs a token of the tenant that owns the registry, sent as a
+// bearer token or as the password of HTTP Basic, which is what `docker login`
+// stores per host; an unauthenticated one is answered with the bearer
+// challenge that points at the token endpoint of the same host. Reads of a
+// registry of either kind need the oci:pull permission. A hosted registry is
+// served by deps.OCIHosted, which checks oci:push and the license for writes;
+// a mirror is a pull-through cache of its upstream and refuses every write.
+func NewOCIHostHandler(deps Deps) http.Handler {
+	engine := gin.New()
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
+	engine.Use(ociHostRegistry)
+	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), ociSameTenant, ociReadPermission,
+		TenantRateLimit(deps), ociByKind(deps))
+	return engine
+}
+
+// ociHostRegistry attaches the registry the host listener resolved to the
+// request, and refuses a request that has none or whose registry is not a
+// Docker registry.
+func ociHostRegistry(c *gin.Context) {
+	reg, ok := registries.FromContext(c.Request.Context())
+	if !ok || reg.Ecosystem != registries.Docker {
+		ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
+		return
+	}
+	c.Set(registryContextKey, reg)
+}
+
+// ociSameTenant refuses a token of a tenant other than the registry's owner.
+// Hostnames are global, so a token that is valid for kurra is not enough.
+func ociSameTenant(c *gin.Context) {
+	if PrincipalFrom(c).TenantID != RegistryFrom(c).TenantID {
+		ociError(c, http.StatusForbidden, "DENIED", "this token does not belong to the tenant that owns this registry")
+	}
+}
+
+// ociReadPermission requires oci:pull for a read. The version probe and the
+// token endpoint need only a valid token, so `docker login` works for a token
+// that can push but not pull. Writes are checked by whoever serves them.
+func ociReadPermission(c *gin.Context) {
+	switch c.Request.URL.Path {
+	case "/v2", "/v2/", ociTokenPath:
+		return
+	}
+	if RegistryPermission(registries.Docker, c.Request.Method) != rbac.PermissionOCIPull {
+		return
+	}
+	if !HasPermission(PrincipalFrom(c), rbac.PermissionOCIPull) {
+		ociError(c, http.StatusForbidden, "DENIED", "insufficient permission: this token cannot pull")
+	}
+}
+
+// ociByKind serves the request with the registry's own kind of handler.
+func ociByKind(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if c.Request.URL.Path == ociTokenPath {
+			if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodPost {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			OCITokenHandler(c)
+			return
+		}
+		if reg.Kind == registries.KindHosted {
+			if deps.OCIHosted == nil {
+				ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
+				return
+			}
+			deps.OCIHosted.Serve(c, reg)
+			return
+		}
+		m, ok := ociMirrorOf(reg)
+		if !ok {
+			ociError(c, http.StatusBadGateway, "UNKNOWN", "the registry's upstream is not configured")
+			return
+		}
+		RequireUpstreamAccess(deps, reg.ID)(c)
+		if c.IsAborted() {
+			return
+		}
+		ociMirrorHandler(m, deps)(c)
+	}
+}
+
+// ociMirrorOf is the mirror a mirror registry stands for. Its registry id
+// keys the mirror's cache entries and catalog rows, so two mirrors of one
+// upstream never share them.
+func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
+	u, err := url.Parse(reg.UpstreamURL)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ociMirror{}, false
+	}
+	return ociMirror{
+		upstreamID: reg.ID, ecosystem: registries.Docker, host: u.Host, scheme: u.Scheme,
+		registryID: reg.ID, credentialID: reg.UpstreamCredentialID,
+	}, true
+}

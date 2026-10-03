@@ -178,7 +178,7 @@ func TestOCIUpstreamHandlers_RecordAudit(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
 		deps := Deps{Tenancy: tenancyStore, Upstreams: newFakeUpstreamStore(), Audit: auditLogger}
 
-		req := createUpstreamRequest{Name: "Docker Hub mirror", Hostname: "mirror.example.com", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"}
+		req := createUpstreamRequest{Name: "Docker Hub mirror", Hostname: "mirror.example.com", UpstreamHost: "ghcr.io", Ecosystem: "helm"}
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))

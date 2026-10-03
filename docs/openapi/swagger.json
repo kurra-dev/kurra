@@ -12768,7 +12768,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. ecosystem must be \"docker\" or \"helm\", the\nonly ecosystems routed by a dedicated hostname; every other ecosystem has one\nfixed upstream per tenant, configured only via credentials, not this endpoint.\nCounts against the tenant's shared upstream/helm-registry hostname quota.",
+                "description": "Requires the `admin` role on `tenant_id`. ecosystem must be \"helm\". Docker mirrors\nare registries: create one with `POST /api/v1/tenants/{tenant_id}/registries`.\nCounts against the tenant's shared upstream/helm-registry hostname quota.",
                 "produces": [
                     "application/json"
                 ],
@@ -17611,7 +17611,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any docker/helm mirror hostname configured for your tenant, or\nany tenant-hosted virtual Helm-OCI registry hostname, never on kurra's\nown primary host.",
+                "description": "Served on the registry hostname of a Docker registry (`\u003cslug\u003e.\u003cregistry base domain\u003e`),\na Helm upstream mirror hostname, or a tenant-hosted virtual Helm-OCI registry\nhostname, never on kurra's own primary host. An unauthenticated request is answered 401\nwith a bearer challenge whose realm is the same host's `/v2/token`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17619,6 +17619,34 @@
                 "responses": {
                     "200": {
                         "description": "API version 2 supported"
+                    },
+                    "401": {
+                        "description": "missing or invalid token; WWW-Authenticate carries the bearer challenge"
+                    }
+                }
+            }
+        },
+        "/v2/token": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The distribution-spec token endpoint a 401 challenge points at. Send the kurra token as a\nbearer token or as the password of HTTP Basic (what `docker login` stores for the host);\nit is echoed back as the registry token. The token must belong to the tenant that owns\nthe registry, and needs no pull or push permission, so a token that can only push can\nstill log in.",
+                "tags": [
+                    "oci-distribution-spec"
+                ],
+                "summary": "Exchange credentials for a bearer token",
+                "responses": {
+                    "200": {
+                        "description": "{token, access_token, token_type, expires_in, issued_at}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or invalid token"
                     }
                 }
             }
@@ -17630,7 +17658,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname, never\non kurra's own primary host. Mirror upstreams don't accept pushes.",
+                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. With `?digest=` the body is the\nwhole blob; with `?mount=\u003cdigest\u003e\u0026from=\u003crepository\u003e` an existing blob is linked\ninto the repository without a copy. Mirrors don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17645,6 +17673,9 @@
                     }
                 ],
                 "responses": {
+                    "201": {
+                        "description": "blob created by a monolithic upload or a mount"
+                    },
                     "202": {
                         "description": "Location header carries the upload URL"
                     }
@@ -17658,7 +17689,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any tenant-hosted virtual Helm-OCI registry hostname, never\non kurra's own primary host. Mirror upstreams don't accept pushes.",
+                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. Mirror upstreams don't accept\npushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17691,6 +17722,39 @@
                         "description": "created"
                     }
                 }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nAppends the body to the upload session; `Content-Range` is optional, and an\nout-of-order chunk is answered 416 with the committed `Range`.",
+                "tags": [
+                    "oci-distribution-spec"
+                ],
+                "summary": "Upload a blob chunk",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository name (may contain slashes)",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upload session ID from the init step",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "chunk accepted; Range carries the committed offset"
+                    }
+                }
             }
         },
         "/v2/{name}/blobs/{digest}": {
@@ -17700,7 +17764,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any docker/helm mirror hostname configured for your tenant, or\nany tenant-hosted virtual Helm-OCI registry hostname, never on kurra's\nown primary host. May 307-redirect to a presigned storage URL instead\nof streaming the blob directly.",
+                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. A mirror may 307-redirect to a presigned storage URL instead of streaming the\nblob directly; a hosted Docker registry streams it and honors `Range`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17747,7 +17811,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any docker/helm mirror hostname configured for your tenant, or\nany tenant-hosted virtual Helm-OCI registry hostname, never on kurra's\nown primary host.",
+                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. Needs the `oci:pull` permission on a Docker registry.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17789,7 +17853,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any docker/helm mirror hostname configured for your tenant, or\nany tenant-hosted virtual Helm-OCI registry hostname, never on kurra's\nown primary host. Only a tenant-hosted virtual registry actually accepts\na push; a mirror is pull-through only.",
+                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. A hosted Docker registry needs\nthe `oci:push` permission and the hosted-registry license; every blob and child\nmanifest the manifest names must already be in the repository. A mirror is\npull-through only and answers 405 `UNSUPPORTED`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17822,6 +17886,53 @@
                 "responses": {
                     "201": {
                         "description": "created"
+                    },
+                    "403": {
+                        "description": "DENIED: missing permission or license"
+                    }
+                }
+            }
+        },
+        "/v2/{name}/referrers/{digest}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nReturns an image index of the manifests whose `subject` is the digest, filtered by\n`artifactType` when given.",
+                "tags": [
+                    "oci-distribution-spec"
+                ],
+                "summary": "List referrers of a digest",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository name (may contain slashes)",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Subject digest, e.g. sha256:...",
+                        "name": "digest",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only manifests of this artifact type",
+                        "name": "artifactType",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OCI image index",
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 }
             }
@@ -17833,7 +17944,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on any docker/helm mirror hostname configured for your tenant, or\nany tenant-hosted virtual Helm-OCI registry hostname, never on kurra's\nown primary host.",
+                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. A hosted Docker registry lists in byte order and supports `n` and `last`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -21629,7 +21740,7 @@
             "name": "helm-classic"
         },
         {
-            "description": "OCI Distribution Spec subset: a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.",
+            "description": "OCI Distribution Spec: hosted and mirror Docker registries, served on their registry hostname (`\u003cslug\u003e.\u003cregistry base domain\u003e`), plus pull-through Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra's own host.",
             "name": "oci-distribution-spec"
         },
         {

@@ -19,7 +19,7 @@ func getOCIManifestByDigest(t *testing.T, body string) *httptest.ResponseRecorde
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	NewHostRouter(deps, http.NotFoundHandler()).ServeHTTP(rec, req)
+	ociTestHostRouter(deps).ServeHTTP(rec, req)
 	return rec
 }
 

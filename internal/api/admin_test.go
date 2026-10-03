@@ -572,7 +572,7 @@ func TestCreateUpstreamHandler_RejectsUnsafeUpstreamHost(t *testing.T) {
 			upstreams := newFakeUpstreamStore()
 			deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams}
 
-			req := createUpstreamRequest{Name: "evil", Hostname: "evil.oci.local", UpstreamHost: tc.upstreamHost, Ecosystem: "docker"}
+			req := createUpstreamRequest{Name: "evil", Hostname: "evil.oci.local", UpstreamHost: tc.upstreamHost, Ecosystem: "helm"}
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
@@ -599,7 +599,7 @@ func TestCreateUpstreamHandler_AcceptsPublicUpstreamHost(t *testing.T) {
 	upstreams := newFakeUpstreamStore()
 	deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams}
 
-	req := createUpstreamRequest{Name: "docker-hub", Hostname: "mirror.oci.local", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"}
+	req := createUpstreamRequest{Name: "ghcr-charts", Hostname: "mirror.oci.local", UpstreamHost: "ghcr.io", Ecosystem: "helm"}
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
@@ -611,6 +611,31 @@ func TestCreateUpstreamHandler_AcceptsPublicUpstreamHost(t *testing.T) {
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+// A Docker mirror is a registry, so the upstream endpoint refuses to create
+// one and says where to go instead.
+func TestCreateUpstreamHandler_RefusesDocker(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 10}}}
+	upstreams := newFakeUpstreamStore()
+	deps := Deps{Tenancy: tenancyStore, Upstreams: upstreams}
+
+	req := createUpstreamRequest{Name: "docker-hub", Hostname: "mirror.oci.local", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/upstreams", adminJSONBody(req))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+
+	createUpstreamHandler(deps)(c)
+
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "/registries") {
+		t.Fatalf("status = %d, body %s; want 422 pointing at the registries endpoint", rec.Code, rec.Body.String())
+	}
+	if n, _ := upstreams.CountUpstreams(t.Context(), "t1"); n != 0 {
+		t.Fatalf("%d upstream rows created, want none", n)
 	}
 }
 

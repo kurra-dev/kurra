@@ -11974,9 +11974,8 @@ paths:
       - upstreams
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`. ecosystem must be "docker" or "helm", the
-        only ecosystems routed by a dedicated hostname; every other ecosystem has one
-        fixed upstream per tenant, configured only via credentials, not this endpoint.
+        Requires the `admin` role on `tenant_id`. ecosystem must be "helm". Docker mirrors
+        are registries: create one with `POST /api/v1/tenants/{tenant_id}/registries`.
         Counts against the tenant's shared upstream/helm-registry hostname quota.
       parameters:
       - description: Tenant ID
@@ -15715,12 +15714,16 @@ paths:
   /v2/:
     get:
       description: |-
-        Served on any docker/helm mirror hostname configured for your tenant, or
-        any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
-        own primary host.
+        Served on the registry hostname of a Docker registry (`<slug>.<registry base domain>`),
+        a Helm upstream mirror hostname, or a tenant-hosted virtual Helm-OCI registry
+        hostname, never on kurra's own primary host. An unauthenticated request is answered 401
+        with a bearer challenge whose realm is the same host's `/v2/token`.
       responses:
         "200":
           description: API version 2 supported
+        "401":
+          description: missing or invalid token; WWW-Authenticate carries the bearer
+            challenge
       security:
       - BearerAuth: []
       summary: OCI distribution API version check
@@ -15729,10 +15732,10 @@ paths:
   /v2/{name}/blobs/{digest}:
     get:
       description: |-
-        Served on any docker/helm mirror hostname configured for your tenant, or
-        any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
-        own primary host. May 307-redirect to a presigned storage URL instead
-        of streaming the blob directly.
+        Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
+        tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
+        host. A mirror may 307-redirect to a presigned storage URL instead of streaming the
+        blob directly; a hosted Docker registry streams it and honors `Range`.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15763,8 +15766,10 @@ paths:
   /v2/{name}/blobs/uploads/:
     post:
       description: |-
-        Served on any tenant-hosted virtual Helm-OCI registry hostname, never
-        on kurra's own primary host. Mirror upstreams don't accept pushes.
+        Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
+        registry hostname, never on kurra's own primary host. With `?digest=` the body is the
+        whole blob; with `?mount=<digest>&from=<repository>` an existing blob is linked
+        into the repository without a copy. Mirrors don't accept pushes.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15772,6 +15777,8 @@ paths:
         required: true
         type: string
       responses:
+        "201":
+          description: blob created by a monolithic upload or a mount
         "202":
           description: Location header carries the upload URL
       security:
@@ -15780,10 +15787,35 @@ paths:
       tags:
       - oci-distribution-spec
   /v2/{name}/blobs/uploads/{uuid}:
+    patch:
+      description: |-
+        Served on a hosted Docker registry hostname, never on kurra's own primary host.
+        Appends the body to the upload session; `Content-Range` is optional, and an
+        out-of-order chunk is answered 416 with the committed `Range`.
+      parameters:
+      - description: Repository name (may contain slashes)
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Upload session ID from the init step
+        in: path
+        name: uuid
+        required: true
+        type: string
+      responses:
+        "202":
+          description: chunk accepted; Range carries the committed offset
+      security:
+      - BearerAuth: []
+      summary: Upload a blob chunk
+      tags:
+      - oci-distribution-spec
     put:
       description: |-
-        Served on any tenant-hosted virtual Helm-OCI registry hostname, never
-        on kurra's own primary host. Mirror upstreams don't accept pushes.
+        Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
+        registry hostname, never on kurra's own primary host. Mirror upstreams don't accept
+        pushes.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15811,9 +15843,9 @@ paths:
   /v2/{name}/manifests/{reference}:
     get:
       description: |-
-        Served on any docker/helm mirror hostname configured for your tenant, or
-        any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
-        own primary host.
+        Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
+        tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
+        host. Needs the `oci:pull` permission on a Docker registry.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15841,10 +15873,11 @@ paths:
       - oci-distribution-spec
     put:
       description: |-
-        Served on any docker/helm mirror hostname configured for your tenant, or
-        any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
-        own primary host. Only a tenant-hosted virtual registry actually accepts
-        a push; a mirror is pull-through only.
+        Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI
+        registry hostname, never on kurra's own primary host. A hosted Docker registry needs
+        the `oci:push` permission and the hosted-registry license; every blob and child
+        manifest the manifest names must already be in the repository. A mirror is
+        pull-through only and answers 405 `UNSUPPORTED`.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15865,17 +15898,50 @@ paths:
       responses:
         "201":
           description: created
+        "403":
+          description: 'DENIED: missing permission or license'
       security:
       - BearerAuth: []
       summary: Push a manifest or image index
       tags:
       - oci-distribution-spec
+  /v2/{name}/referrers/{digest}:
+    get:
+      description: |-
+        Served on a hosted Docker registry hostname, never on kurra's own primary host.
+        Returns an image index of the manifests whose `subject` is the digest, filtered by
+        `artifactType` when given.
+      parameters:
+      - description: Repository name (may contain slashes)
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Subject digest, e.g. sha256:...
+        in: path
+        name: digest
+        required: true
+        type: string
+      - description: Only manifests of this artifact type
+        in: query
+        name: artifactType
+        type: string
+      responses:
+        "200":
+          description: OCI image index
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List referrers of a digest
+      tags:
+      - oci-distribution-spec
   /v2/{name}/tags/list:
     get:
       description: |-
-        Served on any docker/helm mirror hostname configured for your tenant, or
-        any tenant-hosted virtual Helm-OCI registry hostname, never on kurra's
-        own primary host.
+        Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
+        tenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary
+        host. A hosted Docker registry lists in byte order and supports `n` and `last`.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -15890,6 +15956,26 @@ paths:
       security:
       - BearerAuth: []
       summary: List tags
+      tags:
+      - oci-distribution-spec
+  /v2/token:
+    get:
+      description: |-
+        The distribution-spec token endpoint a 401 challenge points at. Send the kurra token as a
+        bearer token or as the password of HTTP Basic (what `docker login` stores for the host);
+        it is echoed back as the registry token. The token must belong to the tenant that owns
+        the registry, and needs no pull or push permission, so a token that can only push can
+        still log in.
+      responses:
+        "200":
+          description: '{token, access_token, token_type, expires_in, issued_at}'
+          schema:
+            type: object
+        "401":
+          description: missing or invalid token
+      security:
+      - BearerAuth: []
+      summary: Exchange credentials for a bearer token
       tags:
       - oci-distribution-spec
 securityDefinitions:
@@ -16014,9 +16100,9 @@ tags:
 - description: 'Classic (index.yaml) Helm chart repositories: `index.yaml` and chart
     tarball downloads. OCI-based Helm registries use the OCI routes instead.'
   name: helm-classic
-- description: 'OCI Distribution Spec subset: a pull-through cache for docker/helm
-    mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header
-    dispatch, never on kurra''s own host.'
+- description: 'OCI Distribution Spec: hosted and mirror Docker registries, served
+    on their registry hostname (`<slug>.<registry base domain>`), plus pull-through
+    Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra''s own host.'
   name: oci-distribution-spec
 - description: 'Terraform registry protocol: service discovery, module and provider
     version listings and downloads, and the login OAuth flow `terraform login` drives.

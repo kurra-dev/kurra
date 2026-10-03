@@ -1304,12 +1304,11 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// createUpstreamHandler configures a tenant's OCI (Docker/Helm) mirror upstream.
+// createUpstreamHandler configures a tenant's Helm OCI mirror upstream.
 //
 // @Summary		Create an upstream mirror
-// @Description	Requires the `admin` role on `tenant_id`. ecosystem must be "docker" or "helm", the
-// @Description	only ecosystems routed by a dedicated hostname; every other ecosystem has one
-// @Description	fixed upstream per tenant, configured only via credentials, not this endpoint.
+// @Description	Requires the `admin` role on `tenant_id`. ecosystem must be "helm". Docker mirrors
+// @Description	are registries: create one with `POST /api/v1/tenants/{tenant_id}/registries`.
 // @Description	Counts against the tenant's shared upstream/helm-registry hostname quota.
 // @Tags			upstreams
 // @Produce		json
@@ -1335,9 +1334,14 @@ func createUpstreamHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Ecosystem != "docker" && req.Ecosystem != "helm" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be docker or helm",
-				FieldError{Field: "ecosystem", Message: "must be docker or helm"})
+		if req.Ecosystem == registries.Docker {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "docker registries are created with the registries endpoint, not as upstream mirrors",
+				FieldError{Field: "ecosystem", Message: "create a docker registry with POST /api/v1/tenants/{tenant_id}/registries"})
+			return
+		}
+		if req.Ecosystem != "helm" {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be helm",
+				FieldError{Field: "ecosystem", Message: "must be helm"})
 			return
 		}
 		if !IsValidHostname(req.Hostname) {

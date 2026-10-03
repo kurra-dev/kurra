@@ -1,0 +1,412 @@
+package ocihosted_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/ocihosted"
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/ociregistry/pgtest"
+	ocipg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+const baseDomain = "oci.test"
+
+// tokens maps a plaintext token to its principal.
+type tokens map[string]auth.Principal
+
+func (t tokens) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
+	p, ok := t[plaintext]
+	if !ok {
+		return auth.Principal{}, auth.ErrInvalidToken
+	}
+	return p, nil
+}
+
+func (tokens) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
+	return auth.Token{}, nil
+}
+func (tokens) RevokeToken(context.Context, string, string) error { return nil }
+func (tokens) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
+}
+func (tokens) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
+// license answers HasFeature from a switch the test flips.
+type license struct {
+	mu  sync.Mutex
+	has bool
+}
+
+func (l *license) set(v bool) { l.mu.Lock(); l.has = v; l.mu.Unlock() }
+func (l *license) HasFeature(context.Context, string, entitlement.Feature) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.has, nil
+}
+func (l *license) LimitsFor(context.Context, string) (entitlement.Limits, error) {
+	return entitlement.Limits{}, nil
+}
+
+type auditLog struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (a *auditLog) Record(_ context.Context, e audit.Event) error {
+	a.mu.Lock()
+	a.events = append(a.events, e)
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *auditLog) actions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for _, e := range a.events {
+		out = append(out, e.Action)
+	}
+	return out
+}
+
+type meter struct {
+	mu    sync.Mutex
+	bytes int64
+	calls int
+}
+
+func (m *meter) RecordRequest(_ context.Context, _, _ string, bytes int64, _ bool) error {
+	m.mu.Lock()
+	m.bytes += bytes
+	m.calls++
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *meter) TenantUsage(context.Context, string) ([]usage.Counters, error) { return nil, nil }
+
+// stack is the registry hostname listener over hosted Docker registries in a
+// real database and an in-memory bucket.
+type stack struct {
+	t        *testing.T
+	handler  http.Handler
+	license  *license
+	audit    *auditLog
+	meter    *meter
+	bucket   *memstore.Store
+	tenantID string
+	hostA    string
+	hostB    string
+	regA     registries.Registry
+	regs     *registriespg.Store
+	resolver *registries.Resolver
+}
+
+func newStack(t *testing.T) *stack {
+	t.Helper()
+	f := pgtest.New(t)
+	regs := registriespg.New(f.DB, baseDomain)
+	ctx := context.Background()
+	regA, err := regs.Get(ctx, f.A.TenantID, f.A.RegistryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regB, err := regs.Get(ctx, f.B.TenantID, f.B.RegistryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := registries.ParseBaseDomain(baseDomain)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(),
+		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regs: regs,
+		resolver: registries.NewResolver(regs)}
+	member := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
+	readOnly := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)}
+	stranger := member
+	stranger.TenantID = "00000000-0000-4000-8000-000000000999"
+
+	manager := registry.NewManager()
+	deps := api.Deps{
+		Registry:             manager,
+		Gateway:              cache.New(manager, s.bucket),
+		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger},
+		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		Usage:                s.meter,
+		OCIHosted: ocihosted.New(ocihosted.Handler{
+			Meta:        ocipg.New(f.DB),
+			Storage:     func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
+			Governance:  hosted.NewDefault(s.audit, s.meter, nil),
+			Entitlement: s.license,
+		}),
+	}
+	s.handler = hostlistener.NewHandler(hostlistener.Config{
+		BaseDomain: base, Resolver: s.resolver,
+		Factories: map[string]hostlistener.HandlerFactory{
+			registries.Docker: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
+		},
+	})
+	return s
+}
+
+func sum(b []byte) string {
+	h := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(h[:])
+}
+
+func (s *stack) do(host, method, path, token string, body []byte, hdr ...string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Host = host
+	if token != "" {
+		req.SetBasicAuth("docker", token)
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
+	rec := httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// image is a one-layer image.
+type image struct {
+	layer, config, manifest []byte
+}
+
+func newImage(tag string) image {
+	layer := []byte("layer bytes of " + tag)
+	config := []byte(`{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]}}`)
+	m := fmt.Sprintf(`{"schemaVersion":2,"mediaType":%q,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":%q,"size":%d},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":%q,"size":%d}]}`,
+		ociregistry.MediaTypeOCIManifest, sum(config), len(config), sum(layer), len(layer))
+	return image{layer: layer, config: config, manifest: []byte(m)}
+}
+
+// push uploads the image the way crane does: a POST then a monolithic PUT per
+// blob, then the manifest.
+func (s *stack) push(host, token, repo, tag string, img image) *httptest.ResponseRecorder {
+	s.t.Helper()
+	for _, blob := range [][]byte{img.layer, img.config} {
+		start := s.do(host, http.MethodPost, "/v2/"+repo+"/blobs/uploads/", token, nil)
+		if start.Code != http.StatusAccepted {
+			return start
+		}
+		loc := start.Header().Get("Location")
+		sep := "?"
+		if strings.Contains(loc, "?") {
+			sep = "&"
+		}
+		put := s.do(host, http.MethodPut, loc+sep+"digest="+sum(blob), token, blob)
+		if put.Code != http.StatusCreated {
+			return put
+		}
+	}
+	return s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+tag, token, img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest)
+}
+
+func TestPushAndPullThroughRegistryHostname(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+
+	rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), img.manifest) {
+		t.Fatalf("manifest = %d %s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("Docker-Content-Digest"); got != sum(img.manifest) {
+		t.Fatalf("digest header = %q", got)
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), img.layer) {
+		t.Fatalf("blob = %d %s", rec.Code, rec.Body)
+	}
+	tags := s.do(s.hostA, http.MethodGet, "/v2/team/app/tags/list", "member", nil)
+	var list struct{ Tags []string }
+	if err := json.Unmarshal(tags.Body.Bytes(), &list); err != nil || len(list.Tags) != 1 || list.Tags[0] != "v1" {
+		t.Fatalf("tags = %d %s", tags.Code, tags.Body)
+	}
+
+	// A read-only token pulls what a member pushed.
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusOK {
+		t.Fatalf("read-only pull = %d %s", rec.Code, rec.Body)
+	}
+
+	// The push is audited and the downloads are metered.
+	if actions := s.audit.actions(); len(actions) != 1 || actions[0] != audit.ActionHostedPublish {
+		t.Fatalf("audit actions = %v, want one %s", actions, audit.ActionHostedPublish)
+	}
+	e := s.audit.events[0]
+	if e.TenantID != s.tenantID || e.Actor != "user-1" || !strings.Contains(e.Artifact, "team/app@v1") {
+		t.Fatalf("audit event = %+v", e)
+	}
+	want := int64(len(img.manifest)*2 + len(img.layer))
+	if s.meter.bytes != want {
+		t.Fatalf("metered %d bytes, want %d", s.meter.bytes, want)
+	}
+}
+
+func TestLoginFlowOnTheRegistryHostname(t *testing.T) {
+	s := newStack(t)
+
+	probe := s.do(s.hostA, http.MethodGet, "/v2/", "", nil)
+	challenge := probe.Header().Get("WWW-Authenticate")
+	if probe.Code != http.StatusUnauthorized || !strings.Contains(challenge, `realm="http://`+s.hostA+`/v2/token"`) || !strings.Contains(challenge, `service="`+s.hostA+`"`) {
+		t.Fatalf("probe = %d, challenge %q", probe.Code, challenge)
+	}
+	tok := s.do(s.hostA, http.MethodGet, "/v2/token?service="+s.hostA+"&scope=repository:team/app:pull,push", "member", nil)
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(tok.Body.Bytes(), &body); err != nil || body.Token != "member" {
+		t.Fatalf("token = %d %s", tok.Code, tok.Body)
+	}
+	// The bearer token the client got is accepted on the next request.
+	req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
+	req.Host = s.hostA
+	req.Header.Set("Authorization", "Bearer "+body.Token)
+	rec := httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Docker-Distribution-API-Version") != "registry/2.0" {
+		t.Fatalf("authenticated probe = %d %v", rec.Code, rec.Header())
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/", "wrong", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong token = %d", rec.Code)
+	}
+}
+
+func TestPushNeedsThePushPermission(t *testing.T) {
+	s := newStack(t)
+	rec := s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "readonly", nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"DENIED"`) {
+		t.Fatalf("read-only push = %d %s", rec.Code, rec.Body)
+	}
+	actions := s.audit.actions()
+	if len(actions) != 1 || actions[0] != audit.ActionHostedRefused {
+		t.Fatalf("audit actions = %v, want one refused attempt", actions)
+	}
+	if n := s.bucket.Len(); n != 0 {
+		t.Fatalf("a refused push wrote %d objects", n)
+	}
+}
+
+func TestLapsedLicenseKeepsReadsAndRefusesPushes(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+
+	s.license.set(false)
+	for _, rec := range []*httptest.ResponseRecorder{
+		s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "member", nil),
+		s.do(s.hostA, http.MethodPut, "/v2/team/app/manifests/v2", "member", img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest),
+	} {
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
+			t.Fatalf("push without a license = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("pull without a license = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/tags/list", "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("tag list without a license = %d", rec.Code)
+	}
+	// Cancelling an upload session is not publishing.
+	s.license.set(true)
+	start := s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "member", nil)
+	s.license.set(false)
+	if rec := s.do(s.hostA, http.MethodDelete, start.Header().Get("Location"), "member", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("cancel without a license = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestRegistriesAreIsolatedAndTokensAreTenantBound(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+
+	// The other registry of the same tenant has neither repository nor blob.
+	if rec := s.do(s.hostB, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("other registry manifest = %d, want 404", rec.Code)
+	}
+	if rec := s.do(s.hostB, http.MethodHead, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("other registry blob = %d, want 404", rec.Code)
+	}
+	// A valid token of another tenant is not enough, on any route.
+	for _, path := range []string{"/v2/", "/v2/token", "/v2/team/app/manifests/v1"} {
+		if rec := s.do(s.hostA, http.MethodGet, path, "stranger", nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s with another tenant's token = %d, want 403", path, rec.Code)
+		}
+	}
+	if rec := s.push(s.hostA, "stranger", "team/app", "v9", newImage("v9")); rec.Code != http.StatusForbidden {
+		t.Fatalf("push with another tenant's token = %d, want 403", rec.Code)
+	}
+	// Unknown hosts are not registries.
+	if rec := s.do("nobody."+baseDomain, http.MethodGet, "/v2/", "member", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown registry = %d, want 404", rec.Code)
+	}
+	if rec := s.do("localhost", http.MethodGet, "/v2/", "member", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("host outside the base domain = %d, want 404", rec.Code)
+	}
+}
+
+func TestRemovedRegistryIsGoneUntilRestored(t *testing.T) {
+	s := newStack(t)
+	if rec := s.push(s.hostA, "member", "team/app", "v1", newImage("v1")); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	ctx := context.Background()
+	if _, err := s.regs.Remove(ctx, s.tenantID, s.regA.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.resolver.Invalidate(s.regA)
+	for _, path := range []string{"/v2/", "/v2/team/app/manifests/v1"} {
+		if rec := s.do(s.hostA, http.MethodGet, path, "member", nil); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s of a removed registry = %d, want 404", path, rec.Code)
+		}
+	}
+	if _, err := s.regs.Restore(ctx, s.tenantID, s.regA.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s.resolver.Invalidate(s.regA)
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("restored registry = %d %s", rec.Code, rec.Body)
+	}
+}

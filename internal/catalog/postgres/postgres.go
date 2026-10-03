@@ -404,12 +404,18 @@ func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFil
 	}
 
 	if filter.Upstream != "" {
-		q = q.Where("upstream_id IN (SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?))",
-			tenantID, pgdialect.Array(likePatterns(filter.Upstream)))
+		q = q.Where(`upstream_id IN (
+			SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?)
+			UNION ALL
+			SELECT id FROM registries WHERE tenant_id = ? AND ecosystem = 'docker' AND display_name ILIKE ANY (?))`,
+			tenantID, pgdialect.Array(likePatterns(filter.Upstream)), tenantID, pgdialect.Array(likePatterns(filter.Upstream)))
 	}
 	if filter.NotUpstream != "" {
-		q = q.Where("upstream_id NOT IN (SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?))",
-			tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)))
+		q = q.Where(`upstream_id NOT IN (
+			SELECT id FROM oci_upstreams WHERE tenant_id = ? AND name ILIKE ANY (?)
+			UNION ALL
+			SELECT id FROM registries WHERE tenant_id = ? AND ecosystem = 'docker' AND display_name ILIKE ANY (?))`,
+			tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)), tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)))
 	}
 	return q
 }

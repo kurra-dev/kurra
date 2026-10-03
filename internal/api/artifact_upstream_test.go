@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 )
@@ -65,6 +66,29 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 			t.Fatalf("got %+v, want nil", got)
 		}
 	})
+}
+
+// A Docker mirror is a registry: its rows carry the registry id, and the
+// upstream is the registry's own name and upstream URL.
+func TestArtifactUpstreamResolver_DockerMirrorRegistry(t *testing.T) {
+	regs := newFakeRegistryStore()
+	reg, err := regs.Create(context.Background(), registries.Registry{
+		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		Slug: "corp", DisplayName: "Corp registry", UpstreamURL: "https://registry.corp.example",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := Deps{Registries: regs, Upstreams: scopedUpstreamStore{tenant: "t1"}}
+	rec := catalog.Record{Ecosystem: "docker", UpstreamID: reg.ID}
+
+	got := newArtifactUpstreamResolver(deps, "t1").resolve(context.Background(), rec)
+	if got == nil || got.ID != reg.ID || got.Name != "Corp registry" || got.Host != "registry.corp.example" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := newArtifactUpstreamResolver(deps, "t2").resolve(context.Background(), rec); got != nil {
+		t.Fatalf("another tenant resolved %+v", got)
+	}
 }
 
 func TestLookupArtifactHandler_ReturnsUpstream(t *testing.T) {

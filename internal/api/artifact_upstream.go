@@ -95,6 +95,12 @@ func (r *artifactUpstreamResolver) lookup(ctx context.Context, rec catalog.Recor
 	if rec.UpstreamID != "" {
 		switch rec.Ecosystem {
 		case "docker", "helm":
+			// A Docker mirror is a registry: its id is what the row carries.
+			if rec.Ecosystem == "docker" && d.Registries != nil {
+				if reg, err := d.Registries.Get(ctx, t, rec.UpstreamID); err == nil {
+					return upstreamFor(reg.ID, reg.DisplayName, reg.UpstreamURL)
+				}
+			}
 			if d.Upstreams != nil {
 				if u, err := d.Upstreams.GetUpstream(ctx, t, rec.UpstreamID); err == nil {
 					return upstreamFor(u.ID, u.Name, u.UpstreamHost)
