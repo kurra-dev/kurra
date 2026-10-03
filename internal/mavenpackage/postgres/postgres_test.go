@@ -380,8 +380,8 @@ func TestStore_RemoveVersion(t *testing.T) {
 
 	f.deploy(t, f.a, claimReq("1.0.0", "billing-1.0.0.jar", "aa", p1))
 	f.commit(t, f.a, p1, "1.0.0")
-	if err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "user", "mistake"); err != nil {
-		t.Fatal(err)
+	if rm, err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "user", "mistake", nil); err != nil || rm.Deleted || rm.Version.State != mavenpackage.StateRemoved {
+		t.Fatalf("RemoveVersion = %+v, %v", rm, err)
 	}
 	if f.served(t, f.a, f.tenant, "1.0.0", "billing-1.0.0.jar") {
 		t.Fatal("a removed version is served")
@@ -392,7 +392,7 @@ func TestStore_RemoveVersion(t *testing.T) {
 	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("1.0.0", "billing-1.0.0.jar", "aa", p1)); !errors.Is(err, mavenpackage.ErrVersionRemoved) {
 		t.Fatalf("redeploying a removed release: %v, want ErrVersionRemoved", err)
 	}
-	if err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "user", ""); !errors.Is(err, mavenpackage.ErrNotFound) {
+	if _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "user", "", nil); !errors.Is(err, mavenpackage.ErrNotFound) {
 		t.Fatalf("removing twice: %v, want ErrNotFound", err)
 	}
 	if ok, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "1.0.0"); err != nil || !ok {
@@ -413,8 +413,8 @@ func TestStore_RemoveVersion(t *testing.T) {
 
 	f.deploy(t, f.a, claimReq("3.0-SNAPSHOT", "billing-3.0-SNAPSHOT.jar", "ss", p1))
 	f.commit(t, f.a, p1, "3.0-SNAPSHOT")
-	if err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "3.0-SNAPSHOT", "user", ""); err != nil {
-		t.Fatal(err)
+	if rm, err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "3.0-SNAPSHOT", "user", "", nil); err != nil || !rm.Deleted {
+		t.Fatalf("RemoveVersion of a snapshot = %+v, %v", rm, err)
 	}
 	f.deploy(t, f.a, claimReq("3.0-SNAPSHOT", "billing-3.0-SNAPSHOT.jar", "tt", p1))
 }

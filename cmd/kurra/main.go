@@ -867,8 +867,8 @@ func main() {
 	// hosted-registry entitlement per request; the provenance ingester is
 	// threaded through so a real Maven Central .sigstore.json sibling is
 	// recognized inline, and the registry's signing keys verify .asc files.
-	// The admin-API version removal and promotion are registered
-	// unconditionally.
+	// The admin-API version removal, restore, purge and promotion are
+	// registered unconditionally.
 	mavenHosted := &mavenhosted.Handler{
 		Store:          mavenPackages,
 		Gateway:        gateway,
@@ -879,6 +879,21 @@ func main() {
 		Provenance:     mavenProvenanceIngester(provenanceIngester),
 		MaxDeployBytes: cfg.PublishLimits.Maven,
 	}
+	everHostedPurgeCheck[registries.Maven] = mavenHosted
+
+	// Removes pending hosted-Maven file claims that crashed deploys left
+	// behind. No entitlement check.
+	stopMavenReaper, err := newMavenReaperExtension(ctx, jobqueuePool, mavenPackages, gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire maven pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopMavenReaper(stopCtx); err != nil {
+			slog.Error("maven pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		mavenHosted.RegisterRoutes(admin, d.Registries)
 	}

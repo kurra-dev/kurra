@@ -20,6 +20,8 @@ const (
 	opDeploy  = "deploy"
 	opRemove  = "remove"
 	opPromote = "promote"
+	opRestore = "restore"
+	opPurge   = "purge"
 )
 
 // coordinates names what a layout path addresses for the audit line: the

@@ -358,11 +358,14 @@ func (e *Handler) putChecksum(c *gin.Context, reg registries.Registry, p mavenpa
 		return
 	}
 
-	_, f, err := e.Store.GetFile(c.Request.Context(), reg.TenantID, reg.ID, p.GroupID, p.ArtifactID, p.Version, p.FilePath)
+	v, f, err := e.Store.GetFile(c.Request.Context(), reg.TenantID, reg.ID, p.GroupID, p.ArtifactID, p.Version, p.FilePath)
 	switch {
 	case errors.Is(err, mavenpackage.ErrNotFound):
 	case err != nil:
 		e.storageFailed(c, "checksum "+p.FilePath, err)
+		return
+	case v.State == mavenpackage.StateRemoved || v.State == mavenpackage.StatePurged:
+		e.claimFailed(c, p, mavenpackage.ErrVersionRemoved)
 		return
 	case f.State == mavenpackage.FileStateComplete && !strings.EqualFold(fields[0], checksumOf(f, p.Checksum)):
 		c.String(http.StatusBadRequest, p.Checksum+" checksum does not match the deployed "+p.FilePath)
