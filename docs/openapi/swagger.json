@@ -11409,13 +11409,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes private\nregistry hosting for the organization. Multipart form: \"namespace\", \"name\",\n\"system\" (target provider, e.g. \"aws\"), \"version\", \"archive\" (the module source\ntarball).",
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"name\",\n\"system\" (target provider, e.g. \"aws\"), \"version\", \"archive\" (the module source\ntarball).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "publish",
-                    "enterprise"
+                    "publish"
                 ],
                 "summary": "Upload a tenant's own Terraform module",
                 "parameters": [

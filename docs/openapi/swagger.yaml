@@ -10931,8 +10931,8 @@ paths:
   /api/v1/tenants/{tenant_id}/terraform-modules:
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes private
-        registry hosting for the organization. Multipart form: "namespace", "name",
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "namespace", "name",
         "system" (target provider, e.g. "aws"), "version", "archive" (the module source
         tarball).
       parameters:
@@ -10965,7 +10965,6 @@ paths:
       summary: Upload a tenant's own Terraform module
       tags:
       - publish
-      - enterprise
   /api/v1/tenants/{tenant_id}/tokens:
     get:
       description: |-

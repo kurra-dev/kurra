@@ -223,6 +223,8 @@ import (
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	"github.com/kurra-dev/kurra/internal/terraformhosted"
+	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
@@ -1030,13 +1032,19 @@ func main() {
 		}
 	}()
 
-	// Uploading a tenant's own Terraform modules is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newTerraformModulePublishExtension's _oss.go/_enterprise.go twins
-	// and api.TerraformModulePublishExtension's doc. Same admin-API-only
-	// write side as Go modules — the module registry protocol has no
-	// public write protocol either.
-	terraformModulePublish, extendTerraformModuleRoutes := newTerraformModulePublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.TerraformModule)
+	// A tenant's own uploaded Terraform modules. Uploads check the
+	// hosted-registry entitlement per request. The module registry protocol
+	// has no public write protocol, so the write side is an admin-API route.
+	terraformModuleHosted := &terraformhosted.Handler{
+		Store:          terraformpackagepg.New(database),
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		MaxUploadBytes: cfg.PublishLimits.TerraformModule,
+	}
+	extendTerraformModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		terraformModuleHosted.RegisterRoutes(admin)
+	}
 
 	// A tenant's own published Composer packages. The admin upload checks
 	// the hosted-registry entitlement per request. Composer has no public
@@ -1396,23 +1404,23 @@ func main() {
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
 
-		HelmRegistries:         helmRegistryExt,
-		NpmHosted:              npmHosted,
-		MavenHosted:            mavenHosted,
-		NuGetHosted:            nugetHosted,
-		CargoHosted:            cargoHosted,
-		PyPIHosted:             pypiHosted,
-		GoModuleHosted:         goModuleHosted,
-		TerraformModulePublish: terraformModulePublish,
-		ComposerHosted:         composerHosted,
-		RPMPublish:             rpmPublish,
-		RubyGemsHosted:         rubygemsHosted,
-		RubyGemsVersions:       api.NewRubyGemsVersionsCache(2*time.Minute, 32),
-		GitHubAuth:             githubAuth,
-		Sessions:               sessionStore,
-		Audit:                  auditLogger,
-		AuditStore:             auditpg.New(database),
-		DevLoginHandler:        devLoginHandler,
+		HelmRegistries:        helmRegistryExt,
+		NpmHosted:             npmHosted,
+		MavenHosted:           mavenHosted,
+		NuGetHosted:           nugetHosted,
+		CargoHosted:           cargoHosted,
+		PyPIHosted:            pypiHosted,
+		GoModuleHosted:        goModuleHosted,
+		TerraformModuleHosted: terraformModuleHosted,
+		ComposerHosted:        composerHosted,
+		RPMPublish:            rpmPublish,
+		RubyGemsHosted:        rubygemsHosted,
+		RubyGemsVersions:      api.NewRubyGemsVersionsCache(2*time.Minute, 32),
+		GitHubAuth:            githubAuth,
+		Sessions:              sessionStore,
+		Audit:                 auditLogger,
+		AuditStore:            auditpg.New(database),
+		DevLoginHandler:       devLoginHandler,
 
 		// createTenantSessionHandler's defaults for a switched-to
 		// session — the same values githubauth.Handler.signIn already

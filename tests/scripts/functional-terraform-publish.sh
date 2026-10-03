@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Scripted version of tests/terraform/README.md's "Publish flow" section
-# (modules only — provider publish isn't implemented) — enterprise-only
-# (entitlement.FeaturePrivateRegistry), needs `make dev-up-ee` running,
-# not the OSS `make dev-up`. Verified live against a real dev-up-ee
+# (modules only — provider publish isn't implemented) — needs the
+# hosted-registry license (entitlement.FeatureHostedRegistry), so
+# `make dev-up-ee` running, not the unlicensed `make dev-up`. Verified live against a real dev-up-ee
 # server; see that section for the walkthrough. Unlike the mirror's own
 # functional-terraform.sh, this doesn't need the dev-tls cert trusted
 # system-wide — every request here is a plain curl call (this suite's

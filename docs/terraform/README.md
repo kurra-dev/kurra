@@ -26,8 +26,11 @@ own download route (`EncodeUpstreamURL`/`DecodeUpstreamURL`): see
 load-bearing, not cosmetic.
 
 A tenant can also use kurra as the *origin* for its own Terraform
-modules: an **enterprise-only capability**
-(`api.Deps.TerraformModulePublish`), same "Group B" shape as Go modules:
+modules (`api.Deps.TerraformModuleHosted`, implemented in
+`internal/terraformhosted`). The code is open source; uploads are gated
+at runtime on the hosted-registry license (`403` for an unlicensed
+organization), while reads are never gated, so a lapsed organization
+keeps serving what it uploaded. Same shape as Go modules:
 the module registry protocol has no public write API either (Terraform
 Cloud's own module publish is a proprietary VCS-webhook flow, not
 something the `terraform` CLI itself pushes to), so uploading is a plain
@@ -78,11 +81,11 @@ meaningfully larger, separate design.
   mechanism is confirmed working live; the literal `terraform login`
   command itself needs a real browser, not exercised in a headless
   environment.
-- **Enterprise-only:** self-hosted publish: a tenant's own uploaded
-  modules, kurra as origin rather than a mirror, via an admin-API upload
-  endpoint (the module registry protocol itself has no write API).
-  Terraform provider publish is not included: see the paragraph above
-  and `enterprise/tfmodulepublish`.
+- **Needs a hosted-registry license:** self-hosted publish: a tenant's
+  own uploaded modules, kurra as origin rather than a mirror, via an
+  admin-API upload endpoint (the module registry protocol itself has no
+  write API). Terraform provider publish is not included: see the
+  paragraph above and `internal/terraformhosted`.
 - **Signature verification for a proxied provider archive: OSS/core,
   not enterprise-gated.** `internal/registry/terraform/attestation.go`
   checks a provider release's `SHA256SUMS` file against its
@@ -111,7 +114,7 @@ protocol-level reasons, not one gap closable the same way:
   verification logic to a tenant-registered key set instead of
   HashiCorp's pinned one (not a new crypto implementation, and not
   Sigstore-based at all), but that feature doesn't exist yet
-  (`enterprise/tfmodulepublish` only covers modules, see the paragraph
+  (`internal/terraformhosted` only covers modules, see the paragraph
   above). Even once built, it fills the same authenticity role
   `terraform_gpg_signature` fills today, under a different
   `attestationKind` (tenant's own key, not HashiCorp's): real SLSA/
