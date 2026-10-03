@@ -94,7 +94,7 @@
 // @tag.name					maven
 // @tag.description			Maven 2 repository layout: `GET` to resolve, `PUT` to deploy. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
 // @tag.name					nuget
-// @tag.description			NuGet V3: service index, flat-container reads, plus push and delist.
+// @tag.description			NuGet V3 under `/nuget/{slug}/`: service index, flat container, registration, search and autocomplete, served by a mirror of nuget.org or a hosted registry, plus `nuget push`, unlist and relist on hosted registries.
 // @tag.name					go
 // @tag.description			Go module proxy protocol (GOPROXY): version list, `.info`, `.mod` and `.zip` under one module path.
 // @tag.name					cargo
@@ -181,6 +181,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
+	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
@@ -710,10 +711,12 @@ func main() {
 	rubygemsPackages := rubygemspackagepg.New(database)
 	gomodPackages := gomodpackagepg.New(database)
 	composerPackages := composerpackagepg.New(database)
+	nugetPackages := nugetpackagepg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
+		nugetpackage.NewPurgeHook(nugetPackages),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
@@ -882,7 +885,7 @@ func main() {
 	// hosted-registry entitlement per request; NuGet's wire protocol has
 	// a real delete, so there are no extra admin routes.
 	nugetHosted := &nugethosted.Handler{
-		Store:        nugetpackagepg.New(database),
+		Store:        nugetPackages,
 		Gateway:      gateway,
 		Usage:        usageStore,
 		Entitlement:  entitlementChecker,

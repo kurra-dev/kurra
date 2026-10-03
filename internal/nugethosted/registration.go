@@ -1,0 +1,348 @@
+package nugethosted
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/nugetpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// Registration pages: nuget.org inlines every version in the index below
+// inlineLimit versions and otherwise splits them into pages of pageSize that
+// the client fetches one by one.
+// https://learn.microsoft.com/nuget/api/registration-base-url-resource
+const (
+	inlineLimit = 128
+	pageSize    = 64
+)
+
+// unlistedPublished is the published time nuget.org reports for an unlisted
+// version.
+const unlistedPublished = "1900-01-01T00:00:00+00:00"
+
+// registrationURLs builds the URLs of one hive of a registry.
+type registrationURLs struct {
+	hive string // .../v3/registration/ or .../v3/registration-semver2/
+	flat string // .../v3-flatcontainer/
+}
+
+func (u registrationURLs) index(idKey string) string { return u.hive + idKey + "/index.json" }
+func (u registrationURLs) page(idKey, lower, upper string) string {
+	return u.hive + idKey + "/page/" + lower + "/" + upper + ".json"
+}
+func (u registrationURLs) leaf(idKey, versionKey string) string {
+	return u.hive + idKey + "/" + versionKey + ".json"
+}
+func (u registrationURLs) content(idKey, versionKey string) string {
+	return u.flat + idKey + "/" + versionKey + "/" + idKey + "." + versionKey + ".nupkg"
+}
+
+func newRegistrationURLs(publicURL string, semver2 bool) registrationURLs {
+	hive := publicURL + "/v3/registration/"
+	if semver2 {
+		hive = publicURL + "/v3/registration-semver2/"
+	}
+	return registrationURLs{hive: hive, flat: publicURL + "/v3-flatcontainer/"}
+}
+
+type catalogDependency struct {
+	ID           string `json:"@id"`
+	Type         string `json:"@type"`
+	DependencyID string `json:"id"`
+	Range        string `json:"range,omitempty"`
+	Registration string `json:"registration"`
+}
+
+type catalogDependencyGroup struct {
+	ID              string              `json:"@id"`
+	Type            string              `json:"@type"`
+	TargetFramework string              `json:"targetFramework,omitempty"`
+	Dependencies    []catalogDependency `json:"dependencies,omitempty"`
+}
+
+type catalogEntry struct {
+	ID                       string                   `json:"@id"`
+	Type                     string                   `json:"@type"`
+	Authors                  string                   `json:"authors"`
+	DependencyGroups         []catalogDependencyGroup `json:"dependencyGroups,omitempty"`
+	Description              string                   `json:"description"`
+	IconURL                  string                   `json:"iconUrl,omitempty"`
+	PackageID                string                   `json:"id"`
+	Language                 string                   `json:"language,omitempty"`
+	LicenseURL               string                   `json:"licenseUrl,omitempty"`
+	LicenseExpression        string                   `json:"licenseExpression,omitempty"`
+	Listed                   bool                     `json:"listed"`
+	MinClientVersion         string                   `json:"minClientVersion,omitempty"`
+	PackageContent           string                   `json:"packageContent"`
+	ProjectURL               string                   `json:"projectUrl,omitempty"`
+	Published                string                   `json:"published"`
+	RequireLicenseAcceptance bool                     `json:"requireLicenseAcceptance"`
+	Summary                  string                   `json:"summary,omitempty"`
+	Tags                     []string                 `json:"tags"`
+	Title                    string                   `json:"title,omitempty"`
+	Version                  string                   `json:"version"`
+}
+
+type registrationLeaf struct {
+	ID              string       `json:"@id"`
+	Type            string       `json:"@type"`
+	CommitID        string       `json:"commitId"`
+	CommitTimeStamp string       `json:"commitTimeStamp"`
+	CatalogEntry    catalogEntry `json:"catalogEntry"`
+	PackageContent  string       `json:"packageContent"`
+	Registration    string       `json:"registration"`
+}
+
+type registrationPage struct {
+	ID              string             `json:"@id"`
+	Type            string             `json:"@type"`
+	CommitID        string             `json:"commitId"`
+	CommitTimeStamp string             `json:"commitTimeStamp"`
+	Count           int                `json:"count"`
+	Items           []registrationLeaf `json:"items,omitempty"`
+	Lower           string             `json:"lower"`
+	Parent          string             `json:"parent"`
+	Upper           string             `json:"upper"`
+}
+
+type registrationIndex struct {
+	ID              string             `json:"@id"`
+	Type            []string           `json:"@type"`
+	CommitID        string             `json:"commitId"`
+	CommitTimeStamp string             `json:"commitTimeStamp"`
+	Count           int                `json:"count"`
+	Items           []registrationPage `json:"items"`
+}
+
+// standaloneLeaf is a registration leaf document, which names its catalog
+// entry by URL.
+type standaloneLeaf struct {
+	ID             string `json:"@id"`
+	Type           string `json:"@type"`
+	CatalogEntry   string `json:"catalogEntry"`
+	Listed         bool   `json:"listed"`
+	PackageContent string `json:"packageContent"`
+	Published      string `json:"published"`
+	Registration   string `json:"registration"`
+}
+
+func timestamp(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000") + "+00:00"
+}
+
+func publishedOf(v nugetpackage.Version) string {
+	if !v.Listed {
+		return unlistedPublished
+	}
+	return timestamp(v.CreatedAt)
+}
+
+// entryFor builds the catalog entry of a version. A hosted registry has no
+// catalog, so the entry is identified by its leaf URL.
+func entryFor(urls registrationURLs, pkg nugetpackage.Package, v nugetpackage.Version) catalogEntry {
+	leaf := urls.leaf(pkg.Key, v.VersionKey)
+	md := v.Metadata
+	e := catalogEntry{
+		ID:                       leaf,
+		Type:                     "PackageDetails",
+		Authors:                  md.Authors,
+		Description:              md.Description,
+		IconURL:                  md.IconURL,
+		PackageID:                pkg.DisplayID,
+		Language:                 md.Language,
+		LicenseURL:               md.LicenseURL,
+		Listed:                   v.Listed,
+		MinClientVersion:         md.MinClientVersion,
+		PackageContent:           urls.content(pkg.Key, v.VersionKey),
+		ProjectURL:               md.ProjectURL,
+		Published:                publishedOf(v),
+		RequireLicenseAcceptance: md.RequireLicenseAcceptance,
+		Summary:                  md.Summary,
+		Tags:                     strings.Fields(md.Tags),
+		Title:                    md.Title,
+		Version:                  v.VersionKey,
+	}
+	if md.LicenseType == "expression" {
+		e.LicenseExpression = md.License
+	}
+	for _, g := range md.DependencyGroups {
+		groupID := leaf + "#dependencyGroup"
+		if g.TargetFramework != "" {
+			groupID += "/" + g.TargetFramework
+		}
+		group := catalogDependencyGroup{ID: groupID, Type: "PackageDependencyGroup", TargetFramework: g.TargetFramework}
+		for _, d := range g.Dependencies {
+			group.Dependencies = append(group.Dependencies, catalogDependency{
+				ID: groupID + "/" + d.ID, Type: "PackageDependency", DependencyID: d.ID, Range: d.Range,
+				Registration: urls.index(nugetpackage.IDKey(d.ID)),
+			})
+		}
+		e.DependencyGroups = append(e.DependencyGroups, group)
+	}
+	return e
+}
+
+func leafFor(urls registrationURLs, pkg nugetpackage.Package, v nugetpackage.Version) registrationLeaf {
+	return registrationLeaf{
+		ID: urls.leaf(pkg.Key, v.VersionKey), Type: "Package",
+		CommitID: v.ID, CommitTimeStamp: timestamp(v.CreatedAt),
+		CatalogEntry:   entryFor(urls, pkg, v),
+		PackageContent: urls.content(pkg.Key, v.VersionKey),
+		Registration:   urls.index(pkg.Key),
+	}
+}
+
+// hiveVersions returns the versions a registration hive serves, oldest first:
+// the plain hive leaves out SemVer 2.0.0 packages, which older clients cannot
+// read.
+func hiveVersions(versions []nugetpackage.Version, semver2 bool) []nugetpackage.Version {
+	out := make([]nugetpackage.Version, 0, len(versions))
+	for _, v := range sortedVersions(versions) {
+		if semver2 || !v.IsSemVer2 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// chunks splits versions into the registration pages: one page below
+// inlineLimit versions, else pages of pageSize.
+func chunks(versions []nugetpackage.Version) [][]nugetpackage.Version {
+	size := pageSize
+	if len(versions) < inlineLimit {
+		size = len(versions)
+	}
+	var out [][]nugetpackage.Version
+	for len(versions) > 0 {
+		n := min(size, len(versions))
+		out = append(out, versions[:n])
+		versions = versions[n:]
+	}
+	return out
+}
+
+func newestCommit(versions []nugetpackage.Version) (id, at string) {
+	var latest nugetpackage.Version
+	for _, v := range versions {
+		if v.CreatedAt.After(latest.CreatedAt) {
+			latest = v
+		}
+	}
+	return latest.ID, timestamp(latest.CreatedAt)
+}
+
+// registrationVersions loads the versions of id a hive serves, or answers the
+// error and reports false.
+func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, id string, semver2 bool) (nugetpackage.Package, []nugetpackage.Version, bool) {
+	pkg, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, id)
+	switch {
+	case errors.Is(err, nugetpackage.ErrNotFound):
+		c.String(http.StatusNotFound, "package not found")
+		return pkg, nil, false
+	case err != nil:
+		lookupFailed(c, "registration "+id, err)
+		return pkg, nil, false
+	}
+	versions = hiveVersions(versions, semver2)
+	if len(versions) == 0 {
+		c.String(http.StatusNotFound, "package not found")
+		return pkg, nil, false
+	}
+	return pkg, versions, true
+}
+
+// ServeRegistrationIndex serves id's registration index from the hosted
+// registry reg: one inline page below 128 versions, else pages of 64 that
+// the client fetches from ServeRegistrationPage. semver2 selects the hive
+// that includes SemVer 2.0.0 packages.
+func (e *Handler) ServeRegistrationIndex(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id string) {
+	pkg, versions, ok := e.registrationVersions(c, reg, id, semver2)
+	if !ok {
+		return
+	}
+	urls := newRegistrationURLs(publicURL, semver2)
+	commit, at := newestCommit(versions)
+	index := registrationIndex{
+		ID:       urls.index(pkg.Key),
+		Type:     []string{"catalog:CatalogRoot", "PackageRegistration", "catalog:Permalink"},
+		CommitID: commit, CommitTimeStamp: at,
+	}
+	inline := len(versions) < inlineLimit
+	for _, chunk := range chunks(versions) {
+		lower, upper := chunk[0].VersionKey, chunk[len(chunk)-1].VersionKey
+		pageCommit, pageAt := newestCommit(chunk)
+		page := registrationPage{
+			ID: urls.page(pkg.Key, lower, upper), Type: "catalog:CatalogPage",
+			CommitID: pageCommit, CommitTimeStamp: pageAt,
+			Count: len(chunk), Lower: lower, Upper: upper, Parent: urls.index(pkg.Key),
+		}
+		if inline {
+			for _, v := range chunk {
+				page.Items = append(page.Items, leafFor(urls, pkg, v))
+			}
+		}
+		index.Items = append(index.Items, page)
+	}
+	index.Count = len(index.Items)
+	c.JSON(http.StatusOK, index)
+}
+
+// ServeRegistrationPage serves one page of id's registration: the versions
+// from lower to upper inclusive.
+func (e *Handler) ServeRegistrationPage(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, lower, upper string) {
+	pkg, versions, ok := e.registrationVersions(c, reg, id, semver2)
+	if !ok {
+		return
+	}
+	urls := newRegistrationURLs(publicURL, semver2)
+	var items []nugetpackage.Version
+	for _, v := range versions {
+		if nugetpackage.CompareKeys(v.VersionKey, lower) >= 0 && nugetpackage.CompareKeys(v.VersionKey, upper) <= 0 {
+			items = append(items, v)
+		}
+	}
+	if len(items) == 0 {
+		c.String(http.StatusNotFound, "page not found")
+		return
+	}
+	commit, at := newestCommit(items)
+	page := registrationPage{
+		ID: urls.page(pkg.Key, lower, upper), Type: "catalog:CatalogPage",
+		CommitID: commit, CommitTimeStamp: at,
+		Count: len(items), Lower: lower, Upper: upper, Parent: urls.index(pkg.Key),
+	}
+	for _, v := range items {
+		page.Items = append(page.Items, leafFor(urls, pkg, v))
+	}
+	c.JSON(http.StatusOK, page)
+}
+
+// ServeRegistrationLeaf serves the registration leaf of one version. The
+// version may be spelled any way NuGet reads as that version.
+func (e *Handler) ServeRegistrationLeaf(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, version string) {
+	pkg, v, err := e.Store.GetVersion(c.Request.Context(), reg.TenantID, reg.ID, id, version)
+	switch {
+	case errors.Is(err, nugetpackage.ErrNotFound):
+		c.String(http.StatusNotFound, "package not found")
+		return
+	case err != nil:
+		lookupFailed(c, "registration leaf "+id+" "+version, err)
+		return
+	}
+	if v.IsSemVer2 && !semver2 {
+		c.String(http.StatusNotFound, "package not found")
+		return
+	}
+	urls := newRegistrationURLs(publicURL, semver2)
+	leaf := urls.leaf(pkg.Key, v.VersionKey)
+	c.JSON(http.StatusOK, standaloneLeaf{
+		ID: leaf, Type: "Package", CatalogEntry: leaf, Listed: v.Listed,
+		PackageContent: urls.content(pkg.Key, v.VersionKey), Published: publishedOf(v),
+		Registration: urls.index(pkg.Key),
+	})
+}

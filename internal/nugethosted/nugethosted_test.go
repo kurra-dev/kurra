@@ -1,436 +1,397 @@
 package nugethosted_test
 
 import (
-	"archive/zip"
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/nugethosted"
-	"github.com/kurra-dev/kurra/internal/nugetpackage"
-	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/nuget"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
-	"github.com/kurra-dev/kurra/internal/tenancy"
-	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// fakeNuGetPackageStore is an in-memory nugetpackage.Store, keyed by
-// tenantID+id.
-type fakeNuGetPackageStore struct {
-	mu       sync.Mutex
-	packages map[string]*nugetpackage.Package
-	versions map[string]map[string]nugetpackage.Version
+type serviceIndex struct {
+	Version   string `json:"version"`
+	Resources []struct {
+		ID   string `json:"@id"`
+		Type string `json:"@type"`
+	} `json:"resources"`
 }
 
-func newFakeNuGetPackageStore() *fakeNuGetPackageStore {
-	return &fakeNuGetPackageStore{
-		packages: make(map[string]*nugetpackage.Package),
-		versions: make(map[string]map[string]nugetpackage.Version),
-	}
-}
-
-func nugetPkgKey(tenantID, id string) string { return tenantID + "/" + id }
-
-func (f *fakeNuGetPackageStore) GetPackage(ctx context.Context, tenantID, id string) (nugetpackage.Package, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p, ok := f.packages[nugetPkgKey(tenantID, id)]
-	if !ok {
-		return nugetpackage.Package{}, nugetpackage.ErrNotFound
-	}
-	return *p, nil
-}
-
-func (f *fakeNuGetPackageStore) PublishVersion(ctx context.Context, tenantID, id string, v nugetpackage.Version, store func(ctx context.Context) error) (nugetpackage.Package, nugetpackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	key := nugetPkgKey(tenantID, id)
-	if _, exists := f.versions[key][v.Version]; exists {
-		return nugetpackage.Package{}, nugetpackage.Version{}, nugetpackage.ErrVersionExists
-	}
-	// Holding f.mu across store stands in for the claim's row lock.
-	if err := store(ctx); err != nil {
-		return nugetpackage.Package{}, nugetpackage.Version{}, err
-	}
-	p, ok := f.packages[key]
-	if !ok {
-		p = &nugetpackage.Package{ID: key, TenantID: tenantID, PackageID: id, CreatedAt: time.Now()}
-		f.packages[key] = p
-		f.versions[key] = map[string]nugetpackage.Version{}
-	}
-	v.CreatedAt = time.Now()
-	f.versions[key][v.Version] = v
-	p.UpdatedAt = time.Now()
-	return *p, v, nil
-}
-
-func (f *fakeNuGetPackageStore) GetVersion(ctx context.Context, tenantID, id, version string) (nugetpackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := nugetPkgKey(tenantID, id)
-	if _, ok := f.packages[key]; !ok {
-		return nugetpackage.Version{}, nugetpackage.ErrNotFound
-	}
-	v, ok := f.versions[key][version]
-	if !ok {
-		return nugetpackage.Version{}, nugetpackage.ErrNotFound
-	}
-	return v, nil
-}
-
-func (f *fakeNuGetPackageStore) ListVersions(ctx context.Context, tenantID, id string) ([]nugetpackage.Version, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := nugetPkgKey(tenantID, id)
-	if _, ok := f.packages[key]; !ok {
-		return nil, nugetpackage.ErrNotFound
-	}
-	var out []nugetpackage.Version
-	for _, v := range f.versions[key] {
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-func (f *fakeNuGetPackageStore) DeleteVersion(ctx context.Context, tenantID, id, version string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	key := nugetPkgKey(tenantID, id)
-	if _, ok := f.versions[key][version]; !ok {
-		return nugetpackage.ErrNotFound
-	}
-	delete(f.versions[key], version)
-	if len(f.versions[key]) == 0 {
-		delete(f.packages, key)
-	}
-	return nil
-}
-
-var _ nugetpackage.Store = (*fakeNuGetPackageStore)(nil)
-
-type fakeTokenStore struct {
-	validToken string
-	principal  auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
-	if plaintext != f.validToken {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return f.principal, nil
-}
-func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
-type fakeEntitlement struct{ licensed bool }
-
-func (f *fakeEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
-	return f.licensed, nil
-}
-
-func newNuGetPublishTestDeps(t *testing.T, licensed bool) api.Deps {
+func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	t.Helper()
-	store := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(nuget.New())
-	packages := newFakeNuGetPackageStore()
-	gw := cache.New(reg, store)
-
-	return api.Deps{
-		Registry: reg,
-		Gateway:  gw,
-		Tokens: &fakeTokenStore{
-			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
-		NuGetHosted:          &nugethosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: &fakeEntitlement{licensed: licensed}},
-		Usage:                &fakeUsageStore{},
-		RateLimitTokens:      ratelimit.NewTokenBucket(),
-		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, rec.Body.String())
 	}
+	return v
 }
 
-// buildNupkg builds a minimal, real .nupkg (a zip with one *.nuspec
-// entry) — real enough for parseNupkg's own zip+XML parsing to exercise
-// for real, not a hand-built shortcut around it.
-func buildNupkg(t *testing.T, id, version string) []byte {
+func versionsOf(t *testing.T, rec *httptest.ResponseRecorder) []string {
 	t.Helper()
-	return buildNupkgWithDescription(t, id, version, "A test package")
-}
-
-// buildNupkgWithDescription is buildNupkg with a chosen description, so two
-// pushes of one id/version can carry different bytes.
-func buildNupkgWithDescription(t *testing.T, id, version, description string) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.Create(id + ".nuspec")
-	if err != nil {
-		t.Fatalf("create nuspec entry: %v", err)
-	}
-	nuspec := `<?xml version="1.0"?>
-<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-  <metadata>
-    <id>` + id + `</id>
-    <version>` + version + `</version>
-    <authors>Acme</authors>
-    <description>` + description + `</description>
-  </metadata>
-</package>`
-	if _, err := w.Write([]byte(nuspec)); err != nil {
-		t.Fatalf("write nuspec: %v", err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatalf("close zip: %v", err)
-	}
-	return buf.Bytes()
-}
-
-func doPushRequest(t *testing.T, router http.Handler, token string, nupkgBytes []byte) *httptest.ResponseRecorder {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, newPushRequest(t, token, nupkgBytes))
-	return rec
-}
-
-func newPushRequest(t *testing.T, token string, nupkgBytes []byte) *http.Request {
-	t.Helper()
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	part, err := mw.CreateFormFile("package", "package.nupkg")
-	if err != nil {
-		t.Fatalf("create form file: %v", err)
-	}
-	if _, err := part.Write(nupkgBytes); err != nil {
-		t.Fatalf("write form file: %v", err)
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPut, "/nuget/v3/push", &body)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+token)
-	return req
-}
-
-func doNuGetRequest(router http.Handler, method, path, token string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
-}
-
-func TestNuGetPush_ThenGetVersionsAndPackage(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	nupkg := buildNupkg(t, "Acme.Widgets", "1.0.0")
-	rec := doPushRequest(t, router, "cg_test", nupkg)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("push status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	rec = doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/index.json", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("versions GET status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var versionsDoc struct {
+	requireStatus(t, rec, http.StatusOK)
+	return decode[struct {
 		Versions []string `json:"versions"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &versionsDoc); err != nil {
-		t.Fatalf("invalid versions JSON: %v", err)
-	}
-	if len(versionsDoc.Versions) != 1 || versionsDoc.Versions[0] != "1.0.0" {
-		t.Fatalf("versions = %v, want [1.0.0]", versionsDoc.Versions)
-	}
-
-	rec = doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg", "cg_test")
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nupkg) {
-		t.Fatalf("package GET: status = %d, len = %d, want %d", rec.Code, rec.Body.Len(), len(nupkg))
-	}
+	}](t, rec).Versions
 }
 
-func TestNuGetPush_DuplicateVersion_Returns409(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// A pushed package is served by the service index, the flat container and its
+// nuspec, all under the registry's own prefix.
+func TestPushThenRead(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		nupkg := buildNupkg(t, pkgOpts{id: "Acme.Widgets", version: "1.0.0"})
+		mustPush(t, router, nupkg)
 
-	nupkg := buildNupkg(t, "Acme.Widgets", "1.0.0")
-	if rec := doPushRequest(t, router, "cg_test", nupkg); rec.Code != http.StatusCreated {
-		t.Fatalf("first push: status = %d", rec.Code)
-	}
-	rec := doPushRequest(t, router, "cg_test", buildNupkgWithDescription(t, "Acme.Widgets", "1.0.0", "different bytes"))
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("re-push same version: status = %d, want 409", rec.Code)
-	}
-
-	// The rejected re-push must not touch the original .nupkg.
-	rec = doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg", "cg_test")
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nupkg) {
-		t.Fatalf("original .nupkg after rejected re-push: status = %d, len = %d, want 200 and the original %d bytes", rec.Code, rec.Body.Len(), len(nupkg))
-	}
-}
-
-// failingPublishStore fails every PublishVersion with a non-duplicate error.
-type failingPublishStore struct{ *fakeNuGetPackageStore }
-
-var errPublishFailed = errors.New("database unavailable")
-
-func (f failingPublishStore) PublishVersion(ctx context.Context, tenantID, id string, v nugetpackage.Version, store func(ctx context.Context) error) (nugetpackage.Package, nugetpackage.Version, error) {
-	return nugetpackage.Package{}, nugetpackage.Version{}, errPublishFailed
-}
-
-// A push that fails for any reason other than a duplicate must not
-// overwrite or delete the .nupkg already stored for that version.
-func TestNuGetPush_FailedPushKeepsOriginalPackage(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-	ext := deps.NuGetHosted.(*nugethosted.Handler)
-
-	nupkg := buildNupkg(t, "Acme.Widgets", "1.0.0")
-	if rec := doPushRequest(t, router, "cg_test", nupkg); rec.Code != http.StatusCreated {
-		t.Fatalf("first push: status = %d", rec.Code)
-	}
-
-	packages := ext.Store.(*fakeNuGetPackageStore)
-	ext.Store = failingPublishStore{packages}
-	if rec := doPushRequest(t, router, "cg_test", buildNupkgWithDescription(t, "Acme.Widgets", "1.0.0", "different bytes")); rec.Code != http.StatusBadGateway {
-		t.Fatalf("failing re-push: status = %d, want 502, body = %s", rec.Code, rec.Body.String())
-	}
-	ext.Store = packages
-
-	rec := doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg", "cg_test")
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nupkg) {
-		t.Fatalf("original .nupkg after failed re-push: status = %d, len = %d, want 200 and the original %d bytes", rec.Code, rec.Body.Len(), len(nupkg))
-	}
-}
-
-// TestNuGetPush_RejectsPathTraversal is the regression test for the
-// security-audit finding that meta.ID/meta.Version — parsed from the
-// uploaded package's own embedded .nuspec, fully attacker-controlled —
-// flowed straight into the storage key with no traversal check.
-func TestNuGetPush_RejectsPathTraversal(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	t.Run("traversal in id", func(t *testing.T) {
-		rec := doPushRequest(t, router, "cg_test", buildNupkg(t, "../../../etc/evil", "1.0.0"))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		idx := decode[serviceIndex](t, get(router, hostedURL+"/v3/index.json"))
+		types := map[string]string{}
+		for _, r := range idx.Resources {
+			types[r.Type] = r.ID
+			if !strings.HasPrefix(r.ID, publicBase+hostedURL+"/") {
+				t.Errorf("resource %s = %q, want a URL under %s", r.Type, r.ID, publicBase+hostedURL)
+			}
+			if strings.HasPrefix(r.Type, "RepositorySignatures") {
+				t.Errorf("the service index advertises %s, which makes .NET demand repository-signed packages", r.Type)
+			}
 		}
-	})
+		for _, want := range []string{"PackagePublish/2.0.0", "PackageBaseAddress/3.0.0", "RegistrationsBaseUrl", "RegistrationsBaseUrl/3.6.0", "SearchQueryService", "SearchQueryService/3.5.0", "SearchAutocompleteService"} {
+			if types[want] == "" {
+				t.Errorf("the service index has no %s resource", want)
+			}
+		}
+		if got := types["PackageBaseAddress/3.0.0"]; got != publicBase+hostedURL+"/v3-flatcontainer/" {
+			t.Errorf("PackageBaseAddress = %q", got)
+		}
 
-	t.Run("traversal in version", func(t *testing.T) {
-		rec := doPushRequest(t, router, "cg_test", buildNupkg(t, "Acme.Widgets", "../../../1.0.0"))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
+		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 1 || got[0] != "1.0.0" {
+			t.Fatalf("versions = %v, want [1.0.0]", got)
+		}
+		rec := get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
+		requireStatus(t, rec, http.StatusOK)
+		if !bytes.Equal(rec.Body.Bytes(), nupkg) {
+			t.Fatal("the served .nupkg differs from the pushed bytes")
+		}
+		rec = get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec")
+		requireStatus(t, rec, http.StatusOK)
+		if !strings.HasPrefix(rec.Body.String(), `<?xml version="1.0"?>`) || !strings.Contains(rec.Body.String(), "<id>Acme.Widgets</id>") {
+			t.Fatalf("the served nuspec is not the pushed XML: %s", rec.Body.String())
 		}
 	})
 }
 
-func TestNuGetPush_UnlicensedOrgForbidden(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, false)
-	router := api.NewRouter(deps)
-
-	rec := doPushRequest(t, router, "cg_test", buildNupkg(t, "Acme.Widgets", "1.0.0"))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("unlicensed push: status = %d, want 403", rec.Code)
-	}
+// HEAD is answered on the flat container, as NuGet.Client probes with it.
+func TestFlatContainerHead(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		nupkg := simple(t, "Acme.Widgets", "1.0.0")
+		mustPush(t, router, nupkg)
+		// net/http drops the body of a JSON answer to a HEAD; the file routes
+		// must not even read it.
+		requireStatus(t, request(router, http.MethodHead, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", "cg_test", nil, nil), http.StatusOK)
+		for _, path := range []string{
+			"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
+			"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec",
+		} {
+			rec := request(router, http.MethodHead, hostedURL+path, "cg_test", nil, nil)
+			requireStatus(t, rec, http.StatusOK)
+			if rec.Body.Len() != 0 {
+				t.Errorf("HEAD %s returned a body", path)
+			}
+			if rec.Header().Get("Content-Length") == "" {
+				t.Errorf("HEAD %s has no Content-Length", path)
+			}
+		}
+	})
 }
 
-// A license that lapses after pushing refuses new pushes but keeps the
-// package readable and removable.
-func TestNuGet_LapsedLicenseKeepsReadsAndDelete(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// Versions are keyed as NuGet normalizes them, ids case-insensitively.
+func TestCanonicalVersionsAndCaseInsensitiveIDs(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0"))
+		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 1 || got[0] != "1.0.0" {
+			t.Fatalf("a push of 1.0 lists as %v, want [1.0.0]", got)
+		}
+		// Every other spelling of that version is a duplicate.
+		for _, v := range []string{"1.0.0", "1.0.0.0", "01.0.0", "1.0.0+build.5", "1"} {
+			rec := push(router, hostedURL, simple(t, "ACME.WIDGETS", v), t)
+			if rec.Code != http.StatusConflict {
+				t.Errorf("push of %s over 1.0: status = %d, want 409 (body: %s)", v, rec.Code, rec.Body.String())
+			}
+		}
+		// A different case of the id is the same package; a prerelease label is
+		// compared without case and listed in lowercase.
+		mustPush(t, router, simple(t, "acme.widgets", "2.0.0-Beta.1"))
+		if rec := push(router, hostedURL, simple(t, "Acme.Widgets", "2.0.0-beta.01"), t); rec.Code != http.StatusConflict {
+			t.Fatalf("push of 2.0.0-beta.01 over 2.0.0-Beta.1: status = %d, want 409", rec.Code)
+		}
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.2.3.4"))
+		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/ACME.Widgets/index.json")); strings.Join(got, ",") != "1.0.0,1.2.3.4,2.0.0-beta.1" {
+			t.Fatalf("versions = %v, want 1.0.0, 1.2.3.4, 2.0.0-beta.1 in NuGet order", got)
+		}
 
-	nupkg := buildNupkg(t, "Acme.Widgets", "1.0.0")
-	if rec := doPushRequest(t, router, "cg_test", nupkg); rec.Code != http.StatusCreated {
-		t.Fatalf("push while licensed: status = %d", rec.Code)
-	}
-
-	deps.NuGetHosted.(*nugethosted.Handler).Entitlement.(*fakeEntitlement).licensed = false
-
-	rec := doPushRequest(t, router, "cg_test", buildNupkg(t, "Acme.Widgets", "2.0.0"))
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Fatalf("push in a lapse: status = %d, body = %q, want 403 naming the license", rec.Code, rec.Body.String())
-	}
-
-	rec = doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/index.json", "cg_test")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "1.0.0") {
-		t.Fatalf("versions in a lapse: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	rec = doNuGetRequest(router, http.MethodGet, "/nuget/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg", "cg_test")
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), nupkg) {
-		t.Fatalf("package in a lapse: status = %d, len = %d", rec.Code, rec.Body.Len())
-	}
-
-	rec = doNuGetRequest(router, http.MethodDelete, "/nuget/v3/push/acme.widgets/1.0.0", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete in a lapse: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+		// The client asks for the lowercase normalized version; any spelling
+		// finds it.
+		for _, v := range []string{"2.0.0-beta.1", "2.0.0-Beta.1", "2.0.0-BETA.1+meta"} {
+			p := "/v3-flatcontainer/acme.widgets/" + v + "/acme.widgets." + v + ".nupkg"
+			requireStatus(t, get(router, hostedURL+p), http.StatusOK)
+		}
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0/acme.widgets.1.0.nupkg"), http.StatusOK)
+		// The file name must restate the version, and name the id.
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.2.0.0-beta.1.nupkg"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/other.1.0.0.nupkg"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/not-a-version/acme.widgets.not-a-version.nupkg"), http.StatusNotFound)
+	})
 }
 
-func TestNuGetDelete_RemovesVersion(t *testing.T) {
-	deps := newNuGetPublishTestDeps(t, true)
-	router := api.NewRouter(deps)
+// A true duplicate answers 409 and the original package is untouched.
+func TestDuplicatePushKeepsOriginal(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		original := buildNupkg(t, pkgOpts{id: "Acme.Widgets", version: "1.0.0", description: "original"})
+		mustPush(t, router, original)
 
-	if rec := doPushRequest(t, router, "cg_test", buildNupkg(t, "Acme.Widgets", "1.0.0")); rec.Code != http.StatusCreated {
-		t.Fatalf("push: status = %d", rec.Code)
-	}
+		rec := push(router, hostedURL, buildNupkg(t, pkgOpts{id: "Acme.Widgets", version: "1.0.0", description: "different bytes"}), t)
+		requireStatus(t, rec, http.StatusConflict)
+		// An identical re-push is a duplicate too: --skip-duplicate relies on it.
+		requireStatus(t, push(router, hostedURL, original, t), http.StatusConflict)
 
-	rec := doNuGetRequest(router, http.MethodDelete, "/nuget/v3/push/acme.widgets/1.0.0", "cg_test")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	// A second delete of the same (now-gone) version 404s — verified
-	// directly against the extension rather than round-tripping through
-	// the GET fallthrough, which would (correctly) fall through to a
-	// real live-network fetch against api.nuget.org once nothing
-	// remains published: real behavior, but not something a unit test
-	// should depend on network access for.
-	rec = doNuGetRequest(router, http.MethodDelete, "/nuget/v3/push/acme.widgets/1.0.0", "cg_test")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("re-delete of an already-gone version: status = %d, want 404", rec.Code)
-	}
+		rec = get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
+		requireStatus(t, rec, http.StatusOK)
+		if !bytes.Equal(rec.Body.Bytes(), original) {
+			t.Fatal("the original .nupkg changed after a rejected re-push")
+		}
+	})
 }
 
-func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
-	return nil, nil
+// Routes exist only under /nuget/<slug>/, and an unknown or removed slug is a
+// 404 that never reaches nuget.org.
+func TestRoutingAndNoFallthrough(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+
+		for _, path := range []string{
+			"/nuget/v3/index.json",
+			"/nuget/v3-flatcontainer/acme.widgets/index.json",
+			"/nuget/v3-flatcontainer/newtonsoft.json/index.json",
+			"/nuget/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
+			"/nuget/nope/v3/index.json",
+			"/nuget/" + hostedSlug,
+		} {
+			requireStatus(t, get(router, path), http.StatusNotFound)
+		}
+		rec := request(router, http.MethodPut, "/nuget/v3/push", "cg_test", nil, nil)
+		requireStatus(t, rec, http.StatusNotFound)
+
+		// A hosted miss is a 404, never an answer from the mirror.
+		before := e.upstreamHits.Load()
+		for _, path := range []string{
+			hostedURL + "/v3-flatcontainer/newtonsoft.json/index.json",
+			hostedURL + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg",
+			hostedURL + "/v3-flatcontainer/acme.widgets/9.9.9/acme.widgets.9.9.9.nupkg",
+			hostedURL + "/v3/registration/newtonsoft.json/index.json",
+		} {
+			requireStatus(t, get(router, path), http.StatusNotFound)
+		}
+		if got := e.upstreamHits.Load(); got != before {
+			t.Fatalf("%d requests reached the upstream for hosted misses", got-before)
+		}
+
+		// A removed registry is a 404 everywhere.
+		e.removeRegistry()
+		requireStatus(t, get(router, hostedURL+"/v3/index.json"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusNotFound)
+		requireStatus(t, push(router, hostedURL, simple(t, "Acme.Other", "1.0.0"), t), http.StatusNotFound)
+	})
+}
+
+// A registry belongs to a tenant: another tenant's token finds nothing, and
+// the same id in two registries is two packages.
+func TestTenantAndRegistryIsolation(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+
+		rec := request(router, http.MethodGet, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", tokenOther, nil, nil)
+		requireStatus(t, rec, http.StatusNotFound)
+		req := newPush(t, hostedURL, tokenOther, simple(t, "Acme.Widgets", "9.0.0"))
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		requireStatus(t, rec, http.StatusNotFound)
+
+		secondURL := "/nuget/" + otherSlug
+		requireStatus(t, get(router, secondURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusNotFound)
+		requireStatus(t, push(router, secondURL, simple(t, "Acme.Widgets", "2.0.0"), t), http.StatusCreated)
+		// The first registry's 1.0.0 can be pushed to the second as well.
+		requireStatus(t, push(router, secondURL, simple(t, "Acme.Widgets", "1.0.0"), t), http.StatusCreated)
+		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 1 {
+			t.Fatalf("the first registry lists %v, want only its own 1.0.0", got)
+		}
+		if got := versionsOf(t, get(router, secondURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 2 {
+			t.Fatalf("the second registry lists %v, want 1.0.0 and 2.0.0", got)
+		}
+	})
+}
+
+// Writes need nuget:publish, and a mirror takes none.
+func TestPermissionsAndMirrorWrites(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, newPush(t, hostedURL, tokenReader, simple(t, "Acme.Other", "1.0.0")))
+		requireStatus(t, rec, http.StatusForbidden)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenReader, nil, nil), http.StatusForbidden)
+		// The read-only token reads.
+		requireStatus(t, request(router, http.MethodGet, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", tokenReader, nil, nil), http.StatusOK)
+
+		mirrorURL := "/nuget/" + mirrorSlug
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, newPush(t, mirrorURL, "cg_test", simple(t, "Acme.Other", "1.0.0")))
+		requireStatus(t, rec, http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodDelete, mirrorURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusMethodNotAllowed)
+
+		// No credentials: a Basic challenge, as NuGet.Client expects.
+		rec = request(router, http.MethodGet, hostedURL+"/v3/index.json", "", nil, nil)
+		requireStatus(t, rec, http.StatusUnauthorized)
+		if got := rec.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Basic") {
+			t.Fatalf("WWW-Authenticate = %q, want a Basic challenge", got)
+		}
+	})
+}
+
+// The mirror is a registry too: its service index points at its own prefix
+// and drops the publish and signature resources, and it keeps serving the
+// upstream's version lists.
+func TestMirrorServiceIndexAndVersions(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mirrorURL := "/nuget/" + mirrorSlug
+		idx := decode[serviceIndex](t, get(router, mirrorURL+"/v3/index.json"))
+		var base string
+		for _, r := range idx.Resources {
+			switch {
+			case strings.HasPrefix(r.Type, "PackageBaseAddress"):
+				base = r.ID
+			case strings.HasPrefix(r.Type, "PackagePublish"), strings.HasPrefix(r.Type, "RepositorySignatures"):
+				t.Errorf("the mirror's service index has %s", r.Type)
+			}
+		}
+		if base != publicBase+mirrorURL+"/v3-flatcontainer/" {
+			t.Fatalf("PackageBaseAddress = %q, want the mirror's own prefix", base)
+		}
+		if got := versionsOf(t, get(router, mirrorURL+"/v3-flatcontainer/Newtonsoft.Json/index.json")); len(got) != 1 || got[0] != "13.0.3" {
+			t.Fatalf("mirror versions = %v", got)
+		}
+		// A mirror serves no registration or search of its own.
+		requireStatus(t, get(router, mirrorURL+"/v3/search?q=x"), http.StatusNotFound)
+		requireStatus(t, get(router, mirrorURL+"/v3/registration/x/index.json"), http.StatusNotFound)
+	})
+}
+
+// Generated URLs use the configured base URL, never the request's Host.
+func TestGeneratedURLsUseBaseURL(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+		req := httptest.NewRequest(http.MethodGet, hostedURL+"/v3/registration/acme.widgets/index.json", nil)
+		req.Host = "evil.example.net"
+		req.Header.Set("X-Forwarded-Proto", "http")
+		req.Header.Set("X-Forwarded-Host", "evil.example.net")
+		req.Header.Set("Authorization", "Bearer cg_test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		requireStatus(t, rec, http.StatusOK)
+		if strings.Contains(rec.Body.String(), "evil.example.net") || !strings.Contains(rec.Body.String(), publicBase+hostedURL+"/v3/registration/acme.widgets/1.0.0.json") {
+			t.Fatalf("registration URLs are not built on the base URL: %s", rec.Body.String())
+		}
+		for _, path := range []string{"/v3/index.json", "/v3/search"} {
+			req := httptest.NewRequest(http.MethodGet, hostedURL+path, nil)
+			req.Host = "evil.example.net"
+			req.Header.Set("Authorization", "Bearer cg_test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if strings.Contains(rec.Body.String(), "evil.example.net") {
+				t.Fatalf("%s names the request's Host: %s", path, rec.Body.String())
+			}
+		}
+	})
+}
+
+// A version removed earlier is never pushed again, in any spelling, and the
+// refusal is not a 409, which --skip-duplicate would treat as success.
+func TestTombstonedVersionIsRefused(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		e.tombstone("Acme.Widgets", "1.0.0")
+		for _, v := range []string{"1.0.0", "1.0", "1.0.0.0+x"} {
+			rec := push(router, hostedURL, simple(t, "ACME.WIDGETS", v), t)
+			requireStatus(t, rec, http.StatusForbidden)
+			if !strings.Contains(rec.Body.String(), "removed") {
+				t.Errorf("the refusal does not say the version was removed: %s", rec.Body.String())
+			}
+		}
+		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusNotFound)
+		requireStatus(t, push(router, hostedURL, simple(t, "Acme.Widgets", "1.0.1"), t), http.StatusCreated)
+	})
+}
+
+// A lapsed license refuses pushes but keeps the registry readable and the
+// unlist and relist calls working.
+func TestLapsedLicense(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		nupkg := simple(t, "Acme.Widgets", "1.0.0")
+		mustPush(t, router, nupkg)
+
+		e.ent.licensed.Store(false)
+		rec := push(router, hostedURL, simple(t, "Acme.Widgets", "2.0.0"), t)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
+			t.Fatalf("push in a lapse: status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		requireStatus(t, get(router, hostedURL+"/v3/index.json"), http.StatusOK)
+		rec = get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
+		requireStatus(t, rec, http.StatusOK)
+		if !bytes.Equal(rec.Body.Bytes(), nupkg) {
+			t.Fatal("the package is not served in a lapse")
+		}
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+	})
+}
+
+// Unlisting keeps the version downloadable and in the flat container but
+// marks it unlisted; relisting reverses it.
+func TestUnlistAndRelist(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		nupkg := simple(t, "Acme.Widgets", "1.0.0")
+		mustPush(t, router, nupkg)
+		mustPush(t, router, simple(t, "Acme.Widgets", "2.0.0"))
+
+		// The client sends the version as the user typed it.
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/ACME.Widgets/1.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
+
+		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 2 {
+			t.Fatalf("an unlisted version left the flat container: %v", got)
+		}
+		rec := get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
+		requireStatus(t, rec, http.StatusOK)
+		if !bytes.Equal(rec.Body.Bytes(), nupkg) {
+			t.Fatal("an unlisted version is not downloadable")
+		}
+		// Pushing it again is still a duplicate.
+		requireStatus(t, push(router, hostedURL, nupkg, t), http.StatusConflict)
+
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/9.9.9", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/nope/1.0.0", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/not-a-version", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/9.9.9", "cg_test", nil, nil), http.StatusNotFound)
+
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+		// Relisting a listed version succeeds.
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+	})
 }
