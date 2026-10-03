@@ -1,7 +1,6 @@
 // Package maven is a registry.Adapter for the Maven 2 repository layout
 // (repo1.maven.org), plus a registry.MetadataAdapter for maven-metadata.xml
-// (live-proxied, mutable — see the architecture doc's "Metadata is
-// proxied live" decision). Unlike npm/PyPI/NuGet there's no registry API
+// (live-proxied because it is mutable). Unlike npm/PyPI/NuGet there's no registry API
 // to speak — the layout itself is the protocol, so Fetch just requests
 // art.Path verbatim. Request parsing (metadata-path detection, Maven 2
 // layout parsing) lives in internal/api's maven.go instead. The handlers
