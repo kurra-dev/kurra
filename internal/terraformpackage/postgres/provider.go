@@ -259,6 +259,9 @@ func (s *ProviderStore) PublishProviderVersion(ctx context.Context, tenantID, re
 
 func (s *ProviderStore) claimOnce(ctx context.Context, tenantID, registryID, namespace, typ string, v terraformpackage.ProviderVersion) (claim dbProviderVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newProv := dbProvider{TenantID: tenantID, RegistryID: registryID, Namespace: namespace, Type: typ}
 		if _, err := tx.NewInsert().Model(&newProv).On("CONFLICT (registry_id, namespace, type) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -348,19 +351,26 @@ func (s *ProviderStore) abandonClaim(ctx context.Context, claim dbProviderVersio
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbProviderVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", terraformpackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbProvider)(nil)).
-			Where("id = ?", claim.ProviderID).
-			Where("NOT EXISTS (SELECT 1 FROM terraform_provider_versions WHERE provider_id = ?)", claim.ProviderID).
-			Exec(ctx)
-		return err
+		return deleteProviderClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "terraform provider upload: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
+}
+
+// deleteProviderClaim deletes a pending version row (its package rows go with
+// it), and its provider row when nothing else is left in it. The caller holds
+// the provider lock.
+func deleteProviderClaim(ctx context.Context, tx bun.Tx, claim dbProviderVersion) error {
+	if _, err := tx.NewDelete().Model((*dbProviderVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", terraformpackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbProvider)(nil)).
+		Where("id = ?", claim.ProviderID).
+		Where("NOT EXISTS (SELECT 1 FROM terraform_provider_versions WHERE provider_id = ?)", claim.ProviderID).
+		Exec(ctx)
+	return err
 }
 
 func (s *ProviderStore) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {

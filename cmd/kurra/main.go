@@ -226,6 +226,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
+	terraformreaper "github.com/kurra-dev/kurra/internal/terraformpackage/reaper"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
@@ -1050,6 +1051,23 @@ func main() {
 		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
 		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,
 	}
+	everHostedPurgeCheck[registries.Terraform] = terraformHosted
+
+	// Removes pending hosted-Terraform version rows that crashed uploads left
+	// behind. No entitlement check.
+	stopTerraformReaper, err := newTerraformReaperExtension(ctx, jobqueuePool,
+		[]terraformreaper.Source{{Kind: "module", Store: terraformModules}, {Kind: "provider", Store: terraformProviders}},
+		gateway.TenantStorage, auditLogger, cfg.TerraformPendingGrace, cfg.TerraformReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire terraform pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopTerraformReaper(stopCtx); err != nil {
+			slog.Error("terraform pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 	extendTerraformRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		terraformHosted.RegisterRoutes(admin, d.Registries)
 	}

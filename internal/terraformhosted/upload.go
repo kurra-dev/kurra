@@ -33,14 +33,16 @@ const formAllowance int64 = 64 << 10
 // characters.
 var addressPattern = regexp.MustCompile(`^[0-9A-Za-z](?:[0-9A-Za-z_-]{0,62}[0-9A-Za-z])?$`)
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
-// RegisterRoutes registers the admin-API upload endpoints for the modules and
-// providers of a hosted Terraform registry: the registry protocols have no
-// public write API to mimic.
+// RegisterRoutes registers the admin-API endpoints for the modules and
+// providers of a hosted Terraform registry: uploads, and removal, restore and
+// purge. The registry protocols have no public write API to mimic.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -50,12 +52,13 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	// attempt is audited with the registry it named.
 	group.POST("/terraform-modules", e.moduleUploadHandler(regs))
 	group.POST("/terraform-providers", e.providerUploadHandler(regs))
+	e.registerRemovalRoutes(group, regs)
 }
 
 // hostedTerraformRegistry loads the hosted Terraform registry of the request,
 // writing the error and returning false when there is no such registry or it
-// is a mirror.
-func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string) (registries.Registry, bool) {
+// is a mirror. includeRemoved also finds a removed registry, for purging.
+func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -65,7 +68,11 @@ func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string) (
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.Terraform {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "terraform registry lookup")
@@ -75,7 +82,7 @@ func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string) (
 		return reg, false
 	}
 	if reg.Kind != registries.KindHosted {
-		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; "+what+" can only be uploaded to a hosted registry")
+		api.WriteError(c, http.StatusConflict, api.CodeConflict, "registry is a mirror; only a hosted registry holds "+what)
 		return reg, false
 	}
 	return reg, true

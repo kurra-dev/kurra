@@ -46,6 +46,30 @@ var ErrVersionRemoved = errors.New("terraformpackage: version was removed and ca
 // before the upload finished. Nothing was published.
 var ErrClaimLost = errors.New("terraformpackage: the upload took too long and its claim expired")
 
+// ErrNotRemoved is returned by a restore or purge of a version that is still
+// published: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("terraformpackage: version is not removed")
+
+// ErrPurged is returned by a restore of a purged version: its content is
+// deleted.
+var ErrPurged = errors.New("terraformpackage: version was purged")
+
+// ErrRetentionEnded is returned by a restore of a version removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("terraformpackage: the retention period of the removed version has ended")
+
+// PendingClaim is a version row still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	// Name is the module (ModuleName) or provider (ProviderName) the claim
+	// is for.
+	Name    string
+	Version string
+	Since   time.Time
+}
+
 // Version states. A version is pending while its upload is in flight (the row
 // is the claim on the release), ready once published, removed after a soft
 // removal and purged once its content is deleted. Readers see only ready
@@ -163,6 +187,51 @@ type Store interface {
 	// a pending row.
 	PublishVersion(ctx context.Context, tenantID, registryID, namespace, name, system string, v Version, store func(ctx context.Context) error) (Package, Version, error)
 
+	// RemoveVersion soft-removes the ready version whose canonical key equals
+	// that of version (any spelling: a leading "v" and build metadata are
+	// ignored). The row turns removed and a permanent removed tombstone is
+	// written on the module and canonical version in the same transaction, so
+	// the release is never published again. The archive is kept. ErrNotFound
+	// if the module or a ready version does not exist, which includes one
+	// removed already.
+	RemoveVersion(ctx context.Context, tenantID, registryID, namespace, name, system, version, by, reason string) (Package, Version, error)
+
+	// RemovePackage removes every ready version of the module as RemoveVersion
+	// does each. The module row stays, so the address remains the registry's.
+	// ErrNotFound if the module has no ready version.
+	RemovePackage(ctx context.Context, tenantID, registryID, namespace, name, system, by, reason string) (Package, []Version, error)
+
+	// RestoreVersion returns a removed version to ready and clears its removed
+	// tombstone. The version must have been removed after notBefore
+	// (registries.RestoreCutoff): ErrRetentionEnded otherwise, ErrPurged for a
+	// purged version and ErrNotRemoved for one that is not removed.
+	RestoreVersion(ctx context.Context, tenantID, registryID, namespace, name, system, version string, notBefore time.Time) (Package, Version, error)
+
+	// PurgeVersion marks the removed version purged, keeps a permanent purged
+	// tombstone and has deleteBlobs delete the content (object keys within the
+	// registry's prefix) no other row of the registry still references.
+	// PurgePackage does it for every removed version of the module and
+	// refuses (ErrNotRemoved) while one is still published. Purging purged
+	// content repeats the delete, so a purge whose delete failed can be
+	// called again. The delete runs under a lock an upload's claim also takes,
+	// so an upload cannot claim content that is being deleted. ErrNotRemoved
+	// for a published version, ErrNotFound if there is none.
+	PurgeVersion(ctx context.Context, tenantID, registryID, namespace, name, system, version, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, Version, error)
+	PurgePackage(ctx context.Context, tenantID, registryID, namespace, name, system, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, []Version, error)
+
+	// ListStalePending returns the pending claims older than cutoff, oldest
+	// first. ReapPending deletes one of them, and its module row when nothing
+	// else is left in it, plus the content no other row references; it reports
+	// false when the claim was no longer pending or stale. It never touches a
+	// ready, removed or purged row.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+
+	// AllVersionsPurged reports whether every version of the module, in every
+	// hosted Terraform registry of the tenant, is purged (true also when there
+	// is none).
+	AllVersionsPurged(ctx context.Context, tenantID, namespace, name, system string) (bool, error)
+
 	// DeleteRegistryRows deletes every module and version row of the
 	// registry, for a purged registry. It is idempotent.
 	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
@@ -244,6 +313,21 @@ type ProviderStore interface {
 	// publishes a module version: claim, then store writes every blob, then
 	// the version turns ready.
 	PublishProviderVersion(ctx context.Context, tenantID, registryID, namespace, typ string, v ProviderVersion, store func(ctx context.Context) error) (Provider, ProviderVersion, error)
+
+	// RemoveProviderVersion, RemoveProvider, RestoreProviderVersion,
+	// PurgeProviderVersion, PurgeProvider, ListStalePending, ReapPending and
+	// AllVersionsPurged act as the Store methods do. A version is removed
+	// whole, with every platform, and its tombstone is on the provider and
+	// canonical version. The content of a version is its zips, SHA256SUMS and
+	// signature.
+	RemoveProviderVersion(ctx context.Context, tenantID, registryID, namespace, typ, version, by, reason string) (Provider, ProviderVersion, error)
+	RemoveProvider(ctx context.Context, tenantID, registryID, namespace, typ, by, reason string) (Provider, []ProviderVersion, error)
+	RestoreProviderVersion(ctx context.Context, tenantID, registryID, namespace, typ, version string, notBefore time.Time) (Provider, ProviderVersion, error)
+	PurgeProviderVersion(ctx context.Context, tenantID, registryID, namespace, typ, version, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Provider, ProviderVersion, error)
+	PurgeProvider(ctx context.Context, tenantID, registryID, namespace, typ, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Provider, []ProviderVersion, error)
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+	AllVersionsPurged(ctx context.Context, tenantID, namespace, typ string) (bool, error)
 
 	// DeleteRegistryRows deletes every provider and version row of the
 	// registry, for a purged registry. It is idempotent.
