@@ -122,7 +122,23 @@ Cached mirror bytes live in `storage.Store` under the registry's own prefix
 (`<registry-id>/` followed by
 `registry.Artifact{Ecosystem:"maven", Name:<groupId:artifactId>,
 Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`), so removing a
-registry removes its cache and two mirrors never share an object. Live-proxied
+registry removes its cache and two mirrors never share an object. The guardrail's
+cache fallback asks `catalog.PrefixChecker` whether anything is cached under
+`<registry-id>/maven/<groupId:artifactId>/`. Live-proxied
 metadata copies are kept in memory per tenant and registry. A hosted
 registry's files live under its own prefix at
 `<registry-id>/maven/blobs/sha256/<sha256>`.
+
+Three more tables are not Maven-specific and are shared with the other
+ecosystems (`internal/reservations`): `registry_reserved_names` (per-registry
+reservations, unique across the organisation), `ever_hosted_names` (primary key
+tenant, ecosystem, name; the first registry that deployed it) and
+`shadow_public_overrides` (primary key tenant, ecosystem, name; `override_by`,
+`override_at`). The Maven name in the last two is the lowercase
+`groupId:artifactId`, and a reservation is a lowercase groupId prefix.
+`mavenpackage.Store` answers the two Maven questions those need:
+`AllVersionsPurged(tenant, name)` and `FindHostedName` (an artifact whose
+lowercase `group_id` matches reservation globs in another hosted registry of the
+organisation that still has a non-purged version). Both are registered per
+ecosystem in `cmd/kurra` (`reservations.PurgeCheckers`,
+`reservations.HostedNameFinders`), next to `mavenhosted.Prober`.

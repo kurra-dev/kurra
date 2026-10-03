@@ -33,8 +33,8 @@ The status of a deploy tells the client what to do:
 |---|---|
 | 201 | Stored (or identical to what is stored), or a sidecar or metadata document accepted. |
 | 400 | Not a layout path, a file not named for its directory, a version the registry's `version_policy` refuses, a checksum that is malformed or does not match, malformed or mismatched `maven-metadata.xml`, a snapshot build with no files, a version a signature policy refuses, or a signature that does not verify on an available version. |
-| 403 | The organization has no hosted-registry license, or the token lacks `maven:publish`. The attempt is audited either way. |
-| 409 | Different bytes at a path of an available version, a removed version, or a staged version held by another principal. |
+| 403 | The organization has no hosted-registry license, the token lacks `maven:publish`, or strict mode is on and no reservation of the registry covers the groupId. The attempt is audited either way. |
+| 409 | Different bytes at a path of an available version, a removed version, a staged version held by another principal, or an artifact a Maven mirror of the tenant already serves and that has no shadow override (the text names the mirror). |
 | 413 | A body past its limit. |
 | 424 | The tenant has no storage bucket. |
 | 503 | Another deploy of the same file is in flight, or this one took too long; `Retry-After: 5`. |
@@ -55,6 +55,25 @@ the slug is permanent). `version_policy` is `release`, `snapshot` or `mixed` and
 
 `groupId` and `artifactId` are the literal coordinates, and `version` the literal
 version directory.
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). A
+reservation is a groupId prefix of whole dot-separated segments, compared
+case-insensitively (`org.acme` covers `org.acme` and `org.acme.*`). Names of
+artifacts are `groupId:artifactId`.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a groupId prefix. `409` when it overlaps an existing reservation of the organisation or covers a group another hosted registry holds; `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name, and a prefix is never exact). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "maven", "name": "org.acme:billing"}`: records the override for the exact artifact (who and when), idempotent. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=maven` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=maven&name=org.acme:billing` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=maven` | Lists the artifacts ever deployed (lowercase `groupId:artifactId`). |
+| `DELETE` | `/ever-hosted?ecosystem=maven&name=org.acme:billing[&confirm=true]` | Releases an artifact: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
 
 The shared credentials and signing-key endpoints apply as for every ecosystem
 (see [auth.md](auth.md)); a hosted registry's public keys are
