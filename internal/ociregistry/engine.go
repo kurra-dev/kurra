@@ -53,6 +53,13 @@ type Config struct {
 	// read of a blob restarts it once a quarter of it has passed.
 	GCGrace time.Duration
 
+	// Gate, when set, adds rules to manifest pushes and hears of removals.
+	Gate ManifestGate
+	// TagDeleteRemoves makes a DELETE of a tag remove the manifest the tag
+	// points at, as deleting its digest does, instead of removing only the
+	// tag. For registries whose protocol has no other way to remove.
+	TagDeleteRemoves bool
+
 	// Now and NewID exist for tests.
 	Now   func() time.Time
 	NewID func() string
