@@ -19,7 +19,12 @@
 #     cannot lose it; a chart name lives in one repository of a registry; the
 #     classic upload refuses names that are not valid OCI repository names (422)
 #   registries: strict mode refuses a chart no reservation covers until a prefix
-#     is reserved; the same chart in two registries is independent; a
+#     is reserved (Helm 4 prints the registry's reason, Helm 3 only the 403); a
+#     reserved prefix covers other charts that start with it under any
+#     repository path and the classic upload is held to it too; the prefix cannot
+#     be reserved by another registry; the ever-hosted record has the published
+#     name and not the refused one and a release needs confirmation while
+#     versions remain; the same chart in two registries is independent; a
 #     path-addressed registry serves the classic repository alone
 #   removal: deleting a tag over OCI, the ChartMuseum DELETE and the admin route
 #     remove the version at once from the index, the downloads and the pulls,
@@ -389,6 +394,28 @@ strict_stored_nothing() { hstatus "$HB" 404 -u "matrix:${MX_TOKEN}" "https://${P
 mx_check "the refused push stored nothing" strict_stored_nothing
 mx_check "reserving a prefix of the chart name answers 201" expect_status 201 reserve "$REG_B" "$STRICT"
 mx_check "after the reservation the same push succeeds" strict_push
+# A reservation is a literal prefix of the chart name, whatever the repository
+# path; a chart it does not cover is still refused, by either client and over
+# the classic upload.
+mkchart "${STRICT}db" 1.0.0 s
+package 4 "${STRICT}db" >/dev/null || fail_setup "packaging ${STRICT}db"
+prefix_other_path() { helm 4 a push "/work/pkg/${STRICT}db-1.0.0.tgz" "oci://${PB}/team/nested"; }
+mx_check "the prefix covers another chart whose name starts with it, under any repository path" prefix_other_path
+NOPE="mxnop${RUNID}"
+mkchart "$NOPE" 1.0.0 n
+package 4 "$NOPE" >/dev/null || fail_setup "packaging ${NOPE}"
+unreserved_push() { helm 4 a push "/work/pkg/${NOPE}-1.0.0.tgz" "oci://${PB}/charts"; }
+mx_check_fails "a chart the reservation does not cover is refused by Helm 4 (DENIED)" 'DENIED|strict mode' unreserved_push
+# Helm 3 does not print the registry's message, only the status.
+unreserved_push3() { helm 3 a registry login "$PB" -u matrix -p "$MX_TOKEN" >/dev/null && helm 3 a push "/work/pkg/${NOPE}-1.0.0.tgz" "oci://${PB}/charts"; }
+mx_check_fails "and by Helm 3, which prints the status only (403 Forbidden)" '403 Forbidden' unreserved_push3
+mx_check "the classic upload refuses it too (403)" expect_status 403 chartmuseum_post "$MX_TOKEN" "$SB" "pkg/${NOPE}-1.0.0.tgz"
+mx_check "another registry of the organization cannot reserve the same prefix (409)" expect_status 409 reserve "$REG_A" "$STRICT"
+ever_hosted_listed() { mx_api "${T}/ever-hosted?ecosystem=helm" | jq -e --arg n "${STRICT}web" 'tostring | contains($n)' >/dev/null; }
+mx_check "the published chart name is in the ever-hosted record, and the refused one is not" ever_hosted_listed
+ever_hosted_refused_absent() { ! mx_api "${T}/ever-hosted?ecosystem=helm" | jq -e --arg n "$NOPE" 'tostring | contains($n)' >/dev/null; }
+mx_check "a refused chart name was not recorded" ever_hosted_refused_absent
+mx_check "releasing a chart name that still has versions needs confirmation (409)" expect_status 409 admin DELETE "${T}/ever-hosted?ecosystem=helm&name=${STRICT}web"
 independent_registries() {
   # Registry A holds the chart with one content; registry B takes its own.
   mkchart "${WEB}h4" 1.0.0 other
