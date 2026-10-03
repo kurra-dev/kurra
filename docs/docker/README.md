@@ -57,11 +57,15 @@ never reused: image references in manifests and lock files carry it.
   the spec's error codes. Bytes live in the tenant's bucket under the
   registry's key prefix; metadata lives in `oci_*` tables.
 - **Mirrors**: digest-addressed manifest and blob GETs are cached through
-  `cache.Gateway`; tag-addressed manifest GETs and `tags/list` are live-proxied
-  (a tag can move). A sha256 digest-addressed fetch is hashed against the
-  requested digest before it is stored or served: a mismatch is `502` and
-  nothing is cached. Two mirrors of one upstream never share cache entries. A
-  mirror takes no pushes: every push or delete answers `405` `UNSUPPORTED`.
+  `cache.Gateway`; tag-addressed manifest GETs, `tags/list` and referrers are
+  live-proxied (a tag can move) and kept as a last good copy for serving stale.
+  A sha256 digest-addressed fetch is hashed against the requested digest before
+  it is stored or served, and a tag-addressed manifest is hashed against the
+  `Docker-Content-Digest` the upstream sent: a mismatch is `502`
+  `DIGEST_INVALID` and nothing is cached or served. Two mirrors of one upstream
+  never share cache entries. A mirror takes no pushes: every push or delete
+  answers `405` `UNSUPPORTED`. The details are under
+  [Mirror registries](#mirror-registries).
 - **Login per host**: `docker login <registry host>` works, because the
   challenge and the token endpoint are on the registry's own host (see
   [auth.md](auth.md)). docker stores the credential per host and strips any
@@ -81,17 +85,86 @@ never reused: image references in manifests and lock files carry it.
 - **Registry lifecycle**: an admin removal makes the registry a `404` at once;
   a restore brings it back with its content; a purge deletes its objects and
   metadata rows.
-- **Docker Hub rate-limit awareness** *(enterprise)*: `RateLimit-Limit`/
-  `RateLimit-Remaining`/`Retry-After` headers on every Docker Hub response are
-  parsed and stored per tenant+upstream; once a tenant is known to be exhausted,
-  kurra fails fast before calling upstream again.
-- **HA-safe rate limiting** *(enterprise)*: the per-upstream token bucket and
-  the quota store can run backed by Valkey so replicas share one view.
+- **Docker Hub rate-limit awareness**: `RateLimit-Limit`/`RateLimit-Remaining`/
+  `Retry-After` headers on every Docker Hub response are parsed and stored, and
+  once a budget is known to be exhausted kurra fails fast before calling the
+  upstream again (see [Mirror registries](#mirror-registries) for what a budget
+  is).
+- **HA-safe rate limiting**: the per-upstream token bucket and the quota store
+  can run backed by Valkey so replicas share one view.
 - kurra's own outbound fetch for a mirror runs the challenge-response flow
-  against the real upstream (`registry/oci.Adapter.fetch`): anonymous when the
+  against the real upstream (`registry/oci.Adapter`): anonymous when the
   mirror references no credential, credentialed against the realm otherwise.
   A credential that is referenced but cannot be resolved refuses the fetch; it
   never falls back to anonymous.
+
+## Mirror registries
+
+A mirror registry is one upstream (`upstream_url`, any registry that speaks the
+distribution spec) and an optional shared upstream credential. Everything below
+works from the registry row, so two mirrors never share a cache entry, a
+credential budget or a setting.
+
+- **Repository names.** On Docker Hub hosts (`registry-1.docker.io`,
+  `index.docker.io`, `docker.io`) a one-segment name such as `alpine` is the
+  repository `library/alpine`: the upstream URL, the token scope, the cache key
+  and the reservation check all use that name, so `alpine` and `library/alpine`
+  are one cached repository. Other upstreams keep names as sent.
+- **Tags and referrers.** `tags/list` forwards the validated `n` and `last`
+  parameters (anything else is dropped), answers `n=0` itself with an empty list
+  and no `Link`, and rewrites the upstream's `Link` header to a kurra-relative
+  one (path and paging parameters only, never the upstream's host). Referrers
+  (`/v2/<repo>/referrers/<digest>`, optional `artifactType`) are proxied; an
+  upstream `404` is passed on as it is so the client falls back to the
+  referrers tag schema, and kurra never makes up an index.
+- **Last good copy.** A tag-addressed manifest, a tag listing and a referrers
+  listing are fetched conditionally and the last good answer is kept in memory.
+  When the upstream is down, times out or answers `429`/`5xx`, that copy is
+  served with `Warning`, `Age` and `X-Kurra-Stale` headers instead of the
+  failure; a `404`, `401` or `403` drops it. It is kept per tenant and per
+  registry and is lost on restart.
+- **Credentials and budgets.** A mirror with an upstream credential is metered
+  under that credential: its own quota record and its own rate-limit bucket. A
+  mirror without one is anonymous, and anonymous pulls draw on one budget per
+  upstream shared by every anonymous mirror of every tenant, because Docker
+  Hub meters them per egress address (100 per 6 hours, one per architecture of
+  a multi-arch image). When that budget is spent, every pull route answers
+  `429` `TOOMANYREQUESTS` with `Retry-After` and the detail "add a Docker Hub
+  credential to this mirror", without calling the upstream. A `429` or `503`
+  from the upstream itself opens a backoff window of its `Retry-After`: until
+  it ends the upstream is not called, cached content is still served, and
+  tags are served from the last good copy.
+- **Add a credential state.** The seeded Docker Hub mirror is anonymous and
+  keeps working. Its registry resource carries `credential_recommended: true`
+  and a warning until an upstream credential is attached, and neither once one
+  is.
+- **Blob misses.** By default a layer that is not cached is downloaded into
+  storage, scanned and checked against policy before the first byte is
+  served (`blob_fetch_mode: cache_first`). A mirror can opt into
+  `blob_fetch_mode: direct` (registry `settings`): the layer is streamed to
+  the client while it is stored and the first pull of a layer is not scanned or
+  held by policy first. Choosing or changing it is audited
+  (`registry.blob_fetch_mode`). Manifests are always cache-first.
+- **Deny list.** A repository that a reservation of the organization covers
+  (repository-name prefixes on `/` boundaries) is `403` `DENIED` on every route
+  (manifests, blobs, `tags/list`, referrers, `HEAD` included) before the cache
+  or the upstream is looked at, so a copy cached earlier is not served either.
+  The record of names ever published to a hosted registry does not feed this
+  list for Docker: a reference names its registry host, so a hosted `acme/app`
+  and the mirror's `acme/app` never merge in a client, and refusing the mirror's
+  would only block the public image. A failed lookup is `502`. Clients show
+  kurra's detail for the refused reference; whether a containerd `hosts.toml`
+  mirror list moves on to the next host after a `403` is not verified.
+- **Upstream authentication never reaches clients.** An upstream `401` or `403`
+  (a bad or missing upstream credential) is kurra's own `403` `DENIED` naming
+  the mirror's credential, with no `WWW-Authenticate` and none of the upstream's
+  body: containerd answers a relayed challenge by sending the client's kurra
+  credentials to the challenge's realm. kurra's own challenge always names its
+  own realm. An upstream `404` is `404` `MANIFEST_UNKNOWN`, `BLOB_UNKNOWN` or
+  `NAME_UNKNOWN`; a body or listing past its cap (4 MiB manifests, 1 MiB
+  listings) and every other upstream failure is `502` `UNAVAILABLE`.
+- **Not gated by the license.** Mirrors, and creating or reading them, never
+  need the hosted-registry feature.
 
 ## Missing features / known gaps
 
@@ -103,6 +176,12 @@ never reused: image references in manifests and lock files carry it.
 - Per-upstream IP allowlists and token scopes, and SBOM generation's use of the
   mirror's upstream credential, still key on the older upstream rows: they do
   not apply to Docker mirror registries yet.
+- The shared anonymous budget is keyed by upstream host, not by egress address:
+  a deployment with several egress addresses shares one record across them.
+- A tag `HEAD` on a mirror is a conditional `GET` of the manifest upstream, not
+  an upstream `HEAD`, so it can count against Docker Hub's pull limit; kurra
+  does not cache the upstream's bearer tokens, so every cache miss and every
+  live route exchanges a token first.
 - No SLSA/in-toto provenance ingestion on a mirror (it accepts no pushes); a
   hosted registry stores attestations as ordinary manifests and serves them
   through the referrers API.
