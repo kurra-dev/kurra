@@ -105,7 +105,14 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Description	refused with 501 and nothing is stored. Needs the nuget:publish permission
 // @Description	and the hosted-registry license; a mirror answers 405. The token is sent as
 // @Description	X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
-// @Description	token. Every attempt is audited.
+// @Description	token. Every attempt is audited. With strict mode on (the default) the id
+// @Description	must be covered by one of the registry's reservations, or the push is a 403.
+// @Description	The first push of an id the tenant's hosted registries have not recorded is
+// @Description	checked against the tenant's NuGet mirrors: when one serves the id the push is
+// @Description	a 403, unless a `registries:admin` user recorded an override for it. Neither
+// @Description	refusal is a 409, which `--skip-duplicate` would read as success. Once the
+// @Description	version is stored the id is recorded as hosted, and the tenant's mirrors stop
+// @Description	serving it.
 // @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package
 // @Tags			nuget
 // @Security		BearerAuth
@@ -113,7 +120,7 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		201		{string}	string	"pushed"
 // @Failure		400		{string}	string	"invalid package"
-// @Failure		403		{string}	string	"missing the nuget:publish permission, not licensed, or the version was removed earlier"
+// @Failure		403		{string}	string	"missing the nuget:publish permission, not licensed, the version was removed earlier, strict mode is on and no reservation covers the id, or the id is already served by a mirror of the tenant and has no override"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
 // @Failure		409		{string}	string	"version already pushed"
@@ -162,6 +169,12 @@ func (e *Handler) HandlePush(c *gin.Context) {
 		return
 	}
 
+	// Checked once the whole package has been read, so the client is still
+	// listening when the refusal arrives.
+	if !w.checkReserved(parsed.ID) || !w.checkGuardrail(parsed.ID) {
+		return
+	}
+
 	idKey := nugetpackage.IDKey(parsed.ID)
 	v := nugetpackage.Version{
 		Version:       parsed.Version,
@@ -192,6 +205,8 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	switch {
 	case err == nil:
 	case errors.Is(err, nugetpackage.ErrVersionExists):
+		// A re-run of a push heals an id whose recording failed.
+		w.recordEverHosted(parsed.ID)
 		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("The feed already contains '%s %s'.", parsed.ID, parsed.Version))
 		return
 	case errors.Is(err, nugetpackage.ErrVersionPending):
@@ -216,6 +231,7 @@ func (e *Handler) HandlePush(c *gin.Context) {
 		w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "push failed")
 		return
 	}
+	w.recordEverHosted(parsed.ID)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: parsed.ID, Version: parsed.Version, Outcome: hosted.OutcomeSuccess, Bytes: pkg.size,
 		Detail: "canonical_version=" + strconv.Quote(versionKey) + " sha256=" + pkg.sha256 + " size=" + strconv.FormatInt(pkg.size, 10),

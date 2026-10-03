@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -57,6 +58,17 @@ type Handler struct {
 	// organization keeps serving and can still take a version out of search.
 	// Required: a nil Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved id prefixes, which strict
+	// mode checks a push against. Required: pushing is refused without it,
+	// because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every id pushed, which feeds the tenant's mirror
+	// deny list (the reservations.Denier also drops its cached decisions).
+	// nil skips recording.
+	EverHosted EverHostedRecorder
+	// Guardrail refuses pushing an id a mirror of the tenant already serves.
+	// nil skips it.
+	Guardrail *reservations.Guardrail
 	// MaxPushBytes caps a pushed .nupkg; 0 means
 	// config.DefaultNuGetMaxPushBytes.
 	MaxPushBytes int64

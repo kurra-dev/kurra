@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -547,6 +548,14 @@ type Store interface {
 	// every hosted NuGet registry of the tenant, is purged (true also when
 	// there is none).
 	AllVersionsPurged(ctx context.Context, tenantID, id string) (bool, error)
+
+	// FindHostedName returns a package whose id key (IDKey) matches one of
+	// globs ("*" is any run of characters) in a hosted registry of the
+	// tenant's organisation other than excludeRegistryID, which may be
+	// another tenant's. A package with nothing but purged versions no longer
+	// holds its id. It backs the rule that a reservation cannot cover an id
+	// another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

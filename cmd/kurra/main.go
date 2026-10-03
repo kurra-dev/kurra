@@ -836,6 +836,7 @@ func main() {
 			registries.RubyGems: &rubygemshosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Go:       &gomodhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Composer: &composerhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			registries.NuGet:    &nugethosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -891,9 +892,13 @@ func main() {
 		Usage:        usageStore,
 		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:  entitlementChecker,
+		Reservations: reservationStore,
+		EverHosted:   mirrorDenier,
+		Guardrail:    guardrail,
 		MaxPushBytes: cfg.PublishLimits.NuGet,
 	}
 	everHostedPurgeCheck[registries.NuGet] = nugetHosted
+	hostedNameFinders[registries.NuGet] = nugetHosted
 
 	// Removes pending hosted-NuGet version rows that crashed pushes left
 	// behind. No entitlement check.

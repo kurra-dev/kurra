@@ -118,6 +118,15 @@ func (a *Adapter) credentialFor(target string, cred *registry.Credential) *regis
 	if cred == nil || a.Discover == nil {
 		return cred
 	}
+	return a.indexOriginCredential(target, cred)
+}
+
+// indexOriginCredential returns cred when target is on the service index's
+// own origin, and nil otherwise.
+func (a *Adapter) indexOriginCredential(target string, cred *registry.Credential) *registry.Credential {
+	if cred == nil {
+		return nil
+	}
 	t, err := url.Parse(target)
 	if err != nil {
 		return nil
@@ -314,8 +323,84 @@ func (a *Adapter) get(ctx context.Context, target string, cred *registry.Credent
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
 }
 
+// existsBodyLimit bounds how much of a probe response is read before the
+// connection is dropped; the version list itself is not used.
+const existsBodyLimit = 32 << 10
+
+// Exists implements registry.ExistenceAdapter with the flat container's
+// version list of the lowercased id (GET {PackageBaseAddress}{id}/index.json).
+// An adapter with no discovery of its own reads the flat container's address
+// from the service index first, so the probe is two requests; the credential
+// then goes only to the service index's own origin. 200 is found, 404 is not
+// found, any other status is an *registry.ErrUpstreamStatus.
+func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *registry.Credential) (bool, error) {
+	if !ValidID(art.Name) {
+		return false, nil
+	}
+	own := a.Discover == nil && a.Upstream == ""
+	var res Resources
+	var err error
+	if own {
+		res, err = a.fetchResources(ctx, art, cred)
+	} else {
+		res, err = a.resources(ctx)
+	}
+	if err != nil {
+		return false, err
+	}
+	target := res.PackageBase + strings.ToLower(art.Name) + "/" + VersionsPath
+	if own {
+		cred = a.indexOriginCredential(target, cred)
+	} else {
+		cred = a.credentialFor(target, cred)
+	}
+	resp, err := a.probeGet(ctx, target, cred)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.CopyN(io.Discard, resp.Body, existsBodyLimit)
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	return false, registry.NewErrUpstreamStatus(art, resp)
+}
+
+// fetchResources reads the resources of the service index at IndexUpstream
+// with cred, which the index's own origin receives.
+func (a *Adapter) fetchResources(ctx context.Context, art registry.Artifact, cred *registry.Credential) (Resources, error) {
+	resp, err := a.probeGet(ctx, a.IndexUpstream, cred)
+	if err != nil {
+		return Resources{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return Resources{}, registry.NewErrUpstreamStatus(art, resp)
+	}
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
+	if err != nil {
+		return Resources{}, err
+	}
+	return ParseServiceIndex(body)
+}
+
+func (a *Adapter) probeGet(ctx context.Context, target string, cred *registry.Credential) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	return a.Client.Do(req)
+}
+
 var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
+	_ registry.ExistenceAdapter    = (*Adapter)(nil)
 )
