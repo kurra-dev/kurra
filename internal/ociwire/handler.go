@@ -1,0 +1,416 @@
+package ociwire
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+)
+
+// Options configures the handler.
+type Options struct {
+	// Engine returns the engine for the registry a request addresses, or an
+	// error, written to the client as is when it is an *ociregistry.Error and
+	// as a 500 otherwise. Authentication and permission checks run before the
+	// handler, in the caller's middleware.
+	Engine func(r *http.Request) (*ociregistry.Engine, error)
+}
+
+type handler struct {
+	engine func(r *http.Request) (*ociregistry.Engine, error)
+}
+
+// NewHandler serves the /v2/ API at the root of the host it is mounted on.
+func NewHandler(opts Options) http.Handler {
+	return &handler{engine: opts.Engine}
+}
+
+const apiVersionHeader = "Docker-Distribution-API-Version"
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rt := parsePath(r.URL.Path)
+	w.Header().Set(apiVersionHeader, "registry/2.0")
+	if rt.kind == routeNone {
+		writeError(w, &ociregistry.Error{Status: http.StatusNotFound, Code: ociregistry.CodeUnsupported, Message: "unknown endpoint"})
+		return
+	}
+	if rt.kind == routeBase {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			methodNotAllowed(w)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct{}{})
+		return
+	}
+	eng, err := h.engine(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	switch rt.kind {
+	case routeManifest:
+		h.manifest(w, r, eng, rt)
+	case routeBlob:
+		h.blob(w, r, eng, rt)
+	case routeUploadStart:
+		h.uploadStart(w, r, eng, rt)
+	case routeUpload:
+		h.upload(w, r, eng, rt)
+	case routeTags:
+		h.tags(w, r, eng, rt)
+	case routeReferrers:
+		h.referrers(w, r, eng, rt)
+	}
+}
+
+func methodNotAllowed(w http.ResponseWriter) {
+	writeError(w, &ociregistry.Error{Status: http.StatusMethodNotAllowed, Code: ociregistry.CodeUnsupported, Message: "method not supported"})
+}
+
+func blobPath(name, digest string) string { return "/v2/" + name + "/blobs/" + digest }
+
+func (h *handler) manifest(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		m, err := eng.StatManifest(r.Context(), rt.name, rt.ref)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Content-Type", m.MediaType)
+		hd.Set("Docker-Content-Digest", m.Digest)
+		hd.Set("Content-Length", strconv.FormatInt(m.Size, 10))
+		hd.Set("ETag", `"`+m.Digest+`"`)
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		body, err := eng.ReadManifest(r.Context(), m)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+	case http.MethodPut:
+		limit := eng.MaxManifestBytes()
+		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		res, err := eng.PutManifest(r.Context(), rt.name, rt.ref, r.Header.Get("Content-Type"), body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Location", "/v2/"+rt.name+"/manifests/"+res.Digest)
+		hd.Set("Docker-Content-Digest", res.Digest)
+		if res.Subject != "" {
+			hd.Set("OCI-Subject", res.Subject)
+		}
+		hd.Set("Content-Length", "0")
+		w.WriteHeader(http.StatusCreated)
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		b, err := eng.StatBlob(r.Context(), rt.name, rt.ref)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Content-Type", "application/octet-stream")
+		hd.Set("Docker-Content-Digest", b.Digest)
+		hd.Set("ETag", `"`+b.Digest+`"`)
+		hd.Set("Accept-Ranges", "bytes")
+		start, length, status := int64(0), b.Size, http.StatusOK
+		if spec := r.Header.Get("Range"); spec != "" {
+			s, n, ok, satisfiable := parseRange(spec, b.Size)
+			switch {
+			case ok && !satisfiable:
+				hd.Set("Content-Range", "bytes */"+strconv.FormatInt(b.Size, 10))
+				writeError(w, &ociregistry.Error{Status: http.StatusRequestedRangeNotSatisfiable, Code: ociregistry.CodeRangeInvalid, Message: "range not satisfiable"})
+				return
+			case ok:
+				start, length, status = s, n, http.StatusPartialContent
+				hd.Set("Content-Range", "bytes "+strconv.FormatInt(s, 10)+"-"+strconv.FormatInt(s+n-1, 10)+"/"+strconv.FormatInt(b.Size, 10))
+			}
+		}
+		hd.Set("Content-Length", strconv.FormatInt(length, 10))
+		if r.Method == http.MethodHead {
+			w.WriteHeader(status)
+			return
+		}
+		rc, err := eng.OpenBlob(r.Context(), b, start, length)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		defer func() { _ = rc.Close() }()
+		w.WriteHeader(status)
+		_, _ = io.Copy(w, rc)
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+// parseRange reads a single-range Range header against a blob of size bytes.
+// ok is false for a header it ignores (malformed, other units, several
+// ranges), which the client then gets the whole blob for; satisfiable is
+// false when the range lies past the end.
+func parseRange(spec string, size int64) (start, length int64, ok, satisfiable bool) {
+	spec, found := strings.CutPrefix(strings.TrimSpace(spec), "bytes=")
+	if !found || strings.Contains(spec, ",") {
+		return 0, 0, false, false
+	}
+	first, last, found := strings.Cut(spec, "-")
+	if !found {
+		return 0, 0, false, false
+	}
+	switch first {
+	case "":
+		n, err := strconv.ParseInt(last, 10, 64)
+		if err != nil || n <= 0 {
+			return 0, 0, false, false
+		}
+		if size == 0 {
+			return 0, 0, true, false
+		}
+		n = min(n, size)
+		return size - n, n, true, true
+	default:
+		s, err := strconv.ParseInt(first, 10, 64)
+		if err != nil || s < 0 {
+			return 0, 0, false, false
+		}
+		end := size - 1
+		if last != "" {
+			e, err := strconv.ParseInt(last, 10, 64)
+			if err != nil || e < s {
+				return 0, 0, false, false
+			}
+			end = min(e, size-1)
+		}
+		if s >= size {
+			return 0, 0, true, false
+		}
+		return s, end - s + 1, true, true
+	}
+}
+
+func (h *handler) uploadStart(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	q := r.URL.Query()
+	if mount := q.Get("mount"); mount != "" {
+		b, ok, err := eng.MountBlob(r.Context(), rt.name, mount, q.Get("from"))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if ok {
+			created(w, blobPath(rt.name, b.Digest), b.Digest)
+			return
+		}
+	}
+	if digest := q.Get("digest"); digest != "" {
+		b, err := eng.PutBlob(r.Context(), rt.name, digest, r.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		created(w, blobPath(rt.name, b.Digest), b.Digest)
+		return
+	}
+	u, err := eng.StartUpload(r.Context(), rt.name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	accepted(w, rt.name, u)
+}
+
+func created(w http.ResponseWriter, location, digest string) {
+	hd := w.Header()
+	hd.Set("Location", location)
+	hd.Set("Docker-Content-Digest", digest)
+	hd.Set("Content-Length", "0")
+	w.WriteHeader(http.StatusCreated)
+}
+
+func uploadRange(offset int64) string {
+	if offset == 0 {
+		return "0-0"
+	}
+	return "0-" + strconv.FormatInt(offset-1, 10)
+}
+
+// accepted answers a started or extended upload with where to send the next chunk.
+func accepted(w http.ResponseWriter, name string, u ociregistry.Upload) {
+	hd := w.Header()
+	hd.Set("Location", "/v2/"+name+"/blobs/uploads/"+u.ID)
+	hd.Set("Range", uploadRange(u.Offset))
+	hd.Set("Docker-Upload-UUID", u.ID)
+	hd.Set("Content-Length", "0")
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// parseContentRange reads the start of an upload chunk's Content-Range, which
+// the spec writes as "<start>-<end>" and some clients prefix with "bytes ".
+func parseContentRange(v string) (int64, bool) {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "bytes ")
+	first, _, found := strings.Cut(v, "-")
+	if !found {
+		return 0, false
+	}
+	s, err := strconv.ParseInt(first, 10, 64)
+	return s, err == nil && s >= 0
+}
+
+func (h *handler) upload(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	switch r.Method {
+	case http.MethodPatch:
+		start := int64(-1)
+		if cr := r.Header.Get("Content-Range"); cr != "" {
+			s, ok := parseContentRange(cr)
+			if !ok {
+				writeError(w, &ociregistry.Error{Status: http.StatusBadRequest, Code: ociregistry.CodeBlobUploadInvalid, Message: "invalid Content-Range"})
+				return
+			}
+			start = s
+		}
+		u, err := eng.AppendUpload(r.Context(), rt.name, rt.ref, r.Body, start)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		accepted(w, rt.name, u)
+	case http.MethodPut:
+		digest := r.URL.Query().Get("digest")
+		if digest == "" {
+			writeError(w, &ociregistry.Error{Status: http.StatusBadRequest, Code: ociregistry.CodeDigestInvalid, Message: "the digest query parameter is required"})
+			return
+		}
+		b, err := eng.FinishUpload(r.Context(), rt.name, rt.ref, digest, r.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		created(w, blobPath(rt.name, b.Digest), b.Digest)
+	case http.MethodGet:
+		u, err := eng.UploadStatus(r.Context(), rt.name, rt.ref)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Location", "/v2/"+rt.name+"/blobs/uploads/"+u.ID)
+		hd.Set("Range", uploadRange(u.Offset))
+		hd.Set("Docker-Upload-UUID", u.ID)
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		if err := eng.CancelUpload(r.Context(), rt.name, rt.ref); err != nil {
+			writeError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+func (h *handler) tags(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	n := -1
+	if v := r.URL.Query().Get("n"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil || parsed < 0 {
+			writeError(w, &ociregistry.Error{Status: http.StatusBadRequest, Code: ociregistry.CodePaginationInvalid, Message: "n must be a non-negative integer"})
+			return
+		}
+		n = parsed
+	}
+	page, err := eng.Tags(r.Context(), rt.name, r.URL.Query().Get("last"), n)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if page.Next != "" {
+		size := n
+		if size < 0 {
+			size = ociregistry.DefaultTagPage
+		}
+		size = min(size, ociregistry.MaxTagPage)
+		next := url.Values{"last": {page.Next}, "n": {strconv.Itoa(size)}}
+		w.Header().Set("Link", "</v2/"+rt.name+"/tags/list?"+next.Encode()+`>; rel="next"`)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": rt.name, "tags": page.Tags})
+}
+
+func (h *handler) referrers(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	filter := r.URL.Query().Get("artifactType")
+	list, err := eng.Referrers(r.Context(), rt.name, rt.ref, filter)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if filter != "" {
+		w.Header().Set("OCI-Filters-Applied", "artifactType")
+	}
+	w.Header().Set("Content-Type", ociregistry.MediaTypeOCIIndex)
+	body, _ := json.Marshal(map[string]any{"schemaVersion": 2, "mediaType": ociregistry.MediaTypeOCIIndex, "manifests": list})
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	body, _ := json.Marshal(v)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+type errorBody struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Detail  any    `json:"detail,omitempty"`
+}
+
+// writeError renders err as the spec's {"errors": [...]} body. Errors that are
+// not registry errors are logged and reported as an opaque 500.
+func writeError(w http.ResponseWriter, err error) {
+	var re *ociregistry.Error
+	if !errors.As(err, &re) {
+		slog.Error("oci registry request failed", "error", err)
+		re = &ociregistry.Error{Status: http.StatusInternalServerError, Code: "UNKNOWN", Message: "internal error"}
+	}
+	if re.HasOffset {
+		w.Header().Set("Range", uploadRange(re.Offset))
+	}
+	writeJSON(w, re.Status, map[string]any{"errors": []errorBody{{Code: re.Code, Message: re.Message, Detail: re.Detail}}})
+}

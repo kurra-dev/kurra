@@ -1,0 +1,438 @@
+// Package metatest is the behaviour suite every ociregistry.MetaStore must
+// pass, run by the in-memory and the PostgreSQL store.
+package metatest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+)
+
+// Env is a store with two registries: A and B belong to the same tenant or to
+// different ones, and must never see each other's data.
+type Env struct {
+	Store ociregistry.MetaStore
+	A, B  ociregistry.Scope
+}
+
+func digest(n int) string { return fmt.Sprintf("sha256:%064x", n) }
+
+func blob(n int, size int64) ociregistry.Blob {
+	return ociregistry.Blob{Digest: digest(n), Size: size, StorageKey: "blobs/" + uuid.NewString()}
+}
+
+func manifest(n int, refs ...ociregistry.Ref) ociregistry.Manifest {
+	return ociregistry.Manifest{
+		Digest: digest(n), MediaType: ociregistry.MediaTypeOCIManifest, Size: 100,
+		StorageKey: "manifests/" + uuid.NewString(), Refs: refs,
+	}
+}
+
+// Run runs the suite; newEnv returns a fresh environment per subtest.
+func Run(t *testing.T, newEnv func(t *testing.T) Env) {
+	tests := map[string]func(t *testing.T, e Env){
+		"blob links are per repository":           blobLinks,
+		"same digest keeps the first object":      blobDedupe,
+		"mount needs a visible link":              mount,
+		"blob reference counts":                   blobRefs,
+		"upload lease commit and finish":          uploadLifecycle,
+		"upload lease is exclusive":               uploadLease,
+		"upload expiry":                           uploadExpiry,
+		"manifest put is atomic":                  manifestAtomic,
+		"manifest put links tags and children":    manifestTags,
+		"tag listing pages in byte order":         tagPaging,
+		"referrers filter by subject and type":    referrers,
+		"registries are isolated from each other": isolation,
+	}
+	for name, fn := range tests {
+		t.Run(name, func(t *testing.T) { fn(t, newEnv(t)) })
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func blobLinks(t *testing.T, e Env) {
+	ctx := context.Background()
+	b := blob(1, 10)
+	got, err := e.Store.RecordBlob(ctx, e.A, "app/one", b)
+	must(t, err)
+	if got != b {
+		t.Fatalf("stored %v, want %v", got, b)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app/one", b.Digest); err != nil {
+		t.Fatalf("linked repo: %v", err)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app/two", b.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("unlinked repo: %v, want ErrNotFound", err)
+	}
+	found, err := e.Store.FindBlobs(ctx, e.A, "app/one", []string{b.Digest, digest(2)})
+	must(t, err)
+	if len(found) != 1 || found[b.Digest] != b {
+		t.Fatalf("FindBlobs = %v", found)
+	}
+	if ok, _ := e.Store.RepoExists(ctx, e.A, "app/one"); !ok {
+		t.Fatal("push did not create the repo")
+	}
+	if ok, _ := e.Store.RepoExists(ctx, e.A, "app/two"); ok {
+		t.Fatal("repo exists without a push")
+	}
+}
+
+func blobDedupe(t *testing.T, e Env) {
+	ctx := context.Background()
+	first := blob(1, 10)
+	_, err := e.Store.RecordBlob(ctx, e.A, "a", first)
+	must(t, err)
+	second := blob(1, 10)
+	got, err := e.Store.RecordBlob(ctx, e.A, "b", second)
+	must(t, err)
+	if got.StorageKey != first.StorageKey {
+		t.Fatalf("second push kept key %q, want the first object %q", got.StorageKey, first.StorageKey)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "b", first.Digest); err != nil {
+		t.Fatalf("second repo has no link: %v", err)
+	}
+}
+
+func mount(t *testing.T, e Env) {
+	ctx := context.Background()
+	b := blob(1, 10)
+	_, err := e.Store.RecordBlob(ctx, e.A, "src", b)
+	must(t, err)
+
+	ok, err := e.Store.MountBlob(ctx, e.A, "dst", b.Digest, "src")
+	must(t, err)
+	if !ok {
+		t.Fatal("mount from the linking repo refused")
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "dst", b.Digest); err != nil {
+		t.Fatalf("mounted blob not visible: %v", err)
+	}
+	if ok, _ := e.Store.MountBlob(ctx, e.A, "dst2", b.Digest, "elsewhere"); ok {
+		t.Fatal("mount from a repo that does not link the blob succeeded")
+	}
+	if ok, _ := e.Store.MountBlob(ctx, e.A, "dst2", digest(9), ""); ok {
+		t.Fatal("mount of an unknown blob succeeded")
+	}
+	if ok, _ := e.Store.MountBlob(ctx, e.A, "dst3", b.Digest, ""); !ok {
+		t.Fatal("mount without from found no repo linking the blob")
+	}
+	if ok, _ := e.Store.RepoExists(ctx, e.A, "dst2"); ok {
+		t.Fatal("a refused mount created the repo")
+	}
+}
+
+func blobRefs(t *testing.T, e Env) {
+	ctx := context.Background()
+	layer, cfg := blob(1, 10), blob(2, 5)
+	for _, b := range []ociregistry.Blob{layer, cfg} {
+		_, err := e.Store.RecordBlob(ctx, e.A, "a", b)
+		must(t, err)
+	}
+	_, err := e.Store.RecordBlob(ctx, e.A, "b", layer)
+	must(t, err)
+	must(t, e.Store.PutManifest(ctx, e.A, "a", manifest(10,
+		ociregistry.Ref{Kind: ociregistry.RefConfig, Digest: cfg.Digest},
+		ociregistry.Ref{Kind: ociregistry.RefLayer, Digest: layer.Digest}), "v1"))
+	refs, err := e.Store.BlobRefs(ctx, e.A, layer.Digest)
+	must(t, err)
+	if refs != (ociregistry.BlobRefs{Repos: 2, Manifests: 1}) {
+		t.Fatalf("layer refs = %+v, want 2 repos and 1 manifest", refs)
+	}
+	refs, err = e.Store.BlobRefs(ctx, e.A, digest(99))
+	must(t, err)
+	if refs != (ociregistry.BlobRefs{}) {
+		t.Fatalf("unknown blob refs = %+v", refs)
+	}
+}
+
+// newUpload starts a session in repo "app" of registry A.
+func newUpload(t *testing.T, e Env, now time.Time) ociregistry.Upload {
+	t.Helper()
+	u := ociregistry.Upload{ID: uuid.NewString(), Repo: "app", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	must(t, e.Store.CreateUpload(context.Background(), e.A, u))
+	return u
+}
+
+func uploadLifecycle(t *testing.T, e Env) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	u := newUpload(t, e, now)
+
+	got, err := e.Store.GetUpload(ctx, e.A, "app", u.ID, now)
+	must(t, err)
+	if got.Offset != 0 || got.Chunks != 0 || got.Repo != "app" {
+		t.Fatalf("new upload = %+v", got)
+	}
+	leased, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now, time.Minute)
+	must(t, err)
+	if leased.LeaseToken == "" {
+		t.Fatal("lease returned no token")
+	}
+	next := leased
+	next.Offset, next.Chunks, next.HashState = 42, 1, []byte{1, 2, 3}
+	next.UpdatedAt, next.ExpiresAt = now.Add(time.Second), now.Add(2*time.Hour)
+	must(t, e.Store.CommitUpload(ctx, e.A, next, 0))
+	after, err := e.Store.GetUpload(ctx, e.A, "app", u.ID, now)
+	must(t, err)
+	if after.Offset != 42 || after.Chunks != 1 || string(after.HashState) != "\x01\x02\x03" || after.LeaseToken != "" {
+		t.Fatalf("committed upload = %+v", after)
+	}
+	// The lease was dropped by the commit; a stale commit is refused.
+	if err := e.Store.CommitUpload(ctx, e.A, next, 0); !errors.Is(err, ociregistry.ErrLeaseLost) {
+		t.Fatalf("stale commit = %v, want ErrLeaseLost", err)
+	}
+
+	leased, err = e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now, time.Minute)
+	must(t, err)
+	b := blob(7, 42)
+	stored, err := e.Store.FinishUpload(ctx, e.A, "app", b, u.ID, leased.LeaseToken)
+	must(t, err)
+	if stored != b {
+		t.Fatalf("finished blob = %v", stored)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app", b.Digest); err != nil {
+		t.Fatalf("finished blob not linked: %v", err)
+	}
+	if _, err := e.Store.GetUpload(ctx, e.A, "app", u.ID, now); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("finished upload still there: %v", err)
+	}
+	if _, err := e.Store.FinishUpload(ctx, e.A, "app", b, u.ID, leased.LeaseToken); !errors.Is(err, ociregistry.ErrLeaseLost) {
+		t.Fatalf("second finish = %v, want ErrLeaseLost", err)
+	}
+}
+
+func uploadLease(t *testing.T, e Env) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	u := newUpload(t, e, now)
+	first, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now, time.Minute)
+	must(t, err)
+	busy, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now.Add(time.Second), time.Minute)
+	if !errors.Is(err, ociregistry.ErrUploadBusy) {
+		t.Fatalf("second lease = %v, want ErrUploadBusy", err)
+	}
+	if busy.ID != u.ID || busy.LeaseToken != "" {
+		t.Fatalf("busy session = %+v, want the session without a token", busy)
+	}
+	// An expired lease can be taken over, and the old holder then loses.
+	second, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now.Add(2*time.Minute), time.Minute)
+	must(t, err)
+	stale := first
+	stale.Offset = 5
+	if err := e.Store.CommitUpload(ctx, e.A, stale, 0); !errors.Is(err, ociregistry.ErrLeaseLost) {
+		t.Fatalf("commit by the old holder = %v, want ErrLeaseLost", err)
+	}
+	must(t, e.Store.ReleaseUpload(ctx, e.A, u.ID, second.LeaseToken))
+	if _, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now.Add(2*time.Minute), time.Minute); err != nil {
+		t.Fatalf("lease after release: %v", err)
+	}
+	if _, err := e.Store.LeaseUpload(ctx, e.A, "other", u.ID, now, time.Minute); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("lease through another repo = %v, want ErrUploadNotFound", err)
+	}
+	if _, err := e.Store.LeaseUpload(ctx, e.A, "app", "not-a-uuid", now, time.Minute); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("lease of a malformed id = %v, want ErrUploadNotFound", err)
+	}
+}
+
+func uploadExpiry(t *testing.T, e Env) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	u := newUpload(t, e, now)
+	if _, err := e.Store.GetUpload(ctx, e.A, "app", u.ID, now.Add(2*time.Hour)); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("expired get = %v, want ErrUploadNotFound", err)
+	}
+	if _, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now.Add(2*time.Hour), time.Minute); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("expired lease = %v, want ErrUploadNotFound", err)
+	}
+	none, err := e.Store.ExpiredUploads(ctx, e.A, now, 10)
+	must(t, err)
+	if len(none) != 0 {
+		t.Fatalf("live upload listed as expired: %v", none)
+	}
+	list, err := e.Store.ExpiredUploads(ctx, e.A, now.Add(2*time.Hour), 10)
+	must(t, err)
+	if len(list) != 1 || list[0].ID != u.ID || list[0].Repo != "app" {
+		t.Fatalf("expired = %+v", list)
+	}
+	must(t, e.Store.DeleteUpload(ctx, e.A, u.ID))
+	list, _ = e.Store.ExpiredUploads(ctx, e.A, now.Add(2*time.Hour), 10)
+	if len(list) != 0 {
+		t.Fatalf("deleted upload still listed: %v", list)
+	}
+}
+
+func manifestAtomic(t *testing.T, e Env) {
+	ctx := context.Background()
+	have := blob(1, 10)
+	_, err := e.Store.RecordBlob(ctx, e.A, "other", have)
+	must(t, err)
+
+	m := manifest(10, ociregistry.Ref{Kind: ociregistry.RefLayer, Digest: have.Digest})
+	err = e.Store.PutManifest(ctx, e.A, "app", m, "v1")
+	var missing *ociregistry.MissingRefError
+	if !errors.As(err, &missing) || missing.Digest != have.Digest {
+		t.Fatalf("PutManifest = %v, want a MissingRefError for %s", err, have.Digest)
+	}
+	if ok, _ := e.Store.RepoExists(ctx, e.A, "app"); ok {
+		t.Fatal("a refused push created the repo")
+	}
+	if _, err := e.Store.FindTag(ctx, e.A, "app", "v1"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("tag after a refused push: %v", err)
+	}
+	if _, err := e.Store.FindManifest(ctx, e.A, "app", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("manifest after a refused push: %v", err)
+	}
+
+	child := manifest(11)
+	index := manifest(12, ociregistry.Ref{Kind: ociregistry.RefChild, Digest: child.Digest})
+	err = e.Store.PutManifest(ctx, e.A, "app", index, "")
+	if !errors.As(err, &missing) || missing.Kind != ociregistry.RefChild {
+		t.Fatalf("index without its child = %v, want a MissingRefError", err)
+	}
+}
+
+func manifestTags(t *testing.T, e Env) {
+	ctx := context.Background()
+	m1, m2 := manifest(1), manifest(2)
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m1, "latest"))
+	got, err := e.Store.FindTag(ctx, e.A, "app", "latest")
+	must(t, err)
+	if got.Digest != m1.Digest || got.MediaType != m1.MediaType || got.Size != 100 || got.StorageKey != m1.StorageKey {
+		t.Fatalf("tag -> %+v", got)
+	}
+	byDigest, err := e.Store.FindManifest(ctx, e.A, "app", m1.Digest)
+	must(t, err)
+	if byDigest.Digest != m1.Digest {
+		t.Fatalf("by digest -> %+v", byDigest)
+	}
+
+	// Pushing the same digest again is a no-op; a new tag repoints.
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m1, ""))
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m2, "latest"))
+	got, _ = e.Store.FindTag(ctx, e.A, "app", "latest")
+	if got.Digest != m2.Digest {
+		t.Fatalf("repointed tag -> %s", got.Digest)
+	}
+
+	// The same manifest in a second repo is a separate link.
+	if _, err := e.Store.FindManifest(ctx, e.A, "app2", m1.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("manifest in an unrelated repo: %v", err)
+	}
+	index := manifest(3, ociregistry.Ref{Kind: ociregistry.RefChild, Digest: m1.Digest})
+	must(t, e.Store.PutManifest(ctx, e.A, "app", index, "multi"))
+	present, err := e.Store.FindManifests(ctx, e.A, "app", []string{m1.Digest, digest(50)})
+	must(t, err)
+	if !present[m1.Digest] || present[digest(50)] {
+		t.Fatalf("FindManifests = %v", present)
+	}
+}
+
+func tagPaging(t *testing.T, e Env) {
+	ctx := context.Background()
+	m := manifest(1)
+	tags := []string{"b", "A", "a", "10", "2", "v1.0", "_x"}
+	for _, tag := range tags {
+		must(t, e.Store.PutManifest(ctx, e.A, "app", m, tag))
+	}
+	all, err := e.Store.ListTags(ctx, e.A, "app", "", 100)
+	must(t, err)
+	want := []string{"10", "2", "A", "_x", "a", "b", "v1.0"} // byte order
+	if fmt.Sprint(all) != fmt.Sprint(want) {
+		t.Fatalf("tags = %v, want %v", all, want)
+	}
+	page, _ := e.Store.ListTags(ctx, e.A, "app", "2", 3)
+	if fmt.Sprint(page) != fmt.Sprint([]string{"A", "_x", "a"}) {
+		t.Fatalf("page after 2 = %v", page)
+	}
+	none, _ := e.Store.ListTags(ctx, e.A, "app", "v1.0", 3)
+	if len(none) != 0 {
+		t.Fatalf("page past the end = %v", none)
+	}
+	none, _ = e.Store.ListTags(ctx, e.A, "ghost", "", 3)
+	if len(none) != 0 {
+		t.Fatalf("tags of an unknown repo = %v", none)
+	}
+}
+
+func referrers(t *testing.T, e Env) {
+	ctx := context.Background()
+	subject := manifest(1)
+	must(t, e.Store.PutManifest(ctx, e.A, "app", subject, ""))
+	sig := manifest(2)
+	sig.SubjectDigest, sig.ArtifactType = subject.Digest, "application/vnd.example.sig"
+	sig.Annotations = map[string]string{"k": "v"}
+	sbom := manifest(3)
+	sbom.SubjectDigest, sbom.ArtifactType = subject.Digest, "application/vnd.example.sbom"
+	other := manifest(4)
+	other.SubjectDigest = digest(77)
+	for _, m := range []ociregistry.Manifest{sig, sbom, other} {
+		must(t, e.Store.PutManifest(ctx, e.A, "app", m, ""))
+	}
+	elsewhere := manifest(5)
+	elsewhere.SubjectDigest = subject.Digest
+	must(t, e.Store.PutManifest(ctx, e.A, "other", elsewhere, ""))
+
+	all, err := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "")
+	must(t, err)
+	if len(all) != 2 || all[0].Digest != sig.Digest || all[1].Digest != sbom.Digest {
+		t.Fatalf("referrers = %+v, want sig then sbom in push order", all)
+	}
+	if all[0].ArtifactType != sig.ArtifactType || all[0].Annotations["k"] != "v" || all[0].MediaType != sig.MediaType {
+		t.Fatalf("referrer descriptor fields lost: %+v", all[0])
+	}
+	filtered, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "application/vnd.example.sbom")
+	if len(filtered) != 1 || filtered[0].Digest != sbom.Digest {
+		t.Fatalf("filtered = %+v", filtered)
+	}
+	none, _ := e.Store.Referrers(ctx, e.A, "app", digest(404), "")
+	if len(none) != 0 {
+		t.Fatalf("referrers of an unknown subject = %v", none)
+	}
+}
+
+func isolation(t *testing.T, e Env) {
+	ctx := context.Background()
+	b := blob(1, 10)
+	_, err := e.Store.RecordBlob(ctx, e.A, "app", b)
+	must(t, err)
+	m := manifest(2)
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v1"))
+	u := newUpload(t, e, time.Now().UTC())
+
+	if _, err := e.Store.FindBlob(ctx, e.B, "app", b.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("blob visible in another registry: %v", err)
+	}
+	if ok, _ := e.Store.MountBlob(ctx, e.B, "app", b.Digest, ""); ok {
+		t.Fatal("blob mounted across registries")
+	}
+	if _, err := e.Store.FindTag(ctx, e.B, "app", "v1"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("tag visible in another registry: %v", err)
+	}
+	if ok, _ := e.Store.RepoExists(ctx, e.B, "app"); ok {
+		t.Fatal("repo visible in another registry")
+	}
+	if _, err := e.Store.GetUpload(ctx, e.B, "app", u.ID, time.Now()); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("upload visible in another registry: %v", err)
+	}
+	if refs, _ := e.Store.BlobRefs(ctx, e.B, b.Digest); refs != (ociregistry.BlobRefs{}) {
+		t.Fatalf("refs counted across registries: %+v", refs)
+	}
+	// Same names in the other registry are independent.
+	other, err := e.Store.RecordBlob(ctx, e.B, "app", blob(1, 10))
+	must(t, err)
+	if other.StorageKey == b.StorageKey {
+		t.Fatal("registries share a blob object")
+	}
+}
