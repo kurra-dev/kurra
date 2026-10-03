@@ -30,7 +30,7 @@ func TestADigestPushAloneIsNotPublished(t *testing.T) {
 	if got, _ := s.indexVersions(s.regA, "member"); len(got) != 0 {
 		t.Fatalf("an untagged manifest is listed: %v", got)
 	}
-	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/1.0.0.tgz", "member", nil); rec.Code != http.StatusNotFound {
+	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("download of an unpublished version = %d", rec.Code)
 	}
 	// A push that stops there claims nothing: another chart can still take the

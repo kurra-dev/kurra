@@ -79,12 +79,12 @@ sequenceDiagram
     Note over Helm: helm repo add sends Basic with every request
     Helm->>K: GET /helm/<slug>/index.yaml
     K->>H: live versions (newest push per version, tag still points at it, manifest not removed)
-    K-->>Helm: 200 index.yaml (urls: charts/<name>/<version>.tgz, digest, metadata)
-    Helm->>K: GET /helm/<slug>/charts/<name>/<version>.tgz
+    K-->>Helm: 200 index.yaml (urls: charts/<name>/<name>-<version>.tgz, digest, metadata)
+    Helm->>K: GET /helm/<slug>/charts/<name>/<name>-<version>.tgz
     K->>H: live version
     K->>E: open the chart layer
     K-->>Helm: 200 (streamed; no redirect)
-    Helm->>K: GET .../<version>.tgz.prov (only with --verify)
+    Helm->>K: GET .../<name>-<version>.tgz.prov (only with --verify or --prov)
     K-->>Helm: 200 provenance, or 404
 ```
 

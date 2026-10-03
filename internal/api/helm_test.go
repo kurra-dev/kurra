@@ -211,14 +211,21 @@ func TestHelmRoutes_ServeHostedRegistriesOfEitherAddressing(t *testing.T) {
 			t.Fatalf("index of %s = %d %s", slug, rec.Code, rec.Body)
 		}
 	}
-	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/1.2.3+b.1.tgz", true); rec.Code != http.StatusOK {
+	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/nginx-1.2.3+b.1.tgz", true); rec.Code != http.StatusOK {
 		t.Fatalf("chart = %d", rec.Code)
 	}
-	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/1.2.3.tgz.prov", true); rec.Code != http.StatusOK {
+	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/nginx-1.2.3.tgz.prov", true); rec.Code != http.StatusOK {
 		t.Fatalf("provenance = %d", rec.Code)
 	}
-	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/1.2.3.zip", true); rec.Code != http.StatusNotFound {
-		t.Fatalf("a file that is not a chart = %d", rec.Code)
+	// A hyphenated chart name does not confuse the split of name and version.
+	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/my-app/my-app-1.0.0-rc.1.tgz", true); rec.Code != http.StatusOK {
+		t.Fatalf("hyphenated chart = %d", rec.Code)
+	}
+	// What is not <name>-<version>.tgz of the chart in the directory is not found.
+	for _, path := range []string{"/helm/team/charts/nginx/nginx-1.2.3.zip", "/helm/team/charts/nginx/1.2.3.tgz", "/helm/team/charts/nginx/other-1.2.3.tgz", "/helm/team/charts/nginx/nginx-.tgz"} {
+		if rec := helmDo(router, http.MethodGet, path, true); rec.Code != http.StatusNotFound {
+			t.Fatalf("GET %s = %d, want 404", path, rec.Code)
+		}
 	}
 	if rec := helmDo(router, http.MethodPost, "/helm/team/api/charts", true); rec.Code != http.StatusCreated {
 		t.Fatalf("upload = %d", rec.Code)
@@ -226,7 +233,7 @@ func TestHelmRoutes_ServeHostedRegistriesOfEitherAddressing(t *testing.T) {
 	if rec := helmDo(router, http.MethodDelete, "/helm/team/api/charts/nginx/1.2.3", true); rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d", rec.Code)
 	}
-	want := []string{"index team", "index path", "chart team nginx 1.2.3+b.1 tgz", "chart team nginx 1.2.3 prov", "upload team", "delete nginx 1.2.3"}
+	want := []string{"index team", "index path", "chart team nginx 1.2.3+b.1 tgz", "chart team nginx 1.2.3 prov", "chart team my-app 1.0.0-rc.1 tgz", "upload team", "delete nginx 1.2.3"}
 	if strings.Join(fake.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v, want %v", fake.calls, want)
 	}
@@ -265,7 +272,7 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	if rec := helmDo(router, http.MethodGet, "/helm/team/index.yaml", true); rec.Code != http.StatusForbidden {
 		t.Fatalf("index without helm:read = %d", rec.Code)
 	}
-	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/1.2.3.tgz", true); rec.Code != http.StatusForbidden {
+	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/nginx-1.2.3.tgz", true); rec.Code != http.StatusForbidden {
 		t.Fatalf("chart without helm:read = %d", rec.Code)
 	}
 	if rec := helmDo(router, http.MethodPost, "/helm/team/api/charts", true); rec.Code != http.StatusCreated {
@@ -285,7 +292,7 @@ func TestHelmRoutes_MethodsTheyDoNotHaveAreRefused(t *testing.T) {
 	router, _ := helmRouteDeps(t)
 	for _, tc := range []struct{ method, path, allow string }{
 		{http.MethodPost, "/helm/team/index.yaml", "GET"},
-		{http.MethodDelete, "/helm/team/charts/nginx/1.0.0.tgz", "GET"},
+		{http.MethodDelete, "/helm/team/charts/nginx/nginx-1.0.0.tgz", "GET"},
 		{http.MethodGet, "/helm/team/api/charts", "POST"},
 		{http.MethodPost, "/helm/team/api/charts/nginx/1.0.0", "DELETE"},
 	} {

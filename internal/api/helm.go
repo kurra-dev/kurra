@@ -48,21 +48,17 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 			h.ServeIndex(c, RegistryFrom(c))
 		}
 	})
-	read("/charts/:name/:versionfile", func(c *gin.Context) {
+	read("/charts/:name/:file", func(c *gin.Context) {
 		h, ok := helmHostedFor(c, deps)
 		if !ok {
 			return
 		}
-		file := c.Param("versionfile")
-		if version, found := strings.CutSuffix(file, ".tgz.prov"); found && version != "" {
-			h.ServeChart(c, RegistryFrom(c), c.Param("name"), version, true)
+		name, version, prov, ok := helmChartFile(c.Param("name"), c.Param("file"))
+		if !ok {
+			c.String(http.StatusNotFound, "not found")
 			return
 		}
-		if version, found := strings.CutSuffix(file, ".tgz"); found && version != "" {
-			h.ServeChart(c, RegistryFrom(c), c.Param("name"), version, false)
-			return
-		}
-		c.String(http.StatusNotFound, "not found")
+		h.ServeChart(c, RegistryFrom(c), name, version, prov)
 	})
 
 	g.POST("/api/charts", func(c *gin.Context) {
@@ -81,6 +77,22 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch} {
 		g.Handle(method, "/api/charts/:name/:version", helmMethodNotAllowed("DELETE"))
 	}
+}
+
+// helmChartFile splits a chart download's file name, <name>-<version>.tgz or
+// <name>-<version>.tgz.prov, under the directory of the chart's name.
+func helmChartFile(name, file string) (chart, version string, prov, ok bool) {
+	rest, found := strings.CutPrefix(file, name+"-")
+	if !found {
+		return "", "", false, false
+	}
+	if v, found := strings.CutSuffix(rest, ".tgz.prov"); found && v != "" {
+		return name, v, true, true
+	}
+	if v, found := strings.CutSuffix(rest, ".tgz"); found && v != "" {
+		return name, v, false, true
+	}
+	return "", "", false, false
 }
 
 func helmMethodNotAllowed(allow string) gin.HandlerFunc {

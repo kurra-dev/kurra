@@ -58,7 +58,7 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 		entry["version"] = v.Version
 		entry["digest"] = strings.TrimPrefix(v.ChartDigest, "sha256:")
 		entry["created"] = v.PushedAt.UTC().Format(time.RFC3339Nano)
-		entry["urls"] = []string{"charts/" + v.Name + "/" + v.Version + ".tgz"}
+		entry["urls"] = []string{ChartPath(v.Name, v.Version)}
 		entries[v.Name] = append(entries[v.Name], entry)
 	}
 	for _, list := range entries {
@@ -78,6 +78,16 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	c.Data(http.StatusOK, "text/yaml; charset=utf-8", out)
 }
 
+// ChartPath is where the classic repository serves a chart version, relative to
+// the repository URL. The file is named <name>-<version>.tgz, the way
+// repositories name charts, because Helm saves a downloaded chart under the file
+// name of its URL; the chart name in the directory above makes the name and the
+// version unambiguous to split, which a hyphenated chart name in a flat file
+// name would not.
+func ChartPath(name, version string) string {
+	return "charts/" + name + "/" + name + "-" + version + ".tgz"
+}
+
 // sortNewestFirst orders the entries of one chart by version, highest first,
 // as `helm repo index` does.
 func sortNewestFirst(list []map[string]any) {
@@ -91,22 +101,23 @@ func sortNewestFirst(list []map[string]any) {
 	})
 }
 
-// ServeChart answers GET /helm/<slug>/charts/<name>/<version>.tgz, and with
-// prov the provenance file at <version>.tgz.prov, which Helm fetches next to
-// the chart for `--verify`. Both are served as stored.
+// ServeChart answers GET /helm/<slug>/charts/<name>/<name>-<version>.tgz, and
+// with prov the provenance file at <name>-<version>.tgz.prov, which Helm
+// fetches next to the chart for `--verify`. Both are served as stored.
 //
 // @Summary		Fetch a chart from the classic Helm repository
 // @Description	Requires the `helm:read` permission. Streams the chart archive of a live version,
 // @Description	or its provenance file when the file name ends in `.tgz.prov`; a removed version,
-// @Description	or a provenance file the version has none of, is a 404.
+// @Description	or a provenance file the version has none of, is a 404. The file name is
+// @Description	`{name}-{version}.tgz`, the URL the index entries carry.
 // @Tags			helm-classic
 // @Security		BasicAuth
-// @Param			slug		path	string	true	"Registry slug"
-// @Param			name		path	string	true	"Chart name"
-// @Param			versionfile	path	string	true	"{version}.tgz or {version}.tgz.prov"
-// @Success		200			{file}	binary
-// @Failure		404			{string}	string	"no such live chart version"
-// @Router			/helm/{slug}/charts/{name}/{versionfile} [get]
+// @Param			slug	path	string	true	"Registry slug"
+// @Param			name	path	string	true	"Chart name"
+// @Param			file	path	string	true	"{name}-{version}.tgz or {name}-{version}.tgz.prov"
+// @Success		200		{file}	binary
+// @Failure		404		{string}	string	"no such live chart version"
+// @Router			/helm/{slug}/charts/{name}/{file} [get]
 func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, version string, prov bool) {
 	ctx := c.Request.Context()
 	v, ok, err := h.cfg.Charts.LiveVersion(ctx, reg.TenantID, reg.ID, name, version)

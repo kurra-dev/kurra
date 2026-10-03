@@ -54,9 +54,9 @@ unknown, removed or another tenant's slug is `404`.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `GET`/`HEAD` | `/helm/{slug}/index.yaml` | `helm:read` | The repository index of the live chart versions, newest first, with the chart metadata (keywords, maintainers, icon, ...), `digest` (sha256 of the archive, hex), `created` and `urls: [charts/<name>/<version>.tgz]`. Built per request. |
-| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{version}.tgz` | `helm:read` | The chart archive, streamed. `404` for a version that is removed or never published. |
-| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{version}.tgz.prov` | `helm:read` | The provenance file, `404` if the version has none. |
+| `GET`/`HEAD` | `/helm/{slug}/index.yaml` | `helm:read` | The repository index of the live chart versions, newest first, with the chart metadata (keywords, maintainers, icon, ...), `digest` (sha256 of the archive, hex), `created` and `urls: [charts/<name>/<name>-<version>.tgz]`. Built per request. |
+| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{name}-{version}.tgz` | `helm:read` | The chart archive, streamed. `404` for a version that is removed or never published, or for a file name that is not `<name>-<version>.tgz` of the chart in the directory. |
+| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{name}-{version}.tgz.prov` | `helm:read` | The provenance file, `404` if the version has none. |
 | `POST` | `/helm/{slug}/api/charts` | `helm:push` | ChartMuseum upload: multipart `chart` and optional `prov`. `201 {"saved": true}`; refusals as for the admin upload, with `{"error": ...}` bodies. |
 | `DELETE` | `/helm/{slug}/api/charts/{name}/{version}` | `helm:push` | ChartMuseum removal, `200 {"deleted": true}`; `404` if there is no live version. No license check. |
 
