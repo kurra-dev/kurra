@@ -87,30 +87,34 @@ sequenceDiagram
     participant TF as terraform CLI
     participant CG as kurra
     participant GW as cache.Gateway
-    participant Up as registry.terraform.io
+    participant Up as the mirror's upstream registry
 
     TF->>CG: GET /terraform/providers/v1/hashicorp/random/3.7.2/download/linux/amd64 (Bearer)
-    CG->>Up: GET /v1/providers/hashicorp/random/3.7.2/download/linux/amd64
+    CG->>CG: deny list: is the namespace reserved by a hosted registry? (403 before anything else)
+    CG->>GW: discovery document (cached, served stale), then the download metadata
+    GW->>Up: GET <upstream>/.well-known/terraform.json, then <providers.v1>/hashicorp/random/3.7.2/download/linux/amd64 (the registry's credential, if it has one)
     Up-->>CG: {"download_url":"https://releases.hashicorp.com/...", ...}
-    CG->>CG: EncodeUpstreamURL(download_url, tenantID) -> {enc}, HMAC-signed, 5min TTL
+    CG->>CG: EncodeMirrorURL(target, download_url, tenant, organization) -> {enc}, HMAC-signed, 5min TTL
     CG-->>TF: 200, download_url rewritten to /terraform/providers/v1/archive/.../{enc}
 
     TF->>CG: GET /terraform/providers/v1/archive/hashicorp/random/3.7.2/linux/amd64/{enc}
     Note over CG: no Authorization header: terraform never resends registry credentials to an opaque download_url
-    CG->>CG: DecodeUpstreamURL({enc}) -> real URL + tenantID; must be the registry's tenant
-    CG->>GW: FetchWithMode(artifact: Path = decoded plain URL, NOT {enc} itself)
+    CG->>CG: DecodeMirrorURL(target from the route, {enc}) -> real URL + tenant; must be this registry's tenant
+    CG->>CG: deny list again, from the address the token is bound to
+    CG->>GW: FetchWithAdapter(artifact: Path = decoded plain URL, NOT {enc} itself; stored under the registry prefix)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        GW->>Up: GET <decoded upstream URL> (always anonymous)
-        Up-->>GW: archive bytes
+        GW->>Up: provider service download metadata, SHA256SUMS and its signature, then the zip
+        Note over GW,Up: the credential goes to the upstream's own origin only; a release server or CDN gets none
+        Up-->>GW: archive bytes, checked against the signed SHA256SUMS before they are cached
     end
     CG-->>TF: 200 archive bytes
 ```
 
 `Path` is deliberately the decoded plain URL, not the signed token: the token
 embeds an expiry, so two requests for one artifact would otherwise cache
-separately (see `TestTerraformProviderArchiveHandler_IndependentTokensShareCache`).
+separately.
 
 ## Mirror module download: the go-getter cacheable/passthrough split
 
@@ -118,16 +122,21 @@ separately (see `TestTerraformProviderArchiveHandler_IndependentTokensShareCache
 sequenceDiagram
     participant TF as terraform CLI
     participant CG as kurra
-    participant Up as registry.terraform.io
+    participant Up as the mirror's upstream registry
 
     TF->>CG: GET /terraform/modules/v1/{ns}/{name}/{system}/{version}/download
-    CG->>Up: GET /v1/modules/{ns}/{name}/{system}/{version}/download
-    Up-->>CG: 204, X-Terraform-Get: <go-getter source string>
-    alt plain http(s) URL, no "::" getter prefix, no "//subdir" suffix
-        CG-->>TF: 204, X-Terraform-Get rewritten to kurra's archive route (with ?archive=<type>)
-    else git::/hg::/s3:: forced getter, or a //subdir suffix
-        CG-->>TF: 204, X-Terraform-Get unmodified
-        Note over TF: fetches directly from the real source, bypassing kurra
+    CG->>Up: GET <modules.v1>/{ns}/{name}/{system}/{version}/download
+    Up-->>CG: 204 with X-Terraform-Get, or 200 with {"location": ...}: <go-getter source string>
+    Note over CG: only the location is kept; the body, and use_registry_credentials in it, are never relayed
+    alt plain http(s) URL, no "::" getter prefix, no "//subdir" suffix, archive type known
+        CG-->>TF: 204, X-Terraform-Get rewritten to kurra's archive route (with ?archive=<type> and the upstream's checksum=)
+    else git::/hg::/s3:: forced getter, or a //subdir suffix, or an unknown archive type
+        alt module_passthrough is allow (the default)
+            CG-->>TF: 204, X-Terraform-Get unmodified
+            Note over TF: fetches directly from the real source, bypassing kurra
+        else module_passthrough is block
+            CG-->>TF: 502 naming the setting
+        end
     end
 ```
 

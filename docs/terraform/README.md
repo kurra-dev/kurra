@@ -9,9 +9,9 @@ protocol](https://developer.hashicorp.com/terraform/internals/login-protocol)
 (OpenTofu forked Terraform's protocol verbatim; one implementation serves
 both CLIs).
 
-A tenant has any number of Terraform **registries**, each either a mirror of
-`registry.terraform.io` or a hosted origin for its own modules and providers,
-never both. Terraform addresses a registry by hostname: service discovery is
+A tenant has any number of Terraform **registries**, each either a mirror of an
+upstream registry (`registry.terraform.io` by default) or a hosted origin for its
+own modules and providers, never both. Terraform addresses a registry by hostname: service discovery is
 fixed at `https://<host>/.well-known/terraform.json` and a module or provider
 address (`<host>/<namespace>/<name>/<system>`) carries no path, so a registry
 cannot live under a path prefix the way an npm or Go registry does. Every
@@ -28,7 +28,7 @@ files.
 
 | Kind | What it does |
 |---|---|
-| `mirror` | Pull-through cache in front of `registry.terraform.io`. `internal/registry/terraform` fetches archives; `internal/api/terraform.go` owns the two registry protocols, live-proxying metadata and caching archives. |
+| `mirror` | Pull-through cache in front of one upstream registry (`upstream_url`, with an optional shared upstream credential). `internal/registry/terraform` fetches from it; `internal/api/terraform.go` owns the two registry protocols, live-proxying metadata and caching archives. See [Mirrors](#mirrors). |
 | `hosted` | kurra is the origin. Modules and providers are uploaded to it through admin API routes and served from it by `internal/terraformhosted`; a miss is a `404` and never a fetch from `registry.terraform.io`. |
 
 Create one with the registries admin API
@@ -36,9 +36,11 @@ Create one with the registries admin API
 "kind":"hosted","slug":"acme"}`); `slug` must be a label Terraform accepts as
 part of a hostname, and the registries rules already refuse the ones it does not
 (a name beginning `xn--`, or with `--` in the third and fourth positions).
-Every tenant also starts with a mirror whose slug is `terraform-` plus a random
-suffix (no base domain configured means no hostname registries, including that
-one).
+Every tenant also starts with a mirror of `registry.terraform.io` whose slug is
+`terraform-` plus a random suffix (no base domain configured means no hostname
+registries, including that one). A tenant can add mirrors of other registries,
+`registry.opentofu.org` or a private one, each with its own upstream URL and
+credential.
 
 Creating a hosted registry and uploading to it need the license's
 hosted-registry feature, checked per request. Reading never does, so an
@@ -215,16 +217,91 @@ step is not exercised by a real client in the automated tests.
 
 ## Mirrors
 
-A mirror registry keeps the behaviour of the pull-through cache in front of
-`registry.terraform.io`: discovery, provider version lists and download metadata
-live-proxied with `download_url` rewritten to a signed kurra archive URL,
-cache-through archive fetch, module version lists and download metadata
-live-proxied with `X-Terraform-Get` rewritten when the source is a plain `http(s)`
-URL kurra can satisfy with one GET, and signature verification of a proxied
-provider archive against HashiCorp's pinned key
-(`internal/registry/terraform/attestation.go`, surfaced on the package-detail
-lookup as `terraform_gpg_signature`). A mirror's archive URL is valid only for
-the tenant that owns the mirror.
+A mirror registry is a pull-through cache in front of the one upstream registry
+its row names, and everything it does works from that row.
+
+**Upstream and credential.** `upstream_url` is the upstream's base URL. kurra
+finds the provider and module services in the upstream's discovery document
+(`<upstream_url>/.well-known/terraform.json`, fetched like any other metadata, so
+it is cached and served stale); an upstream with no discovery document (`404`) is
+taken to use `/v1/providers` and `/v1/modules` under its base URL, which is what
+`registry.terraform.io` uses. A request that needs a service the upstream does not
+offer is a `502`. `upstream_credential_id` names a shared upstream credential of
+the tenant. With none, every upstream request is anonymous: no `Authorization`
+header at all, not even the client's own token. With one, a credential that cannot
+be resolved (deleted, another tenant's, a store error) fails the request with a
+`502` before anything is sent upstream. The credential is attached only to
+requests for the upstream's own origin (scheme, host and port). A provider zip,
+`SHA256SUMS` file or module archive that the upstream's metadata puts on another
+host (a release server, a CDN) is fetched without it. Every request goes through
+the SSRF-safe upstream client and the organization's private-network allowlist.
+Each mirror has its own rate-limit and backoff bucket, keyed by its upstream host.
+
+**What is served.** Provider and module version lists and download metadata are
+live-proxied and served stale (`X-Kurra-Stale: true`) when the upstream is down. An
+upstream `404` is a `404`; a `401` or `403` from it is a `502`, so a client does
+not take it for a bad kurra token; any other failure is a `502`. All answers use
+the registry protocols' `{"errors": [...]}` shape.
+
+- *Provider download metadata*: `download_url`, `shasums_url` and
+  `shasums_signature_url` are rewritten to root-relative kurra archive URLs, so
+  the zip, `SHA256SUMS` and its signature are all cached through kurra. The rest of
+  the document, `signing_keys` included, is the upstream's own, because clients
+  verify the signature against it. The upstream's own URLs may be relative; they
+  are resolved against the metadata URL, and one that is not an `http(s)` URL is a
+  `502`.
+- *Provider archives* are verified before they are cached: kurra fetches the
+  upstream's `SHA256SUMS` and signature, checks the signature, and checks the zip
+  against it (`internal/registry/terraform/attestation.go`, surfaced on the
+  package-detail lookup as `terraform_gpg_signature`). The `hashicorp` namespace is
+  pinned to HashiCorp's published key; other namespaces trust the key the upstream's
+  metadata carries. The verified `SHA256SUMS` of a version is remembered per
+  registry for an hour, so two mirrors that serve the same address (the HashiCorp
+  registry and OpenTofu's, which rebuilds providers with its own checksums) never
+  share one.
+- *Module download*: the answer is always `204` with the source in
+  `X-Terraform-Get`, built from the upstream's header or the `location` of its JSON
+  body and from nothing else of it. In particular `use_registry_credentials`, which
+  would make OpenTofu send its kurra token to the location, is never relayed. A
+  relative location is resolved against the request URL. A plain `http(s)` archive
+  is rewritten to a kurra archive URL with `?archive=<type>` (from the upstream's
+  own `archive=` hint, else the file extension; a source whose type cannot be
+  told is passed through rather than guessed at), and the `checksum=` of the
+  upstream's location is passed on so the client verifies the archive. Those two
+  go-getter directives are not part of the URL kurra fetches. Any other source
+  (`git::`, `hg::`, `s3::`, `gcs::`, a `//subdir` suffix) is handed to the client
+  unchanged, to be fetched from its own host, unless the registry's
+  `module_passthrough` setting is `block`: then the module is a `502` that names the
+  setting, for teams that need every module byte to come through kurra.
+
+**Archive URLs.** A download URL carries a signed token (see [auth.md](auth.md))
+bound to the registry, the kind of file, the address, the version and the platform
+in the route, to the tenant, and to the tenant's organization. An edited address
+or version, another registry's host, another kind of file, another tenant's token
+and a garbled token are all `401`, and nothing is fetched. Cached files are keyed
+by registry and stored under the registry's own prefix in the tenant's bucket
+(`<registry-id>/...`), so two mirrors never share an entry and removing a registry
+removes its cache. A removed mirror is a `404` on every route, without contacting
+its upstream. A mirror takes no writes, `HEAD` of a download answers with the
+exact length and fills the cache like a `GET`.
+
+**Reserved namespaces.** A namespace that a hosted registry anywhere in the
+organization reserves is refused by every mirror of the organization: `403` with
+`{"errors": [...]}`, on version lists, download metadata, module downloads and the
+archive, `SHA256SUMS` and signature routes, before any cache or upstream access,
+so a copy cached earlier and a stale document are not served either. A failed
+lookup is a `502`. The message does not say which registry or tenant holds the
+reservation. Unlike other ecosystems, the tenant's ever-hosted record is not
+consulted: a Terraform address carries the registry's own host, so a name hosted on
+one registry never merges with the same address on a mirror's host. Only explicit
+reservations deny. Terraform prints a `403` on a provider as the host requiring
+credentials; it means "refused by kurra policy". A `403` is not retried.
+
+Registry settings of a mirror:
+
+| Setting | Values | Meaning |
+|---|---|---|
+| `module_passthrough` | `allow` (default), `block` | What to do with a module source kurra cannot cache. |
 
 ## SLSA/in-toto build provenance
 
@@ -252,14 +329,19 @@ hosted module or provider; nothing populates it automatically.
   protocol's `X-Terraform-Get` follows go-getter syntax, which also allows forced
   getters (`git::`, `hg::`, `s3::`, ...) and a `//subdir` suffix; kurra has no
   go-getter dependency, so anything but a bare URL passes through unrewritten and
-  bypasses the cache. Many real public modules (`terraform-aws-modules/vpc/aws`)
-  use a `git::` source.
-- **Signature and checksum files of a mirror are not cached.** A proxied
-  provider's `shasums_url`/`shasums_signature_url` still point at the upstream.
-- **A mirror makes no outbound authenticated requests.** `registry/terraform.Adapter`
-  deliberately does not implement `registry.CredentialedAdapter`: the URL it
-  fetches is opaque and can point at a third-party host, so attaching a registry
-  credential would leak it. A mirror's upstream is fixed to the public registry.
+  bypasses the cache (or is refused, with `module_passthrough` set to `block`).
+  Many real public modules (`terraform-aws-modules/vpc/aws`) use a `git::` source,
+  so a mirror of the public registry caches few modules.
+- **A mirror's cache key for a file is its upstream URL**, so an upstream that
+  puts a per-request token in its download URLs caches a new copy per request.
+- **A signature made by an expired key is refused by a mirror**, although
+  Terraform and OpenTofu install such a provider with a warning.
+- **The recorded verification of a provider is per tenant, not per registry**: two
+  mirrors of one tenant that serve the same address and version overwrite each
+  other's record shown on the package-detail lookup. What is verified and cached
+  is per registry.
+- **No network-mirror front-end.** A mirror is reached as a registry, by
+  hostname; it does not serve the provider network mirror protocol.
 - **Discovery requires HTTPS with no fallback**: Terraform's service discovery
   always dials `.well-known/terraform.json` over HTTPS and gives no way to skip
   certificate verification; a local registry needs a certificate the client

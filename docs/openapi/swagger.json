@@ -16556,43 +16556,29 @@
         },
         "/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint above. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its\nsiblings.",
+                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a Terraform module source archive",
+                "summary": "Fetch a file of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Module namespace",
+                        "description": "Namespace",
                         "name": "namespace",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Module name",
-                        "name": "name",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Target system (provider)",
-                        "name": "system",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Module version",
+                        "description": "Version",
                         "name": "version",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Signed upstream source URL",
+                        "description": "Signed upstream download URL",
                         "name": "enc",
                         "in": "path",
                         "required": true
@@ -16610,6 +16596,18 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 }
             }
@@ -16621,7 +16619,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's module version list, mutable as\nnew versions publish.",
+                "description": "Live-proxies the mirror registry's upstream module version list, mutable as\nnew versions publish; served stale when the upstream is down. A namespace\nreserved by a hosted registry is a 403, also when a copy is cached.",
                 "tags": [
                     "terraform"
                 ],
@@ -16656,10 +16654,22 @@
                             "type": "object"
                         }
                     },
-                    "502": {
-                        "description": "upstream unavailable",
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "{errors: [message]}: no such module",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16672,7 +16682,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download endpoint: a 204 with the\nsource in X-Terraform-Get, rewritten to kurra's own archive route when\nit's a single cacheable http(s) URL. A source that uses a forced getter\nprefix (git::, hg::, s3::, ...) or a go-getter \"//subdir\" suffix is\npassed through unrewritten and fetched directly from its origin,\nbypassing the cache, a known limitation.",
+                "description": "Serves the mirror registry's upstream module download answer as a 204 with the\nsource in X-Terraform-Get, rewritten to kurra's own archive route when it is a\nsingle cacheable http(s) archive. Any other source (git::, hg::, s3::, a\n\"//subdir\" suffix) is passed through unchanged and fetched by the client from\nits origin, or refused with a 502 when the registry's module_passthrough\nsetting is block. A namespace reserved by a hosted registry is a 403.",
                 "tags": [
                     "terraform"
                 ],
@@ -16711,10 +16721,22 @@
                     "204": {
                         "description": "source in the X-Terraform-Get response header"
                     },
-                    "502": {
-                        "description": "upstream unavailable",
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "{errors: [message]}: no such module version",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, its credential could not be resolved, or the source is not cacheable and passthrough is blocked",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16722,36 +16744,36 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint above. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its\nsiblings.",
+                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a Terraform provider's SHASUMS file or its detached GPG signature",
+                "summary": "Fetch a file of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Provider namespace",
+                        "description": "Namespace",
                         "name": "namespace",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider type",
+                        "description": "Provider type, or module name",
                         "name": "type",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider version",
+                        "description": "Version",
                         "name": "version",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Signed upstream SHASUMS/signature URL",
+                        "description": "Signed upstream download URL",
                         "name": "enc",
                         "in": "path",
                         "required": true
@@ -16768,6 +16790,18 @@
                         "description": "invalid or expired archive token",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16775,36 +16809,36 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint above. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its\nsiblings.",
+                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a Terraform provider's SHASUMS file or its detached GPG signature",
+                "summary": "Fetch a file of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Provider namespace",
+                        "description": "Namespace",
                         "name": "namespace",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider type",
+                        "description": "Provider type, or module name",
                         "name": "type",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider version",
+                        "description": "Version",
                         "name": "version",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Signed upstream SHASUMS/signature URL",
+                        "description": "Signed upstream download URL",
                         "name": "enc",
                         "in": "path",
                         "required": true
@@ -16821,6 +16855,18 @@
                         "description": "invalid or expired archive token",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16828,50 +16874,36 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint above. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its\nsiblings.",
+                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a Terraform provider archive",
+                "summary": "Fetch a file of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Provider namespace",
+                        "description": "Namespace",
                         "name": "namespace",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider type",
+                        "description": "Provider type, or module name",
                         "name": "type",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Provider version",
+                        "description": "Version",
                         "name": "version",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Target OS",
-                        "name": "os",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Target architecture",
-                        "name": "arch",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Signed upstream archive URL",
+                        "description": "Signed upstream download URL",
                         "name": "enc",
                         "in": "path",
                         "required": true
@@ -16888,6 +16920,18 @@
                         "description": "invalid or expired archive token",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16900,7 +16944,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's provider version list, mutable\nas new versions publish.",
+                "description": "Live-proxies the mirror registry's upstream provider version list, mutable\nas new versions publish; served stale when the upstream is down. A\nnamespace reserved by a hosted registry is a 403, also when a copy is cached.",
                 "tags": [
                     "terraform"
                 ],
@@ -16928,10 +16972,22 @@
                             "type": "object"
                         }
                     },
-                    "502": {
-                        "description": "upstream unavailable",
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "{errors: [message]}: no such provider",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -16944,7 +17000,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies registry.terraform.io's download-metadata document, with\ndownload_url/shasums_url/shasums_signature_url rewritten to kurra's own\narchive routes.",
+                "description": "Live-proxies the mirror registry's upstream download-metadata document, with\ndownload_url/shasums_url/shasums_signature_url rewritten to kurra's own\narchive routes. A namespace reserved by a hosted registry is a 403.",
                 "tags": [
                     "terraform"
                 ],
@@ -16993,10 +17049,22 @@
                             "type": "object"
                         }
                     },
-                    "502": {
-                        "description": "upstream unavailable",
+                    "403": {
+                        "description": "{errors: [message]}: namespace reserved by a hosted registry",
                         "schema": {
-                            "type": "string"
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "{errors: [message]}: no such provider version or platform",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "502": {
+                        "description": "{errors: [message]}: upstream unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }

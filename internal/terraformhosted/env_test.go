@@ -512,7 +512,7 @@ func newEnv(t *testing.T) *env {
 
 	e.hosted = e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "acme"})
 	e.second = e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
-	e.mirror = e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "public"})
+	e.mirror = e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "public", UpstreamURL: "https://registry.terraform.io"})
 	e.build(t, map[string]auth.Principal{
 		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
@@ -525,16 +525,21 @@ func newEnv(t *testing.T) *env {
 // env's stores.
 func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver *registries.Resolver, lookup registries.Store) {
 	t.Helper()
-	// The mirror's metadata handlers use http.DefaultClient. Answering from a
-	// fake transport keeps every test off the network and counts the requests
-	// that would have gone to an upstream.
+	// The mirror's handlers use http.DefaultClient. Answering from a fake
+	// transport keeps every test off the network and counts the requests that
+	// would have gone to an upstream (its discovery document aside).
 	previous := http.DefaultClient.Transport
-	http.DefaultClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-		e.upstreamHits.Add(1)
+	http.DefaultClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `{"modules":[{"versions":[{"version":"1.0.0"}]}]}`
+		if r.URL.Path == "/.well-known/terraform.json" {
+			body = `{"providers.v1":"/v1/providers/","modules.v1":"/v1/modules/"}`
+		} else {
+			e.upstreamHits.Add(1)
+		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"modules":[{"versions":[{"version":"1.0.0"}]}]}`)),
+			Body:       io.NopCloser(strings.NewReader(body)),
 		}, nil
 	})
 	t.Cleanup(func() { http.DefaultClient.Transport = previous })

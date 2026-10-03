@@ -68,13 +68,13 @@ survive it.
 Where another ecosystem might reach for a database row, Terraform uses
 stateless, HMAC-signed, expiring tokens, three of them:
 
-| | Mirror archive URL (`EncodeUpstreamURL`) | Hosted download URL (`EncodeHostedToken`) | Login authorization code (`signTerraformOAuthCode`) |
+| | Mirror archive URL (`EncodeMirrorURL`) | Hosted download URL (`EncodeHostedToken`) | Login authorization code (`signTerraformOAuthCode`) |
 |---|---|---|---|
-| Carries | real upstream URL + tenant + expiry | registry id, kind, namespace, name, system, canonical version, platform + tenant + expiry | verified principal (tenant/role/user) + PKCE `code_challenge` + `redirect_uri` + client id + expiry + nonce |
+| Carries | real upstream URL + tenant + organization + expiry, signed for one registry, kind of file, address, version and platform | registry id, kind, namespace, name, system, canonical version, platform + tenant + expiry | verified principal (tenant/role/user) + PKCE `code_challenge` + `redirect_uri` + client id + expiry + nonce |
 | Signed with | `KURRA_URL_SIGNING_KEY`-derived key (`registry/terraform.SetSigningKey`) | the same key, under its own purpose string, so the two kinds are never interchangeable | a different key, domain-separated via a distinct sha256 input (`api.SetTerraformOAuthSigningKey`) |
 | TTL | 5 minutes | 5 minutes | 5 minutes (`terraformOAuthCodeTTL`) |
 | Replay | not tracked: re-requesting the same URL is a normal cache hit | not tracked | tracked: `terraformOAuthConsumed`, an in-memory nonce set; a reused code is rejected |
-| Verified by | `DecodeUpstreamURL`, at the archive route | `DecodeHostedToken`, at the archive route, before the item is looked up | `parseTerraformOAuthCode`, at the token-exchange route |
+| Verified by | `DecodeMirrorURL`, at the archive route, with the target rebuilt from the route | `DecodeHostedToken`, at the archive route, before the item is looked up | `parseTerraformOAuthCode`, at the token-exchange route |
 
 Both URL tokens are random-per-process if `KURRA_URL_SIGNING_KEY` is unset:
 fine for a single instance, but every replica in a highly-available deployment
@@ -89,4 +89,9 @@ A mirror's cached archive bytes are keyed by `registry.Artifact{Ecosystem:
 "terraform", Name: "providers/{ns}/{type}" or "modules/{ns}/{name}/{system}",
 Version, Path: <decoded plain upstream URL>}.CacheKey()`: `Path` is the real URL,
 never the signed token, because the token embeds an expiry and would make every
-request for the same artifact cache separately.
+request for the same artifact cache separately. The object is stored under the
+registry's own prefix, `<registry-id>/<that key>`, in the tenant's bucket, so
+removing a registry removes its cache. A mirror's metadata (discovery, version
+lists, download metadata) is kept only as the last good copy for stale serving,
+per tenant and per registry id. The verified `SHA256SUMS` of a provider version
+is remembered in memory per registry id for an hour, bounded to 1024 entries.

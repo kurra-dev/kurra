@@ -515,6 +515,12 @@ type Deps struct {
 	// above.
 	TerraformAttestations terraform.AttestationReader
 
+	// TerraformAttestationRecorder is the write side: the Terraform mirror
+	// handlers hand it to the adapter they build per registry, which records
+	// each provider archive whose signature it verified. nil records
+	// nothing; the archive is still verified.
+	TerraformAttestationRecorder terraform.AttestationRecorder
+
 	// Provenance backs SLSA/in-toto build-provenance verification status
 	// for a self-produced artifact — artifacts.go's lookupArtifactHandler
 	// reads it back into artifactDetail.Attestations, tried before

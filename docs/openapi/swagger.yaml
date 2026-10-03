@@ -14866,12 +14866,12 @@ paths:
   /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download:
     get:
       description: |-
-        Live-proxies registry.terraform.io's download endpoint: a 204 with the
-        source in X-Terraform-Get, rewritten to kurra's own archive route when
-        it's a single cacheable http(s) URL. A source that uses a forced getter
-        prefix (git::, hg::, s3::, ...) or a go-getter "//subdir" suffix is
-        passed through unrewritten and fetched directly from its origin,
-        bypassing the cache, a known limitation.
+        Serves the mirror registry's upstream module download answer as a 204 with the
+        source in X-Terraform-Get, rewritten to kurra's own archive route when it is a
+        single cacheable http(s) archive. Any other source (git::, hg::, s3::, a
+        "//subdir" suffix) is passed through unchanged and fetched by the client from
+        its origin, or refused with a 502 when the registry's module_passthrough
+        setting is block. A namespace reserved by a hosted registry is a 403.
       parameters:
       - description: Module namespace
         in: path
@@ -14896,10 +14896,20 @@ paths:
       responses:
         "204":
           description: source in the X-Terraform-Get response header
-        "502":
-          description: upstream unavailable
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
           schema:
-            type: string
+            type: object
+        "404":
+          description: '{errors: [message]}: no such module version'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, its credential
+            could not be resolved, or the source is not cacheable and passthrough
+            is blocked'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: Terraform module download metadata
@@ -14908,8 +14918,9 @@ paths:
   /terraform/modules/v1/{namespace}/{name}/{system}/versions:
     get:
       description: |-
-        Live-proxies registry.terraform.io's module version list, mutable as
-        new versions publish.
+        Live-proxies the mirror registry's upstream module version list, mutable as
+        new versions publish; served stale when the upstream is down. A namespace
+        reserved by a hosted registry is a 403, also when a copy is cached.
       parameters:
       - description: Module namespace
         in: path
@@ -14931,10 +14942,19 @@ paths:
           description: Terraform module versions JSON document
           schema:
             type: object
-        "502":
-          description: upstream unavailable
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
           schema:
-            type: string
+            type: object
+        "404":
+          description: '{errors: [message]}: no such module'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: Terraform module versions
@@ -14944,31 +14964,21 @@ paths:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint above. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its
-        siblings.
+        endpoint (or the module download endpoint) for exactly this registry, address
+        and version. It carries its own tenant identity, so this endpoint is
+        authenticated by that signed URL rather than a bearer token like its siblings.
       parameters:
-      - description: Module namespace
+      - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Module name
-        in: path
-        name: name
-        required: true
-        type: string
-      - description: Target system (provider)
-        in: path
-        name: system
-        required: true
-        type: string
-      - description: Module version
+      - description: Version
         in: path
         name: version
         required: true
         type: string
-      - description: Signed upstream source URL
+      - description: Signed upstream download URL
         in: path
         name: enc
         required: true
@@ -14982,15 +14992,24 @@ paths:
           description: invalid or expired archive token
           schema:
             type: string
-      summary: Fetch a Terraform module source archive
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
+      summary: Fetch a file of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}:
     get:
       description: |-
-        Live-proxies registry.terraform.io's download-metadata document, with
+        Live-proxies the mirror registry's upstream download-metadata document, with
         download_url/shasums_url/shasums_signature_url rewritten to kurra's own
-        archive routes.
+        archive routes. A namespace reserved by a hosted registry is a 403.
       parameters:
       - description: Provider namespace
         in: path
@@ -15022,10 +15041,19 @@ paths:
           description: Terraform provider download-metadata JSON document
           schema:
             type: object
-        "502":
-          description: upstream unavailable
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
           schema:
-            type: string
+            type: object
+        "404":
+          description: '{errors: [message]}: no such provider version or platform'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: Terraform provider download metadata
@@ -15034,8 +15062,9 @@ paths:
   /terraform/providers/v1/{namespace}/{type}/versions:
     get:
       description: |-
-        Live-proxies registry.terraform.io's provider version list, mutable
-        as new versions publish.
+        Live-proxies the mirror registry's upstream provider version list, mutable
+        as new versions publish; served stale when the upstream is down. A
+        namespace reserved by a hosted registry is a 403, also when a copy is cached.
       parameters:
       - description: Provider namespace
         in: path
@@ -15052,10 +15081,19 @@ paths:
           description: Terraform provider versions JSON document
           schema:
             type: object
-        "502":
-          description: upstream unavailable
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
           schema:
-            type: string
+            type: object
+        "404":
+          description: '{errors: [message]}: no such provider'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
       security:
       - BearerAuth: []
       summary: Terraform provider versions
@@ -15065,36 +15103,26 @@ paths:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint above. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its
-        siblings.
+        endpoint (or the module download endpoint) for exactly this registry, address
+        and version. It carries its own tenant identity, so this endpoint is
+        authenticated by that signed URL rather than a bearer token like its siblings.
       parameters:
-      - description: Provider namespace
+      - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type
+      - description: Provider type, or module name
         in: path
         name: type
         required: true
         type: string
-      - description: Provider version
+      - description: Version
         in: path
         name: version
         required: true
         type: string
-      - description: Target OS
-        in: path
-        name: os
-        required: true
-        type: string
-      - description: Target architecture
-        in: path
-        name: arch
-        required: true
-        type: string
-      - description: Signed upstream archive URL
+      - description: Signed upstream download URL
         in: path
         name: enc
         required: true
@@ -15108,33 +15136,42 @@ paths:
           description: invalid or expired archive token
           schema:
             type: string
-      summary: Fetch a Terraform provider archive
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
+      summary: Fetch a file of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint above. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its
-        siblings.
+        endpoint (or the module download endpoint) for exactly this registry, address
+        and version. It carries its own tenant identity, so this endpoint is
+        authenticated by that signed URL rather than a bearer token like its siblings.
       parameters:
-      - description: Provider namespace
+      - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type
+      - description: Provider type, or module name
         in: path
         name: type
         required: true
         type: string
-      - description: Provider version
+      - description: Version
         in: path
         name: version
         required: true
         type: string
-      - description: Signed upstream SHASUMS/signature URL
+      - description: Signed upstream download URL
         in: path
         name: enc
         required: true
@@ -15148,33 +15185,42 @@ paths:
           description: invalid or expired archive token
           schema:
             type: string
-      summary: Fetch a Terraform provider's SHASUMS file or its detached GPG signature
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
+      summary: Fetch a file of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint above. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its
-        siblings.
+        endpoint (or the module download endpoint) for exactly this registry, address
+        and version. It carries its own tenant identity, so this endpoint is
+        authenticated by that signed URL rather than a bearer token like its siblings.
       parameters:
-      - description: Provider namespace
+      - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type
+      - description: Provider type, or module name
         in: path
         name: type
         required: true
         type: string
-      - description: Provider version
+      - description: Version
         in: path
         name: version
         required: true
         type: string
-      - description: Signed upstream SHASUMS/signature URL
+      - description: Signed upstream download URL
         in: path
         name: enc
         required: true
@@ -15188,7 +15234,16 @@ paths:
           description: invalid or expired archive token
           schema:
             type: string
-      summary: Fetch a Terraform provider's SHASUMS file or its detached GPG signature
+        "403":
+          description: '{errors: [message]}: namespace reserved by a hosted registry'
+          schema:
+            type: object
+        "502":
+          description: '{errors: [message]}: upstream unavailable, or its credential
+            could not be resolved'
+          schema:
+            type: object
+      summary: Fetch a file of a Terraform mirror
       tags:
       - terraform
   /v2/:

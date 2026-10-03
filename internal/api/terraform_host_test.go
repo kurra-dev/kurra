@@ -238,12 +238,11 @@ func TestTerraformHost_HostedNeverReachesUpstream(t *testing.T) {
 		_, _ = w.Write([]byte(`{"modules":[]}`))
 	}))
 	defer upstream.Close()
-	oldModules, oldProviders := terraformModulesUpstream, terraformProvidersUpstream
-	terraformModulesUpstream, terraformProvidersUpstream = upstream.URL, upstream.URL
-	defer func() { terraformModulesUpstream, terraformProvidersUpstream = oldModules, oldProviders }()
 
 	h := NewTerraformHostHandler(tfHostDeps(&missingHosted{}))
 	reg := tfHostedRegistry()
+	// Even a hosted registry that somehow carries an upstream URL never uses it.
+	reg.UpstreamURL = upstream.URL
 	for _, path := range []string{
 		"/terraform/modules/v1/hashicorp/consul/aws/versions",
 		"/terraform/modules/v1/hashicorp/consul/aws/1.0.0/download",
@@ -275,33 +274,25 @@ func (m *missingHosted) ProviderDownload(c *gin.Context, _ registries.Registry, 
 	c.AbortWithStatus(http.StatusNotFound)
 }
 
-func TestTerraformHost_MirrorKeepsLiveProxy(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/hashicorp/consul/aws/versions" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"modules":[{"versions":[{"version":"1.0.0"}]}]}`))
-	}))
-	defer upstream.Close()
-	old := terraformModulesUpstream
-	terraformModulesUpstream = upstream.URL
-	defer func() { terraformModulesUpstream = old }()
-
+// The tenant rule applies to a mirror as it does to a hosted registry, before
+// anything is fetched.
+func TestTerraformHost_MirrorNeedsTheOwnersToken(t *testing.T) {
 	spy := &spyHosted{}
 	h := NewTerraformHostHandler(tfHostDeps(spy))
 	mirror := tfMirrorRegistry()
-	rec := tfHostGet(h, &mirror, http.MethodGet, "/terraform/modules/v1/hashicorp/consul/aws/versions", "cg_t1")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"1.0.0"`) {
-		t.Fatalf("mirror: status = %d, body = %s", rec.Code, rec.Body.String())
+	for _, path := range []string{
+		"/terraform/modules/v1/hashicorp/consul/aws/versions",
+		"/terraform/providers/v1/hashicorp/random/versions",
+	} {
+		if rec := tfHostGet(h, &mirror, http.MethodGet, path, "cg_t2"); rec.Code != http.StatusForbidden {
+			t.Errorf("%s with another tenant's token: status = %d, want 403", path, rec.Code)
+		}
+		if rec := tfHostGet(h, &mirror, http.MethodGet, path, ""); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s with no token: status = %d, want 401", path, rec.Code)
+		}
 	}
 	if spy.last() != "" {
 		t.Fatalf("a mirror request reached the hosted handler: %q", spy.last())
-	}
-	// The same tenant rule applies to a mirror.
-	if rec := tfHostGet(h, &mirror, http.MethodGet, "/terraform/modules/v1/hashicorp/consul/aws/versions", "cg_t2"); rec.Code != http.StatusForbidden {
-		t.Errorf("mirror with another tenant's token: status = %d, want 403", rec.Code)
 	}
 }
 
@@ -339,11 +330,13 @@ func TestTerraformHost_HostedArchiveTokenChecks(t *testing.T) {
 		"garbage":                   archive("not-a-token"),
 		"issued for another host":   archive(hostedTokenFor(other, tfHostTenant, nil)),
 		"issued for another tenant": archive(hostedTokenFor(reg, tfOtherTenant, nil)),
-		"mirror token":              archive(tfregistry.EncodeUpstreamURL("https://example.com/m.tar.gz", tfHostTenant)),
-		"wrong kind":                archive(hostedTokenFor(reg, tfHostTenant, func(t *tfregistry.HostedToken) { t.Kind = tfregistry.HostedProviderZip })),
-		"other namespace in URL":    "/terraform/modules/v1/archive/evil/vpc/aws/1.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
-		"other module in URL":       "/terraform/modules/v1/archive/acme/other/aws/1.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
-		"other version in URL":      "/terraform/modules/v1/archive/acme/vpc/aws/2.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
+		"mirror token": archive(tfregistry.EncodeMirrorURL(tfregistry.MirrorTarget{
+			Kind: tfregistry.MirrorModule, RegistryID: reg.ID, Namespace: "acme", Name: "vpc", System: "aws", Version: "1.0.0",
+		}, "https://example.com/m.tar.gz", tfHostTenant, "org1")),
+		"wrong kind":             archive(hostedTokenFor(reg, tfHostTenant, func(t *tfregistry.HostedToken) { t.Kind = tfregistry.HostedProviderZip })),
+		"other namespace in URL": "/terraform/modules/v1/archive/evil/vpc/aws/1.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
+		"other module in URL":    "/terraform/modules/v1/archive/acme/other/aws/1.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
+		"other version in URL":   "/terraform/modules/v1/archive/acme/vpc/aws/2.0.0/" + hostedTokenFor(reg, tfHostTenant, nil),
 	}
 	for name, path := range bad {
 		if rec := tfHostGet(h, &reg, http.MethodGet, path, ""); rec.Code != http.StatusUnauthorized {
@@ -391,16 +384,6 @@ func TestTerraformHost_HostedProviderDownloadsNeedMatchingTokens(t *testing.T) {
 	}
 	if spy.last() != "" {
 		t.Fatalf("a refused download reached the hosted handler: %q", spy.last())
-	}
-}
-
-func TestTerraformHost_MirrorArchiveRefusesAnotherTenantsToken(t *testing.T) {
-	h := NewTerraformHostHandler(tfHostDeps(&spyHosted{}))
-	mirror := tfMirrorRegistry()
-	token := tfregistry.EncodeUpstreamURL("https://example.com/m.tar.gz", tfOtherTenant)
-	rec := tfHostGet(h, &mirror, http.MethodGet, "/terraform/modules/v1/archive/hashicorp/consul/aws/1.0.0/"+token, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401: a token minted for tenant t2 is no good on t1's mirror", rec.Code)
 	}
 }
 

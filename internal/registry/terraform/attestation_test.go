@@ -140,7 +140,7 @@ func TestFetchVerifiedProviderArchive_ThirdPartyNamespaceSuccess(t *testing.T) {
 	defer srv.Close()
 
 	recorder := &fakeRecorder{}
-	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers", Attestations: recorder}
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers", Attestations: recorder}
 
 	art := registry.Artifact{
 		Ecosystem: "terraform",
@@ -193,7 +193,7 @@ func TestFetchVerifiedProviderArchive_HashMismatchRejected(t *testing.T) {
 	srv := newTFTestServer(t, "acme", "widget", "2.0.0-hashmismatch", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
-	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
 	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/acme/widget", Version: "2.0.0-hashmismatch", Platform: "linux_amd64", Path: srv.URL + "/zip"}
 	if _, err := a.Fetch(context.Background(), art); err == nil {
 		t.Fatal("Fetch succeeded despite sha256 mismatch, want error")
@@ -215,7 +215,7 @@ func TestFetchVerifiedProviderArchive_UntrustedSignatureRejected(t *testing.T) {
 	srv := newTFTestServer(t, "acme", "widget", "3.0.0-untrusted", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
-	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
 	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/acme/widget", Version: "3.0.0-untrusted", Platform: "linux_amd64", Path: srv.URL + "/zip"}
 	if _, err := a.Fetch(context.Background(), art); err == nil {
 		t.Fatal("Fetch succeeded despite an untrusted signing key, want error")
@@ -242,7 +242,7 @@ func TestFetchVerifiedProviderArchive_HashicorpNamespaceIgnoresEmbeddedKey(t *te
 	srv := newTFTestServer(t, "hashicorp", "random", "1.0.0", attackerPubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
-	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
 	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/hashicorp/random", Version: "1.0.0", Platform: "linux_amd64", Path: srv.URL + "/zip"}
 	if _, err := a.Fetch(context.Background(), art); err == nil {
 		t.Fatal("Fetch succeeded trusting an embedded key for the hashicorp namespace, want error")
@@ -269,7 +269,7 @@ func TestVerifyProviderArchive_CachesShasumsAcrossPlatforms(t *testing.T) {
 	srv := newTFTestServer(t, "acme", "widget", "5.0.0-caching", pubKey, zip, sumsBuf.Bytes(), sig)
 	defer srv.Close()
 
-	a := &Adapter{Client: http.DefaultClient, ProvidersUpstream: srv.URL + "/v1/providers"}
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
 
 	for _, platform := range []string{"linux_amd64", "darwin_arm64"} {
 		art := registry.Artifact{Ecosystem: "terraform", Name: "providers/acme/widget", Version: "5.0.0-caching", Platform: platform, Path: srv.URL + "/zip"}
