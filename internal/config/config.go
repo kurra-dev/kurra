@@ -236,6 +236,11 @@ type Config struct {
 	ComposerPendingGrace   time.Duration
 	ComposerReaperInterval time.Duration
 
+	// NuGetPendingGrace and NuGetReaperInterval are the same for pending
+	// hosted NuGet version rows (internal/nugetpackage/reaper).
+	NuGetPendingGrace   time.Duration
+	NuGetReaperInterval time.Duration
+
 	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
@@ -548,6 +553,8 @@ func Load() Config {
 		GoReaperInterval:           getEnvDuration("KURRA_GO_REAPER_INTERVAL", 5*time.Minute),
 		ComposerPendingGrace:       getEnvDuration("KURRA_COMPOSER_PENDING_GRACE", 15*time.Minute),
 		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
+		NuGetPendingGrace:          getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
+		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
 

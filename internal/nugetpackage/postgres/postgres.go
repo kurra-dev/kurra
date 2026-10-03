@@ -251,6 +251,10 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, id str
 	var verRow dbVersion
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockPackage(ctx, tx, tenantID, registryID, id, &pkgRow); err != nil {
+			// The reaper deletes a package row that only the stale claim kept.
+			if errors.Is(err, nugetpackage.ErrNotFound) {
+				return nugetpackage.ErrClaimLost
+			}
 			return err
 		}
 		res, err := tx.NewUpdate().Model(&verRow).
@@ -296,6 +300,9 @@ func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, id strin
 
 func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, id string, v nugetpackage.Version) (claim dbVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, PackageKey: nugetpackage.IDKey(id), DisplayID: id}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, package_key) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -372,19 +379,25 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", nugetpackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM nuget_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "nuget push: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
+}
+
+// deleteClaim deletes a pending version row, and its package row when nothing
+// else is left in it. The caller holds the package lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", nugetpackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM nuget_package_versions WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (nugetpackage.Version, bool, error) {

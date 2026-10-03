@@ -883,7 +883,8 @@ func main() {
 
 	// A tenant's own pushed NuGet packages. Pushes check the
 	// hosted-registry entitlement per request; NuGet's wire protocol unlists
-	// but does not remove, and deprecation has an admin route.
+	// but does not remove; deprecation, removal, restore and purge have admin
+	// routes.
 	nugetHosted := &nugethosted.Handler{
 		Store:        nugetPackages,
 		Gateway:      gateway,
@@ -892,6 +893,21 @@ func main() {
 		Entitlement:  entitlementChecker,
 		MaxPushBytes: cfg.PublishLimits.NuGet,
 	}
+	everHostedPurgeCheck[registries.NuGet] = nugetHosted
+
+	// Removes pending hosted-NuGet version rows that crashed pushes left
+	// behind. No entitlement check.
+	stopNuGetReaper, err := newNuGetReaperExtension(ctx, jobqueuePool, nugetPackages, gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire nuget pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopNuGetReaper(stopCtx); err != nil {
+			slog.Error("nuget pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 	extendNuGetRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		nugetHosted.RegisterRoutes(admin, d.Registries)
 	}

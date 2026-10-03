@@ -48,6 +48,18 @@ var ErrUnsupportedID = errors.New("nugetpackage: unsupported package id")
 // ErrInvalidID is returned by ValidateID for an id no NuGet feed accepts.
 var ErrInvalidID = errors.New("nugetpackage: invalid package id")
 
+// ErrNotRemoved is returned by a restore or purge of a version that is still
+// published: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("nugetpackage: version is not removed")
+
+// ErrPurged is returned by a restore of a purged version: its content is
+// deleted.
+var ErrPurged = errors.New("nugetpackage: version was purged")
+
+// ErrRetentionEnded is returned by a restore of a version removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("nugetpackage: the retention period of the removed version has ended")
+
 // Version states. A version is pending while its push is in flight (the row
 // is the claim on the version), ready once published, removed after a soft
 // removal and purged once its content is deleted. Downloads, registration
@@ -428,6 +440,19 @@ type NamedVersion struct {
 	Version
 }
 
+// PendingClaim is a version row still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	// PackageID is the package's lowercase id.
+	PackageID string
+	Version   string
+	// Digest is the sha256 of the .nupkg the claim would have stored.
+	Digest string
+	Since  time.Time
+}
+
 // Store persists the packages of hosted NuGet registries. Every method is
 // scoped to one registry of one tenant; a registry id of another tenant finds
 // nothing.
@@ -478,6 +503,50 @@ type Store interface {
 	// changed is false, and the revision stays, when the version already had
 	// exactly that deprecation. ErrNotFound if there is no such version.
 	SetDeprecation(ctx context.Context, tenantID, registryID, id, version string, d *Deprecation) (v Version, changed bool, err error)
+
+	// RemoveVersion soft-removes the ready version of id whose canonical key
+	// equals that of version, listed or not. The row turns removed and a
+	// permanent removed tombstone is written on the id and canonical version in
+	// the same transaction, so the same version is never pushed again under
+	// any spelling. The .nupkg is kept. ErrNotFound if the package or a ready
+	// version does not exist, which includes one removed already.
+	RemoveVersion(ctx context.Context, tenantID, registryID, id, version, by, reason string) (Package, Version, error)
+
+	// RemovePackage removes every ready version of the package as
+	// RemoveVersion does each. The package row stays, so the id remains the
+	// registry's. ErrNotFound if the package has no ready version.
+	RemovePackage(ctx context.Context, tenantID, registryID, id, by, reason string) (Package, []Version, error)
+
+	// RestoreVersion returns a removed version to ready and clears its removed
+	// tombstone. The version must have been removed after notBefore
+	// (registries.RestoreCutoff): ErrRetentionEnded otherwise, ErrPurged for a
+	// purged version and ErrNotRemoved for one that is not removed.
+	RestoreVersion(ctx context.Context, tenantID, registryID, id, version string, notBefore time.Time) (Package, Version, error)
+
+	// PurgeVersion marks the removed version purged, keeps a permanent purged
+	// tombstone and has deleteBlobs delete the content (object keys within the
+	// registry's prefix) no other version row still references. PurgePackage
+	// does it for every removed version of the package and refuses
+	// (ErrNotRemoved) while one is still published. Purging purged content
+	// repeats the delete, so a purge whose delete failed can be called again.
+	// The delete runs under a lock a push's claim also takes, so a push cannot
+	// claim content that is being deleted. ErrNotRemoved for a published
+	// version, ErrNotFound if there is none.
+	PurgeVersion(ctx context.Context, tenantID, registryID, id, version, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, Version, error)
+	PurgePackage(ctx context.Context, tenantID, registryID, id, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, []Version, error)
+
+	// ListStalePending returns the pending claims older than cutoff, oldest
+	// first. ReapPending deletes one of them, and its package row when nothing
+	// else is left in it, plus the content no other version references; it
+	// reports false when the claim was no longer pending or stale. It never
+	// touches a ready, removed or purged row.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+
+	// AllVersionsPurged reports whether every version of the package id, in
+	// every hosted NuGet registry of the tenant, is purged (true also when
+	// there is none).
+	AllVersionsPurged(ctx context.Context, tenantID, id string) (bool, error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

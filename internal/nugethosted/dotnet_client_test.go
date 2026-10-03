@@ -117,7 +117,8 @@ func expect(t *testing.T, steps map[string]dotnetStep, name string, wantOK bool,
 	}
 }
 
-const dotnetScript = `
+// dotnetHelpers are the shell functions the dotnet scripts share.
+const dotnetHelpers = `
 export NUGET_PACKAGES=/work/global
 mkproj() { # NAME VERSION [ITEMS]
   mkdir -p "$1"
@@ -144,7 +145,9 @@ XML
   dotnet restore "$1" --configfile "${4:-NuGet.Config}" --no-cache
 }
 resolved() { grep -q "\"$2\"" "$1/obj/project.assets.json"; } # DIR "Id/Version"
+`
 
+const dotnetScript = dotnetHelpers + `
 mkproj Acme.Core 1.0.0
 step pack-core pack Acme.Core
 step pack-core-beta pack Acme.Core -p:Version=1.1.0-Beta
