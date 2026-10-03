@@ -8,27 +8,34 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 
 | Method | Path | Registry | Notes |
 |---|---|---|---|
-| `GET` | `/nuget/{slug}/v3/index.json` | both | Service index. A mirror's `PackageBaseAddress/*` is rewritten to the registry and its publish and signature resources dropped; a hosted registry's is generated. |
-| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/index.json` | both | Version list; `id` lowercased. Hosted: every ready version, listed or not, canonical and in NuGet order. |
-| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/{version}/{filename}` | both | `.nupkg` (mirror: cache-through; hosted: from storage) or, hosted, `.nuspec` as pushed. |
-| `GET` | `/nuget/{slug}/v3/registration/{id}/index.json` | hosted | Registration index, plain hive (no SemVer 2.0.0 packages). |
-| `GET` | `/nuget/{slug}/v3/registration/{id}/page/{lower}/{upper}.json` | hosted | A registration page. |
-| `GET` | `/nuget/{slug}/v3/registration/{id}/{version}.json` | hosted | A registration leaf. |
-| `GET` | `/nuget/{slug}/v3/registration-semver2/{id}/...` | hosted | The same three documents in the SemVer 2.0.0 hive. |
-| `GET` | `/nuget/{slug}/v3/search` | hosted | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. |
-| `GET` | `/nuget/{slug}/v3/autocomplete` | hosted | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
+| `GET` | `/nuget/{slug}/v3/index.json` | both | Service index. A mirror lists what its upstream's index offers that kurra serves (flat container, registration, search, autocomplete) under the registry's prefix and leaves out publish, signature, catalog and vulnerability resources; a hosted registry's is generated. |
+| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/index.json` | both | Version list; `id` lowercased. Mirror: the upstream's, live, served stale when it is down. Hosted: every ready version, listed or not, canonical and in NuGet order. |
+| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/{version}/{filename}` | both | `.nupkg` or `.nuspec` (mirror: cache-through, the file name must be `{id}.{version}.nupkg` or `{id}.nuspec`; hosted: from storage, `.nuspec` as pushed). |
+| `GET` | `/nuget/{slug}/v3/registration/{id}/index.json` | both | Registration index, plain hive (no SemVer 2.0.0 packages). A mirror serves its upstream's, rewritten to the registry. |
+| `GET` | `/nuget/{slug}/v3/registration/{id}/page/{lower}/{upper}.json` | both | A registration page. |
+| `GET` | `/nuget/{slug}/v3/registration/{id}/{version}.json` | both | A registration leaf. |
+| `GET` | `/nuget/{slug}/v3/registration-semver2/{id}/...` | both | The same three documents in the SemVer 2.0.0 hive. |
+| `GET` | `/nuget/{slug}/v3/search` | both | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. A mirror forwards only these, 400 for a bad `skip`, `take` or `prerelease`. |
+| `GET` | `/nuget/{slug}/v3/autocomplete` | both | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
 | `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403, 409, 413, 422, 503. |
 | `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist. `nuget:publish`. 204, 404. |
 | `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:publish`. 200, 404. |
 
-A mirror answers 404 to registration, search and autocomplete, and 405 to a
-write. A hosted registry answers 404 for anything it does not have and never
-reaches nuget.org.
+A mirror answers 405 to a write. It answers 404 to a registration hive, search
+or autocomplete that its upstream's service index does not offer, to a package
+the upstream does not have, and to an id reserved by a hosted registry of the
+organization or ever published to one of the tenant (NuGet clients fail a
+restore on any other status for a source that "does not have" a package). It
+answers 502 when its upstream, or the credential it needs, is unavailable, and
+when the upstream's service index or a registration document is not one. A
+hosted registry answers 404 for anything it does not have and never reaches an
+upstream.
 
 ## Admin API (shared, not NuGet-specific)
 
 `/api/v1/tenants/{tenantID}/registries` creates, lists and removes registries
 (`{"ecosystem":"nuget","kind":"hosted","slug":"main"}`; the slug is permanent).
-`/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"nuget",
-"scheme":"bearer","secret":"<api key>"}` configures the outbound credential of
-the mirror: see `internal/credential`. No NuGet-specific admin routes.
+A mirror's `upstream_url` is the URL of the upstream's service index, for example
+`https://api.nuget.org/v3/index.json`, and its `upstream_credential_id`
+references a shared upstream credential (see [auth.md](auth.md)). No
+NuGet-specific admin routes.

@@ -284,7 +284,8 @@ func TestMirrorServiceIndexAndVersions(t *testing.T) {
 		if got := versionsOf(t, get(router, mirrorURL+"/v3-flatcontainer/Newtonsoft.Json/index.json")); len(got) != 1 || got[0] != "13.0.3" {
 			t.Fatalf("mirror versions = %v", got)
 		}
-		// A mirror serves no registration or search of its own.
+		// A mirror serves only what its upstream's index has: this one has
+		// no plain registration hive and no search service.
 		requireStatus(t, get(router, mirrorURL+"/v3/search?q=x"), http.StatusNotFound)
 		requireStatus(t, get(router, mirrorURL+"/v3/registration/x/index.json"), http.StatusNotFound)
 	})

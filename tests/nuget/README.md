@@ -20,7 +20,8 @@ See `../README.md` first for how to start the server and get a token.
 ```sh
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" http://localhost:8080/nuget/nuget-org/v3/index.json \
   | grep -o '"@id":"[^"]*","@type":"PackageBaseAddress[^"]*"'
-# -> the flat-container base is rewritten to point back at the registry
+# -> the flat container, registration and search resources all point back at
+#    the registry; none names nuget.org
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg

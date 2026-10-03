@@ -17,8 +17,16 @@ saying so); unlisting and relisting do not.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential for the `nuget` ecosystem so
-kurra's fetch to `api.nuget.org` is authenticated. Attached on the cached
-package-content path and on both live-proxied routes of a mirror (service index,
-version list; `FetchMetadataLive`). If a configured credential cannot be
-resolved, the fetch fails with 502 rather than falling back to anonymous.
+A mirror registry may reference a shared upstream credential
+(`upstream_credential_id`, an encrypted tenant-scoped object many mirrors can
+use). It is attached to the service index, version list and registration fetches,
+the package-content fetch and the search queries, but only when the request goes
+to the service index's own origin (same scheme and host): a flat container,
+registration or search service that the index places on another host (nuget.org's
+search is on its own host) is fetched without it, and a redirect to another host
+drops it. A reference that cannot be resolved (it does not exist, belongs to
+another tenant, cannot be decrypted, or the instance has no credential store)
+fails closed: every route is a `502` and nothing is sent upstream. A mirror with
+no reference fetches anonymously, with no `Authorization` header at all; the
+seeded nuget.org mirror needs none. An upstream `401` or `403` is a `502` to the
+client, so it does not conclude that its own kurra token is bad.
