@@ -16,7 +16,9 @@ latest timestamped build. Everything else, a specific version's `.jar`/
 `.pom`/checksum, is immutable once published and cache-through.
 
 A tenant can also use kurra as the *origin* for its own Maven artifacts,
-an **enterprise-only capability** (`api.Deps.MavenPublish`), same
+part of the open-source build (`api.Deps.MavenHosted`), gated on the
+hosted-registry license for deploys only (reads and the admin delete
+keep working after a license lapses), same
 split npm's own publish support makes: every request checks a tenant's
 own deployed groupId:artifactId first, falling through to the
 repo1.maven.org mirror only if nothing's been deployed by that exact
@@ -27,8 +29,8 @@ bytes, with one real-evidence exception, a `.sigstore.json` sibling
 (see "SLSA/in-toto build provenance" below), which is kept and verified,
 not discarded. `mvn deploy`'s own wire protocol
 has no delete, so removing a deployed version is an admin-API endpoint
-instead (`enterprise/mavenpublish.RegisterRoutes`).
-`api.MavenPublishExtension` is the extension-point seam this plugs into.
+instead (`mavenhosted.RegisterRoutes`).
+`internal/mavenhosted` implements `api.MavenHosted`.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -43,9 +45,9 @@ instead (`enterprise/mavenpublish.RegisterRoutes`).
 - HTTP Basic inbound auth (password = token), matching the
   `~/.m2/settings.xml` `<server>` convention Maven's `wagon-http`
   transport sends.
-- **Enterprise-only:** self-hosted publish: a tenant's own `mvn deploy`
-  artifacts, kurra as origin rather than a mirror. See the paragraph
-  above and `enterprise/mavenpublish`.
+- Self-hosted publish: a tenant's own `mvn deploy` artifacts, kurra as
+  origin rather than a mirror; deploys need the hosted-registry license.
+  See the paragraph above and `internal/mavenhosted`.
 - **Enterprise-only:** SLSA/in-toto build provenance for a deployed
   artifact. See below.
 

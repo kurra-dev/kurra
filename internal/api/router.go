@@ -82,16 +82,17 @@ type NpmHosted interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
-// MavenPublishExtension optionally serves a tenant's own deployed Maven
-// artifact instead of (or alongside) the repo1.maven.org mirror — see
-// Deps.MavenPublish's doc. ServeArtifact/ServeMetadata try a GET against
-// a tenant's own deployed package, reporting false (caller falls through
-// to the mirror) if none exists by that path. HandlePut is the full PUT
-// handler (mvn deploy) — only ever registered on /maven/*path when
-// Deps.MavenPublish is non-nil. Unlike npm, there's no wire-protocol
-// delete — see enterprise/mavenpublish's RegisterRoutes for the
-// admin-API equivalent.
-type MavenPublishExtension interface {
+// MavenHosted serves a tenant's own deployed Maven artifact instead of (or
+// alongside) the repo1.maven.org mirror — see Deps.MavenHosted's doc.
+// ServeArtifact/ServeMetadata try a GET against a tenant's own deployed
+// package, reporting false (caller falls through to the mirror) if none
+// exists by that path. HandlePut is the full PUT handler (mvn deploy) —
+// only ever registered on /maven/*path when Deps.MavenHosted is non-nil.
+// Unlike npm, there's no wire-protocol delete — see mavenhosted's
+// RegisterRoutes for the admin-API equivalent. The implementation imports
+// this package, so the router reaches it through this interface rather than
+// importing it.
+type MavenHosted interface {
 	ServeArtifact(c *gin.Context, principal auth.Principal, path string) (served bool)
 	ServeMetadata(c *gin.Context, principal auth.Principal, path string) (served bool)
 	HandlePut(c *gin.Context)
@@ -539,16 +540,11 @@ type Deps struct {
 	// hosted registries) a hosted registry answers 404.
 	NpmHosted NpmHosted
 
-	// MavenPublish optionally serves a tenant's own deployed Maven
-	// artifacts — Maven's analog of npm's hosted packages: no separate "registry"
-	// resource, a tenant's packages live under their tenant ID directly
-	// on the existing /maven/ route. Nil (the default) means every
-	// /maven/ request is the repo1.maven.org mirror, and PUT isn't
-	// registered at all — unchanged from before this existed. A real
-	// implementation is an enterprise-only capability — see
-	// MavenPublishExtension's doc and the architecture doc's "Extending
-	// kurra" section.
-	MavenPublish MavenPublishExtension
+	// MavenHosted serves a tenant's own deployed Maven artifacts ahead of
+	// the repo1.maven.org mirror on the /maven/ route. cmd/kurra always sets
+	// it; when nil (router tests that don't exercise deploys) every /maven/
+	// request is the mirror and PUT isn't registered.
+	MavenHosted MavenHosted
 
 	// NuGetHosted serves the NuGet registries of kind hosted under
 	// /nuget/<slug>/. cmd/kurra always sets it; when nil (router tests that
@@ -866,17 +862,16 @@ func NewRouter(deps Deps) http.Handler {
 	// registerCargoRoutes.
 	registerCargoRoutes(engine, deps)
 
-	// Maven — see maven.go. PUT (mvn deploy) back a tenant's own deployed
-	// artifacts — an enterprise-only capability (see
-	// MavenPublishExtension), so only registered at all when
-	// deps.MavenPublish is non-nil. Same write-vs-read gating posture as
-	// npm's PUT above: RequirePermission(rbac.PermissionMavenPublish),
-	// not just token validity. No DELETE here — mvn deploy's own wire
-	// protocol has no delete; see enterprise/mavenpublish.RegisterRoutes
-	// for the admin-API equivalent.
+	// Maven — see maven.go. PUT (mvn deploy) backs a tenant's own deployed
+	// artifacts (see MavenHosted), registered only when deps.MavenHosted is
+	// set. Same write-vs-read gating posture as npm's PUT above:
+	// RequirePermission(rbac.PermissionMavenPublish), not just token
+	// validity; the hosted-registry license is checked per deploy inside the
+	// handler. No DELETE here — mvn deploy's own wire protocol has no
+	// delete; see mavenhosted.RegisterRoutes for the admin-API equivalent.
 	engine.GET("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), mavenHandler(deps))
-	if deps.MavenPublish != nil {
-		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenPublish.HandlePut)
+	if deps.MavenHosted != nil {
+		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenHosted.HandlePut)
 	}
 
 	// apt — see apt.go's aptHandler doc. Unlike docker/helm below, apt's

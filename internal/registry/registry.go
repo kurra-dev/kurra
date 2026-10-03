@@ -149,9 +149,9 @@ func (a Artifact) CacheKey() string {
 // client-supplied data (a package name, a version string, an uploaded
 // archive's own embedded metadata) must reject one here, before
 // construction, rather than relying on CacheKey to sanitize it. Mirrors
-// the check enterprise/mavenpublish.HandlePut already applies to its own
-// path parameter — every other ecosystem's publish handler should use
-// this same one, not its own ad hoc copy.
+// the check mavenhosted.HandlePut already applies to its own path
+// parameter — every other ecosystem's publish handler should use this same
+// one, not its own ad hoc copy.
 func HasPathTraversalSegment(s string) bool {
 	return strings.Contains(s, "..")
 }

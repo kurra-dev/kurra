@@ -177,6 +177,8 @@ import (
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
+	"github.com/kurra-dev/kurra/internal/mavenhosted"
+	mavenpackagepg "github.com/kurra-dev/kurra/internal/mavenpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
@@ -860,13 +862,23 @@ func main() {
 	everHostedPurgeCheck := reservations.PurgeCheckers{registries.NPM: npmHosted}
 	hostedNameFinders := reservations.HostedNameFinders{registries.NPM: npmHosted}
 
-	// Deploying a tenant's own Maven artifacts is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newMavenPublishExtension's _oss.go/_enterprise.go twins and
-	// api.MavenPublishExtension's doc. provenanceIngester threaded through
-	// the same way the hosted npm handler's is, so HandlePut can recognize a real
-	// Maven Central .sigstore.json sibling inline.
-	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Maven)
+	// A tenant's own deployed Maven artifacts. Deploys check the
+	// hosted-registry entitlement per request; the provenance ingester is
+	// threaded through so a real Maven Central .sigstore.json sibling is
+	// recognized inline. The admin-API version delete is registered
+	// unconditionally.
+	mavenPackages := mavenpackagepg.New(database)
+	mavenHosted := &mavenhosted.Handler{
+		Store:          mavenPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Entitlement:    entitlementChecker,
+		Provenance:     mavenProvenanceIngester(provenanceIngester),
+		MaxDeployBytes: cfg.PublishLimits.Maven,
+	}
+	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		mavenhosted.RegisterRoutes(admin, mavenPackages)
+	}
 
 	// Removes pending hosted-RubyGems version rows that crashed pushes left
 	// behind. No entitlement check.
@@ -1363,7 +1375,7 @@ func main() {
 
 		HelmRegistries:         helmRegistryExt,
 		NpmHosted:              npmHosted,
-		MavenPublish:           mavenPublish,
+		MavenHosted:            mavenHosted,
 		NuGetHosted:            nugetHosted,
 		CargoHosted:            cargoHosted,
 		PyPIHosted:             pypiHosted,

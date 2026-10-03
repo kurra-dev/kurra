@@ -98,6 +98,20 @@ func TestNpmProvenanceIngester_NilWhenNotWired(t *testing.T) {
 	}
 }
 
+// The same holds for hosted Maven, and a real ingester is adapted.
+func TestMavenProvenanceIngester(t *testing.T) {
+	if mavenProvenanceIngester(nil) != nil {
+		t.Fatal("want nil for a nil ingester")
+	}
+	var typedNil *provenance.Ingester
+	if mavenProvenanceIngester(typedNil) != nil {
+		t.Fatal("want nil for a typed-nil ingester")
+	}
+	if mavenProvenanceIngester(&provenance.Ingester{}) == nil {
+		t.Fatal("want an adapter for a real ingester")
+	}
+}
+
 // The same holds for hosted PyPI, and a real ingester is adapted.
 func TestPyPIProvenanceIngester(t *testing.T) {
 	if pypiProvenanceIngester(nil) != nil {

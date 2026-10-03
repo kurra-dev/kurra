@@ -6498,9 +6498,9 @@ paths:
   /api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}:
     delete:
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes private
-        registry hosting for the organization. mvn deploy's own protocol has no delete
-        operation, so this is the only way to remove a published version.
+        Requires the `admin` role on `tenant_id`. mvn deploy's own protocol has no
+        delete operation, so this is the only way to remove a published version.
+        Not license-gated, so a lapsed organization can still remove what it deployed.
       parameters:
       - description: Tenant ID
         in: path
@@ -6527,10 +6527,6 @@ paths:
       responses:
         "204":
           description: no body
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -6544,7 +6540,6 @@ paths:
       summary: Delete a tenant's own deployed Maven artifact version
       tags:
       - publish
-      - enterprise
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
       description: 'Requires the `read_only` role on `tenant_id`. Backs a package
