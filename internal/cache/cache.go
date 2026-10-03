@@ -1334,6 +1334,21 @@ type MetadataResponse struct {
 // before this, so a denied name never reaches here. Handlers that want
 // the RFC 9111 headers use SetStaleHeaders in internal/api.
 func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
+	return g.fetchMetadataLive(ctx, principal, art, adapter, false)
+}
+
+// FetchMetadataLiveThrottled is FetchMetadataLiveStale for an upstream that
+// throttles: it honours the same per-upstream backoff window as an artifact
+// fetch. An upstream answer of 429 or 503 (the adapter reports it as a
+// *registry.ErrUpstreamStatus carrying Retry-After) opens the window, and
+// while it is open the upstream is not contacted: a stale copy is served when
+// there is one, otherwise the error is an *ErrUpstreamBackoff. A later
+// answer from the upstream closes the window.
+func (g *Gateway) FetchMetadataLiveThrottled(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
+	return g.fetchMetadataLive(ctx, principal, art, adapter, true)
+}
+
+func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, throttled bool) (MetadataResponse, error) {
 	// See fetchMode's identical comment: this is FetchMetadataLive's own
 	// adapter-touching entry point, not funneled through fetchMode, so it
 	// needs the same org tag applied independently.
@@ -1360,11 +1375,25 @@ func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Pri
 			span.End()
 		}()
 
+		cached, hasCached := g.metaCache.get(key)
+		if throttled {
+			if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
+				var backoff *ErrUpstreamBackoff
+				status := 0
+				if errors.As(err, &backoff) {
+					status = backoff.StatusCode
+				}
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, status, err); ok {
+					return r, nil
+				}
+				return metaFetchResult{}, err
+			}
+		}
+
 		if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
 			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
 		}
 
-		cached, hasCached := g.metaCache.get(key)
 		etag := ""
 		if hasCached {
 			etag = cached.etag
@@ -1375,6 +1404,9 @@ func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Pri
 			return metaFetchResult{}, err
 		}
 		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
+		if throttled {
+			g.observeUpstream(principal.TenantID, art, adapter, err)
+		}
 		if err != nil {
 			var st *registry.ErrUpstreamStatus
 			if errors.As(err, &st) {

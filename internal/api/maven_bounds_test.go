@@ -14,18 +14,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 	reg := registry.NewManager()
-	reg.Register(&maven.Adapter{
-		Upstream:         "http://upstream.invalid/maven2",
-		Client:           fakeUpstreamClient(body, http.Header{"Content-Type": {"application/xml"}}),
-		MaxMetadataBytes: limit,
-	})
 	store := newFakeRegistryStore()
 	if _, err := store.Create(context.Background(), registries.Registry{
 		TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "central", DisplayName: "central", UpstreamURL: "http://upstream.invalid/maven2",
@@ -38,11 +32,13 @@ func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 		Tokens: &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{
 			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember),
 		}},
-		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
-		Usage:                &fakeOCIUsageStore{},
-		RateLimitTokens:      ratelimit.NewTokenBucket(),
-		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
-		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
+		PermissionResolver:    NewPermissionResolver(rbactest.NewStore(), nil),
+		Usage:                 &fakeOCIUsageStore{},
+		RateLimitTokens:       ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:  ratelimit.NewConcurrencyLimiter(),
+		RegistryResolver:      registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
+		UpstreamHTTPClient:    fakeUpstreamClient(body, http.Header{"Content-Type": {"application/xml"}}),
+		MavenMaxMetadataBytes: limit,
 	}
 	return NewRouter(deps)
 }

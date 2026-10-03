@@ -16,7 +16,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -51,21 +50,22 @@ func countingUpstream(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	return srv, &calls
 }
 
-func mavenCredentialDeps(upstreamURL string, client *http.Client, creds credential.Store) Deps {
-	adapter := &mavenreg.Adapter{Upstream: upstreamURL, Client: client}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := cache.New(reg, memstore.New())
-	gw.Credentials = creds
-	return Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
+// mavenCredentialDeps is the deps of a Maven mirror whose upstream credential
+// store fails every lookup.
+func mavenCredentialDeps(client *http.Client) Deps {
+	gw := cache.New(registry.NewManager(), memstore.New())
+	gw.UpstreamCredentials = failingUpstreamCredentials{}
+	return Deps{Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: client}
 }
 
-func serveMaven(deps Deps, path string) *httptest.ResponseRecorder {
+// serveMaven serves path from a mirror of upstreamURL that references the
+// upstream credential credentialID (none when empty).
+func serveMaven(deps Deps, upstreamURL, credentialID, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-	withTestMavenMirror(c)
+	withTestMavenMirror(c, upstreamURL, credentialID)
 	callHandler(c, mavenHandler(deps))
 	return rec
 }
@@ -77,13 +77,13 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 
 	t.Run("maven artifact", func(t *testing.T) {
 		srv, calls := countingUpstream(t)
-		rec := serveMaven(mavenCredentialDeps(srv.URL, srv.Client(), failing), "com/acme/lib/1.0/lib-1.0.jar")
+		rec := serveMaven(mavenCredentialDeps(srv.Client()), srv.URL, "cred1", "com/acme/lib/1.0/lib-1.0.jar")
 		assertCredentialFailure(t, rec, calls)
 	})
 
 	t.Run("maven metadata", func(t *testing.T) {
 		srv, calls := countingUpstream(t)
-		rec := serveMaven(mavenCredentialDeps(srv.URL, srv.Client(), failing), "com/acme/lib/maven-metadata.xml")
+		rec := serveMaven(mavenCredentialDeps(srv.Client()), srv.URL, "cred1", "com/acme/lib/maven-metadata.xml")
 		assertCredentialFailure(t, rec, calls)
 	})
 
@@ -146,7 +146,7 @@ func TestCredentialAbsent_FetchesAnonymously(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	rec := serveMaven(mavenCredentialDeps(srv.URL, srv.Client(), newFakeCredentialStore()), "com/acme/lib/1.0/lib-1.0.jar")
+	rec := serveMaven(mavenCredentialDeps(srv.Client()), srv.URL, "", "com/acme/lib/1.0/lib-1.0.jar")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "jar-bytes") {
 		t.Fatalf("status = %d, body = %q, want 200 jar-bytes", rec.Code, rec.Body.String())
 	}

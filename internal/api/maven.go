@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 )
 
 // withMavenAuth requires a token as the HTTP Basic password — the
@@ -121,9 +124,18 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 // @Description	versions that are available: versions of the artifact in Maven's version order,
 // @Description	the latest ready build of a snapshot, the plugin prefixes of a group. A version
 // @Description	still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is
-// @Description	answered with the same headers. On a mirror maven-metadata.xml (and its
-// @Description	checksums) are live-proxied, mutable; everything else (a specific version's
-// @Description	jar/pom/checksum) is cache-through, immutable once published.
+// @Description	answered with the same headers. A mirror works from its own upstream URL and
+// @Description	upstream credential: maven-metadata.xml (and its checksums) and `.meta/` files
+// @Description	are live-proxied unmodified (denied prefixes stay listed in a passed-through
+// @Description	prefixes.txt, and are refused when requested), served stale when the upstream is
+// @Description	down, and answered with the upstream's own 429 or 503 and Retry-After when it
+// @Description	is throttling and no copy exists; everything else (a specific version's
+// @Description	jar/pom/checksum) is cache-through under the registry's own prefix, immutable
+// @Description	once published. An upstream 404 or 410 is answered as it is; a 401 or 403 from
+// @Description	the upstream is a 502. A group or artifact reserved by a hosted registry, or ever
+// @Description	deployed to one, is a 403 on a mirror (also when a copy is cached), checked on
+// @Description	every reading of the path: com/acme/billing is the group com.acme.billing and the
+// @Description	artifact billing of com.acme.
 // @Tags			maven
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -131,8 +143,10 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 // @Success		200	{object}	object	"maven-metadata.xml, or the requested jar/pom/checksum bytes"
 // @Failure		400	{string}	string	"invalid maven path"
 // @Failure		401	{string}	string	"missing or invalid token; carries a Basic challenge"
+// @Failure		403	{string}	string	"group or artifact reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry, or nothing at the path"
-// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Failure		429	{string}	string	"the upstream is throttling kurra; carries Retry-After"
+// @Failure		502	{string}	string	"upstream or storage unavailable, or the upstream credential could not be resolved"
 // @Router			/maven/{slug}/{path} [get]
 func mavenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -141,7 +155,8 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "invalid maven path")
 			return
 		}
-		if reg := RegistryFrom(c); reg.Kind == registries.KindHosted {
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted {
 			if deps.MavenHosted == nil {
 				c.String(http.StatusNotFound, "not found")
 				return
@@ -149,26 +164,125 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			deps.MavenHosted.ServeFile(c, reg, path)
 			return
 		}
-
-		if mavenIsMetadataPath(path) {
-			mavenProxyMetadata(c, deps, path)
-			return
-		}
-
-		name, version, ok := mavenParsePath(path)
-		if !ok {
-			c.String(http.StatusBadRequest, "invalid maven artifact path")
-			return
-		}
-
-		// Maven and Gradle probe optional files and repositories.
-		serveArtifactRelaying(c, deps, registry.Artifact{
-			Ecosystem: "maven",
-			Name:      name,
-			Version:   version,
-			Path:      path,
-		}, http.StatusNotFound)
+		serveMavenMirror(c, deps, reg, path)
 	}
+}
+
+// mavenIsMetaPath reports whether path is under .meta/, where Maven 4 looks for
+// the repository's prefixes.txt. A mirror passes these files through.
+func mavenIsMetaPath(path string) bool {
+	return strings.HasPrefix(path, ".meta/")
+}
+
+// mavenDenyNames returns the names a mirror asks the deny list about for a
+// layout path, read from its raw directory segments. A directory is ambiguous:
+// com/acme/billing is the group com.acme.billing, the artifact billing of
+// com.acme, and (one level further down) a version directory, so every reading
+// is asked about and the path is refused if any of them is denied. The group
+// reading is a bare groupId, matched against reservations; the others are
+// groupId:artifactId, matched against reservations and the ever-hosted record.
+// A name is therefore bound to the path it is fetched through, whatever file
+// name follows.
+func mavenDenyNames(path string) []string {
+	segs := strings.Split(path, "/")
+	dirs := segs[:len(segs)-1]
+	n := len(dirs)
+	if n == 0 {
+		return nil
+	}
+	names := []string{strings.Join(dirs, ".")}
+	if n >= 2 {
+		names = append(names, strings.Join(dirs[:n-1], ".")+":"+dirs[n-1])
+	}
+	if n >= 3 {
+		names = append(names, strings.Join(dirs[:n-2], ".")+":"+dirs[n-2])
+	}
+	return names
+}
+
+// checkMavenMirrorDenied refuses (the denial's status, plain text) a path whose
+// group or artifact the tenant's hosted registries reserve or have ever hosted,
+// and reports whether the request may continue. It runs before any cache or
+// upstream access, so a copy cached earlier, or a stale metadata file, is not
+// served either. A failed lookup refuses too (502): a name that might be hosted
+// here is not worth serving. The reason does not say which registry or tenant
+// reserved the name.
+func checkMavenMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, path string) bool {
+	if deps.MirrorDenier == nil {
+		return true
+	}
+	for _, name := range mavenDenyNames(path) {
+		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Maven, name, reg.Addressing)
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "maven mirror deny lookup failed", "name", name, "err", err)
+			c.String(http.StatusBadGateway, "could not check whether this group or artifact is reserved")
+			return false
+		}
+		if den.Denied {
+			c.String(den.Status, "this group or artifact is reserved by a hosted registry and is not served by mirror registries")
+			return false
+		}
+	}
+	return true
+}
+
+// mavenMirrorArtifact is the artifact a mirror fetches path through: scoped to
+// the registry for the cache key and carrying the registry's own upstream
+// credential.
+func mavenMirrorArtifact(reg registries.Registry, path string) registry.Artifact {
+	return registry.Artifact{
+		Ecosystem:            "maven",
+		Path:                 path,
+		RegistryID:           reg.ID,
+		UpstreamCredentialID: reg.UpstreamCredentialID,
+	}
+}
+
+// mavenMirrorAdapter builds the adapter for reg's own repository. The URL was
+// validated when the registry was written and again at dial time by the
+// upstream HTTP client.
+func mavenMirrorAdapter(deps Deps, reg registries.Registry) (*mavenreg.Adapter, bool) {
+	if strings.TrimSpace(reg.UpstreamURL) == "" {
+		return nil, false
+	}
+	a := mavenreg.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+	a.MaxMetadataBytes = deps.MavenMaxMetadataBytes
+	return a, true
+}
+
+// serveMavenMirror serves a layout path from the mirror's own upstream: the
+// deny list first, then maven-metadata.xml (and its checksums) and .meta files
+// live-proxied, and everything else cache-through under the registry's prefix.
+func serveMavenMirror(c *gin.Context, deps Deps, reg registries.Registry, path string) {
+	principal := PrincipalFrom(c)
+	meta := mavenIsMetaPath(path)
+	if !meta && !checkMavenMirrorDenied(c, deps, principal, reg, path) {
+		return
+	}
+	adapter, ok := mavenMirrorAdapter(deps, reg)
+	if !ok {
+		c.String(http.StatusBadGateway, "mirror has no upstream")
+		return
+	}
+	if meta || mavenIsMetadataPath(path) {
+		mavenProxyMetadata(c, deps, reg, adapter, path)
+		return
+	}
+
+	name, version, ok := mavenParsePath(path)
+	if !ok {
+		c.String(http.StatusBadRequest, "invalid maven artifact path")
+		return
+	}
+	art := mavenMirrorArtifact(reg, path)
+	art.Name, art.Version = name, version
+	// The object lives under the registry's own prefix, so removing the
+	// registry removes it.
+	art.StorageKey = registries.StoragePrefix(reg.ID) + registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Version: version, Path: path}.CacheKey()
+
+	// Maven and Gradle probe optional files and repositories, and treat a 404
+	// or 410 as "not in this repository".
+	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
 }
 
 // mavenHeadHandler serves HEAD, which only a hosted registry answers: it is
@@ -228,31 +342,62 @@ func mavenUnsupportedHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// mavenProxyMetadata live-proxies maven-metadata.xml (and its checksums)
-// through cache.Gateway.FetchMetadataLive — credentialed, rate-limited
-// against the same per-upstream budget as a jar/pom download, coalesced,
-// and reputation-checked, same as every other ecosystem's metadata path
-// (see the gateway standardisation plan) — with no caching,
-// see mavenIsMetadataPath.
-func mavenProxyMetadata(c *gin.Context, deps Deps, path string) {
+// mavenProxyMetadata live-proxies maven-metadata.xml (and its checksums) and
+// the .meta files of a mirror through cache.Gateway.FetchMetadataLiveThrottled:
+// credentialed, rate-limited against the upstream's own budget, coalesced,
+// reputation-checked, served stale when the upstream is down or throttling, and
+// kept away from the upstream while it asks for time (429/503 with
+// Retry-After). The files are passed through unmodified. An upstream 404 or 410
+// is answered as it is, because Maven and Gradle read it as "not in this
+// repository"; a 401 or 403 is a 502, so the client does not conclude its own
+// token is bad.
+func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adapter *mavenreg.Adapter, path string) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: "maven", Path: path}
+	art := mavenMirrorArtifact(reg, path)
+	if !checkEcosystemEnabled(c, deps, principal, art) {
+		return
+	}
 	if !checkReputationGate(c, deps, principal, art) {
 		return
 	}
 
-	adapter, ok := deps.Registry.Adapter("maven")
-	if !ok {
-		c.String(http.StatusNotFound, "unknown ecosystem")
-		return
-	}
-
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+	res, err := deps.Gateway.FetchMetadataLiveThrottled(c.Request.Context(), principal, art, adapter)
 	if err != nil {
-		slog.WarnContext(c.Request.Context(), "maven metadata fetch failed", "path", path, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
+		mavenMetadataFailed(c, art, err)
 		return
 	}
+	switch res.StatusCode {
+	case http.StatusOK:
+		setStaleHeaders(c, res)
+		c.Data(http.StatusOK, res.ContentType, res.Body)
+	case http.StatusNotFound, http.StatusGone:
+		c.Data(res.StatusCode, res.ContentType, res.Body)
+	case http.StatusUnauthorized, http.StatusForbidden:
+		slog.ErrorContext(c.Request.Context(), "maven upstream refused the metadata request", "path", path, "tenant_id", principal.TenantID, "status", res.StatusCode)
+		c.String(http.StatusBadGateway, "upstream refused the request")
+	default:
+		slog.WarnContext(c.Request.Context(), "maven upstream metadata unusable", "path", path, "status", res.StatusCode)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+	}
+}
 
-	c.Data(statusCode, contentType, body)
+// mavenMetadataFailed answers a metadata fetch that produced no response: a
+// credential that cannot be resolved is a 502 before any request is made, an
+// upstream that is throttling is its 429 or 503 with Retry-After, anything
+// else a 502.
+func mavenMetadataFailed(c *gin.Context, art registry.Artifact, err error) {
+	var backoff *cache.ErrUpstreamBackoff
+	var upstream *registry.ErrUpstreamStatus
+	switch {
+	case errors.Is(err, cache.ErrCredentialUnavailable):
+		logCredentialUnavailable(c, art, err)
+		c.String(http.StatusBadGateway, "upstream credential unavailable")
+	case errors.As(err, &backoff):
+		writeUpstreamThrottled(c, backoff.StatusCode, backoff.RetryAfter)
+	case errors.As(err, &upstream) && (upstream.StatusCode == http.StatusTooManyRequests || upstream.StatusCode == http.StatusServiceUnavailable):
+		writeUpstreamThrottled(c, upstream.StatusCode, upstream.RetryAfter)
+	default:
+		slog.WarnContext(c.Request.Context(), "maven metadata fetch failed", "path", art.Path, "err", err)
+		c.String(http.StatusBadGateway, "upstream unavailable")
+	}
 }
