@@ -78,6 +78,18 @@ Every table carries `tenant_id` and `registry_id`, and rows go with the registry
 - Reservations and the ever-hosted record live in `registry_reserved_names` and
   `ever_hosted_names`, keyed by the chart name.
 
+## Mirrors
+
+A mirror has no tables of its own. Its cached charts are catalog rows
+(`cached_artifacts`, ecosystem `helm`, name and version of the chart) whose bytes
+sit under the registry's key prefix. A classic mirror also keeps, next to each
+chart it cached, one small JSON record at
+`<registry id>/helm-entries/<chart>/<version>.json` with the chart's index entry
+(rewritten to the registry's own chart route), the URL it was fetched from, the
+digest the index gave and `digest_verified` (false when the index gave none and
+the bytes were cached unchecked). The records feed the merged index of a mirror
+with `merge_pruned_versions`, and go with the registry's prefix.
+
 ## What goes with a registry
 
 Purging a registry (after its retention period) deletes its storage prefix, then

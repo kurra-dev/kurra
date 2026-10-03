@@ -15,7 +15,7 @@ envelope of `contributing/api.md`.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries` | `registries:admin` | `{"ecosystem":"helm","kind":"hosted"\|"mirror","slug",...}`. `"settings": {"oci": true}` makes a registry addressed by hostname (the OCI view; it also has the classic repository); without it the registry is a path-addressed classic repository. A hosted registry needs the hosted-registry license. A mirror needs `upstream_url` (and may name `upstream_credential_id`). Settings of a hosted Helm registry: `gc_grace_hours`, `untagged_retention_days`. The slug is global and never reused for an OCI registry, and a tenant's slug is one registry's whichever way it is addressed. |
+| `POST` | `/registries` | `registries:admin` | `{"ecosystem":"helm","kind":"hosted"\|"mirror","slug",...}`. `"settings": {"oci": true}` makes a registry addressed by hostname (the OCI view; it also has the classic repository); without it the registry is a path-addressed classic repository. A hosted registry needs the hosted-registry license. A mirror needs `upstream_url` (and may name `upstream_credential_id`): a mirror with `"oci": true` fronts an OCI registry's host, one without it fronts a classic `index.yaml` repository's base URL. Settings of a hosted Helm registry: `gc_grace_hours`, `untagged_retention_days`. Settings of a classic mirror: `merge_pruned_versions` (bool, default false) and `chart_hosts` (up to 32 hosts, `host` or `host:port`); changes to either are audited, and `oci` cannot be changed after creation. The slug is global and never reused for an OCI registry, and a tenant's slug is one registry's whichever way it is addressed. |
 | `GET`/`PATCH`/`DELETE` | `/registries[/{id}]` | | Update `strict_mode`, `retention_days`, `display_name`; removal is a soft delete. |
 | `POST`/`GET`/`DELETE` | `/registries/{id}/reservations[...]` | `registries:admin` | Reserve chart-name prefixes (`acme-`). |
 
@@ -43,14 +43,19 @@ differences:
 | `DELETE` | `/v2/{repo}/blobs/{digest}` | Unlinks the blob from the repository; `409` while a manifest names it. |
 
 A **mirror** answers the read routes only (`405 UNSUPPORTED` for writes), with
-`helm:read`.
+`helm:read`. A chart whose name a reservation of the organization's hosted
+registries covers (the last segment of `{repo}`) is `403 DENIED` on every route
+before the cache or the upstream is touched.
 
 ## Wire protocol: classic (`/helm/{slug}/` on the API host)
 
 HTTP Basic (any user name, a kurra token as the password) or a bearer token.
 `401` carries `WWW-Authenticate: Basic`. Errors are plain text, which Helm
-prints; the ChartMuseum routes answer JSON `{"error": "..."}`. A mirror, an
-unknown, removed or another tenant's slug is `404`.
+prints; the ChartMuseum routes answer JSON `{"error": "..."}`. An OCI mirror (it
+has no classic repository), an unknown, removed or another tenant's slug is
+`404`. A classic mirror serves the read routes below from its upstream (see
+[README.md](README.md#classic-mirror-a-mirror-without-oci)) and answers the
+ChartMuseum routes with `405`.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
@@ -59,5 +64,13 @@ unknown, removed or another tenant's slug is `404`.
 | `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{name}-{version}.tgz.prov` | `helm:read` | The provenance file, `404` if the version has none. |
 | `POST` | `/helm/{slug}/api/charts` | `helm:push` | ChartMuseum upload: multipart `chart` and optional `prov`. `201 {"saved": true}`; refusals as for the admin upload, with `{"error": ...}` bodies. |
 | `DELETE` | `/helm/{slug}/api/charts/{name}/{version}` | `helm:push` | ChartMuseum removal, `200 {"deleted": true}`; `404` if there is no live version. No license check. |
+
+On a **classic mirror** the same routes answer from the upstream:
+
+| Route | Notes |
+|---|---|
+| `GET`/`HEAD` `/helm/{slug}/index.yaml` | The upstream's index with every chart URL rewritten to `charts/<name>/<name>-<version>.tgz`, reserved charts left out and, with `merge_pruned_versions`, the cached versions the upstream pruned added. `Content-Type: text/yaml`, a strong `ETag` (so `If-None-Match` answers `304`), `Cache-Control: no-cache`. Served stale with `Warning: 110` and `X-Kurra-Stale: true` when the upstream is down. `404` if the upstream has none, `502` if it refused kurra's credential or its document is not an index, `429`/`503` with `Retry-After` while it throttles and no copy exists. |
+| `GET`/`HEAD` `.../charts/{name}/{name}-{version}.tgz` | Cache-through under the registry's prefix; fetched from the URL the index lists. `404` for a version the index does not list (and that is not cached), `403` for a reserved chart or a chart on a host not in `chart_hosts`, `502` for bytes that do not match the entry's digest. |
+| `GET`/`HEAD` `.../charts/{name}/{name}-{version}.tgz.prov` | The provenance file next to the chart's URL, cached; `404` if there is none. |
 
 Any other method on these routes is `405` with an `Allow` header.
