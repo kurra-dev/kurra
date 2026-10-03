@@ -852,8 +852,11 @@ func main() {
 			// A Terraform address carries its registry's host, so there is no
 			// name to ask a mirror about; reserving a namespace still warns.
 			registries.Terraform: reservations.NoProbe{},
-			// An image reference carries its registry's host too.
+			// An image reference carries its registry's host too, and so does a
+			// chart's OCI reference; a classic repository is addressed by its
+			// repository URL, so there is no name to ask a mirror about either.
 			registries.Docker: reservations.NoProbe{},
+			registries.Helm:   reservations.NoProbe{},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
