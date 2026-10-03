@@ -146,9 +146,9 @@ hostname dispatch (not a per-mirror port) makes this reachable at all.
 Everything above is pull-through *mirroring* — a hostname backed by one
 real `upstream_host` kurra proxies/caches. A **virtual registry** is
 the opposite: no upstream at all, kurra is the origin for whatever a
-tenant pushes to it. See `enterprise/helmregistry`, `enterprise/manifesttag`,
-`enterprise/helmchart`, and `enterprise/helmvirtual/oci.go`/
-`enterprise/helmvirtual/classic.go`. Distinct resource from `/upstreams` — its own
+tenant pushes to it. See `internal/helmregistry`, `internal/manifesttag`,
+`internal/helmchart`, and `internal/helmvirtual/oci.go`/
+`internal/helmvirtual/classic.go`. Distinct resource from `/upstreams` — its own
 `/helm-registries` endpoints — and, unlike a mirror, one hostname speaks
 **two** independent protocols: OCI (`helm push`/`helm pull oci://...`)
 and classic (`helm repo add` + `index.yaml`).
@@ -174,7 +174,7 @@ helm push mychart-0.1.0.tgz oci://$TENANT_HOST/charts --plain-http
 # layer), again for the config blob, then PUT manifests/0.1.0 —
 # tag-addressed, which a mirror upstream rejects (see
 # TestOCI_ManifestPut_RejectsTagAddressed) but a virtual registry accepts,
-# upserting enterprise/manifesttag's tag->digest index.
+# upserting internal/manifesttag's tag->digest index.
 
 helm pull oci://$TENANT_HOST/charts --version 0.1.0 --plain-http
 # resolves the tag via the index, reads the manifest+blobs straight from
@@ -204,9 +204,9 @@ curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries
   -H "Authorization: Bearer $KURRA_TOKEN" \
   -F chart=@mychart-0.1.0.tgz
 # 201 — parses Chart.yaml out of the archive, stores the blob, upserts
-# enterprise/helmchart's classic catalog, and (best-effort, async) also
+# internal/helmchart's classic catalog, and (best-effort, async) also
 # synthesizes an OCI manifest so `helm pull oci://.../mychart --version
-# 0.1.0` works immediately too — see enterprise/helmvirtual/sync.go. The
+# 0.1.0` works immediately too — see internal/helmvirtual/sync.go. The
 # OCI push above did the same in reverse: it's already listed in
 # `GET .../charts` without this upload step.
 
@@ -240,5 +240,5 @@ curl -s -X DELETE http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registri
 # catalog. A subsequent `helm pull`/`helm repo update` against the same
 # hostname fails cleanly (no upstream to fall back to). Every blob and
 # manifest the registry's charts referenced is deleted synchronously
-# before the rows themselves are — see enterprise/helmvirtual/gc.go.
+# before the rows themselves are — see internal/helmvirtual/gc.go.
 ```

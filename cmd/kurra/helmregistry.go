@@ -1,56 +1,50 @@
-//go:build enterprise
-
 package main
 
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
 
-	helmchartpg "github.com/kurra-dev/kurra/enterprise/helmchart/postgres"
-	helmregistrypg "github.com/kurra-dev/kurra/enterprise/helmregistry/postgres"
-	"github.com/kurra-dev/kurra/enterprise/helmvirtual"
-	manifesttagpg "github.com/kurra-dev/kurra/enterprise/manifesttag/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	helmchartpg "github.com/kurra-dev/kurra/internal/helmchart/postgres"
+	helmregistrypg "github.com/kurra-dev/kurra/internal/helmregistry/postgres"
+	"github.com/kurra-dev/kurra/internal/helmvirtual"
+	manifesttagpg "github.com/kurra-dev/kurra/internal/manifesttag/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// newHelmRegistryExtension wires up tenant-hosted virtual Helm registries
-// — see the OSS-tagged twin of this file and api.HelmRegistryExtension's
-// doc. The embedded api.Deps carries exactly what TenantRateLimit/
-// HostnameQuotaOK need — assembled from the same pieces main.go's own
-// api.Deps eventually gets, not that Deps itself (constructing this comes
-// first, since api.Deps.HelmRegistries needs the *helmvirtual.Extension
-// this returns). entitlementChecker is always wired in regardless of
-// license — see entitlement.Checker's own doc — since it's
-// enterprise/helmvirtual's own per-request HasFeature check
-// (entitlement.FeaturePrivateRegistry, gating only registry create/
-// delete/chart-upload/push) that decides per-organization, not this
-// constructor.
-func newHelmRegistryExtension(
+// newHelmHosted wires up tenant-hosted virtual Helm registries. The
+// embedded api.Deps carries exactly what TenantRateLimit/HostnameQuotaOK
+// need, assembled from the same pieces main.go's own api.Deps eventually
+// gets, not that Deps itself (constructing this comes first, since
+// api.Deps.HelmHosted needs the *helmvirtual.Hosted this returns). The
+// entitlement checker is always wired in: helmvirtual's own per-request
+// check (entitlement.FeatureHostedRegistry, gating only registry creation,
+// chart upload and push) decides per organization.
+func newHelmHosted(
 	database *bun.DB, gateway *cache.Gateway, tokens auth.TokenStore, usageStore usage.Store,
 	tenancyStore tenancy.Store, upstreamStore upstream.Store, rl rateLimitBackends, cfg config.Config,
 	entitlementChecker entitlement.Checker, permissionResolver *api.PermissionResolver,
-) (api.HelmRegistryExtension, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
+) (api.HelmHosted, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	base := helmVirtualDeps(database, gateway, tokens, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
-	ext := helmvirtual.NewExtension(base)
+	hosted := helmvirtual.NewHosted(base)
 
-	// A second copy whose embedded Deps.HelmRegistries is ext itself, so
+	// A second copy whose embedded Deps.HelmHosted is hosted itself, so
 	// HostnameQuotaOK (called from inside the admin handlers via
 	// deps.Deps) counts this tenant's virtual registries correctly,
 	// including the one a concurrent request might be creating right now.
 	forRoutes := base
-	forRoutes.Deps.HelmRegistries = ext
+	forRoutes.HelmHosted = hosted
 
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		helmvirtual.RegisterAdminRoutes(admin, forRoutes)
 	}
-	return ext, extendRoutes
+	return hosted, extendRoutes
 }
 
 // helmVirtualDeps assembles the hosted Helm registries' deps. The

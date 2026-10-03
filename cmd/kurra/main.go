@@ -78,7 +78,7 @@
 // @tag.name					billing
 // @tag.description			Plans, checkout, and an organization's active subscription.
 // @tag.name					helm-registries
-// @tag.description			OCI-based virtual Helm registries and chart uploads.
+// @tag.description			Hosted Helm registries and chart uploads.
 // @tag.name					publish
 // @tag.description			Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.
 // @tag.name					osv-sync
@@ -113,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-registries","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -815,11 +815,9 @@ func main() {
 	// _oss.go/_enterprise.go twins and the typosquatting design.
 	gateway.Reputation = newTyposquatChecker(entitlementChecker)
 
-	// Tenant-hosted virtual Helm registries are an enterprise-only
-	// capability — nil/no-op in the OSS build. See
-	// newHelmRegistryExtension's _oss.go/_enterprise.go twins and
-	// api.HelmRegistryExtension's doc.
-	helmRegistryExt, extendHelmRoutes := newHelmRegistryExtension(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
+	// Tenant-hosted virtual Helm registries. Creation, chart upload and push
+	// check the hosted-registry entitlement per request.
+	helmHosted, extendHelmRoutes := newHelmHosted(database, gateway, tokenStore, usageStore, tenancyStore, upstreamStore, rl, cfg, entitlementChecker, permissionResolver)
 
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in
@@ -1478,7 +1476,7 @@ func main() {
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
 
-		HelmRegistries:   helmRegistryExt,
+		HelmHosted:       helmHosted,
 		NpmHosted:        npmHosted,
 		MavenHosted:      mavenHosted,
 		NuGetHosted:      nugetHosted,

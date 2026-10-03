@@ -1566,7 +1566,7 @@ func TestNewHostRouter_MirrorRefusesPush(t *testing.T) {
 }
 
 // hostedOCIPushRouter routes the exported push handlers the way a hosted
-// OCI registry (enterprise/helmvirtual) does, so they stay covered now
+// OCI registry (internal/helmvirtual) does, so they stay covered now
 // that the mirror no longer serves them.
 func hostedOCIPushRouter(deps Deps) *gin.Engine {
 	engine := gin.New()

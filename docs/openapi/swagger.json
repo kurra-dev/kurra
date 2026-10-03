@@ -4739,8 +4739,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "List Helm registries",
                 "parameters": [
@@ -4786,8 +4785,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "Create a Helm registry",
                 "parameters": [
@@ -4860,8 +4858,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "Get a Helm registry",
                 "parameters": [
@@ -4912,8 +4909,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "Delete a Helm registry",
                 "parameters": [
@@ -4963,8 +4959,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "List a Helm registry's charts",
                 "parameters": [
@@ -5026,8 +5021,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "helm-registries",
-                    "enterprise"
+                    "helm-registries"
                 ],
                 "summary": "Upload a chart",
                 "parameters": [
@@ -22112,7 +22106,7 @@
             "name": "billing"
         },
         {
-            "description": "OCI-based virtual Helm registries and chart uploads.",
+            "description": "Hosted Helm registries and chart uploads.",
             "name": "helm-registries"
         },
         {
@@ -22224,7 +22218,6 @@
                 "network-allowlist",
                 "access-control",
                 "billing",
-                "helm-registries",
                 "publish",
                 "osv-sync",
                 "audit-export"
@@ -22243,6 +22236,7 @@
                 "composer",
                 "rpm",
                 "rubygems",
+                "helm-registries",
                 "helm-classic",
                 "oci-distribution-spec",
                 "terraform"

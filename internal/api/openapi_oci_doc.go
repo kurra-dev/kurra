@@ -4,7 +4,7 @@ package api
 // on for the OCI Distribution Spec surface: Docker registries (hosted by
 // internal/ocihosted, or mirrors, oci.go's ociMirrorHandler), served on their
 // registry hostname by NewOCIHostHandler, plus Helm upstream mirrors and
-// tenant-hosted virtual Helm-OCI registries (enterprise/helmvirtual/oci.go's
+// tenant-hosted virtual Helm-OCI registries (internal/helmvirtual/oci.go's
 // helmRegistryOCIHandler). Each dispatches every verb on a repo through one
 // internal handler (method + path switch), matched to a real gin route only as
 // `Any("/*rest", ...)` / `Any("/v2/*rest", ...)` on a per-Host-header engine

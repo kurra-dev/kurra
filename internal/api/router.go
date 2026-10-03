@@ -272,14 +272,14 @@ type RubyGemsHosted interface {
 	HandleAPIKey(c *gin.Context)
 }
 
-// HelmRegistryExtension optionally backs tenant-hosted virtual Helm
-// registries — see Deps.HelmRegistries's doc. CountRegistries backs
-// HostnameQuotaOK's shared hostname-claim quota (an oci_upstreams mirror
-// and a virtual registry share one ledger, so both need to count toward
-// it); ServeHostname is NewHostRouter's hostname-dispatch hook, tried
-// after mirror upstreams fail to match — reporting false means host
-// matches no virtual registry, so the caller falls through to fallback.
-type HelmRegistryExtension interface {
+// HelmHosted backs tenant-hosted virtual Helm registries — see
+// Deps.HelmHosted's doc. CountRegistries backs HostnameQuotaOK's shared
+// hostname-claim quota (an oci_upstreams mirror and a virtual registry
+// share one ledger, so both need to count toward it); ServeHostname is
+// NewHostRouter's hostname-dispatch hook, tried after mirror upstreams fail
+// to match — reporting false means host matches no virtual registry, so the
+// caller falls through to fallback.
+type HelmHosted interface {
 	CountRegistries(ctx context.Context, tenantID string) (int, error)
 	ServeHostname(w http.ResponseWriter, r *http.Request, host string) (served bool)
 }
@@ -543,15 +543,12 @@ type Deps struct {
 	// status display rather than a second enterprise-specific interface.
 	Blocklist cache.BlocklistChecker
 
-	// HelmRegistries optionally serves tenant-hosted virtual Helm
-	// registries — distinct from Upstreams' pull-through mirrors, no
-	// upstream_host involved. nil (the default) means no virtual
-	// registries exist: HostnameQuotaOK counts zero, and NewHostRouter
-	// never matches a hostname to one. A real implementation (the full
-	// admin CRUD, OCI + classic protocols, GC, catalog sync) is an
-	// enterprise-only capability — see HelmRegistryExtension's doc and
-	// the architecture doc's "Extending kurra" section.
-	HelmRegistries HelmRegistryExtension
+	// HelmHosted serves tenant-hosted virtual Helm registries — distinct
+	// from Upstreams' pull-through mirrors, no upstream_host involved.
+	// cmd/kurra always sets it; when nil (router tests that don't exercise
+	// hosted registries) HostnameQuotaOK counts zero and NewHostRouter
+	// never matches a hostname to one.
+	HelmHosted HelmHosted
 
 	// NpmHosted serves the npm registries of kind hosted under /npm/<slug>/.
 	// cmd/kurra always sets it; when nil (router tests that don't exercise
@@ -630,7 +627,7 @@ type Deps struct {
 	// single-tenant deployment, auto-resolved; see
 	// cmd/kurra/github_auth.go's resolveDefaultTenant). nil (the default,
 	// e.g. an unconfigured deployment) means the /oauth/github/* routes
-	// below aren't registered at all. Unlike HelmRegistries/NpmPublish
+	// below aren't registered at all. Unlike HelmHosted/NpmPublish
 	// above, this isn't an enterprise-only capability — it's core OSS
 	// behavior that just happens to be off until configured.
 	GitHubAuth *githubauth.Handler
@@ -804,12 +801,10 @@ type Deps struct {
 	WebNewUI fs.FS
 
 	// ExtendRoutes, if non-nil, lets a build register additional routes
-	// after core setup — e.g. the virtual-Helm-registry admin CRUD
-	// endpoints, an enterprise-only capability whose handlers need a full
-	// gin.RouterGroup (shared middleware chain), not just a nil-checked
-	// Deps field the way NpmPublish's PUT/DELETE are. nil (the OSS
-	// default) registers nothing. See the architecture doc's "Extending
-	// kurra" section.
+	// after core setup — e.g. the hosted-Helm-registry admin CRUD
+	// endpoints, whose handlers need a full gin.RouterGroup (shared
+	// middleware chain), not just a nil-checked Deps field the way
+	// NpmPublish's PUT/DELETE are. nil registers nothing.
 	ExtendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps Deps)
 }
 
@@ -1214,9 +1209,8 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/oci-images/chart-metadata", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIChartMetadataHandler(deps))
 
 	// Tenant-hosted virtual Helm registries — CRUD + classic chart
-	// catalog listing/upload — are an enterprise-only capability,
-	// registered via ExtendRoutes below rather than inline here (see
-	// enterprise/helmvirtual.RegisterAdminRoutes). The OCI (/v2/...) and
+	// catalog listing/upload — are registered via ExtendRoutes below
+	// rather than inline here (see helmvirtual.RegisterAdminRoutes). The OCI (/v2/...) and
 	// classic (/index.yaml, /charts/...) protocols themselves are
 	// hostname-dispatched via NewHostRouter, same as mirror upstreams,
 	// not routes on this engine either way.
