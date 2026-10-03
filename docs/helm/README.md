@@ -250,8 +250,9 @@ helm install web upstream/web
   bytes it downloads, so kurra does: a chart whose sha256 differs from the
   entry's digest is refused (`502`) and nothing is cached. An entry with **no
   digest** is cached anyway, flagged: kurra logs a warning once when the chart
-  is first cached and records `digest_verified: false` in the chart's record in
-  the registry's storage (`helm-entries/<name>/<version>.json`); the served index
+  is first cached, records `digest_verified: false` in the chart's record in
+  the registry's storage (`helm-entries/<name>/<version>.json`) and reports it in
+  the chart's artifact detail (see below); the served index
   entry carries no digest, because kurra does not invent one.
 - **Hosts and credentials.** The upstream credential is sent only to a URL with
   the repository's own scheme, host **and port**, and a redirect to any other
@@ -289,8 +290,11 @@ helm install web upstream/web
   does not make a mirror refuse them: only explicit reservations do. A denied
   classic chart is therefore *not found* to `helm install`, and a direct download
   of it is `403`; `helm pull oci://` reports the `403`.
-- **Limits:** the digest-less flag is not shown by the console or the cache
-  listing (it is in the registry's storage and the log).
+- **Where the flag shows:** the artifact detail of a cached chart
+  (`GET .../artifacts/lookup`, ecosystem `helm`, the chart's `.tgz` path) carries
+  an `integrity` object, `digest_verified` with the digest when the bytes were
+  checked and a `warning` when they were cached without a check. The console and
+  the artifact lists do not show it.
 
 A mirror created through the older upstreams API (`POST /upstreams`,
 `"ecosystem": "helm"`) is routed by the `Host` of its upstream row and is

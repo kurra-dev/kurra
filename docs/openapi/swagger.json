@@ -18859,6 +18859,14 @@
                 "governance": {
                     "$ref": "#/definitions/GovernanceStatus"
                 },
+                "integrity": {
+                    "description": "Integrity is set for a chart cached by a classic Helm mirror: whether\nits bytes were checked against the digest the upstream's index gave.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/IntegrityStatus"
+                        }
+                    ]
+                },
                 "last_accessed_at": {
                     "type": "string"
                 },
@@ -20197,6 +20205,22 @@
                     "type": "integer"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "IntegrityStatus": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "description": "Digest is the sha256 the index gave, when it gave one.",
+                    "type": "string"
+                },
+                "digest_verified": {
+                    "description": "DigestVerified is false for a chart that was cached unchecked because the\nindex gave no usable digest.",
+                    "type": "boolean"
+                },
+                "warning": {
                     "type": "string"
                 }
             }

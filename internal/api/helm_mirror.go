@@ -16,7 +16,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
@@ -56,6 +58,40 @@ type helmSidecar struct {
 
 func helmSidecarKey(registryID, name, version string) string {
 	return registries.StoragePrefix(registryID) + helmSidecarDir + name + "/" + version + ".json"
+}
+
+// integrityStatus says whether a cached chart's bytes were checked against the
+// digest its upstream's index gave.
+type integrityStatus struct {
+	// DigestVerified is false for a chart that was cached unchecked because the
+	// index gave no usable digest.
+	DigestVerified bool `json:"digest_verified"`
+	// Digest is the sha256 the index gave, when it gave one.
+	Digest  string `json:"digest,omitempty"`
+	Warning string `json:"warning,omitempty"`
+} //@name IntegrityStatus
+
+// helmIntegrityForDetail reads the record kept next to a chart a classic
+// mirror cached. It is nil for anything else, and for a chart with no record.
+func helmIntegrityForDetail(ctx context.Context, deps Deps, tenantID string, rec catalog.Record) *integrityStatus {
+	if rec.Ecosystem != "helm" || rec.UpstreamID == "" || !strings.HasSuffix(rec.Path, ".tgz") || deps.Gateway == nil {
+		return nil
+	}
+	art := registry.Artifact{StorageKey: helmSidecarKey(rec.UpstreamID, rec.Name, rec.Version)}
+	rc, err := deps.Gateway.GetDirect(ctx, auth.Principal{TenantID: tenantID}, art)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rc.Close() }()
+	var s helmSidecar
+	if json.NewDecoder(io.LimitReader(rc, 1<<20)).Decode(&s) != nil {
+		return nil
+	}
+	st := &integrityStatus{DigestVerified: s.DigestVerified, Digest: s.Digest}
+	if !s.DigestVerified {
+		st.Warning = "the upstream's index gave no digest for this chart, so its bytes were cached without a check"
+	}
+	return st
 }
 
 // helmClassicMirror reports a mirror served as a classic chart repository,
