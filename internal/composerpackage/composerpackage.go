@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -394,6 +395,15 @@ type Store interface {
 	// every hosted Composer registry of the tenant, is purged (true also when
 	// there is none).
 	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
+
+	// FindHostedName returns a package whose vendor matches one of globs ("*"
+	// is any run of characters) in a hosted registry of the tenant's
+	// organisation other than excludeRegistryID, which may be another
+	// tenant's. A Composer reservation is a vendor, so the globs are matched
+	// against the vendor, not the whole name. A package with nothing but purged
+	// versions no longer holds its name. It backs the rule that a reservation
+	// cannot cover a package another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

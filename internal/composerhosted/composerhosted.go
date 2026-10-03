@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -63,6 +64,17 @@ type Handler struct {
 	// organization keeps serving what it uploaded. Required: a nil
 	// Entitlement is a caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved vendors, which strict mode
+	// checks an upload against. Required: uploading is refused without it,
+	// because a missing store must not read as "nothing is reserved".
+	Reservations reservations.Store
+	// EverHosted records every package uploaded, which feeds the tenant's
+	// mirror deny list (the reservations.Denier also drops its cached
+	// decisions). nil skips recording.
+	EverHosted EverHostedRecorder
+	// Guardrail refuses uploading a name a mirror of the tenant already
+	// serves. nil skips it.
+	Guardrail *reservations.Guardrail
 	// MaxUploadBytes caps the package zip; 0 means
 	// config.DefaultComposerMaxUploadBytes.
 	MaxUploadBytes int64

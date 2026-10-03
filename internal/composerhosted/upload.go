@@ -284,7 +284,13 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 // @Description	again replaces the earlier upload, which stays downloadable by its reference
 // @Description	for the registry's retention window so a composer.lock that pins it keeps
 // @Description	installing. The response carries the upload's `reference`, the dist reference
-// @Description	Composer records in the lock.
+// @Description	Composer records in the lock. With strict mode on (the default) the package's
+// @Description	vendor must be covered by one of the registry's reservations, or the upload is
+// @Description	a 403. The first upload of a name the tenant's hosted registries have not
+// @Description	recorded is checked against the tenant's Composer mirrors: when one serves the
+// @Description	package the upload is a 409, unless a `registries:admin` user recorded an
+// @Description	override for the name. Once the version is stored the name is recorded as
+// @Description	hosted, and the tenant's mirrors stop serving it.
 // @Tags			publish
 // @Accept			mpfd
 // @Produce		json
@@ -295,9 +301,9 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 // @Param			zip				formData	file	true	"Package zip"
 // @Success		201	{object}	UploadResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid version or zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer_packages:write permission, or not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer_packages:write permission, not licensed, or strict mode is on and no reservation covers the vendor"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: release already published or removed, upload in progress, or the registry is a mirror"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: release already published or removed, upload in progress, the registry is a mirror, or the name is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"package zip too large"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages [post]
 func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
@@ -362,6 +368,12 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			}
 		}
 
+		// Checked once the zip has been read and validated, so the refusal
+		// names the package the zip really holds.
+		if !u.checkReserved(name) || !u.checkGuardrail(name) {
+			return
+		}
+
 		v := composerpackage.Version{
 			Version:       up.version,
 			VersionKey:    versionKey,
@@ -391,6 +403,8 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		switch {
 		case err == nil:
 		case errors.Is(err, composerpackage.ErrVersionExists):
+			// A re-run of an upload heals a name whose recording failed.
+			u.recordEverHosted(name)
 			u.conflict("cannot publish over the previously published version")
 			return
 		case errors.Is(err, composerpackage.ErrVersionPending):
@@ -413,6 +427,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 
+		u.recordEverHosted(name)
 		detail := "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10) + " reference=" + published.Reference()
 		if published.Supersedes != "" {
 			detail += " supersedes=" + composerpackage.Reference(published.Supersedes)

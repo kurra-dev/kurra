@@ -35,6 +35,10 @@ type rule struct {
 	// key picks the part of a normalised name a pattern is matched
 	// against (the vendor of a Composer name, the groupId of a Maven key).
 	key func(string) string
+	// unit is set when a pattern names a leading unit of a name (a vendor, a
+	// namespace) rather than a whole package, so even a pattern without a
+	// wildcard is a namespace and never one exact package.
+	unit bool
 }
 
 func identity(s string) string { return s }
@@ -176,10 +180,10 @@ var rules = map[string]rule{
 	}, key: identity, globs: segmentPrefix(".", matches(reNuGetSeg), nil)},
 
 	// A Composer vendor is everything before the "/" in vendor/package.
-	registries.Composer: {norm: lower, key: beforeSep("/"), globs: exactUnit(reComposerVendor)},
+	registries.Composer: {norm: lower, key: beforeSep("/"), globs: exactUnit(reComposerVendor), unit: true},
 
 	// Terraform namespaces are flat; a name is namespace/name/system.
-	registries.Terraform: {norm: lower, key: beforeSep("/"), globs: exactUnit(reTerraformNS)},
+	registries.Terraform: {norm: lower, key: beforeSep("/"), globs: exactUnit(reTerraformNS), unit: true},
 
 	// Go module paths: whole "/"-separated elements, and the first element
 	// must be a domain-like name. Paths are case-sensitive, but a
@@ -271,10 +275,11 @@ func Globs(ecosystem, pattern string) ([]string, error) {
 // IsExactName reports whether the pattern names exactly one package rather
 // than a namespace or a glob: a single glob without a wildcard. It is the
 // kind of reservation whose name a mirror upstream can be asked about; an npm
-// scope expands to two globs and is not exact.
+// scope expands to two globs and is not exact, and a Composer vendor or a
+// Terraform namespace is a namespace even though it has no wildcard.
 func IsExactName(ecosystem, pattern string) bool {
 	_, globs, err := compile(ecosystem, pattern)
-	return err == nil && len(globs) == 1 && !strings.Contains(globs[0], "*")
+	return err == nil && !rules[ecosystem].unit && len(globs) == 1 && !strings.Contains(globs[0], "*")
 }
 
 // NormalizeName returns a package name in the ecosystem's canonical form

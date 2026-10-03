@@ -26,7 +26,8 @@ type EverHosted struct {
 var ErrInvalidName = errors.New("reservations: invalid package name")
 
 // NameKey is the key under which the ever-hosted record holds a name: the
-// ecosystem's normalised name. Maven names are groupId:artifactId.
+// ecosystem's normalised name. Maven names are groupId:artifactId and
+// Composer names vendor/name.
 func NameKey(ecosystem, name string) (string, error) {
 	if !ValidPatternEcosystem(ecosystem) {
 		return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidName, ecosystem)
@@ -39,6 +40,12 @@ func NameKey(ecosystem, name string) (string, error) {
 		group, artifact, ok := strings.Cut(key, ":")
 		if !ok || group == "" || artifact == "" || strings.Contains(artifact, ":") {
 			return "", fmt.Errorf("%w: a Maven name is groupId:artifactId", ErrInvalidName)
+		}
+	}
+	if ecosystem == registries.Composer {
+		vendor, pkg, ok := strings.Cut(key, "/")
+		if !ok || vendor == "" || pkg == "" || strings.Contains(pkg, "/") {
+			return "", fmt.Errorf("%w: a Composer name is vendor/name", ErrInvalidName)
 		}
 	}
 	return key, nil
