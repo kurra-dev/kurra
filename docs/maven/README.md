@@ -396,6 +396,82 @@ Maven rows (a purge hook) along with its storage prefix; the tombstones stay. Th
 ever-hosted release check asks Maven whether every version of a
 `groupId:artifactId`, in every hosted Maven registry of the tenant, is purged.
 
+### Namespace and trust
+
+Four rules keep a hosted registry from shadowing, or being shadowed by, a
+public artifact. Reservations and overrides are managed through the shared
+admin routes (`/registries/{id}/reservations`, `/shadow-overrides`,
+`/ever-hosted`); this section says how a deploy meets them.
+
+**Reservations and strict mode.** A reservation is a groupId prefix of whole
+dot-separated segments (`org.acme` covers `org.acme` and `org.acme.billing`, not
+`org.acmeco`), compared case-insensitively. With strict mode on, the default for a
+hosted registry, the first file of a deploy whose groupId no reservation of the
+registry covers is a 403 in plain text, naming the groupId, and nothing is
+stored. A group-level `maven-metadata.xml` that carries plugin prefixes is checked
+the same way. An administrator either reserves a covering prefix on the registry
+or turns strict mode off. Another registry's reservations admit nothing here, and
+no two hosted registries of an organisation may reserve overlapping prefixes.
+
+**The ever-hosted record.** Once a version is available to readers (the metadata
+commit, the last file of a committed version, a snapshot build's commit or an
+administrator's promotion), `groupId:artifactId` is added to the tenant's
+ever-hosted record. A staged version is not recorded and a failed deploy leaves no
+name behind: the record is another store, so it is written after the version is
+available and not in a file's claim. Recording is idempotent, retried three times,
+and repeated when a re-run of the deploy finds an available version's file already
+stored, so a record that failed heals with the next run. If it still fails the
+deploy stands and `ever_hosted.record_failed` is audited. The record feeds the
+mirror deny list: after `com.foo:bar` is deployed, the tenant's mirrors answer
+403 for its `maven-metadata.xml`, its files and its checksums, cached copies
+included, without asking the upstream. A release from the record needs every
+version purged, or an explicit confirmation, and works during a license lapse.
+
+**The public-name guardrail.** The first file of an artifact the registry does not
+hold yet is checked against the tenant's Maven mirrors: kurra asks each mirror's
+upstream for `{upstream}/{group path}/{artifactId}/maven-metadata.xml` with the
+mirror's own credential through the SSRF-safe upstream client (a 5 second timeout,
+a bounded read, the per-upstream rate limit and backoff; mirrors sharing an
+upstream and credential are asked once). When one has it, the deploy is a 409 whose
+text names the mirror and says a `registries:admin` user must record a
+`shadow_public_override` for `groupId:artifactId` first. The refusal is a 409
+because every Maven client fails any status above 299; the files of a refused
+deploy are never stored. When an upstream cannot answer (an error, a timeout, a
+throttling window, a 401 or 403), the mirror's own records decide: a
+`maven-metadata.xml` it fetched (held in memory) or any file it cached under the
+artifact. A record refuses like a found artifact; with none, the deploy goes ahead
+and `guardrail.probe_unavailable` is audited, so an outage never blocks a deploy.
+An artifact already in the ever-hosted record or with an override is not asked,
+and neither is a further file of an artifact the registry already holds, so a
+deploy of many files asks the mirrors once. The probe asks for the lowercase form
+reservations compare in, so a public artifact whose coordinates have capital
+letters is not found by it.
+
+A prefix reservation has no exact-name endpoint to ask, so it only warns (and is
+audited as `guardrail.public_prefix`) that the mirrors will refuse everything it
+covers; the `shadow_public_override` flag is refused on it. An override is per
+tenant and `groupId:artifactId`, needs `registries:admin`, says who set it and
+when, and is audited when set and removed.
+
+**Cross-registry rule.** A reservation is refused (409, naming the artifact and
+the registry) when it covers a groupId that another hosted registry of the
+organisation holds an artifact in; an artifact whose versions are all purged no
+longer holds it. The same artifact may be deployed to two hosted registries of a
+tenant: the record holds it once, against the registry that deployed it first.
+
+**License lapse.** A lapsed license blocks deploys, adding a reservation, changing
+strict mode and recording an override. Removal, restore, purge, promotion, release
+of an ever-hosted name and removal of an override keep working.
+
+What the real clients print (Gradle 8, Maven 3.9): strict mode is `Could not PUT
+'.../billing-client-1.0.0.jar'. Received status code 403 from server: Forbidden`, the
+guardrail is the same with `409 ... Conflict`, and a mirror denying an artifact is
+`Could not GET '.../billing-client-1.0.0.pom'. Received status code 403 from server:
+Forbidden` in Gradle. Maven prints only `Failed to read artifact descriptor for
+com.acme.ext:ext-lib:jar:1.0` (even with `-e`); the status is visible with `-X` or in
+the server's log. Neither client shows kurra's explanation, which a `curl -i` of the
+same PUT does.
+
 ### Storage layout
 
 Every file is stored at `<registry-id>/maven/blobs/sha256/<sha256>` in the
@@ -434,6 +510,8 @@ whose claim was reaped meanwhile is told to retry (503 with `Retry-After`).
   signature policy.
 - Version policy per registry; admin removal, restore, purge and promotion.
 - Soft delete with tombstones, a retention window and a pending-claim reaper.
+- Strict mode with groupId reservations, the ever-hosted record feeding the mirror
+  deny list, and the public-name guardrail with shadow overrides.
 - **Enterprise-only:** SLSA/in-toto build provenance for a deployed artifact.
 
 ## Verified with real clients
@@ -451,7 +529,11 @@ deploys a release, an identical re-deploy and two snapshot builds. Both clients
 also run the removal cycle against a hosted registry: a pinned resolution from a
 clean cache fails after an administrator removes the release, a deploy of it is
 refused with 409, it resolves again after a restore, and after a purge it fails
-for good and can be neither restored nor deployed. The client
+for good and can be neither restored nor deployed. Gradle also publishes into a
+registry in strict mode and into one whose artifact is public on the tenant's
+mirror, then resolves it from the hosted registry and from the mirror that now
+denies it, and Maven resolves the same artifact from the hosted registry and the
+denying mirror (see [Namespace and trust](#namespace-and-trust)). The client
 matrix (`make test-clients-maven`) runs both clients against a hosted registry
 created for the run. Maven 4 and Ivy are not covered.
 
@@ -490,9 +572,10 @@ available here.
   stays until its principal re-runs or another takes the lease over. The group
   level plugin prefixes of an artifact whose releases were all removed stay in the
   group's `maven-metadata.xml`.
-- **Namespace controls on hosted registries.** A deploy is not yet checked
-  against reservations, strict mode or the public repository; a mirror already
-  refuses what the deny list holds (see [Mirror](#mirror)).
+- **The public-name probe is case-folded.** It asks the upstream for the lowercase
+  `groupId:artifactId`, so a public artifact with capital letters in its
+  coordinates is not detected; the mirror deny list still refuses it once the
+  artifact is deployed.
 - **Audit events** are not written for deploys and admin actions yet.
 - **A mirror's HEAD route**, a metadata time-to-live (every `maven-metadata.xml`
   request revalidates with the upstream unless it is inside a throttle window), a
