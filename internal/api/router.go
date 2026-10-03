@@ -119,6 +119,9 @@ type NuGetHosted interface {
 	HandlePush(c *gin.Context)
 	HandleDelete(c *gin.Context)
 	HandleRelist(c *gin.Context)
+	// ServeUnsupported answers a write method sent to one of the read-only
+	// documents: 405, and the refused attempt is audited.
+	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
 // CargoHosted serves the Cargo registries of kind hosted — see

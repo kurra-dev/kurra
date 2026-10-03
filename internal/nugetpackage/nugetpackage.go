@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -309,9 +310,76 @@ type Package struct {
 	// first push.
 	Key       string
 	DisplayID string
+	// Revision counts the changes to the package and its versions that a
+	// document built from them shows: a push, a list or unlist, a
+	// deprecation. UpdatedAt moves forward with it.
+	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
+
+// DeprecationReasons are the reasons a version can be deprecated for, as
+// registration reports them.
+// https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation
+var DeprecationReasons = []string{"Legacy", "CriticalBugs", "Other"}
+
+// ErrInvalidDeprecation is returned by Deprecation.Validate.
+var ErrInvalidDeprecation = errors.New("nugetpackage: invalid deprecation")
+
+// Deprecation marks a version deprecated: `dotnet list package --deprecated`
+// and Visual Studio show it, and the version stays listed and downloadable.
+type Deprecation struct {
+	// Reasons are one or more of DeprecationReasons.
+	Reasons []string `json:"reasons"`
+	// Message is free text shown with the deprecation.
+	Message string `json:"message,omitempty"`
+	// AlternateID and AlternateRange name the package to use instead and
+	// the versions of it, as a NuGet version range.
+	AlternateID    string `json:"alternateId,omitempty"`
+	AlternateRange string `json:"alternateRange,omitempty"`
+}
+
+// Validate checks the deprecation and returns it normalised: reasons in the
+// canonical spelling without repeats.
+func (d Deprecation) Validate() (Deprecation, error) {
+	if len(d.Reasons) == 0 {
+		return d, fmt.Errorf("%w: at least one reason is required (one of %s)", ErrInvalidDeprecation, strings.Join(DeprecationReasons, ", "))
+	}
+	var reasons []string
+	for _, r := range d.Reasons {
+		canonical := ""
+		for _, known := range DeprecationReasons {
+			if strings.EqualFold(r, known) {
+				canonical = known
+			}
+		}
+		if canonical == "" {
+			return d, fmt.Errorf("%w: reason %q is not one of %s", ErrInvalidDeprecation, truncate(r), strings.Join(DeprecationReasons, ", "))
+		}
+		if !slices.Contains(reasons, canonical) {
+			reasons = append(reasons, canonical)
+		}
+	}
+	d.Reasons = reasons
+	if len(d.Message) > MaxDeprecationMessageLen {
+		return d, fmt.Errorf("%w: the message is longer than %d characters", ErrInvalidDeprecation, MaxDeprecationMessageLen)
+	}
+	if d.AlternateID != "" {
+		if err := ValidateID(d.AlternateID); err != nil {
+			return d, fmt.Errorf("%w: alternate package: %v", ErrInvalidDeprecation, err)
+		}
+	}
+	if d.AlternateID == "" && d.AlternateRange != "" {
+		return d, fmt.Errorf("%w: an alternate range needs an alternate package id", ErrInvalidDeprecation)
+	}
+	if len(d.AlternateRange) > 100 {
+		return d, fmt.Errorf("%w: the alternate range is too long", ErrInvalidDeprecation)
+	}
+	return d, nil
+}
+
+// MaxDeprecationMessageLen bounds a deprecation message, in bytes.
+const MaxDeprecationMessageLen = 4096
 
 // Version is one pushed version of a package.
 type Version struct {
@@ -334,12 +402,17 @@ type Version struct {
 	PackageHash   string
 	SizeBytes     int64
 	// PublishedBy is the user id of the pushing principal, if it has one.
-	PublishedBy  string
+	PublishedBy string
+	// Deprecation is set while the version is deprecated; nil otherwise.
+	Deprecation  *Deprecation
 	State        string
 	PendingSince *time.Time
 	RemovedAt    *time.Time
 	RemovedBy    string
-	CreatedAt    time.Time
+	// CreatedAt is when the push claimed the version, PublishedAt when it
+	// became ready: the time registration reports.
+	CreatedAt   time.Time
+	PublishedAt time.Time
 }
 
 // Filename is the .nupkg filename the flat container serves the version
@@ -359,6 +432,11 @@ type NamedVersion struct {
 // scoped to one registry of one tenant; a registry id of another tenant finds
 // nothing.
 type Store interface {
+	// GetPackage returns the package row alone, so a conditional request can
+	// be answered from its revision. ErrNotFound if there is no row; the
+	// package may have no ready version.
+	GetPackage(ctx context.Context, tenantID, registryID, id string) (Package, error)
+
 	// ListVersions returns the package and its ready versions, listed or not,
 	// in no particular order, and ErrNotFound if the package has no row or no
 	// ready version. Pending versions are not listed.
@@ -389,9 +467,17 @@ type Store interface {
 	// pending row.
 	PublishVersion(ctx context.Context, tenantID, registryID, id string, v Version, store func(ctx context.Context) error) (Package, Version, error)
 
-	// SetListed flips the listed flag of the ready version of id whose
-	// canonical key equals that of version. ErrNotFound if there is none.
-	SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (Version, error)
+	// SetListed sets the listed flag of the ready version of id whose
+	// canonical key equals that of version. changed is false, and the
+	// package's revision stays, when the flag already had that value.
+	// ErrNotFound if there is no such version.
+	SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (v Version, changed bool, err error)
+
+	// SetDeprecation sets the deprecation of the ready version of id whose
+	// canonical key equals that of version, or clears it when d is nil.
+	// changed is false, and the revision stays, when the version already had
+	// exactly that deprecation. ErrNotFound if there is no such version.
+	SetDeprecation(ctx context.Context, tenantID, registryID, id, version string, d *Deprecation) (v Version, changed bool, err error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

@@ -153,17 +153,39 @@ clients:
 - **Flat container.** The version list has every ready version, listed or not,
   as canonical lowercase versions in NuGet order. A `.nupkg` is served from
   storage with `Content-Length`; a `.nuspec` is served as the XML the package was
-  pushed with. HEAD works on both. Any spelling of the version finds it
+  pushed with. HEAD works on both, as the
+  [package base address resource](https://learn.microsoft.com/nuget/api/package-base-address-resource)
+  requires of every URL. Any spelling of the version finds it
   (`1.0`, `1.0.0`, `1.0.0+build`), but the file name must restate the version in
   the URL. A storage failure, or an object missing under a ready version, is a
   502, not a 404 that NuGet would read as "not in this source".
+- **Validators.** Every document answers `Cache-Control: private, no-cache` and a
+  strong `ETag`, so a client may keep a copy and revalidate it; `If-None-Match`
+  and `If-Modified-Since` answer 304. The service index's tag is derived from its
+  bytes. The version list and every registration document (index, page, leaf, in
+  each hive) carry a tag derived from the package row, which holds a revision
+  that every push, every list or unlist that changes the flag and every
+  deprecation change increments in the same transaction, together with
+  `Last-Modified`; a 304 costs one indexed read of that row. A repeated unlist,
+  relist or deprecation, a refused push and a failed write change nothing, so
+  they do not move the tags. The documents of two registries never share a tag,
+  because their URLs differ. A `.nupkg`'s tag is its sha256 and its
+  `Last-Modified` the time it was published; the bytes of a version never change.
+  A `.nupkg` also answers `Accept-Ranges: bytes` and serves `Range` and
+  `If-Range` (from a temporary copy of the object, since storage streams whole
+  objects); HEAD and 304 are answered from the version row without reading
+  storage. NuGet.Client itself keeps responses for 30 minutes without
+  revalidating them, so these validators serve proxies, browsers and other
+  clients.
 - **Registration.** `GET .../v3/registration/{id}/index.json` holds every
   version inline below 128 versions; from 128 it lists pages of 64 whose items
   the client fetches from `.../registration/{id}/page/{lower}/{upper}.json`.
   Leaves are at `.../registration/{id}/{version}.json`. Each catalog entry
   carries the nuspec metadata (authors, description, title, tags, URLs, license,
-  minimum client version, dependency groups), `listed`, `published` (nuget.org's
-  1900 date for an unlisted version) and the URL of the `.nupkg`; a hosted
+  minimum client version, dependency groups), `listed`, `published` (the time
+  the version became ready; nuget.org's 1900 date for an unlisted version),
+  `deprecation` when the version is deprecated (below) and the URL of the
+  `.nupkg`; a hosted
   registry has no catalog, so an entry is identified by its leaf URL. The plain
   hive leaves out SemVer 2.0.0 packages (a dotted prerelease label, build
   metadata, or a dependency range bound that is either); the
@@ -184,8 +206,48 @@ clients:
   lock files keep working, but it leaves search and is marked unlisted in
   registration. The id and version are matched as NuGet matches them, whatever
   spelling the client sends. `POST` to the same path lists it again (200, also
-  when it is already listed). Unlisting is a visibility signal, not a removal: a
-  leaked or malicious version must be removed by an administrator.
+  when it is already listed). Both need `nuget:publish`, are not gated by the
+  license and are audited as `hosted.unlist` and `hosted.relist` with whether
+  they changed anything; an unlist of a version that is already unlisted is 204
+  and changes nothing. Unlisting is a flag, not a removal: it is reversible,
+  nothing is deleted, tombstoned or purged, and republishing the version is
+  still a 409. It is a visibility signal: a leaked or malicious version must be
+  removed by an administrator.
+- **Deprecation.** NuGet has no push-protocol call to deprecate a version, so
+  kurra has an admin route: `PUT
+  /api/v1/tenants/{tenant}/registries/{registry}/nuget-packages/{id}/versions/{version}/deprecation`
+  with `{"reasons": ["Legacy"], "message": "...", "alternate_package": {"id":
+  "Other.Package", "range": "[2.0.0,)"}}` (reasons are `Legacy`, `CriticalBugs`
+  and `Other`; the alternate package and its range are optional, and a missing
+  range means any version), and `DELETE` on the same path to clear it. The
+  version's registration entry then carries the
+  [deprecation object](https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation)
+  and `dotnet list package --deprecated` and Visual Studio show it, with the
+  alternative. Like unlist it is a flag: the version stays listed and
+  downloadable, nothing is tombstoned, the call is reversible, needs
+  `nuget:publish`, is not gated by the license and is audited as
+  `hosted.deprecate`. Setting the deprecation a version already has changes
+  nothing. (NuGet.Client keeps registration for 30 minutes, so a change shows up
+  in a client's next `list package` after that, or with a cold HTTP cache.)
+- **Unsupported operations.** The documents are read-only: `POST`, `PUT`, `PATCH`
+  and `DELETE` on the service index, flat container, registration, search and
+  autocomplete are a 405 with `Allow: GET, HEAD`, and the wrong method on the
+  push routes is a 405 naming the right one (`PUT` for `.../v3/push`, `DELETE,
+  POST` for `.../v3/push/{id}/{version}`). On a hosted registry the attempt is
+  audited as refused and unsupported; nothing changes. A symbol package
+  (`.snupkg`, a package whose type is `SymbolsPackage`) pushed to the push
+  resource is a 501 with a message naming symbol packages, and nothing is stored;
+  `dotnet nuget push` sends no symbol package to a source that is not a symbol
+  server, and the service index advertises no `SymbolPackagePublish`.
+- **Audit and metering.** Every write attempt is audited through the hosted
+  governance seam, refused ones included: the permission check is in the
+  handlers so a refusal names the id and version it was about. A push is
+  `hosted.publish` (with the canonical version, sha256 and size); each refusal is
+  `hosted.refused` with the operation, status and reason, and an outcome of
+  `refused` (permission, license, invalid package, removed version),
+  `conflict` (duplicate, push in flight), `unsupported` or `failed` (storage or
+  store error). A `.nupkg` or `.nuspec` download is metered as a read with the
+  bytes served; a HEAD, a 304 and a miss are not reads.
 - No build provenance hook (`dotnet nuget push` uploads a bare `.nupkg`), no
   symbol packages, no repository signing.
 
@@ -239,8 +301,9 @@ clients:
   and ever-published ids.
 - Inbound auth (`withNugetAuth`): Bearer, or HTTP Basic (password = token) after
   a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on writes.
-- Hosted: `dotnet nuget push`, unlist and relist, the flat container,
-  registration, search and autocomplete, per registry.
+- Hosted: `dotnet nuget push`, unlist and relist, deprecation, the flat
+  container, registration, search and autocomplete, per registry, with validators,
+  Range on packages, audited writes and metered downloads.
 
 ## Verified with real clients
 
@@ -250,8 +313,11 @@ missing) against a router served over HTTP, against the in-memory and the
 Postgres store: `dotnet pack`, `dotnet nuget push -k`, a duplicate push (409, and
 success with `--skip-duplicate`), `dotnet restore` by exact version, by a
 floating version and with a differently cased prerelease, a package with a
-dependency, a wrong credential, `dotnet package search` and `dotnet nuget
-delete`. `make test-clients-nuget` repeats the push, duplicate and restore checks
+dependency, a wrong credential (for a restore, a push and an unlist),
+`dotnet package search`, `dotnet nuget delete`, a pack with a symbol package, and
+`dotnet list package --deprecated`, which shows a deprecated version with its
+reason and alternative and shows nothing once the deprecation is cleared.
+`make test-clients-nuget` repeats the push, duplicate and restore checks
 against an isolated stack over TLS.
 
 ## SLSA/in-toto build provenance
@@ -278,11 +344,11 @@ populates it automatically yet.
   stale copies are served when it is down), and the stale and discovery copies are
   kept in memory per instance.
 - A hosted registry has no admin removal, restore or purge of a pushed version,
-  no reserved id prefixes or strict mode, no check that a pushed id is not a
-  public package a mirror would hide, and no audit events for pushes.
-- Registration, search and the flat container carry no `ETag` or
-  `Cache-Control`, and `VulnerabilityInfo` is not served, so NuGetAudit has no
-  vulnerability data from a hosted registry.
+  no reserved id prefixes or strict mode, and no check that a pushed id is not a
+  public package a mirror would hide.
+- A hosted registry serves no `VulnerabilityInfo`, so NuGetAudit has no
+  vulnerability data from it (a restore with auditing enabled succeeds and
+  warns of nothing). Search results carry no validators.
 - Search matches on id, title and tags only and is not ranked. It loads the
   registry's listed versions for the query, which is not sized for very large
   registries.

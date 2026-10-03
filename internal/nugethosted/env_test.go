@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -63,6 +66,26 @@ func newFakeStore() *fakeStore {
 // registry id of another tenant finds nothing, like the real store.
 func key(tenantID, registryID, id string) string {
 	return tenantID + "/" + registryID + "/" + nugetpackage.IDKey(id)
+}
+
+func (f *fakeStore) GetPackage(_ context.Context, tenantID, registryID, id string) (nugetpackage.Package, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pkg, ok := f.packages[key(tenantID, registryID, id)]
+	if !ok {
+		return nugetpackage.Package{}, nugetpackage.ErrNotFound
+	}
+	return *pkg, nil
+}
+
+// bump records a change to the package the way the real store does.
+func bump(pkg *nugetpackage.Package) {
+	pkg.Revision++
+	next := time.Now()
+	if earliest := pkg.UpdatedAt.Add(time.Second); next.Before(earliest) {
+		next = earliest
+	}
+	pkg.UpdatedAt = next
 }
 
 func (f *fakeStore) ListVersions(_ context.Context, tenantID, registryID, id string) (nugetpackage.Package, []nugetpackage.Version, error) {
@@ -165,7 +188,7 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, id
 	created := false
 	pkg, ok := f.packages[k]
 	if !ok {
-		pkg = &nugetpackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Key: nugetpackage.IDKey(id), DisplayID: id, CreatedAt: time.Now()}
+		pkg = &nugetpackage.Package{ID: k, TenantID: tenantID, RegistryID: registryID, Key: nugetpackage.IDKey(id), DisplayID: id, Revision: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		f.packages[k] = pkg
 		f.versions[k] = map[string]*nugetpackage.Version{}
 		created = true
@@ -194,22 +217,48 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, id
 		return nugetpackage.Package{}, nugetpackage.Version{}, nugetpackage.ErrClaimLost
 	}
 	cur.State = nugetpackage.StateReady
-	pkg.UpdatedAt = time.Now()
+	cur.PublishedAt = time.Now()
+	bump(pkg)
 	return *pkg, *cur, nil
 }
 
-func (f *fakeStore) SetListed(_ context.Context, tenantID, registryID, id, version string, listed bool) (nugetpackage.Version, error) {
+func (f *fakeStore) SetListed(_ context.Context, tenantID, registryID, id, version string, listed bool) (nugetpackage.Version, bool, error) {
+	return f.updateReady(tenantID, registryID, id, version, func(v *nugetpackage.Version) bool {
+		if v.Listed == listed {
+			return false
+		}
+		v.Listed = listed
+		return true
+	})
+}
+
+func (f *fakeStore) SetDeprecation(_ context.Context, tenantID, registryID, id, version string, d *nugetpackage.Deprecation) (nugetpackage.Version, bool, error) {
+	return f.updateReady(tenantID, registryID, id, version, func(v *nugetpackage.Version) bool {
+		if reflect.DeepEqual(v.Deprecation, d) {
+			return false
+		}
+		v.Deprecation = d
+		return true
+	})
+}
+
+func (f *fakeStore) updateReady(tenantID, registryID, id, version string, apply func(*nugetpackage.Version) bool) (nugetpackage.Version, bool, error) {
 	versionKey, err := nugetpackage.ParseVersion(version)
 	if err != nil {
-		return nugetpackage.Version{}, nugetpackage.ErrNotFound
+		return nugetpackage.Version{}, false, nugetpackage.ErrNotFound
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if v, ok := f.versions[key(tenantID, registryID, id)][versionKey]; ok && v.State == nugetpackage.StateReady {
-		v.Listed = listed
-		return *v, nil
+	k := key(tenantID, registryID, id)
+	v, ok := f.versions[k][versionKey]
+	if !ok || v.State != nugetpackage.StateReady {
+		return nugetpackage.Version{}, false, nugetpackage.ErrNotFound
 	}
-	return nugetpackage.Version{}, nugetpackage.ErrNotFound
+	changed := apply(v)
+	if changed {
+		bump(f.packages[k])
+	}
+	return *v, changed, nil
 }
 
 func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID string) (int, error) {
@@ -313,6 +362,17 @@ func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id && r.State != registries.StateRemoved {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -327,9 +387,10 @@ func (f *fakeRegistries) remove(id string) {
 
 // The registries and tokens of newEnv.
 const (
-	hostedID    = "reg-hosted"
+	hostedID    = "00000000-0000-0000-0000-00000000a001"
 	hostedSlug  = "main"
-	mirrorID    = "reg-mirror"
+	mirrorID    = "00000000-0000-0000-0000-00000000a003"
+	secondID    = "00000000-0000-0000-0000-00000000a002"
 	mirrorSlug  = "nuget-org"
 	otherSlug   = "second"
 	tokenOther  = "cg_other" // a member of tenant t2
@@ -348,6 +409,7 @@ type env struct {
 	regs     *fakeRegistries
 	blobs    *memstore.Store
 	ent      *fakeEntitlement
+	gov      *recordingGovernance
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake nuget.org.
 	upstreamHits atomic.Int64
@@ -357,6 +419,8 @@ type env struct {
 	// tenant, hosted and second are the tenant and the two hosted registries
 	// the requests of the tests address (the Postgres env uses real ids).
 	tenant, hosted, second string
+	// mirror is the id of the tenant's mirror registry.
+	mirror string
 	// tombstone records a permanent tombstone for a version of the hosted
 	// registry, as a removal does.
 	tombstone func(id, version string)
@@ -366,7 +430,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID, second: "reg-second"}
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID, second: secondID, mirror: mirrorID}
 	e.ent.licensed.Store(true)
 	e.fake = newFakeStore()
 	e.packages = e.fake
@@ -395,11 +459,12 @@ func newEnv(t *testing.T) *env {
 	e.gateway = cache.New(reg, e.blobs)
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
-	e.regs.add(registries.Registry{ID: "reg-second", TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
+	e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
 	e.upstreamIndexURL = upstream.URL + "/v3/index.json"
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "nuget", UpstreamURL: e.upstreamIndexURL})
 
-	e.handler = &nugethosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent}
+	e.gov = &recordingGovernance{}
+	e.handler = &nugethosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Governance: e.gov, Entitlement: e.ent}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
@@ -410,11 +475,15 @@ func newEnv(t *testing.T) *env {
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
+		Registries:           e.regs,
 		BaseURL:              publicBase,
 		NuGetHosted:          e.handler,
 		Usage:                &fakeUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+			e.handler.RegisterRoutes(admin, d.Registries)
+		},
 	}
 	return e
 }
@@ -466,12 +535,13 @@ func newPostgresEnv(t *testing.T) *env {
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
+	e.deps.Registries = regStore
 	e.packages = nugetpackagepg.New(database)
 	e.fake = nil
 	e.handler.Store = e.packages
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	create(registries.KindMirror, mirrorSlug, e.upstreamIndexURL)
-	e.tenant, e.hosted, e.second = tenant.ID, hostedReg.ID, secondReg.ID
+	mirrorReg := create(registries.KindMirror, mirrorSlug, e.upstreamIndexURL)
+	e.tenant, e.hosted, e.second, e.mirror = tenant.ID, hostedReg.ID, secondReg.ID, mirrorReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(id, version string) {
 		if _, _, err := tombs.Add(ctx, tenant.ID, hostedReg.ID, registries.NuGet, id, version, tombstones.KindPurged, "test", ""); err != nil {

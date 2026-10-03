@@ -65,6 +65,24 @@ type catalogDependencyGroup struct {
 	Dependencies    []catalogDependency `json:"dependencies,omitempty"`
 }
 
+// registrationDeprecation is a deprecated version's deprecation object.
+// https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation
+type registrationDeprecation struct {
+	ID        string                 `json:"@id"`
+	Type      string                 `json:"@type"`
+	Message   string                 `json:"message,omitempty"`
+	Reasons   []string               `json:"reasons"`
+	Alternate *registrationAlternate `json:"alternatePackage,omitempty"`
+}
+
+// registrationAlternate is the package a deprecation points to instead.
+type registrationAlternate struct {
+	ID        string `json:"@id"`
+	Type      string `json:"@type"`
+	PackageID string `json:"id"`
+	Range     string `json:"range"`
+}
+
 type catalogEntry struct {
 	ID                       string                   `json:"@id"`
 	Type                     string                   `json:"@type"`
@@ -77,6 +95,7 @@ type catalogEntry struct {
 	LicenseURL               string                   `json:"licenseUrl,omitempty"`
 	LicenseExpression        string                   `json:"licenseExpression,omitempty"`
 	Listed                   bool                     `json:"listed"`
+	Deprecation              *registrationDeprecation `json:"deprecation,omitempty"`
 	MinClientVersion         string                   `json:"minClientVersion,omitempty"`
 	PackageContent           string                   `json:"packageContent"`
 	ProjectURL               string                   `json:"projectUrl,omitempty"`
@@ -139,7 +158,7 @@ func publishedOf(v nugetpackage.Version) string {
 	if !v.Listed {
 		return unlistedPublished
 	}
-	return timestamp(v.CreatedAt)
+	return timestamp(v.PublishedAt)
 }
 
 // entryFor builds the catalog entry of a version. A hosted registry has no
@@ -170,6 +189,16 @@ func entryFor(urls registrationURLs, pkg nugetpackage.Package, v nugetpackage.Ve
 	if md.LicenseType == "expression" {
 		e.LicenseExpression = md.License
 	}
+	if d := v.Deprecation; d != nil {
+		e.Deprecation = &registrationDeprecation{ID: leaf + "#deprecation", Type: "deprecation", Reasons: d.Reasons, Message: d.Message}
+		if d.AlternateID != "" {
+			rng := d.AlternateRange
+			if rng == "" {
+				rng = "*"
+			}
+			e.Deprecation.Alternate = &registrationAlternate{ID: leaf + "#deprecation/alternatePackage", Type: "AlternatePackage", PackageID: d.AlternateID, Range: rng}
+		}
+	}
 	for _, g := range md.DependencyGroups {
 		groupID := leaf + "#dependencyGroup"
 		if g.TargetFramework != "" {
@@ -190,7 +219,7 @@ func entryFor(urls registrationURLs, pkg nugetpackage.Package, v nugetpackage.Ve
 func leafFor(urls registrationURLs, pkg nugetpackage.Package, v nugetpackage.Version) registrationLeaf {
 	return registrationLeaf{
 		ID: urls.leaf(pkg.Key, v.VersionKey), Type: "Package",
-		CommitID: v.ID, CommitTimeStamp: timestamp(v.CreatedAt),
+		CommitID: v.ID, CommitTimeStamp: timestamp(v.PublishedAt),
 		CatalogEntry:   entryFor(urls, pkg, v),
 		PackageContent: urls.content(pkg.Key, v.VersionKey),
 		Registration:   urls.index(pkg.Key),
@@ -229,31 +258,51 @@ func chunks(versions []nugetpackage.Version) [][]nugetpackage.Version {
 func newestCommit(versions []nugetpackage.Version) (id, at string) {
 	var latest nugetpackage.Version
 	for _, v := range versions {
-		if v.CreatedAt.After(latest.CreatedAt) {
+		if v.PublishedAt.After(latest.PublishedAt) {
 			latest = v
 		}
 	}
-	return latest.ID, timestamp(latest.CreatedAt)
+	return latest.ID, timestamp(latest.PublishedAt)
+}
+
+// registrationVariant names one registration document for the ETag: the
+// documents of a package differ by hive, by the URLs they carry and by which
+// page or leaf they are.
+func registrationVariant(publicURL string, semver2 bool, doc string) string {
+	hive := "plain"
+	if semver2 {
+		hive = "semver2"
+	}
+	return "registration/" + hive + "/" + doc + "/" + publicURL
 }
 
 // registrationVersions loads the versions of id a hive serves, or answers the
-// error and reports false.
-func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, id string, semver2 bool) (nugetpackage.Package, []nugetpackage.Version, bool) {
-	pkg, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, id)
+// error or a 304 and reports false. The documents carry a strong ETag and
+// Last-Modified from the package row, so a conditional request is a 304 after
+// one indexed read.
+func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, id string, semver2 bool, publicURL, doc string) (pkg nugetpackage.Package, versions []nugetpackage.Version, etag string, ok bool) {
+	pkg, etag, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, doc))
+	if done {
+		return pkg, nil, "", false
+	}
+	_, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, id)
 	switch {
 	case errors.Is(err, nugetpackage.ErrNotFound):
+		dropValidators(c)
 		c.String(http.StatusNotFound, "package not found")
-		return pkg, nil, false
+		return pkg, nil, "", false
 	case err != nil:
+		dropValidators(c)
 		lookupFailed(c, "registration "+id, err)
-		return pkg, nil, false
+		return pkg, nil, "", false
 	}
 	versions = hiveVersions(versions, semver2)
 	if len(versions) == 0 {
+		dropValidators(c)
 		c.String(http.StatusNotFound, "package not found")
-		return pkg, nil, false
+		return pkg, nil, "", false
 	}
-	return pkg, versions, true
+	return pkg, versions, etag, true
 }
 
 // ServeRegistrationIndex serves id's registration index from the hosted
@@ -261,7 +310,7 @@ func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, 
 // the client fetches from ServeRegistrationPage. semver2 selects the hive
 // that includes SemVer 2.0.0 packages.
 func (e *Handler) ServeRegistrationIndex(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id string) {
-	pkg, versions, ok := e.registrationVersions(c, reg, id, semver2)
+	pkg, versions, etag, ok := e.registrationVersions(c, reg, id, semver2, publicURL, "index")
 	if !ok {
 		return
 	}
@@ -289,13 +338,13 @@ func (e *Handler) ServeRegistrationIndex(c *gin.Context, reg registries.Registry
 		index.Items = append(index.Items, page)
 	}
 	index.Count = len(index.Items)
-	c.JSON(http.StatusOK, index)
+	serveJSON(c, index, etag, pkg.UpdatedAt)
 }
 
 // ServeRegistrationPage serves one page of id's registration: the versions
 // from lower to upper inclusive.
 func (e *Handler) ServeRegistrationPage(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, lower, upper string) {
-	pkg, versions, ok := e.registrationVersions(c, reg, id, semver2)
+	pkg, versions, etag, ok := e.registrationVersions(c, reg, id, semver2, publicURL, "page/"+lower+"/"+upper)
 	if !ok {
 		return
 	}
@@ -307,6 +356,7 @@ func (e *Handler) ServeRegistrationPage(c *gin.Context, reg registries.Registry,
 		}
 	}
 	if len(items) == 0 {
+		dropValidators(c)
 		c.String(http.StatusNotFound, "page not found")
 		return
 	}
@@ -319,30 +369,42 @@ func (e *Handler) ServeRegistrationPage(c *gin.Context, reg registries.Registry,
 	for _, v := range items {
 		page.Items = append(page.Items, leafFor(urls, pkg, v))
 	}
-	c.JSON(http.StatusOK, page)
+	serveJSON(c, page, etag, pkg.UpdatedAt)
 }
 
 // ServeRegistrationLeaf serves the registration leaf of one version. The
 // version may be spelled any way NuGet reads as that version.
 func (e *Handler) ServeRegistrationLeaf(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, version string) {
-	pkg, v, err := e.Store.GetVersion(c.Request.Context(), reg.TenantID, reg.ID, id, version)
+	key, err := nugetpackage.ParseVersion(version)
+	if err != nil {
+		c.String(http.StatusNotFound, "package not found")
+		return
+	}
+	pkg, etag, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, "leaf/"+key))
+	if done {
+		return
+	}
+	_, v, err := e.Store.GetVersion(c.Request.Context(), reg.TenantID, reg.ID, id, version)
 	switch {
 	case errors.Is(err, nugetpackage.ErrNotFound):
+		dropValidators(c)
 		c.String(http.StatusNotFound, "package not found")
 		return
 	case err != nil:
+		dropValidators(c)
 		lookupFailed(c, "registration leaf "+id+" "+version, err)
 		return
 	}
 	if v.IsSemVer2 && !semver2 {
+		dropValidators(c)
 		c.String(http.StatusNotFound, "package not found")
 		return
 	}
 	urls := newRegistrationURLs(publicURL, semver2)
 	leaf := urls.leaf(pkg.Key, v.VersionKey)
-	c.JSON(http.StatusOK, standaloneLeaf{
+	serveJSON(c, standaloneLeaf{
 		ID: leaf, Type: "Package", CatalogEntry: leaf, Listed: v.Listed,
 		PackageContent: urls.content(pkg.Key, v.VersionKey), Published: publishedOf(v),
 		Registration: urls.index(pkg.Key),
-	})
+	}, etag, pkg.UpdatedAt)
 }

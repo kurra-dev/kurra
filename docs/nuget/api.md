@@ -17,9 +17,17 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 | `GET` | `/nuget/{slug}/v3/registration-semver2/{id}/...` | both | The same three documents in the SemVer 2.0.0 hive. |
 | `GET` | `/nuget/{slug}/v3/search` | both | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. A mirror forwards only these, 400 for a bad `skip`, `take` or `prerelease`. |
 | `GET` | `/nuget/{slug}/v3/autocomplete` | both | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
-| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403, 409, 413, 422, 503. |
-| `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist. `nuget:publish`. 204, 404. |
-| `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:publish`. 200, 404. |
+| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403, 409, 413, 422, 501 (symbol package), 503. |
+| `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist, a flag. `nuget:publish`. 204, 403, 404. |
+| `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:publish`. 200, 403, 404. |
+
+A hosted registry's documents carry `Cache-Control: private, no-cache` and a
+strong `ETag` (the version list and registration also `Last-Modified`), and
+answer `If-None-Match` and `If-Modified-Since` with 304; a `.nupkg` also answers
+`Range` and `If-Range` with 206. Any write method on a document route is a 405
+with `Allow`, audited on a hosted registry. The 401 of every route carries
+`WWW-Authenticate: Basic realm="kurra"`; credentials are a Bearer token, the Basic
+password, or `X-NuGet-ApiKey` on a write.
 
 A mirror answers 405 to a write. It answers 404 to a registration hive, search
 or autocomplete that its upstream's service index does not offer, to a package
@@ -37,5 +45,12 @@ upstream.
 (`{"ecosystem":"nuget","kind":"hosted","slug":"main"}`; the slug is permanent).
 A mirror's `upstream_url` is the URL of the upstream's service index, for example
 `https://api.nuget.org/v3/index.json`, and its `upstream_credential_id`
-references a shared upstream credential (see [auth.md](auth.md)). No
-NuGet-specific admin routes.
+references a shared upstream credential (see [auth.md](auth.md)).
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/{id}/versions/{version}/deprecation` | Deprecate a version of a hosted registry. Body `{"reasons": ["Legacy" \| "CriticalBugs" \| "Other"], "message": "...", "alternate_package": {"id": "...", "range": "..."}}`. `nuget:publish`; not license-gated; audited. 200 with the version's deprecation; 400, 403, 404, 409 (a mirror). A flag: the version stays listed and downloadable. |
+| `DELETE` | same path | Clear the deprecation. 200 also when there was none. |
+
+`id` and `version` are matched as NuGet matches them (any case, any spelling of
+the version), and the response names the canonical form.

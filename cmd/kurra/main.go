@@ -882,14 +882,18 @@ func main() {
 	}()
 
 	// A tenant's own pushed NuGet packages. Pushes check the
-	// hosted-registry entitlement per request; NuGet's wire protocol has
-	// a real delete, so there are no extra admin routes.
+	// hosted-registry entitlement per request; NuGet's wire protocol unlists
+	// but does not remove, and deprecation has an admin route.
 	nugetHosted := &nugethosted.Handler{
 		Store:        nugetPackages,
 		Gateway:      gateway,
 		Usage:        usageStore,
+		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:  entitlementChecker,
 		MaxPushBytes: cfg.PublishLimits.NuGet,
+	}
+	extendNuGetRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		nugetHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// A tenant's own published Cargo crates. Publishing checks the
@@ -1382,6 +1386,7 @@ func main() {
 			extendMavenRoutes,
 			extendPyPIRoutes,
 			extendCargoRoutes,
+			extendNuGetRoutes,
 			extendRubyGemsRoutes,
 			extendGoModuleRoutes,
 			extendTerraformModuleRoutes,

@@ -73,6 +73,7 @@ conf NuGet.bad.Config "not-the-token"
 	cmd := exec.Command("docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway",
 		"-e", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "-e", "DOTNET_NOLOGO=1", "-e", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1",
 		"-e", "HOME=/tmp/home", "-e", "TOKEN="+token, "-e", "SOURCE="+base+"/nuget/"+slug+"/v3/index.json",
+		"-e", "ADMIN="+base+"/api/v1/tenants/"+e.tenant+"/registries/"+e.hosted,
 		dotnetImage, "bash", "-c", prelude+script)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -175,6 +176,20 @@ step resolved-lib-dependency resolved app7 "Acme.Core/1.0.0"
 step search-core dotnet package search Acme.Core --source "$SOURCE" --prerelease --format json
 step search-all dotnet package search Acme --source "$SOURCE"
 
+step pack-symbols pack Acme.Core -p:Version=1.3.0 --include-symbols -p:SymbolPackageFormat=snupkg
+step push-symbols dotnet nuget push out/Acme.Core.1.3.0.nupkg -s kurra -k "$TOKEN"
+step push-symbols-direct dotnet nuget push out/Acme.Core.1.3.0.snupkg -s kurra -k "$TOKEN"
+step restore-after-symbols consume app8 Acme.Core "1.3.*"
+step resolved-after-symbols resolved app8 "Acme.Core/1.3.0"
+
+step deprecate-core curl -sS -w '\nHTTP %{http_code}\n' -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"reasons":["Legacy"],"message":"use Acme.Lib instead","alternate_package":{"id":"Acme.Lib","range":"[2.0.0,)"}}' \
+  "$ADMIN/nuget-packages/acme.core/versions/1.0.0/deprecation"
+step list-deprecated dotnet list app1 package --deprecated --configfile NuGet.Config
+step list-deprecated-clear curl -sS -w '\nHTTP %{http_code}\n' -X DELETE -H "Authorization: Bearer $TOKEN" "$ADMIN/nuget-packages/acme.core/versions/1.0.0/deprecation"
+step list-not-deprecated env NUGET_HTTP_CACHE_PATH=/tmp/cold-http-cache dotnet list app1 package --deprecated --configfile NuGet.Config
+step unlist-wrong-key dotnet nuget delete Acme.Core 1.0.0 -s kurra -k wrong --non-interactive
+
 step unlist-core dotnet nuget delete Acme.Core 1.0.0 -s kurra -k "$TOKEN" --non-interactive
 step restore-unlisted consume app5 Acme.Core 1.0.0
 step resolved-unlisted resolved app5 "Acme.Core/1.0.0"
@@ -216,10 +231,28 @@ func TestDotnetClient(t *testing.T) {
 	expect(t, steps, "resolved-lib", true, "")
 	expect(t, steps, "resolved-lib-dependency", true, "")
 	expect(t, steps, "search-core", true, "Acme.Core")
-	expect(t, steps, "search-after-unlist", true, "1.2.0")
+	expect(t, steps, "search-after-unlist", true, "1.3.0")
 	expect(t, steps, "unlist-core", true, "")
 	expect(t, steps, "restore-unlisted", true, "")
 	expect(t, steps, "resolved-unlisted", true, "")
+	// dotnet sends no symbol package to a source that is not a symbol server,
+	// whether the .nupkg or the .snupkg is named; the .nupkg is stored.
+	expect(t, steps, "pack-symbols", true, "")
+	expect(t, steps, "push-symbols", true, "Your package was pushed")
+	expect(t, steps, "push-symbols-direct", true, "")
+	expect(t, steps, "restore-after-symbols", true, "")
+	expect(t, steps, "resolved-after-symbols", true, "")
+	// A deprecation shows in dotnet list package --deprecated, with its
+	// reason and the alternate package, and clearing it removes it.
+	expect(t, steps, "deprecate-core", true, "HTTP 200")
+	expect(t, steps, "list-deprecated", true, "Legacy")
+	expect(t, steps, "list-deprecated", true, "Acme.Core")
+	expect(t, steps, "list-deprecated-clear", true, "HTTP 200")
+	expect(t, steps, "list-not-deprecated", true, "")
+	if strings.Contains(steps["list-not-deprecated"].output, "Legacy") {
+		t.Errorf("a cleared deprecation still shows: %s", steps["list-not-deprecated"].output)
+	}
+	expect(t, steps, "unlist-wrong-key", false, "")
 	if strings.Contains(steps["restore-core"].output, "NU3004") {
 		t.Errorf("restore demands a repository signature: %s", steps["restore-core"].output)
 	}
