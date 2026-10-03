@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# dotnet 8 / NuGet against kurra (auth, signatures, hosted duplicate):
+# dotnet 8 / NuGet against a hosted NuGet registry of kurra, created for the
+# run under /nuget/<slug>/ (auth, signatures, hosted duplicate):
 #   - an unauthenticated 401 carries `WWW-Authenticate: Basic` (NuGet sends
 #     source credentials only after a challenge)
 #   - kurra accepts Basic and, on the push route, X-NuGet-ApiKey (not just
@@ -23,12 +24,21 @@ DOTNET_IMG="mcr.microsoft.com/dotnet/sdk:8.0"
 mx_pull "$DOTNET_IMG"
 mx_init
 
-ID="Kurra.Matrix.R${MX_RUN//[^0-9]/}"
+RUNID="${MX_RUN//[^0-9]/}"
+ID="Kurra.Matrix.R${RUNID}"
 LID="$(printf '%s' "$ID" | tr 'A-Z' 'a-z')"
 VER="1.0.0"
 WORK="$(mktemp -d)"
 mx_on_exit "rm -rf '${WORK}'"
-mx_on_exit "mx_curl -o /dev/null -X DELETE -H 'Authorization: Bearer ${MX_TOKEN}' ${MX_BASE}/nuget/v3/push/${LID}/${VER}"
+
+# Every NuGet URL carries a registry slug: the package goes to a hosted
+# registry created for this run and removed at exit.
+SLUG="mx-nuget-${RUNID}"
+T="/api/v1/tenants/${MX_TENANT_ID}"
+REG_ID="$(mx_api -X POST -d "{\"ecosystem\":\"nuget\",\"kind\":\"hosted\",\"slug\":\"${SLUG}\"}" "${T}/registries" | jq -r '.id // empty')"
+[ -n "$REG_ID" ] || { echo "setup failed: could not create the hosted registry" >&2; exit 2; }
+mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/registries/${REG_ID}"
+BASE="${MX_BASE}/nuget/${SLUG}"
 
 # A minimal nupkg: nuspec plus an empty net8.0 lib placeholder.
 mkdir -p "$WORK/pkg/lib/net8.0"
@@ -42,7 +52,7 @@ EOF
 (cd "$WORK/pkg" && zip -q -r "../${ID}.${VER}.nupkg" .)
 docker cp "$WORK/${ID}.${VER}.nupkg" "${MX_CURL_CT}:/tmp/fixture.nupkg"
 
-INDEX="${MX_BASE}/nuget/v3/index.json"
+INDEX="${BASE}/v3/index.json"
 
 mx_check "kurra: unauthenticated index answers 401" mx_status 401 "$INDEX"
 mx_check "kurra: the 401 carries WWW-Authenticate: Basic" mx_expect_header www-authenticate '^Basic ' "$INDEX"
@@ -81,12 +91,22 @@ push() {
 mx_check "dotnet nuget push -k <token> publishes" push
 mx_check_fails "dotnet nuget push of the same version is rejected (409)" '409 \(Conflict\)|previously pushed' push
 mx_check "after the duplicate push the original nupkg is still downloadable" \
-  mx_status 200 -H "Authorization: ${MX_BASIC}" "${MX_BASE}/nuget/v3-flatcontainer/${LID}/${VER}/${LID}.${VER}.nupkg"
+  mx_status 200 -H "Authorization: ${MX_BASIC}" "${BASE}/v3-flatcontainer/${LID}/${VER}/${LID}.${VER}.nupkg"
 
 # X-NuGet-ApiKey alone (no Authorization) must authenticate the push route:
 # a duplicate answers 409 from the handler, an unauthenticated one 401.
 mx_check "kurra: X-NuGet-ApiKey alone authenticates the push route (409 duplicate, not 401)" \
-  mx_status 409 -X PUT -H "X-NuGet-ApiKey: ${MX_TOKEN}" -F "package=@/tmp/fixture.nupkg" "${MX_BASE}/nuget/v3/push"
+  mx_status 409 -X PUT -H "X-NuGet-ApiKey: ${MX_TOKEN}" -F "package=@/tmp/fixture.nupkg" "${BASE}/v3/push"
+
+# A package the registry does not have is a miss that never reaches nuget.org,
+# an unprefixed path no longer exists, and a pushed version appears in
+# registration.
+mx_check "kurra: a package the hosted registry does not have is a 404" \
+  mx_status 404 -H "Authorization: ${MX_BASIC}" "${BASE}/v3-flatcontainer/newtonsoft.json/index.json"
+mx_check "kurra: the unprefixed service index is gone (404)" \
+  mx_status 404 -H "Authorization: ${MX_BASIC}" "${MX_BASE}/nuget/v3/index.json"
+mx_check "kurra: registration lists the pushed version" \
+  mx_status 200 -H "Authorization: ${MX_BASIC}" "${BASE}/v3/registration/${LID}/index.json"
 
 restore() {
   dn "cat > p.csproj <<XML

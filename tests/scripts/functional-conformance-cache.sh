@@ -15,12 +15,12 @@ before="$(usage_cache_hit_count nuget)"
 
 echo "1. Fetching newtonsoft.json 13.0.1 - cache miss"
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/nuget/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg"
+  "${KURRA_BASE_URL}/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg"
 assert_cache_hit_delta nuget "$before" 0
 
 echo "2. Fetching newtonsoft.json 13.0.1 again - cache hit"
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${KURRA_BASE_URL}/nuget/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg"
+  "${KURRA_BASE_URL}/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg"
 assert_cache_hit_delta nuget "$before" 1
 
 echo "Cache hit/miss conformance test complete!"
