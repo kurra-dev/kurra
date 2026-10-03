@@ -422,13 +422,13 @@ func TestStore_Reaper(t *testing.T) {
 	_ = other
 
 	cutoff := time.Now().Add(-time.Minute)
-	if claims, err := f.store.ListStalePending(ctx, cutoff, 100); err != nil || len(mine(claims, f.tenant)) != 0 {
+	if claims, err := f.store.ListStalePending(ctx, cutoff, listAllLimit); err != nil || len(mine(claims, f.tenant)) != 0 {
 		t.Fatalf("fresh claims listed as stale: %+v, %v", claims, err)
 	}
 	f.ageClaims(t, f.a, time.Hour)
 	f.ageClaims(t, f.b, time.Hour)
 
-	claims, err := f.store.ListStalePending(ctx, cutoff, 100)
+	claims, err := f.store.ListStalePending(ctx, cutoff, listAllLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,12 +522,16 @@ func TestStore_ReapPending_RespectsAFinishedDeploy(t *testing.T) {
 
 func mustList(t *testing.T, f fixture, cutoff time.Time) []mavenpackage.PendingClaim {
 	t.Helper()
-	claims, err := f.store.ListStalePending(context.Background(), cutoff, 100)
+	claims, err := f.store.ListStalePending(context.Background(), cutoff, listAllLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return claims
 }
+
+// The listing is global and oldest first, so a shared database holding other
+// tenants' stale claims would push this test's claims past a small limit.
+const listAllLimit = 1_000_000
 
 // A reap waits for a deploy that is claiming at the same moment and never
 // deletes the object that deploy now references.
