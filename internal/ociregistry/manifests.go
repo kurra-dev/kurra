@@ -59,6 +59,18 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 		return PutResult{}, err
 	}
 
+	tag := ""
+	if !IsDigest(ref) {
+		tag = ref
+	}
+	var push ManifestPush
+	if e.cfg.Gate != nil {
+		push = e.push(repo, tag, digest, p, body)
+		if err := e.cfg.Gate.CheckManifest(ctx, push); err != nil {
+			return PutResult{}, err
+		}
+	}
+
 	key := e.manifestKey(digest)
 	if _, err := e.blobs.Put(ctx, key, bytes.NewReader(body)); err != nil {
 		return PutResult{}, err
@@ -66,10 +78,6 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	m := Manifest{
 		Digest: digest, MediaType: p.mediaType, Size: int64(len(body)), StorageKey: key,
 		ArtifactType: p.artifactType, SubjectDigest: p.subject, Annotations: p.annotations, Refs: refs,
-	}
-	tag := ""
-	if !IsDigest(ref) {
-		tag = ref
 	}
 	stored, err := e.meta.PutManifest(ctx, e.scope, repo, m, tag)
 	if err != nil {
@@ -86,6 +94,9 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	}
 	if stored != key {
 		e.discard(key)
+	}
+	if e.cfg.Gate != nil {
+		e.cfg.Gate.ManifestStored(ctx, push)
 	}
 	return PutResult{Digest: digest, Subject: p.subject}, nil
 }
@@ -197,8 +208,10 @@ func (e *Engine) StatManifest(ctx context.Context, repo, ref string) (Manifest, 
 // DeleteManifest removes the manifest ref names from repo. A digest removes
 // the manifest and the tags pointing at it: it stops being served at once,
 // its digest can no longer be pushed to the repository and an administrator
-// can restore it within the retention period. A tag removes only the tag. The
-// bytes stay in storage until the content is purged or collected.
+// can restore it within the retention period. A tag removes only the tag,
+// unless the registry is configured so that deleting a tag removes the
+// manifest it points at (Config.TagDeleteRemoves). The bytes stay in storage
+// until the content is purged or collected.
 func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 	if err := e.checkRepo(repo); err != nil {
 		return err
@@ -206,11 +219,20 @@ func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 	if checkReference(ref) != nil {
 		return errManifestUnknown(ref)
 	}
+	digest := ref
 	var err error
-	if IsDigest(ref) {
-		err = e.meta.RemoveManifest(ctx, e.scope, repo, ref, Removal{By: actorFrom(ctx), Reason: "removed with a registry DELETE request", Now: e.cfg.Now()})
-	} else {
-		err = e.meta.DeleteTag(ctx, e.scope, repo, ref)
+	if !IsDigest(ref) && e.cfg.TagDeleteRemoves {
+		digest, err = e.resolveReference(ctx, repo, ref)
+	}
+	if err == nil {
+		if IsDigest(digest) {
+			err = e.meta.RemoveManifest(ctx, e.scope, repo, digest, Removal{By: actorFrom(ctx), Reason: "removed with a registry DELETE request", Now: e.cfg.Now()})
+			if err == nil && e.cfg.Gate != nil {
+				e.cfg.Gate.ManifestRemoved(ctx, repo, digest)
+			}
+		} else {
+			err = e.meta.DeleteTag(ctx, e.scope, repo, ref)
+		}
 	}
 	if errors.Is(err, ErrNotFound) {
 		exists, rerr := e.meta.RepoExists(ctx, e.scope, repo)
