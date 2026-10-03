@@ -95,6 +95,18 @@ fails open. The upstream rate-limit bucket follows the same split: per
 `upstreamHost#credentialID` for a credentialed mirror, per upstream host
 otherwise.
 
+## Reservations and the ever-hosted record
+
+Docker uses the shared reservation and ever-hosted tables, with the ecosystem
+`docker`: a reservation is a lowercase repository-name prefix, and the record is
+keyed by tenant and repository name. They are not Docker tables and are not
+removed with a registry's `oci_*` rows. Two questions are answered from the
+Docker tables: whether another hosted registry of the organization holds a
+repository a prefix covers (a repository with any `oci_repo_manifests` row, live
+or removed, holds its name; the query joins `tenants` for the organization), and
+whether every manifest of a repository is purged (no `oci_repo_manifests` row of
+it in any registry of the tenant, because a purge deletes the row).
+
 ## What goes with a registry
 
 Removing a registry hides it; purging it deletes everything under

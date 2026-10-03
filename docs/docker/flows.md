@@ -34,8 +34,8 @@ sequenceDiagram
 
     C->>H: POST /v2/team/app/blobs/uploads/
     H->>O: Serve (same tenant already checked)
-    O->>O: oci:push? hosted-registry license?
-    alt missing permission or license
+    O->>O: oci:push? hosted-registry license? strict mode: a reservation covers team/app?
+    alt missing permission or license, or no reservation covers the repository
         O-->>C: 403 DENIED
         O->>G: hosted.refused
     else allowed
@@ -49,6 +49,7 @@ sequenceDiagram
         E->>S: manifest object + tag, one transaction
         E-->>C: 201 Docker-Content-Digest
         O->>G: hosted.publish team/app@1
+        O->>O: record team/app in the ever-hosted record
     end
 ```
 

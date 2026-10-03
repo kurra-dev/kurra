@@ -17,6 +17,11 @@ Docker registries are created and managed with the registries API, under
 | `POST` | `/registries/{id}/docker-images/remove` | `registries:admin`. `{"repository", "reference" (digest or tag; empty = every live manifest of the repository), "reason"}`. Soft-removes the manifest with its tags: `404` at once by tag and digest, the digest tombstoned. Result `{"repository","state":"removed","digests":[...]}`. `404` when nothing live matches, `422` for a bad name or reference, `409` on a mirror. Not license gated. |
 | `POST` | `/registries/{id}/docker-images/restore` | `registries:admin`. `{"repository", "digest"}`. Brings a removed image back with its tags within the registry's `retention_days` and clears its tombstone. `409` when it is not removed, was purged, is past retention or a layer or index child was deleted since; `404` when there is no such image. Not license gated. |
 | `POST` | `/registries/{id}/docker-images/purge` | `registries:hard_delete`. `{"repository", "digest" (empty = every removed manifest of the repository)}`. Deletes removed images for good and keeps their tombstones for ever. `409` for a live image, `404` when nothing is removed. Not license gated; works on a removed registry. |
+| `POST` | `/registries/{id}/reservations` | `registries:admin`, hosted-registry license. `{"pattern"}` is a repository-name prefix on path-segment boundaries (`team`). `409` when it overlaps a reservation of the organization or covers a repository another hosted registry holds. The `201` carries a `public_prefix` warning (audited); there is no probe and `shadow_public_override` is `422`. |
+| `GET` | `/registries/{id}/reservations` | `registries:admin`. The registry's reservations and its `strict_mode`. |
+| `DELETE` | `/registries/{id}/reservations/{reservation_id}` | `registries:admin`. Not license gated. |
+| `PATCH` | `/registries/{id}` | `{"strict_mode": true|false}` on a hosted registry, `registries:admin`, hosted-registry license. Strict mode is on by default. |
+| `GET`/`DELETE` | `/ever-hosted?ecosystem=docker[&name=&confirm=]` | `registries:admin`. Lists the repositories ever pushed to a hosted registry of the tenant, or releases one: `409` while a manifest of it remains unless `confirm=true`. Not license gated. |
 | `POST` | `/upstream-credentials` | A shared upstream credential a mirror references; secrets are never returned. |
 
 `POST /upstreams` no longer creates Docker mirrors (`422`); it remains for Helm
@@ -40,6 +45,12 @@ Served at the root of the registry's host, for both kinds unless noted:
 | `DELETE` | `/v2/{repo}/manifests/{ref}` | Hosted: `202`. A digest removes the manifest from the repository together with every tag that points at it (a soft delete: `404` at once, the digest tombstoned, restorable by an administrator within the retention period); a tag removes only the tag. Unknown or already removed tag or digest is `404` `MANIFEST_UNKNOWN`, unknown repository `404` `NAME_UNKNOWN`. Needs `oci:push`, not the license. The bytes stay in the bucket until the image is purged or collected. |
 | `DELETE` | `/v2/{repo}/blobs/{digest}` | Hosted: `202` removes the repository's link to the blob; other repositories keep theirs. `409` `DENIED` while a live manifest linked in the repository names the blob as config or layer, with the manifest's digest in `detail`: delete the manifest first. Unlinked blob `404` `BLOB_UNKNOWN`. The object is deleted by garbage collection once no repository links the digest. |
 | `POST`/`PUT`/`PATCH`/`DELETE` | everything else | Mirror: `405` `UNSUPPORTED`, nothing written. |
+
+With strict mode on (the default), every hosted write that names a repository
+no reservation covers (`POST` of an upload, `PATCH`/`PUT` of a session and
+`PUT` of a manifest) is `403` `DENIED` with a message naming the repository and
+the fix, before anything is stored; `DELETE` is never refused for it. See
+[Namespace and trust](README.md#namespace-and-trust).
 
 Hosted limits: a blob over the registry's blob limit (50 GiB) and a manifest
 over 4 MiB are `413` `SIZE_INVALID`, whether the body arrives in one request or
