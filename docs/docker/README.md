@@ -75,13 +75,31 @@ never reused: image references in manifests and lock files carry it.
   resolved to; a token of another tenant is refused on every route.
 - **Hosted-registry license**: publishing to a hosted registry (starting an
   upload, uploading, putting a manifest) needs the hosted-registry feature;
-  reads and cancelling an upload session never do, so an organization whose
-  license lapses keeps serving what it pushed.
+  reads, deleting a manifest, tag or blob link, and cancelling an upload
+  session never do, so an organization whose license lapses keeps serving and
+  can still remove what it pushed.
+- **Deleting content**: `DELETE` of a manifest by digest or tag and of a blob
+  follows the Distribution spec (`202`), needs `oci:push` and is per
+  repository. A blob a manifest of the repository still names cannot be
+  deleted (`409` `DENIED`), so an image that can be pulled never loses a
+  layer. The deletion unlinks metadata only: it is not a soft delete with a
+  retention window, restore or digest tombstone, and the bytes stay in the
+  bucket until the registry is purged.
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
-  repository and tag or digest, a refused write (missing permission, missing
-  license) is audited as `hosted.refused`, and every download from a hosted
+  repository and tag or digest, a manifest or blob delete as `hosted.delete`,
+  a refused write (missing permission, missing license, a blob delete the
+  registry refused) as `hosted.refused`, and every download from a hosted
   registry is metered through the same governance seam the other ecosystems
   use.
+- **Conformance**: `make test-conformance-oci-hosted` runs the OCI
+  Distribution v1.1.0 conformance suite (pull, push, content discovery and
+  content management) in its container against the hosted engine over
+  in-memory stores, and `make test-conformance-oci-hosted-live` against a fresh
+  registry in the dev database and bucket: 76 specs pass and none fail; the
+  four the suite skips depend on environment it does not set up. Real-client
+  behaviour is covered by `make test-clients-oci` and, for `HEAD` of manifests
+  and blobs, the digest, media type and length headers containerd reads
+  without a `GET`.
 - **Registry lifecycle**: an admin removal makes the registry a `404` at once;
   a restore brings it back with its content; a purge deletes its objects and
   metadata rows.
@@ -168,9 +186,11 @@ credential budget or a setting.
 
 ## Missing features / known gaps
 
-- A hosted registry refuses `DELETE` of a manifest or blob (`405`): removal of
-  content, tag protection, namespace reservations, the ever-hosted record and
+- Deleting content from a hosted registry unlinks it at once: there is no
+  retention window, restore, digest tombstone or cleanup of the bucket's
+  objects. Tag protection, namespace reservations, the ever-hosted record and
   strict mode are not built for Docker yet.
+- The `/v2/_catalog` listing is not served.
 - Abandoned upload sessions are expired by the engine but nothing schedules the
   reaper yet; their chunk objects stay until the registry is purged.
 - Per-upstream IP allowlists and token scopes, and SBOM generation's use of the

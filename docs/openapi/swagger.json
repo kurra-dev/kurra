@@ -17802,6 +17802,48 @@
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nRemoves the repository's link to the blob; other repositories keep theirs. Refused\nwith 409 `DENIED` while a manifest of the repository still names the blob, so delete\nthe manifest first. Needs `oci:push` but not the hosted-registry license.",
+                "tags": [
+                    "oci-distribution-spec"
+                ],
+                "summary": "Delete a blob",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository name (may contain slashes)",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Content digest, e.g. sha256:...",
+                        "name": "digest",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "accepted"
+                    },
+                    "403": {
+                        "description": "DENIED: missing permission"
+                    },
+                    "404": {
+                        "description": "BLOB_UNKNOWN or NAME_UNKNOWN"
+                    },
+                    "409": {
+                        "description": "DENIED: a manifest still names the blob"
+                    }
+                }
             }
         },
         "/v2/{name}/manifests/{reference}": {
@@ -17889,6 +17931,45 @@
                     },
                     "403": {
                         "description": "DENIED: missing permission or license"
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nA digest unlinks the manifest from the repository with every tag pointing at it; a\ntag removes only the tag. Needs `oci:push` but not the hosted-registry license. A\nmirror answers 405 `UNSUPPORTED`.",
+                "tags": [
+                    "oci-distribution-spec"
+                ],
+                "summary": "Delete a manifest or tag",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository name (may contain slashes)",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tag or digest",
+                        "name": "reference",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "accepted"
+                    },
+                    "403": {
+                        "description": "DENIED: missing permission"
+                    },
+                    "404": {
+                        "description": "MANIFEST_UNKNOWN or NAME_UNKNOWN"
                     }
                 }
             }

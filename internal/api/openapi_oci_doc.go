@@ -13,7 +13,7 @@ package api
 //
 // The spec at https://github.com/opencontainers/distribution-spec is the
 // source of truth for exact semantics. A hosted Docker registry implements
-// pushes, mounts, chunked uploads, tags and referrers; a Docker mirror is a
+// pushes, mounts, chunked uploads, tags, referrers and deletes; a Docker mirror is a
 // pull-through cache; Helm upstream mirrors are pull-through, plus `helm push`
 // on a virtual registry.
 
@@ -78,6 +78,41 @@ func ociDocManifestGet() {}
 //
 //nolint:unused // doc-only stub for swag, never called — see file doc comment.
 func ociDocManifestPut() {}
+
+// @Summary		Delete a manifest or tag
+// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	A digest unlinks the manifest from the repository with every tag pointing at it; a
+// @Description	tag removes only the tag. Needs `oci:push` but not the hosted-registry license. A
+// @Description	mirror answers 405 `UNSUPPORTED`.
+// @Tags			oci-distribution-spec
+// @Security		BearerAuth
+// @Param			name		path	string	true	"Repository name (may contain slashes)"
+// @Param			reference	path	string	true	"Tag or digest"
+// @Success		202	"accepted"
+// @Failure		403	"DENIED: missing permission"
+// @Failure		404	"MANIFEST_UNKNOWN or NAME_UNKNOWN"
+// @Router			/v2/{name}/manifests/{reference} [delete]
+//
+//nolint:unused // doc-only stub for swag, never called — see file doc comment.
+func ociDocManifestDelete() {}
+
+// @Summary		Delete a blob
+// @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
+// @Description	Removes the repository's link to the blob; other repositories keep theirs. Refused
+// @Description	with 409 `DENIED` while a manifest of the repository still names the blob, so delete
+// @Description	the manifest first. Needs `oci:push` but not the hosted-registry license.
+// @Tags			oci-distribution-spec
+// @Security		BearerAuth
+// @Param			name	path	string	true	"Repository name (may contain slashes)"
+// @Param			digest	path	string	true	"Content digest, e.g. sha256:..."
+// @Success		202	"accepted"
+// @Failure		403	"DENIED: missing permission"
+// @Failure		404	"BLOB_UNKNOWN or NAME_UNKNOWN"
+// @Failure		409	"DENIED: a manifest still names the blob"
+// @Router			/v2/{name}/blobs/{digest} [delete]
+//
+//nolint:unused // doc-only stub for swag, never called — see file doc comment.
+func ociDocBlobDelete() {}
 
 // @Summary		Pull a blob
 // @Description	Served on a Docker registry hostname, a Helm upstream mirror hostname, or a
