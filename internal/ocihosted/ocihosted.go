@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ociwire"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -46,6 +47,19 @@ type Handler struct {
 	// Reads never check it, so a lapsed organization keeps serving what it
 	// pushed. Required: a nil Entitlement is a caller bug, not "unlicensed".
 	Entitlement entitlement.Checker
+	// Reservations holds each registry's reserved repository-name prefixes,
+	// which strict mode checks a push against. Required: pushing is refused
+	// without it, because a missing store must not read as "nothing is
+	// reserved".
+	Reservations reservations.Store
+	// EverHosted records every repository a manifest is pushed to (the
+	// reservations.Denier also drops its cached decisions). The record does
+	// not feed the mirror deny list of this ecosystem. nil skips recording.
+	EverHosted EverHostedRecorder
+	// Names answers which repositories other hosted registries of the
+	// organization hold, for the cross-registry reservation rule and for
+	// releasing a name. nil finds nothing and never reports a name purged.
+	Names ociregistry.HostedNames
 	// Engine limits; zero values take the engine's defaults.
 	MaxBlobBytes     int64
 	MaxManifestBytes int64
@@ -146,9 +160,10 @@ func isWrite(method string) bool {
 }
 
 // authorize checks the token may push and, for a request that publishes,
-// that the organization is licensed for hosted registries, refusing (and
-// auditing) otherwise. Only publishing is licensed: reads, and cancelling an
-// upload session, are not.
+// that the organization is licensed for hosted registries and, in strict
+// mode, that a reservation covers the repository, refusing (and auditing)
+// otherwise. Only publishing is licensed and held to reservations: reads,
+// removals and cancelling an upload session are not.
 func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
 	if !api.HasPermission(principal, rbac.PermissionOCIPush) {
 		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
@@ -169,7 +184,7 @@ func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal a
 			"hosted registry publishing is not licensed for this organization")
 		return false
 	}
-	return true
+	return h.checkReserved(c, reg, principal, target)
 }
 
 // refuse answers a refused write in the registry protocol's error shape and
@@ -194,6 +209,7 @@ func (h *Handler) reportManifestPut(c *gin.Context, reg registries.Registry, pri
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: hosted.OutcomeSuccess,
 		})
+		h.recordEverHosted(ctx, reg, principal, target.Name)
 		return
 	}
 	outcome := hosted.OutcomeRefused

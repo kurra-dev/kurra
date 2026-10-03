@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,6 +34,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/reservations"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -133,6 +137,34 @@ type stack struct {
 	regB     registries.Registry
 	regs     *registriespg.Store
 	resolver *registries.Resolver
+
+	// What the namespace rules read: the reservation, ever-hosted and
+	// override stores over the database, the mirror denier on top of them,
+	// and the events the admin API audits.
+	reservations reservations.Store
+	everHosted   reservations.EverHostedStore
+	denier       *reservations.Denier
+	recorder     *flakyRecorder
+	apiAudit     *auditLog
+}
+
+// auditSink forwards the audit logger's writes to the test's recorder.
+type auditSink struct {
+	audit.Store
+	rec *auditLog
+}
+
+func (a auditSink) Record(ctx context.Context, e audit.Event) error { return a.rec.Record(ctx, e) }
+
+// setStrict turns strict mode of a hosted registry on or off.
+func (s *stack) setStrict(reg *registries.Registry, on bool) {
+	s.t.Helper()
+	updated, err := s.regs.Update(context.Background(), s.tenantID, reg.ID, registries.Update{StrictMode: &on})
+	if err != nil {
+		s.t.Fatalf("set strict mode: %v", err)
+	}
+	*reg = updated
+	s.resolver.Invalidate(updated)
 }
 
 func newStack(t *testing.T) *stack {
@@ -164,12 +196,26 @@ func newStack(t *testing.T) *stack {
 	otherAdmin := admin
 	otherAdmin.TenantID = stranger.TenantID
 
+	// New registries are in strict mode; the tests that do not exercise it
+	// push without reservations.
+	s.setStrict(&s.regA, false)
+	s.setStrict(&s.regB, false)
+	s.reservations, s.everHosted = reservationspg.New(f.DB), reservationspg.NewEverHosted(f.DB)
+	overrides := reservationspg.NewOverrides(f.DB)
+	s.denier = reservations.NewDenier(s.reservations, s.everHosted, reservations.WithDenyTTL(0))
+	s.apiAudit = &auditLog{}
+	s.recorder = &flakyRecorder{inner: s.denier}
+
 	manager := registry.NewManager()
+	meta := ocipg.New(f.DB)
 	hostedHandler := ocihosted.New(ocihosted.Handler{
-		Meta:        ocipg.New(f.DB),
-		Storage:     func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
-		Governance:  hosted.NewDefault(s.audit, s.meter, nil),
-		Entitlement: s.license,
+		Meta:         meta,
+		Storage:      func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
+		Governance:   hosted.NewDefault(s.audit, s.meter, nil),
+		Entitlement:  s.license,
+		Reservations: s.reservations,
+		EverHosted:   s.recorder,
+		Names:        meta,
 	})
 	deps := api.Deps{
 		Registry:             manager,
@@ -182,6 +228,20 @@ func newStack(t *testing.T) *stack {
 		OCIHosted:            hostedHandler,
 		Registries:           regs,
 		RegistryResolver:     s.resolver,
+		Entitlement:          s.license,
+		Reservations:         s.reservations,
+		EverHosted:           s.everHosted,
+		ShadowOverrides:      overrides,
+		Guardrail: &reservations.Guardrail{
+			Probers:    map[string]reservations.Prober{registries.Docker: reservations.NoProbe{}},
+			Overrides:  overrides,
+			EverHosted: s.everHosted,
+		},
+		MirrorDenier:         s.denier,
+		DenyInvalidator:      s.denier,
+		EverHostedPurgeCheck: reservations.PurgeCheckers{registries.Docker: hostedHandler},
+		HostedNameFinders:    reservations.HostedNameFinders{registries.Docker: hostedHandler},
+		Audit:                audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: s.apiAudit}),
 		ExtendRoutes: func(_ *gin.Engine, adminGroup *gin.RouterGroup, d api.Deps) {
 			hostedHandler.RegisterRoutes(adminGroup, d.Registries)
 		},

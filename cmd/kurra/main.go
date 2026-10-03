@@ -857,6 +857,8 @@ func main() {
 			// A Terraform address carries its registry's host, so there is no
 			// name to ask a mirror about; reserving a namespace still warns.
 			registries.Terraform: reservations.NoProbe{},
+			// An image reference carries its registry's host too.
+			registries.Docker: reservations.NoProbe{},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -1065,11 +1067,16 @@ func main() {
 	// The Docker registries of kind hosted. Pushes check the hosted-registry
 	// entitlement per request; reads never do.
 	ociHosted := ocihosted.New(ocihosted.Handler{
-		Meta:        ociMeta,
-		Storage:     gateway.TenantStorage,
-		Governance:  hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement: entitlementChecker,
+		Meta:         ociMeta,
+		Storage:      gateway.TenantStorage,
+		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
+		Entitlement:  entitlementChecker,
+		Reservations: reservationStore,
+		EverHosted:   mirrorDenier,
+		Names:        ociMeta,
 	})
+	everHostedPurgeCheck[registries.Docker] = ociHosted
+	hostedNameFinders[registries.Docker] = ociHosted
 	everHostedPurgeCheck[registries.Terraform] = terraformHosted
 	hostedNameFinders[registries.Terraform] = terraformHosted
 
