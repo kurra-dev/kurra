@@ -1,0 +1,120 @@
+package ocihosted
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/ociwire"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
+)
+
+// EverHostedRecorder is the ever-hosted record's write side
+// (*reservations.Denier, which also drops its cached deny decisions).
+type EverHostedRecorder interface {
+	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+}
+
+// everHostedRetries and everHostedRetryDelay bound how hard a manifest push
+// tries to record its repository before leaving it to the next push.
+var (
+	everHostedRetries    = 3
+	everHostedRetryDelay = 100 * time.Millisecond
+)
+
+var (
+	_ reservations.PurgeChecker     = (*Handler)(nil)
+	_ reservations.HostedNameFinder = (*Handler)(nil)
+)
+
+// FindHostedName implements reservations.HostedNameFinder: it looks for a
+// repository the globs match in another hosted Docker registry of the
+// organization.
+func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	if h.Names == nil {
+		return reservations.HostedName{}, false, nil
+	}
+	return h.Names.FindHostedRepo(ctx, tenantID, globs, excludeRegistryID)
+}
+
+// AllVersionsPurged implements reservations.PurgeChecker: true when no hosted
+// Docker registry of the tenant holds a manifest of the repository any more.
+// Without a name store nothing is known, and releasing the name needs the
+// explicit confirmation.
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+	if ecosystem != registries.Docker || h.Names == nil {
+		return false, nil
+	}
+	return h.Names.RepoPurged(ctx, tenantID, name)
+}
+
+// checkReserved applies strict mode to a write to the repository the request
+// addresses: with it on (the default), a repository no reservation of the
+// registry covers is refused with the registry protocol's DENIED error, whose
+// message docker prints after "error from registry:". A reservation is a repository-name
+// prefix on path-segment boundaries. It reports whether the write may go on.
+// A name the engine would reject is left to it.
+func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
+	if target.Name == "" || !ociregistry.ValidName(target.Name) {
+		return true
+	}
+	if h.Reservations == nil {
+		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "reservations are not configured")
+		return false
+	}
+	dec, err := reservations.CheckPublish(c.Request.Context(), h.Reservations, reg, target.Name)
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "oci push: reservation lookup failed", "name", target.Name, "registry_id", reg.ID, "err", err)
+		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "reservation lookup failed")
+		return false
+	}
+	if dec.Allowed {
+		return true
+	}
+	h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
+		"no reservation of this registry covers the repository "+strconv.Quote(target.Name)+", and the registry is in strict mode: "+
+			"a user with the registries:admin permission must reserve a prefix of the repository name on the registry, or turn strict mode off. Nothing was pushed.")
+	return false
+}
+
+// recordEverHosted records the repository of a pushed manifest in the
+// tenant's ever-hosted record. It runs after the manifest is stored, not
+// inside the push: the record is another store, and a failed push must not
+// leave a name behind. Recording is idempotent, so it is retried here and
+// repeated by every later manifest push to the repository; if it still fails
+// the push stands and the failure is logged and audited. The record does not
+// make the tenant's Docker mirrors refuse the name, because an image
+// reference carries the registry's own host; only reservations do.
+func (h *Handler) recordEverHosted(ctx context.Context, reg registries.Registry, principal auth.Principal, repo string) {
+	if h.EverHosted == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	for attempt := range everHostedRetries {
+		if attempt > 0 {
+			time.Sleep(everHostedRetryDelay)
+		}
+		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, registries.Docker, repo, reg.ID); err == nil {
+			return
+		}
+		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {
+			break
+		}
+	}
+	slog.ErrorContext(ctx, "oci push: recording the repository in the ever-hosted record failed", "name", repo, "registry_id", reg.ID, "err", err)
+	h.report(ctx, reg, principal, hosted.Event{
+		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: auditText(repo),
+		Outcome: hosted.OutcomeFailed, Detail: "operation=" + strconv.Quote("PUT manifest") + " ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+	})
+}

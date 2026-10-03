@@ -69,6 +69,11 @@ create_registry() { # BODY ID_VAR HOST_VAR
 REG_A="" HA="" REG_B="" HB=""
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}" REG_A HA
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}" REG_B HB
+# Strict mode is on for a new hosted registry; these checks push to any name.
+for rid in "$REG_A" "$REG_B"; do
+  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"strict_mode":false}' "${T}/registries/${rid}")" = 200 ] \
+    || fail_setup "turning strict mode off on ${rid}"
+done
 PA="${HA}:${HOSTREG_PORT}"
 PB="${HB}:${HOSTREG_PORT}"
 PM="${MIRROR_HOST}:${HOSTREG_PORT}"
