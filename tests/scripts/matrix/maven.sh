@@ -72,8 +72,10 @@ deploy_fixture() {
   mx_status 201 -X PUT -H "Authorization: ${MX_BASIC}" -T "/tmp/maven-metadata.xml" "${HOSTED}/${GPATH}/${ART}/maven-metadata.xml"
 }
 
-# Java ignores SSL_CERT_FILE: build a truststore holding the dev cert.
-TRUST='keytool -importcert -noprompt -alias kurra -file /kurra-cert.pem -keystore /tmp/ts -storepass changeit >/dev/null &&
+# Java ignores SSL_CERT_FILE: build a truststore holding the dev cert next to
+# the default authorities (Maven's deploy plugin comes from Maven Central).
+TRUST='cp "$JAVA_HOME/lib/security/cacerts" /tmp/ts && chmod u+w /tmp/ts &&
+  keytool -importcert -noprompt -alias kurra -file /kurra-cert.pem -keystore /tmp/ts -storepass changeit >/dev/null &&
   export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/tmp/ts -Djavax.net.ssl.trustStorePassword=changeit"'
 
 mx_check "setup: deploy a fixture jar + pom + metadata to the hosted Maven registry" deploy_fixture
