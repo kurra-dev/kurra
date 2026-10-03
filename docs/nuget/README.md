@@ -279,7 +279,9 @@ clients:
   refusal is a different status: a version an administrator removed is 403 (it is
   never pushed again, because lockfiles may pin it), a push of the same version
   still in flight is 503 with `Retry-After`, an unsupported id is 422 and an
-  invalid package is 400.
+  invalid package is 400. A push refused by strict mode or by the public-id
+  guardrail is a 403 for the same reason (see [Namespace and
+  trust](#namespace-and-trust)).
 - **Publish order.** A short transaction creates the package row and inserts the
   version as a *pending* claim; the `.nupkg` is then written, with no transaction
   or lock held, to a content-addressed key
@@ -354,6 +356,102 @@ with `Retry-After`, nothing is published; run it again). Two settings control th
 job: `KURRA_NUGET_PENDING_GRACE` (default `15m`) and `KURRA_NUGET_REAPER_INTERVAL`
 (default `5m`).
 
+## Namespace and trust
+
+A hosted registry reserves id prefixes. A prefix is made of whole
+dot-separated segments and is compared case-insensitively: reserving `Acme`
+covers `Acme`, `Acme.Core` and `acme.core.deep`, but not `AcmeExtra`; the
+notation nuget.org uses, a trailing `.*` (`Acme.*`), means the same. Reservations
+are unique across the organisation: no two hosted registries of one organisation
+may reserve overlapping prefixes. They are managed with the shared reservation
+routes (see [api.md](api.md#namespace-admin-api)).
+
+**Strict mode.** It is on by default for a hosted registry: a push whose id no
+reservation of the registry covers is refused with `403`, and turning it off
+(`PATCH` the registry with `"strict_mode": false`, which needs the license) admits
+every id. The check runs once the whole package has been read and its nuspec
+validated, so the client is still listening when the answer arrives. The refusal
+is a `403` and never a `409`, because `dotnet nuget push --skip-duplicate` treats
+every `409` as success and would report a refused push as published.
+
+**The ever-hosted record.** Once a version is stored, the id is written to the
+tenant's ever-hosted record (lowercase), and the tenant's NuGet mirrors answer
+`404` for that id from then on: its version list, registration, `.nupkg` and
+`.nuspec` (copies cached earlier included) and its rows in search (see
+[Reserved and ever-published ids](#reserved-and-ever-published-ids-a-404)). The
+record is written after the version is ready, not as part of its claim: it is
+another store, and a failed push must not leave an id behind. Recording is
+idempotent and is tried three times; if it still fails the push stands (the
+package is already served) and `ever_hosted.record_failed` is audited, and the
+next push of the id, a refused duplicate included, records it. The same id in
+two hosted registries of a tenant is held once, against the registry that pushed
+it first.
+
+**The public-id guardrail.** Pushing an id a mirror already serves would make
+every mirror of the tenant answer `404` for that public package, which is rarely
+intended. So before the first push of an id that is not yet in the ever-hosted
+record, kurra asks every NuGet mirror of the tenant whether its upstream has it:
+it reads the flat container's address from the mirror's service index, then asks
+for `GET <PackageBaseAddress><lowercase id>/index.json`, with the mirror's own
+credential (sent to the service index's host only), through the same SSRF-guarded
+client, per-upstream rate limit and backoff as a mirror fetch, with a 5 second
+limit for the two requests and a bounded read. Mirrors that share an upstream and
+a credential are asked once.
+
+- The version list exists (`200`): the push is refused with `403`, naming the
+  mirror and the override needed (below).
+- `404` from every upstream: the id is not public and the push goes ahead.
+- An upstream that cannot answer (an error, a timeout, a throttling window, a
+  service index that is not one, any other status): kurra's own records of the
+  mirror decide, which are a version list or registration document it fetched
+  earlier (held in memory) or a file it cached under the id. A record refuses
+  like a found id (the message says the cache holds a record); with no record
+  the push **fails open**, goes ahead and audits `guardrail.probe_unavailable`
+  naming the id and the mirrors that could not be asked. NuGet clients ask for
+  lowercase ids, which is what the records are looked up under.
+- A reservation is a prefix, which has no exact-name endpoint to ask about, so
+  reserving is never probed: it only warns (`guardrail.public_prefix`, in the
+  `201` body and the audit log) that the mirrors will refuse every id it covers.
+  A reserved id that is public is still checked when it is pushed.
+
+A user with `registries:admin` accepts the shadowing with
+`PUT /api/v1/tenants/{tenant_id}/shadow-overrides` for the exact id: it records
+who and when, is audited, is per tenant and id, and an id with an override is not
+probed. The `shadow_public_override` flag of a reservation applies to an exact
+name only, so on a prefix reservation it is refused with `422`. Once such a
+package is pushed the mirrors refuse the public one.
+
+**Releasing an id.** `DELETE .../ever-hosted?ecosystem=nuget&name=<id>` removes an
+id from the record so the mirrors may serve the public package again, when every
+version of it is purged in every hosted NuGet registry of the tenant (or with
+`confirm=true`). It is audited and works under a lapsed license. A reservation
+that still covers the id keeps the mirrors refusing it. Clients may keep the old
+answer for up to 30 minutes.
+
+**License lapse.** A lapsed hosted-registry license blocks pushing, adding a
+reservation, changing strict mode and recording an override. Unlist, relist,
+deprecation, removal, restore, purge, releasing an id and removing an override
+keep working, and reading is never gated.
+
+What `dotnet` prints. It shows only the status line of a refused push, never the
+body, so the reason (which names the missing reservation or the mirror and the
+override) is in the response and the audit log, not on the console. A refused
+push, whatever the reason, prints:
+
+```
+Pushing Acme.Core.1.0.0.nupkg to 'http://127.0.0.1:62440/nuget/main/v3/push'...
+  PUT http://127.0.0.1:62440/nuget/main/v3/push/
+  Forbidden http://127.0.0.1:62440/nuget/main/v3/push/ 60ms
+error: Response status code does not indicate success: 403 (Forbidden).
+```
+
+and the same with `--skip-duplicate`, which exits non-zero too. A restore that
+asks the tenant's mirror for an id the tenant hosts finds nothing there:
+
+```
+/work/app2/app2.csproj : error NU1101: Unable to find package Acme.Core. No packages exist with this id in source(s): kurra
+```
+
 ## Current features
 
 - Mirror: service index, version list, registration, search and autocomplete
@@ -365,7 +463,10 @@ job: `KURRA_NUGET_PENDING_GRACE` (default `15m`) and `KURRA_NUGET_REAPER_INTERVA
   a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on writes.
 - Hosted: `dotnet nuget push`, unlist and relist, deprecation, the flat
   container, registration, search and autocomplete, per registry, with validators,
-  Range on packages, audited writes and metered downloads.
+  Range on packages, audited writes and metered downloads; administrative
+  removal with restore and purge and the pending-claim reaper; strict mode, the
+  ever-hosted record that feeds the mirrors' deny list, the public-id guardrail
+  with admin overrides, and release of ids.
 
 ## Verified with real clients
 
@@ -382,7 +483,10 @@ reason and alternative and shows nothing once the deprecation is cleared. A
 further test removes a pushed version through the admin routes: an
 exact-version restore from a clean cache fails with `NU1101` while it is
 removed, works after the restore and fails for good after a purge, and a push of
-the removed version is a `403` throughout.
+the removed version is a `403` throughout. Another runs strict mode, the
+public-id guardrail and an override through `dotnet nuget push` (a refusal is a
+`403`, also with `--skip-duplicate`) and shows the tenant's mirror answering
+`NU1101` for an id the tenant hosts while the hosted registry restores it.
 `make test-clients-nuget` repeats the push, duplicate and restore checks
 against an isolated stack over TLS.
 
@@ -409,8 +513,14 @@ populates it automatically yet.
 - Metadata is revalidated with the upstream on every request (conditional, and
   stale copies are served when it is down), and the stale and discovery copies are
   kept in memory per instance.
-- A hosted registry has no reserved id prefixes or strict mode, and no check
-  that a pushed id is not a public package a mirror would hide.
+- The public-id check asks the flat container's version list of the lowercase id
+  of each mirror's upstream. A feed that answers `404` for every id there (a
+  private feed without a flat container) is never found, and a mirror whose
+  service index cannot be read counts as unreachable.
+- `dotnet` prints only the status line of a refused push, so the reason is not
+  visible on the console; it is in the response body and the audit log.
+- The cache fallback of the guardrail looks for records under the lowercase id,
+  as clients ask for it; a record kept under another spelling is not found.
 - Removal is not time-driven: a removed version stays until an administrator
   purges it, there is no job that purges after the retention period, and
   unlisted versions are never removed by one.
