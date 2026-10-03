@@ -184,6 +184,93 @@ could still use it.
   `untagged_retention_days` (whole numbers; the first 1 to 720, the second 1 to
   3650, unset by default) are accepted on hosted registries only.
 
+## Namespace and trust
+
+Reservations, strict mode and the ever-hosted record are managed through the
+shared admin routes (`/registries/{id}/reservations`, `/shadow-overrides`,
+`/ever-hosted`); this section says how a push meets them. An image reference
+carries the registry's own host, so these rules differ from the path-addressed
+ecosystems in one way: `acme.<base>/team/app` on a hosted registry and
+`hub.<base>/team/app` on a mirror are different references, and a client never
+merges them. Hosting a repository therefore cannot shadow a public one, and kurra
+asks no mirror's upstream about it.
+
+**Reservations and strict mode.** A reservation is a repository-name prefix on
+path-segment boundaries, compared in lowercase: `team` covers `team`, `team/app`
+and `team/deep/er/app`, not `team-two/app` or `teams`. With strict mode on, the
+default for a hosted registry, a write to a repository no reservation of the
+registry covers is refused with `403` `DENIED` and a message naming the
+repository, before anything is stored or any upload session is created. That
+covers every write that names the repository: starting an upload (also with
+`?digest=` or `?mount=`), a chunk, finishing an upload and a manifest `PUT`, so
+the first request of a push already gets the answer. A reservation lifted in the
+middle of a push refuses its next request. Reads, `DELETE` and cancelling an
+upload are never held to reservations. A name the registry protocol rejects
+(`NAME_INVALID`) is answered as that. An administrator either reserves a prefix
+on the registry or turns strict mode off. Another registry's reservations admit
+nothing here, and no two hosted registries of an organization may reserve
+overlapping prefixes (`team` and `team/sub` overlap, `team` and `team-two` do
+not). A new hosted registry therefore refuses every push until a prefix is
+reserved.
+
+What `docker push` prints (Docker 29, against a registry in strict mode with
+nothing reserved; the daemon shows the registry's message after
+`error from registry:` and not the code):
+
+```
+The push refers to repository [acme.registry.example.com/team/app]
+c3b4f53672a2: Waiting
+error from registry: no reservation of this registry covers the repository "team/app", and the registry is in strict mode: a user with the registries:admin permission must reserve a prefix of the repository name on the registry, or turn strict mode off. Nothing was pushed.
+```
+
+After `team` is reserved the same push prints `Pushed` for each layer and
+`v1: digest: sha256:... size: ...`, and `team-two/app` or `other` are refused
+again with the same message.
+
+**The ever-hosted record.** Once a manifest `PUT` has been stored, its repository
+is added to the tenant's ever-hosted record, which an administrator can list and
+release. Blob uploads and refused manifests leave no name behind: the record is
+another store, so it is written after the manifest is stored and not inside the
+push. Recording is idempotent, retried three times, and repeated by every later
+manifest push to the repository, so a record that failed heals with the next
+push. If it still fails the push stands and `ever_hosted.record_failed` is
+audited. Unlike the path-addressed ecosystems the record does not feed the mirror
+deny list: after `team/app` is pushed the tenant's mirrors still serve their own
+`team/app`. Only a reservation makes a mirror refuse a repository, for the whole
+prefix and for cached copies too (see [Mirror registries](#mirror-registries)). A
+release from the record needs every manifest of the repository purged, or an
+explicit confirmation (`confirm=true`), and works during a license lapse.
+
+**Reserving a public name.** Reserving a prefix such as `library` is allowed: the
+guardrail only warns. The `201` of the reservation carries a `public_prefix`
+warning that the tenant's mirrors will refuse everything the prefix covers, and
+the warning is audited as `guardrail.public_prefix`. There is no probe: a
+reference cannot name a registry's public repository by accident, a client
+cannot pass an override on a push, and the distribution spec has no catalog to
+ask which repositories a prefix covers. So no push is ever refused for
+shadowing a public name, and `shadow_public_override` is refused (`422`) on a
+reservation, because it needs one exact name and a prefix is not.
+
+**Cross-registry rule.** A reservation is refused (`409`, naming the repository
+and the registry) when it covers a repository that another hosted registry of the
+organization holds a manifest in, live or removed; a repository whose manifests
+are all purged no longer holds the name. A registry's own repositories never
+block its own reservation.
+
+**License lapse.** A lapsed license blocks pushes (`403` `DENIED` "not licensed",
+answered before the reservations are looked at), adding a reservation, changing
+strict mode and recording an override. Pulls, `DELETE`, removal, restore, purge,
+release of an ever-hosted name and removal of a reservation keep working.
+
+`internal/ocihosted/docker_client_test.go` runs a real Docker daemon (the
+`docker:dind` image, privileged, with the registry host mapped to the test's
+listener) against a strict registry and checks the output above, the push that
+succeeds once a prefix is reserved, and the refusal of `team-two/app` and
+`other`; it skips when that image is not available locally. The store-backed
+rules (strict mode, the record and its retries, cross-registry reservations,
+release, license lapse, tenant isolation) are in `namespace_test.go` against
+Postgres.
+
 ## Mirror registries
 
 A mirror registry is one upstream (`upstream_url`, any registry that speaks the
@@ -254,8 +341,9 @@ credential budget or a setting.
 
 ## Missing features / known gaps
 
-- Tag protection, namespace reservations, the ever-hosted record and strict
-  mode are not built for Docker yet.
+- Tag protection is not built for Docker yet.
+- Reserving a prefix is never checked against a mirror's upstream (see
+  [Namespace and trust](#namespace-and-trust)).
 - Garbage collection has no dry run: it deletes what it finds on each run.
 - The `/v2/_catalog` listing is not served.
 - Per-upstream IP allowlists and token scopes, and SBOM generation's use of the
