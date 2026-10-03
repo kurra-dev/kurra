@@ -156,8 +156,6 @@ above has run.
 
 ## Known simplifications
 
-- A mirror still serves one built-in upstream (Maven Central); the registry's
-  own upstream URL and credential are not used yet.
 - Checksum files (`.sha1`, `.md5`, `.sha256`) for a specific version of a
   mirror ride along through the same cache path as their artifact, on the
   assumption they're just as immutable — not separately verified against

@@ -15,7 +15,7 @@ slug is `maven-central`.
 
 | Kind | What it does |
 |---|---|
-| `mirror` | A pull-through cache in front of Maven Central. `internal/registry/maven` fetches from it; `internal/api/maven.go` serves it. |
+| `mirror` | A pull-through cache in front of a Maven repository (Maven Central by default). `internal/registry/maven` fetches from it; `internal/api/maven.go` serves it. |
 | `hosted` | kurra is the origin. Artifacts are deployed to it with `mvn deploy` or Gradle's `maven-publish` and served from it by `internal/mavenhosted`; a miss is a 404 and never a fetch from an upstream. |
 
 Create a hosted registry with the registries admin API
@@ -39,9 +39,10 @@ A hosted registry has two settings:
 | `version_policy` | `release`, `snapshot`, `mixed` (default) | A `release` registry answers 400 to a `-SNAPSHOT` version and a `snapshot` registry to any other version. |
 | `signature_policy` | `verify` (default), `require` | See [Signatures](#signatures). |
 
-A mirror still reads one built-in upstream, Maven Central, through the existing
-handlers; a mirror's own `upstream_url` and credential are not used yet, and a
-mirror does not refuse the groupIds and artifacts a hosted registry holds.
+A mirror reads its own upstream: the registry's `upstream_url` (the repository
+root, for the seeded mirror `https://repo1.maven.org/maven2`) and, when set, the
+shared upstream credential its `upstream_credential_id` names. See
+[Mirror](#mirror).
 
 ## Client setup
 
@@ -102,14 +103,62 @@ repository (or of the mirror that covers it):
 
 ## Mirror
 
-A mirror serves the layout under `/maven/<slug>/`, the same way as before:
-`maven-metadata.xml` (and its checksums), at any depth, is live-proxied through
-`cache.Gateway.FetchMetadataLive` (credentialed, rate-limited per upstream,
-coalesced, revalidated with conditional requests); everything else, a specific
-version's `.jar`, `.pom` or checksum, is immutable and cache-through. An
-artifact absent upstream is a 404 and not a 502, so Gradle falls through to its
-next repository; other upstream failures are a 502. A mirror has no HEAD route
-and answers 405 to a write.
+A mirror serves the layout under `/maven/<slug>/` from its own registry row.
+
+**Upstream and credential.** Requests go to the row's `upstream_url`, base path
+included (`https://repo.example.com/releases` is asked for
+`/releases/org/acme/lib/1.0/lib-1.0.jar`), through the SSRF-safe upstream client
+(an upstream on a private network needs the organisation's private-network
+allowlist). The shared upstream credential the row references is resolved for the
+caller's tenant and attached: no reference is an anonymous request with no
+`Authorization` header at all, and a reference that is missing, belongs to another
+tenant or cannot be decrypted is a 502 before any request is made. The credential
+belongs to the upstream's own origin: a redirect to another origin is followed
+without it. An upstream 401 or 403 is a 502, so the client does not conclude its
+own token is bad.
+
+**What is cached where.** `maven-metadata.xml` (and its checksums), at any depth,
+and everything under `.meta/` are live-proxied unmodified (credentialed,
+rate-limited per upstream host, coalesced, revalidated with conditional requests,
+capped in size). The last good copy is served, marked stale, when the upstream is
+down or throttling. Everything else, a specific version's `.jar`, `.pom` or
+checksum, is cache-through and stored under the registry's own prefix of the
+tenant bucket: two mirrors never share a copy, and removing a mirror removes its
+cache. `.meta/prefixes.txt`, the file Maven 4 reads to learn which groups a
+repository has, is passed through as the upstream sends it (a 404 when it has
+none); kurra never writes one, and a prefix that is denied (below) stays listed in
+it.
+
+**Statuses.** An artifact or file absent upstream is a 404 (a 410 stays a 410),
+not a 502, so Maven and Gradle fall through to their next repository; any other
+upstream failure is a 502. When the upstream answers 429 or 503, kurra stops
+sending requests to that upstream host for the time its `Retry-After` asks (or a
+short default that grows while the throttling continues, never more than five
+minutes). During the window a metadata file with a stale copy is served from it,
+and anything else is answered with the upstream's status and a `Retry-After`,
+without contacting the upstream. This is the case Maven Central's rate limit
+produces when many builds share an egress address; Gradle retries a 5xx three
+times and then fails, so a 429 with `Retry-After` is the answer it can wait on.
+
+**Reserved names.** A group or artifact that a hosted registry in the
+organisation reserves, or that the tenant has ever deployed to a hosted registry,
+is a 403 with a plain-text reason on a mirror. The check runs before any cache or
+upstream access, so a copy cached earlier, or a stale metadata file, is not served
+either, and a failed lookup is a 502. The reason names neither the registry nor
+the tenant. Reservations are groupId prefixes, matched on whole segments (`org.acme`
+covers `org.acme.billing`, not `org.acmeco`); the ever-hosted record is per
+artifact (`groupId:artifactId`), so deploying `org.acme:internal-tool` refuses only
+that artifact and the other `org.acme` artifacts stay served. The check reads the
+path's raw directories, because one directory has several readings:
+`org/acme/billing/maven-metadata.xml` is the metadata of the group `org.acme.billing`
+and of the artifact `billing` of `org.acme`, and `org/acme/billing/1.0/` is a version
+directory of that artifact as well as a group. A path is refused if any reading is
+denied, which also means a denied name cannot be fetched through another name's
+path. Maven and Gradle log the 403 and fall through to the next repository, but
+cache the failure for the repository's update interval, so a name released from the
+deny list reaches clients that already asked only after that interval or `mvn -U`.
+
+A mirror has no HEAD route and answers 405 to a write (`Allow: GET`).
 
 ## Hosted
 
@@ -327,17 +376,17 @@ available here.
   and its content stays in storage until the registry is purged. A staged version
   or an unfinished claim that nobody completes stays until its principal re-runs
   or another takes the lease over.
-- **Namespace controls.** There are no reservations, strict mode or ever-hosted
-  record for Maven yet: a mirror of the same tenant does not refuse a groupId or
-  artifact a hosted registry holds, and a deploy is not checked against the
-  public repository.
+- **Namespace controls on hosted registries.** A deploy is not yet checked
+  against reservations, strict mode or the public repository; a mirror already
+  refuses what the deny list holds (see [Mirror](#mirror)).
 - **Audit events** are not written for deploys and admin actions yet.
-- **A mirror's own upstream and credential**, and a mirror's HEAD route, are not
-  implemented: it serves the built-in Maven Central upstream.
-- No `Range` requests on downloads, no `.meta/prefixes.txt` (a 404), no group or
-  repository directory listing and no `archetype-catalog.xml`.
-- `maven-metadata.xml` on a mirror, and every file the mirror caches, keep the
-  behaviour they had: single fixed upstream, no per-tenant private-repository
-  hostname.
+- **A mirror's HEAD route**, a metadata time-to-live (every `maven-metadata.xml`
+  request revalidates with the upstream unless it is inside a throttle window), a
+  separate release or snapshot policy per mirror and checksum verification of the
+  bytes a mirror caches are not implemented.
+- No `Range` requests on downloads, no `.meta/prefixes.txt` on a hosted registry
+  (a 404), no group or repository directory listing and no
+  `archetype-catalog.xml` (a mirror answers 400 to a path that is not a layout
+  path).
 - The sha1 and md5 sidecars a client sends are checked but never stored; kurra
   always serves its own, computed from the stored bytes.

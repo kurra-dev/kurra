@@ -13648,7 +13648,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). On a hosted registry a file, its\nchecksums (.sha1, .md5, .sha256, .sha512) and signature (.asc) are served as\ndeployed, with x-checksum headers, and maven-metadata.xml is generated from the\nversions that are available: versions of the artifact in Maven's version order,\nthe latest ready build of a snapshot, the plugin prefixes of a group. A version\nstill being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is\nanswered with the same headers. On a mirror maven-metadata.xml (and its\nchecksums) are live-proxied, mutable; everything else (a specific version's\njar/pom/checksum) is cache-through, immutable once published.",
+                "description": "path captures the whole remaining Maven 2 layout path\n(groupPath/artifactId/version/filename). On a hosted registry a file, its\nchecksums (.sha1, .md5, .sha256, .sha512) and signature (.asc) are served as\ndeployed, with x-checksum headers, and maven-metadata.xml is generated from the\nversions that are available: versions of the artifact in Maven's version order,\nthe latest ready build of a snapshot, the plugin prefixes of a group. A version\nstill being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is\nanswered with the same headers. A mirror works from its own upstream URL and\nupstream credential: maven-metadata.xml (and its checksums) and `.meta/` files\nare live-proxied unmodified (denied prefixes stay listed in a passed-through\nprefixes.txt, and are refused when requested), served stale when the upstream is\ndown, and answered with the upstream's own 429 or 503 and Retry-After when it\nis throttling and no copy exists; everything else (a specific version's\njar/pom/checksum) is cache-through under the registry's own prefix, immutable\nonce published. An upstream 404 or 410 is answered as it is; a 401 or 403 from\nthe upstream is a 502. A group or artifact reserved by a hosted registry, or ever\ndeployed to one, is a 403 on a mirror (also when a copy is cached), checked on\nevery reading of the path: com/acme/billing is the group com.acme.billing and the\nartifact billing of com.acme.",
                 "tags": [
                     "maven"
                 ],
@@ -13688,14 +13688,26 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "group or artifact reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, or nothing at the path",
                         "schema": {
                             "type": "string"
                         }
                     },
+                    "429": {
+                        "description": "the upstream is throttling kurra; carries Retry-After",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
-                        "description": "upstream or storage unavailable",
+                        "description": "upstream or storage unavailable, or the upstream credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }
