@@ -153,6 +153,11 @@ type Registry struct {
 	// ContentDeletedAt is when the content delete of a purge finished. A
 	// purged registry without it is still to be cleaned up.
 	ContentDeletedAt *time.Time `json:"content_deleted_at,omitempty"`
+	// CredentialRecommended is true for a Docker Hub mirror that has no
+	// upstream credential: it still works, on the anonymous pull limit shared
+	// by every anonymous caller of the same egress address. Computed on every
+	// response and never stored. Read only.
+	CredentialRecommended bool `json:"credential_recommended,omitempty"`
 	// Warnings are conditions an admin should know about, computed from the
 	// other fields on every response and never stored. Read only.
 	Warnings []string `json:"warnings,omitempty"`

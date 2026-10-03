@@ -2,6 +2,7 @@ package registries
 
 import (
 	"encoding/json"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -15,9 +16,44 @@ const packagistHost = "repo.packagist.org"
 const composerAnonymousDistWarning = "Dist downloads from GitHub are anonymous: GitHub allows 60 requests per hour per egress address. " +
 	"Dists already cached are not affected, and a rate-limited download is answered with a 503 and Retry-After."
 
+// dockerHubHosts are the hosts that serve Docker Hub's registry API.
+var dockerHubHosts = map[string]bool{
+	"registry-1.docker.io":    true,
+	"index.docker.io":         true,
+	"docker.io":               true,
+	"registry.hub.docker.com": true,
+}
+
+// IsDockerHubHost reports whether host (a bare host name or host:port) is a
+// Docker Hub registry host. Hub hosts take single-segment repository names as
+// library/<name> and meter pulls per account or, anonymously, per address.
+func IsDockerHubHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return dockerHubHosts[strings.ToLower(host)]
+}
+
+// dockerAnonymousHubWarning is shown on a Docker Hub mirror with no credential.
+const dockerAnonymousHubWarning = "Pulls from Docker Hub are anonymous: Docker Hub allows 100 anonymous pulls per 6 hours per egress address, " +
+	"shared by everyone pulling through this kurra from that address. Layers already cached are not affected; " +
+	"add a Docker Hub credential to this mirror to use your own limit."
+
+// credentialRecommended reports a Docker Hub mirror that fetches anonymously.
+func (r Registry) credentialRecommended() bool {
+	if r.Ecosystem != Docker || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(r.UpstreamURL))
+	return err == nil && IsDockerHubHost(u.Host)
+}
+
 // computeWarnings lists conditions of r an admin should know about. It is
 // derived from the registry's fields and never stored.
 func (r Registry) computeWarnings() []string {
+	if r.credentialRecommended() {
+		return []string{dockerAnonymousHubWarning}
+	}
 	if r.Ecosystem != Composer || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
 		return nil
 	}
@@ -28,10 +64,11 @@ func (r Registry) computeWarnings() []string {
 	return []string{composerAnonymousDistWarning}
 }
 
-// MarshalJSON adds the computed warnings to every response that carries a
-// registry.
+// MarshalJSON adds the computed warnings and credential state to every
+// response that carries a registry.
 func (r Registry) MarshalJSON() ([]byte, error) {
 	type plain Registry
 	r.Warnings = r.computeWarnings()
+	r.CredentialRecommended = r.credentialRecommended()
 	return json.Marshal(plain(r))
 }

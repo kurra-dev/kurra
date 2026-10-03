@@ -43,6 +43,53 @@ func TestWarnings_NoneWhenNotApplicable(t *testing.T) {
 	}
 }
 
+func TestCredentialRecommended_DockerHubMirrorWithoutCredential(t *testing.T) {
+	cred := func(r Registry) bool {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Recommended bool `json:"credential_recommended"`
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Recommended
+	}
+	hub := Registry{Ecosystem: Docker, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"}
+	if !cred(hub) {
+		t.Fatal("an anonymous Docker Hub mirror must report the state")
+	}
+	if got := warningsOf(t, hub); len(got) != 1 || !strings.Contains(got[0], "100 anonymous pulls") {
+		t.Fatalf("warnings = %v, want the anonymous Docker Hub warning", got)
+	}
+	hub.UpstreamCredentialID = "c1"
+	if cred(hub) || len(warningsOf(t, hub)) != 0 {
+		t.Fatal("the state must clear once a credential is attached")
+	}
+	for name, r := range map[string]Registry{
+		"other upstream":    {Ecosystem: Docker, Kind: KindMirror, UpstreamURL: "https://ghcr.io"},
+		"hosted":            {Ecosystem: Docker, Kind: KindHosted},
+		"another ecosystem": {Ecosystem: NPM, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"},
+	} {
+		if cred(r) {
+			t.Errorf("%s: reported the credential state", name)
+		}
+	}
+}
+
+func TestIsDockerHubHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"registry-1.docker.io": true, "Registry-1.Docker.io:443": true, "docker.io": true, "index.docker.io": true,
+		"ghcr.io": false, "docker.io.evil.example": false, "": false,
+	} {
+		if got := IsDockerHubHost(host); got != want {
+			t.Errorf("IsDockerHubHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
 // The warnings are computed for the response only: a registry that carries
 // some already is not echoed back with stale ones.
 func TestWarnings_AreRecomputedOnEveryMarshal(t *testing.T) {

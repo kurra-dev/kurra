@@ -105,6 +105,46 @@ func ModulePassthrough(settings map[string]any) string {
 	return ModulePassthroughAllow
 }
 
+// SettingBlobFetchMode is how a Docker mirror fetches a layer it does not have
+// yet.
+const SettingBlobFetchMode = "blob_fetch_mode"
+
+// Blob fetch modes.
+const (
+	// BlobFetchCacheFirst downloads the layer into storage and runs the
+	// scanning and policy gates before the first byte reaches the client
+	// (the default).
+	BlobFetchCacheFirst = "cache_first"
+	// BlobFetchDirect streams the layer to the client while it is stored, so
+	// the first pull of a layer is not scanned or held by policy before it is
+	// served.
+	BlobFetchDirect = "direct"
+)
+
+// DockerBlobFetchMode is the blob fetch mode in settings, cache_first when
+// unset.
+func DockerBlobFetchMode(settings map[string]any) string {
+	if m, _ := settings[SettingBlobFetchMode].(string); m != "" {
+		return m
+	}
+	return BlobFetchCacheFirst
+}
+
+func validateDockerSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		switch {
+		case key != SettingBlobFetchMode:
+			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; the only one is " + SettingBlobFetchMode}
+		case kind != KindMirror:
+			return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+		}
+		if m, ok := value.(string); !ok || (m != BlobFetchCacheFirst && m != BlobFetchDirect) {
+			return &SettingsError{Key: key, Message: "must be one of " + BlobFetchCacheFirst + ", " + BlobFetchDirect}
+		}
+	}
+	return nil
+}
+
 func validateTerraformSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
 		switch {
@@ -159,6 +199,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 		return validateMavenSettings(kind, settings)
 	case Terraform:
 		return validateTerraformSettings(kind, settings)
+	case Docker:
+		return validateDockerSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

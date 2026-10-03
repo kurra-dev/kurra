@@ -18941,7 +18941,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\".",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited).",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -20313,6 +20313,10 @@
                 },
                 "created_at": {
                     "type": "string"
+                },
+                "credential_recommended": {
+                    "description": "CredentialRecommended is true for a Docker Hub mirror that has no\nupstream credential: it still works, on the anonymous pull limit shared\nby every anonymous caller of the same egress address. Computed on every\nresponse and never stored. Read only.",
+                    "type": "boolean"
                 },
                 "deleted_at": {
                     "description": "DeletedAt is when the registry was removed; set while removed or\npurged, cleared by a restore.",

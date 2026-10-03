@@ -35,7 +35,11 @@ type createRegistryRequest struct {
 	DisplayName string `json:"display_name"` // defaults to the slug
 	// Settings is kind- and ecosystem-specific. A hosted PyPI registry
 	// accepts "attestations": "ignore", "accept" (the default) or
-	// "require-valid".
+	// "require-valid". A Docker mirror accepts "blob_fetch_mode":
+	// "cache_first" (the default: a layer is downloaded, scanned and checked
+	// against policy before it is served) or "direct" (the layer is streamed
+	// to the client while it is stored, so the first pull of a layer is not
+	// scanned or held by policy first; changing it is audited).
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
 	UpstreamURL string `json:"upstream_url"`
@@ -278,6 +282,9 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateRegistry(deps, created)
 		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, "")
+		if created.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
+			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
+		}
 		c.JSON(http.StatusCreated, created)
 	}
 }
@@ -502,6 +509,10 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
+		}
+		if mode := registries.DockerBlobFetchMode(updated.Settings); updated.Ecosystem == registries.Docker &&
+			mode != registries.DockerBlobFetchMode(current.Settings) {
+			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, updated, " blob_fetch_mode="+mode)
 		}
 		c.JSON(http.StatusOK, updated)
 	}
