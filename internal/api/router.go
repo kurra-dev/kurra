@@ -99,8 +99,8 @@ type MavenPublishExtension interface {
 
 // NuGetHosted serves the NuGet registries of kind hosted — see
 // Deps.NuGetHosted's doc. The Serve methods answer a GET for the resolved
-// registry reg, a miss being a 404 and never a fall-through to the
-// api.nuget.org mirror; publicURL is the registry's own URL
+// registry reg, a miss being a 404 and never a fall-through to a mirror;
+// publicURL is the registry's own URL
 // (RegistryPublicURL), which every URL they generate is built on, and
 // semver2 selects the registration hive that includes SemVer 2.0.0 packages.
 // HandlePush, HandleDelete (unlist) and HandleRelist are the PUT, DELETE and

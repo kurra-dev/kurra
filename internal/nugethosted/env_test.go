@@ -351,6 +351,9 @@ type env struct {
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake nuget.org.
 	upstreamHits atomic.Int64
+	// upstreamIndexURL is the service index of the fake nuget.org, the
+	// upstream_url of the mirror registries.
+	upstreamIndexURL string
 	// tenant, hosted and second are the tenant and the two hosted registries
 	// the requests of the tests address (the Postgres env uses real ids).
 	tenant, hosted, second string
@@ -375,11 +378,11 @@ func newEnv(t *testing.T) *env {
 		switch r.URL.Path {
 		case "/v3/index.json":
 			_, _ = w.Write([]byte(`{"version":"3.0.0","resources":[` +
-				`{"@id":"https://api.nuget.org/v3-flatcontainer/","@type":"PackageBaseAddress/3.0.0"},` +
+				`{"@id":"http://` + r.Host + `/flat/","@type":"PackageBaseAddress/3.0.0"},` +
 				`{"@id":"https://www.nuget.org/api/v2/package","@type":"PackagePublish/2.0.0"},` +
 				`{"@id":"https://api.nuget.org/v3-index/repository-signatures/5.0.0/index.json","@type":"RepositorySignatures/5.0.0"},` +
 				`{"@id":"https://api.nuget.org/v3/registration5-gz-semver2/","@type":"RegistrationsBaseUrl/3.6.0"}]}`))
-		case "/newtonsoft.json/index.json":
+		case "/flat/newtonsoft.json/index.json":
 			_, _ = w.Write([]byte(`{"versions":["13.0.3"]}`))
 		default:
 			http.NotFound(w, r)
@@ -393,7 +396,8 @@ func newEnv(t *testing.T) *env {
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: "reg-second", TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
-	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "nuget", UpstreamURL: upstream.URL})
+	e.upstreamIndexURL = upstream.URL + "/v3/index.json"
+	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "nuget", UpstreamURL: e.upstreamIndexURL})
 
 	e.handler = &nugethosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent}
 	e.deps = api.Deps{
@@ -466,7 +470,7 @@ func newPostgresEnv(t *testing.T) *env {
 	e.fake = nil
 	e.handler.Store = e.packages
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	create(registries.KindMirror, mirrorSlug, "https://api.nuget.org")
+	create(registries.KindMirror, mirrorSlug, e.upstreamIndexURL)
 	e.tenant, e.hosted, e.second = tenant.ID, hostedReg.ID, secondReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(id, version string) {

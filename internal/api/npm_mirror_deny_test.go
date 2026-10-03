@@ -35,7 +35,7 @@ func (f *fakeMirrorDenier) MirrorDenied(_ context.Context, tenantID, ecosystem, 
 		return reservations.Denial{}, f.err
 	}
 	if f.denied[name] {
-		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: http.StatusForbidden}, nil
+		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: reservations.DeniedStatus(ecosystem)}, nil
 	}
 	return reservations.Denial{}, nil
 }

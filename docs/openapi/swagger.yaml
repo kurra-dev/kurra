@@ -12336,8 +12336,14 @@ paths:
         A hosted registry serves the .nupkg pushed to it, or its .nuspec as the XML it
         was pushed with; the version may be spelled any way NuGet reads as that
         version, and an unlisted version is served like any other. A mirror does a
-        cache-through fetch of an immutable .nupkg (or its .nuspec/checksum sibling)
-        file.
+        cache-through fetch of an immutable .nupkg or .nuspec from the flat container
+        its upstream's service index names (the registry's credential is sent to the
+        service index's own host only), caching it under the registry. The id and
+        version are lowercased and the file name must be {id}.{version}.nupkg or
+        {id}.nuspec, else 404. A package the upstream does not have is a 404, as on
+        nuget.org, and an id that a hosted registry of the organisation reserves, or
+        the tenant has ever published to one, is a 404 whatever the upstream or the
+        cache holds.
       parameters:
       - description: Registry slug
         in: path
@@ -12365,11 +12371,13 @@ paths:
           schema:
             type: file
         "404":
-          description: unknown registry, package or file
+          description: unknown registry, package or file, or id reserved by a hosted
+            registry
           schema:
             type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, or the upstream credential
+            could not be resolved
           schema:
             type: string
       security:
@@ -12382,8 +12390,12 @@ paths:
       description: |-
         The flat-container version list for id (compared lowercase). A hosted
         registry lists every version it has, listed or not, as canonical lowercase
-        versions in NuGet order, and answers 404 for an id it does not have; a mirror
-        live-proxies the upstream's.
+        versions in NuGet order, and answers 404 for an id it does not have. A mirror
+        live-proxies the upstream's with the registry's credential, served stale when
+        the upstream is down. An id that a hosted registry of the organisation
+        reserves, or the tenant has ever published to one, is a 404 whatever the
+        upstream has, also when a copy is cached: NuGet clients treat only a 404 as
+        "not in this source" and fail the restore on any other status.
       parameters:
       - description: Registry slug
         in: path
@@ -12401,11 +12413,11 @@ paths:
           schema:
             type: object
         "404":
-          description: unknown registry or package
+          description: unknown registry or package, or id reserved by a hosted registry
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12419,7 +12431,9 @@ paths:
         With id, the listed versions of that package; otherwise the ids of the
         packages matching q, as search matches them. skip, take, prerelease and
         semVerLevel work as in search. A package with only unlisted versions does
-        not appear. A mirror answers 404.
+        not appear. A mirror forwards these parameters to its upstream's autocomplete
+        service like search does, drops the ids it refuses from a list of ids, and
+        lists no versions for a refused id.
       parameters:
       - description: Registry slug
         in: path
@@ -12455,8 +12469,17 @@ paths:
           description: autocomplete results
           schema:
             type: object
+        "400":
+          description: 'a mirror: a parameter is not what the protocol defines'
+          schema:
+            type: string
         "404":
-          description: unknown registry
+          description: unknown registry, or a mirror whose upstream has no autocomplete
+            service
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12470,10 +12493,15 @@ paths:
         The registry's v3 service index. A hosted registry's resources are all
         under its own prefix (publish, flat container, registration, search and
         autocomplete) and it never advertises RepositorySignatures, which would make
-        .NET refuse every package that is not repository-signed. A mirror live-proxies
-        api.nuget.org's, with PackageBaseAddress rewritten to the registry's own
-        flat-container route, and PackagePublish, SymbolPackagePublish and
-        RepositorySignatures dropped. Every URL is built on the configured base URL.
+        .NET refuse every package that is not repository-signed. A mirror reads its
+        upstream's service index (upstream_url is the URL of that document, for
+        example https://api.nuget.org/v3/index.json) and lists the flat container,
+        registration, search and autocomplete resources the upstream has, all under
+        the registry's own prefix. Publish, symbol publish, repository signature,
+        catalog, vulnerability and every other resource are left out. The document is
+        read live with the registry's credential, served stale when the upstream is
+        down, and is a 502 when it is not a service index. Every URL is built on the
+        configured base URL.
       parameters:
       - description: Registry slug
         in: path
@@ -12490,7 +12518,7 @@ paths:
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12652,8 +12680,14 @@ paths:
         from 128 it holds pages of 64 that the client fetches. Each entry's
         catalogEntry carries the package's nuspec metadata, its dependency groups,
         whether it is listed and where its .nupkg is. The plain hive leaves out SemVer
-        2.0.0 packages; the registration-semver2 hive has them all. A mirror answers
-        404: its service index points clients at the upstream's registration.
+        2.0.0 packages; the registration-semver2 hive has them all. A mirror serves
+        its upstream's hive of the same kind, live with the registry's credential and
+        served stale when the upstream is down, with the page, leaf, registration and
+        packageContent URLs rewritten to the registry; listed, published, deprecation
+        and vulnerability data are kept as the upstream has them, and the catalog URLs
+        of a catalogEntry are left as they are because the catalog is not proxied. A
+        hive the upstream does not offer, and an id that a hosted registry reserves or
+        the tenant has ever published to one, are a 404.
       parameters:
       - description: Registry slug
         in: path
@@ -12676,7 +12710,12 @@ paths:
           schema:
             type: object
         "404":
-          description: unknown registry, package, page or version
+          description: unknown registry, package, page or version, or id reserved
+            by a hosted registry
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:
@@ -12693,7 +12732,12 @@ paths:
         at most 1000 (default 20). prerelease=true includes prerelease versions;
         semVerLevel=2.0.0 includes SemVer 2.0.0 packages; packageType filters by
         package type. An unlisted version never appears, and neither does a package
-        with only unlisted versions. A mirror answers 404.
+        with only unlisted versions. A mirror forwards these parameters (and no
+        others) to its upstream's search service with the registry's credential,
+        rewrites the registration URLs of the result to the registry and drops the
+        rows of ids that a hosted registry of the organisation reserves or the tenant
+        has ever published to one. Results are not cached. A mirror whose upstream has
+        no search service answers 404.
       parameters:
       - description: Registry slug
         in: path
@@ -12729,8 +12773,18 @@ paths:
           description: search results
           schema:
             type: object
+        "400":
+          description: 'a mirror: skip or take is not a non-negative integer, or prerelease
+            is not a boolean'
+          schema:
+            type: string
         "404":
-          description: unknown registry
+          description: unknown registry, or a mirror whose upstream has no search
+            service
+          schema:
+            type: string
+        "502":
+          description: upstream unavailable, or its credential could not be resolved
           schema:
             type: string
       security:

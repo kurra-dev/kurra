@@ -1,15 +1,15 @@
 # NuGet: data model
 
-A mirror's only per-tenant state is a generic outbound-credential row keyed by
-tenant + `ecosystem:"nuget"`, as for [npm](../npm/data-model.md). A hosted
-registry owns packages and versions, both scoped by tenant and registry.
+A mirror's only per-tenant state is its registry row (`upstream_url`, the URL of
+the upstream's service index, and an optional `upstream_credential_id`), as for
+[npm](../npm/data-model.md). A hosted registry owns packages and versions, both
+scoped by tenant and registry.
 
 ```mermaid
 erDiagram
     TENANTS ||--o{ REGISTRIES : owns
     REGISTRIES ||--o{ NUGET_PACKAGES : "hosted registry has"
     NUGET_PACKAGES ||--o{ NUGET_PACKAGE_VERSIONS : has
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure"
 
     NUGET_PACKAGES {
         uuid id PK
@@ -37,12 +37,14 @@ erDiagram
         timestamptz pending_since "set while pending"
     }
 
-    UPSTREAM_CREDENTIALS {
+    REGISTRIES {
         uuid id PK
         uuid tenant_id FK
         text ecosystem "nuget"
-        text scheme "bearer / basic / raw"
-        bytea secret_encrypted "AES-256-GCM"
+        text kind "mirror or hosted"
+        text slug "unique per tenant and ecosystem, immutable"
+        text upstream_url "mirrors only: the upstream's service index"
+        uuid upstream_credential_id "mirrors only, optional"
     }
 ```
 
@@ -56,6 +58,10 @@ version).
 Package bytes live in `storage.Store` at
 `<registry-id>/nuget/blobs/sha256/<content_digest>`, under the registry's storage
 prefix, so removing a registry deletes them with one prefix delete and the same
-bytes pushed to two registries are two objects. A mirror's cached bytes are keyed
-by `registry.Artifact{Ecosystem:"nuget", Name:<id, lowercased>,
-Version:<version>, Path:<version>/<filename>}.CacheKey()`.
+bytes pushed to two registries are two objects. A mirror's cached bytes are
+stored at `<registry-id>/` followed by the cache key of
+`registry.Artifact{Ecosystem:"nuget", RegistryID:<registry id>, Name:<id,
+lowercased>, Version:<version, lowercased>, Path:<version>/<filename>}`, under
+the same registry prefix, so removing a mirror removes its cache with one prefix
+delete. Its last-good metadata copies (service index, version lists, registration
+documents) are kept in memory per tenant and registry for stale serving.

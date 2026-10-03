@@ -3,8 +3,9 @@
 kurra serves NuGet through [the v3 protocol](https://learn.microsoft.com/nuget/api/overview)
 that `dotnet` and `nuget` use: a service index, the flat container (version
 lists and package content), registration, search and autocomplete, and push. A
-tenant has any number of NuGet **registries**, each either a mirror of
-nuget.org or a hosted origin for its own packages, never both. A registry's URL
+tenant has any number of NuGet **registries**, each either a mirror of a NuGet
+v3 feed (nuget.org, Azure Artifacts, another kurra) or a hosted origin for its
+own packages, never both. A registry's URL
 is `/nuget/<slug>/`, its service index is `/nuget/<slug>/v3/index.json`, and
 every tenant starts with a mirror whose slug is `nuget-org`.
 
@@ -15,8 +16,8 @@ every tenant starts with a mirror whose slug is `nuget-org`.
 
 | Kind | What it does |
 |---|---|
-| `mirror` | Caches nuget.org. `internal/registry/nuget` fetches `.nupkg` content; `internal/api/nuget.go` owns the routes. |
-| `hosted` | kurra is the origin. Packages are pushed to it with `dotnet nuget push` and served from it by `internal/nugethosted`; a miss is a 404 and never a fetch from nuget.org. |
+| `mirror` | Caches a NuGet v3 feed named by the registry's `upstream_url`, the URL of its service index. `internal/registry/nuget` fetches from it; `internal/api/nuget_mirror.go` serves it. |
+| `hosted` | kurra is the origin. Packages are pushed to it with `dotnet nuget push` and served from it by `internal/nugethosted`; a miss is a 404 and never a fetch from an upstream. |
 
 Create a hosted registry with the registries admin API
 (`POST /api/v1/tenants/{tenant}/registries`, `{"ecosystem":"nuget",
@@ -44,22 +45,102 @@ license lapses keeps serving and can still take a version out of search.
 
 ## Mirror
 
-`GET /nuget/<slug>/v3/index.json` live-proxies nuget.org's service index through
-`cache.Gateway.FetchMetadataLive`, rewriting only the `PackageBaseAddress`
-resource to the registry's own flat-container route. `PackagePublish`,
-`SymbolPackagePublish` and `RepositorySignatures` are dropped: a mirror takes no
-pushes, and an advertised `RepositorySignatures` makes .NET refuse every package
-that is not repository-signed (NU3004). Every other resource (registration,
-search, autocomplete) still points at nuget.org, so a client using them talks to
-the real service directly; kurra's own registration, search and autocomplete
-routes answer 404 on a mirror.
+A mirror works from its registry row. `upstream_url` is the URL of the feed's
+service index (the seeded `nuget-org` mirror's is
+`https://api.nuget.org/v3/index.json`), and the optional
+`upstream_credential_id` references a shared upstream credential (see
+[auth.md](auth.md)). The adapter is built per request, through the SSRF-safe
+upstream client and the organization's private-network allowlist, and
+rate-limited per upstream host.
 
-`GET .../v3-flatcontainer/{id}/index.json` live-proxies the version list
-(mutable) and `GET .../v3-flatcontainer/{id}/{version}/{filename}` is
-cache-through. NuGet requires the `id` segment lowercase, so kurra lowercases it
-the same way real flat-container URLs do before using it as both the upstream path
-and the cache key. A mirror still fetches from the one built-in nuget.org
-upstream and keeps the existing cache keys.
+**Discovery.** The service index is read live (credentialed, coalesced, with
+conditional requests, and served stale when the upstream is down) and the
+resources kurra serves are taken from it: the flat container
+(`PackageBaseAddress/3.0.0`, required), the registration hives
+(`RegistrationsBaseUrl` and its `/3.0.0-rc`, `/3.0.0-beta` and `/3.4.0` forms for
+the plain hive, `/3.6.0` for the SemVer 2.0.0 hive; the plain, uncompressed hive
+is preferred) and the search and autocomplete services. What a feed names is
+remembered for five minutes, so a restore does not read the index once per
+package. kurra only ever fetches from locations the upstream's own index names;
+a document that is not a service index, or names no flat container, is a 502.
+
+**Service index.** `GET /nuget/<slug>/v3/index.json` lists, under the registry's
+own prefix, the flat container, the registration hives, search and autocomplete
+that the upstream has. Everything else is left out: `PackagePublish`,
+`SymbolPackagePublish` (a mirror takes no pushes), `RepositorySignatures` (it
+makes .NET refuse every package that is not repository-signed, NU3004, and its
+HTTPS URL could not point at kurra anyway), `Catalog`, `VulnerabilityInfo`,
+`ReadmeUriTemplate` and any type kurra does not know. No upstream URL is left in
+the document. The document has an `ETag` of its own, so a client revalidates
+with a 304.
+
+**Flat container.** `GET .../v3-flatcontainer/{id}/index.json` is the upstream's
+version list, live and served stale when the upstream is down. `GET
+.../v3-flatcontainer/{id}/{version}/{filename}` is cache-through, from the flat
+container the index names, for `{id}.{version}.nupkg` and `{id}.nuspec` only:
+the id and version are lowercased (NuGet requires it), the file name must be the
+one the id and version give, and an id or version with anything but letters,
+digits and `._+~-` is a 404, so a package cannot be fetched through another
+package's path. Packages are cached under the registry's own storage prefix
+(`<registry-id>/...`), so removing a registry removes its cache, and two mirrors
+never share a cached object or a metadata copy. A package the upstream does not
+have is a 404, as on nuget.org; any other upstream failure is a 502. HEAD works
+on every route.
+
+**Registration.** `GET .../v3/registration/{id}/...` and
+`.../v3/registration-semver2/{id}/...` (index, `page/{lower}/{upper}.json` and
+`{version}.json`) are the upstream's registration documents of the matching hive,
+live with stale serving, with the `@id`, `parent`, `registration` and
+`packageContent` URLs rewritten to the registry's own registration and flat
+container routes (a `packageContent` on another host is built from the entry's id
+and version). `listed`, `published`, `deprecation` and `vulnerabilities` are kept
+as the upstream has them, so an unlisted version stays unlisted, and the catalog
+URLs inside `catalogEntry` are left alone because the catalog is not proxied. A
+hive the upstream does not offer is a 404, and a document that cannot be
+rewritten is a 502. Gzipped hives are served decompressed.
+
+**Search and autocomplete.** `.../v3/search` and `.../v3/autocomplete` forward
+only `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType` (and `id`
+for autocomplete) to the upstream's search service, limited to what nuget.org
+allows (`take` 1000, `skip` 3000; a value that is not a number or a boolean is a
+400). The registration URLs of the result point at the registry, and rows of ids
+that must be refused (below) are dropped with `totalHits` reduced. Results are not
+cached. The registry's credential is sent only to the service index's host: a
+search service on another host (nuget.org's is) is queried anonymously.
+
+**What fails closed.** A credential reference that cannot be resolved is a 502
+on every route and nothing is sent upstream; an upstream 401 or 403 is a 502 as
+well, so a client does not conclude that its own token is bad. A mirror with no
+credential sends no `Authorization` header at all.
+
+### Reserved and ever-published ids (a 404)
+
+Before any cache or upstream access, every route that names an id asks whether
+the id is reserved by a hosted registry of the organization or has ever been
+published to a hosted registry of the tenant. If so the answer is a **404** with a
+plain-text reason that names neither registry nor tenant, whatever the upstream or
+the cache holds, including a package cached before the id was reserved and a stale
+copy of a document. (Every other ecosystem's mirror answers 403.) A failed lookup
+is a 502 and no upstream request is made. The ids are compared lowercase, and
+search and autocomplete drop the rows of such ids instead.
+
+The status is a 404 because NuGet.Client treats only a 404 as "this source has
+no such package" and fails the whole restore on any other status unless the id is
+kept away from that source with package source mapping. The consequences for
+clients:
+
+- With a hosted and a mirror source and no `<packageSourceMapping>`, the mirror
+  lists no versions for the id and the hosted source supplies it; no
+  `--ignore-failed-sources` is needed. Source mapping is recommended (it also stops
+  `dotnet add package` from asking the mirror), not required.
+- A public package of the same id cannot be chosen through the mirror, so
+  dependency confusion is closed.
+- The refusal is silent to the client. If the id exists only upstream (for
+  example a public id that entered the ever-published record), restore reports
+  "Unable to find package" (NU1101) with no hint that kurra refused it.
+- Clients may keep a cached answer for up to 30 minutes (the NuGet HTTP cache), and
+  a package already in the global packages folder is not asked for again, so a
+  lifted denial can take that long to be seen.
 
 ## Hosted
 
@@ -151,9 +232,11 @@ upstream and keeps the existing cache keys.
 
 ## Current features
 
-- Mirror: service index live-proxy with `PackageBaseAddress` rewriting, version
-  list live-proxy, cache-through package-content fetch: same
-  coalescing/fetch-mode/credential support as every fixed-upstream ecosystem.
+- Mirror: service index, version list, registration, search and autocomplete
+  proxied from the registry's own upstream with every URL under the registry's
+  prefix, cache-through package-content fetch under the registry's storage prefix,
+  stale serving, the registry's own upstream credential, and a 404 for reserved
+  and ever-published ids.
 - Inbound auth (`withNugetAuth`): Bearer, or HTTP Basic (password = token) after
   a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on writes.
 - Hosted: `dotnet nuget push`, unlist and relist, the flat container,
@@ -184,12 +267,16 @@ populates it automatically yet.
 
 ## Missing features / known gaps
 
-- Both live-proxied routes of a mirror go through
-  `cache.Gateway.FetchMetadataLive`: credentialed, rate-limited against the
-  per-upstream budget, coalesced, and revalidated with conditional requests.
-- A mirror's service index leaves registration, search and autocomplete
-  pointing at the real `api.nuget.org`, and a mirror always uses the one built-in
-  upstream (its registry row's upstream URL and credential are not used yet).
+- A mirror has no `VulnerabilityInfo`, catalog or README resource, so
+  NuGetAudit has no vulnerability data through it, and it does not pass on the
+  upstream's repository signatures. The catalog URLs inside registration entries
+  still name the upstream.
+- A mirror sends its credential to the service index's host only, so a feed
+  whose flat container, registration or search lives on another host behind the
+  same credential cannot be used with that credential yet.
+- Metadata is revalidated with the upstream on every request (conditional, and
+  stale copies are served when it is down), and the stale and discovery copies are
+  kept in memory per instance.
 - A hosted registry has no admin removal, restore or purge of a pushed version,
   no reserved id prefixes or strict mode, no check that a pushed id is not a
   public package a mirror would hide, and no audit events for pushes.

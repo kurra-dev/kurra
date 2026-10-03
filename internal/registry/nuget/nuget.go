@@ -1,16 +1,21 @@
-// Package nuget is a registry.Adapter for NuGet package content via the
-// v3-flatcontainer protocol, plus a registry.MetadataAdapter for two live
-// endpoints: the per-package flat-container version list (same host as
-// package content) and the v3 service index (a different host, and — since
-// it's one fixed document, not per-package — no package name at all; see
-// FetchMetadata). Request parsing is in internal/api's nuget.go instead.
+// Package nuget is a registry.Adapter for the package content of a NuGet v3
+// feed (the flat container) and a registry.MetadataAdapter for its live
+// documents: the service index, the per-package version list and the
+// registration hive. Search is proxied with Search. A feed keeps those at
+// locations its service index names, so an Adapter is bound to the service
+// index URL of one mirror registry and finds the rest from it (Discover).
+// Request parsing is in internal/api's nuget.go instead.
 package nuget
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -21,17 +26,39 @@ const (
 	defaultIndexUpstream = "https://api.nuget.org/v3/index.json"
 )
 
-// Adapter fetches .nupkg files and flat-container version lists from the
-// v3-flatcontainer API, and the v3 service index from IndexUpstream — a
-// different host+path entirely (real NuGet's discovery document, not part
-// of the flat-container API).
+// Paths of the documents FetchMetadata serves, as the Path of an Artifact. The
+// service index is the Artifact with no Name; a version list is an Artifact
+// with a Name and an empty Path (or VersionsPath); a registration document
+// has one of the two registration directories as the start of its Path.
+const (
+	IndexPath              = "v3/index.json"
+	VersionsPath           = "index.json"
+	RegistrationDir        = "registration/"
+	RegistrationSemVer2Dir = "registration-semver2/"
+)
+
+// ErrNotOffered is returned when the upstream's service index has no resource
+// for what was asked, such as a search service.
+var ErrNotOffered = errors.New("nuget: the upstream does not offer this resource")
+
+// Adapter fetches .nupkg files from a flat container and live documents from a
+// NuGet v3 feed.
 type Adapter struct {
+	// Upstream is the flat container's base URL, used when Discover is nil.
 	Upstream string
-	// IndexUpstream is the v3 service-index document's URL — see package
-	// doc. Independent of Upstream: it's one fixed document (api.nuget.org/
-	// v3/index.json), not a per-package flat-container path.
+	// IndexUpstream is the URL of the feed's v3 service index, the only
+	// origin the credential is sent to when Discover is set.
 	IndexUpstream string
 	Client        *http.Client
+	// MaxMetadataBytes caps a buffered document; zero means
+	// registry.DefaultMaxMetadataBytes.
+	MaxMetadataBytes int64
+	// RateHost, when set, is the key the gateway rate-limits this adapter's
+	// requests under instead of the index's host.
+	RateHost string
+	// Discover returns the resources of the upstream's service index. When
+	// nil, only Upstream is known.
+	Discover func(ctx context.Context) (Resources, error)
 }
 
 // New returns an Adapter pointed at the public NuGet flat-container host
@@ -40,8 +67,70 @@ func New() *Adapter {
 	return &Adapter{Upstream: defaultUpstream, IndexUpstream: defaultIndexUpstream, Client: http.DefaultClient}
 }
 
+// NewForUpstream returns an Adapter for the mirror registry whose service
+// index is at indexURL, fetching through client (the SSRF-safe upstream
+// client). It holds no state beyond its fields, so it is built per request;
+// set Discover before fetching anything but the service index.
+func NewForUpstream(indexURL string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{IndexUpstream: strings.TrimSpace(indexURL), Client: client}
+}
+
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "nuget" }
+
+// UpstreamHost implements cache.upstreamHoster: the host requests go to, so
+// each upstream has its own rate-limit bucket.
+func (a *Adapter) UpstreamHost() string {
+	if a.RateHost != "" {
+		return a.RateHost
+	}
+	for _, raw := range []string{a.IndexUpstream, a.Upstream} {
+		if u, err := url.Parse(raw); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	return a.IndexUpstream
+}
+
+func (a *Adapter) metadataLimit() int64 {
+	if a.MaxMetadataBytes > 0 {
+		return a.MaxMetadataBytes
+	}
+	return registry.DefaultMaxMetadataBytes
+}
+
+func (a *Adapter) resources(ctx context.Context) (Resources, error) {
+	if a.Discover != nil {
+		return a.Discover(ctx)
+	}
+	if a.Upstream != "" {
+		return Resources{PackageBase: withSlash(a.Upstream)}, nil
+	}
+	return Resources{}, ErrNoPackageBase
+}
+
+// credentialFor returns cred when it may be sent to target: with discovery,
+// only to the service index's own origin, never to a host the index names.
+func (a *Adapter) credentialFor(target string, cred *registry.Credential) *registry.Credential {
+	if cred == nil || a.Discover == nil {
+		return cred
+	}
+	t, err := url.Parse(target)
+	if err != nil {
+		return nil
+	}
+	base, err := url.Parse(a.IndexUpstream)
+	if err != nil || base.Host == "" {
+		return nil
+	}
+	if strings.EqualFold(t.Scheme, base.Scheme) && strings.EqualFold(t.Host, base.Host) {
+		return cred
+	}
+	return nil
+}
 
 // Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
@@ -49,19 +138,27 @@ func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadClos
 }
 
 // FetchWithCredential implements registry.CredentialedAdapter, attaching a
-// tenant-supplied credential instead of fetching anonymously.
+// tenant-supplied credential instead of fetching anonymously. The credential
+// is sent only to the service index's own origin.
 func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact, cred registry.Credential) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, &cred)
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	url := fmt.Sprintf("%s/%s/%s", a.Upstream, art.Name, art.Path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if !validContentPath(art.Name, art.Path) {
+		return nil, fmt.Errorf("nuget: invalid package path %q", art.Name+"/"+art.Path)
+	}
+	res, err := a.resources(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if cred != nil {
+	target := res.PackageBase + art.Name + "/" + art.Path
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	if cred = a.credentialFor(target, cred); cred != nil {
 		registry.ApplyCredential(req, *cred)
 	}
 
@@ -76,28 +173,115 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	return resp.Body, nil
 }
 
-// FetchMetadata implements registry.MetadataAdapter, live-proxying one of
-// two documents depending on art.Name:
-//   - art.Name == "" fetches the v3 service index from IndexUpstream — a
-//     single, tenant-global document with no package identity, so the
-//     convention here is that the caller (nugetIndexHandler) always builds
-//     an Artifact with an empty Name for this call — see
-//     the gateway standardisation plan for why this shape,
-//     not a new Artifact field, was chosen.
-//   - any other art.Name fetches that package's flat-container version
-//     list from Upstream (same host as Fetch/fetch), lowercased per the
-//     flat-container protocol's requirement.
-func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	url := a.IndexUpstream
-	if art.Name != "" {
-		url = fmt.Sprintf("%s/%s/index.json", a.Upstream, strings.ToLower(art.Name))
+func validContentPath(name, path string) bool {
+	if !ValidID(name) {
+		return false
 	}
+	for _, seg := range strings.Split(path, "/") {
+		if !ValidVersion(seg) {
+			return false
+		}
+	}
+	return true
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+// ValidRegistrationRest reports whether rest is what may follow the id in a
+// registration URL: index.json, page/{lower}/{upper}.json or {version}.json.
+func ValidRegistrationRest(rest string) bool {
+	parts := strings.Split(rest, "/")
+	for _, p := range parts {
+		if !ValidVersion(p) {
+			return false
+		}
+	}
+	switch {
+	case rest == "index.json":
+		return true
+	case len(parts) == 3:
+		return parts[0] == "page" && strings.HasSuffix(parts[2], ".json")
+	case len(parts) == 1:
+		return strings.HasSuffix(rest, ".json")
+	}
+	return false
+}
+
+// FetchMetadata implements registry.MetadataAdapter, live-proxying one of
+// three documents depending on art:
+//   - art.Name == "" fetches the v3 service index from IndexUpstream, a single
+//     document with no package identity; the caller builds an Artifact with an
+//     empty Name for this call.
+//   - a Path in one of the registration directories fetches that registration
+//     document of package art.Name from the upstream's matching hive.
+//   - any other art fetches the package's flat-container version list,
+//     lowercased as the flat-container protocol requires.
+//
+// A response of the gzipped kind some hives are stored in is decompressed.
+func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	target := a.IndexUpstream
+	if art.Name != "" {
+		if !ValidID(art.Name) {
+			return registry.MetadataResult{}, fmt.Errorf("nuget: invalid package id %q", art.Name)
+		}
+		res, err := a.resources(ctx)
+		if err != nil {
+			return registry.MetadataResult{}, err
+		}
+		id := strings.ToLower(art.Name)
+		switch {
+		case strings.HasPrefix(art.Path, RegistrationDir), strings.HasPrefix(art.Path, RegistrationSemVer2Dir):
+			base, rest := res.Registration, strings.TrimPrefix(art.Path, RegistrationDir)
+			if strings.HasPrefix(art.Path, RegistrationSemVer2Dir) {
+				base, rest = res.RegistrationSemVer2, strings.TrimPrefix(art.Path, RegistrationSemVer2Dir)
+			}
+			if base == "" {
+				return registry.MetadataResult{}, ErrNotOffered
+			}
+			if !ValidRegistrationRest(rest) {
+				return registry.MetadataResult{}, fmt.Errorf("nuget: invalid registration path %q", art.Path)
+			}
+			target = base + id + "/" + rest
+		case art.Path == "" || art.Path == VersionsPath:
+			target = res.PackageBase + id + "/index.json"
+		default:
+			return registry.MetadataResult{}, fmt.Errorf("nuget: invalid metadata path %q", art.Path)
+		}
+	}
+	return a.get(ctx, target, cred, etag)
+}
+
+// Search queries the upstream's search service, or its autocomplete service
+// when autocomplete is true, with params. The credential is sent only when
+// the service is on the index's own origin.
+func (a *Adapter) Search(ctx context.Context, autocomplete bool, params url.Values, cred *registry.Credential) (registry.MetadataResult, error) {
+	res, err := a.resources(ctx)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	if cred != nil {
+	target := res.Search
+	if autocomplete {
+		target = res.Autocomplete
+	}
+	if target == "" {
+		return registry.MetadataResult{}, ErrNotOffered
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	q := u.Query()
+	for k, vs := range params {
+		q[k] = vs
+	}
+	u.RawQuery = q.Encode()
+	return a.get(ctx, u.String(), cred, "")
+}
+
+func (a *Adapter) get(ctx context.Context, target string, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return registry.MetadataResult{}, err
+	}
+	if cred = a.credentialFor(target, cred); cred != nil {
 		registry.ApplyCredential(req, *cred)
 	}
 	if etag != "" {
@@ -114,9 +298,18 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
+	}
+	if resp.StatusCode == http.StatusOK && len(body) > 2 && body[0] == 0x1f && body[1] == 0x8b {
+		zr, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			return registry.MetadataResult{}, err
+		}
+		if body, err = registry.ReadAllBounded(zr, -1, a.metadataLimit()); err != nil {
+			return registry.MetadataResult{}, err
+		}
 	}
 	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
 }
