@@ -75,9 +75,14 @@ credentials, separate caches and separate rate limits.
   `p2/%package%.json` route, the security-advisory `api-url` to the registry's
   own advisory route, and the fields that would send Composer past kurra are
   stripped: the v1 provider fields (`providers-url`, `provider-includes`,
-  `providers-lazy-url`), the download `mirrors`, and `notify-batch` (download
-  statistics posted to the upstream are write traffic kurra does not forward).
-  Modern Composer (2.x) only consults `metadata-url`.
+  `providers-lazy-url`), the download `mirrors`, `notify-batch` (download
+  statistics posted to the upstream are write traffic kurra does not forward),
+  and `list`, `search`, `providers-api` and `metadata-changes-url`, absolute URLs
+  of the upstream's own endpoints that kurra does not proxy and that would send
+  Composer to the upstream directly. Modern Composer (2.x) only consults
+  `metadata-url`. A rewritten document is served with an `ETag` derived from its
+  bytes, so a conditional request is a `304`; a mirror answers neither `HEAD` nor
+  any write method (`405`, `Allow: GET`).
 - Every `dist.url` in a `p2` document is rewritten, and per-dist `mirrors` are
   removed. A dist whose upstream document gives a `reference` and an archive
   `type` becomes `{kurra}/composer/{slug}/dists/{vendor}/{package}/{reference}.{type}`.
@@ -131,7 +136,8 @@ credentials, separate caches and separate rate limits.
 - The seeded `packagist` mirror has no credential. Its dist downloads from
   GitHub are anonymous (60 requests per hour per egress address); the registry
   API reports this in `warnings`, and dists already cached are not affected.
-  A mirror write (`POST` outside the advisory route) is a `404`.
+  A mirror write (`POST` outside the advisory route, `PUT`, `PATCH`, `DELETE`)
+  is a `405`.
 
 ## Hosted registries
 
@@ -166,13 +172,30 @@ memory use does not depend on its size. `KURRA_COMPOSER_MAX_UPLOAD_BYTES`
 arrive (`413`); the form fields around it are bounded separately. The temporary
 file is removed on every outcome.
 
-A version is immutable: uploading a version that exists answers `409`, whatever
-its bytes or its spelling, branch versions included. The version row is a claim
-made before the zip is written, so a concurrent upload of the same version is
-refused before it touches storage (`409`, with `Retry-After` while the claim is
-held), a failed write releases the claim, and one winner's bytes are the only
-ones ever served. A version that was removed earlier is never uploaded again
-(`409`): lock files may pin it.
+A release is immutable: uploading a release that exists answers `409`, whatever
+its bytes or its spelling. The version row is a claim made before the zip is
+written, so a concurrent upload of the same version is refused before it touches
+storage (`409`, with `Retry-After` while the claim is held), a failed write
+releases the claim, and one winner's bytes are the only ones ever served. A
+release that was removed earlier is never uploaded again (`409`): lock files may
+pin it.
+
+A dev version (`dev-main`, `2.x-dev`, `1.0.0-dev`) is a branch, and a branch
+moves. Uploading it again is accepted (`201`) and replaces the earlier upload:
+the new upload is what `~dev` lists, with a new `dist.reference` (the first 40
+hex digits of the zip's sha256), so `composer update` sees the branch move and a
+lock records exactly which upload it holds. The replaced upload is kept as
+superseded and stays downloadable by its reference for the registry's retention
+window (`retention_days`, 30 by default), counted from the moment it was
+replaced, so a `composer.lock` that pins it keeps installing; after that its
+download is a `404`. Only one upload of a dev version can be in flight at a time
+(`409` with `Retry-After`). Dev versions are never tombstoned.
+
+Every upload attempt is audited through the hosted-registry governance seam,
+refused ones included (missing permission, missing license, invalid content,
+conflicts), with the registry, package and version it named; a success records
+the zip's sha256, size and reference, and, for a moved branch, the reference it
+replaced.
 
 The zip is stored at `<registry-id>/composer/blobs/sha256/<digest>` under the
 registry's storage prefix, so removing the registry deletes it with the rest.
@@ -182,22 +205,78 @@ next repository.
 
 Served from `/composer/<slug>/`:
 
-- `packages.json`: `{"packages":{},"metadata-url":".../p2/%package%.json"}`.
-  The URL is built on `KURRA_BASE_URL` and the registry's prefix, never on the
-  request's `Host`. No package list is inlined.
-- `p2/{vendor}/{package}.json`: the tagged versions, as on Packagist. Each entry
-  is the package's own `composer.json` with `name`, `version`,
-  `version_normalized`, `time` (the upload time) and `dist` merged over it:
-  `{"type":"zip","url":".../files/{vendor}/{package}/{version}.zip","shasum":"<sha1>"}`.
+- `packages.json`: the repository root
+  ([repository schema](https://getcomposer.org/doc/05-repositories.md#composer)):
+  `metadata-url` (`.../p2/%package%.json`), `available-packages` (every package
+  the registry holds a row for, sorted, an all-removed one included) and `list`
+  (`.../packages/list.json`). The URLs are built on `KURRA_BASE_URL` and the
+  registry's prefix, never on the request's `Host`. `available-packages` tells
+  Composer which names this repository can answer, so it asks nothing else of
+  it. No package is inlined.
+- `packages/list.json`: `{"packageNames":[...]}`, the names the registry holds,
+  narrowed by `?filter=` (a pattern in which `*` matches any run of characters,
+  case-insensitive). Composer's `show --all` style listing reads it.
+- `p2/{vendor}/{package}.json`: the tagged versions, as on Packagist
+  ([metadata format](https://packagist.org/apidoc#get-package-data)), newest
+  first. Each entry is the package's own `composer.json` with `name`, `version`,
+  `version_normalized`, `time` (the moment the version became ready, at package
+  level, in Packagist's `2006-01-02T15:04:05+00:00` format) and `dist` merged over
+  it:
+  `{"type":"zip","url":".../files/{vendor}/{package}/{version}/{reference}.zip","reference":"<40 hex>","shasum":"<sha1>"}`.
   A `source` in the uploaded manifest is dropped, because kurra serves only the
-  zip. Composer verifies the shasum on download.
+  zip. Composer verifies the shasum on download. The documents are not minified.
 - `p2/{vendor}/{package}~dev.json`: the branch versions (`dev-*`, `N.x-dev`,
-  `X.Y.Z-dev`). Either document with no version in it is a `404`, which Composer
-  reads as "none".
-- `files/{vendor}/{package}/{version}.zip`: the stored zip.
+  `X.Y.Z-dev`). With no branch version listed it is a `404`, which Composer reads
+  as "none".
+- `files/{vendor}/{package}/{version}/{reference}.zip`: the stored zip of that
+  upload. A version can itself contain a slash (`dev-feature/x`).
 
-A package or version the registry does not hold is a `404` that never reaches an
-upstream.
+A package the registry never held, and a version or reference it never held, is
+a `404` that never reaches an upstream. A package whose versions were all removed
+keeps its rows: its plain `p2` document is `200` with an empty version list
+(`{"packages":{"vendor/name":[]}}`) and it stays in `available-packages`, because
+Composer treats a name found in a canonical repository as settled and does not
+ask the repositories after it. A `404` there would let the name fall through to a
+public package of the same name; the empty list does not. Verified with real
+Composer 2.
+
+**Validators.** Every document carries a strong `ETag` and `Last-Modified` and
+`Cache-Control: private, no-cache` (it is a tenant's own content, and a removal
+must reach clients at once). A package's `ETag` derives from its id, a revision
+that every publish, supersede and flag change increments in the same
+transaction, which document it is and the base URL; `Last-Modified` is the time
+of its last change and moves forward by at least a second on every change. A
+conditional request is answered `304` after reading one package row, with
+`If-None-Match` or `If-Modified-Since`: Composer sends `If-Modified-Since` for
+the documents its cache holds, and repeated updates are `304`s (verified with
+real Composer 2). `packages.json` and `packages/list.json` take their `ETag` from
+their bytes. A zip has the sha256 of its bytes as `ETag` and the time it became
+ready as `Last-Modified`, answers `HEAD`, `Range` and `If-Range` (served from a
+temporary copy, since storage streams whole objects) and `Accept-Ranges: bytes`.
+Composer itself sends neither `HEAD` nor `Range`.
+
+**Metering.** Reads of every document and zip are metered through the same seam
+with the bytes served; a `HEAD`, a `304` and a miss are not reads.
+
+**The abandoned flag.** Composer has no yank or delete in its repository
+protocol. Its one convention for steering users away from a package is the
+[abandoned](https://getcomposer.org/doc/04-schema.md#abandoned) flag, which
+every version entry carries (`true`, or the replacement package's name) and
+which `composer install` and `update` warn about. Set it with
+`PUT /api/v1/tenants/{tenant}/registries/{registry}/composer-packages/{vendor}/{name}/abandoned`
+(optional body `{"replacement":"vendor/other"}`) and clear it with `DELETE` on
+the same path. It needs `composer_packages:write`, is not gated on the license,
+is reversible, and is not a removal: the versions stay listed and downloadable
+and nothing is tombstoned. Setting the flag it already has changes nothing and
+does not move the validators. A flag in the uploaded `composer.json` is ignored;
+the registry's flag decides. Each attempt is audited as a deprecation.
+
+**Unsupported operations.** The repository protocol has no write operations: a
+`POST`, `PUT`, `PATCH` or `DELETE` on any repository route answers `405` with
+`Allow: GET, HEAD` and a message that points at the upload endpoint, changes
+nothing, and is audited as an unsupported operation on a hosted registry. A
+hosted registry advertises no security-advisory API, so Composer never posts to
+it.
 
 ## Missing features / known gaps
 
@@ -209,13 +288,13 @@ upstream.
   `psr/log` installs and the dist is a cache hit on a second cold install. Still
   unverified: a mirror of a private Packagist with a credential.
 - **Removal is not done here.** There is no admin route to remove, restore or
-  purge a published version yet, and a published version cannot be replaced, a
-  branch version included; to change a branch, upload it as a new version.
+  purge a published version yet, and a release cannot be replaced; a dev version
+  moves by being uploaded again. The metadata already answers an all-removed
+  package with an empty list, and a removal must bump the package's revision (the
+  `ETag`) in its own transaction.
 - **No strict mode or ever-hosted record yet**: any `vendor/name` can be
   uploaded to a hosted registry, and a mirror refuses a name only when a
   reservation covers it. The advisory route also drops names the tenant hosts.
-- **No `ETag`/`Last-Modified` or `HEAD`/`Range`** on the hosted documents and
-  zips, nor on a mirror's rewritten documents.
 - **GitHub unauthenticated rate limits apply.** Dist downloads from GitHub are
   anonymous, since the registry's credential is never sent to a second host, so a
   cold cache on a large `composer install` can hit GitHub's anonymous limits.
@@ -231,4 +310,9 @@ upstream.
   served from its registry; `POST .../composer-upstreams` still exists and
   refuses `kind: "published"`, but no row of that table answers a request.
 - Only a package zip is accepted; there is no VCS or `composer archive`
-  integration, and `packages.json` exposes no `list` or search endpoint.
+  integration, and a hosted registry exposes no search endpoint.
+- A mirror proxies neither the upstream's `list` nor its `search`: they are
+  stripped from `packages.json`, so `composer show --all` and `composer search`
+  see nothing from a mirror.
+- Hosted documents are not minified (Composer reads either form), and a package
+  list of many thousand names makes `packages.json` large.

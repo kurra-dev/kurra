@@ -153,7 +153,7 @@ cd -
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   -F version=1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
   https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
-# -> {"ok":true,"name":"kurra/demo","version":"1.0.0"}
+# -> {"ok":true,"name":"kurra/demo","version":"1.0.0","reference":"<40 hex>"}
 ```
 
 Consume it with the real client (same `real_client` invocation as above,
@@ -170,16 +170,22 @@ version that cannot be normalized is rejected with 400, and `1.0.0`, `v1.0.0` an
 curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/kurra/demo.json | jq
 # -> packages["kurra/demo"][0]: the uploaded composer.json plus "name", "version",
 #    "version_normalized", "time", and dist {"type":"zip",
-#    "url":".../composer/internal/files/kurra/demo/1.0.0.zip","shasum":"<sha1>"}
+#    "url":".../composer/internal/files/kurra/demo/1.0.0/<reference>.zip",
+#    "reference":"<40 hex>","shasum":"<sha1>"}
 
+# the dist url from the document above:
 curl -sk -H "Authorization: $BASIC" -o /tmp/downloaded.zip \
-  https://localhost:8080/composer/internal/files/kurra/demo/1.0.0.zip
+  "$(curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/kurra/demo.json | jq -r '.packages["kurra/demo"][0].dist.url')"
 cmp /tmp/downloaded.zip /tmp/kurra-demo-1.0.0.zip && echo identical
 ```
 
 Branch versions (`dev-main`, `2.x-dev`) are listed in the `~dev` document
-(`p2/kurra/demo~dev.json`) and the tagged ones in the plain document; either
-with nothing in it is a 404.
+(`p2/kurra/demo~dev.json`) and the tagged ones in the plain document; the `~dev`
+document with nothing in it is a 404. A branch moves: uploading `dev-main` again
+is accepted, `composer update` sees the new `dist.reference`, and a lock that
+pins the earlier upload keeps installing for the registry's retention window.
+A package whose versions were all removed is an empty list in the plain
+document, not a 404.
 
 Re-uploading the same version, or another spelling of it, is rejected (409,
 immutable once published; the existing version's stored file is left
