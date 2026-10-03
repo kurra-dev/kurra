@@ -13483,19 +13483,26 @@
                 }
             }
         },
-        "/nuget/v3-flatcontainer/{id}/index.json": {
+        "/nuget/{slug}/v3-flatcontainer/{id}/index.json": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies the flat-container version list for id (lowercased).",
+                "description": "The flat-container version list for id (compared lowercase). A hosted\nregistry lists every version it has, listed or not, as canonical lowercase\nversions in NuGet order, and answers 404 for an id it does not have; a mirror\nlive-proxies the upstream's.",
                 "tags": [
                     "nuget"
                 ],
                 "summary": "NuGet package version list",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Package ID",
@@ -13511,6 +13518,12 @@
                             "type": "object"
                         }
                     },
+                    "404": {
+                        "description": "unknown registry or package",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
                         "description": "upstream unavailable",
                         "schema": {
@@ -13520,19 +13533,26 @@
                 }
             }
         },
-        "/nuget/v3-flatcontainer/{id}/{version}/{filename}": {
+        "/nuget/{slug}/v3-flatcontainer/{id}/{version}/{filename}": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Cache-through fetch of an immutable .nupkg (or its .nuspec/checksum\nsibling) file.",
+                "description": "A hosted registry serves the .nupkg pushed to it, or its .nuspec as the XML it\nwas pushed with; the version may be spelled any way NuGet reads as that\nversion, and an unlisted version is served like any other. A mirror does a\ncache-through fetch of an immutable .nupkg (or its .nuspec/checksum sibling)\nfile.",
                 "tags": [
                     "nuget"
                 ],
                 "summary": "Fetch a NuGet package",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Package ID",
@@ -13561,27 +13581,127 @@
                         "schema": {
                             "type": "file"
                         }
+                    },
+                    "404": {
+                        "description": "unknown registry, package or file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             }
         },
-        "/nuget/v3/index.json": {
+        "/nuget/{slug}/v3/autocomplete": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Live-proxies api.nuget.org's v3 service index, with the\nPackageBaseAddress resource's @id rewritten to kurra's own\nflat-container route.",
+                "description": "With id, the listed versions of that package; otherwise the ids of the\npackages matching q, as search matches them. skip, take, prerelease and\nsemVerLevel work as in search. A package with only unlisted versions does\nnot appear. A mirror answers 404.",
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "NuGet autocomplete",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search terms",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package ID, to list its versions",
+                        "name": "id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results to skip",
+                        "name": "skip",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results to return",
+                        "name": "take",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include prerelease versions",
+                        "name": "prerelease",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "2.0.0 to include SemVer 2.0.0 packages",
+                        "name": "semVerLevel",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "autocomplete results",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/nuget/{slug}/v3/index.json": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The registry's v3 service index. A hosted registry's resources are all\nunder its own prefix (publish, flat container, registration, search and\nautocomplete) and it never advertises RepositorySignatures, which would make\n.NET refuse every package that is not repository-signed. A mirror live-proxies\napi.nuget.org's, with PackageBaseAddress rewritten to the registry's own\nflat-container route, and PackagePublish, SymbolPackagePublish and\nRepositorySignatures dropped. Every URL is built on the configured base URL.",
                 "tags": [
                     "nuget"
                 ],
                 "summary": "NuGet v3 service index",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "NuGet v3 service index JSON document",
                         "schema": {
                             "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     "502": {
@@ -13593,18 +13713,30 @@
                 }
             }
         },
-        "/nuget/v3/push": {
+        "/nuget/{slug}/v3/push": {
             "put": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Multipart PUT with the .nupkg under the \"package\" field. The package\nid/version are read from the .nupkg's own embedded .nuspec, never a\nseparate client-declared value.",
+                "description": "Multipart PUT whose first part, whatever its name, is the .nupkg. The\npackage id, version and metadata are read from the .nupkg's own .nuspec\n(an XML file at the root of the package; id, version, authors and\ndescription are required), never from a client-declared value. Package ids\nmust be ASCII (letters, digits and '_', separated by '.' or '-', at most 100\ncharacters): another id is refused with 422. Versions compare as NuGet\ncompares them, so 1.0, 1.0.0 and 1.0.0+build are one version, and pushing a\nversion that exists in any spelling answers 409 whatever its bytes. Only a\ntrue duplicate answers 409, because `--skip-duplicate` treats every 409 as\nsuccess: a version that was removed earlier answers 403, a push of the same\nversion in flight answers 503 with Retry-After. The hosted-registry license\nis required; a mirror answers 405. The token is sent as X-NuGet-ApiKey, or\nas the Basic password after a challenge.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
                 "tags": [
                     "nuget"
                 ],
                 "summary": "nuget push",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "201": {
                         "description": "pushed",
@@ -13619,7 +13751,19 @@
                         }
                     },
                     "403": {
-                        "description": "not licensed",
+                        "description": "not licensed, or the version was removed earlier",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
                         "schema": {
                             "type": "string"
                         }
@@ -13629,22 +13773,48 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    "413": {
+                        "description": "package too large",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "422": {
+                        "description": "package id not supported",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "a push of this version is in progress",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             }
         },
-        "/nuget/v3/push/{id}/{version}": {
-            "delete": {
+        "/nuget/{slug}/v3/push/{id}/{version}": {
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "description": "Lists a version again. Succeeds when the version is already listed. Not\ngated by the license; a mirror answers 405.",
                 "tags": [
                     "nuget"
                 ],
-                "summary": "nuget delete",
+                "summary": "nuget relist",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Package ID",
@@ -13654,7 +13824,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version to delete",
+                        "description": "Version to list",
                         "name": "version",
                         "in": "path",
                         "required": true
@@ -13662,13 +13832,198 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "deleted",
+                        "description": "listed",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "404": {
-                        "description": "not found",
+                        "description": "unknown registry, package or version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Unlists the version: still downloadable by exact version and listed in the\nflat container, but marked unlisted in registration and left out of search\nand autocomplete. The id and version are matched as NuGet matches them, so\nthe client's spelling does not matter. Not gated by the license; a mirror\nanswers 405.",
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "nuget delete (unlist)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version to unlist",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "unlisted",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, package or version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "the registry is a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/nuget/{slug}/v3/registration/{id}/{rest}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A hosted registry's registration index for id, the pages it points to and the\nleaf of one version. Below 128 versions the index holds every version inline;\nfrom 128 it holds pages of 64 that the client fetches. Each entry's\ncatalogEntry carries the package's nuspec metadata, its dependency groups,\nwhether it is listed and where its .nupkg is. The plain hive leaves out SemVer\n2.0.0 packages; the registration-semver2 hive has them all. A mirror answers\n404: its service index points clients at the upstream's registration.",
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "NuGet registration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "index.json, page/{lower}/{upper}.json or {version}.json",
+                        "name": "rest",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "registration document",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, package, page or version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/nuget/{slug}/v3/search": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Searches a hosted registry's listed packages. q is split on whitespace and\nevery word must occur in a package's id, or in the title or tags of one of\nits versions; an empty q returns every package. skip is at most 3000 and take\nat most 1000 (default 20). prerelease=true includes prerelease versions;\nsemVerLevel=2.0.0 includes SemVer 2.0.0 packages; packageType filters by\npackage type. An unlisted version never appears, and neither does a package\nwith only unlisted versions. A mirror answers 404.",
+                "tags": [
+                    "nuget"
+                ],
+                "summary": "NuGet search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search terms",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results to skip",
+                        "name": "skip",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results to return",
+                        "name": "take",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include prerelease versions",
+                        "name": "prerelease",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "2.0.0 to include SemVer 2.0.0 packages",
+                        "name": "semVerLevel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package type",
+                        "name": "packageType",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "search results",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry",
                         "schema": {
                             "type": "string"
                         }
@@ -19557,7 +19912,7 @@
             "name": "maven"
         },
         {
-            "description": "NuGet V3: service index, flat-container reads, plus push and delist.",
+            "description": "NuGet V3 under `/nuget/{slug}/`: service index, flat container, registration, search and autocomplete, served by a mirror of nuget.org or a hosted registry, plus `nuget push`, unlist and relist on hosted registries.",
             "name": "nuget"
         },
         {

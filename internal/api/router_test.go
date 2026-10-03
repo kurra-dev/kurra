@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -28,7 +29,9 @@ import (
 // handler legitimately 404s further down (e.g. an unregistered
 // ecosystem adapter in a minimal test registry.Manager).
 func TestRouter_StaticVsWildcardPriority(t *testing.T) {
-	deps := Deps{Registry: registry.NewManager()}
+	// A resolver makes the registry-addressed routes register; auth runs
+	// before it, so it is never called.
+	deps := Deps{Registry: registry.NewManager(), RegistryResolver: registries.NewResolver(nil)}
 	router := NewRouter(deps)
 
 	cases := []struct {
@@ -36,8 +39,15 @@ func TestRouter_StaticVsWildcardPriority(t *testing.T) {
 		method string
 		path   string
 	}{
-		{"nuget static index.json beats :version param", http.MethodGet, "/nuget/v3-flatcontainer/foo/index.json"},
-		{"nuget :version param still matches", http.MethodGet, "/nuget/v3-flatcontainer/foo/1.0.0/foo.1.0.0.nupkg"},
+		{"nuget static index.json beats :version param", http.MethodGet, "/nuget/main/v3-flatcontainer/foo/index.json"},
+		{"nuget :version param still matches", http.MethodGet, "/nuget/main/v3-flatcontainer/foo/1.0.0/foo.1.0.0.nupkg"},
+		{"nuget registration index", http.MethodGet, "/nuget/main/v3/registration/foo/index.json"},
+		{"nuget registration page", http.MethodGet, "/nuget/main/v3/registration/foo/page/1.0.0/2.0.0.json"},
+		{"nuget registration leaf", http.MethodGet, "/nuget/main/v3/registration-semver2/foo/1.0.0.json"},
+		{"nuget push with a trailing slash", http.MethodPut, "/nuget/main/v3/push/"},
+		{"nuget push without one", http.MethodPut, "/nuget/main/v3/push"},
+		{"nuget unlist", http.MethodDelete, "/nuget/main/v3/push/foo/1.0.0"},
+		{"nuget relist", http.MethodPost, "/nuget/main/v3/push/foo/1.0.0"},
 		{"terraform static archive segment beats :namespace", http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/1.0.0/linux/amd64/enc"},
 		{"terraform :namespace param still matches", http.MethodGet, "/terraform/providers/v1/hashicorp/random/versions"},
 	}

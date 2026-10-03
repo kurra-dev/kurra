@@ -1,84 +1,399 @@
-// Package nugetpackage is a tenant's own pushed NuGet packages: unlike
-// internal/registry/nuget's mirror of api.nuget.org, kurra is the origin
-// for whatever a tenant `nuget push`es here — there's no upstream to
-// defer to. internal/api/nuget.go checks a package here before falling
-// through to the mirror on both GET and PUT/DELETE, so a tenant's own
-// package id shadows (or simply never collides with) a public one.
-//
-// One immutable .nupkg per version, no multi-file split — see
-// docs/nuget/README.md.
+// Package nugetpackage is the packages pushed to a hosted NuGet registry.
+// kurra is the origin for these: there is no upstream to defer to. Every
+// package and version belongs to one registry (internal/registries) of one
+// tenant, so the same package id in two hosted registries is two independent
+// packages. See docs/nuget/README.md.
 package nugetpackage
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
-// ErrNotFound is returned by a Store lookup when the requested package
-// or version doesn't exist.
+// ErrNotFound is returned by a Store lookup when the requested package or
+// version doesn't exist (or isn't ready).
 var ErrNotFound = errors.New("nugetpackage: not found")
 
-// ErrVersionExists is returned by PublishVersion when this exact
-// (id, version) is already pushed — NuGet packages are immutable
-// per-version once pushed, matching api.nuget.org's own "cannot push
-// over an existing version" behavior.
+// ErrVersionExists is returned by PublishVersion when this version, or
+// another spelling of it (1.0 and 1.0.0 are one version), is already pushed.
+// Versions are immutable once pushed, as on nuget.org.
 var ErrVersionExists = errors.New("nugetpackage: version already pushed")
 
-// Package is one tenant's pushed NuGet package. ID is always lowercase
-// — NuGet's own flat-container convention, and the only case kurra's
-// mirror route ever looks packages up by.
+// ErrVersionPending is returned by PublishVersion when another push of the
+// same version holds the claim and has not finished.
+var ErrVersionPending = errors.New("nugetpackage: another push of this version is in progress")
+
+// ErrVersionRemoved is returned by PublishVersion when the version was
+// removed (or purged) earlier: lockfiles may already pin it, so the same id
+// and version is never pushed again.
+var ErrVersionRemoved = errors.New("nugetpackage: version was removed and cannot be pushed again")
+
+// ErrClaimLost is returned by PublishVersion when the push's pending claim
+// disappeared before the push finished. Nothing was published.
+var ErrClaimLost = errors.New("nugetpackage: the push took too long and its claim expired")
+
+// ErrUnsupportedID is returned by ValidateID for an id that is a legal NuGet
+// id on nuget.org but not one kurra accepts: it has a character outside
+// ASCII, or is longer than MaxIDLen.
+var ErrUnsupportedID = errors.New("nugetpackage: unsupported package id")
+
+// ErrInvalidID is returned by ValidateID for an id no NuGet feed accepts.
+var ErrInvalidID = errors.New("nugetpackage: invalid package id")
+
+// Version states. A version is pending while its push is in flight (the row
+// is the claim on the version), ready once published, removed after a soft
+// removal and purged once its content is deleted. Downloads, registration
+// and search serve only ready versions.
+const (
+	StatePending = "pending"
+	StateReady   = "ready"
+	StateRemoved = "removed"
+	StatePurged  = "purged"
+)
+
+// MaxIDLen is the longest package id accepted, as on nuget.org.
+const MaxIDLen = 100
+
+// idRE is NuGet's id grammar with ASCII-only word characters: words of
+// letters, digits and '_' separated by single '.' or '-'.
+// https://github.com/NuGet/NuGet.Client/blob/dev/src/NuGet.Core/NuGet.Packaging/PackageCreation/Utility/PackageIdValidator.cs
+var idRE = regexp.MustCompile(`^[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*$`)
+
+// unicodeIDRE is the grammar with Unicode word characters, which tells an id
+// kurra does not support from one nobody accepts.
+var unicodeIDRE = regexp.MustCompile(`^[\p{L}\p{N}\p{Mn}\p{Mc}\p{Pc}]+(?:[.-][\p{L}\p{N}\p{Mn}\p{Mc}\p{Pc}]+)*$`)
+
+// ValidateID reports why id is not a package id kurra accepts. An id that
+// NuGet allows but that has non-ASCII characters, or is too long, wraps
+// ErrUnsupportedID; anything else wraps ErrInvalidID.
+func ValidateID(id string) error {
+	unsupported := func() error {
+		return fmt.Errorf("%w: package id %q is not supported: kurra accepts ASCII package ids only (letters, digits, '_', separated by '.' or '-', max %d characters)", ErrUnsupportedID, truncate(id), MaxIDLen)
+	}
+	switch {
+	case id == "":
+		return fmt.Errorf("%w: the package id is empty", ErrInvalidID)
+	case idRE.MatchString(id):
+		if len(id) > MaxIDLen {
+			return unsupported()
+		}
+		return nil
+	case unicodeIDRE.MatchString(id):
+		return unsupported()
+	}
+	return fmt.Errorf("%w: package id %q is not valid: use letters, digits and '_', separated by '.' or '-'", ErrInvalidID, truncate(id))
+}
+
+func truncate(s string) string {
+	if len(s) > 120 {
+		return s[:120] + "..."
+	}
+	return s
+}
+
+// IDKey is the form package ids compare under: lowercase. ValidateID ids are
+// ASCII, so this equals .NET's ToLowerInvariant.
+func IDKey(id string) string {
+	return strings.ToLower(id)
+}
+
+// ParseVersion checks version and returns its canonical key
+// (tombstones.CanonicalVersion): "1.0", "1.0.0" and "1.0.0.0" share one key,
+// labels are lowercased and build metadata is dropped. Flat-container URLs
+// spell versions this way.
+func ParseVersion(version string) (string, error) {
+	return tombstones.CanonicalVersion(registries.NuGet, version)
+}
+
+var semver2LabelRE = regexp.MustCompile(`^[^-+]*(?:-([^+]*))?(\+.*)?$`)
+
+// IsSemVer2Version reports whether version needs SemVer 2.0.0: a release
+// label with dot-separated identifiers, or build metadata.
+// https://learn.microsoft.com/nuget/concepts/package-versioning
+func IsSemVer2Version(version string) bool {
+	m := semver2LabelRE.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil {
+		return false
+	}
+	return strings.Contains(m[1], ".") || m[2] != ""
+}
+
+// IsSemVer2 reports whether a package is SemVer 2.0.0: its own version is,
+// or any bound of a dependency version range is.
+func IsSemVer2(version string, groups []DependencyGroup) bool {
+	if IsSemVer2Version(version) {
+		return true
+	}
+	for _, g := range groups {
+		for _, d := range g.Dependencies {
+			for _, bound := range strings.FieldsFunc(d.Range, func(r rune) bool { return strings.ContainsRune("[](),", r) }) {
+				if IsSemVer2Version(bound) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// CompareKeys orders two canonical version keys by NuGet's precedence: the
+// numeric parts, then a release before any prerelease label, then the label's
+// dot-separated identifiers (numbers numerically and below text).
+func CompareKeys(a, b string) int {
+	coreA, preA, _ := strings.Cut(a, "-")
+	coreB, preB, _ := strings.Cut(b, "-")
+	pa, pb := strings.Split(coreA, "."), strings.Split(coreB, ".")
+	for i := 0; i < 4; i++ {
+		if c := compareDigits(part(pa, i), part(pb, i)); c != 0 {
+			return c
+		}
+	}
+	switch {
+	case preA == "" && preB == "":
+		return 0
+	case preA == "":
+		return 1
+	case preB == "":
+		return -1
+	}
+	ia, ib := strings.Split(preA, "."), strings.Split(preB, ".")
+	for i := 0; i < len(ia) && i < len(ib); i++ {
+		if c := compareIdentifier(ia[i], ib[i]); c != 0 {
+			return c
+		}
+	}
+	return compareInt(len(ia), len(ib))
+}
+
+func part(parts []string, i int) string {
+	if i < len(parts) {
+		return parts[i]
+	}
+	return "0"
+}
+
+func compareInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// compareDigits compares two strings of digits numerically, whatever their
+// length.
+func compareDigits(a, b string) int {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	if c := compareInt(len(a), len(b)); c != 0 {
+		return c
+	}
+	return strings.Compare(a, b)
+}
+
+func isDigits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+// compareIdentifier compares two prerelease identifiers: both numeric
+// numerically, a number below text, text by ordinal.
+func compareIdentifier(a, b string) int {
+	switch da, db := isDigits(a), isDigits(b); {
+	case da && db:
+		return compareDigits(a, b)
+	case da:
+		return -1
+	case db:
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+// BlobPrefix is where a registry's package files live: content-addressed
+// objects under the registry's storage prefix, so purging the registry
+// deletes them.
+func BlobPrefix(registryID string) string {
+	return registries.StoragePrefix(registryID) + "nuget/blobs/sha256/"
+}
+
+// BlobKey is the object key of a .nupkg with the given sha256 (hex). A key is
+// never rewritten with different bytes.
+func BlobKey(registryID, sha256Hex string) string {
+	return BlobPrefix(registryID) + sha256Hex
+}
+
+// NewPurgeHook is the hook that deletes the packages and versions of a purged
+// NuGet registry; register it with the registries purger.
+func NewPurgeHook(s Store) registries.PurgeHook {
+	return registries.NewPurgeHook(registries.NuGet, func(ctx context.Context, r registries.Registry) error {
+		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
+		return err
+	})
+}
+
+// Dependency is one dependency of a dependency group, as the .nuspec writes
+// it.
+type Dependency struct {
+	ID      string `json:"id"`
+	Range   string `json:"range,omitempty"`
+	Include string `json:"include,omitempty"`
+	Exclude string `json:"exclude,omitempty"`
+}
+
+// DependencyGroup is the dependencies of one target framework; an empty
+// TargetFramework is the group of dependencies that apply to every
+// framework.
+type DependencyGroup struct {
+	TargetFramework string       `json:"targetFramework,omitempty"`
+	Dependencies    []Dependency `json:"dependencies,omitempty"`
+}
+
+// PackageType is one entry of a .nuspec's <packageTypes>.
+type PackageType struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+}
+
+// DefaultPackageType is the type of a package that declares none.
+const DefaultPackageType = "Dependency"
+
+// Metadata is the part of a .nuspec that registration and search serve,
+// parsed when the package is pushed so a read never opens the .nupkg.
+type Metadata struct {
+	Title                    string            `json:"title,omitempty"`
+	Authors                  string            `json:"authors,omitempty"`
+	Owners                   string            `json:"owners,omitempty"`
+	Description              string            `json:"description,omitempty"`
+	Summary                  string            `json:"summary,omitempty"`
+	ReleaseNotes             string            `json:"releaseNotes,omitempty"`
+	Copyright                string            `json:"copyright,omitempty"`
+	Language                 string            `json:"language,omitempty"`
+	ProjectURL               string            `json:"projectUrl,omitempty"`
+	IconURL                  string            `json:"iconUrl,omitempty"`
+	Icon                     string            `json:"icon,omitempty"`
+	LicenseURL               string            `json:"licenseUrl,omitempty"`
+	License                  string            `json:"license,omitempty"`
+	LicenseType              string            `json:"licenseType,omitempty"`
+	RequireLicenseAcceptance bool              `json:"requireLicenseAcceptance,omitempty"`
+	DevelopmentDependency    bool              `json:"developmentDependency,omitempty"`
+	Tags                     string            `json:"tags,omitempty"`
+	MinClientVersion         string            `json:"minClientVersion,omitempty"`
+	PackageTypes             []PackageType     `json:"packageTypes,omitempty"`
+	DependencyGroups         []DependencyGroup `json:"dependencyGroups,omitempty"`
+	RepositoryType           string            `json:"repositoryType,omitempty"`
+	RepositoryURL            string            `json:"repositoryUrl,omitempty"`
+}
+
+// Types returns the package types, DefaultPackageType when none is declared.
+func (m Metadata) Types() []PackageType {
+	if len(m.PackageTypes) == 0 {
+		return []PackageType{{Name: DefaultPackageType}}
+	}
+	return m.PackageTypes
+}
+
+// Package is one package of a registry.
 type Package struct {
-	ID        string
-	TenantID  string
-	PackageID string // lowercase NuGet package id
+	ID         string
+	TenantID   string
+	RegistryID string
+	// Key is the lowercase id lookups use; DisplayID is the spelling of the
+	// first push.
+	Key       string
+	DisplayID string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// Version is one pushed version of a Package.
+// Version is one pushed version of a package.
 type Version struct {
-	ID      string
-	Version string
-	// Nuspec is the package's .nuspec, parsed into a JSON-friendly map
-	// (id/version/authors/description/dependencies/...) — kept so a
-	// re-served .nuspec file doesn't need to re-open the stored .nupkg
-	// zip on every read. Always parsed from the uploaded .nupkg itself,
-	// never trusted as a separately-supplied value.
-	Nuspec        map[string]any
-	ContentDigest string // sha512 of the .nupkg; also its blob storage key — NuGet's own hash algorithm convention
+	ID string
+	// Version is the version as the .nuspec spells it; VersionKey is its
+	// canonical form (ParseVersion), what URLs carry and what a package holds
+	// at most one of.
+	Version    string
+	VersionKey string
+	IsSemVer2  bool
+	// Listed is false for an unlisted version: still downloadable by exact
+	// version, but not in search.
+	Listed    bool
+	NuspecXML string
+	Metadata  Metadata
+	// ContentDigest is the sha256 (hex) of the .nupkg and the key of its blob
+	// (BlobKey); PackageHash is its sha512, base64. Both are computed from the
+	// pushed bytes.
+	ContentDigest string
+	PackageHash   string
 	SizeBytes     int64
-	CreatedAt     time.Time
+	// PublishedBy is the user id of the pushing principal, if it has one.
+	PublishedBy  string
+	State        string
+	PendingSince *time.Time
+	RemovedAt    *time.Time
+	RemovedBy    string
+	CreatedAt    time.Time
 }
 
-// Store persists a tenant's pushed NuGet packages.
+// Filename is the .nupkg filename the flat container serves the version
+// under: the lowercase id and the canonical version.
+func (v Version) Filename(idKey string) string {
+	return idKey + "." + v.VersionKey + ".nupkg"
+}
+
+// NamedVersion pairs a Version with its package.
+type NamedVersion struct {
+	Key       string // lowercase package id
+	DisplayID string
+	Version
+}
+
+// Store persists the packages of hosted NuGet registries. Every method is
+// scoped to one registry of one tenant; a registry id of another tenant finds
+// nothing.
 type Store interface {
-	// GetPackage returns ErrNotFound if tenantID has no pushed package
-	// with this id.
-	GetPackage(ctx context.Context, tenantID, id string) (Package, error)
+	// ListVersions returns the package and its ready versions, listed or not,
+	// in no particular order, and ErrNotFound if the package has no row or no
+	// ready version. Pending versions are not listed.
+	ListVersions(ctx context.Context, tenantID, registryID, id string) (Package, []Version, error)
 
-	// PublishVersion creates the package row if this is its first
-	// version, and inserts v. Returns ErrVersionExists if (id,
-	// v.Version) is already pushed, without calling store.
+	// GetVersion returns the ready version of id whose canonical key equals
+	// that of version (any spelling), listed or not. ErrNotFound if there is
+	// none or version is not a NuGet version.
+	GetVersion(ctx context.Context, tenantID, registryID, id, version string) (Package, Version, error)
+
+	// Search returns every ready, listed version of the registry's packages
+	// matching q, ordered by package id. q is split on whitespace and every
+	// word must occur (case-insensitively) in a package's id, or in the title
+	// or tags of one of its versions; an empty q matches every package.
+	Search(ctx context.Context, tenantID, registryID, q string) ([]NamedVersion, error)
+
+	// PublishVersion creates the package row if this is its first version,
+	// and publishes v in three steps. It returns ErrVersionExists if the
+	// version (or another spelling of it) is published, ErrVersionPending if
+	// another push holds its claim and ErrVersionRemoved if it was removed or
+	// purged, without calling store.
 	//
-	// The inserted row is the push's claim:
-	// store writes the .nupkg after the
-	// insert and before commit, so a concurrent push of the same version
-	// waits on the claim and then gets ErrVersionExists. If store fails,
-	// nothing is committed; store must clean up its own partial write
-	// before returning, while the claim is still held.
-	PublishVersion(ctx context.Context, tenantID, id string, v Version, store func(ctx context.Context) error) (Package, Version, error)
+	// First a short transaction inserts v as a pending row: the unique key is
+	// the claim, so a concurrent push of the same version is refused at once.
+	// Then, outside any transaction, store writes the .nupkg. Then a second
+	// short transaction turns the row ready. If store fails the claim is
+	// deleted (store must clean up its own partial write). A crash leaves a
+	// pending row.
+	PublishVersion(ctx context.Context, tenantID, registryID, id string, v Version, store func(ctx context.Context) error) (Package, Version, error)
 
-	// GetVersion returns ErrNotFound if the version doesn't exist.
-	GetVersion(ctx context.Context, tenantID, id, version string) (Version, error)
+	// SetListed flips the listed flag of the ready version of id whose
+	// canonical key equals that of version. ErrNotFound if there is none.
+	SetListed(ctx context.Context, tenantID, registryID, id, version string, listed bool) (Version, error)
 
-	// ListVersions returns ErrNotFound if the package itself doesn't
-	// exist.
-	ListVersions(ctx context.Context, tenantID, id string) ([]Version, error)
-
-	// DeleteVersion removes one version. If it was the package's last
-	// remaining version, the package row is removed too. Returns
-	// ErrNotFound if the version doesn't exist. This is a full removal,
-	// not a NuGet.org-style unlist.
-	DeleteVersion(ctx context.Context, tenantID, id, version string) error
+	// DeleteRegistryRows deletes every package and version row of the
+	// registry, for a purged registry. It is idempotent.
+	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
 }

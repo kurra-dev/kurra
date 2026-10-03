@@ -97,20 +97,28 @@ type MavenPublishExtension interface {
 	HandlePut(c *gin.Context)
 }
 
-// NuGetHosted serves a tenant's own pushed NuGet package instead of (or
-// alongside) the api.nuget.org mirror — see Deps.NuGetHosted's doc.
-// ServeVersions/ServePackageFile try a GET against a tenant's own pushed
-// package, reporting false (caller falls through to the mirror) if none
-// exists by that id. HandlePush/HandleDelete are the full PUT/DELETE
-// handlers (`nuget push`/`nuget delete`) — only ever registered on
-// /nuget/v3/push[/*] when Deps.NuGetHosted is non-nil. The implementation
-// imports this package, so the router reaches it through this interface
-// rather than importing it.
+// NuGetHosted serves the NuGet registries of kind hosted — see
+// Deps.NuGetHosted's doc. The Serve methods answer a GET for the resolved
+// registry reg, a miss being a 404 and never a fall-through to the
+// api.nuget.org mirror; publicURL is the registry's own URL
+// (RegistryPublicURL), which every URL they generate is built on, and
+// semver2 selects the registration hive that includes SemVer 2.0.0 packages.
+// HandlePush, HandleDelete (unlist) and HandleRelist are the PUT, DELETE and
+// POST handlers (`nuget push`, `nuget delete`) and read the registry from the
+// request (RegistryFrom). The implementation imports this package, so the
+// router reaches it through this interface rather than importing it.
 type NuGetHosted interface {
-	ServeVersions(c *gin.Context, principal auth.Principal, id string) (served bool)
-	ServePackageFile(c *gin.Context, principal auth.Principal, id, version, filename string) (served bool)
+	ServeServiceIndex(c *gin.Context, reg registries.Registry, publicURL string)
+	ServeVersions(c *gin.Context, reg registries.Registry, id string)
+	ServePackageFile(c *gin.Context, reg registries.Registry, id, version, filename string)
+	ServeRegistrationIndex(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id string)
+	ServeRegistrationPage(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, lower, upper string)
+	ServeRegistrationLeaf(c *gin.Context, reg registries.Registry, publicURL string, semver2 bool, id, version string)
+	ServeSearch(c *gin.Context, reg registries.Registry, publicURL string)
+	ServeAutocomplete(c *gin.Context, reg registries.Registry)
 	HandlePush(c *gin.Context)
 	HandleDelete(c *gin.Context)
+	HandleRelist(c *gin.Context)
 }
 
 // CargoHosted serves the Cargo registries of kind hosted — see
@@ -539,11 +547,9 @@ type Deps struct {
 	// kurra" section.
 	MavenPublish MavenPublishExtension
 
-	// NuGetHosted serves a tenant's own pushed NuGet packages ahead of the
-	// api.nuget.org mirror. cmd/kurra always sets it; when nil (router
-	// tests that don't exercise pushes) every /nuget/ request is the
-	// mirror, the service index drops PackagePublish, and the push route
-	// isn't registered.
+	// NuGetHosted serves the NuGet registries of kind hosted under
+	// /nuget/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404.
 	NuGetHosted NuGetHosted
 
 	// CargoHosted serves the Cargo registries of kind hosted under
@@ -841,24 +847,9 @@ func NewRouter(deps Deps) http.Handler {
 
 	registerPyPIRoutes(engine, deps)
 
-	nugetGroup := engine.Group("/nuget")
-	nugetGroup.GET("/v3/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetIndexHandler(deps))
-	// :version/:filename registered before the static index.json sibling
-	// below — gin's route tree only resolves a static-vs-param conflict
-	// under the same parent correctly when the param route is inserted
-	// first (verified empirically; reversed order 404s the param route).
-	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
-	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler(deps))
-	// `nuget push`/`nuget delete` back a tenant's own pushed packages
-	// (see NuGetHosted), registered only when deps.NuGetHosted is set.
-	// Same write-vs-read gating posture as npm/Maven's own PUT above:
-	// RequirePermission(rbac.PermissionNuGetPublish), not just token
-	// validity; the hosted-registry license is checked per push inside
-	// the handler.
-	if deps.NuGetHosted != nil {
-		nugetGroup.PUT("/v3/push", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetHosted.HandlePush)
-		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetHosted.HandleDelete)
-	}
+	// NuGet — registry-addressed under /nuget/<slug>/; see
+	// registerNuGetRoutes.
+	registerNuGetRoutes(engine, deps)
 
 	// RubyGems — registry-addressed under /rubygems/<slug>/; see
 	// registerRubyGemsRoutes.

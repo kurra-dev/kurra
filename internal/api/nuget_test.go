@@ -8,12 +8,24 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	nugetreg "github.com/kurra-dev/kurra/internal/registry/nuget"
 )
+
+// nugetMirrorContext is a request context as ResolveRegistry leaves it for
+// the NuGet mirror registry "nuget-org".
+func nugetMirrorContext(req *http.Request, rec *httptest.ResponseRecorder) *gin.Context {
+	c := newTestContext(rec, req)
+	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		ID: "reg-mirror", TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror,
+		Slug: "nuget-org", Addressing: registries.AddressingPath, State: registries.StateActive,
+	})
+	return c
+}
 
 func TestNugetIndexHandler_LiveProxiedAndRewritten(t *testing.T) {
 	var upstreamCalls int
@@ -31,23 +43,44 @@ func TestNugetIndexHandler_LiveProxiedAndRewritten(t *testing.T) {
 	handler := nugetIndexHandler(deps)
 
 	for i := range 2 {
-		req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
+		req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3/index.json", nil)
 		req.Host = "kurra.example"
 		rec := httptest.NewRecorder()
-		c := newTestContext(rec, req)
-		withTestPrincipal(c)
-		callHandler(c, handler)
+		callHandler(nugetMirrorContext(req, rec), handler)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), `"@id":"http://kurra.example/nuget/v3-flatcontainer/"`) {
-			t.Fatalf("request %d: PackageBaseAddress not rewritten: %s", i, rec.Body.String())
+		if !strings.Contains(rec.Body.String(), `"@id":"http://kurra.example/nuget/nuget-org/v3-flatcontainer/"`) {
+			t.Fatalf("request %d: PackageBaseAddress not rewritten to the registry's prefix: %s", i, rec.Body.String())
 		}
 	}
 
 	if upstreamCalls != 2 {
 		t.Fatalf("expected the service index to be live-proxied on every request, got %d upstream calls", upstreamCalls)
+	}
+}
+
+// With a base URL configured the rewritten URL is built on it, not on the
+// request's Host.
+func TestNugetIndexHandler_UsesConfiguredBaseURL(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"resources":[{"@id":"https://api.nuget.org/v3-flatcontainer/","@type":"PackageBaseAddress/3.0.0"}]}`))
+	}))
+	defer upstream.Close()
+
+	reg := registry.NewManager()
+	reg.Register(&nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()})
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, BaseURL: "https://kurra.example.com/"}
+
+	req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3/index.json", nil)
+	req.Host = "evil.example.net"
+	rec := httptest.NewRecorder()
+	callHandler(nugetMirrorContext(req, rec), nugetIndexHandler(deps))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `"@id":"https://kurra.example.com/nuget/nuget-org/v3-flatcontainer/"`) || strings.Contains(body, "evil.example.net") {
+		t.Fatalf("service index = %s", body)
 	}
 }
 
@@ -73,9 +106,7 @@ func TestNugetIndexHandler_RewriteFailureIs502(t *testing.T) {
 			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
 
 			rec := httptest.NewRecorder()
-			c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil))
-			withTestPrincipal(c)
-			callHandler(c, nugetIndexHandler(deps))
+			callHandler(nugetMirrorContext(httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3/index.json", nil), rec), nugetIndexHandler(deps))
 
 			if rec.Code != http.StatusBadGateway {
 				t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
@@ -89,8 +120,8 @@ func TestNugetIndexHandler_RewriteFailureIs502(t *testing.T) {
 
 // TestNugetIndexHandler_PublishResources pins that dotnet sends
 // X-NuGet-ApiKey (the kurra token) to whatever PackagePublish/
-// SymbolPackagePublish @id the index advertises, so neither may name
-// nuget.org.
+// SymbolPackagePublish @id the index advertises, so a mirror, which takes no
+// pushes, advertises neither and none names nuget.org.
 func TestNugetIndexHandler_PublishResources(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"resources":[` +
@@ -100,42 +131,24 @@ func TestNugetIndexHandler_PublishResources(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	adapter := &nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
+	reg.Register(&nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()})
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
 
-	for _, tc := range []struct {
-		name        string
-		publish     NuGetHosted
-		wantPublish bool
-	}{
-		{"mirror only", nil, false},
-		{"publish configured", fakeNuGetHosted{}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, NuGetHosted: tc.publish}
-			req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
-			req.Host = "kurra.example"
-			rec := httptest.NewRecorder()
-			c := newTestContext(rec, req)
-			withTestPrincipal(c)
-			callHandler(c, nugetIndexHandler(deps))
+	req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3/index.json", nil)
+	req.Host = "kurra.example"
+	rec := httptest.NewRecorder()
+	callHandler(nugetMirrorContext(req, rec), nugetIndexHandler(deps))
 
-			body := rec.Body.String()
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, body = %q", rec.Code, body)
-			}
-			if strings.Contains(body, "nuget.org") {
-				t.Fatalf("index still advertises a nuget.org endpoint: %s", body)
-			}
-			if strings.Contains(body, "SymbolPackagePublish") {
-				t.Fatalf("SymbolPackagePublish should be dropped: %s", body)
-			}
-			hasPublish := strings.Contains(body, `"@id":"http://kurra.example/nuget/v3/push"`)
-			if hasPublish != tc.wantPublish {
-				t.Fatalf("kurra push resource present = %v, want %v: %s", hasPublish, tc.wantPublish, body)
-			}
-		})
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, body)
+	}
+	if strings.Contains(body, "nuget.org") {
+		t.Fatalf("index still advertises a nuget.org endpoint: %s", body)
+	}
+	if strings.Contains(body, "PackagePublish") || strings.Contains(body, "SymbolPackagePublish") {
+		t.Fatalf("a mirror advertises a publish resource: %s", body)
 	}
 }
 
@@ -154,12 +167,10 @@ func TestNugetIndexHandler_DropsRepositorySignatures(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(&nugetreg.Adapter{IndexUpstream: upstream.URL, Client: upstream.Client()})
 	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
-	req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
+	req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3/index.json", nil)
 	req.Host = "kurra.example"
 	rec := httptest.NewRecorder()
-	c := newTestContext(rec, req)
-	withTestPrincipal(c)
-	callHandler(c, nugetIndexHandler(deps))
+	callHandler(nugetMirrorContext(req, rec), nugetIndexHandler(deps))
 
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK {
@@ -173,16 +184,38 @@ func TestNugetIndexHandler_DropsRepositorySignatures(t *testing.T) {
 	}
 }
 
-type fakeNuGetHosted struct{}
+// A hosted registry in a build without the hosted handler (router tests that
+// do not exercise hosting) answers 404 and never reaches the mirror.
+func TestNugetHandlers_HostedWithoutHandlerIs404(t *testing.T) {
+	var upstreamCalls int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Write([]byte(`{"versions":["1"]}`))
+	}))
+	defer upstream.Close()
+	reg := registry.NewManager()
+	reg.Register(&nugetreg.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()})
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
 
-func (fakeNuGetHosted) ServeVersions(*gin.Context, auth.Principal, string) bool {
-	return false
+	for name, h := range map[string]gin.HandlerFunc{
+		"index":    nugetIndexHandler(deps),
+		"versions": nugetVersionsHandler(deps),
+		"package":  nugetPackageHandler(deps),
+		"search":   nugetSearchHandler(deps),
+	} {
+		rec := httptest.NewRecorder()
+		c := nugetMirrorContext(httptest.NewRequest(http.MethodGet, "/nuget/main/v3/index.json", nil), rec)
+		c.Set(registryContextKey, registries.Registry{ID: "reg-hosted", TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindHosted, Slug: "main"})
+		c.Params = gin.Params{{Key: "id", Value: "x"}, {Key: "version", Value: "1.0.0"}, {Key: "filename", Value: "x.1.0.0.nupkg"}}
+		callHandler(c, h)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", name, rec.Code)
+		}
+	}
+	if upstreamCalls != 0 {
+		t.Fatalf("%d requests reached the upstream for a hosted registry", upstreamCalls)
+	}
 }
-func (fakeNuGetHosted) ServePackageFile(*gin.Context, auth.Principal, string, string, string) bool {
-	return false
-}
-func (fakeNuGetHosted) HandlePush(*gin.Context)   {}
-func (fakeNuGetHosted) HandleDelete(*gin.Context) {}
 
 func TestNugetVersionsHandler_LiveProxiedAndLowercased(t *testing.T) {
 	var upstreamCalls int
@@ -202,11 +235,10 @@ func TestNugetVersionsHandler_LiveProxiedAndLowercased(t *testing.T) {
 	handler := nugetVersionsHandler(deps)
 
 	for i := range 2 {
-		req := httptest.NewRequest(http.MethodGet, "/nuget/v3-flatcontainer/Newtonsoft.Json/index.json", nil)
+		req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3-flatcontainer/Newtonsoft.Json/index.json", nil)
 		rec := httptest.NewRecorder()
-		c := newTestContext(rec, req)
+		c := nugetMirrorContext(req, rec)
 		c.Params = gin.Params{{Key: "id", Value: "Newtonsoft.Json"}}
-		withTestPrincipal(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK || rec.Body.String() != `{"versions":["13.0.3"]}` {
@@ -242,11 +274,10 @@ func TestNugetVersionsHandler_UsesConfiguredCredential(t *testing.T) {
 	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}}
 	handler := nugetVersionsHandler(deps)
 
-	req := httptest.NewRequest(http.MethodGet, "/nuget/v3-flatcontainer/newtonsoft.json/index.json", nil)
+	req := httptest.NewRequest(http.MethodGet, "/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/index.json", nil)
 	rec := httptest.NewRecorder()
-	c := newTestContext(rec, req)
+	c := nugetMirrorContext(req, rec)
 	c.Params = gin.Params{{Key: "id", Value: "newtonsoft.json"}}
-	withTestPrincipal(c)
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusOK {
