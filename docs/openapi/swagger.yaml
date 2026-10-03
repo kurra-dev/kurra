@@ -12944,7 +12944,14 @@ paths:
         refused with 501 and nothing is stored. Needs the nuget:publish permission
         and the hosted-registry license; a mirror answers 405. The token is sent as
         X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
-        token. Every attempt is audited.
+        token. Every attempt is audited. With strict mode on (the default) the id
+        must be covered by one of the registry's reservations, or the push is a 403.
+        The first push of an id the tenant's hosted registries have not recorded is
+        checked against the tenant's NuGet mirrors: when one serves the id the push is
+        a 403, unless a `registries:admin` user recorded an override for it. Neither
+        refusal is a 409, which `--skip-duplicate` would read as success. Once the
+        version is stored the id is recorded as hosted, and the tenant's mirrors stop
+        serving it.
         https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package
       parameters:
       - description: Registry slug
@@ -12962,8 +12969,9 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the nuget:publish permission, not licensed, or the
-            version was removed earlier
+          description: missing the nuget:publish permission, not licensed, the version
+            was removed earlier, strict mode is on and no reservation covers the id,
+            or the id is already served by a mirror of the tenant and has no override
           schema:
             type: string
         "404":
