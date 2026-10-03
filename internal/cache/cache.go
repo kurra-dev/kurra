@@ -502,6 +502,13 @@ func (g *Gateway) FetchWithAdapterAndMode(ctx context.Context, principal auth.Pr
 	return g.fetchWithMode(ctx, principal, art, adapter)
 }
 
+// FetchWithAdapterMode is FetchWithAdapter with the fetch mode decided by the
+// caller instead of the tenant's settings, for a registry that carries its
+// own mode.
+func (g *Gateway) FetchWithAdapterMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	return g.fetchMode(ctx, principal, art, adapter, mode)
+}
+
 func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
 	mode := FetchModeCacheFirst
 	if g.Settings != nil {
@@ -1138,20 +1145,9 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 
 	ctx = registry.WithTenantID(ctx, principal.TenantID)
 
-	quota := g.Quota
-	if g.QuotaDistributed != nil && g.Entitlement != nil {
-		if licensed, err := g.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
-			quota = g.QuotaDistributed
-		}
-		// An entitlement-lookup error falls back to the local default
-		// already assigned above — never fail the request over this.
-	}
-	if quota != nil {
-		key := quotaKey(principal.TenantID, g.upstreamRateKey(art, adapter))
-		if snap, ok, err := quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
-			return nil, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
-		}
-		ctx = registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key})
+	ctx, err = g.checkQuota(ctx, principal, art, adapter)
+	if err != nil {
+		return nil, err
 	}
 
 	credAdapter, ok := adapter.(registry.CredentialedAdapter)
@@ -1166,6 +1162,29 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 		return adapter.Fetch(ctx, art)
 	}
 	return credAdapter.FetchWithCredential(ctx, art, *cred)
+}
+
+// checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
+// quota is already known to be exhausted, and otherwise returns ctx carrying
+// the observer that records the quota headers of the response. It does
+// nothing when no quota tracker is configured.
+func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (context.Context, error) {
+	quota := g.Quota
+	if g.QuotaDistributed != nil && g.Entitlement != nil {
+		if licensed, err := g.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			quota = g.QuotaDistributed
+		}
+		// An entitlement-lookup error falls back to the local default
+		// already assigned above — never fail the request over this.
+	}
+	if quota == nil {
+		return ctx, nil
+	}
+	key := g.quotaKeyFor(principal, art, adapter)
+	if snap, ok, err := quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
+		return ctx, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
+	}
+	return registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key}), nil
 }
 
 // ResolveCredential looks up principal's tenant credential for art's
@@ -1319,8 +1338,11 @@ type MetadataResponse struct {
 	StatusCode  int
 	Body        []byte
 	ContentType string
-	Stale       bool
-	Age         time.Duration
+	// Link is the Link header of a paginated listing, when the adapter
+	// reported one.
+	Link  string
+	Stale bool
+	Age   time.Duration
 }
 
 // FetchMetadataLiveStale is FetchMetadataLive plus stale-if-error: when
@@ -1388,6 +1410,15 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 				}
 				return metaFetchResult{}, err
 			}
+			// A known-exhausted upstream quota is not spent on a request
+			// the last good copy can answer.
+			var quotaErr error
+			if ctx, quotaErr = g.checkQuota(ctx, principal, art, adapter); quotaErr != nil {
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, quotaErr); ok {
+					return r, nil
+				}
+				return metaFetchResult{}, quotaErr
+			}
 		}
 
 		if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
@@ -1437,7 +1468,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 			if hasCached {
 				cached.fetchedAt = time.Now()
 				g.metaCache.set(key, cached)
-				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType}, nil
+				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, link: cached.link}, nil
 			}
 			// Upstream shouldn't 304 an unconditional request, but if it
 			// does and there's nothing cached to fall back to, treat it
@@ -1447,14 +1478,14 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 
 		// Cached even without an ETag: it is the stale-if-error copy.
 		if fetched.StatusCode == http.StatusOK {
-			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, fetchedAt: time.Now()})
+			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link, fetchedAt: time.Now()})
 		}
-		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType}, nil
+		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link}, nil
 	})
 	if err != nil {
 		return MetadataResponse{}, err
 	}
-	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Stale: res.stale, Age: res.age}, nil
+	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age}, nil
 }
 
 // metaFetchResult is FetchMetadataLive's singleflight-coalesced value —
@@ -1463,6 +1494,7 @@ type metaFetchResult struct {
 	statusCode  int
 	body        []byte
 	contentType string
+	link        string
 	stale       bool
 	age         time.Duration
 }
@@ -1520,7 +1552,7 @@ func (g *Gateway) serveStale(ctx context.Context, key string, art registry.Artif
 	}
 	slog.WarnContext(ctx, "upstream metadata unavailable, serving stale copy",
 		"ecosystem", art.Ecosystem, "name", art.Name, "upstream_status", status, "age", age.Round(time.Second), "err", cause)
-	return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, stale: true, age: age}, true
+	return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, link: cached.link, stale: true, age: age}, true
 }
 
 // quotaKey scopes an upstream quota observation to one tenant+upstream.
@@ -1529,6 +1561,25 @@ func (g *Gateway) serveStale(ctx context.Context, key string, art registry.Artif
 // quota, but is still tracked per tenant rather than shared across them.
 func quotaKey(tenantID, upstream string) string {
 	return "dockerhub-quota:" + tenantID + ":" + upstream
+}
+
+// quotaKeyFor is the quota key of a call. A mirror registry's calls are
+// metered where the upstream meters them: per upstream credential when it
+// has one, otherwise per upstream host for every tenant at once, because
+// anonymous pulls draw on one budget per egress address that all of them
+// share. Everything else is metered per tenant (see quotaKey).
+func (g *Gateway) quotaKeyFor(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) string {
+	h, ok := adapter.(upstreamHoster)
+	if !ok {
+		return quotaKey(principal.TenantID, art.Ecosystem)
+	}
+	switch {
+	case art.RegistryID != "" && art.UpstreamCredentialID != "":
+		return "dockerhub-quota:credential:" + art.UpstreamCredentialID
+	case art.RegistryID != "":
+		return "dockerhub-quota:anonymous:" + h.UpstreamHost()
+	}
+	return quotaKey(principal.TenantID, h.UpstreamHost())
 }
 
 // gatewayQuotaObserver implements registry.QuotaObserver, delegating
@@ -1560,9 +1611,14 @@ type upstreamHoster interface {
 // upstreamRateKey returns the key g.limiter should bucket art's fetch
 // under: the adapter's specific upstream host if it knows one, falling
 // back to its ecosystem name (fine for every adapter but OCI's, which has
-// exactly one fixed upstream apiece).
+// exactly one fixed upstream apiece). A mirror registry that authenticates
+// with an upstream credential gets that credential's own budget, so two
+// credentials for one upstream never wait on each other.
 func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapter) string {
 	if h, ok := adapter.(upstreamHoster); ok {
+		if art.RegistryID != "" && art.UpstreamCredentialID != "" {
+			return h.UpstreamHost() + "#" + art.UpstreamCredentialID
+		}
 		return h.UpstreamHost()
 	}
 	return art.Ecosystem

@@ -20,6 +20,8 @@ type cachedMetadata struct {
 	etag        string
 	body        []byte
 	contentType string
+	// link is the Link header of a paginated listing.
+	link string
 	// fetchedAt is when upstream last confirmed this body (a 200 or a
 	// 304); stale-serve is bounded by its age.
 	fetchedAt time.Time
