@@ -36,7 +36,7 @@ test-clients-maven: ## Maven 3.9 + Gradle 8: 401 Basic challenge, credentialed r
 	./tests/scripts/matrix/maven.sh
 
 .PHONY: test-clients-nuget
-test-clients-nuget: ## dotnet 8: Basic challenge, ApiKey, no RepositorySignatures, push/duplicate/restore
+test-clients-nuget: ## dotnet 8: hosted push/restore/unlist/deprecate/remove/restore, strict mode, mirror credential and deny, oversize 413
 	./tests/scripts/matrix/nuget.sh
 
 .PHONY: test-clients-oci
