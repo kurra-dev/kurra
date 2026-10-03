@@ -91,6 +91,27 @@ A package that has rows other than a pending claim is known to the registry in
 every state, an all-removed one included; a package whose only row is a pending
 first upload is not.
 
+### Namespace and trust tables
+
+Not Composer-specific, shared with the other ecosystems (`internal/reservations`):
+`registry_reserved_names` (per-registry reservations, unique across the
+organisation), `ever_hosted_names` (primary key tenant, ecosystem, name; the
+first registry that uploaded it) and `shadow_public_overrides` (primary key
+tenant, ecosystem, name; `override_by`, `override_at`). The Composer name in the
+last two is the lowercase `vendor/name`; a reservation is the lowercase vendor
+and is matched against the part of a name before the `/`.
+`composerpackage.Store` answers the two Composer questions those need:
+`AllVersionsPurged(tenant, name)` (true when no version of the package in any of
+the tenant's registries is in a state other than `purged`, or there is no row)
+and `FindHostedName` (a package whose vendor matches the reservation's globs in
+another hosted registry of the organisation that still has a version that is
+neither purged nor pending). Both are registered per ecosystem in `cmd/kurra`
+(`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The Composer
+prober (`internal/composerhosted.Prober`) and `catalog.PrefixChecker` (is
+anything cached under a mirror's key prefix, here
+`<registry-id>/composer/<registry-id>/dists/<vendor>/<name>/`) back the
+guardrail's cache fallback.
+
 ## Stored bytes
 
 - **Hosted zips** are stored content-addressed at
