@@ -271,6 +271,70 @@ and nothing is tombstoned. Setting the flag it already has changes nothing and
 does not move the validators. A flag in the uploaded `composer.json` is ignored;
 the registry's flag decides. Each attempt is audited as a deprecation.
 
+## Removal, restore and purge
+
+Composer has no protocol-level delete, so an administrator removes content
+through three admin routes under
+`/api/v1/tenants/{tenant}/registries/{registry}/composer-packages`. Each takes a
+JSON body naming the package (`vendor/name`) and, optionally, a version in any
+spelling (`1.0.0`, `v1.0.0` and `1.0.0.0` are one release):
+
+- `POST .../remove` (`registries:admin`) removes one version, or every published
+  version of the package when no version is given.
+- `POST .../restore` (`registries:admin`) works within the registry's
+  `retention_days` of the removal (30 by default), serves the version again and
+  clears a release's removed tombstone. After the retention period, once the
+  version is purged, or for a version that is not removed, it is a `409`.
+- `POST .../purge` (`registries:hard_delete`) marks a removed version (or every
+  removed version of the package) purged and deletes its zip, unless another
+  version row of the registry still references the same bytes. A published
+  version is a `409`. It is repeatable, so a purge whose storage delete failed is
+  retried by calling it again, and it is allowed on a registry that was itself
+  removed.
+
+None of them checks the license: a lapsed organization can still remove, restore
+and purge what it uploaded. Each is audited through the governance seam
+(`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`).
+
+A removal turns the version row `removed` (with `removed_at` and `removed_by`) in
+one transaction with a permanent removed tombstone on the package name and the
+version's `version_normalized`, bumps the package's revision, and takes effect at
+once: the version leaves the package's `p2` document (the `ETag` and
+`Last-Modified` move), its zip answers `404` on `GET` and `HEAD`, and it is never
+looked up on a mirror. The same version can never be uploaded again under any
+spelling (`409`). The zip stays in storage until a purge, which keeps a permanent
+`purged` tombstone. Removing every version of a package keeps the package row:
+the name stays with the registry, its plain `p2` document is the empty list
+described above, and a new version can be uploaded. A client that already has a
+zip in its own Composer cache keeps installing it, since the cache is
+Composer's; a clean cache cannot install a removed version from a lock.
+
+A dev version is a branch and is never tombstoned. Removing it also removes the
+uploads it superseded, so none stays downloadable by its reference, and the
+branch can be uploaded again. Restoring it brings back its newest removed upload
+and makes the earlier ones superseded again, with a new retention window; it is
+a `409` when the branch was uploaded again after the removal. Replacing a dev
+upload by uploading it again is not a removal and is not tombstoned.
+
+The purge and the claim of an upload serialise on a per-registry lock, so an
+upload never claims content that a purge is deleting. Purging a registry deletes
+its rows through a purge hook and keeps the tombstones. The handler also answers
+the ever-hosted release check: a package is released only when every one of its
+versions, dev uploads included, in every hosted Composer registry of the tenant,
+is purged.
+
+### Pending uploads
+
+An upload that crashes after it claimed its version leaves a `pending` row. A
+periodic job (`internal/composerpackage/reaper`) deletes pending rows older than
+a grace period, their package row when nothing else is in it, and the zips
+nothing else references, which frees the version for a retry. It never touches a
+`ready`, `superseded`, `removed` or `purged` row, checks no license, and records
+each reap in the audit log. An upload that finishes after its claim was reaped is
+told so (`409`, nothing is published). Two settings control it:
+`KURRA_COMPOSER_PENDING_GRACE` (default `15m`) and
+`KURRA_COMPOSER_REAPER_INTERVAL` (default `5m`).
+
 **Unsupported operations.** The repository protocol has no write operations: a
 `POST`, `PUT`, `PATCH` or `DELETE` on any repository route answers `405` with
 `Allow: GET, HEAD` and a message that points at the upload endpoint, changes
@@ -287,11 +351,13 @@ it.
   package it does not have and on an unknown registry. A mirror of Packagist's
   `psr/log` installs and the dist is a cache hit on a second cold install. Still
   unverified: a mirror of a private Packagist with a credential.
-- **Removal is not done here.** There is no admin route to remove, restore or
-  purge a published version yet, and a release cannot be replaced; a dev version
-  moves by being uploaded again. The metadata already answers an all-removed
-  package with an empty list, and a removal must bump the package's revision (the
-  `ETag`) in its own transaction.
+- **Superseded dev uploads are not swept.** A superseded upload stops being
+  served when its retention window ends, but its row and zip stay until the
+  package is purged; no job deletes them yet.
+- **Verified with real Composer 2** (`composer:2` image): a project pinned by its
+  lock cannot install a removed version from a clean cache, installs it again
+  after a restore, and cannot after a purge; an all-removed package does not
+  fall through to the same name in a later repository.
 - **No strict mode or ever-hosted record yet**: any `vendor/name` can be
   uploaded to a hosted registry, and a mirror refuses a name only when a
   reservation covers it. The advisory route also drops names the tenant hosts.

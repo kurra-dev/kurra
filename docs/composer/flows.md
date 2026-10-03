@@ -118,3 +118,49 @@ tenant-scoped lookups), unlike a mirror's signed opaque tokens. A package or
 version the registry never held is a 404 that stops at kurra; a package whose
 versions were all removed is an empty list instead, so Composer does not go on
 to the next repository.
+
+## Hosted: remove, restore and purge
+
+```mermaid
+sequenceDiagram
+    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant CP as composerhosted
+    participant PS as composerpackage.Store
+    participant T as registry_tombstones
+    participant S3 as tenant bucket
+
+    Ad->>CP: POST .../composer-packages/remove {package, version}
+    CP->>PS: RemoveVersion (any spelling of the version)
+    PS->>PS: tx: lock package, ready row -> removed, revision + 1
+    PS->>T: same tx: removed tombstone on the normalized release (none for a dev version)
+    CP-->>Ad: 200 (the version is a 404 on every route at once)
+
+    Ad->>CP: POST .../restore {package, version}
+    PS->>PS: tx: within retention_days, removed -> ready, clear the removed tombstone
+    CP-->>Ad: 200 (409 past retention or when purged)
+
+    Ad->>CP: POST .../purge {package, version}
+    PS->>PS: tx: removed -> purged, purged tombstone
+    PS->>S3: DELETE <registry-id>/composer/blobs/sha256/<digest>, under the exclusive registry lock, only if no other row references it
+    CP-->>Ad: 200 (repeating it repeats the delete)
+```
+
+An upload's claim takes the same registry lock shared, so it either commits
+before a purge decides what is unreferenced, and its content is kept, or waits
+and writes its content after the delete.
+
+## Hosted: pending reaper
+
+```mermaid
+sequenceDiagram
+    participant R as reaper (River, every KURRA_COMPOSER_REAPER_INTERVAL)
+    participant DB as Postgres
+    participant S3 as tenant bucket
+
+    R->>DB: pending rows older than KURRA_COMPOSER_PENDING_GRACE
+    loop each stale claim
+        R->>DB: tx: exclusive registry lock, claim still pending and stale, delete it (and an empty package row)
+        R->>S3: DELETE the zips no other row references
+        R->>R: audit hosted.pending_reaped
+    end
+```
