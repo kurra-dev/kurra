@@ -46,11 +46,30 @@ kind of file, or for an item other than the one the URL names is `401`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission or not licensed, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform_modules:write`. |
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission, not licensed, or strict mode is on and no reservation of the registry covers the namespace, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform_modules:write`. |
 | `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers` | Multipart `namespace`, `type`, `version`, `protocols`, `shasums`, `shasums_sig` and one `package` per platform. `201` with `{ok, namespace, type, version, platforms, warnings}`; the same errors as modules, with `400` for a checksum or signature that does not verify. Needs `terraform_modules:write` too: one permission gates all Terraform uploads. |
 
 Every upload attempt, refused ones included, is audited. See
 [Audit](README.md#audit).
+
+## Namespace admin API
+
+Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with
+the other ecosystems; see the swagger for the full schemas and the README's
+[Namespace and trust](README.md#namespace-and-trust) for the rules). A
+reservation is a whole namespace, compared case-insensitively. Names in the
+ever-hosted record are `namespace/name/system` for a module and
+`namespace/type` for a provider.
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a namespace. `409` when it is already reserved in the organisation or covers a namespace another hosted registry holds content in; `422` for an invalid namespace, or for `shadow_public_override` (which needs an exact name, and a namespace is never exact). The `201` body carries a `public_prefix` warning that the tenant's mirrors will refuse everything the namespace covers. Needs the license. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "terraform", "name": "acme/vpc/aws"}`: records and audits the override (who and when), idempotent. Uploads are not probed, so nothing reads it. Needs the license. |
+| `GET` | `/shadow-overrides?ecosystem=terraform` | Lists the tenant's overrides. |
+| `DELETE` | `/shadow-overrides?ecosystem=terraform&name=acme/vpc/aws` | Removes one; `404` if there is none. |
+| `GET` | `/ever-hosted?ecosystem=terraform` | Lists the modules and providers ever uploaded. |
+| `DELETE` | `/ever-hosted?ecosystem=terraform&name=acme/vpc/aws[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
 
 ## Removal, restore and purge (API host)
 
