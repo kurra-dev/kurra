@@ -2,82 +2,124 @@
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ RPM_UPSTREAMS : owns
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure, per upstream"
-    RPM_UPSTREAMS ||--o{ RPM_PACKAGES : "published kind only"
+    TENANTS ||--o{ REGISTRIES : owns
+    REGISTRIES ||--o{ RPM_PACKAGES : "hosted only"
+    REGISTRIES ||--o| RPM_REPO_STATE : "change counter"
+    REGISTRIES ||--o{ RPM_SNAPSHOTS : "generated repomd.xml"
+    REGISTRIES ||--o{ REGISTRY_SIGNING_KEYS : "tenant public keys"
+    REGISTRIES }o--o| REGISTRY_CREDENTIALS : "mirror credential"
 
-    RPM_UPSTREAMS {
-        uuid id PK
-        uuid tenant_id FK
-        text name
-        text slug UK "unique per tenant, not global — matched against the request path"
-        text upstream_base "the real repo's base URL, e.g. https://download.fedoraproject.org/pub/epel/9/Everything/x86_64"
-        text kind "mirror (default) or published"
-        timestamptz created_at
-    }
     RPM_PACKAGES {
         uuid id PK
         uuid tenant_id FK
-        uuid upstream_id FK "ON DELETE CASCADE"
+        uuid registry_id FK "ON DELETE CASCADE"
         text name
         int epoch
         text version
         text release
         text arch
+        text version_key "canonical version-release/arch, epoch left out"
         text summary
         text description
         text license
+        text vendor
+        text packager
+        text url
+        text source_rpm
         timestamptz build_time
         bigint size_installed
-        jsonb provides "[{name, flags, epoch, version, release}]"
-        jsonb requires "same shape; rpmlib() entries filtered at upload"
-        text content_digest "sha256 of the .rpm"
+        bigint archive_size
+        bigint header_start "main header byte range"
+        bigint header_end
+        jsonb provides "[{name, flags, epoch, version, release, pre}]"
+        jsonb requires "same shape, also conflicts, obsoletes, recommends, suggests, supplements, enhances"
+        jsonb files "[{path, kind}] kind is empty, dir or ghost"
+        jsonb changelog "[{time, author, text}]"
+        text content_digest "sha256 of the .rpm, and its blob key"
         bigint size_bytes
+        text signed_by "key ids that verified"
+        text published_by
+        text state "pending, ready, removed, purged"
+        timestamptz pending_since
+        timestamptz removed_at
+        text removed_by
         timestamptz created_at
     }
-    UPSTREAM_CREDENTIALS {
+    RPM_REPO_STATE {
+        uuid registry_id PK
+        uuid tenant_id FK
+        bigint generation "bumped when a package becomes ready"
+    }
+    RPM_SNAPSHOTS {
         uuid id PK
         uuid tenant_id FK
-        text ecosystem "rpm"
-        text upstream_id "scoped to one rpm_upstreams row"
-        text scheme "bearer / basic / raw"
-        bytea secret_encrypted "AES-256-GCM"
+        uuid registry_id FK "ON DELETE CASCADE"
+        bigint revision "UNIQUE per registry, grows"
+        bigint built_generation "UNIQUE per registry"
+        text state "pending, active, retired"
+        bytea repomd "the repomd.xml bytes"
+        text repomd_sha256
+        bytea signature "the tenant's detached signature, once active under tenant signing"
+        text signed_by
+        timestamptz activated_at
     }
 ```
 
-`rpm_upstreams` is deliberately a separate table/package
-(`internal/rpmupstream`) from `oci_upstreams`, `apt_upstreams` and
-`composer_upstreams`. Same differences from `oci_upstreams` as apt:
+Every tenant-scoped row carries `tenant_id`, and every store method takes
+the tenant and the registry id, so the same package in two hosted registries
+is two independent packages and a registry id of another tenant finds
+nothing. Purging a registry deletes its rows through a purge hook
+(`rpmpackage.NewPurgeHook`).
 
-- **No `registry_hostname_claims` row.** Dispatch is by URL path segment,
-  so a plain `UNIQUE (tenant_id, slug)` is enough.
-- **`upstream_credentials.upstream_id` has no DB-level FK** (polymorphic
-  across the multi-upstream tables); an orphaned row is inert, and the
-  delete handler cleans up explicitly (`deleteOrphanedUpstreamCredential`).
+## Packages
 
-`kind` is added by a later migration with `CHECK (kind IN ('mirror',
-'published'))`; existing rows are mirrors.
+`rpm_packages` is a **flat table of NEVRA rows**, not a package-plus-versions
+split: RPM's `primary.xml` lists every name, epoch, version, release and
+architecture as its own `<package>`. `UNIQUE (registry_id, name, version,
+release, arch)` and `UNIQUE (registry_id, name, version_key)` make a package
+immutable and epoch-insensitive (the file name has no epoch, so two uploads
+that differ only in epoch would share one path and one blob). The row is the
+claim on the file name while an upload is in flight (`state = pending`): the
+file is written with no transaction held, then the row turns `ready` and
+the registry's change counter is bumped in the same short transaction. A
+crash leaves a pending row, which is never listed or served. Readers see
+only `ready` rows; `removed` and `purged` exist for the removal lifecycle
+and keep the permanent tombstone (`internal/tombstones`, keyed by the name
+and the canonical `version-release/arch`, never the epoch) in force.
 
-`rpm_packages` is a **flat table of NEVRA rows**, not a
-package-plus-versions split like `composer_packages`/Go modules: RPM's
-`primary.xml` lists every name+epoch+version+release+arch as its own
-`<package>`. `UNIQUE (upstream_id, name, epoch, version, release, arch)`
-enforces immutability (the 409). Unlike `upstream_credentials`, it has a
-real FK to `rpm_upstreams` with cascade delete. `provides`/`requires` are
-extracted once at upload from the RPM header and rendered into
-`primary.xml` on every read.
+The `.rpm` bytes are stored once, content-addressed, at
+`<registry-id>/rpm/blobs/sha256/<sha256>`, registered in the artifact
+catalog under the `rpm-published` ecosystem so a tenant's own packages never
+share keys with a mirror's cached bytes. Usage is recorded under
+`rpm-published`.
 
-Cached mirror bytes live in `storage.Store`, keyed by
-`registry.Artifact{Ecosystem:"rpm", UpstreamID:<rpm_upstreams.id>,
-Name:<name, if parsed>, Version:<version-release, if parsed>,
-Path:<full repo-relative path>}.CacheKey()`. `UpstreamID` keeps two
-upstreams' identical-looking paths from colliding in storage or in the
-per-upstream rate limiter (`Adapter.UpstreamHost()` implements
-`cache.upstreamHoster`). Checksum-named `repodata/` files have no
-natural `Name`, same as apt's `by-hash`.
+## Snapshots
 
-Published `.rpm` bytes live in the same store under
-`Artifact{Ecosystem:"rpm-published", UpstreamID, Name,
-Version:"{version}-{release}.{arch}", Path:"rpm"}`, kept separate from
-the mirror ecosystem so a tenant's own packages never share keys with
-cached upstream bytes. Usage for them is recorded under `rpm-published`.
+A snapshot is one generated `repomd.xml`. Its metadata files are stored at
+`<registry-id>/rpm/repodata/<sha256>-<type>.xml.gz`, named by the sha256 of
+the compressed bytes, so the same package list always yields the same file
+names and a loser of a regeneration race writes identical bytes. A snapshot
+records the change counter (`rpm_repo_state.generation`) it was built at;
+`UNIQUE (registry_id, built_generation)` keeps one snapshot per counter
+value, so concurrent builders produce one and none leaves a published
+package out of the newest snapshot. `revision` is assigned under a lock on
+the counter row so revisions are in order.
+
+Partial unique indexes allow at most one `active` and one `pending` snapshot
+per registry. Without tenant signing a new snapshot becomes `active` and the
+old one `retired`. With tenant signing it becomes `pending`, replacing (and
+retiring) any earlier pending one, while the `active` snapshot keeps
+serving; activating it stores the tenant's verified signature and retires the
+previous active snapshot, all in one transaction that also checks the
+snapshot is still the latest pending one.
+
+## Mirrors
+
+A mirror registry has no rows here. Cached bytes live in `storage.Store`
+under the registry's own prefix, keyed by `registry.Artifact{Ecosystem:"rpm",
+RegistryID, Name:<name, if parsed>, Version:<version-release, if parsed>,
+Path:<full repo-relative path>}.CacheKey()`, so two registries'
+identical-looking paths never collide in storage or in the per-upstream rate
+limiter (`Adapter.UpstreamHost()` implements `cache.upstreamHoster`).
+Checksum-named `repodata/` files have no natural `Name`, same as apt's
+`by-hash`.

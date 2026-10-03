@@ -233,19 +233,17 @@ type ComposerHosted interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
-// RPMHosted serves a tenant's own published RPM repository — see
-// Deps.RPMHosted's doc. Same shape and same reasoning as ComposerHosted:
-// RPM/yum (like apt/composer) has no single fixed mirror to shadow-check,
-// so rpmHandler dispatches every request for a Kind=="published"
-// rpmupstream.Upstream row unconditionally to ServePath, which fans out
-// across that upstream's
-// repodata/{repomd.xml,primary.xml.gz,filelists.xml.gz,other.xml.gz} and
-// Packages/... paths itself. served has the identical meaning as
-// ComposerHosted.ServePath's own doc. The implementation
-// (internal/rpmhosted) imports this package, so the router reaches it
-// through this interface rather than importing it.
+// RPMHosted serves the RPM registries of kind hosted — see Deps.RPMHosted's
+// doc. rpmHandler dispatches every request for one to ServePath, which
+// answers the registry's repodata/ documents (repomd.xml and its signature
+// and key, and the checksum-named metadata files) and Packages/ files from
+// what was uploaded to it, a miss being a 404 and never a fall-through to a
+// mirror. served is false for a path that is none of those, which the caller
+// answers with a 404. The implementation (internal/rpmhosted) imports this
+// package, so the router reaches it through this interface rather than
+// importing it.
 type RPMHosted interface {
-	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
+	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
 }
 
 // RubyGemsHosted serves the RubyGems registries of kind hosted — see
@@ -618,9 +616,9 @@ type Deps struct {
 	// upstream on every cached download.
 	RubyGemsVersions *RubyGemsVersionsCache
 
-	// RPMHosted serves a tenant's own published RPM upstreams (rows with
-	// Kind=="published"). cmd/kurra always sets it; when nil (router tests
-	// that don't exercise publishing) such an upstream answers 404.
+	// RPMHosted serves the RPM registries of kind hosted under
+	// /rpm/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404.
 	RPMHosted RPMHosted
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
@@ -905,12 +903,9 @@ func NewRouter(deps Deps) http.Handler {
 	// registerComposerRoutes.
 	registerComposerRoutes(engine, deps)
 
-	// RPM/yum — see rpm.go's rpmHandler doc. Same per-tenant-multi-upstream
-	// shape as apt/composer above (a yum/dnf repository baseurl has no
-	// forced-addressing constraint either), dispatched the same way: one
-	// wildcard route, split internally by sub-path. Pull-through only for
-	// now — no PUT/DELETE; see docs/rpm/README.md.
-	engine.GET("/rpm/*path", withRPMAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), rpmHandler(deps))
+	// RPM/yum — registry-addressed under /rpm/<slug>/; see
+	// registerRPMRoutes.
+	registerRPMRoutes(engine, deps)
 
 	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
 	// comment. Real OCI clients only ever address "<host>/v2/..." with no

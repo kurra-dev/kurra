@@ -215,6 +215,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/rpmhosted"
+	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
@@ -725,6 +726,7 @@ func main() {
 	composerPackages := composerpackagepg.New(database)
 	nugetPackages := nugetpackagepg.New(database)
 	mavenPackages := mavenpackagepg.New(database)
+	rpmPackages := rpmpackagepg.New(database)
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
 	ociMeta := ociregistrypg.New(database)
@@ -735,6 +737,7 @@ func main() {
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
+		rpmpackage.NewPurgeHook(rpmPackages),
 		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
@@ -1175,19 +1178,20 @@ func main() {
 		}
 	}()
 
-	// A tenant's own published RPM packages. Uploads check the
-	// hosted-registry entitlement per request; reads never do. Admin-API
-	// upload only, per-upstream-row, same shape as Composer.
-	rpmPackages := rpmpackagepg.New(database)
+	// A tenant's own hosted RPM registries. Uploads and signature
+	// activation check the hosted-registry entitlement per request; reads
+	// never do. yum and dnf have no public write protocol, so the write side
+	// is an admin-API route.
 	rpmHosted := &rpmhosted.Handler{
-		Store:        rpmPackages,
-		RPMUpstreams: rpmUpstreamStore,
-		Gateway:      gateway,
-		Usage:        usageStore,
-		Entitlement:  entitlementChecker,
+		Store:          rpmPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Keys:           signingkeyspg.New(database),
+		Entitlement:    entitlementChecker,
+		MaxUploadBytes: cfg.PublishLimits.RPM,
 	}
-	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		rpmhosted.RegisterRoutes(admin, rpmPackages, rpmUpstreamStore, gateway, entitlementChecker)
+	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		rpmHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// A tenant's own pushed gems. Pushes check the hosted-registry

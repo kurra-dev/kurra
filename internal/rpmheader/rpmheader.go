@@ -40,8 +40,12 @@ const (
 	tagSummary       = 1004
 	tagDescription   = 1005
 	tagBuildTime     = 1006
+	tagVendor        = 1011
 	tagLicense       = 1014
+	tagPackager      = 1015
+	tagURL           = 1020
 	tagOldFilenames  = 1027
+	tagSourceRPM     = 1044
 	tagFileSizes     = 1028
 	tagFileModes     = 1030
 	tagFileDigests   = 1035
@@ -127,7 +131,12 @@ type Package struct {
 	Summary     string
 	Description string
 	License     string
-	BuildTime   time.Time
+	Vendor      string
+	Packager    string
+	URL         string
+	// SourceRPM is the file name of the source package it was built from.
+	SourceRPM string
+	BuildTime time.Time
 	// Format is the RPMFORMAT tag (6 on v6 packages), else 4.
 	Format        int
 	InstalledSize uint64
@@ -258,7 +267,10 @@ func extract(hdr *rpmutils.RpmHeader) (*Package, error) {
 	if p.Epoch, err = optUint(hdr, tagEpoch, 1<<31-1); err != nil {
 		return nil, err
 	}
-	for tag, dst := range map[int]*string{tagSummary: &p.Summary, tagDescription: &p.Description, tagLicense: &p.License} {
+	for tag, dst := range map[int]*string{
+		tagSummary: &p.Summary, tagDescription: &p.Description, tagLicense: &p.License,
+		tagVendor: &p.Vendor, tagPackager: &p.Packager, tagURL: &p.URL, tagSourceRPM: &p.SourceRPM,
+	} {
 		if *dst, err = optString(hdr, tag); err != nil {
 			return nil, err
 		}

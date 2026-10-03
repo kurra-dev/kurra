@@ -9744,6 +9744,226 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"rpm\" (the .rpm file itself:\nevery field is read from its own header, nothing else is taken from the\nrequest). A file that is not a valid rpm, or whose signature does not verify\nagainst a key registered on the registry, is a 422; an unsigned package is\naccepted. The same name, version, release and architecture cannot be uploaded\ntwice, whatever the epoch, nor again after it was removed. kurra regenerates the\nregistry's repodata: the registry serves it at once, or, with tenant signing, once\nthe signature of the pending repomd.xml is uploaded.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload an RPM package to a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted RPM registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "The .rpm file",
+                        "name": "rpm",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing rpm form field",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: package already published or removed, upload in progress, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "rpm file too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid rpm file or signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm/pending-repomd": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`. With tenant signing, every upload\ngenerates a repomd.xml that is not served until its detached signature is\nuploaded. The body is that repomd.xml, exactly the bytes to sign; the\nX-Kurra-Snapshot-Revision header names its revision. A newer upload replaces\nthe pending repomd.xml, so sign the latest one. kurra never signs.",
+                "produces": [
+                    "text/xml"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Fetch the repomd.xml a hosted RPM registry is waiting to have signed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted RPM registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "repomd.xml",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry, or nothing is waiting for a signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry does not use tenant signing",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm/pending-repomd/signature": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. The body is the detached OpenPGP signature\n(armored or binary) of the pending repomd.xml. kurra verifies it against the\npublic keys registered on the registry, never signs, and on success serves the\nrepomd.xml with this signature, byte for byte, as repodata/repomd.xml.asc.\nThe optional `revision` query parameter names the revision that was signed: a\ndifferent pending revision, or a signature that verifies an older repomd.xml,\nis a 409 (a newer upload replaced the one that was signed). A signature that\ndoes not verify against any registered key is a 422.",
+                "consumes": [
+                    "application/octet-stream"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload the signature of a hosted RPM registry's pending repomd.xml",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted RPM registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Revision of the repomd.xml that was signed",
+                        "name": "revision",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ok, revision, state, signed_by}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry, or nothing is waiting for a signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: stale_pending, or the registry does not use tenant signing",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "signature too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: the signature does not verify",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}": {
             "delete": {
                 "security": [
@@ -11750,71 +11970,6 @@
                     },
                     "500": {
                         "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}/packages": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`, a license that includes hosted\nregistries for the organization, and an upstream_id naming one of the\ntenant's own RPM upstreams with kind \"published\". Multipart form: \"rpm\" (the\n.rpm file itself — every field below is parsed straight out of its own\nheader, nothing else is taken from the request).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "publish"
-                ],
-                "summary": "Upload a tenant's own published RPM package",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "RPM upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "{ok: true}",
-                        "schema": {
-                            "type": "object"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: missing rpm form field",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: this exact NEVRA already published",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: upstream is not a published upstream, or invalid rpm file",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -17097,14 +17252,14 @@
                 }
             }
         },
-        "/rpm/{path}": {
+        "/rpm/{slug}/{path}": {
             "get": {
                 "security": [
                     {
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is \"{upstream_slug}/{rest}\", where rest is an ordinary\nrepository-relative path: repodata/repomd.xml[.asc] is live-proxied,\nmutable, and never cached; every other repodata/ file and every package\nfile is cache-through, immutable once published.",
+                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every\nother repodata/ file and package file cache-through.",
                 "tags": [
                     "rpm"
                 ],
@@ -17112,7 +17267,14 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "{upstream_slug}/{repository-relative path}",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "repository-relative path",
                         "name": "path",
                         "in": "path",
                         "required": true
@@ -17132,13 +17294,79 @@
                         }
                     },
                     "404": {
-                        "description": "unknown rpm upstream, or unrecognized route",
+                        "description": "unknown registry or unrecognized route",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "502": {
-                        "description": "upstream unavailable",
+                        "description": "upstream or storage unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every\nother repodata/ file and package file cache-through.",
+                "tags": [
+                    "rpm"
+                ],
+                "summary": "yum/dnf repository protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "repository-relative path",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "repomd.xml bytes, or the requested repodata/package file",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid rpm path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry or unrecognized route",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable",
                         "schema": {
                             "type": "string"
                         }
@@ -19590,7 +19818,7 @@
             "type": "object",
             "properties": {
                 "kind": {
-                    "description": "Kind is \"mirror\" (the default, when omitted) or \"published\" — see\nrpmupstream.Upstream.Kind's doc.",
+                    "description": "Kind is \"mirror\" (the default, when omitted). \"published\" is refused:\nhosted packages belong to a hosted registry.",
                     "type": "string"
                 },
                 "name": {
@@ -21072,7 +21300,7 @@
                     "type": "string"
                 },
                 "kind": {
-                    "description": "Kind is KindMirror (kurra proxies UpstreamBase, the only kind that\nexisted before this field did) or KindPublished (kurra is the\norigin: internal/api/rpm.go dispatches every request for this\nupstream to Deps.RPMHosted.ServePath instead of proxying\nanything — see that method's doc and\ndocs/rpm/README.md). Same one-row,\none-admin-resource shape as composerupstream.Upstream.Kind.",
+                    "description": "Kind is KindMirror. KindPublished is a leftover of rows created\nbefore hosted packages moved to hosted registries\n(internal/registries); new ones are refused. The /rpm routes are\nserved from registries now, so no row of either kind answers requests.",
                     "type": "string"
                 },
                 "name": {
@@ -21086,7 +21314,7 @@
                     "type": "string"
                 },
                 "upstream_base": {
-                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://download.fedoraproject.org/pub/epel/9/Everything/x86_64\".\nrepodata/ and package paths are resolved relative to this.\nMeaningless when Kind is KindPublished — same \"still required,\nnever read for that kind\" posture as\ncomposerupstream.Upstream.UpstreamBase's doc.",
+                    "description": "UpstreamBase is the real repository's base URL, e.g.\n\"https://download.fedoraproject.org/pub/epel/9/Everything/x86_64\".\nrepodata/ and package paths are resolved relative to this.",
                     "type": "string"
                 }
             }

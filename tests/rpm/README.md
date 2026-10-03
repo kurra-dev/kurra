@@ -1,35 +1,42 @@
 # rpm cache test
 
-Validates kurra's yum/dnf (RPM repository format) pull-through cache
-(`internal/registry/rpm`, `internal/api/rpm.go`), its tenant-configured
-upstream admin API (`internal/rpmupstream`), and self-hosted publish
-(`internal/rpmhosted`). See
-[docs/rpm/README.md](../../docs/rpm/README.md) for the full design.
+Validates kurra's yum/dnf (RPM repository format) mirror registries
+(`internal/registry/rpm`, `internal/api/rpm.go`) and hosted registries
+(`internal/rpmhosted`). See [docs/rpm/README.md](../../docs/rpm/README.md)
+for the full design.
 
-**Verified with a real client** (2026-09-29): dnf5 (the `fedora:latest`
-image) runs `dnf download` against the EPEL mirror (`gpgcheck=0`, no EPEL
-key imported) and a second cold run is served from kurra's cache; on a
-published upstream, `dnf install -y kurra-test` works from kurra's
-generated unsigned repodata and `rpm -q` sees the package. These are
+**Verified with a real client:** dnf5 (the `fedora:latest` image) runs `dnf
+download` against an EPEL mirror registry (`gpgcheck=0`, no EPEL key
+imported) and a second cold run is served from kurra's cache; against a
+hosted registry, `dnf install -y kurra-test` works from kurra's generated
+repodata and `rpm -q` sees the package. These are
 `tests/scripts/functional-rpm.sh` and `functional-rpm-publish.sh`
 (`make test-functional`); curl below is only for the kurra admin API
-(including upload, since yum/dnf has no push protocol) and inspection.
-Not verified: yum on non-Fedora distributions, dnf with `gpgcheck=1`
-against a tenant-signed package.
+(including upload, since yum/dnf has no push protocol) and inspection. The
+Go tests in `internal/rpmhosted` also drive real dnf (when docker and the
+image are present locally, never pulled): listing, installing and
+downloading from a hosted registry, `repo_gpgcheck=1` accepting a
+tenant-signed `repomd.xml`, and refusing an unsigned repository. Not
+verified: yum on non-Fedora distributions and zypper.
 
-Like apt, rpm has no single default upstream: a tenant must configure at
-least one. New tenants are seeded one, see below.
+An RPM repository is a registry (`POST .../registries`, ecosystem `rpm`),
+either a mirror of an upstream or hosted; there is no default one, so a
+tenant creates the ones it wants.
 
 See `../README.md` first for how to start the server and get a token.
 
 ## Local dev stack (recommended)
 
-`make setup-dev` (once) then `make dev-up`. Every new tenant is seeded an
-`epel` rpm upstream (slug `epel`, EPEL 9 x86_64:
-`https://download.fedoraproject.org/pub/epel/9/Everything/x86_64`), with
-no credential configured (a public mirror needs none).
+`make setup-dev` (once) then `make dev-up`. Create an EPEL mirror registry
+(EPEL 9 x86_64, no credential: a public mirror needs none):
 
 ```sh
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"ecosystem":"rpm","kind":"mirror","slug":"epel","upstream_url":"https://download.fedoraproject.org/pub/epel/9/Everything/x86_64"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+# -> 201, note the "id"
+
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 
 curl -sk -H "Authorization: $BASIC" \
@@ -70,59 +77,27 @@ make test-functional   # or: tests/scripts/functional-rpm.sh
 
 ## Inspecting the wire (curl)
 
-For debugging only. `repodata/repomd.xml` (and `.asc`) is live-proxied and
-never cached (it's the trust root, passed through byte-for-byte); every
-other `repodata/` file is checksum-named and cache-through, as is each
-`.rpm`:
+For debugging only. `repodata/repomd.xml` (and `.asc`) of a mirror is
+live-proxied and never cached (it's the trust root, passed through
+byte-for-byte); every other `repodata/` file is checksum-named and
+cache-through, as is each `.rpm`:
 
 ```sh
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
   https://localhost:8080/rpm/epel/repodata/repomd.xml
 ```
 
-## Admin API — configuring your own upstream
+## Mirror credential
 
-The script's step 3 drives this lifecycle and downloads through the new
-upstream with real dnf, then confirms it fails after delete.
-`<tenant-id>` from bootstrap:
-
-```sh
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"name":"EPEL 8","slug":"epel8","upstream_base":"https://download.fedoraproject.org/pub/epel/8/Everything/x86_64"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams
-# -> 201, a real rpm_upstreams row, "kind":"mirror" (the default)
-
-curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/rpm/epel8/repodata/repomd.xml
-# -> 200, immediately usable, no separate activation step
-
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams
-# -> lists "epel" and "epel8"
-```
-
-A private upstream needing auth gets a credential scoped to that one
-upstream row (`upstream_id` required):
+A private upstream needing auth gets a shared upstream credential, which
+the mirror registry references:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"ecosystem":"rpm","upstream_id":"<upstream-id-from-create>","scheme":"basic","username":"deploy","secret":"vendor-token"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/credentials
-# -> 201
-```
-
-Deleting the upstream also deletes its credential (best-effort):
-
-```sh
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams/<upstream-id>
-# -> 204
-
-curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/rpm/epel8/repodata/repomd.xml
-# -> 404 "unknown rpm upstream"
+  -d '{"name":"vendor","scheme":"basic","username":"deploy","secret":"vendor-token"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/upstream-credentials
+# -> 201, note the "id"; then create the mirror with "upstream_credential_id":"<id>"
 ```
 
 ## dnf `.repo` for a mirror with GPG checking
@@ -144,31 +119,32 @@ repo_gpgcheck=0
 
 ## Publish flow
 
-Self-hosted publish — a tenant's own RPMs, kurra as *origin* — is gated
-behind `entitlement.FeatureHostedRegistry`. A stack without that license
-refuses uploads with 403; `make dev-up-ee` mints a fully-featured local
-dev license (see `make/Makefile.enterprise.mk`).
+Hosting a tenant's own RPMs, kurra as *origin*, is gated behind
+`entitlement.FeatureHostedRegistry`. A stack without that license refuses
+registry creation and uploads with 403; `make dev-up-ee` mints a
+fully-featured local dev license (see `make/Makefile.enterprise.mk`).
 
-yum/dnf has no client push protocol, so upload is an admin-API call
-(curl), not an ecosystem route; the consumer side is the real client. Create a `published` upstream (`upstream_base` is
-still required but never read for this kind), then upload the test RPM
-checked in at `internal/rpmhosted/testdata/`:
+yum/dnf has no client push protocol, so upload is an admin-API call (curl),
+not an ecosystem route; the consumer side is the real client. Create a
+hosted registry, then upload the test RPM checked in at
+`internal/rpmhosted/testdata/`:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"name":"Mine","slug":"mine","upstream_base":"https://example.invalid/unused","kind":"published"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams
-# -> 201, "kind":"published"; note the "id"
+  -d '{"ecosystem":"rpm","kind":"hosted","slug":"mine"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+# -> 201, note the "id"
 
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
   -F "rpm=@internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams/<upstream-id>/packages
-# -> {"ok":true}  (201)
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/rpm-packages
+# -> {"ok":true,"filename":"kurra-test-1.0.0-1.noarch.rpm",...,"snapshot_state":"active"}  (201)
 
-# repodata is generated from DB rows on every read — always unsigned
+# repodata is generated by kurra, and its files are named by checksum
 curl -sk -H "Authorization: $BASIC" https://localhost:8080/rpm/mine/repodata/repomd.xml
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/rpm/mine/repodata/primary.xml.gz | gunzip
+curl -sk -H "Authorization: $BASIC" \
+  https://localhost:8080/rpm/mine/repodata/<sha256-from-repomd>-primary.xml.gz | gunzip
 # -> a <package> element for kurra-test
 
 curl -sk -o /tmp/kurra-test.rpm -H "Authorization: $BASIC" \
@@ -176,15 +152,15 @@ curl -sk -o /tmp/kurra-test.rpm -H "Authorization: $BASIC" \
 cmp /tmp/kurra-test.rpm internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm
 # -> identical bytes
 
-# Re-uploading the same NEVRA is rejected — immutable once published
+# Re-uploading the same NEVRA is rejected: immutable once published
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
   -F "rpm=@internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams/<upstream-id>/packages
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/rpm-packages
 # -> 409
 ```
 
-Install it with real dnf (verified; `repo_gpgcheck=0` because kurra never
-signs `repomd.xml`, `gpgcheck=0` because the fixture is unsigned):
+Install it with real dnf (`repo_gpgcheck=0` because the registry has no
+tenant signing, `gpgcheck=0` because the fixture is unsigned):
 
 ```sh
 real_client -v "$PWD/internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm:/fixture.rpm:ro" \
@@ -201,26 +177,37 @@ REPO
   rpm -q kurra-test"
 ```
 
-`gpgcheck=1` only works if the tenant signed their own packages and
-imported their public key client-side (not verified). A rejected duplicate
-upload (409) leaves the existing package's stored file untouched. This is
-`tests/scripts/functional-rpm-publish.sh`.
+A rejected duplicate upload (409) leaves the existing package's stored file
+untouched. This is `tests/scripts/functional-rpm-publish.sh`.
 
-Confirm with `../README.md`'s usage check — a tenant's own published
-packages are tracked under `Ecosystem` `"rpm-published"`, separately from
-the `"rpm"` mirror above.
+Confirm with `../README.md`'s usage check: a tenant's own hosted packages
+are tracked under `Ecosystem` `"rpm-published"`, separately from the `"rpm"`
+mirror above.
+
+### Tenant-signed repodata
+
+Set `"settings":{"signing":"tenant"}` when creating the registry and
+register the public key (`POST .../registries/<registry-id>/signing-keys`,
+armored key in the body). Each upload then leaves a pending `repomd.xml`
+that is not served until its signature is accepted:
+
+```sh
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/rpm/pending-repomd -o repomd.xml
+gpg --detach-sign --armor repomd.xml
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X PUT --data-binary @repomd.xml.asc \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/rpm/pending-repomd/signature
+# -> 200; /rpm/<slug>/repodata/repomd.xml and repomd.xml.asc are now served
+```
+
+dnf then uses `repo_gpgcheck=1` with
+`gpgkey=https://x:<token>@host/rpm/<slug>/repodata/repomd.xml.key` (dnf does
+not send the repository credentials when it fetches the key).
 
 ## Known simplifications
 
-- Not verified: yum on non-Fedora distributions; dnf `gpgcheck=1` against
-  a tenant-signed package. (dnf5 accepts kurra's generated `repodata/`.)
-- Published `filelists.xml`/`other.xml` are near-empty, and `primary.xml`
-  has no `header-range`.
-- **Requires extraction is unproven**: a plain `Requires: bash >= 4.0` was
-  once observed missing from a Fedora-built test package's parsed
-  requires; cause not investigated, and the real-dnf fixture has no
-  explicit `Requires`, so not re-checked.
-- Published repos are always unsigned (`repo_gpgcheck=0`); there is no
-  `repomd.xml.asc` for them.
+- Not verified: yum on non-Fedora distributions and zypper.
+- Hosted repodata is regenerated whole from the ready packages on each
+  upload.
 - Client-certificate upstream auth is unsupported.
-- Slug uniqueness is per-tenant, not global.
+- Slug uniqueness is per-tenant and ecosystem, not global.

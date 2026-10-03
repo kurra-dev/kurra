@@ -726,8 +726,8 @@ definitions:
     properties:
       kind:
         description: |-
-          Kind is "mirror" (the default, when omitted) or "published" — see
-          rpmupstream.Upstream.Kind's doc.
+          Kind is "mirror" (the default, when omitted). "published" is refused:
+          hosted packages belong to a hosted registry.
         type: string
       name:
         type: string
@@ -1811,13 +1811,10 @@ definitions:
         type: string
       kind:
         description: |-
-          Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
-          existed before this field did) or KindPublished (kurra is the
-          origin: internal/api/rpm.go dispatches every request for this
-          upstream to Deps.RPMHosted.ServePath instead of proxying
-          anything — see that method's doc and
-          docs/rpm/README.md). Same one-row,
-          one-admin-resource shape as composerupstream.Upstream.Kind.
+          Kind is KindMirror. KindPublished is a leftover of rows created
+          before hosted packages moved to hosted registries
+          (internal/registries); new ones are refused. The /rpm routes are
+          served from registries now, so no row of either kind answers requests.
         type: string
       name:
         type: string
@@ -1834,9 +1831,6 @@ definitions:
           UpstreamBase is the real repository's base URL, e.g.
           "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64".
           repodata/ and package paths are resolved relative to this.
-          Meaningless when Kind is KindPublished — same "still required,
-          never read for that kind" posture as
-          composerupstream.Upstream.UpstreamBase's doc.
         type: string
     type: object
   Registry:
@@ -9938,6 +9932,175 @@ paths:
       summary: Restore a removed registry
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "rpm" (the .rpm file itself:
+        every field is read from its own header, nothing else is taken from the
+        request). A file that is not a valid rpm, or whose signature does not verify
+        against a key registered on the registry, is a 422; an unsigned package is
+        accepted. The same name, version, release and architecture cannot be uploaded
+        twice, whatever the epoch, nor again after it was removed. kurra regenerates the
+        registry's repodata: the registry serves it at once, or, with tenant signing, once
+        the signature of the pending repomd.xml is uploaded.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted RPM registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: The .rpm file
+        in: formData
+        name: rpm
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok, name, epoch, version, release, arch, filename, sha256,
+            snapshot_revision, snapshot_state}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: missing rpm form field'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: package already published or removed, upload in
+            progress, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: rpm file too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid rpm file or signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload an RPM package to a hosted registry
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm/pending-repomd:
+    get:
+      description: |-
+        Requires the `admin` role on `tenant_id`. With tenant signing, every upload
+        generates a repomd.xml that is not served until its detached signature is
+        uploaded. The body is that repomd.xml, exactly the bytes to sign; the
+        X-Kurra-Snapshot-Revision header names its revision. A newer upload replaces
+        the pending repomd.xml, so sign the latest one. kurra never signs.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted RPM registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - text/xml
+      responses:
+        "200":
+          description: repomd.xml
+          schema:
+            type: string
+        "404":
+          description: 'not_found: unknown registry, or nothing is waiting for a signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry does not use tenant signing'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Fetch the repomd.xml a hosted RPM registry is waiting to have signed
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm/pending-repomd/signature:
+    put:
+      consumes:
+      - application/octet-stream
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. The body is the detached OpenPGP signature
+        (armored or binary) of the pending repomd.xml. kurra verifies it against the
+        public keys registered on the registry, never signs, and on success serves the
+        repomd.xml with this signature, byte for byte, as repodata/repomd.xml.asc.
+        The optional `revision` query parameter names the revision that was signed: a
+        different pending revision, or a signature that verifies an older repomd.xml,
+        is a 409 (a newer upload replaced the one that was signed). A signature that
+        does not verify against any registered key is a 422.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted RPM registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Revision of the repomd.xml that was signed
+        in: query
+        name: revision
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{ok, revision, state, signed_by}'
+          schema:
+            type: object
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry, or nothing is waiting for a signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: stale_pending, or the registry does not use tenant
+            signing'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: signature too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: the signature does not verify'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload the signature of a hosted RPM registry's pending repomd.xml
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}:
     delete:
       description: |-
@@ -11413,54 +11576,6 @@ paths:
       summary: Delete an rpm upstream
       tags:
       - upstreams
-  /api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}/packages:
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`, a license that includes hosted
-        registries for the organization, and an upstream_id naming one of the
-        tenant's own RPM upstreams with kind "published". Multipart form: "rpm" (the
-        .rpm file itself — every field below is parsed straight out of its own
-        header, nothing else is taken from the request).
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: RPM upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: '{ok: true}'
-          schema:
-            type: object
-        "400":
-          description: 'bad_request: missing rpm form field'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: this exact NEVRA already published'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: upstream is not a published upstream, or
-            invalid rpm file'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Upload a tenant's own published RPM package
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-
@@ -15463,15 +15578,24 @@ paths:
       summary: PyPI simple index
       tags:
       - pypi
-  /rpm/{path}:
+  /rpm/{slug}/{path}:
     get:
       description: |-
-        path is "{upstream_slug}/{rest}", where rest is an ordinary
-        repository-relative path: repodata/repomd.xml[.asc] is live-proxied,
-        mutable, and never cached; every other repodata/ file and every package
-        file is cache-through, immutable once published.
+        path is the repository-relative path after the registry slug. A hosted
+        registry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and
+        repodata/repomd.xml.key (with tenant signing), the checksum-named
+        repodata/{sha256}-{primary,filelists,other}.xml.gz files and
+        Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
+        with tenant signing nothing is served until the first signature is accepted.
+        A mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every
+        other repodata/ file and package file cache-through.
       parameters:
-      - description: '{upstream_slug}/{repository-relative path}'
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: repository-relative path
         in: path
         name: path
         required: true
@@ -15486,11 +15610,62 @@ paths:
           schema:
             type: string
         "404":
-          description: unknown rpm upstream, or unrecognized route
+          description: unknown registry or unrecognized route
+          schema:
+            type: string
+        "405":
+          description: HEAD on a mirror
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream or storage unavailable
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: yum/dnf repository protocol
+      tags:
+      - rpm
+    head:
+      description: |-
+        path is the repository-relative path after the registry slug. A hosted
+        registry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and
+        repodata/repomd.xml.key (with tenant signing), the checksum-named
+        repodata/{sha256}-{primary,filelists,other}.xml.gz files and
+        Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
+        with tenant signing nothing is served until the first signature is accepted.
+        A mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every
+        other repodata/ file and package file cache-through.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: repository-relative path
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: repomd.xml bytes, or the requested repodata/package file
+          schema:
+            type: object
+        "400":
+          description: invalid rpm path
+          schema:
+            type: string
+        "404":
+          description: unknown registry or unrecognized route
+          schema:
+            type: string
+        "405":
+          description: HEAD on a mirror
+          schema:
+            type: string
+        "502":
+          description: upstream or storage unavailable
           schema:
             type: string
       security:
