@@ -90,7 +90,7 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // every other repodata/ file, and every package file outside repodata/,
 // is cache-through, immutable once published. A resolved upstream with
 // Kind=="published" (see rpmupstream.Upstream.Kind's doc) skips all of
-// that and dispatches unconditionally to Deps.RPMPublish.ServePath
+// that and dispatches unconditionally to Deps.RPMHosted.ServePath
 // instead — there's no mirror to proxy for that row at all. See
 // docs/rpm/README.md.
 //
@@ -132,7 +132,7 @@ func rpmHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if up.Kind == rpmupstream.KindPublished {
-			if deps.RPMPublish == nil || !deps.RPMPublish.ServePath(c, principal, up.ID, slug, rest) {
+			if deps.RPMHosted == nil || !deps.RPMHosted.ServePath(c, principal, up.ID, slug, rest) {
 				c.String(http.StatusNotFound, "unknown rpm route")
 			}
 			return

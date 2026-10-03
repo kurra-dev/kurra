@@ -67,7 +67,7 @@ type Upstream struct {
 	// Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
 	// existed before this field did) or KindPublished (kurra is the
 	// origin: internal/api/rpm.go dispatches every request for this
-	// upstream to Deps.RPMPublish.ServePath instead of proxying
+	// upstream to Deps.RPMHosted.ServePath instead of proxying
 	// anything — see that method's doc and
 	// docs/rpm/README.md). Same one-row,
 	// one-admin-resource shape as composerupstream.Upstream.Kind.

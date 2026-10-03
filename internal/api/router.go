@@ -233,16 +233,18 @@ type ComposerHosted interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
-// RPMPublishExtension optionally serves a tenant's own published RPM
-// repository — see Deps.RPMPublish's doc. Same Group C shape and same
-// reasoning as ComposerHosted: RPM/yum (like apt/composer) has
-// no single fixed mirror to shadow-check, so rpmHandler dispatches every
-// request for a Kind=="published" rpmupstream.Upstream row
-// unconditionally to ServePath, which fans out across that upstream's
+// RPMHosted serves a tenant's own published RPM repository — see
+// Deps.RPMHosted's doc. Same shape and same reasoning as ComposerHosted:
+// RPM/yum (like apt/composer) has no single fixed mirror to shadow-check,
+// so rpmHandler dispatches every request for a Kind=="published"
+// rpmupstream.Upstream row unconditionally to ServePath, which fans out
+// across that upstream's
 // repodata/{repomd.xml,primary.xml.gz,filelists.xml.gz,other.xml.gz} and
 // Packages/... paths itself. served has the identical meaning as
-// ComposerHosted.ServePath's own doc.
-type RPMPublishExtension interface {
+// ComposerHosted.ServePath's own doc. The implementation
+// (internal/rpmhosted) imports this package, so the router reaches it
+// through this interface rather than importing it.
+type RPMHosted interface {
 	ServePath(c *gin.Context, principal auth.Principal, upstreamID, slug, repoRelativePath string) (served bool)
 }
 
@@ -616,12 +618,10 @@ type Deps struct {
 	// upstream on every cached download.
 	RubyGemsVersions *RubyGemsVersionsCache
 
-	// RPMPublish optionally serves a tenant's own published RPM
-	// upstreams (rows with Kind=="published") — same nil-default posture
-	// as the other publish extensions. A real implementation is an enterprise-only
-	// capability — see RPMPublishExtension's doc and
-	// the architecture doc's "Extending kurra" section.
-	RPMPublish RPMPublishExtension
+	// RPMHosted serves a tenant's own published RPM upstreams (rows with
+	// Kind=="published"). cmd/kurra always sets it; when nil (router tests
+	// that don't exercise publishing) such an upstream answers 404.
+	RPMHosted RPMHosted
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),

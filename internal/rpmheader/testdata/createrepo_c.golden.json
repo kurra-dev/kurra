@@ -1,0 +1,3167 @@
+{
+ "cavtest.centos-release-as-2.1AS-4.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 50968,
+  "build_time": 1079406224,
+  "changelog": [],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [
+    [
+     "rawhide-release",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "redhat-release",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "centos-release",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "centos-release-as",
+     "EQ",
+     "0",
+     "2.1AS",
+     "4",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/etc/centos-release",
+    ""
+   ],
+   [
+    "/etc/issue",
+    ""
+   ],
+   [
+    "/etc/issue.net",
+    ""
+   ],
+   [
+    "/etc/redhat-release",
+    ""
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS",
+    "dir"
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS/COPYING",
+    ""
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS/README-i386",
+    ""
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS/RELEASE-NOTES-i386",
+    ""
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS/RPM-GPG-KEY",
+    ""
+   ],
+   [
+    "/usr/share/doc/centos-release-as-2.1AS/autorun-template",
+    ""
+   ]
+  ],
+  "header_end": 3110,
+  "header_start": 344,
+  "installed": 49335,
+  "license": "GPL",
+  "name": "centos-release-as",
+  "primary_files": [
+   [
+    "/etc/centos-release",
+    ""
+   ],
+   [
+    "/etc/issue",
+    ""
+   ],
+   [
+    "/etc/issue.net",
+    ""
+   ],
+   [
+    "/etc/redhat-release",
+    ""
+   ]
+  ],
+  "release": "4",
+  "summary": "The Centos release file.",
+  "version": "2.1AS"
+ },
+ "cavtest.epel-release-7-5.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 26088,
+  "build_time": 1416932778,
+  "changelog": [
+   {
+    "author": "Dennis Gilmore <dennis@ausil.us> - 7-0.1",
+    "date": 1387195200
+   },
+   {
+    "author": "Kevin Fenzi <kevin@scrye.com> 7-0.2",
+    "date": 1403092800
+   },
+   {
+    "author": "Dennis Gilmore <dennis@ausil.us> - 7-1",
+    "date": 1409227200
+   },
+   {
+    "author": "Kevin Fenzi <kevin@scrye.com> 7-2",
+    "date": 1409659200
+   },
+   {
+    "author": "Rex Dieter <rdieter@fedoraproject.org> 7-3",
+    "date": 1416571200
+   },
+   {
+    "author": "Rex Dieter <rdieter@fedoraproject.org> 7-4",
+    "date": 1416571201
+   },
+   {
+    "author": "Rex Dieter <rdieter@fedoraproject.org> 7-5",
+    "date": 1416916800
+   }
+  ],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "config(epel-release)",
+     "EQ",
+     "0",
+     "7",
+     "5",
+     ""
+    ],
+    [
+     "epel-release",
+     "EQ",
+     "0",
+     "7",
+     "5",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [
+    [
+     "redhat-release",
+     "GE",
+     "0",
+     "7",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-7",
+    ""
+   ],
+   [
+    "/etc/yum.repos.d/epel-testing.repo",
+    ""
+   ],
+   [
+    "/etc/yum.repos.d/epel.repo",
+    ""
+   ],
+   [
+    "/usr/lib/rpm/macros.d/macros.epel",
+    ""
+   ],
+   [
+    "/usr/lib/systemd/system-preset/90-epel.preset",
+    ""
+   ],
+   [
+    "/usr/share/doc/epel-release-7",
+    "dir"
+   ],
+   [
+    "/usr/share/doc/epel-release-7/GPL",
+    ""
+   ]
+  ],
+  "header_end": 4884,
+  "header_start": 1384,
+  "installed": 24914,
+  "license": "GPLv2",
+  "name": "epel-release",
+  "primary_files": [
+   [
+    "/etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-7",
+    ""
+   ],
+   [
+    "/etc/yum.repos.d/epel-testing.repo",
+    ""
+   ],
+   [
+    "/etc/yum.repos.d/epel.repo",
+    ""
+   ]
+  ],
+  "release": "5",
+  "summary": "Extra Packages for Enterprise Linux repository configuration",
+  "version": "7"
+ },
+ "distro.hunspell-de-20240224-5.fc44.noarch.hdr.rpm": {
+  "arch": "noarch",
+  "archive": 13189760,
+  "build_time": 1768632156,
+  "changelog": [
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20161207-7",
+    "date": 1705752000
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20161207-8",
+    "date": 1706097600
+   },
+   {
+    "author": "Sandro Mani <manisandro@gmail.com> - 20240224-1",
+    "date": 1708776000
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20240224-2",
+    "date": 1721304000
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20240224-3",
+    "date": 1737115200
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20240224-4",
+    "date": 1753358400
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 20240224-5",
+    "date": 1768564800
+   }
+  ],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "hunspell-de",
+     "EQ",
+     "0",
+     "20240224",
+     "5.fc44",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [
+    [
+     "hunspell-filesystem",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [],
+   "supplements": [
+    [
+     "(hunspell and langpacks-de)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/usr/share/doc/hunspell-de",
+    "dir"
+   ],
+   [
+    "/usr/share/doc/hunspell-de/README_de_DE_frami.txt",
+    ""
+   ],
+   [
+    "/usr/share/doc/hunspell-de/README_extension_owner.txt",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_AT.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_AT.dic",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_BE.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_BE.dic",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_CH.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_CH.dic",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_DE.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_DE.dic",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_LI.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_LI.dic",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_LU.aff",
+    ""
+   ],
+   [
+    "/usr/share/hunspell/de_LU.dic",
+    ""
+   ],
+   [
+    "/usr/share/licenses/hunspell-de",
+    "dir"
+   ],
+   [
+    "/usr/share/licenses/hunspell-de/COPYING_GPLv2",
+    ""
+   ],
+   [
+    "/usr/share/licenses/hunspell-de/COPYING_GPLv3",
+    ""
+   ]
+  ],
+  "header_end": 10269,
+  "header_start": 4504,
+  "installed": 13186966,
+  "license": "GPL-2.0-only OR GPL-3.0-only",
+  "name": "hunspell-de",
+  "primary_files": [],
+  "release": "5.fc44",
+  "summary": "German hunspell dictionaries",
+  "version": "20240224"
+ },
+ "distro.langpacks-core-de-4.3-1.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 700,
+  "build_time": 1773052460,
+  "changelog": [
+   {
+    "author": "Jens Petersen <petersen@redhat.com> - 4.1-1",
+    "date": 1718798400
+   },
+   {
+    "author": "Parag Nemade <pnemade AT redhat DOT com> - 4.1-2",
+    "date": 1721217600
+   },
+   {
+    "author": "Akira TAGOH <tagoh@redhat.com> - 4.1-3",
+    "date": 1723550400
+   },
+   {
+    "author": "Akira TAGOH <tagoh@redhat.com> - 4.2-1",
+    "date": 1729598400
+   },
+   {
+    "author": "Mike FABIAN <mfabian@redht.com> - 4.2-2",
+    "date": 1731585600
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 4.2-3",
+    "date": 1737115200
+   },
+   {
+    "author": "Yaakov Selkowitz <yselkowi@redhat.com> - 4.2-4",
+    "date": 1737460800
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 4.2-5",
+    "date": 1753358400
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 4.2-6",
+    "date": 1768564800
+   },
+   {
+    "author": "Jens Petersen <petersen@redhat.com> - 4.3-1",
+    "date": 1772452800
+   }
+  ],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "langpacks-core-de",
+     "EQ",
+     "0",
+     "4.3",
+     "1.fc44",
+     ""
+    ],
+    [
+     "metainfo()",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "metainfo(org.fedoraproject.LangPack-Core-de.metainfo.xml)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [
+    [
+     "default-fonts-de",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/usr/share/metainfo/org.fedoraproject.LangPack-Core-de.metainfo.xml",
+    ""
+   ]
+  ],
+  "header_end": 8721,
+  "header_start": 4504,
+  "installed": 396,
+  "license": "GPL-2.0-or-later",
+  "name": "langpacks-core-de",
+  "primary_files": [],
+  "release": "1.fc44",
+  "summary": "German langpacks core meta-package",
+  "version": "4.3"
+ },
+ "distro.tzdata-java-2026c-2.fc44.noarch.hdr.rpm": {
+  "arch": "noarch",
+  "archive": 102508,
+  "build_time": 1789666700,
+  "changelog": [
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2025a-1",
+    "date": 1738670400
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2025b-1",
+    "date": 1743076800
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 2025b-2",
+    "date": 1753444800
+   },
+   {
+    "author": "jiri vanek <jvanek@redhat.com> - 2025b-3",
+    "date": 1753790400
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2025c-1",
+    "date": 1765713600
+   },
+   {
+    "author": "Fedora Release Engineering <releng@fedoraproject.org> - 2025c-2",
+    "date": 1768651200
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2026a-1",
+    "date": 1773403200
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2026b-1",
+    "date": 1778673600
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2026c-1",
+    "date": 1786363200
+   },
+   {
+    "author": "Patsy Griffin <patsy@redhat.com> - 2026c-2",
+    "date": 1789646400
+   }
+  ],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "tzdata-java",
+     "EQ",
+     "0",
+     "2026c",
+     "2.fc44",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/usr/share/javazi-1.8",
+    "dir"
+   ],
+   [
+    "/usr/share/javazi-1.8/tzdb.dat",
+    ""
+   ]
+  ],
+  "header_end": 9409,
+  "header_start": 4504,
+  "installed": 102104,
+  "license": "LicenseRef-Fedora-Public-Domain AND (GPL-2.0-only WITH ClassPath-exception-2.0)",
+  "name": "tzdata-java",
+  "primary_files": [],
+  "release": "2.fc44",
+  "summary": "Timezone data for Java",
+  "version": "2026c"
+ },
+ "unsigned-v4.vfy-big-1.0-1.noarch.hdr.rpm": {
+  "arch": "noarch",
+  "archive": 4295000164,
+  "build_time": 1790903157,
+  "changelog": [],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "vfy-big",
+     "EQ",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/opt/vfy-big/huge.img",
+    ""
+   ],
+   [
+    "/opt/vfy-big/small.txt",
+    ""
+   ]
+  ],
+  "header_end": 6641,
+  "header_start": 4504,
+  "installed": 4295000006,
+  "license": "MIT",
+  "name": "vfy-big",
+  "primary_files": [],
+  "release": "1",
+  "summary": "File over 4 GiB",
+  "version": "1.0"
+ },
+ "unsigned-v4.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 1220,
+  "build_time": 1790903133,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 8889,
+  "header_start": 4504,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "unsigned-v4.vfy-sup-1.0-1.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 268,
+  "build_time": 1790903132,
+  "changelog": [],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "vfy-sup",
+     "EQ",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [],
+   "suggests": [],
+   "supplements": [
+    [
+     "(vfy-rich and langpacks-de)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-base",
+     "GE",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/usr/share/vfy-sup/readme",
+    ""
+   ]
+  ],
+  "header_end": 6641,
+  "header_start": 4504,
+  "installed": 3,
+  "license": "MIT",
+  "name": "vfy-sup",
+  "primary_files": [],
+  "release": "1",
+  "summary": "Supplements only",
+  "version": "1.0"
+ },
+ "unsigned-v6.vfy-big-1.0-1.noarch.hdr.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903200,
+  "changelog": [],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "vfy-big",
+     "EQ",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [],
+   "suggests": [],
+   "supplements": []
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/opt/vfy-big/huge.img",
+    ""
+   ],
+   [
+    "/opt/vfy-big/small.txt",
+    ""
+   ]
+  ],
+  "header_end": 7034,
+  "header_start": 4456,
+  "installed": 4295000006,
+  "license": "MIT",
+  "name": "vfy-big",
+  "primary_files": [],
+  "release": "1",
+  "summary": "File over 4 GiB",
+  "version": "1.0"
+ },
+ "unsigned-v6.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903140,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 9321,
+  "header_start": 4456,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "unsigned-v6.vfy-sup-1.0-1.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903140,
+  "changelog": [],
+  "deps": {
+   "conflicts": [],
+   "enhances": [],
+   "obsoletes": [],
+   "provides": [
+    [
+     "vfy-sup",
+     "EQ",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "recommends": [],
+   "requires": [],
+   "suggests": [],
+   "supplements": [
+    [
+     "(vfy-rich and langpacks-de)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-base",
+     "GE",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "0",
+  "files": [
+   [
+    "/usr/share/vfy-sup/readme",
+    ""
+   ]
+  ],
+  "header_end": 7045,
+  "header_start": 4456,
+  "installed": 3,
+  "license": "MIT",
+  "name": "vfy-sup",
+  "primary_files": [],
+  "release": "1",
+  "summary": "Supplements only",
+  "version": "1.0"
+ },
+ "v4-ed-hdr.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 1220,
+  "build_time": 1790903133,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 8889,
+  "header_start": 4504,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v4-rsa-hdr.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 1220,
+  "build_time": 1790903133,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 8889,
+  "header_start": 4504,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v4-rsa-plusv6.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 1220,
+  "build_time": 1790903133,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 8889,
+  "header_start": 4504,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v4-rsa-v3payload.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 1220,
+  "build_time": 1790903133,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 8889,
+  "header_start": 4504,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v6-ed.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903140,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 9321,
+  "header_start": 4456,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v6-rsa-plusv4.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903140,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 9321,
+  "header_start": 4456,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ },
+ "v6-rsa.vfy-rich-2.5_git1-7.fc44.noarch.rpm": {
+  "arch": "noarch",
+  "archive": 0,
+  "build_time": 1790903140,
+  "changelog": [
+   {
+    "author": "Other Person <o@example.invalid> - 3:2.5-1",
+    "date": 1756728000
+   },
+   {
+    "author": "Verifier <v@example.invalid> - 3:2.5^git1-7",
+    "date": 1759233600
+   }
+  ],
+  "deps": {
+   "conflicts": [
+    [
+     "vfy-conf",
+     "LT",
+     "0",
+     "2.0",
+     "",
+     ""
+    ]
+   ],
+   "enhances": [
+    [
+     "vfy-enh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "obsoletes": [
+    [
+     "vfy-old",
+     "LE",
+     "0",
+     "1.0",
+     "1",
+     ""
+    ]
+   ],
+   "provides": [
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7",
+     ""
+    ],
+    [
+     "config(vfy-rich)",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-rich",
+     "EQ",
+     "3",
+     "2.5^git1",
+     "7.fc44",
+     ""
+    ],
+    [
+     "vfy-virtual",
+     "EQ",
+     "0",
+     "2.5",
+     "",
+     ""
+    ]
+   ],
+   "recommends": [
+    [
+     "vfy-rec",
+     "GT",
+     "0",
+     "1.0",
+     "",
+     ""
+    ]
+   ],
+   "requires": [
+    [
+     "(vfy-a if vfy-b)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "(vfy-c >= 1.2 or vfy-d)",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/opt/vfy/helper",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "/usr/bin/sh",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "coreutils",
+     "GE",
+     "0",
+     "8.0",
+     "",
+     "1"
+    ],
+    [
+     "shadow-utils",
+     "",
+     "",
+     "",
+     "",
+     "1"
+    ],
+    [
+     "vfy-plain",
+     "EQ",
+     "1",
+     "2.0",
+     "3",
+     ""
+    ],
+    [
+     "vfy-preun",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "vfy-rich-data",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "suggests": [
+    [
+     "vfy-sugg",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "supplements": [
+    [
+     "vfy-supp",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "epoch": "3",
+  "files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/opt/vfy",
+    "dir"
+   ],
+   [
+    "/opt/vfy/helper",
+    ""
+   ],
+   [
+    "/opt/vfy/link",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ],
+   [
+    "/usr/share/doc/vfy-rich/README",
+    ""
+   ],
+   [
+    "/var/lib/vfy",
+    "dir"
+   ],
+   [
+    "/var/lib/vfy/state",
+    "ghost"
+   ]
+  ],
+  "header_end": 9321,
+  "header_start": 4456,
+  "installed": 64,
+  "license": "MIT AND Apache-2.0",
+  "name": "vfy-rich",
+  "primary_files": [
+   [
+    "/etc/vfy",
+    "dir"
+   ],
+   [
+    "/etc/vfy/rich.conf",
+    ""
+   ],
+   [
+    "/usr/bin/vfy-rich",
+    ""
+   ]
+  ],
+  "release": "7.fc44",
+  "summary": "Rich deps and everything",
+  "version": "2.5^git1"
+ }
+}

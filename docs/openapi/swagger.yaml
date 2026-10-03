@@ -1814,7 +1814,7 @@ definitions:
           Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
           existed before this field did) or KindPublished (kurra is the
           origin: internal/api/rpm.go dispatches every request for this
-          upstream to Deps.RPMPublish.ServePath instead of proxying
+          upstream to Deps.RPMHosted.ServePath instead of proxying
           anything — see that method's doc and
           docs/rpm/README.md). Same one-row,
           one-admin-resource shape as composerupstream.Upstream.Kind.
@@ -11416,8 +11416,8 @@ paths:
   /api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}/packages:
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`, a license that includes private
-        registry hosting for the organization, and an upstream_id naming one of the
+        Requires the `admin` role on `tenant_id`, a license that includes hosted
+        registries for the organization, and an upstream_id naming one of the
         tenant's own RPM upstreams with kind "published". Multipart form: "rpm" (the
         .rpm file itself — every field below is parsed straight out of its own
         header, nothing else is taken from the request).
@@ -11461,7 +11461,6 @@ paths:
       summary: Upload a tenant's own published RPM package
       tags:
       - publish
-      - enterprise
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-

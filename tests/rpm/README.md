@@ -2,8 +2,8 @@
 
 Validates kurra's yum/dnf (RPM repository format) pull-through cache
 (`internal/registry/rpm`, `internal/api/rpm.go`), its tenant-configured
-upstream admin API (`internal/rpmupstream`), and (enterprise-only)
-self-hosted publish (`enterprise/rpmpublish`). See
+upstream admin API (`internal/rpmupstream`), and self-hosted publish
+(`internal/rpmhosted`). See
 [docs/rpm/README.md](../../docs/rpm/README.md) for the full design.
 
 **Verified with a real client** (2026-09-29): dnf5 (the `fedora:latest`
@@ -142,17 +142,17 @@ gpgkey=https://download.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-9
 repo_gpgcheck=0
 ```
 
-## Publish flow (enterprise-only — `make dev-up-ee`)
+## Publish flow
 
 Self-hosted publish — a tenant's own RPMs, kurra as *origin* — is gated
-behind `entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build
-never has it; bring up `make dev-up-ee` (mints a fully-featured local dev
-license — see `make/Makefile.enterprise.mk`).
+behind `entitlement.FeatureHostedRegistry`. A stack without that license
+refuses uploads with 403; `make dev-up-ee` mints a fully-featured local
+dev license (see `make/Makefile.enterprise.mk`).
 
 yum/dnf has no client push protocol, so upload is an admin-API call
 (curl), not an ecosystem route; the consumer side is the real client. Create a `published` upstream (`upstream_base` is
 still required but never read for this kind), then upload the test RPM
-checked in at `enterprise/rpmpublish/testdata/`:
+checked in at `internal/rpmhosted/testdata/`:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
@@ -162,7 +162,7 @@ curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
 # -> 201, "kind":"published"; note the "id"
 
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
-  -F "rpm=@enterprise/rpmpublish/testdata/kurra-test-1.0.0-1.noarch.rpm" \
+  -F "rpm=@internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm" \
   https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams/<upstream-id>/packages
 # -> {"ok":true}  (201)
 
@@ -173,12 +173,12 @@ curl -sk -H "Authorization: $BASIC" https://localhost:8080/rpm/mine/repodata/pri
 
 curl -sk -o /tmp/kurra-test.rpm -H "Authorization: $BASIC" \
   https://localhost:8080/rpm/mine/Packages/kurra-test-1.0.0-1.noarch.rpm
-cmp /tmp/kurra-test.rpm enterprise/rpmpublish/testdata/kurra-test-1.0.0-1.noarch.rpm
+cmp /tmp/kurra-test.rpm internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm
 # -> identical bytes
 
 # Re-uploading the same NEVRA is rejected — immutable once published
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  -F "rpm=@enterprise/rpmpublish/testdata/kurra-test-1.0.0-1.noarch.rpm" \
+  -F "rpm=@internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm" \
   https://localhost:8080/api/v1/tenants/<tenant-id>/rpm-upstreams/<upstream-id>/packages
 # -> 409
 ```
@@ -187,7 +187,7 @@ Install it with real dnf (verified; `repo_gpgcheck=0` because kurra never
 signs `repomd.xml`, `gpgcheck=0` because the fixture is unsigned):
 
 ```sh
-real_client -v "$PWD/enterprise/rpmpublish/testdata/kurra-test-1.0.0-1.noarch.rpm:/fixture.rpm:ro" \
+real_client -v "$PWD/internal/rpmhosted/testdata/kurra-test-1.0.0-1.noarch.rpm:/fixture.rpm:ro" \
   fedora:latest bash -c "
   cat > /etc/yum.repos.d/kurra.repo <<REPO
 [kurra]

@@ -214,6 +214,8 @@ import (
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/rpmhosted"
+	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
 	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
@@ -1173,12 +1175,20 @@ func main() {
 		}
 	}()
 
-	// Hosting a tenant's own published RPM packages is likewise an
-	// enterprise-only capability — nil in the OSS build. See
-	// newRPMPublishExtension's _oss.go/_enterprise.go twins and
-	// api.RPMPublishExtension's doc. Same admin-API-only, per-upstream-row
-	// shape as Composer.
-	rpmPublish, extendRPMRoutes := newRPMPublishExtension(database, rpmUpstreamStore, gateway, usageStore, entitlementChecker)
+	// A tenant's own published RPM packages. Uploads check the
+	// hosted-registry entitlement per request; reads never do. Admin-API
+	// upload only, per-upstream-row, same shape as Composer.
+	rpmPackages := rpmpackagepg.New(database)
+	rpmHosted := &rpmhosted.Handler{
+		Store:        rpmPackages,
+		RPMUpstreams: rpmUpstreamStore,
+		Gateway:      gateway,
+		Usage:        usageStore,
+		Entitlement:  entitlementChecker,
+	}
+	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
+		rpmhosted.RegisterRoutes(admin, rpmPackages, rpmUpstreamStore, gateway, entitlementChecker)
+	}
 
 	// A tenant's own pushed gems. Pushes check the hosted-registry
 	// entitlement per request. `gem push` is a real client protocol, so
@@ -1508,7 +1518,7 @@ func main() {
 		TerraformHosted:  terraformHosted,
 		OCIHosted:        ociHosted,
 		ComposerHosted:   composerHosted,
-		RPMPublish:       rpmPublish,
+		RPMHosted:        rpmHosted,
 		RubyGemsHosted:   rubygemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,

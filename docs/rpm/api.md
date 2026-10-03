@@ -11,12 +11,12 @@ Under `/api/v1/tenants/{tenantID}`, `withAdminAuth` (Bearer) + RBAC:
 | `DELETE` | `/rpm-upstreams/{upstreamID}` | `upstreams:write` | Drops the row (`rpm_packages` rows cascade), then best-effort deletes any credential configured for it (`ecosystem:"rpm"` + this `upstream_id`): logged, not fatal. Does not GC cached mirror content or stored `.rpm` blobs. |
 | `POST` | `/credentials` | `admin` | `{"ecosystem":"rpm","upstream_id":"<rpm_upstreams.id>","scheme","secret"}`: see `internal/credential`. `upstream_id` is required here, since a tenant can have more than one rpm upstream: same posture as `docker`/`helm`/`apt`. |
 | `GET`/`DELETE` | `/credentials[/{id}]` | `read_only`/`admin` | Shared with every ecosystem. |
-| `POST` | `/rpm-upstreams/{upstreamID}/packages` | `rpm_packages:write` | **Enterprise-only** upload; see below. |
+| `POST` | `/rpm-upstreams/{upstreamID}/packages` | `rpm_packages:write` | Upload to a published upstream (needs the hosted-registry license); see below. |
 
 A new tenant is seeded one `mirror` upstream: name "EPEL 9", slug `epel`,
 `https://download.fedoraproject.org/pub/epel/9/Everything/x86_64`.
 
-### Upload a published package (enterprise-only)
+### Upload a published package
 
 `POST /api/v1/tenants/{tenantID}/rpm-upstreams/{upstreamID}/packages`,
 `multipart/form-data`, one field: `rpm` (the `.rpm` file). Everything
@@ -46,8 +46,8 @@ For a `mirror` upstream:
 | any other `repodata/...` file (e.g. `repodata/{sha256}-primary.xml.xz`) | yes | Cache-through: checksum-named, so immutable once published. |
 | anything else (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
 
-For a `published` upstream every request goes to the enterprise
-extension's `ServePath`; anything not listed is a 404 (`unknown rpm
+For a `published` upstream every request goes to the hosted
+handler's `ServePath`; anything not listed is a 404 (`unknown rpm
 route`):
 
 | `rest` | Notes |
