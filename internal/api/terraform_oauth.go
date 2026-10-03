@@ -79,6 +79,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -109,6 +110,34 @@ const (
 	terraformOAuthPortLow  = 10000
 	terraformOAuthPortHigh = 10010
 )
+
+// terraformClientIDFor is the client id the discovery document of a registry
+// hostname advertises: terraformOAuthClientID, plus the hostname when there is
+// one. A registry hostname serves no console, so the login steps run on the
+// console host and learn which registry the user is logging in to from the
+// client id, which the CLI, the console's confirmation screen and the token
+// request all hand back unchanged. The approval step checks the signed-in user
+// belongs to that registry's tenant, and the token request must present the
+// client id the code was issued for.
+func terraformClientIDFor(hostname string) string {
+	if hostname == "" {
+		return terraformOAuthClientID
+	}
+	return terraformOAuthClientID + ":" + hostname
+}
+
+// terraformClientHost reports whether clientID is one this server issues and
+// returns the registry hostname it names, empty for the bare client id.
+func terraformClientHost(clientID string) (hostname string, ok bool) {
+	if clientID == terraformOAuthClientID {
+		return "", true
+	}
+	hostname, found := strings.CutPrefix(clientID, terraformOAuthClientID+":")
+	if !found || hostname == "" || len(hostname) > 253 || strings.ToLower(hostname) != hostname || strings.ContainsAny(hostname, "/?# \t") {
+		return "", false
+	}
+	return hostname, true
+}
 
 // terraformAuthzRequest is the login protocol's authorization request,
 // parsed from either the GET query string (terraformAuthzHandler) or the
@@ -142,7 +171,7 @@ func terraformAuthzRequestFromValues(v url.Values) (terraformAuthzRequest, error
 	if req.State == "" {
 		return req, errors.New("missing state")
 	}
-	if req.ClientID != terraformOAuthClientID {
+	if _, ok := terraformClientHost(req.ClientID); !ok {
 		return req, fmt.Errorf("unknown client_id %q", req.ClientID)
 	}
 	// PKCE is mandatory in both Terraform's and OpenTofu's documented
@@ -262,7 +291,11 @@ type terraformAuthorizeBody struct {
 // @Failure		400	{object}	ErrorEnvelope	"invalid request"
 // @Failure		401	{object}	ErrorEnvelope	"no session or bearer token"
 // @Router			/oauth/terraform/authorize [post]
-func terraformAuthorizeHandler(c *gin.Context) {
+func terraformAuthorizeHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) { terraformAuthorize(c, deps) }
+}
+
+func terraformAuthorize(c *gin.Context, deps Deps) {
 	var body terraformAuthorizeBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		WriteError(c, http.StatusBadRequest, CodeBadRequest, "malformed request body")
@@ -285,6 +318,14 @@ func terraformAuthorizeHandler(c *gin.Context) {
 	// caller — this is what web/src/routes/terraform-authorize.tsx
 	// sends) or, harmlessly, a bearer token.
 	principal := c.MustGet(principalContextKey).(auth.Principal)
+
+	// A login for a registry hostname mints a token for the signed-in user's
+	// own tenant, so it is only offered when that is the registry's tenant.
+	if hostname, _ := terraformClientHost(req.ClientID); hostname != "" {
+		if !terraformLoginAllowed(c, deps, principal, hostname) {
+			return
+		}
+	}
 
 	code := signTerraformOAuthCode(terraformOAuthCode{
 		TenantID:      principal.TenantID,
@@ -376,6 +417,34 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			"token_type":   "bearer",
 		})
 	}
+}
+
+// terraformLoginAllowed checks that hostname is a Terraform registry and that
+// principal belongs to its tenant. It writes the error and reports false
+// otherwise.
+func terraformLoginAllowed(c *gin.Context, deps Deps, principal auth.Principal, hostname string) bool {
+	if deps.RegistryResolver == nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "registry logins are not available on this server")
+		return false
+	}
+	reg, err := deps.RegistryResolver.ResolveHost(c.Request.Context(), hostname)
+	switch {
+	case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
+		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
+		return false
+	case err != nil:
+		WriteInternalError(c, err, "resolve registry for terraform login")
+		return false
+	}
+	if reg.Ecosystem != registries.Terraform {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
+		return false
+	}
+	if reg.TenantID != principal.TenantID {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "you are signed in to a different tenant than the one that owns this registry")
+		return false
+	}
+	return true
 }
 
 func writeTerraformOAuthError(c *gin.Context, status int, code, description string) {

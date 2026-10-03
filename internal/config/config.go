@@ -439,6 +439,8 @@ type PublishLimits struct {
 	RubyGems int64
 
 	TerraformModule int64
+	// TerraformProvider caps one platform zip of a provider upload.
+	TerraformProvider int64
 
 	Composer int64
 }
@@ -471,6 +473,10 @@ const (
 	// protocol nor HCP Terraform documents an archive limit (UNVERIFIED);
 	// 100 MiB, in line with the npm and PyPI defaults.
 	DefaultTerraformModuleMaxUploadBytes int64 = 100 << 20
+	// DefaultTerraformProviderMaxUploadBytes caps one platform zip of a
+	// provider. Provider binaries are large (the AWS provider's zips are about
+	// 180 MB); 512 MiB leaves room to grow.
+	DefaultTerraformProviderMaxUploadBytes int64 = 512 << 20
 	// DefaultComposerMaxUploadBytes: Composer has no registry protocol for
 	// uploads and Packagist documents no archive limit (UNVERIFIED); 100 MiB,
 	// in line with the npm and PyPI defaults.
@@ -523,7 +529,8 @@ func Load() Config {
 
 			RubyGems: getEnvBytes("KURRA_RUBYGEMS_MAX_PUSH_BYTES", DefaultRubyGemsMaxPushBytes),
 
-			TerraformModule: getEnvBytes("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", DefaultTerraformModuleMaxUploadBytes),
+			TerraformModule:   getEnvBytes("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", DefaultTerraformModuleMaxUploadBytes),
+			TerraformProvider: getEnvBytes("KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES", DefaultTerraformProviderMaxUploadBytes),
 
 			Composer: getEnvBytes("KURRA_COMPOSER_MAX_UPLOAD_BYTES", DefaultComposerMaxUploadBytes),
 		},

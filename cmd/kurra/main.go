@@ -112,7 +112,7 @@
 // @tag.name					oci-distribution-spec
 // @tag.description			OCI Distribution Spec subset: a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
 // @tag.name					terraform
-// @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.
+// @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
 // @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
@@ -224,6 +224,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
+	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -717,11 +718,14 @@ func main() {
 	composerPackages := composerpackagepg.New(database)
 	nugetPackages := nugetpackagepg.New(database)
 	mavenPackages := mavenpackagepg.New(database)
+	terraformModules := terraformpackagepg.New(database)
+	terraformProviders := terraformpackagepg.NewProviders(database)
 	registryPurgeHooks := []registries.PurgeHook{
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
+		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
@@ -1032,18 +1036,21 @@ func main() {
 		}
 	}()
 
-	// A tenant's own uploaded Terraform modules. Uploads check the
-	// hosted-registry entitlement per request. The module registry protocol
-	// has no public write protocol, so the write side is an admin-API route.
-	terraformModuleHosted := &terraformhosted.Handler{
-		Store:          terraformpackagepg.New(database),
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Entitlement:    entitlementChecker,
-		MaxUploadBytes: cfg.PublishLimits.TerraformModule,
+	// The modules and providers of hosted Terraform registries. Uploads check
+	// the hosted-registry entitlement per request. The registry protocols have
+	// no public write API, so the write side is admin-API routes.
+	terraformHosted := &terraformhosted.Handler{
+		Store:                   terraformModules,
+		Providers:               terraformProviders,
+		SigningKeys:             signingkeyspg.New(database),
+		Gateway:                 gateway,
+		Usage:                   usageStore,
+		Entitlement:             entitlementChecker,
+		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
+		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,
 	}
-	extendTerraformModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		terraformModuleHosted.RegisterRoutes(admin)
+	extendTerraformRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		terraformHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// A tenant's own published Composer packages. The admin upload checks
@@ -1404,23 +1411,23 @@ func main() {
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
 
-		HelmRegistries:        helmRegistryExt,
-		NpmHosted:             npmHosted,
-		MavenHosted:           mavenHosted,
-		NuGetHosted:           nugetHosted,
-		CargoHosted:           cargoHosted,
-		PyPIHosted:            pypiHosted,
-		GoModuleHosted:        goModuleHosted,
-		TerraformModuleHosted: terraformModuleHosted,
-		ComposerHosted:        composerHosted,
-		RPMPublish:            rpmPublish,
-		RubyGemsHosted:        rubygemsHosted,
-		RubyGemsVersions:      api.NewRubyGemsVersionsCache(2*time.Minute, 32),
-		GitHubAuth:            githubAuth,
-		Sessions:              sessionStore,
-		Audit:                 auditLogger,
-		AuditStore:            auditpg.New(database),
-		DevLoginHandler:       devLoginHandler,
+		HelmRegistries:   helmRegistryExt,
+		NpmHosted:        npmHosted,
+		MavenHosted:      mavenHosted,
+		NuGetHosted:      nugetHosted,
+		CargoHosted:      cargoHosted,
+		PyPIHosted:       pypiHosted,
+		GoModuleHosted:   goModuleHosted,
+		TerraformHosted:  terraformHosted,
+		ComposerHosted:   composerHosted,
+		RPMPublish:       rpmPublish,
+		RubyGemsHosted:   rubygemsHosted,
+		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
+		GitHubAuth:       githubAuth,
+		Sessions:         sessionStore,
+		Audit:            auditLogger,
+		AuditStore:       auditpg.New(database),
+		DevLoginHandler:  devLoginHandler,
 
 		// createTenantSessionHandler's defaults for a switched-to
 		// session — the same values githubauth.Handler.signIn already
@@ -1453,7 +1460,7 @@ func main() {
 			extendNuGetRoutes,
 			extendRubyGemsRoutes,
 			extendGoModuleRoutes,
-			extendTerraformModuleRoutes,
+			extendTerraformRoutes,
 			extendComposerRoutes,
 			extendRPMRoutes,
 			extendNetAllowlistRoutes,
@@ -1524,6 +1531,11 @@ func main() {
 	// registries (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
 	var registryServer *http.Server
 	var registryServeErr chan error
+	// Terraform registries are addressed by hostname, so the listener is the
+	// only way to reach them.
+	hostlistener.RegisterHostnameHandler(registries.Terraform, func(hostlistener.Env) http.Handler {
+		return api.NewTerraformHostHandler(deps)
+	})
 	if cfg.RegistryListenAddr != "" {
 		registryCfg := hostlistener.Config{
 			Addr: cfg.RegistryListenAddr, BaseDomain: registryBaseDomain, Resolver: registryResolver,

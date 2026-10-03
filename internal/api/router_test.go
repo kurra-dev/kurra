@@ -12,8 +12,7 @@ import (
 // TestRouter_StaticVsWildcardPriority guards gin's route tree against a
 // regression on the places this package registers a literal-prefix route
 // alongside a param/catch-all route under the same parent segment (nuget's
-// literal "index.json" vs. its :version param one level under :id;
-// terraform's literal "archive" segment vs. :namespace). gin resolves
+// literal "index.json" vs. its :version param one level under :id). gin resolves
 // these the way stdlib's net/http.ServeMux did — preferring the more
 // specific match — but, unlike stdlib, it only does so reliably when the
 // param/catch-all sibling is registered *before* its static sibling under
@@ -48,8 +47,6 @@ func TestRouter_StaticVsWildcardPriority(t *testing.T) {
 		{"nuget push without one", http.MethodPut, "/nuget/main/v3/push"},
 		{"nuget unlist", http.MethodDelete, "/nuget/main/v3/push/foo/1.0.0"},
 		{"nuget relist", http.MethodPost, "/nuget/main/v3/push/foo/1.0.0"},
-		{"terraform static archive segment beats :namespace", http.MethodGet, "/terraform/providers/v1/archive/hashicorp/random/1.0.0/linux/amd64/enc"},
-		{"terraform :namespace param still matches", http.MethodGet, "/terraform/providers/v1/hashicorp/random/versions"},
 	}
 
 	for _, tc := range cases {

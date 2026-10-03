@@ -184,24 +184,30 @@ type GoModuleHosted interface {
 	ServeUnsupported(c *gin.Context, reg registries.Registry)
 }
 
-// TerraformModuleHosted serves a tenant's own uploaded Terraform module
-// instead of (or alongside) the registry.terraform.io mirror — see
-// Deps.TerraformModuleHosted's doc. The implementation
-// (internal/terraformhosted) imports this package, so the router reaches
-// it through this interface. There's no write method: the module registry
-// protocol has no public write API to mimic, so the write side is a plain
-// /api/v1 admin route the implementation registers through ExtendRoutes.
-// ServeVersions backs the versions-list route; ServeDownloadMeta backs the
-// download-metadata route's 204 + X-Terraform-Get redirect, pointed at
-// kurra's own archive route with a signed token carrying a marker in place
-// of an upstream URL (there's no upstream URL to sign); ServeArchive backs
-// that archive route once terraformModuleArchiveHandler recognizes the
-// marker. All three report false (caller falls through to the mirror) if
-// nothing's been uploaded by that namespace/name/system(/version).
-type TerraformModuleHosted interface {
-	ServeVersions(c *gin.Context, principal auth.Principal, namespace, name, system string) (served bool)
-	ServeDownloadMeta(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
-	ServeArchive(c *gin.Context, principal auth.Principal, namespace, name, system, version string) (served bool)
+// TerraformHosted serves the Terraform registries of kind hosted — see
+// Deps.TerraformHosted's doc. The implementation (internal/terraformhosted)
+// imports this package, so the router reaches it through this interface.
+// Each method answers for the resolved registry reg from what was published
+// to it, a miss being a 404 and never a fall-through to a mirror. The module
+// and provider registry protocols have no public write API, so the write side
+// is a plain /api/v1 admin route the implementation registers through
+// ExtendRoutes.
+//
+// The archive methods (ModuleArchive, ProviderArchive, ProviderFile) serve
+// the download URLs the registry itself issued. Terraform sends no
+// credentials to those URLs, so the signed token in the URL is the
+// authentication: the router verifies it and that it was issued for this
+// registry, its tenant and the item the URL names, and passes the decoded
+// token, which alone says what to serve. ProviderFile serves the SHA256SUMS
+// file or its signature, as the token's kind says.
+type TerraformHosted interface {
+	ModuleVersions(c *gin.Context, reg registries.Registry, namespace, name, system string)
+	ModuleDownload(c *gin.Context, reg registries.Registry, namespace, name, system, version string)
+	ModuleArchive(c *gin.Context, reg registries.Registry, tok terraform.HostedToken)
+	ProviderVersions(c *gin.Context, reg registries.Registry, namespace, typ string)
+	ProviderDownload(c *gin.Context, reg registries.Registry, namespace, typ, version, os, arch string)
+	ProviderArchive(c *gin.Context, reg registries.Registry, tok terraform.HostedToken)
+	ProviderFile(c *gin.Context, reg registries.Registry, tok terraform.HostedToken)
 }
 
 // ComposerHosted serves the Composer registries of kind hosted — see
@@ -571,11 +577,11 @@ type Deps struct {
 	// don't exercise hosted registries) a hosted registry answers 404.
 	GoModuleHosted GoModuleHosted
 
-	// TerraformModuleHosted serves a tenant's own uploaded Terraform
-	// modules alongside the registry.terraform.io mirror. cmd/kurra always
-	// sets it; when nil (router tests that don't exercise uploads) every
-	// module-registry request is the mirror.
-	TerraformModuleHosted TerraformModuleHosted
+	// TerraformHosted serves the Terraform registries of kind hosted on
+	// their registry hostnames (NewTerraformHostHandler). cmd/kurra always
+	// sets it; when nil (tests that don't exercise hosted registries) a
+	// hosted registry answers 404.
+	TerraformHosted TerraformHosted
 
 	// ComposerHosted serves the Composer registries of kind hosted under
 	// /composer/<slug>/. cmd/kurra always sets it; when nil (router tests
@@ -894,8 +900,10 @@ func NewRouter(deps Deps) http.Handler {
 	// header ahead of this engine (wired up in cmd/kurra/main.go), not
 	// a route on it.
 
-	// Terraform (providers + modules) — see terraform.go's doc comment.
-	engine.GET("/.well-known/terraform.json", terraformDiscoveryHandler)
+	// Terraform (providers + modules) is served per registry hostname by
+	// NewTerraformHostHandler, not on this engine: discovery is fixed at
+	// /.well-known/terraform.json of each host, and addresses carry no path.
+	// Only the login flow stays here, on the console host.
 
 	// The three routes below implement `terraform login`/`tofu login` —
 	// see terraform_oauth.go's package doc. No revoke/logout route: the
@@ -912,7 +920,7 @@ func NewRouter(deps Deps) http.Handler {
 	// not registered inside oauthGroup's spec-facing pair below it.
 	oauthGroup := engine.Group("/oauth/terraform")
 	oauthGroup.GET("/authz", terraformAuthzHandler)
-	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), terraformAuthorizeHandler)
+	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), terraformAuthorizeHandler(deps))
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
 	// "Sign in with GitHub" — kurra's OSS-baseline human login, only
@@ -948,36 +956,6 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.DevLoginHandler != nil {
 		engine.POST("/oauth/devlogin/login", deps.DevLoginHandler)
 	}
-
-	providersGroup := engine.Group("/terraform/providers/v1")
-	providersGroup.GET("/:namespace/:type/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformProviderVersionsHandler)
-	providersGroup.GET("/:namespace/:type/:version/download/:os/:arch", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformProviderDownloadMetaHandler)
-	// The archive route below is deliberately NOT withTerraformAuth, and
-	// registered after the :namespace-based routes above for the same
-	// route-tree-ordering reason as nuget's group: it self-authenticates
-	// off {enc}'s signed tenant — see
-	// terraformProviderArchiveHandler's doc in terraform.go for why. For
-	// the same reason TenantRateLimit(deps) can't sit in front of it as
-	// ordinary middleware (no principal exists until the handler decodes
-	// {enc}); the handler calls checkTenantRateLimit itself instead.
-	providersGroup.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
-	providersGroup.HEAD("/archive/:namespace/:type/:version/:os/:arch/:enc", terraformProviderArchiveHandler(deps))
-	// Literal "shasums"/"signature" siblings of the :os param above, at
-	// the same tree depth — registered after it, per the same
-	// param-before-literal ordering rule as nuget's routes (see
-	// router.go's own doc comment on gin's tree further down, and
-	// terraformProviderVerificationFileHandler's doc for why one handler
-	// covers both).
-	providersGroup.GET("/archive/:namespace/:type/:version/shasums/:enc", terraformProviderVerificationFileHandler(deps))
-	providersGroup.GET("/archive/:namespace/:type/:version/signature/:enc", terraformProviderVerificationFileHandler(deps))
-
-	modulesGroup := engine.Group("/terraform/modules/v1")
-	modulesGroup.GET("/:namespace/:name/:system/versions", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleVersionsHandler(deps))
-	modulesGroup.GET("/:namespace/:name/:system/:version/download", withTerraformAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), terraformModuleDownloadMetaHandler(deps))
-	// Not withTerraformAuth / TenantRateLimit — see the provider archive
-	// route's comment above; same self-authenticating shape.
-	modulesGroup.GET("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
-	modulesGroup.HEAD("/archive/:namespace/:name/:system/:version/:enc", terraformModuleArchiveHandler(deps))
 
 	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
 	// withAdminAuth/AdminTenantRateLimit are shared at the group level

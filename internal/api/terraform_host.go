@@ -1,0 +1,207 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
+	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/terraformpackage"
+)
+
+// terraformError answers in the shape the Terraform registry protocols use:
+// {"errors": ["message"]}.
+func terraformError(c *gin.Context, status int, message string) {
+	c.AbortWithStatusJSON(status, gin.H{"errors": []string{message}})
+}
+
+// NewTerraformHostHandler returns the handler for Terraform registries on
+// their registry hostnames (internal/registries/hostlistener): the registry
+// the request resolved to is attached to its context, and the handler serves
+// the service discovery document and the module and provider registry
+// protocols for it. Register it for the terraform ecosystem with
+// hostlistener.RegisterHostnameHandler.
+//
+// A hosted registry answers from what was published to it (Deps.TerraformHosted)
+// and a miss is a 404: nothing falls through to an upstream. A mirror keeps
+// the live-proxy handlers. Every route except discovery and the archive
+// downloads needs a bearer token of the tenant that owns the registry; the
+// archive downloads authenticate with the signed token in their URL, because
+// Terraform sends no credentials to them.
+func NewTerraformHostHandler(deps Deps) http.Handler {
+	engine := gin.New()
+	engine.HandleMethodNotAllowed = true
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
+	engine.Use(terraformHostRegistry)
+
+	engine.GET("/.well-known/terraform.json", terraformDiscoveryHandler(deps))
+
+	authed := func(h gin.HandlerFunc) []gin.HandlerFunc {
+		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, TenantRateLimit(deps), h}
+	}
+
+	providers := engine.Group("/terraform/providers/v1")
+	providers.GET("/:namespace/:type/versions", authed(terraformByKind(deps, terraformProviderVersionsHandler,
+		func(c *gin.Context, reg registries.Registry) {
+			deps.TerraformHosted.ProviderVersions(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")))
+		}))...)
+	providers.GET("/:namespace/:type/:version/download/:os/:arch", authed(terraformByKind(deps, terraformProviderDownloadMetaHandler,
+		func(c *gin.Context, reg registries.Registry) {
+			deps.TerraformHosted.ProviderDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("type")), c.Param("version"), c.Param("os"), c.Param("arch"))
+		}))...)
+	// The archive routes authenticate off the token in their URL: no
+	// principal exists until it is decoded, so the rate limit is checked
+	// there too.
+	zip := terraformByKind(deps, terraformProviderArchiveHandler(deps), hostedArchive(deps, tfregistry.HostedProviderZip, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+		deps.TerraformHosted.ProviderArchive(c, reg, tok)
+	}))
+	providers.GET("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
+	providers.HEAD("/archive/:namespace/:type/:version/:os/:arch/:enc", zip)
+	file := func(kind string) gin.HandlerFunc {
+		return terraformByKind(deps, terraformProviderVerificationFileHandler(deps), hostedArchive(deps, kind, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+			deps.TerraformHosted.ProviderFile(c, reg, tok)
+		}))
+	}
+	providers.GET("/archive/:namespace/:type/:version/shasums/:enc", file(tfregistry.HostedProviderShasum))
+	providers.GET("/archive/:namespace/:type/:version/signature/:enc", file(tfregistry.HostedProviderSig))
+
+	modules := engine.Group("/terraform/modules/v1")
+	modules.GET("/:namespace/:name/:system/versions", authed(terraformByKind(deps, terraformModuleVersionsHandler(deps),
+		func(c *gin.Context, reg registries.Registry) {
+			deps.TerraformHosted.ModuleVersions(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("name")), strings.ToLower(c.Param("system")))
+		}))...)
+	modules.GET("/:namespace/:name/:system/:version/download", authed(terraformByKind(deps, terraformModuleDownloadMetaHandler(deps),
+		func(c *gin.Context, reg registries.Registry) {
+			deps.TerraformHosted.ModuleDownload(c, reg, strings.ToLower(c.Param("namespace")), strings.ToLower(c.Param("name")), strings.ToLower(c.Param("system")), c.Param("version"))
+		}))...)
+	module := terraformByKind(deps, terraformModuleArchiveHandler(deps), hostedArchive(deps, tfregistry.HostedModule, func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken) {
+		deps.TerraformHosted.ModuleArchive(c, reg, tok)
+	}))
+	modules.GET("/archive/:namespace/:name/:system/:version/:enc", module)
+	modules.HEAD("/archive/:namespace/:name/:system/:version/:enc", module)
+
+	return engine
+}
+
+// terraformHostRegistry attaches the registry the host listener resolved to
+// the request, and refuses a request that has none or whose registry is not a
+// Terraform registry.
+func terraformHostRegistry(c *gin.Context) {
+	reg, ok := registries.FromContext(c.Request.Context())
+	if !ok || reg.Ecosystem != registries.Terraform {
+		terraformError(c, http.StatusNotFound, "registry not found")
+		return
+	}
+	c.Set(registryContextKey, reg)
+}
+
+// terraformSameTenant refuses a token of a tenant other than the registry's
+// owner. Hostnames are global, so a token that is valid for kurra is not
+// enough.
+func terraformSameTenant(c *gin.Context) {
+	if PrincipalFrom(c).TenantID != RegistryFrom(c).TenantID {
+		terraformError(c, http.StatusForbidden, "this token does not belong to the tenant that owns this registry")
+	}
+}
+
+// terraformByKind runs mirror for a mirror registry and hosted for a hosted
+// one.
+func terraformByKind(deps Deps, mirror gin.HandlerFunc, hosted func(c *gin.Context, reg registries.Registry)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		reg := RegistryFrom(c)
+		if reg.Kind != registries.KindHosted {
+			mirror(c)
+			return
+		}
+		if deps.TerraformHosted == nil {
+			terraformError(c, http.StatusNotFound, "not found")
+			return
+		}
+		hosted(c, reg)
+	}
+}
+
+// hostedArchive authenticates a download of a hosted registry by the token in
+// its URL and hands the decoded token to serve. The token must have been
+// issued for this registry, tenant and kind of artifact, and for the item the
+// URL names (the item in the token is what is served, so an edited URL gets a
+// 401 rather than another item).
+func hostedArchive(deps Deps, kind string, serve func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken)) func(c *gin.Context, reg registries.Registry) {
+	return func(c *gin.Context, reg registries.Registry) {
+		tok, tenantID, err := tfregistry.DecodeHostedToken(c.Param("enc"))
+		if err != nil || tenantID != reg.TenantID || tok.RegistryID != reg.ID || tok.Kind != kind || !hostedTokenMatchesURL(c, tok) {
+			c.String(http.StatusUnauthorized, "invalid or expired download token")
+			return
+		}
+		principal := auth.Principal{TenantID: tenantID}
+		setPrincipal(c, principal)
+		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
+		if !allowed {
+			return
+		}
+		defer release()
+		serve(c, reg, tok)
+	}
+}
+
+// hostedTokenMatchesURL reports whether the item the URL names is the one the
+// token binds.
+func hostedTokenMatchesURL(c *gin.Context, tok tfregistry.HostedToken) bool {
+	if !strings.EqualFold(c.Param("namespace"), tok.Namespace) {
+		return false
+	}
+	if key, err := terraformpackage.VersionKey(c.Param("version")); err != nil || key != tok.VersionKey {
+		return false
+	}
+	switch tok.Kind {
+	case tfregistry.HostedModule:
+		return strings.EqualFold(c.Param("name"), tok.Name) && strings.EqualFold(c.Param("system"), tok.System)
+	case tfregistry.HostedProviderZip:
+		return strings.EqualFold(c.Param("type"), tok.Name) && c.Param("os") == tok.OS && c.Param("arch") == tok.Arch
+	}
+	return strings.EqualFold(c.Param("type"), tok.Name)
+}
+
+// terraformDiscoveryHandler serves /.well-known/terraform.json of a registry
+// hostname, pointing the providers.v1 and modules.v1 services at the routes
+// above and, when the console's public URL is configured, login.v1 at the
+// console's login endpoints for `terraform login` and `tofu login`.
+// Discovery is unauthenticated by design: it is how the client learns where
+// to send credentials.
+//
+// The service URLs are root-relative, which clients resolve against the host
+// they asked, so they never depend on the Host header kurra saw. login.v1 is
+// absolute and on the console host (the registry host serves no console and
+// no session); the client id names the registry host so the approval step can
+// check the signed-in user belongs to the registry's tenant (see
+// terraformClientIDFor). There is no logout.v1: see terraform_oauth.go.
+//
+// @Summary		Terraform service discovery (registry hostname)
+// @Description	https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
+// @Description	Served by the registry hostname of a Terraform registry, `<slug>.<registry base domain>`,
+// @Description	not by the API host. Unauthenticated by design: it's how the CLI learns where to
+// @Description	send credentials in the first place.
+// @Tags			terraform
+// @Success		200	{object}	object	"providers.v1/modules.v1/login.v1 service discovery document"
+// @Router			/.well-known/terraform.json [get]
+func terraformDiscoveryHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		doc := gin.H{
+			"providers.v1": "/terraform/providers/v1/",
+			"modules.v1":   "/terraform/modules/v1/",
+		}
+		if base := strings.TrimRight(deps.BaseURL, "/"); base != "" {
+			doc["login.v1"] = gin.H{
+				"client":      terraformClientIDFor(RegistryFrom(c).Hostname),
+				"grant_types": []string{"authz_code"},
+				"authz":       base + "/oauth/terraform/authz",
+				"token":       base + "/oauth/terraform/token",
+				"ports":       []int{terraformOAuthPortLow, terraformOAuthPortHigh},
+			}
+		}
+		c.JSON(http.StatusOK, doc)
+	}
+}

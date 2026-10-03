@@ -2792,14 +2792,15 @@ paths:
     get:
       description: |-
         https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
-        Unauthenticated by design: it's how the CLI learns where to send
-        credentials in the first place.
+        Served by the registry hostname of a Terraform registry, `<slug>.<registry base domain>`,
+        not by the API host. Unauthenticated by design: it's how the CLI learns where to
+        send credentials in the first place.
       responses:
         "200":
           description: providers.v1/modules.v1/login.v1 service discovery document
           schema:
             type: object
-      summary: Terraform service discovery
+      summary: Terraform service discovery (registry hostname)
       tags:
       - terraform
   /api/v1/me:
@@ -9940,6 +9941,183 @@ paths:
       summary: Revoke a signing key
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "namespace", "name", "system"
+        (the module's target provider, such as "aws"), "version" (a semantic version, with
+        or without a leading "v"; build metadata such as 1.0.0+build is kept for display
+        and ignored for identity) and "archive" (the module as a gzip-compressed tar
+        archive with its .tf files at the root). Addresses are case-insensitive and stored
+        in lowercase. A release cannot be uploaded twice, in any spelling of its version,
+        nor again after it was removed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Terraform registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Module namespace
+        in: formData
+        name: namespace
+        required: true
+        type: string
+      - description: Module name
+        in: formData
+        name: name
+        required: true
+        type: string
+      - description: Target system (provider)
+        in: formData
+        name: system
+        required: true
+        type: string
+      - description: Semantic version
+        in: formData
+        name: version
+        required: true
+        type: string
+      - description: Module archive (.tar.gz)
+        in: formData
+        name: archive
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true, namespace, name, system, version}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid fields or archive'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: version already published or removed, upload in
+            progress, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: module archive too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a Terraform module to a hosted registry
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "namespace", "type" (for example
+        "random" for terraform-provider-random), "version" (a semantic version, with or
+        without a leading "v"), "protocols" (optional, comma separated plugin protocol
+        versions such as "5.0,6.0"; "5.0" when omitted), "shasums" (the SHA256SUMS file),
+        "shasums_sig" (its binary detached OpenPGP signature, made with `gpg --detach-sign`
+        and not `--armor`) and one "package" file per platform, each named
+        terraform-provider-<type>_<version>_<os>_<arch>.zip. Every package must be listed
+        in SHA256SUMS with its sha256, and the signature must verify against a public key
+        registered on the registry (see signing-keys): kurra verifies signatures and never
+        signs. A release cannot be uploaded twice, in any spelling of its version, nor
+        again after it was removed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted Terraform registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Provider namespace
+        in: formData
+        name: namespace
+        required: true
+        type: string
+      - description: Provider type
+        in: formData
+        name: type
+        required: true
+        type: string
+      - description: Semantic version
+        in: formData
+        name: version
+        required: true
+        type: string
+      - description: Plugin protocol versions, comma separated
+        in: formData
+        name: protocols
+        type: string
+      - description: SHA256SUMS
+        in: formData
+        name: shasums
+        required: true
+        type: file
+      - description: Binary detached signature of SHA256SUMS
+        in: formData
+        name: shasums_sig
+        required: true
+        type: file
+      - description: Platform zip (repeat for each platform)
+        in: formData
+        name: package
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok: true, namespace, type, version, platforms, warnings}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: invalid fields, checksums or signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: version already published or removed, upload in
+            progress, or the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: upload too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a Terraform provider version to a hosted registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones:
     get:
       description: |-
@@ -10928,43 +11106,6 @@ paths:
       summary: Override the public-name guardrail for a name
       tags:
       - registries
-  /api/v1/tenants/{tenant_id}/terraform-modules:
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Multipart form: "namespace", "name",
-        "system" (target provider, e.g. "aws"), "version", "archive" (the module source
-        tarball).
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: '{ok: true}'
-          schema:
-            type: object
-        "400":
-          description: 'bad_request: missing/invalid fields'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: version already published'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Upload a tenant's own Terraform module
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/tokens:
     get:
       description: |-
@@ -15357,7 +15498,10 @@ tags:
     dispatch, never on kurra''s own host.'
   name: oci-distribution-spec
 - description: 'Terraform registry protocol: service discovery, module and provider
-    version listings and downloads, and the login OAuth flow `terraform login` drives.'
+    version listings and downloads, and the login OAuth flow `terraform login` drives.
+    Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry
+    protocol routes are served on that host, and only the login endpoints stay on
+    the API host.'
   name: terraform
 x-tagGroups:
 - name: Sign-in and status

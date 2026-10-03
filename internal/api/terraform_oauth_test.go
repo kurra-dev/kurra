@@ -166,7 +166,7 @@ func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challeng
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Set(principalContextKey, principal)
-	callHandler(c, terraformAuthorizeHandler)
+	callHandler(c, terraformAuthorizeHandler(Deps{}))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("authorize status = %d, body = %s", rec.Code, rec.Body.String())
@@ -215,7 +215,7 @@ func TestTerraformAuthorizeHandler_RejectsInvalidPKCE(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
-	callHandler(c, terraformAuthorizeHandler)
+	callHandler(c, terraformAuthorizeHandler(Deps{}))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (PKCE is mandatory)", rec.Code)
@@ -231,7 +231,7 @@ func TestTerraformAuthorizeHandler_RejectsMalformedJSON(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
-	callHandler(c, terraformAuthorizeHandler)
+	callHandler(c, terraformAuthorizeHandler(Deps{}))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (malformed body)", rec.Code)

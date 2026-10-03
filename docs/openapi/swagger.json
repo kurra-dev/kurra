@@ -10,11 +10,11 @@
     "paths": {
         "/.well-known/terraform.json": {
             "get": {
-                "description": "https://developer.hashicorp.com/terraform/internals/remote-service-discovery.\nUnauthenticated by design: it's how the CLI learns where to send\ncredentials in the first place.",
+                "description": "https://developer.hashicorp.com/terraform/internals/remote-service-discovery.\nServed by the registry hostname of a Terraform registry, `\u003cslug\u003e.\u003cregistry base domain\u003e`,\nnot by the API host. Unauthenticated by design: it's how the CLI learns where to\nsend credentials in the first place.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Terraform service discovery",
+                "summary": "Terraform service discovery (registry hostname)",
                 "responses": {
                     "200": {
                         "description": "providers.v1/modules.v1/login.v1 service discovery document",
@@ -9999,6 +9999,237 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"name\", \"system\"\n(the module's target provider, such as \"aws\"), \"version\" (a semantic version, with\nor without a leading \"v\"; build metadata such as 1.0.0+build is kept for display\nand ignored for identity) and \"archive\" (the module as a gzip-compressed tar\narchive with its .tf files at the root). Addresses are case-insensitive and stored\nin lowercase. A release cannot be uploaded twice, in any spelling of its version,\nnor again after it was removed.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload a Terraform module to a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Terraform registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module namespace",
+                        "name": "namespace",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module name",
+                        "name": "name",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Target system (provider)",
+                        "name": "system",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Semantic version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Module archive (.tar.gz)",
+                        "name": "archive",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true, namespace, name, system, version}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid fields or archive",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "module archive too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"type\" (for example\n\"random\" for terraform-provider-random), \"version\" (a semantic version, with or\nwithout a leading \"v\"), \"protocols\" (optional, comma separated plugin protocol\nversions such as \"5.0,6.0\"; \"5.0\" when omitted), \"shasums\" (the SHA256SUMS file),\n\"shasums_sig\" (its binary detached OpenPGP signature, made with `gpg --detach-sign`\nand not `--armor`) and one \"package\" file per platform, each named\nterraform-provider-\u003ctype\u003e_\u003cversion\u003e_\u003cos\u003e_\u003carch\u003e.zip. Every package must be listed\nin SHA256SUMS with its sha256, and the signature must verify against a public key\nregistered on the registry (see signing-keys): kurra verifies signatures and never\nsigns. A release cannot be uploaded twice, in any spelling of its version, nor\nagain after it was removed.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload a Terraform provider version to a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Terraform registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider namespace",
+                        "name": "namespace",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider type",
+                        "name": "type",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Semantic version",
+                        "name": "version",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Plugin protocol versions, comma separated",
+                        "name": "protocols",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "SHA256SUMS",
+                        "name": "shasums",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Binary detached signature of SHA256SUMS",
+                        "name": "shasums_sig",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Platform zip (repeat for each platform)",
+                        "name": "package",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok: true, namespace, type, version, platforms, warnings}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid fields, checksums or signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: version already published or removed, upload in progress, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "upload too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones": {
             "get": {
                 "security": [
@@ -11395,58 +11626,6 @@
                     },
                     "500": {
                         "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/terraform-modules": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Multipart form: \"namespace\", \"name\",\n\"system\" (target provider, e.g. \"aws\"), \"version\", \"archive\" (the module source\ntarball).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "publish"
-                ],
-                "summary": "Upload a tenant's own Terraform module",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "{ok: true}",
-                        "schema": {
-                            "type": "object"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: missing/invalid fields",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: version already published",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -20784,7 +20963,7 @@
             "name": "oci-distribution-spec"
         },
         {
-            "description": "Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives.",
+            "description": "Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `\u003cslug\u003e.\u003cregistry base domain\u003e`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.",
             "name": "terraform"
         }
     ],
