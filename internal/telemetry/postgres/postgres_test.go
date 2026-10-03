@@ -111,11 +111,13 @@ func TestCountsSource_Counts(t *testing.T) {
 		t.Fatalf("Counts (after): %v", err)
 	}
 
-	if after.OrganizationCount != before.OrganizationCount+1 {
-		t.Errorf("OrganizationCount = %d, want %d", after.OrganizationCount, before.OrganizationCount+1)
+	// Other packages create rows in the shared database concurrently, so the
+	// counts can only be asserted to have grown by at least what this test added.
+	if after.OrganizationCount < before.OrganizationCount+1 {
+		t.Errorf("OrganizationCount = %d, want at least %d", after.OrganizationCount, before.OrganizationCount+1)
 	}
-	if after.TenantCount != before.TenantCount+1 {
-		t.Errorf("TenantCount = %d, want %d", after.TenantCount, before.TenantCount+1)
+	if after.TenantCount < before.TenantCount+1 {
+		t.Errorf("TenantCount = %d, want at least %d", after.TenantCount, before.TenantCount+1)
 	}
 }
 
