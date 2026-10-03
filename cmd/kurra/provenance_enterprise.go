@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
@@ -93,6 +94,16 @@ func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
 		return nil
 	}
 	return pypiProvenanceAdapter{ing: ing}
+}
+
+// mavenProvenanceIngester is npmProvenanceIngester for the hosted Maven
+// handler: nil unless the ingester was wired.
+func mavenProvenanceIngester(ingester any) mavenhosted.ProvenanceIngester {
+	ing, ok := ingester.(*provenance.Ingester)
+	if !ok || ing == nil {
+		return nil
+	}
+	return provenanceIngestAdapter{ing: ing}
 }
 
 // newProvenanceExtension wires up SLSA/in-toto build-provenance

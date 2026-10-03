@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 )
@@ -16,6 +17,12 @@ import (
 // pypiProvenanceIngester is nil in the OSS build, like
 // npmProvenanceIngester.
 func pypiProvenanceIngester(ingester any) pypihosted.ProvenanceIngester {
+	return nil
+}
+
+// mavenProvenanceIngester is nil in the OSS build, like
+// npmProvenanceIngester.
+func mavenProvenanceIngester(ingester any) mavenhosted.ProvenanceIngester {
 	return nil
 }
 

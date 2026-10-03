@@ -105,11 +105,10 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 
 		if mavenIsMetadataPath(path) {
 			// A tenant's own deployed package's maven-metadata.xml is
-			// server-built from Store rows (see MavenPublishExtension's
-			// doc) — checked first, same split npm.go makes for its own
-			// packument, before falling through to the live-proxied
-			// mirror document.
-			if deps.MavenPublish != nil && deps.MavenPublish.ServeMetadata(c, principal, path) {
+			// server-built from Store rows (see MavenHosted) — checked
+			// first, before falling through to the live-proxied mirror
+			// document.
+			if deps.MavenHosted != nil && deps.MavenHosted.ServeMetadata(c, principal, path) {
 				return
 			}
 			mavenProxyMetadata(c, deps, path)
@@ -122,11 +121,10 @@ func mavenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// Try a tenant's own deployed package first (an enterprise-only
-		// capability — see MavenPublishExtension), falling through to
-		// the repo1.maven.org mirror only if no file exists by this
-		// exact path.
-		if deps.MavenPublish != nil && deps.MavenPublish.ServeArtifact(c, principal, path) {
+		// Try a tenant's own deployed package first (see MavenHosted),
+		// falling through to the repo1.maven.org mirror only if no file
+		// exists by this exact path.
+		if deps.MavenHosted != nil && deps.MavenHosted.ServeArtifact(c, principal, path) {
 			return
 		}
 

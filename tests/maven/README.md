@@ -58,19 +58,19 @@ cd tests/maven
 mvn -s settings.xml dependency:copy-dependencies -DoutputDirectory=/tmp/kurra-maven-test
 ```
 
-## Publish flow (enterprise-only — `make dev-up-ee`)
+## Publish flow (needs a hosted-registry license)
 
 Self-hosted publish — a tenant's own `mvn deploy`d artifacts, kurra as
-*origin* rather than a mirror — is gated behind
-`entitlement.FeaturePrivateRegistry`. `make dev-up`'s OSS build never
-has it; bring up `make dev-up-ee` instead (mints a fully-featured local
-dev license — see `make/Makefile.enterprise.mk`). `$KURRA_TOKEN` and the
-Basic-auth convention are unchanged from the read side above.
+*origin* rather than a mirror — is part of the open-source build, but
+deploys are gated behind `entitlement.FeatureHostedRegistry`. `make
+dev-up-ee` mints a fully-featured local dev license (see
+`make/Makefile.enterprise.mk`). `$KURRA_TOKEN` and the Basic-auth
+convention are unchanged from the read side above.
 
 `mvn deploy`'s own wire protocol is a plain `PUT` of each file. Checksum
 sidecars (`.sha1`/`.md5`) are accepted and discarded — kurra always
 serves its own, computed from the stored bytes (see
-`enterprise/mavenpublish`).
+`internal/mavenhosted`).
 
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"

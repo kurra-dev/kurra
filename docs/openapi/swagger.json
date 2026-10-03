@@ -5401,13 +5401,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes private\nregistry hosting for the organization. mvn deploy's own protocol has no delete\noperation, so this is the only way to remove a published version.",
+                "description": "Requires the `admin` role on `tenant_id`. mvn deploy's own protocol has no\ndelete operation, so this is the only way to remove a published version.\nNot license-gated, so a lapsed organization can still remove what it deployed.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "publish",
-                    "enterprise"
+                    "publish"
                 ],
                 "summary": "Delete a tenant's own deployed Maven artifact version",
                 "parameters": [
@@ -5443,12 +5442,6 @@
                 "responses": {
                     "204": {
                         "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
                     },
                     "404": {
                         "description": "not_found",
