@@ -31,6 +31,12 @@ import (
 // @Description	lists the live chart versions of a hosted Helm registry, whether they were pushed with
 // @Description	`helm push` or uploaded; a removed version is absent at once. Use it with
 // @Description	`helm repo add <name> <url> --username x --password <token>`.
+// @Description	A classic mirror registry (a mirror without `settings.oci`) serves the index of its
+// @Description	own upstream instead: every chart URL is rewritten to this registry's chart route, charts
+// @Description	that a reservation of the organisation's hosted registries covers are left out, and with the
+// @Description	setting `merge_pruned_versions` the versions it has cached that the upstream no longer lists
+// @Description	are added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is
+// @Description	down. An OCI mirror has no classic repository.
 // @Tags			helm-classic
 // @Security		BasicAuth
 // @Produce		plain
@@ -38,7 +44,9 @@ import (
 // @Success		200		{string}	string	"index.yaml"
 // @Failure		401		{string}	string	"missing or invalid token"
 // @Failure		403		{string}	string	"insufficient permission"
-// @Failure		404		{string}	string	"unknown, removed or mirror registry"
+// @Failure		404		{string}	string	"unknown or removed registry, an OCI mirror, or an upstream with no index"
+// @Failure		429		{string}	string	"a mirror's upstream is throttling kurra and no copy exists; carries Retry-After"
+// @Failure		502		{string}	string	"a mirror's upstream, credential or storage is unavailable, or its document is not an index"
 // @Router			/helm/{slug}/index.yaml [get]
 func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	ctx := c.Request.Context()
@@ -110,13 +118,20 @@ func sortNewestFirst(list []map[string]any) {
 // @Description	or its provenance file when the file name ends in `.tgz.prov`; a removed version,
 // @Description	or a provenance file the version has none of, is a 404. The file name is
 // @Description	`{name}-{version}.tgz`, the URL the index entries carry.
+// @Description	A classic mirror registry downloads the chart from the URL its upstream's index lists,
+// @Description	checks it against the entry's digest (a mismatch is a 502 and nothing is cached), and
+// @Description	stores it under the registry's own prefix; a chart already cached is served without asking
+// @Description	the upstream. A chart a reservation covers is a 403, and so is one on a host the
+// @Description	mirror's `chart_hosts` setting does not list.
 // @Tags			helm-classic
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			name	path	string	true	"Chart name"
 // @Param			file	path	string	true	"{name}-{version}.tgz or {name}-{version}.tgz.prov"
 // @Success		200		{file}	binary
-// @Failure		404		{string}	string	"no such live chart version"
+// @Failure		403		{string}	string	"a mirror's chart is reserved or on a host the mirror does not list"
+// @Failure		404		{string}	string	"no such live chart version, or one the mirror's upstream does not list"
+// @Failure		502		{string}	string	"a mirror's upstream, credential or storage is unavailable, or the bytes do not match the index's digest"
 // @Router			/helm/{slug}/charts/{name}/{file} [get]
 func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, version string, prov bool) {
 	ctx := c.Request.Context()

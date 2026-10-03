@@ -14833,7 +14833,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "Requires the `helm:read` permission. Streams the chart archive of a live version,\nor its provenance file when the file name ends in `.tgz.prov`; a removed version,\nor a provenance file the version has none of, is a 404. The file name is\n`{name}-{version}.tgz`, the URL the index entries carry.",
+                "description": "Requires the `helm:read` permission. Streams the chart archive of a live version,\nor its provenance file when the file name ends in `.tgz.prov`; a removed version,\nor a provenance file the version has none of, is a 404. The file name is\n`{name}-{version}.tgz`, the URL the index entries carry.\nA classic mirror registry downloads the chart from the URL its upstream's index lists,\nchecks it against the entry's digest (a mismatch is a 502 and nothing is cached), and\nstores it under the registry's own prefix; a chart already cached is served without asking\nthe upstream. A chart a reservation covers is a 403, and so is one on a host the\nmirror's `chart_hosts` setting does not list.",
                 "tags": [
                     "helm-classic"
                 ],
@@ -14868,8 +14868,20 @@
                             "type": "file"
                         }
                     },
+                    "403": {
+                        "description": "a mirror's chart is reserved or on a host the mirror does not list",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
-                        "description": "no such live chart version",
+                        "description": "no such live chart version, or one the mirror's upstream does not list",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "a mirror's upstream, credential or storage is unavailable, or the bytes do not match the index's digest",
                         "schema": {
                             "type": "string"
                         }
@@ -14884,7 +14896,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,\nwith HTTP Basic (any user name, a token as the password) or a bearer token. It\nlists the live chart versions of a hosted Helm registry, whether they were pushed with\n`helm push` or uploaded; a removed version is absent at once. Use it with\n`helm repo add \u003cname\u003e \u003curl\u003e --username x --password \u003ctoken\u003e`.",
+                "description": "Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,\nwith HTTP Basic (any user name, a token as the password) or a bearer token. It\nlists the live chart versions of a hosted Helm registry, whether they were pushed with\n`helm push` or uploaded; a removed version is absent at once. Use it with\n`helm repo add \u003cname\u003e \u003curl\u003e --username x --password \u003ctoken\u003e`.\nA classic mirror registry (a mirror without `settings.oci`) serves the index of its\nown upstream instead: every chart URL is rewritten to this registry's chart route, charts\nthat a reservation of the organisation's hosted registries covers are left out, and with the\nsetting `merge_pruned_versions` the versions it has cached that the upstream no longer lists\nare added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is\ndown. An OCI mirror has no classic repository.",
                 "produces": [
                     "text/plain"
                 ],
@@ -14921,7 +14933,19 @@
                         }
                     },
                     "404": {
-                        "description": "unknown, removed or mirror registry",
+                        "description": "unknown or removed registry, an OCI mirror, or an upstream with no index",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "a mirror's upstream is throttling kurra and no copy exists; carries Retry-After",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "a mirror's upstream, credential or storage is unavailable, or its document is not an index",
                         "schema": {
                             "type": "string"
                         }
@@ -19587,7 +19611,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way it has the\nclassic repository), and, when hosted, \"gc_grace_hours\" and\n\"untagged_retention_days\".",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way a hosted\nregistry has the classic repository), and, when hosted,\n\"gc_grace_hours\" and \"untagged_retention_days\". A classic Helm mirror\n(a mirror without \"oci\") accepts \"merge_pruned_versions\": true, which\nmakes its index also list cached versions the upstream no longer\nlists, and \"chart_hosts\", a list of other hosts the upstream's index may\npoint chart downloads at; both changes are audited.",
                     "type": "object",
                     "additionalProperties": {}
                 },

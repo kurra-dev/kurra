@@ -760,9 +760,13 @@ definitions:
           scanned or held by policy first; changing it is audited). A Helm
           registry accepts "oci": true, which gives it a hostname for helm push
           and helm pull oci:// (without it the registry is a path-addressed
-          classic chart repository at /helm/{slug}/ only; either way it has the
-          classic repository), and, when hosted, "gc_grace_hours" and
-          "untagged_retention_days".
+          classic chart repository at /helm/{slug}/ only; either way a hosted
+          registry has the classic repository), and, when hosted,
+          "gc_grace_hours" and "untagged_retention_days". A classic Helm mirror
+          (a mirror without "oci") accepts "merge_pruned_versions": true, which
+          makes its index also list cached versions the upstream no longer
+          lists, and "chart_hosts", a list of other hosts the upstream's index may
+          point chart downloads at; both changes are audited.
         type: object
       slug:
         type: string
@@ -13614,6 +13618,11 @@ paths:
         or its provenance file when the file name ends in `.tgz.prov`; a removed version,
         or a provenance file the version has none of, is a 404. The file name is
         `{name}-{version}.tgz`, the URL the index entries carry.
+        A classic mirror registry downloads the chart from the URL its upstream's index lists,
+        checks it against the entry's digest (a mismatch is a 502 and nothing is cached), and
+        stores it under the registry's own prefix; a chart already cached is served without asking
+        the upstream. A chart a reservation covers is a 403, and so is one on a host the
+        mirror's `chart_hosts` setting does not list.
       parameters:
       - description: Registry slug
         in: path
@@ -13635,8 +13644,19 @@ paths:
           description: OK
           schema:
             type: file
+        "403":
+          description: a mirror's chart is reserved or on a host the mirror does not
+            list
+          schema:
+            type: string
         "404":
-          description: no such live chart version
+          description: no such live chart version, or one the mirror's upstream does
+            not list
+          schema:
+            type: string
+        "502":
+          description: a mirror's upstream, credential or storage is unavailable,
+            or the bytes do not match the index's digest
           schema:
             type: string
       security:
@@ -13652,6 +13672,12 @@ paths:
         lists the live chart versions of a hosted Helm registry, whether they were pushed with
         `helm push` or uploaded; a removed version is absent at once. Use it with
         `helm repo add <name> <url> --username x --password <token>`.
+        A classic mirror registry (a mirror without `settings.oci`) serves the index of its
+        own upstream instead: every chart URL is rewritten to this registry's chart route, charts
+        that a reservation of the organisation's hosted registries covers are left out, and with the
+        setting `merge_pruned_versions` the versions it has cached that the upstream no longer lists
+        are added. It is served stale (`Warning: 110`, `X-Kurra-Stale: true`) while the upstream is
+        down. An OCI mirror has no classic repository.
       parameters:
       - description: Registry slug
         in: path
@@ -13674,7 +13700,18 @@ paths:
           schema:
             type: string
         "404":
-          description: unknown, removed or mirror registry
+          description: unknown or removed registry, an OCI mirror, or an upstream
+            with no index
+          schema:
+            type: string
+        "429":
+          description: a mirror's upstream is throttling kurra and no copy exists;
+            carries Retry-After
+          schema:
+            type: string
+        "502":
+          description: a mirror's upstream, credential or storage is unavailable,
+            or its document is not an index
           schema:
             type: string
       security:

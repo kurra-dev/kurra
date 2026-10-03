@@ -2,6 +2,7 @@ package registries
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -222,10 +223,82 @@ func validateGCSetting(kind Kind, key string, value any) error {
 	return nil
 }
 
+// Settings of a classic Helm mirror, a mirror of a chart repository served as
+// an index.yaml.
+const (
+	// SettingMergePrunedVersions makes the mirror's index also list the
+	// chart versions it has cached that the upstream's index no longer
+	// lists. Off by default: the index then lists exactly what the upstream
+	// lists.
+	SettingMergePrunedVersions = "merge_pruned_versions"
+	// SettingChartHosts lists the hosts (host or host:port) other than the
+	// upstream's own that chart download URLs in the upstream's index may
+	// point at. A chart on any other host is not fetched.
+	SettingChartHosts = "chart_hosts"
+)
+
+// MaxChartHosts bounds the chart_hosts list.
+const MaxChartHosts = 32
+
+// HelmMergePrunedVersions reports whether a classic Helm mirror also lists
+// cached versions the upstream pruned from its index; false when unset.
+func HelmMergePrunedVersions(settings map[string]any) bool {
+	on, _ := settings[SettingMergePrunedVersions].(bool)
+	return on
+}
+
+// HelmChartHosts is the chart_hosts setting, lowercased, empty when unset.
+func HelmChartHosts(settings map[string]any) []string {
+	var hosts []string
+	switch list := settings[SettingChartHosts].(type) {
+	case []string:
+		hosts = list
+	case []any:
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				hosts = append(hosts, s)
+			}
+		}
+	}
+	out := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		out = append(out, strings.ToLower(strings.TrimSpace(h)))
+	}
+	return out
+}
+
+var chartHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+
+func validateChartHosts(value any) error {
+	var raw []any
+	switch list := value.(type) {
+	case []any:
+		raw = list
+	case []string:
+		for _, s := range list {
+			raw = append(raw, s)
+		}
+	default:
+		return &SettingsError{Key: SettingChartHosts, Message: "must be a list of hosts"}
+	}
+	if len(raw) > MaxChartHosts {
+		return &SettingsError{Key: SettingChartHosts, Message: fmt.Sprintf("may list at most %d hosts", MaxChartHosts)}
+	}
+	for _, v := range raw {
+		s, ok := v.(string)
+		if !ok || !chartHostPattern.MatchString(strings.ToLower(strings.TrimSpace(s))) {
+			return &SettingsError{Key: SettingChartHosts, Message: "must hold hosts such as charts.example.com or charts.example.com:8443, with no scheme or path"}
+		}
+	}
+	return nil
+}
+
 // validateHelmSettings accepts "oci" (which makes the registry an OCI registry
-// on its own hostname, fixed at creation) and, for a hosted registry, the
-// garbage collection settings of its OCI content.
+// on its own hostname, fixed at creation), for a hosted registry the garbage
+// collection settings of its OCI content, and for a classic mirror
+// merge_pruned_versions and chart_hosts.
 func validateHelmSettings(kind Kind, settings map[string]any) error {
+	oci, _ := settings[SettingHelmOCI].(bool)
 	for key, value := range settings {
 		switch key {
 		case SettingHelmOCI:
@@ -236,9 +309,21 @@ func validateHelmSettings(kind Kind, settings map[string]any) error {
 			if err := validateGCSetting(kind, key, value); err != nil {
 				return err
 			}
+		case SettingMergePrunedVersions, SettingChartHosts:
+			if kind != KindMirror || oci {
+				return &SettingsError{Key: key, Message: "applies to classic Helm mirror registries only (a mirror without " + SettingHelmOCI + ")"}
+			}
+			if key == SettingChartHosts {
+				if err := validateChartHosts(value); err != nil {
+					return err
+				}
+			} else if _, ok := value.(bool); !ok {
+				return &SettingsError{Key: key, Message: "must be true or false"}
+			}
 		default:
 			return &SettingsError{Key: key, Message: "is not a setting of a Helm registry; they are " + SettingHelmOCI +
-				" and, for hosted registries, " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays}
+				", for classic mirrors " + SettingMergePrunedVersions + " and " + SettingChartHosts +
+				", and for hosted registries " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays}
 		}
 	}
 	return nil
