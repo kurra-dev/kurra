@@ -592,6 +592,12 @@ type Deps struct {
 	// hosted registry answers 404.
 	TerraformHosted TerraformHosted
 
+	// OCIHosted serves the Docker registries of kind hosted on their
+	// registry hostnames (NewOCIHostHandler). cmd/kurra always sets it; when
+	// nil (tests that don't exercise hosted registries) a hosted registry
+	// answers 404.
+	OCIHosted OCIHosted
+
 	// ComposerHosted serves the Composer registries of kind hosted under
 	// /composer/<slug>/. cmd/kurra always sets it; when nil (router tests
 	// that don't exercise hosted registries) a hosted registry answers 404.

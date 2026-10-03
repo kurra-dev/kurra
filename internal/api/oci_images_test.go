@@ -292,7 +292,7 @@ func TestOCIProxyGetAuthenticated_RecordsTagAndManifestStructure(t *testing.T) {
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -342,7 +342,7 @@ func TestOCIProxyGetAuthenticated_TagsListDoesNotRecord(t *testing.T) {
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -368,7 +368,7 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	manifestDigest := ociDigestOf(ociManifestBodyWithLayers)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+manifestDigest, nil)
 	req.Host = "mirror.test"
@@ -475,7 +475,7 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	cfgDigest := ociDigestOf(ociImageConfigBodyWithHistory)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
@@ -529,7 +529,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob(t *testing
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -555,7 +555,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf(ociImageConfigBodyWithHistory), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -671,7 +671,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	cfgDigest := ociDigestOf(ociHelmChartConfigBody)
 	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
@@ -739,7 +739,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream(t *
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "ghcr.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+ociDigestOf(ociHelmChartConfigBody), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -781,7 +781,7 @@ func TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest(t *test
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "u1", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := NewHostRouter(deps, http.NotFoundHandler())
+	router := ociTestHostRouter(deps)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")

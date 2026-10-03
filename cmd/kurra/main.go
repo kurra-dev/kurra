@@ -110,7 +110,7 @@
 // @tag.name					helm-classic
 // @tag.description			Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.
 // @tag.name					oci-distribution-spec
-// @tag.description			OCI Distribution Spec subset: a pull-through cache for docker/helm mirrors plus `helm push`. Served on per-tenant mirror hostnames by Host-header dispatch, never on kurra's own host.
+// @tag.description			OCI Distribution Spec: hosted and mirror Docker registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
 // @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","helm-registries","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
@@ -187,7 +187,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
+	"github.com/kurra-dev/kurra/internal/ocihosted"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
+	"github.com/kurra-dev/kurra/internal/ociregistry"
+	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
@@ -454,10 +457,11 @@ func main() {
 	terraformAdapter.Attestations = terraformAttestationStore
 	reg.Register(terraformAdapter)
 	registerEnterpriseFeatures(reg)
-	// Docker/OCI + Helm are NOT registered here — each tenant defines its
-	// own upstream via the admin API, dispatched by hostname at request
-	// time (internal/api's NewHostRouter), not a fixed set an operator
-	// configures at startup. See internal/upstream and the architecture doc.
+	// Docker/OCI + Helm are NOT registered here — a tenant defines its own
+	// registries via the admin API, dispatched by hostname at request time
+	// (the registry hostname listener for Docker; internal/api's
+	// NewHostRouter for Helm), not a fixed set an operator configures at
+	// startup.
 
 	if cfg.URLSigningKey != "" {
 		// Normalize to a fixed-length key regardless of what the operator
@@ -721,7 +725,9 @@ func main() {
 	mavenPackages := mavenpackagepg.New(database)
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
+	ociMeta := ociregistrypg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
+		ociregistry.NewPurgeHook(ociMeta),
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
@@ -1056,6 +1062,14 @@ func main() {
 		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
 		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,
 	}
+	// The Docker registries of kind hosted. Pushes check the hosted-registry
+	// entitlement per request; reads never do.
+	ociHosted := ocihosted.New(ocihosted.Handler{
+		Meta:        ociMeta,
+		Storage:     gateway.TenantStorage,
+		Governance:  hosted.NewDefault(auditLogger, usageStore, nil),
+		Entitlement: entitlementChecker,
+	})
 	everHostedPurgeCheck[registries.Terraform] = terraformHosted
 	hostedNameFinders[registries.Terraform] = terraformHosted
 
@@ -1293,7 +1307,7 @@ func main() {
 	// newSBOMExtension's _oss.go/_enterprise.go twins and
 	// the SBOM design. Needs gateway.Settings (just above) already
 	// set, and must run before deps.ExtendRoutes is composed below.
-	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, upstreamStore, entitlementChecker, providers.TracerProvider, logger)
+	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, registries.DockerUpstreams{Store: upstreamStore, Registries: registryStore}, entitlementChecker, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire sbom generation: %v", err)
 	}
@@ -1446,6 +1460,7 @@ func main() {
 		PyPIHosted:       pypiHosted,
 		GoModuleHosted:   goModuleHosted,
 		TerraformHosted:  terraformHosted,
+		OCIHosted:        ociHosted,
 		ComposerHosted:   composerHosted,
 		RPMPublish:       rpmPublish,
 		RubyGemsHosted:   rubygemsHosted,
@@ -1558,10 +1573,13 @@ func main() {
 	// registries (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
 	var registryServer *http.Server
 	var registryServeErr chan error
-	// Terraform registries are addressed by hostname, so the listener is the
-	// only way to reach them.
+	// Terraform and Docker registries are addressed by hostname, so the
+	// listener is the only way to reach them.
 	hostlistener.RegisterHostnameHandler(registries.Terraform, func(hostlistener.Env) http.Handler {
 		return api.NewTerraformHostHandler(deps)
+	})
+	hostlistener.RegisterHostnameHandler(registries.Docker, func(hostlistener.Env) http.Handler {
+		return api.NewOCIHostHandler(deps)
 	})
 	if cfg.RegistryListenAddr != "" {
 		registryCfg := hostlistener.Config{

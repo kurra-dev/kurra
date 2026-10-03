@@ -27,6 +27,24 @@ type route struct {
 	ref string
 }
 
+// Target is what a request path addresses, for callers that audit or meter
+// requests the handler serves.
+type Target struct {
+	// Manifest and Blob are set for the paths of a manifest and a blob.
+	Manifest bool
+	Blob     bool
+	// Name is the repository, and Ref the tag or digest of a manifest or the
+	// digest of a blob.
+	Name string
+	Ref  string
+}
+
+// ParseTarget says what path addresses.
+func ParseTarget(path string) Target {
+	rt := parsePath(path)
+	return Target{Manifest: rt.kind == routeManifest, Blob: rt.kind == routeBlob, Name: rt.name, Ref: rt.ref}
+}
+
 // parsePath splits a request path into repository name and endpoint. The name
 // may itself contain slashes, so the endpoint keywords are found from the end.
 func parsePath(path string) route {

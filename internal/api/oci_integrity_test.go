@@ -27,7 +27,7 @@ func getOCIDigestAddressed(t *testing.T, kind, digest, upstreamBody string) (*ht
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	NewHostRouter(deps, http.NotFoundHandler()).ServeHTTP(rec, req)
+	ociTestHostRouter(deps).ServeHTTP(rec, req)
 	return rec, store
 }
 
@@ -49,7 +49,7 @@ func TestOCITagManifest_DigestMismatchNotStored(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
-	NewHostRouter(deps, http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(), req)
+	ociTestHostRouter(deps).ServeHTTP(httptest.NewRecorder(), req)
 
 	if n := store.Len(); n != 0 {
 		t.Fatalf("%d objects stored under a digest the body does not hash to, want 0", n)

@@ -469,6 +469,22 @@ func (st *Store) ListTags(ctx context.Context, s ociregistry.Scope, repo, last s
 	return tags, err
 }
 
+// DeleteRegistryRows removes every row of the registry, children before the
+// rows they reference. Calling it again deletes nothing.
+func (st *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) error {
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, table := range []string{
+			"oci_uploads", "oci_tags", "oci_manifest_refs", "oci_repo_manifests",
+			"oci_manifests", "oci_repo_blobs", "oci_blobs", "oci_repos",
+		} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE tenant_id = ? AND registry_id = ?", tenantID, registryID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (st *Store) Referrers(ctx context.Context, s ociregistry.Scope, repo, subject, artifactType string) ([]ociregistry.Manifest, error) {
 	var rows []manifestRow
 	err := st.db.NewRaw(`SELECT `+manifestColumns+` FROM oci_repo_manifests rm

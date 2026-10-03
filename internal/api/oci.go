@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/upstream"
@@ -163,23 +164,18 @@ func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upst
 	return up, found
 }
 
-// NewHostRouter wraps fallback with hostname-dispatched OCI mirror and
-// virtual-Helm-registry routing: a request whose Host header matches a
-// tenant-configured upstream.Store hostname is served the OCI
-// distribution-spec API for that tenant's upstream directly; failing
-// that, deps.HelmRegistries.ServeHostname gets a try — a tenant-hosted
-// virtual Helm registry is an enterprise-only capability (see
-// HelmRegistryExtension's doc and enterprise/helmvirtual's OCI + classic
-// protocol implementations). Anything else falls through to fallback
-// untouched. These two lookups can never both hit —
-// registry_hostname_claims enforces that hostname belongs to exactly one
-// of the two tables — so there's no ordering/precedence concern beyond
-// try-then-try. One listener, same TLS cert as everything else — real
-// docker/helm clients only ever address "<host>/v2/..." literally, with
-// no concept of a path prefix before "/v2/", so each hostname needs its
-// own dispatch rather than a route on the shared engine. See
-// the architecture doc for why this replaced the earlier port-per-mirror
-// design.
+// NewHostRouter wraps fallback with hostname-dispatched Helm OCI routing: a
+// request whose Host header matches a tenant-configured upstream.Store
+// hostname of a Helm upstream is served the OCI distribution-spec API for
+// it directly; failing that, deps.HelmRegistries.ServeHostname gets a try
+// (a tenant-hosted virtual Helm registry is an enterprise-only capability,
+// see HelmRegistryExtension). Anything else falls through to fallback
+// untouched.
+//
+// Docker registries are not routed here: they are registries of the
+// registry model, reached on their registry hostname through the shared
+// hostname listener (NewOCIHostHandler), so a Docker upstream row is
+// ignored.
 func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 	// nil in a caller/test that doesn't populate the corresponding store —
 	// matching cache.Gateway.Buckets' own "nil means this feature isn't
@@ -197,7 +193,7 @@ func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
 		}
 
 		if upstreams != nil {
-			if up, ok := upstreams.get(r.Context(), host); ok {
+			if up, ok := upstreams.get(r.Context(), host); ok && up.Ecosystem != registries.Docker {
 				ociEngine(deps, up).ServeHTTP(w, r)
 				return
 			}
@@ -225,8 +221,39 @@ func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
 	// Same chain/ordering as the main engine (router.go's NewRouter) — OCI-
 	// mirrored traffic gets traced/logged the same way as everything else.
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
-	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps), ociMirrorHandler(up.ID, up.Ecosystem, up.UpstreamHost, deps))
+	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps),
+		ociMirrorHandler(ociMirror{upstreamID: up.ID, ecosystem: up.Ecosystem, host: up.UpstreamHost}, deps))
 	return engine
+}
+
+// ociMirror is the mirror an OCI mirror handler serves.
+type ociMirror struct {
+	// upstreamID keys the mirror's cache entries and catalog rows. For a
+	// mirror registry it is the registry's id.
+	upstreamID string
+	ecosystem  string
+	// host is the upstream registry's host (and port).
+	host string
+	// scheme is the upstream's URL scheme; empty picks one from host.
+	scheme string
+	// registryID and credentialID are set for a mirror registry: its cache
+	// scope and the shared upstream credential it references, if any.
+	registryID   string
+	credentialID string
+}
+
+const ociMirrorContextKey = "oci.mirror"
+
+// scopeOCIArtifact adds the mirror registry's cache scope and credential to
+// art, for a request served by a mirror registry. It leaves art alone for a
+// mirror that is not a registry.
+func scopeOCIArtifact(c *gin.Context, art registry.Artifact) registry.Artifact {
+	if v, ok := c.Get(ociMirrorContextKey); ok {
+		m := v.(ociMirror)
+		art.RegistryID = m.registryID
+		art.UpstreamCredentialID = m.credentialID
+	}
+	return art
 }
 
 // ociAdapterFactory constructs the registry.Adapter used for the cached
@@ -263,8 +290,9 @@ func ociUpstreamScheme(upstreamHost string) string {
 	}
 }
 
-func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin.HandlerFunc {
-	adapter := ociAdapterFactory(ecosystem, upstreamHost)
+func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
+	upstreamID, ecosystem := m.upstreamID, m.ecosystem
+	adapter := ociAdapterFactory(ecosystem, m.host)
 	// Built per request (see ociAdapterFactory's own doc), so it doesn't
 	// go through cmd/kurra's central adapter-registration loop that sets
 	// Client on every ecosystem registered there — set it here instead.
@@ -274,8 +302,12 @@ func ociMirrorHandler(upstreamID, ecosystem, upstreamHost string, deps Deps) gin
 	if real, ok := adapter.(*ociregistry.Adapter); ok && deps.UpstreamHTTPClient != nil {
 		real.Client = deps.UpstreamHTTPClient
 	}
+	if real, ok := adapter.(*ociregistry.Adapter); ok && m.scheme != "" {
+		real.Scheme = m.scheme
+	}
 
 	return func(c *gin.Context) {
+		c.Set(ociMirrorContextKey, m)
 		if !strings.HasPrefix(c.Request.URL.Path, "/v2/") {
 			c.AbortWithStatus(http.StatusNotFound)
 			return
@@ -489,14 +521,14 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 			slog.WarnContext(c.Request.Context(), "oci ecosystem resolution failed", "ecosystem", ecosystem, "name", parsed.Repo, "digest", parsed.Ref, "err", err)
 		}
 	}
-	art := registry.Artifact{
+	art := scopeOCIArtifact(c, registry.Artifact{
 		Ecosystem:  ecosystem,
 		Name:       parsed.Repo,
 		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
 
 		ExpectedSHA256: ociExpectedSHA256(parsed.Ref),
-	}
+	})
 	head := c.Request.Method == http.MethodHead
 	// A presigned URL is signed for GET, so a HEAD never redirects to one.
 	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok && !head {
@@ -724,7 +756,7 @@ func OCIManifestMediaType(body []byte) string {
 // then serves it with the right header plus Docker-Content-Digest.
 func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
-	art := registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)}
+	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)})
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, deps, art, err) {
@@ -946,7 +978,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		return
 	}
 
-	art := registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID}
+	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID})
 	principal := PrincipalFrom(c)
 
 	// Security-audit follow-up (2026-09-29, on top of Finding 1's
@@ -1052,7 +1084,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		// manifest is visible in the tags list and Chart-metadata parsing
 		// (both ociimage/manifesttag-backed) but 404s on
 		// artifacts/lookup — see PopulateFromBytes's doc.
-		manifestArt := registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)}
+		manifestArt := scopeOCIArtifact(c, registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
 		if err := deps.Gateway.PopulateFromBytes(ctx, principal, manifestArt, body); err != nil {
 			slog.WarnContext(ctx, "populate tag-resolved manifest failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
 		}

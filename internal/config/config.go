@@ -41,18 +41,16 @@ type Config struct {
 	BootstrapTokenTTL  time.Duration
 
 	// OCIAddr, if set, starts a second, TLS-independent listener serving
-	// only the OCI distribution-spec API (api.NewHostRouter with no
+	// only the Helm OCI distribution-spec API (api.NewHostRouter with no
 	// non-OCI fallback) — always plain HTTP, regardless of
-	// TLSCertFile/TLSKeyFile. Local-dev-only scaffolding: it exists
-	// because NewHostRouter dispatches purely on the Host header with the
-	// port stripped, so a tenant's OCI upstream and kurra's own
-	// general API can never share one hostname on one listener — in a
-	// real deployment a tenant's OCI upstream already has its own real
-	// DNS hostname, so this never applies. Local dev has only "localhost"
-	// to work with, so `docker login`/`helm registry login` need this
-	// second port instead. See the architecture doc and `make dev-up`.
-	// Empty (the default) disables it entirely — every existing
-	// deployment is unaffected.
+	// TLSCertFile/TLSKeyFile. Local-dev-only scaffolding: NewHostRouter
+	// dispatches purely on the Host header with the port stripped, so a
+	// tenant's Helm upstream and kurra's own general API can never share
+	// one hostname on one listener; local dev has only "localhost" to
+	// work with, so `helm registry login` needs this second port.
+	// Docker registries do not use it: they are served on their registry
+	// hostnames by the registry listener (RegistryListenAddr).
+	// Empty (the default) disables it entirely.
 	OCIAddr string
 
 	// URLSigningKey authenticates upstream URLs kurra embeds into its
