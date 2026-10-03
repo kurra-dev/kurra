@@ -127,11 +127,13 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // check before serving from cache. On error the caller should fail closed
 // (refuse) rather than serve a name that might be hosted here.
 //
-// The npm, PyPI, Cargo, RubyGems, Go, Composer, NuGet, Maven, Terraform and
-// Docker mirrors call it; the other ecosystems' mirror handlers do not yet. A
-// Terraform name is "namespace/type" or "namespace/name/system", and only the
-// namespace is matched. A Docker name is the repository name (library/<name>
-// for a single segment on Docker Hub). golang.org/toolchain and the paths below it are never
+// The npm, PyPI, Cargo, RubyGems, Go, Composer, NuGet, Maven, Terraform,
+// Docker and Helm mirrors call it; the other ecosystems' mirror handlers do
+// not yet. A Terraform name is "namespace/type" or "namespace/name/system",
+// and only the namespace is matched. A Docker name is the repository name
+// (library/<name> for a single segment on Docker Hub). A Helm name is the
+// chart name: the index entry's name in a classic repository, the last
+// segment of the repository path in an OCI one. golang.org/toolchain and the paths below it are never
 // denied: the go command downloads its own toolchains through the proxy.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
 	if ecosystem == registries.Go && IsGoToolchain(name) {

@@ -35,23 +35,34 @@ func ociParseReferrers(path string) (repo, digest string, ok bool) {
 }
 
 // ociMirrorDenied refuses a repository that a reservation of the tenant's
-// organisation covers and reports whether it did. Docker registries are
-// reached by their own host, so a name that was once published to a hosted
-// registry of the tenant is not refused here: only an explicit reservation
-// is. A failed lookup refuses too (502), rather than serve a name that may be
-// reserved. The answer does not say which registry or tenant reserved it.
+// organisation covers and reports whether it did. Docker and Helm registries
+// are reached by their own host, so a name that was once published to a
+// hosted registry of the tenant is not refused here: only an explicit
+// reservation is. A Docker reservation covers repository paths; a Helm one
+// covers the chart name, which is the last segment of the repository path, so
+// a reserved chart is refused under any path prefix. A failed lookup refuses
+// too (502), rather than serve a name that may be reserved. The answer does
+// not say which registry or tenant reserved it.
 func ociMirrorDenied(c *gin.Context, deps Deps, m ociMirror, repo string) bool {
-	if deps.MirrorDenier == nil || !m.isDockerRegistry() {
+	if deps.MirrorDenier == nil || m.registryID == "" {
 		return false
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, registries.Docker, repo, registries.AddressingHostname)
+	ecosystem, name, noun := registries.Docker, repo, "repository"
+	switch m.ecosystem {
+	case registries.Docker:
+	case registries.Helm:
+		ecosystem, name, noun = registries.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"
+	default:
+		return false
+	}
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, ecosystem, name, registries.AddressingHostname)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "oci mirror deny lookup failed", "name", repo, "err", err)
-		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "could not check whether this repository is reserved")
+		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "could not check whether this "+noun+" is reserved")
 		return true
 	}
 	if den.Denied {
-		ociError(c, den.Status, "DENIED", fmt.Sprintf("repository %q is reserved by a hosted registry and is not served by mirror registries", repo))
+		ociError(c, den.Status, "DENIED", fmt.Sprintf("%s %q is reserved by a hosted registry and is not served by mirror registries", noun, name))
 		return true
 	}
 	return false
