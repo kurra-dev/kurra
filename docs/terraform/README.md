@@ -331,6 +331,77 @@ its claim was reaped is told so (`409` with `Retry-After`, nothing is published;
 run it again). Two settings control the job: `KURRA_TERRAFORM_PENDING_GRACE`
 (default `15m`) and `KURRA_TERRAFORM_REAPER_INTERVAL` (default `5m`).
 
+## Namespace and trust
+
+Reservations, strict mode and the ever-hosted record are managed through the
+shared admin routes (`/registries/{id}/reservations`, `/shadow-overrides`,
+`/ever-hosted`); this section says how an upload meets them. A Terraform address
+carries the registry's own host, so these rules differ from the path-addressed
+ecosystems in one way: a hosted `acme.<base>/hashicorp/aws` and a mirror's
+`terraform-public.<base>/hashicorp/aws` are different addresses, and a client
+never merges them. Hosting a name therefore cannot shadow a public one, and kurra
+asks no mirror about it.
+
+**Reservations and strict mode.** A reservation is a whole namespace (`acme`),
+compared case-insensitively, and covers every module and provider in it. With
+strict mode on, the default for a hosted registry, a module or provider upload
+whose namespace no reservation of the registry covers is a `403` in the admin
+API's error shape, naming the namespace; nothing is stored. An administrator
+either reserves the namespace on the registry or turns strict mode off. Another
+registry's reservations admit nothing here, and no two hosted registries of an
+organisation may reserve the same namespace. A new hosted registry therefore
+refuses every upload until a namespace is reserved.
+
+**The ever-hosted record.** Once a version is ready, `namespace/name/system` (a
+module) or `namespace/type` (a provider) is added to the tenant's ever-hosted
+record, which an administrator can list and release. A failed upload leaves no
+name behind: the record is another store, so it is written after the version is
+ready and not in its claim. Recording is idempotent, retried three times, and
+repeated by a re-run of the same upload (which is still a `409` for the version),
+so a record that failed heals with the next run. If it still fails the upload
+stands and `ever_hosted.record_failed` is audited. Unlike the path-addressed
+ecosystems the record does not feed the mirror deny list: after `acme/vpc/aws` is
+uploaded the tenant's mirrors still serve their own `acme/vpc/aws`. Only a
+reservation makes a mirror refuse a name. A release from the record needs every
+version of the name purged, or an explicit confirmation, and works during a
+license lapse.
+
+**Mirrors and reservations.** A namespace reserved on any hosted registry of the
+organisation is a `403` on every Terraform mirror of its tenants, for every
+module and provider in it, for downloads issued earlier and cached files too,
+without a request to the upstream. Reserving a well-known public namespace such
+as `hashicorp` is allowed: the guardrail only warns. The `201` of the
+reservation carries a `public_prefix` warning that the tenant's mirrors will
+refuse everything the namespace covers, and the warning is audited as
+`guardrail.public_prefix`. There is no probe, because neither protocol has an
+endpoint that lists or tests a namespace, and so no upload is ever refused for
+shadowing a public name and `shadow_public_override` is refused on a reservation
+(it needs one exact name, which a namespace is not). The shared override routes
+accept a Terraform name and audit it, but nothing in an upload reads it.
+
+**Cross-registry rule.** A reservation is refused (`409`, naming the module or
+provider and the registry) when it covers a namespace that another hosted
+registry of the organisation holds content in; a namespace whose versions are all
+purged no longer holds it. The same module may be uploaded to two hosted registries
+of a tenant: the record holds the name once, against the registry that received it
+first.
+
+**License lapse.** A lapsed license blocks uploads, adding a reservation, changing
+strict mode and recording an override. Reading, removal, restore, purge, release
+of an ever-hosted name and removal of an override keep working.
+
+What the real clients print (Terraform 1.x and OpenTofu 1.x): neither has a
+publish command, so an upload refusal is seen only by whatever calls the admin
+API, which gets the error body. The clients meet the reservation on a mirror. A
+module in a reserved namespace fails `init` with `Error accessing remote module
+registry ... error looking up module versions: 403 Forbidden.`, and a provider
+with `Failed to query available provider packages` (Terraform) or `Failed to
+resolve provider packages` (OpenTofu) followed by `host ... rejected the given
+authentication credentials`, which is how both clients word every `403` from a
+provider registry. Neither client shows kurra's explanation, which a `curl -i` of
+the same request does (`{"errors":["acme/vpc/aws is reserved by a hosted registry
+and is not served by mirror registries"]}`).
+
 ## `terraform login` and `tofu login` on a registry hostname
 
 A registry hostname serves no web console and holds no session, so `login.v1` in
@@ -450,8 +521,10 @@ hosted module or provider; nothing populates it automatically.
   administrator purges it: there is no job that purges after the retention
   period. A provider version is removed whole; one platform cannot be removed on
   its own.
-- **Namespace controls.** A hosted registry accepts a publish for any namespace.
-  Reservations, strict mode and the public-name check are not built yet.
+- **No public-name probe.** Reserving a namespace warns that the tenant's mirrors
+  will refuse it, and an upload is never checked against a mirror's upstream,
+  because a Terraform address carries its registry's host (see
+  [Namespace and trust](#namespace-and-trust)).
 - **Provider uploads are one request.** A provider version is a single multipart
   upload, so a provider with many large platform zips needs an ingress that
   allows a request body as large as the sum of them.
@@ -501,6 +574,9 @@ as `401 Unauthorized`, another tenant's token, and a module archive or provider 
 longer matches its checksum. `terraform_client_removal_test.go` removes a pinned
 module and a pinned provider through the admin routes: a fresh `init` fails while
 the version is removed, works after a restore and fails for good after a purge.
+`terraform_client_namespace_test.go` reserves a namespace and runs both clients
+against a mirror: modules and providers in the namespace fail `init` with the
+`403` wording above, and the same names in another namespace reach the upstream.
 `tests/scripts/matrix/terraform.sh`
 (`make test-clients-terraform`) runs the same clients against a stack built from
 the committed tree. See `tests/terraform/README.md`.
