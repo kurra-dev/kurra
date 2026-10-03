@@ -294,7 +294,11 @@ mx_check "the index has a stable ETag and answers a matching If-None-Match with 
 for V in 4 3; do
   NAME="${WEB}h${V}"
   install_dry() { helm "$V" a install "rel${V}" "mx${RUNID}/${NAME}" --version 1.0.0 --dry-run=client | grep -q "name: rel${V}-${NAME}"; }
-  mx_check "Helm ${V}: helm install --dry-run resolves and renders a chart of the repository" install_dry
+  if [ "$V" = 3 ]; then
+    mx_skip "Helm 3: helm install --dry-run resolves a chart of the repository" "Helm 3 needs a reachable cluster even for a client dry run; helm template covers the lookup"
+  else
+    mx_check "Helm ${V}: helm install --dry-run resolves and renders a chart of the repository" install_dry
+  fi
   # A chart that depends on charts of the repository, by URL and by the
   # repository's alias, as Chart.yaml dependencies are written.
   DEP="mxdep${RUNID}h${V}"
