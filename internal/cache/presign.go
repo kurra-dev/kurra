@@ -75,8 +75,7 @@ func (g *Gateway) PutDirect(ctx context.Context, principal auth.Principal, art r
 }
 
 // GetDirect opens art for reading from principal's tenant's storage,
-// bypassing the upstream-fetch path — used by a virtual Helm registry
-// (internal/helmvirtual/oci.go, internal/helmvirtual/classic.go), which has
+// bypassing the upstream-fetch path — used by hosted registries, which have
 // no real upstream to fall back to on a miss. Returns storage.ErrNotFound
 // on a miss, unlike FetchWithAdapterAndMode, which has no "not found"
 // mapping (see internal/api/gateway.go's handleFetchError) since a

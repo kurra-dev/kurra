@@ -6,7 +6,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -22,20 +21,22 @@ type OCIHosted interface {
 // points clients at.
 const ociTokenPath = "/v2/token"
 
-// NewOCIHostHandler returns the handler for Docker registries on their
-// registry hostnames (internal/registries/hostlistener): the registry the
+// NewOCIHostHandler returns the handler for Docker and Helm registries on
+// their registry hostnames (internal/registries/hostlistener): the registry the
 // request resolved to is attached to its context, and the handler serves the
-// distribution-spec API at the host root, which is where docker, containerd,
-// crane, skopeo and oras address it. Register it for the docker ecosystem with
-// hostlistener.RegisterHostnameHandler.
+// distribution-spec API at the host root, which is where docker, helm,
+// containerd, crane, skopeo and oras address it. Register it for the docker
+// and helm ecosystems with hostlistener.RegisterHostnameHandler.
 //
 // Every request needs a token of the tenant that owns the registry, sent as a
 // bearer token or as the password of HTTP Basic, which is what `docker login`
-// stores per host; an unauthenticated one is answered with the bearer
-// challenge that points at the token endpoint of the same host. Reads of a
-// registry of either kind need the oci:pull permission. A hosted registry is
-// served by deps.OCIHosted, which checks oci:push and the license for writes;
-// a mirror is a pull-through cache of its upstream and refuses every write.
+// and `helm registry login` store per host; an unauthenticated one is
+// answered with the bearer challenge that points at the token endpoint of the
+// same host. Reads of a registry of either kind need the ecosystem's read
+// permission: oci:pull for Docker, helm:read for Helm. A hosted registry is
+// served by deps.OCIHosted (Docker) or deps.HelmHosted (Helm), which check
+// the push permission and the license for writes; a mirror is a pull-through
+// cache of its upstream and refuses every write.
 func NewOCIHostHandler(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
@@ -47,10 +48,10 @@ func NewOCIHostHandler(deps Deps) http.Handler {
 
 // ociHostRegistry attaches the registry the host listener resolved to the
 // request, and refuses a request that has none or whose registry is not a
-// Docker registry.
+// Docker or Helm registry.
 func ociHostRegistry(c *gin.Context) {
 	reg, ok := registries.FromContext(c.Request.Context())
-	if !ok || reg.Ecosystem != registries.Docker {
+	if !ok || (reg.Ecosystem != registries.Docker && reg.Ecosystem != registries.Helm) {
 		ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
 		return
 	}
@@ -65,20 +66,27 @@ func ociSameTenant(c *gin.Context) {
 	}
 }
 
-// ociReadPermission requires oci:pull for a read. The version probe and the
-// token endpoint need only a valid token, so `docker login` works for a token
-// that can push but not pull. Writes are checked by whoever serves them.
+// ociReadPermission requires the registry's read permission for a read: oci:pull
+// for a Docker registry, helm:read for a Helm one (oci:pull grants nothing on
+// Helm). The version probe and the token endpoint need only a valid token, so
+// `docker login` and `helm registry login` work for a token that can push but
+// not pull. Writes are checked by whoever serves them.
 func ociReadPermission(c *gin.Context) {
 	switch c.Request.URL.Path {
 	case "/v2", "/v2/", ociTokenPath:
 		return
 	}
-	if RegistryPermission(registries.Docker, c.Request.Method) != rbac.PermissionOCIPull {
+	if !isReadMethod(c.Request.Method) {
 		return
 	}
-	if !HasPermission(PrincipalFrom(c), rbac.PermissionOCIPull) {
-		ociError(c, http.StatusForbidden, "DENIED", "insufficient permission: this token cannot pull")
+	perm := RegistryPermission(RegistryFrom(c).Ecosystem, c.Request.Method)
+	if perm != "" && !HasPermission(PrincipalFrom(c), perm) {
+		ociError(c, http.StatusForbidden, "DENIED", "insufficient permission: this token lacks the "+string(perm)+" permission")
 	}
+}
+
+func isReadMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 }
 
 // ociByKind serves the request with the registry's own kind of handler.
@@ -94,11 +102,17 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if reg.Kind == registries.KindHosted {
-			if deps.OCIHosted == nil {
+			var hostedHandler OCIHosted
+			switch {
+			case reg.Ecosystem == registries.Helm && deps.HelmHosted != nil:
+				hostedHandler = deps.HelmHosted
+			case reg.Ecosystem == registries.Docker && deps.OCIHosted != nil:
+				hostedHandler = deps.OCIHosted
+			default:
 				ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
 				return
 			}
-			deps.OCIHosted.Serve(c, reg)
+			hostedHandler.Serve(c, reg)
 			return
 		}
 		m, ok := ociMirrorOf(reg)
@@ -123,8 +137,8 @@ func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
 		return ociMirror{}, false
 	}
 	return ociMirror{
-		upstreamID: reg.ID, ecosystem: registries.Docker, host: u.Host, scheme: u.Scheme,
+		upstreamID: reg.ID, ecosystem: reg.Ecosystem, host: u.Host, scheme: u.Scheme,
 		registryID: reg.ID, credentialID: reg.UpstreamCredentialID,
-		blobDirect: registries.DockerBlobFetchMode(reg.Settings) == registries.BlobFetchDirect,
+		blobDirect: reg.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(reg.Settings) == registries.BlobFetchDirect,
 	}, true
 }

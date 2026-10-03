@@ -52,10 +52,33 @@ func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []s
 // Without a name store nothing is known, and releasing the name needs the
 // explicit confirmation.
 func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Docker || h.Names == nil {
+	if ecosystem != h.ecosystem() || h.Names == nil {
 		return false, nil
 	}
 	return h.Names.RepoPurged(ctx, tenantID, name)
+}
+
+// ReservationAllowed reports whether strict mode lets reg take a write to the
+// repository: always when strict mode is off or a reservation of reg covers
+// the repository's name. It is for callers that write to the registry by other
+// means than the wire protocol.
+func (h *Handler) ReservationAllowed(ctx context.Context, reg registries.Registry, repo string) (bool, error) {
+	if h.Reservations == nil {
+		return false, errors.New("ocihosted: reservations are not configured")
+	}
+	dec, err := reservations.CheckPublish(ctx, h.Reservations, reg, h.nameOf(repo))
+	return dec.Allowed, err
+}
+
+// RecordEverHosted records the name of a repository in the ever-hosted record
+// after a publish by other means than the wire protocol.
+func (h *Handler) RecordEverHosted(ctx context.Context, reg registries.Registry, principal auth.Principal, repo string) {
+	h.recordEverHosted(ctx, reg, principal, h.nameOf(repo))
+}
+
+// Report records an event through the governance seam.
+func (h *Handler) Report(ctx context.Context, reg registries.Registry, principal auth.Principal, ev hosted.Event) {
+	h.report(ctx, reg, principal, ev)
 }
 
 // checkReserved applies strict mode to a write to the repository the request
@@ -72,9 +95,10 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, princip
 		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "reservations are not configured")
 		return false
 	}
-	dec, err := reservations.CheckPublish(c.Request.Context(), h.Reservations, reg, target.Name)
+	name := h.nameOf(target.Name)
+	dec, err := reservations.CheckPublish(c.Request.Context(), h.Reservations, reg, name)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "oci push: reservation lookup failed", "name", target.Name, "registry_id", reg.ID, "err", err)
+		slog.ErrorContext(c.Request.Context(), "oci push: reservation lookup failed", "name", name, "registry_id", reg.ID, "err", err)
 		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "reservation lookup failed")
 		return false
 	}
@@ -82,8 +106,8 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, princip
 		return true
 	}
 	h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
-		"no reservation of this registry covers the repository "+strconv.Quote(target.Name)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve a prefix of the repository name on the registry, or turn strict mode off. Nothing was pushed.")
+		"no reservation of this registry covers the "+h.noun()+" "+strconv.Quote(name)+", and the registry is in strict mode: "+
+			"a user with the registries:admin permission must reserve a prefix of the "+h.noun()+" name on the registry, or turn strict mode off. Nothing was pushed.")
 	return false
 }
 
@@ -105,7 +129,7 @@ func (h *Handler) recordEverHosted(ctx context.Context, reg registries.Registry,
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, registries.Docker, repo, reg.ID); err == nil {
+		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, h.ecosystem(), repo, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

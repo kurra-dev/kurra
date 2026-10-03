@@ -685,12 +685,6 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected refreshed login to persist, got %+v", ghIdentity)
 	}
 
-	// Virtual Helm registries (helm_registries/manifest_tags/helm_charts)
-	// are an enterprise-only capability — moved to
-	// enterprise/db/integration_test.go, including the
-	// registry_hostname_claims cross-table assertion (a mirror upstream
-	// can't claim a hostname a helm registry already holds), since that
-	// needs a real helm_registries row to exist first.
 }
 
 // TestRBACSystemRoles_AssignableThroughStore is the regression test for

@@ -1560,17 +1560,12 @@ func IsValidHostname(host string) bool {
 	return !strings.ContainsAny(host, " \t\n/:@")
 }
 
-// HostnameQuotaOK reports whether tenantID may claim one more hostname —
-// an oci_upstreams mirror or a helm_registries virtual registry — without
-// exceeding tenant.MaxUpstreams. The two share one quota because they
-// share one hostname-claim ledger (registry_hostname_claims): a tenant
-// with a cap of 3 shouldn't be able to get 3 mirrors *and* 3 virtual
-// registries by exploiting the fact that they're different tables.
-// Writes a 403 quota_exceeded and returns false if the tenant is already
-// at its limit. deps.Upstreams/deps.HelmHosted being nil (a caller
-// that hasn't wired one in) counts as zero rows from that store rather
-// than erroring — see NewHostRouter's own "nil store means unused"
-// convention.
+// HostnameQuotaOK reports whether tenantID may claim one more hostname for an
+// oci_upstreams mirror without exceeding tenant.MaxUpstreams. Writes a 403
+// quota_exceeded and returns false if the tenant is already at its limit.
+// deps.Upstreams being nil (a caller that hasn't wired one in) counts as zero
+// rows from that store rather than erroring — see NewHostRouter's own "nil
+// store means unused" convention.
 func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 	ctx := c.Request.Context()
 	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
@@ -1609,17 +1604,9 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 		}
 		count += n
 	}
-	if deps.HelmHosted != nil {
-		n, err := deps.HelmHosted.CountRegistries(ctx, tenantID)
-		if err != nil {
-			WriteInternalError(c, err, "helm registry count")
-			return false
-		}
-		count += n
-	}
 
 	if count >= limit {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its upstream/helm-registry limit (%d)", limit))
+		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its upstream limit (%d)", limit))
 		return false
 	}
 	return true
@@ -1687,15 +1674,13 @@ func IsValidAptUpstreamBase(ctx context.Context, orgID, raw string) bool {
 
 // AptUpstreamQuotaOK reports whether tenantID may configure one more apt
 // upstream without exceeding tenant.MaxUpstreams — the same cap
-// HostnameQuotaOK enforces for OCI mirrors/virtual Helm registries,
-// reused here since it's the same underlying concept ("how many upstream
-// connections may this tenant configure"), but counted independently:
-// unlike docker/helm, apt upstreams don't share a hostname-claim ledger
-// with anything (see registry_hostname_claims), so there's no reason a
-// tenant's apt-upstream budget should compete with their OCI-mirror/
-// virtual-Helm-registry budget the way those two share one count. Writes
-// a 403 quota_exceeded and returns false if the tenant is already at its
-// limit.
+// HostnameQuotaOK enforces for OCI mirrors, reused here since it's the same
+// underlying concept ("how many upstream connections may this tenant
+// configure"), but counted independently: apt upstreams don't share a
+// hostname-claim ledger with anything (see registry_hostname_claims), so
+// there's no reason a tenant's apt-upstream budget should compete with
+// their OCI-mirror budget. Writes a 403 quota_exceeded and returns false if
+// the tenant is already at its limit.
 func AptUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 	ctx := c.Request.Context()
 	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)

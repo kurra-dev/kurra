@@ -63,10 +63,9 @@ func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRo
 }
 
 // RequireHostTenant is SameTenant in middleware form, for the
-// hostname-routed OCI mirror and virtual Helm registry engines
-// (ociEngine/helmRegistryEngine, built per-request in NewHostRouter once
-// Host lookup resolves which tenant's upstream/registry a request landed
-// on). Those routes have no tenantID path param the way the admin API
+// hostname-routed OCI mirror engines (ociEngine, built per-request in
+// NewHostRouter once Host lookup resolves which tenant's upstream a request
+// landed on). Those routes have no tenantID path param the way the admin API
 // does — the resolved resource's own TenantID is the only thing to check
 // against — so this can't just be a SameTenant(c, ...) call inside the
 // handler like every other admin route: it has to run as a middleware

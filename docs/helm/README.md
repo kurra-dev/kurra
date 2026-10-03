@@ -1,123 +1,206 @@
 # Helm
 
-Helm traffic reaches kurra two structurally different ways, both under
-the `"helm"` ecosystem label. A **mirror** is a pull-through cache in front
-of a real, OCI-based Helm chart registry: the same code as Docker/OCI
-(`internal/registry/oci`, `internal/api/oci.go`), just labelled `"helm"`
-instead of `"docker"`. A **virtual registry** (part of the open-source
-build, see `api.HelmHosted`) has no upstream at all: kurra is the origin
-for whatever a tenant pushes or uploads to it (`internal/helmregistry`,
-`internal/helmchart`, `internal/manifesttag`, `internal/helmvirtual`).
-Creating a registry, uploading a chart and pushing need the
-hosted-registry license feature; reading, pulling and deleting never do, so
-an organization whose license lapsed keeps serving and can still remove
-what it has. A tenant can have
-any number of both, each on its own hostname, dispatched by
-`internal/api.NewHostRouter` purely on the request's `Host` header.
+Helm registries for charts: what `helm push`, `helm pull oci://`, `helm repo
+add`, `helm repo update` and `helm install` speak. A tenant has any number of
+Helm registries, each either **hosted** (kurra is the origin of the charts
+pushed or uploaded to it) or a **mirror** (a pull-through cache in front of an
+OCI-based chart registry). A registry is never both.
 
-The two share one hostname-claim ledger (`registry_hostname_claims`: a
-hostname can't belong to a mirror and a virtual registry at once) and one
-quota (`Tenant.MaxUpstreams`, `hostnameQuotaOK`). Otherwise they're
-independent: different Go packages, different DB tables, different
-handlers, and a mirror can never become a virtual registry or vice versa.
+A hosted registry has two views of one set of charts:
 
-**In this folder:**
+- **OCI**, on a hostname of its own, `<slug>.<registry base domain>`: `helm
+  registry login`, `helm push` and `helm pull oci://` address `/v2/` at the root
+  of a host and accept no path prefix, exactly as Docker clients do. The
+  registry hostname listener (`internal/registries/hostlistener`) resolves the
+  request's `Host` to the registry row and hands it to `api.NewOCIHostHandler`,
+  which dispatches by the registry's kind. The charts are OCI artifacts in the
+  hosted OCI engine (`internal/ociregistry`), with the Helm config media type.
+- **Classic**, at `/helm/<slug>/` on the API host: `helm repo add <name>
+  https://<kurra host>/helm/<slug> --username x --password <token>`, the
+  `index.yaml` repository index, chart downloads and a ChartMuseum-style upload.
+  The index is built from the registry's live OCI tags on every request, so a
+  chart pushed with `helm push` is in `helm repo update` at once, and one
+  uploaded to the classic repository is in `helm pull oci://`.
 
-- [flows.md](flows.md): sequence diagrams for the auth handshake, a
-  mirror pull, a virtual-registry OCI push, a virtual-registry classic
-  upload, and registry deletion.
-- [data-model.md](data-model.md): the entity-relationship diagram behind
-  both flows.
-- [api.md](api.md): the admin (JSON) API and the wire protocols
-  (OCI distribution-spec subset, classic `index.yaml`) Helm clients speak.
-- [auth.md](auth.md): how a request authenticates and what RBAC gates it.
+A registry created with `"settings": {"oci": true}` has both. A registry created
+without it has no hostname and no OCI view: it is a path-addressed classic chart
+repository (it needs no registry base domain), served at the same
+`/helm/<slug>/` URL, with the charts stored the same way.
 
-For the parts of this that are genuinely shared with Docker (not
-Helm-specific), see `docs/docker/README.md` and
-`tests/docker/README.md`/`tests/helm/README.md`. This folder documents
-the Helm-specific shape and doesn't repeat that material.
+**In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
+· [api.md](api.md) · [auth.md](auth.md).
 
-## Virtual registries: why both protocols exist and stay in sync
+## Running it
 
-A virtual registry serves both `helm push/pull oci://...` and classic
-`helm repo add` + `index.yaml` on the *same* hostname, because real-world
-Helm usage is split between the two and kurra doesn't want to force a
-tenant to pick one. Each protocol has its own catalog (`internal/
-manifesttag`'s tag→digest index for OCI, `internal/helmchart`'s
-name/version catalog for classic), because they address content
-differently (OCI repository+tag vs. chart name+version) and a chart's OCI
-repository path doesn't have to equal its declared name. A background,
-best-effort sync (`internal/helmvirtual/sync.go`) populates
-each catalog from the other's writes, so a chart pushed via one protocol
-is pullable/discoverable via the other within the same request that
-pushed it. See [flows.md](flows.md) for exactly how.
+Hostname-addressed registries need `KURRA_REGISTRY_BASE_DOMAIN` and
+`KURRA_REGISTRY_LISTEN_ADDR` set, a wildcard DNS name and certificate
+(`*.<base domain>`) and are otherwise set up as described in
+[docs/docker](../docker/README.md#running-the-listener).
+
+Create a hosted registry with the registries admin API
+(`POST /api/v1/tenants/{tenant}/registries`, a hosted registry needs a license
+that includes hosted registries):
+
+```json
+{"ecosystem": "helm", "kind": "hosted", "slug": "acme", "settings": {"oci": true}}
+```
+
+New hosted registries are in **strict mode**: a chart is accepted only if a
+reservation of the registry covers its name (see [Namespace and
+trust](#namespace-and-trust)). Reserve a prefix of the chart names the registry
+will hold, or turn strict mode off, before publishing:
+
+```sh
+curl -X POST -H "Authorization: Bearer $KURRA_ADMIN_TOKEN" -d '{"pattern":"acme-"}' \
+  https://kurra.example.com/api/v1/tenants/$TENANT/registries/$REGISTRY/reservations
+```
+
+Then publish and consume, with OCI:
+
+```sh
+echo "$KURRA_TOKEN" | helm registry login acme.registry.example.com -u kurra --password-stdin
+helm package ./acme-web                       # acme-web-1.0.0.tgz
+helm push acme-web-1.0.0.tgz oci://acme.registry.example.com/charts
+helm pull oci://acme.registry.example.com/charts/acme-web --version 1.0.0
+```
+
+and with the classic repository:
+
+```sh
+helm repo add acme https://kurra.example.com/helm/acme --username kurra --password "$KURRA_TOKEN"
+helm repo update
+helm install web acme/acme-web
+# Upload without OCI: a multipart form, `helm cm-push` and curl both do it.
+curl -u kurra:$KURRA_TOKEN -F chart=@acme-web-1.0.0.tgz -F prov=@acme-web-1.0.0.tgz.prov \
+  https://kurra.example.com/helm/acme/api/charts
+```
+
+`helm registry login` takes the host only, never a path. The classic repository
+URL is the one place a path appears.
 
 ## Current features
 
-- **Mirror**: pull-through caching of a real OCI-based Helm registry.
-  Digest-addressed manifest and blob GET are cached, tag-addressed
-  manifest GET and `tags/list` are live-proxied. A mirror accepts no
-  pushes (`405` `UNSUPPORTED`). Real distribution-spec
-  `WWW-Authenticate: Bearer` challenge/token flow, verified live against
-  `helm registry login`/`logout` and `helm pull`.
-- **Virtual registry**: `helm push`/`pull oci://...` with a real
-  tag→digest index (tag-addressed push/repoint, unlike a mirror); classic
-  `index.yaml` generation (cached 10s) and chart download; a multipart
-  chart-upload endpoint on the admin API (no client-native protocol exists
-  for pushing to a plain classic repo); cross-catalog sync in both
-  directions; presigned blob GET/PUT straight to a tenant's own bucket
-  where configured, same as the mirror path.
-- **Lifecycle**: deleting a registry synchronously garbage-collects every
-  blob/manifest it referenced before dropping its rows; a tag repoint or a
-  classic chart-version overwrite garbage-collects the superseded blob
-  in the background, orphan-checked against every other live reference
-  first (`internal/helmvirtual/gc.go`).
-- **Shared with Docker/OCI** (Docker registries now live on the registry
-  hostname listener, see `docs/docker/README.md`; Helm still dispatches by
-  the hostname of its upstream row): the mirror code, tenant ownership
-  enforced on every hostname-routed request
-  (`requireHostTenant`: a token only works against its own tenant's
-  mirror/registry, not any hostname it resolves to), tenant-owned-bucket
-  presigning, per-upstream and per-tenant rate limiting. Push, on a
-  virtual registry only, is RBAC-gated (`RoleMember`+).
+- **Hosted OCI registry**: `helm push`, `helm pull oci://` and `helm show`
+  against the registry hostname, over the same engine, wire handler and
+  conformance as hosted Docker registries: monolithic, chunked and mounted
+  uploads, tags with pagination, ranged blob reads, `DELETE`. Bytes live in the
+  tenant's bucket under the registry's key prefix.
+- **Classic chart repository** at `/helm/<slug>/`: `index.yaml`, chart download
+  at `charts/<name>/<version>.tgz` (the index entries carry that URL relative
+  to the repository) and the provenance file next to it at
+  `charts/<name>/<version>.tgz.prov`, which `helm pull --verify` and `helm
+  install --verify` fetch. The index digest is the sha256 of the chart archive.
+  Charts are streamed, never redirected, so a client that re-sends its
+  credentials across a same-host redirect never meets one.
+- **Upload without OCI**: `POST /helm/<slug>/api/charts` (the ChartMuseum
+  API, `chart` and optional `prov` form files, `201 {"saved": true}`) and the
+  admin API's `POST .../registries/{id}/helm-charts`, which answers with the
+  repository the chart landed in. `DELETE /helm/<slug>/api/charts/<name>/<version>`
+  is the ChartMuseum removal.
+- **Helm's rules**, enforced on every manifest the registry accepts, whether it
+  arrives by `helm push`, the classic upload or the admin API:
+  - The chart name is the last component of its repository (`oci://host/team/web`
+    holds the chart `web`), the version is a semantic version, and the tag is the
+    version with a plus sign written as an underscore (`1.2.3+build.7` is tagged
+    `1.2.3_build.7`), as Helm pushes it.
+  - The chart archive's `Chart.yaml` must agree with the chart config the
+    manifest declares, and the manifest must have the Helm config media type and
+    one chart layer, plus at most one provenance layer. Anything that is not a
+    Helm chart is refused (`MANIFEST_INVALID`), except a manifest with a
+    `subject`, which is an artifact attached to another, such as a signature.
+  - **A published version is immutable.** Pushing the same chart again is
+    accepted (`helm package` of unchanged files gives a new manifest every time,
+    because Helm records a creation time in it, so the manifest digest is not the
+    identity; the chart layer's digest is). A version that exists with other
+    content is refused with `409 DENIED`, in every repository of the registry.
+    Build metadata is not a different version (`1.0.0+a` and `1.0.0+b` are one).
+  - **A chart name lives in one repository of its registry**, fixed by its
+    first push. Pushing `mychart` to `team-a/mychart` and then to
+    `team-b/mychart` is refused. The classic upload puts a known name where it
+    lives and a new name in the repository of its own name.
+  - **Provenance can be added but not dropped.** A push that adds a `.prov` to a
+    published version is accepted; one that has none while the live version has
+    one is refused with `provenance exists for <name> <version>`.
+  - The classic upload and the admin upload refuse chart names that are not
+    valid OCI repository names (Helm itself allows `MyChart`; `helm push` cannot
+    push it) with a `422` that names the rule.
+  - A version is published when its **tag** is. A push that stops after the
+    manifest by digest claims nothing and never shows in the index.
+- **Removal and restore** with Helm's own semantics, below. **Namespace
+  controls**: strict mode and reservations, below.
+- **Entitlement**: creating a hosted registry and every way of publishing (a
+  push, an upload, starting a blob upload) need a license that includes hosted
+  registries, checked per request. Reads, `helm pull`, the index, removals,
+  restores and purges never do, so an organization whose license lapsed keeps
+  serving and can still remove what it has.
+
+## Removing and restoring
+
+Helm has no protocol yank or deprecate. Removal is the only way a version
+leaves a registry, and it is a soft delete:
+
+- `DELETE /v2/<repo>/manifests/<tag or digest>` (what `oras manifest delete`
+  and `crane delete` send), `DELETE /helm/<slug>/api/charts/<name>/<version>` and
+  the admin API's `POST /registries/{id}/helm-charts/remove` all remove the
+  **chart version**: every manifest it was pushed as (a push with and without
+  provenance makes two). A removed version answers `404` at once on
+  `index.yaml`, on the chart and provenance downloads and on every `helm pull
+  oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
+  removes the version, because there is nothing else to unlist it with.
+- A removal writes a **version tombstone** on the chart name and the canonical
+  version. The version cannot be published again, under any repository, until an
+  administrator **restores** it
+  (`POST /registries/{id}/helm-charts/restore`): that brings every manifest back
+  within the registry's `retention_days` and clears the tombstone.
+- **Purge** (`POST .../helm-charts/purge`, `registries:hard_delete`) deletes the
+  removed version's manifests for good and turns its tombstone permanent: it can
+  never be restored or published again. The registry's garbage collection does
+  the same to a removal whose retention period has ended, and deletes the blobs
+  nothing refers to once their grace period has passed (the registry settings
+  `gc_grace_hours` and `untagged_retention_days` apply as for Docker).
+- Removal, restore and purge never check the license.
+- **Clients keep what they downloaded.** Helm 4 caches downloaded charts and
+  serves them with no request after the registry answers 404, and any client
+  that already pulled a chart has its copy. A removal does not reach them.
+
+## Namespace and trust
+
+- **Strict mode** (default on for a hosted registry) accepts a chart only if a
+  reservation of the registry covers its name; the refusal is `403 DENIED` in the
+  registry protocol's error shape, so `helm push` prints it after "error from
+  registry". A reservation is a literal prefix of the **chart name**, the last
+  component of the repository, whatever the repository path is: `acme-` covers
+  `charts/acme-web`. Reservations are unique across the organization's hosted
+  registries.
+- **Ever-hosted record**: every chart name published to a hosted registry is
+  recorded for the tenant. A Helm chart is named by a repository-qualified
+  reference, so the record does not make mirrors refuse the name; explicit
+  reservations still do.
+- **Provenance** (`.prov`) is stored and served as pushed; kurra does not verify
+  it. `helm pull --verify` and `helm install --verify` verify it client-side
+  against the keyring they are given.
+
+## Mirrors
+
+A mirror is a pull-through cache of an OCI-based Helm registry: the same code as
+Docker mirrors (`internal/registry/oci`, `internal/api/oci.go`), labelled `helm`.
+A mirror created in the registries model is addressed by hostname and served
+through the same dispatch as every OCI registry; a mirror created through the
+older upstreams API (`POST /upstreams`, `"ecosystem": "helm"`) is routed by the
+`Host` of its upstream row. Digest-addressed manifest and blob GETs are cached,
+tag-addressed manifest GETs and `tags/list` are live-proxied, and a mirror
+accepts no pushes (`405 UNSUPPORTED`). A mirror's reads need `helm:read`.
 
 ## Missing features / known gaps
 
-- **No SLSA/in-toto build provenance ingestion, on either surface.** A
-  **mirror** accepts no pushes, so an attestation can't land on one (see
-  `docs/docker/README.md`'s own SLSA note). A **virtual registry**
-  accepts tag-addressed pushes (it has its own tag→digest index to
-  update), but nothing today
-  actually recognizes or verifies a `.att`-tagged (or Referrers-API
-  `subject`-linked) manifest as an attestation on either surface; a chart
-  pushed alongside one just lands as an ordinary extra tag/manifest,
-  unexamined. Not built, not the same architectural dead-end the mirror
-  path is.
-- A mirror can only front an **OCI-based** Helm registry: there's no way
-  to mirror a classic `index.yaml` repo (a legacy ChartMuseum instance, a
-  GitHub-Pages-hosted repo). A tenant wanting that content cached has to
-  stand up a virtual registry and push/upload into it themselves; nothing
-  proxies a third-party classic repo live.
-- ~~kurra's own outbound fetch to a mirror's real upstream is always
-  anonymous~~, fixed: `registry/oci.Adapter.fetch` (shared with Docker,
-  see `docs/docker/auth.md`) now runs the real distribution-spec
-  challenge-response flow, attaching a tenant's `internal/credential`
-  entry at the challenge's token endpoint when one is configured for the
-  mirror. Unit-tested; not yet separately live-verified against a real
-  private Helm OCI registry (only against Docker Hub directly), but it's
-  the exact same adapter code path.
-- OCI push to a virtual registry is monolithic-only: no chunked upload.
-- GC is bounded to what a single push/upload/delete operation just
-  orphaned, not a general mark-and-sweep across a registry's full
-  history: a blob orphaned by some means other than those three
-  operations (none exists today) would still leak.
-- `GET /index.yaml` has no ETag/conditional-request support; every `helm
-  repo update` pays a full cache-hit-or-regenerate round trip, and the
-  10s cache means a just-pushed chart can take up to that long to appear.
-- No per-repository RBAC on either protocol: push/upload is gated by
-  tenant-token role only (`RoleMember`+), not by which repository or
-  chart name the token is allowed to touch.
-- The virtual-registry monolithic push's 307-redirect-to-tenant-bucket
-  path for non-`GET` methods hasn't been verified against a real client's
-  HTTP stack replaying the request body across the redirect: same
-  caveat noted for OCI push generally (see `docs/docker/README.md`).
+- **No classic mirror.** A mirror can only front an OCI-based Helm registry:
+  nothing proxies a third-party `index.yaml` repository (a ChartMuseum
+  instance, a GitHub Pages repository).
+- **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an
+  attestation lands as an ordinary extra manifest, unexamined.
+- **No per-repository RBAC.** Reading and pushing are tenant-wide permissions
+  (`helm:read`, `helm:push`), not scoped to a repository or chart name.
+- **The OCI view needs a registry base domain.** Without one only
+  path-addressed (classic) registries can be created.
+- Helm 3 was not exercised by the client matrix beyond `helm push`, `helm pull`
+  and `helm repo`; the behaviours described here were verified with Helm 4.2.3.

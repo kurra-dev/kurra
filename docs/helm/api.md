@@ -1,74 +1,63 @@
 # Helm: API reference
 
-Two API surfaces: kurra's own admin (JSON) API for managing mirrors
-and virtual registries, and the wire protocols real Helm tooling speaks
-against a resolved hostname. See [auth.md](auth.md) for what each column
-in the "Auth" tables means and what role each route requires.
+Three API surfaces: kurra's admin (JSON) API for managing registries and their
+charts, the OCI wire protocol on a registry's hostname, and the classic chart
+repository under `/helm/<slug>/`. See [auth.md](auth.md) for what each
+route requires.
 
 ## Admin API
 
-All under `/api/v1/tenants/{tenantID}`, JSON in/out, gated by
-`withAdminAuth` (Bearer) plus per-route RBAC. `sameTenant` additionally
-requires the caller's own token to belong to `tenantID`.
+All under `/api/v1/tenants/{tenantID}`, JSON in and out unless noted, gated by
+`withAdminAuth` (Bearer) plus a per-route permission. Errors have the shared
+envelope of `contributing/api.md`.
 
-### Mirrors (shared with Docker, `/upstreams`)
+### Registries (shared with every ecosystem)
 
-| Method | Path | Role | Notes |
+| Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/upstreams` | `member` | `{"name","hostname","upstream_host","ecosystem":"helm"}`. 409 on a hostname already claimed by any upstream or virtual registry. Counts against `MaxUpstreams`. |
-| `GET` | `/upstreams` | `read_only` | Lists both `docker`- and `helm`-labelled upstreams. |
-| `DELETE` | `/upstreams/{upstreamID}` | `admin` | Drops the row and its hostname claim; does **not** GC any cached blobs (a mirror's cache is just that: a cache, safe to leave and let expire/be re-fetched). |
+| `POST` | `/registries` | `registries:admin` | `{"ecosystem":"helm","kind":"hosted"\|"mirror","slug",...}`. `"settings": {"oci": true}` makes a registry addressed by hostname (the OCI view; it also has the classic repository); without it the registry is a path-addressed classic repository. A hosted registry needs the hosted-registry license. A mirror needs `upstream_url` (and may name `upstream_credential_id`). Settings of a hosted Helm registry: `gc_grace_hours`, `untagged_retention_days`. The slug is global and never reused for an OCI registry, and a tenant's slug is one registry's whichever way it is addressed. |
+| `GET`/`PATCH`/`DELETE` | `/registries[/{id}]` | | Update `strict_mode`, `retention_days`, `display_name`; removal is a soft delete. |
+| `POST`/`GET`/`DELETE` | `/registries/{id}/reservations[...]` | `registries:admin` | Reserve chart-name prefixes (`acme-`). |
 
-### Virtual registries (`/helm-registries`)
+### Charts of a hosted registry
 
-| Method | Path | Role | Notes |
+| Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/helm-registries` | `admin` | `{"name","hostname"}`: no `upstream_host`. Returns `oci_url` (`oci://<hostname>`) and `classic_url` (`https://<hostname>/`) as copy-paste hints. 409 on hostname collision. Counts against the same `MaxUpstreams` quota as mirrors. |
-| `GET` | `/helm-registries` | `read_only` | Lists the tenant's virtual registries. |
-| `GET` | `/helm-registries/{registryID}` | `read_only` | 404 if not found or not owned by `tenantID`. |
-| `DELETE` | `/helm-registries/{registryID}` | `admin` | Synchronously GCs every blob/manifest the registry's rows reference, then deletes the registry row (cascades hostname claim, tag index, chart catalog). See [flows.md](flows.md). |
-| `GET` | `/helm-registries/{registryID}/charts` | `read_only` | Lists the classic catalog: includes charts that arrived via `helm push oci://...` too, once synced. |
-| `POST` | `/helm-registries/{registryID}/charts` | `member` | Multipart, field `chart` = raw `.tgz` (≤64MB). Parses `Chart.yaml`, stores the blob, upserts the classic catalog, and asynchronously synthesizes an OCI manifest so the chart is `helm pull oci://...`-able too. Re-uploading the same name+version overwrites. |
+| `GET` | `/registries/{id}/helm-charts` | `helm:read` | `{"data": [{name, version, repository, chart_digest, size_bytes, has_provenance, pushed_at}]}`: the live versions, the ones the index lists. |
+| `POST` | `/registries/{id}/helm-charts` | `helm:push` | Multipart, `chart` (the `.tgz`) and optional `prov`. Needs the hosted-registry license and, in strict mode, a reservation. `201` with `{name, version, repository, chart_digest, size_bytes, has_provenance}`. `409` for a version that exists with other content, a removed version, a provenance file that would be dropped, or a chart name bound to another repository; `422` for something that is not a chart, a chart name that is not a valid OCI repository name, or a version that is not semantic; `413` past the size limit (`KURRA_HELM_MAX_CHART_BYTES`, 100 MiB). |
+| `POST` | `/registries/{id}/helm-charts/remove` | `registries:admin` | `{"name","version","reason"}`. Soft-removes every manifest of the version and tombstones it. `404` if the registry never held it or it is removed already. No license check. |
+| `POST` | `/registries/{id}/helm-charts/restore` | `registries:admin` | `{"name","version"}`. Within `retention_days`; `409` for a live, purged or expired version. Clears the tombstone. No license check. |
+| `POST` | `/registries/{id}/helm-charts/purge` | `registries:hard_delete` | `{"name","version"}`. Irreversible; the version must be removed first (`409` if live). The tombstone becomes permanent. Allowed on a removed registry. |
 
-## Wire protocol: mirror (`Host` = a tenant's configured mirror hostname)
+## Wire protocol: OCI (`Host` = `<slug>.<registry base domain>`)
 
-Identical implementation to Docker/OCI (`internal/api/oci.go`). See
-`tests/docker/README.md` for the full reference. Summarized here for the
-Helm-specific parts (media types, and which requests are cached vs.
-live-proxied):
-
-| Method | Path | Cached? | Notes |
-|---|---|---|---|
-| `GET` | `/v2/` | no | Reachability probe: answered by kurra itself once auth passes, never proxied upstream (see [auth.md](auth.md)). |
-| `GET`/`POST` | `/v2/token` | no | Distribution-spec token exchange; see [auth.md](auth.md). |
-| `GET` | `/v2/{repo}/tags/list` | no | Always live-proxied: mutable by nature. |
-| `GET` | `/v2/{repo}/manifests/{tag}` | no | Live-proxied; a tag can be repointed upstream at any time. |
-| `GET` | `/v2/{repo}/manifests/sha256:...` | yes | Digest-addressed, immutable: cache-first through `cache.Gateway`. |
-| `GET` | `/v2/{repo}/blobs/sha256:...` | yes | 307 to a presigned URL if the resolved store supports it, else proxied. |
-| `POST`/`PUT`/`PATCH`/`DELETE` | `/v2/{repo}/manifests/...`, `/v2/{repo}/blobs/...` | no | Refused: `405` `UNSUPPORTED`, nothing written. A mirror accepts no pushes. |
-
-## Wire protocol: virtual registry (`Host` = a tenant's configured registry hostname)
-
-Same route shapes as the mirror's OCI set, but there's no upstream to
-defer to: every response is served straight from `internal/manifesttag`
-/ storage, and tag-addressed push is accepted (a virtual registry *is*
-the tag index's origin). Classic routes are new, not shared with any
-other ecosystem.
+The distribution-spec API of a hosted registry is the one hosted Docker
+registries serve (see [docs/docker/api.md](../docker/api.md)), with these
+differences:
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/v2/` | Probe. |
-| `GET`/`POST` | `/v2/token` | Same token exchange as the mirror. |
-| `GET` | `/v2/{repo}/tags/list` | Served from `manifesttag.Store` directly. |
-| `GET` | `/v2/{repo}/manifests/{ref}` | `ref` may be a tag (resolved via `manifesttag.Store.ResolveTag`) or a digest. 404 if unresolvable: no upstream fallback. |
-| `PUT` | `/v2/{repo}/manifests/{ref}` | `ref` may be a **tag or a digest**. Verifies every blob digest the manifest references already exists, upserts the tag index if tag-addressed, and (async, tag-addressed only) syncs the classic catalog. Requires `member`+. |
-| `GET` | `/v2/{repo}/blobs/sha256:...` | Presigned redirect or streamed, same as a mirror. |
-| `POST` | `/v2/{repo}/blobs/uploads/` | Push init. Requires `member`+. |
-| `PUT` | `/v2/{repo}/blobs/uploads/{uuid}?digest=...` | Push finalize, monolithic only. Requires `member`+. |
-| `GET` | `/index.yaml` | Classic index, generated from `helmchart.Store` and cached 10s. HTTP Basic (password = token), not Bearer. |
-| `GET` | `/charts/{name}/{version}.tgz` | Serves the URL `/index.yaml`'s entries point at. HTTP Basic. Presigned redirect or streamed. |
+| `GET`/`HEAD` | `/v2/...` | Need `helm:read`, not `oci:pull`. The version probe (`/v2/`) and `/v2/token` need only a valid token. |
+| `POST`/`PUT`/`PATCH` | uploads, `PUT /v2/{repo}/manifests/{ref}` | Need `helm:push` and the hosted-registry license. In strict mode the chart name (the last component of `{repo}`) must be reserved. A manifest push runs Helm's rules ([README.md](README.md)): `400 MANIFEST_INVALID` or `TAG_INVALID` for a malformed chart, `409 DENIED` for a version that changed, was removed, is bound to another repository or would drop provenance. |
+| `DELETE` | `/v2/{repo}/manifests/{tag or digest}` | Needs `helm:push`, no license. Removes the chart version (every manifest it was pushed as) and tombstones it; deleting a tag does the same. |
+| `DELETE` | `/v2/{repo}/blobs/{digest}` | Unlinks the blob from the repository; `409` while a manifest names it. |
 
-`{repo}` in the OCI routes is an arbitrary repository path (`charts`,
-`team/mychart`, ...) chosen by whoever pushes; for a chart that only
-ever arrived via the classic multipart upload, the synthesized OCI
-`{repo}` defaults to the chart's own `name`.
+A **mirror** answers the read routes only (`405 UNSUPPORTED` for writes), with
+`helm:read`.
+
+## Wire protocol: classic (`/helm/{slug}/` on the API host)
+
+HTTP Basic (any user name, a kurra token as the password) or a bearer token.
+`401` carries `WWW-Authenticate: Basic`. Errors are plain text, which Helm
+prints; the ChartMuseum routes answer JSON `{"error": "..."}`. A mirror, an
+unknown, removed or another tenant's slug is `404`.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| `GET`/`HEAD` | `/helm/{slug}/index.yaml` | `helm:read` | The repository index of the live chart versions, newest first, with the chart metadata (keywords, maintainers, icon, ...), `digest` (sha256 of the archive, hex), `created` and `urls: [charts/<name>/<version>.tgz]`. Built per request. |
+| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{version}.tgz` | `helm:read` | The chart archive, streamed. `404` for a version that is removed or never published. |
+| `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{version}.tgz.prov` | `helm:read` | The provenance file, `404` if the version has none. |
+| `POST` | `/helm/{slug}/api/charts` | `helm:push` | ChartMuseum upload: multipart `chart` and optional `prov`. `201 {"saved": true}`; refusals as for the admin upload, with `{"error": ...}` bodies. |
+| `DELETE` | `/helm/{slug}/api/charts/{name}/{version}` | `helm:push` | ChartMuseum removal, `200 {"deleted": true}`; `404` if there is no live version. No license check. |
+
+Any other method on these routes is `405` with an `Allow` header.

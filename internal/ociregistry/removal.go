@@ -35,6 +35,12 @@ func (e *Engine) resolveReference(ctx context.Context, repo, reference string) (
 	return m.Digest, nil
 }
 
+// removal is a removal the engine makes on request: a soft delete with a
+// digest tombstone, unless the registry keeps none.
+func (e *Engine) removal(by, reason string) Removal {
+	return Removal{By: by, Reason: reason, Now: e.cfg.Now(), Cleanup: e.cfg.NoDigestTombstones}
+}
+
 // RemoveManifests removes, as an administrator, the manifest of repo that
 // reference (a digest or a tag) names, or every live manifest of repo when
 // reference is empty. A removal is a soft delete with a digest tombstone, as
@@ -48,7 +54,7 @@ func (e *Engine) RemoveManifests(ctx context.Context, repo, reference, by, reaso
 	if err != nil {
 		return nil, err
 	}
-	rm := Removal{By: by, Reason: reason, Now: e.cfg.Now()}
+	rm := e.removal(by, reason)
 	if digest != "" {
 		if err := e.meta.RemoveManifest(ctx, e.scope, repo, digest, rm); err != nil {
 			return nil, err

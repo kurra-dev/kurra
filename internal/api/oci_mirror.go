@@ -20,8 +20,8 @@ import (
 )
 
 // ociKindReferrers is GET /v2/<repo>/referrers/<digest>. It is not an OCIKind
-// of the shared parser: the Helm virtual registry that shares that parser
-// serves no referrers.
+// of the shared parser: the Helm upstream mirrors that share that parser
+// serve no referrers.
 const ociKindReferrers OCIKind = 1000
 
 // ociParseReferrers splits "<repo>/referrers/<digest>". The digest is checked

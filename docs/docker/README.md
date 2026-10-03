@@ -15,8 +15,11 @@ the registry row and hands the request to `api.NewOCIHostHandler`, which
 dispatches by the registry's kind. The main API host serves no `/v2/` and
 answers `404` for a registry hostname.
 
-Helm's OCI mirrors and virtual registries still use the older per-upstream
-hostname routing (`api.NewHostRouter`); see [docs/helm](../helm/README.md).
+Hosted Helm registries are served by the same listener and dispatch (their
+charts are OCI artifacts in the same engine), with the Helm permissions and
+rules described in [docs/helm](../helm/README.md). Helm mirrors created through
+the older upstreams API still use the per-upstream hostname routing
+(`api.NewHostRouter`).
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).

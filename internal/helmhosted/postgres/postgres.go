@@ -1,0 +1,236 @@
+// Package postgres is the PostgreSQL helmhosted.Store over the
+// helm_chart_repos and helm_chart_versions tables, which sit next to the OCI
+// engine's oci_* tables.
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
+
+	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/reservations"
+)
+
+// Store implements helmhosted.Store against a *bun.DB opened with
+// internal/db.Connect, after internal/db.Migrate has applied the schema.
+type Store struct {
+	db *bun.DB
+}
+
+// New wraps an already-connected, already-migrated database.
+func New(database *bun.DB) *Store { return &Store{db: database} }
+
+var _ helmhosted.Store = (*Store)(nil)
+
+const versionColumns = `hv.tenant_id, hv.registry_id, hv.chart_name, hv.version, hv.version_key, hv.repo, hv.tag,
+	hv.manifest_digest, hv.chart_digest, hv.chart_size, hv.prov_digest, hv.metadata::text AS metadata, hv.pushed_at`
+
+type versionRow struct {
+	TenantID       string    `bun:"tenant_id"`
+	RegistryID     string    `bun:"registry_id"`
+	ChartName      string    `bun:"chart_name"`
+	Version        string    `bun:"version"`
+	VersionKey     string    `bun:"version_key"`
+	Repo           string    `bun:"repo"`
+	Tag            string    `bun:"tag"`
+	ManifestDigest string    `bun:"manifest_digest"`
+	ChartDigest    string    `bun:"chart_digest"`
+	ChartSize      int64     `bun:"chart_size"`
+	ProvDigest     string    `bun:"prov_digest"`
+	Metadata       string    `bun:"metadata"`
+	PushedAt       time.Time `bun:"pushed_at"`
+}
+
+func (r versionRow) version() (helmhosted.Version, error) {
+	v := helmhosted.Version{
+		TenantID: r.TenantID, RegistryID: r.RegistryID, Name: r.ChartName, Version: r.Version, VersionKey: r.VersionKey,
+		Repo: r.Repo, Tag: r.Tag, ManifestDigest: r.ManifestDigest, ChartDigest: r.ChartDigest, ChartSize: r.ChartSize,
+		ProvDigest: r.ProvDigest, PushedAt: r.PushedAt,
+	}
+	if err := json.Unmarshal([]byte(r.Metadata), &v.Metadata); err != nil {
+		return helmhosted.Version{}, fmt.Errorf("helm chart metadata: %w", err)
+	}
+	return v, nil
+}
+
+func versions(rows []versionRow) ([]helmhosted.Version, error) {
+	out := make([]helmhosted.Version, len(rows))
+	for i, r := range rows {
+		v, err := r.version()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
+func (st *Store) ChartRepo(ctx context.Context, tenantID, registryID, name string) (string, bool, error) {
+	var repo string
+	err := st.db.NewRaw(`SELECT repo FROM helm_chart_repos WHERE tenant_id = ? AND registry_id = ? AND chart_name = ?`,
+		tenantID, registryID, name).Scan(ctx, &repo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return repo, err == nil, err
+}
+
+func (st *Store) Versions(ctx context.Context, tenantID, registryID, name, versionKey string) ([]helmhosted.Version, error) {
+	var rows []versionRow
+	err := st.db.NewRaw(`SELECT `+versionColumns+` FROM helm_chart_versions hv
+		WHERE hv.tenant_id = ? AND hv.registry_id = ? AND hv.chart_name = ? AND hv.version_key = ?
+		ORDER BY hv.pushed_at DESC, hv.manifest_digest`, tenantID, registryID, name, versionKey).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	return versions(rows)
+}
+
+func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
+	meta, err := json.Marshal(v.Metadata)
+	if err != nil {
+		return err
+	}
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// Two pushes of one chart version are serialised, so the content
+		// check below sees the other's row.
+		if _, err := tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
+			v.RegistryID+"\x00"+v.Name+"\x00"+v.VersionKey).Exec(ctx); err != nil {
+			return err
+		}
+		if _, err := tx.NewRaw(`INSERT INTO helm_chart_repos (tenant_id, registry_id, chart_name, repo) VALUES (?, ?, ?, ?)
+			ON CONFLICT (registry_id, chart_name) DO NOTHING`, v.TenantID, v.RegistryID, v.Name, v.Repo).Exec(ctx); err != nil {
+			return err
+		}
+		var bound string
+		if err := tx.NewRaw(`SELECT repo FROM helm_chart_repos WHERE registry_id = ? AND chart_name = ?`,
+			v.RegistryID, v.Name).Scan(ctx, &bound); err != nil {
+			return err
+		}
+		if bound != v.Repo {
+			return helmhosted.ErrRepoBound
+		}
+		var other bool
+		if err := tx.NewRaw(`SELECT EXISTS (SELECT 1 FROM helm_chart_versions
+			WHERE registry_id = ? AND chart_name = ? AND version_key = ? AND chart_digest <> ?)`,
+			v.RegistryID, v.Name, v.VersionKey, v.ChartDigest).Scan(ctx, &other); err != nil {
+			return err
+		}
+		if other {
+			return helmhosted.ErrVersionConflict
+		}
+		_, err := tx.NewRaw(`INSERT INTO helm_chart_versions
+			(tenant_id, registry_id, chart_name, version, version_key, repo, tag, manifest_digest, chart_digest, chart_size, prov_digest, metadata)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
+			ON CONFLICT (registry_id, repo, manifest_digest) DO UPDATE SET tag = EXCLUDED.tag, version = EXCLUDED.version`,
+			v.TenantID, v.RegistryID, v.Name, v.Version, v.VersionKey, v.Repo, v.Tag, v.ManifestDigest, v.ChartDigest, v.ChartSize,
+			v.ProvDigest, string(meta)).Exec(ctx)
+		return err
+	})
+}
+
+// liveJoin keeps the pushes whose tag still points at their manifest and whose
+// manifest is not removed.
+const liveJoin = ` FROM helm_chart_versions hv
+		JOIN oci_repos r ON r.registry_id = hv.registry_id AND r.name = hv.repo
+		JOIN oci_tags t ON t.repo_id = r.id AND t.tag = hv.tag AND t.manifest_digest = hv.manifest_digest AND t.removed_at IS NULL
+		JOIN oci_repo_manifests rm ON rm.repo_id = r.id AND rm.digest = hv.manifest_digest AND rm.removed_at IS NULL
+		WHERE hv.tenant_id = ? AND hv.registry_id = ?`
+
+func (st *Store) Live(ctx context.Context, tenantID, registryID string) ([]helmhosted.Version, error) {
+	var rows []versionRow
+	err := st.db.NewRaw(`SELECT DISTINCT ON (hv.chart_name, hv.version_key) `+versionColumns+liveJoin+`
+		ORDER BY hv.chart_name, hv.version_key, hv.pushed_at DESC`, tenantID, registryID).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	return versions(rows)
+}
+
+func (st *Store) LiveVersion(ctx context.Context, tenantID, registryID, name, version string) (helmhosted.Version, bool, error) {
+	var rows []versionRow
+	err := st.db.NewRaw(`SELECT `+versionColumns+liveJoin+` AND hv.chart_name = ? AND hv.version = ?
+		ORDER BY hv.pushed_at DESC LIMIT 1`, tenantID, registryID, name, version).Scan(ctx, &rows)
+	if err != nil || len(rows) == 0 {
+		return helmhosted.Version{}, false, err
+	}
+	v, err := rows[0].version()
+	return v, err == nil, err
+}
+
+func (st *Store) ByManifest(ctx context.Context, tenantID, registryID, repo, digest string) (helmhosted.Version, bool, error) {
+	var rows []versionRow
+	err := st.db.NewRaw(`SELECT `+versionColumns+` FROM helm_chart_versions hv
+		WHERE hv.tenant_id = ? AND hv.registry_id = ? AND hv.repo = ? AND hv.manifest_digest = ?`,
+		tenantID, registryID, repo, digest).Scan(ctx, &rows)
+	if err != nil || len(rows) == 0 {
+		return helmhosted.Version{}, false, err
+	}
+	v, err := rows[0].version()
+	return v, err == nil, err
+}
+
+func (st *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) error {
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, table := range []string{"helm_chart_versions", "helm_chart_repos"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE tenant_id = ? AND registry_id = ?", tenantID, registryID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// zeroUUID stands in for "no registry to exclude".
+const zeroUUID = "00000000-0000-0000-0000-000000000000"
+
+// held is true while the OCI engine still holds the manifest of a chart push,
+// live or removed.
+const held = `EXISTS (SELECT 1 FROM oci_repo_manifests rm JOIN oci_repos r ON r.id = rm.repo_id
+	WHERE r.registry_id = hv.registry_id AND r.name = hv.repo AND rm.digest = hv.manifest_digest)`
+
+// FindHostedRepo implements ociregistry.HostedNames: it finds a chart name the
+// globs match in another hosted registry of the tenant's organization that
+// still holds one of its manifests.
+func (st *Store) FindHostedRepo(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	if len(globs) == 0 {
+		return reservations.HostedName{}, false, nil
+	}
+	if excludeRegistryID == "" {
+		excludeRegistryID = zeroUUID
+	}
+	patterns := make([]string, len(globs))
+	for i, g := range globs {
+		patterns[i] = reservations.LikePattern(g)
+	}
+	var found reservations.HostedName
+	err := st.db.NewRaw(`SELECT hv.tenant_id, hv.registry_id, hv.chart_name FROM helm_chart_versions hv
+			JOIN tenants t ON t.id = hv.tenant_id
+			WHERE t.organization_id = (SELECT organization_id FROM tenants WHERE id = ?)
+			AND hv.registry_id <> ? AND lower(hv.chart_name) LIKE ANY (?) AND `+held+`
+			ORDER BY hv.pushed_at LIMIT 1`, tenantID, excludeRegistryID, pgdialect.Array(patterns)).
+		Scan(ctx, &found.TenantID, &found.RegistryID, &found.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reservations.HostedName{}, false, nil
+	}
+	if err != nil {
+		return reservations.HostedName{}, false, err
+	}
+	return found, true, nil
+}
+
+// RepoPurged implements ociregistry.HostedNames: true when no registry of the
+// tenant holds a manifest of the chart name any more.
+func (st *Store) RepoPurged(ctx context.Context, tenantID, name string) (bool, error) {
+	var left bool
+	err := st.db.NewRaw(`SELECT EXISTS (SELECT 1 FROM helm_chart_versions hv
+		WHERE hv.tenant_id = ? AND hv.chart_name = ? AND `+held+`)`, tenantID, name).Scan(ctx, &left)
+	return !left, err
+}

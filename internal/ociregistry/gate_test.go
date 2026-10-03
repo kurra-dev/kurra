@@ -2,6 +2,7 @@ package ociregistry_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -127,6 +128,35 @@ func TestTagDeleteRemovesTheManifestWhenConfigured(t *testing.T) {
 	wantError(t, err, http.StatusNotFound, "MANIFEST_UNKNOWN")
 	if len(gate.removed) != 1 {
 		t.Fatalf("removal hook heard %v", gate.removed)
+	}
+}
+
+// A registry that keeps its own record of removals writes no digest tombstone:
+// what its gate allows can be pushed again, where a Docker registry refuses it.
+func TestRemovalsWriteNoDigestTombstoneWhenConfigured(t *testing.T) {
+	f := newFixture()
+	e := f.engine(t, func(c *ociregistry.Config) { c.NoDigestTombstones = true })
+	ctx := context.Background()
+	digest := pushImage(t, e, "app", "v1", "a")
+	body := readManifest(t, e, "app", digest)
+
+	if err := e.DeleteManifest(ctx, "app", digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.RemoveManifests(ctx, "app", "", "admin", "reason"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("removing what is removed: %v", err)
+	}
+	pushLayers(t, e, "app", "a")
+	if _, err := e.PutManifest(ctx, "app", "v1", "", body); err != nil {
+		t.Fatalf("pushing the removed manifest again: %v", err)
+	}
+	// An administrator's removal writes none either.
+	if _, err := e.RemoveManifests(ctx, "app", "v1", "admin", "reason"); err != nil {
+		t.Fatal(err)
+	}
+	pushLayers(t, e, "app", "a")
+	if _, err := e.PutManifest(ctx, "app", "v1", "", body); err != nil {
+		t.Fatalf("pushing the manifest an administrator removed: %v", err)
 	}
 }
 

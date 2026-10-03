@@ -272,16 +272,21 @@ type RubyGemsHosted interface {
 	HandleAPIKey(c *gin.Context)
 }
 
-// HelmHosted backs tenant-hosted virtual Helm registries — see
-// Deps.HelmHosted's doc. CountRegistries backs HostnameQuotaOK's shared
-// hostname-claim quota (an oci_upstreams mirror and a virtual registry
-// share one ledger, so both need to count toward it); ServeHostname is
-// NewHostRouter's hostname-dispatch hook, tried after mirror upstreams fail
-// to match — reporting false means host matches no virtual registry, so the
-// caller falls through to fallback.
+// HelmHosted serves the Helm registries of kind hosted: the OCI protocol of a
+// registry on its hostname (Serve, as for a hosted Docker registry), and the
+// classic chart repository under /helm/<slug>/, where ServeIndex answers
+// index.yaml, ServeChart a chart archive or its provenance file, HandleUpload
+// the ChartMuseum-style upload (`POST /api/charts`) and HandleDelete its
+// DELETE. HandleUpload and HandleDelete read the registry from the request
+// (RegistryFrom) and check the helm:push permission themselves, so a refused
+// attempt is audited. The implementation imports this package, so the router
+// reaches it through this interface.
 type HelmHosted interface {
-	CountRegistries(ctx context.Context, tenantID string) (int, error)
-	ServeHostname(w http.ResponseWriter, r *http.Request, host string) (served bool)
+	OCIHosted
+	ServeIndex(c *gin.Context, reg registries.Registry)
+	ServeChart(c *gin.Context, reg registries.Registry, name, version string, prov bool)
+	HandleUpload(c *gin.Context)
+	HandleDelete(c *gin.Context, name, version string)
 }
 
 // OrgAccessChecker optionally replaces sameOrg's OSS default check with a
@@ -543,11 +548,10 @@ type Deps struct {
 	// status display rather than a second enterprise-specific interface.
 	Blocklist cache.BlocklistChecker
 
-	// HelmHosted serves tenant-hosted virtual Helm registries — distinct
-	// from Upstreams' pull-through mirrors, no upstream_host involved.
-	// cmd/kurra always sets it; when nil (router tests that don't exercise
-	// hosted registries) HostnameQuotaOK counts zero and NewHostRouter
-	// never matches a hostname to one.
+	// HelmHosted serves the Helm registries of kind hosted, on their
+	// hostname and under /helm/<slug>/. cmd/kurra always sets it; when nil
+	// (router tests that don't exercise hosted registries) a hosted
+	// registry answers 404.
 	HelmHosted HelmHosted
 
 	// NpmHosted serves the npm registries of kind hosted under /npm/<slug>/.
@@ -866,6 +870,10 @@ func NewRouter(deps Deps) http.Handler {
 	// NuGet — registry-addressed under /nuget/<slug>/; see
 	// registerNuGetRoutes.
 	registerNuGetRoutes(engine, deps)
+
+	// Helm — the classic chart repository of a registry, under /helm/<slug>/;
+	// see registerHelmRoutes.
+	registerHelmRoutes(engine, deps)
 
 	// RubyGems — registry-addressed under /rubygems/<slug>/; see
 	// registerRubyGemsRoutes.
@@ -1208,12 +1216,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/oci-images/history", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIImageHistoryHandler(deps))
 	tenants.GET("/oci-images/chart-metadata", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIChartMetadataHandler(deps))
 
-	// Tenant-hosted virtual Helm registries — CRUD + classic chart
-	// catalog listing/upload — are registered via ExtendRoutes below
-	// rather than inline here (see helmvirtual.RegisterAdminRoutes). The OCI (/v2/...) and
-	// classic (/index.yaml, /charts/...) protocols themselves are
-	// hostname-dispatched via NewHostRouter, same as mirror upstreams,
-	// not routes on this engine either way.
+	// Hosted Helm registries are registries of the registry model; their
+	// chart upload, listing, removal, restore and purge admin routes are
+	// registered via ExtendRoutes below (helmhosted.RegisterRoutes), and the
+	// classic chart repository is served under /helm/<slug>/.
 
 	// Tenant-owned S3 bucket — cross-account, presigned. Singular
 	// resource (PUT, like .../settings), not a POST-collection like

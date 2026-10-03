@@ -103,8 +103,7 @@ func basicPasswordToken(r *http.Request) (string, bool) {
 // token (username ignored) — pip's convention, and classic Helm repos'
 // (`helm repo add <name> <url> --username x --password <token>`; helm's
 // index.yaml client has no bearer-challenge flow the way OCI does, so it
-// just retries with Basic once configured). Exported so the hosted Helm
-// registry (internal/helmvirtual) can use the same wrapper pypi.go does.
+// just retries with Basic once configured).
 func WithBasicAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, basicPasswordToken)
 }

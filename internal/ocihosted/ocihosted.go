@@ -32,8 +32,24 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
-// Handler serves hosted Docker registries.
+// Handler serves hosted Docker registries, or with Ecosystem set another
+// ecosystem whose registries are OCI registries under the hood (Helm).
 type Handler struct {
+	// Ecosystem is the ecosystem of the registries served; docker when empty.
+	Ecosystem string
+	// PushPermission is the permission a write needs; oci:push when empty.
+	PushPermission rbac.Permission
+	// NameOf maps a repository to the name reservations and the ever-hosted
+	// record work on; the repository itself when nil. A Helm chart is named
+	// by the last component of its repository.
+	NameOf func(repo string) string
+	// Noun is what NameOf's result is called in messages; "repository" when
+	// empty.
+	Noun string
+	// Customize adjusts the engine configuration of a registry before its
+	// engine is built, to add a gate or other rules.
+	Customize func(reg registries.Registry, cfg *ociregistry.Config)
+
 	// Meta holds the registries' repositories, blob links, manifests, tags
 	// and upload sessions.
 	Meta ociregistry.MetaStore
@@ -94,12 +110,52 @@ func (h *Handler) newEngine(ctx context.Context, reg registries.Registry) (*ocir
 	if err != nil {
 		return nil, err
 	}
-	return ociregistry.New(ociregistry.Config{
+	cfg := ociregistry.Config{
 		TenantID: reg.TenantID, RegistryID: reg.ID,
 		Meta: h.Meta, Blobs: ociregistry.NewBlobStore(store),
 		MaxBlobBytes: h.MaxBlobBytes, MaxManifestBytes: h.MaxManifestBytes,
 		GCGrace: time.Duration(registries.DockerGCGraceHours(reg.Settings)) * time.Hour,
-	})
+	}
+	if h.Customize != nil {
+		h.Customize(reg, &cfg)
+	}
+	return ociregistry.New(cfg)
+}
+
+// NewEngine builds the engine of a hosted registry over its tenant's bucket,
+// for callers that act on the registry's content outside a request.
+func (h *Handler) NewEngine(ctx context.Context, reg registries.Registry) (*ociregistry.Engine, error) {
+	return h.newEngine(ctx, reg)
+}
+
+func (h *Handler) ecosystem() string {
+	if h.Ecosystem == "" {
+		return registries.Docker
+	}
+	return h.Ecosystem
+}
+
+func (h *Handler) pushPermission() rbac.Permission {
+	if h.PushPermission == "" {
+		return rbac.PermissionOCIPush
+	}
+	return h.PushPermission
+}
+
+// nameOf is the name reservations and the ever-hosted record know the
+// repository by.
+func (h *Handler) nameOf(repo string) string {
+	if h.NameOf == nil {
+		return repo
+	}
+	return h.NameOf(repo)
+}
+
+func (h *Handler) noun() string {
+	if h.Noun == "" {
+		return "repository"
+	}
+	return h.Noun
 }
 
 // Serve answers the request for the hosted registry reg.
@@ -165,9 +221,9 @@ func isWrite(method string) bool {
 // otherwise. Only publishing is licensed and held to reservations: reads,
 // removals and cancelling an upload session are not.
 func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
-	if !api.HasPermission(principal, rbac.PermissionOCIPush) {
+	if !api.HasPermission(principal, h.pushPermission()) {
 		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
-			"insufficient permission: this token lacks the "+string(rbac.PermissionOCIPush)+" permission")
+			"insufficient permission: this token lacks the "+string(h.pushPermission())+" permission")
 		return false
 	}
 	if c.Request.Method == http.MethodDelete {
@@ -209,7 +265,7 @@ func (h *Handler) reportManifestPut(c *gin.Context, reg registries.Registry, pri
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: hosted.OutcomeSuccess,
 		})
-		h.recordEverHosted(ctx, reg, principal, target.Name)
+		h.recordEverHosted(ctx, reg, principal, h.nameOf(target.Name))
 		return
 	}
 	outcome := hosted.OutcomeRefused

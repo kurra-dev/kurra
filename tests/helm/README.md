@@ -141,104 +141,62 @@ commands above construct — see `../docker/README.md` for what's been
 verified with that equivalent real-client-shaped request, and why
 hostname dispatch (not a per-mirror port) makes this reachable at all.
 
-## Virtual (tenant-hosted) Helm registries
+## Hosted Helm registries
 
-Everything above is pull-through *mirroring* — a hostname backed by one
-real `upstream_host` kurra proxies/caches. A **virtual registry** is
-the opposite: no upstream at all, kurra is the origin for whatever a
-tenant pushes to it. See `internal/helmregistry`, `internal/manifesttag`,
-`internal/helmchart`, and `internal/helmvirtual/oci.go`/
-`internal/helmvirtual/classic.go`. Distinct resource from `/upstreams` — its own
-`/helm-registries` endpoints — and, unlike a mirror, one hostname speaks
-**two** independent protocols: OCI (`helm push`/`helm pull oci://...`)
-and classic (`helm repo add` + `index.yaml`).
+Everything above is pull-through *mirroring*. A **hosted registry** is the
+opposite: no upstream at all, kurra is the origin for whatever is pushed or
+uploaded to it. It is a registry of the registry model (see
+`../../docs/helm/README.md` for the whole picture), created with the registries
+admin API, with an OCI view on its own hostname (`helm push`, `helm pull
+oci://`) and a classic chart repository at `/helm/<slug>/` (`helm repo add`,
+`index.yaml`, ChartMuseum upload).
 
-### Create a virtual registry
+The real-client matrix drives all of it with Helm 4 and Helm 3 against an
+isolated stack: `make test-clients-helm` (`tests/scripts/matrix/helm.sh`).
+
+### Create a hosted registry
 
 ```sh
-curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries \
+curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/registries \
   -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"internal-charts","hostname":"acme-charts.kurra.test"}'
-# 201 — no upstream_host: this is the whole point. Response includes
-# oci_url ("oci://acme-charts.kurra.test") and classic_url
-# ("https://acme-charts.kurra.test/") as copy-paste hints.
+  -d '{"ecosystem":"helm","kind":"hosted","slug":"acme","settings":{"oci":true}}'
+# 201 — the response carries the hostname (acme.<registry base domain>). The
+# registry is in strict mode: reserve a prefix of the chart names it will
+# hold (POST .../registries/<id>/reservations {"pattern":"acme-"}) or turn
+# strict mode off (PATCH .../registries/<id> {"strict_mode":false}).
 ```
 
-### OCI: push, pull, list, repoint
+### OCI: push, pull, remove
 
 ```sh
-TENANT_HOST=acme-charts.kurra.test
-
-helm push mychart-0.1.0.tgz oci://$TENANT_HOST/charts --plain-http
-# POST blobs/uploads/ -> PUT blobs/uploads/<id>?digest=... (the chart
-# layer), again for the config blob, then PUT manifests/0.1.0 —
-# tag-addressed, which a mirror upstream rejects (see
-# TestOCI_ManifestPut_RejectsTagAddressed) but a virtual registry accepts,
-# upserting internal/manifesttag's tag->digest index.
-
-helm pull oci://$TENANT_HOST/charts --version 0.1.0 --plain-http
-# resolves the tag via the index, reads the manifest+blobs straight from
-# storage (Gateway.GetDirect/PresignGet) — no upstream fetch, ever.
-
-curl -s --resolve $TENANT_HOST:8080:127.0.0.1 \
-  -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://$TENANT_HOST:8080/v2/charts/tags/list
-# served from the tag index directly, not live-proxied (there's nothing to
-# proxy to).
-
-helm push mychart-0.1.0.tgz oci://$TENANT_HOST/charts --plain-http
-# repush the same tag with different content, then pull again — the newer
-# digest wins (an UpsertTag, same "repointing a tag is normal" posture as
-# any registry).
+echo "$KURRA_TOKEN" | helm registry login acme.registry.example.com -u kurra --password-stdin
+helm push acme-web-1.0.0.tgz oci://acme.registry.example.com/charts
+helm pull oci://acme.registry.example.com/charts/acme-web --version 1.0.0
+# Pushing the same chart again is accepted; a different chart with the same
+# version is refused (409 DENIED); a removed version cannot be pushed again.
 ```
 
-### Classic: upload, `helm repo add`, install
-
-Chart upload has no client-native protocol for a plain index.yaml repo
-(that's what ChartMuseum's `helm cm-push` plugin exists to work around) —
-kurra takes uploads through its own admin API instead, multipart, a
-`chart` field with the raw `.tgz`:
+### Classic: `helm repo add`, upload
 
 ```sh
-curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id>/charts \
-  -H "Authorization: Bearer $KURRA_TOKEN" \
-  -F chart=@mychart-0.1.0.tgz
-# 201 — parses Chart.yaml out of the archive, stores the blob, upserts
-# internal/helmchart's classic catalog, and (best-effort, async) also
-# synthesizes an OCI manifest so `helm pull oci://.../mychart --version
-# 0.1.0` works immediately too — see internal/helmvirtual/sync.go. The
-# OCI push above did the same in reverse: it's already listed in
-# `GET .../charts` without this upload step.
-
-helm repo add acme-charts https://$TENANT_HOST/ --username x --password "$KURRA_TOKEN"
-# classic Helm repos have no bearer-challenge flow — plain HTTP Basic,
-# verified the same way any kurra token is (withHelmClassicAuth).
+helm repo add acme https://kurra.example.com/helm/acme --username kurra --password "$KURRA_TOKEN"
 helm repo update
-helm search repo acme-charts/
-helm install myrelease acme-charts/mychart --version 0.1.0
+helm search repo acme/
+helm install myrelease acme/acme-web --version 1.0.0
+
+# ChartMuseum-style upload, with an optional provenance file:
+curl -u kurra:$KURRA_TOKEN -F chart=@acme-web-1.1.0.tgz -F prov=@acme-web-1.1.0.tgz.prov \
+  https://kurra.example.com/helm/acme/api/charts
 ```
 
-`GET /index.yaml` is generated on the fly from the classic catalog on
-every request (no caching layer of its own); `GET
-/charts/<name>/<version>.tgz` — not the traditional single-segment
-`<name>-<version>.tgz` filename some repos use, since kurra controls
-both ends and a chart name may itself contain hyphens — is what each
-`index.yaml` entry's `urls` field points at.
+`index.yaml` is built from the registry's live tags on every request, so a
+chart pushed with `helm push` is in it at once, and a removed version is gone
+from it at once.
 
-```sh
-curl -s -X GET http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id>/charts \
-  -H "Authorization: Bearer $KURRA_TOKEN"
-# confirms the upload landed in the classic catalog
-```
+### Removing a registry or a chart version
 
-### Deleting a registry
-
-```sh
-curl -s -X DELETE http://localhost:8080/api/v1/tenants/<tenant-id>/helm-registries/<registry-id> \
-  -H "Authorization: Bearer $KURRA_TOKEN"
-# 204 — cascades the hostname claim, the OCI tag index, and the classic
-# catalog. A subsequent `helm pull`/`helm repo update` against the same
-# hostname fails cleanly (no upstream to fall back to). Every blob and
-# manifest the registry's charts referenced is deleted synchronously
-# before the rows themselves are — see internal/helmvirtual/gc.go.
-```
+`DELETE /api/v1/tenants/<tenant-id>/registries/<registry-id>` soft-deletes the
+registry (restorable within its retention period). A chart version is removed,
+restored and purged with `POST .../registries/<id>/helm-charts/remove`,
+`/restore` and `/purge`; deleting a tag over OCI, or the ChartMuseum
+`DELETE /helm/<slug>/api/charts/<name>/<version>`, removes the version too.

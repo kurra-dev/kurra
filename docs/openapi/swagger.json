@@ -4727,360 +4727,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/helm-registries": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `read_only` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "List Helm registries",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/HelmRegistry"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`. Counts against the tenant's shared\nupstream/helm-registry hostname quota.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "Create a Helm registry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Registry name/hostname",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CreateHelmRegistryRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/HelmRegistry"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "quota_exceeded: tenant has reached its upstream/helm-registry limit",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: hostname already in use",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: missing name or bad hostname",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/helm-registries/{registry_id}": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `read_only` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "Get a Helm registry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Registry ID",
-                        "name": "registry_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/HelmRegistry"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found: helm registry not found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`. Garbage-collects every blob/manifest the\nregistry's OCI tag index and classic chart catalog reference first.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "Delete a Helm registry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Registry ID",
-                        "name": "registry_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "404": {
-                        "description": "not_found: helm registry not found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/helm-registries/{registry_id}/charts": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `read_only` role on `tenant_id`. Includes charts pushed via\n`helm push oci://...` as well as the classic upload endpoint below.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "List a Helm registry's charts",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Registry ID",
-                        "name": "registry_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/HelmChart"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "not_found: helm registry not found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `member` role on `tenant_id`. Multipart body, one \"chart\" file field\ncarrying a raw .tgz. Re-uploading the same name+version overwrites it.",
-                "consumes": [
-                    "multipart/form-data"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "helm-registries"
-                ],
-                "summary": "Upload a chart",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Registry ID",
-                        "name": "registry_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "file",
-                        "description": "Chart archive (.tgz)",
-                        "name": "chart",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/HelmChart"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: missing/oversized/unreadable multipart field",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found: helm registry not found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: invalid chart archive",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/invites": {
             "get": {
                 "security": [
@@ -7609,6 +7255,465 @@
                     },
                     "422": {
                         "description": "validation_error: invalid module or missing version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `helm:read` permission on `tenant_id`. Lists the live chart versions: the\nones the repository index lists and `helm pull` can fetch. Removed versions are not listed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List the charts of a hosted Helm registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Helm registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "data: the live chart versions",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/definitions/HelmChartVersion"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `helm:push` permission on `tenant_id` and a license that includes hosted\nregistries. A multipart form with the chart archive in `chart` and an optional\nprovenance file in `prov`. The chart name must be a valid OCI repository name\n(lowercase, else 422); a chart name lives in one repository of the registry, fixed by\nits first push, and a new name goes in the repository of its own name. In strict mode a\nreservation must cover the chart name. Uploading a version again is accepted when the\nchart is the same and refused (409) when its content differs, when the version was\nremoved, or when it would drop an existing provenance file. The chart is available to\n`helm pull oci://` and to the repository index.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Upload a chart to a hosted Helm registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Helm registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Chart archive (.tgz)",
+                        "name": "chart",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Provenance file (.tgz.prov)",
+                        "name": "prov",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartPublished"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: not a multipart form",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, permission or strict mode; quota_exceeded: the license does not include hosted registries",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the version exists with other content, was removed, or the chart is bound to another repository",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "bad_request: the upload is too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: not a chart, or a name or version the registry cannot hold",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes\nthe removed chart version's manifests for good and its stored manifest objects. The\nchart layer is deleted by the registry's garbage collection once nothing refers to it\nand its grace period has passed. A permanent purged tombstone stays, so the version can\nnever be published again, and a purged version cannot be restored. The version must be\nremoved first (a live one is a 409). Allowed whatever the license state, and on a\nremoved registry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed chart version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Helm registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Chart name and version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or removed chart version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the version is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the chart\nversion: it answers 404 at once on the repository index, on download and on\n`helm pull oci://`, with every manifest the version was pushed as. The version is\ntombstoned for good, so it cannot be published again (not under another repository\neither) until it is restored. The content is kept until it is purged, so the version\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. Clients that already pulled the chart keep their copy, and Helm caches\ndownloaded charts, so a removal does not reach a client's cache.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove a chart version from a hosted Helm registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Helm registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Chart name, version and optional reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or live chart version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed chart\nversion back within the registry's `retention_days` of its removal: it is served again\nby index.yaml, download and `helm pull oci://`, and its version tombstone is cleared so\nthe same chart can be pushed again. A version past its retention, a purged one, or one\nwhose content was deleted since is a 409. Allowed whatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed chart version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted Helm registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Chart name and version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HelmChartAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or chart version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, incomplete, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid name or version",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "424": {
+                        "description": "conflict: the tenant has no storage bucket",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14288,53 +14393,6 @@
                 }
             }
         },
-        "/charts/{name}/{versionfile}": {
-            "get": {
-                "security": [
-                    {
-                        "BasicAuth": []
-                    }
-                ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched), not on kurra's own host. May 307-redirect to\na presigned storage URL instead of streaming.",
-                "tags": [
-                    "helm-classic"
-                ],
-                "summary": "Fetch a classic Helm chart",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Chart name",
-                        "name": "name",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "{version}.tgz",
-                        "name": "versionfile",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "file"
-                        }
-                    },
-                    "307": {
-                        "description": "redirect to a presigned storage URL"
-                    },
-                    "404": {
-                        "description": "chart not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
         "/composer/{slug}/{path}": {
             "get": {
                 "security": [
@@ -14610,23 +14668,262 @@
                 }
             }
         },
-        "/index.yaml": {
+        "/helm/{slug}/api/charts": {
+            "post": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "Requires the `helm:push` permission and a license that includes hosted registries.\nA multipart form with the chart archive in `chart` and an optional `.prov` file in\n`prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a\nchart name lives in one repository of the registry, fixed by its first push. A\nversion that already exists is accepted when the chart is the same, and refused with\n409 when its content differs, when it was removed, or when the upload would drop an\nexisting provenance file. The chart appears in `helm pull oci://` and in the index.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "helm-classic"
+                ],
+                "summary": "Upload a chart to a hosted Helm registry (ChartMuseum API)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Chart archive (.tgz)",
+                        "name": "chart",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Provenance file (.tgz.prov)",
+                        "name": "prov",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "saved",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "missing permission, no license, or strict mode",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "conflicts with a published version",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "too large",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "not a valid chart",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/helm/{slug}/api/charts/{name}/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "Requires the `helm:push` permission. Removes the chart version as an administrator's\nremoval does (see the admin API): it answers 404 at once, can be restored within the\nregistry's retention, and cannot be published again until restored. Allowed whatever\nthe license state.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "helm-classic"
+                ],
+                "summary": "Remove a chart version (ChartMuseum API)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Chart name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Chart version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "deleted",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "missing permission",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "no such live chart version",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/helm/{slug}/charts/{name}/{versionfile}": {
             "get": {
                 "security": [
                     {
                         "BasicAuth": []
                     }
                 ],
-                "description": "Served on the tenant-configured virtual Helm registry's own hostname\n(Host-header dispatched), not on kurra's own host. What `helm repo\nadd`/`helm repo update` fetch.",
+                "description": "Requires the `helm:read` permission. Streams the chart archive of a live version,\nor its provenance file when the file name ends in `.tgz.prov`; a removed version,\nor a provenance file the version has none of, is a 404.",
                 "tags": [
                     "helm-classic"
                 ],
-                "summary": "Classic Helm repo index",
+                "summary": "Fetch a chart from the classic Helm repository",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Chart name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "{version}.tgz or {version}.tgz.prov",
+                        "name": "versionfile",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Helm repo index.yaml (apiVersion/entries/generated)",
+                        "description": "OK",
                         "schema": {
-                            "type": "object"
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "no such live chart version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/helm/{slug}/index.yaml": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "description": "Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,\nwith HTTP Basic (any user name, a token as the password) or a bearer token. It\nlists the live chart versions of a hosted Helm registry, whether they were pushed with\n`helm push` or uploaded; a removed version is absent at once. Use it with\n`helm repo add \u003cname\u003e \u003curl\u003e --username x --password \u003ctoken\u003e`.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "helm-classic"
+                ],
+                "summary": "Classic Helm repository index",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "index.yaml",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or invalid token",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "insufficient permission",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown, removed or mirror registry",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
@@ -17890,7 +18187,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on the registry hostname of a Docker registry (`\u003cslug\u003e.\u003cregistry base domain\u003e`),\na Helm upstream mirror hostname, or a tenant-hosted virtual Helm-OCI registry\nhostname, never on kurra's own primary host. An unauthenticated request is answered 401\nwith a bearer challenge whose realm is the same host's `/v2/token`.",
+                "description": "Served on the registry hostname of a Docker or Helm registry (`\u003cslug\u003e.\u003cregistry base domain\u003e`)\nor a Helm upstream mirror hostname, never on kurra's own primary host. An unauthenticated request is answered 401\nwith a bearer challenge whose realm is the same host's `/v2/token`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17937,7 +18234,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. With `?digest=` the body is the\nwhole blob; with `?mount=\u003cdigest\u003e\u0026from=\u003crepository\u003e` an existing blob is linked\ninto the repository without a copy. Mirrors don't accept pushes.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary\nhost. With `?digest=` the body is the\nwhole blob; with `?mount=\u003cdigest\u003e\u0026from=\u003crepository\u003e` an existing blob is linked\ninto the repository without a copy. Mirrors don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -17968,7 +18265,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. Mirror upstreams don't accept\npushes.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary\nhost. Mirror upstreams don't accept pushes.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18008,7 +18305,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nAppends the body to the upload session; `Content-Range` is optional, and an\nout-of-order chunk is answered 416 with the committed `Range`.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nAppends the body to the upload session; `Content-Range` is optional, and an\nout-of-order chunk is answered 416 with the committed `Range`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18043,7 +18340,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. A mirror may 307-redirect to a presigned storage URL instead of streaming the\nblob directly; a hosted Docker registry streams it and honors `Range`.",
+                "description": "Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,\nnever on kurra's own primary host. A mirror may 307-redirect to a presigned storage\nURL instead of streaming the blob directly; a hosted registry streams it and honors\n`Range`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18088,7 +18385,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nRemoves the repository's link to the blob; other repositories keep theirs. Refused\nwith 409 `DENIED` while a manifest of the repository still names the blob, so delete\nthe manifest first. Needs `oci:push` but not the hosted-registry license.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nRemoves the repository's link to the blob; other repositories keep theirs. Refused\nwith 409 `DENIED` while a manifest of the repository still names the blob, so delete\nthe manifest first. Needs `oci:push` (Docker) or `helm:push` (Helm) but not the\nhosted-registry license.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18132,7 +18429,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. Needs the `oci:pull` permission on a Docker registry.",
+                "description": "Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,\nnever on kurra's own primary host. Needs the `oci:pull` permission on a Docker\nregistry and `helm:read` on a Helm one (`oci:pull` grants nothing there).",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18174,7 +18471,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname or a tenant-hosted virtual Helm-OCI\nregistry hostname, never on kurra's own primary host. A hosted Docker registry needs\nthe `oci:push` permission and the hosted-registry license; every blob and child\nmanifest the manifest names must already be in the repository. A mirror is\npull-through only and answers 405 `UNSUPPORTED`.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary\nhost. A hosted registry needs the `oci:push` permission (Docker) or `helm:push` (Helm)\nand the hosted-registry license; every blob and child manifest the manifest names\nmust already be in the repository. A hosted Helm registry accepts only Helm charts:\nthe chart name must be the last component of the repository, the tag must be the\nchart version (`+` written as `_`), a published version is immutable (the same chart\nagain is accepted, other content is a 409 `DENIED`), a removed version cannot be\npushed again, and an existing provenance layer cannot be dropped. A mirror is\npull-through only and answers 405 `UNSUPPORTED`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18219,7 +18516,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nA digest removes the manifest from the repository with every tag pointing at it: it\nanswers 404 at once, its digest cannot be pushed to the repository again, and an\nadministrator can restore it within the registry's retention period. A tag removes\nonly the tag. Needs `oci:push` but not the hosted-registry license. A mirror answers\n405 `UNSUPPORTED`.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nA digest removes the manifest from the repository with every tag pointing at it: it\nanswers 404 at once, its digest cannot be pushed to the repository again, and an\nadministrator can restore it within the registry's retention period. On a Docker\nregistry a tag removes only the tag; on a Helm registry a tag removes the chart version\n(Helm has no other way to remove), with every manifest it was pushed as, and the version\ncannot be published again until an administrator restores it. Needs `oci:push` (Docker)\nor `helm:push` (Helm) but not the hosted-registry license. A mirror answers 405\n`UNSUPPORTED`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18260,7 +18557,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker registry hostname, never on kurra's own primary host.\nReturns an image index of the manifests whose `subject` is the digest, filtered by\n`artifactType` when given.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nReturns an image index of the manifests whose `subject` is the digest, filtered by\n`artifactType` when given.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -18304,7 +18601,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a Docker registry hostname, a Helm upstream mirror hostname, or a\ntenant-hosted virtual Helm-OCI registry hostname, never on kurra's own primary\nhost. A hosted Docker registry lists in byte order and supports `n` and `last`.",
+                "description": "Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,\nnever on kurra's own primary host. A hosted registry lists in byte order and\nsupports `n` and `last`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -19218,17 +19515,6 @@
                 }
             }
         },
-        "CreateHelmRegistryRequest": {
-            "type": "object",
-            "properties": {
-                "hostname": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "CreateInviteRequest": {
             "type": "object",
             "properties": {
@@ -19799,39 +20085,65 @@
                 }
             }
         },
-        "HelmChart": {
+        "HelmChartAdminResult": {
             "type": "object",
             "properties": {
-                "app_version": {
-                    "type": "string"
-                },
-                "content_digest": {
-                    "description": "sha256 of the chart .tgz bytes; also its blob storage key",
-                    "type": "string"
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "metadata": {
-                    "type": "object",
-                    "additionalProperties": {}
+                "digests": {
+                    "description": "Digests are the manifests the call acted on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "name": {
                     "type": "string"
                 },
-                "registry_id": {
+                "state": {
+                    "description": "State is the state the chart version is in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "HelmChartPublished": {
+            "type": "object",
+            "properties": {
+                "chart_digest": {
+                    "type": "string"
+                },
+                "has_provenance": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Repository is the OCI repository the chart lives in, which `helm pull\noci://\u003cregistry host\u003e/\u003crepository\u003e` takes.",
                     "type": "string"
                 },
                 "size_bytes": {
                     "type": "integer"
                 },
-                "updated_at": {
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "HelmChartRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is recorded on the removal tombstone (removal only).",
                     "type": "string"
                 },
                 "version": {
@@ -19839,29 +20151,28 @@
                 }
             }
         },
-        "HelmRegistry": {
+        "HelmChartVersion": {
             "type": "object",
             "properties": {
-                "classic_url": {
+                "chart_digest": {
                     "type": "string"
                 },
-                "created_at": {
-                    "type": "string"
-                },
-                "hostname": {
-                    "description": "the full hostname clients connect to; unique across both this table and oci_upstreams",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
+                "has_provenance": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
                 },
-                "oci_url": {
+                "pushed_at": {
                     "type": "string"
                 },
-                "tenant_id": {
+                "repository": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "version": {
                     "type": "string"
                 }
             }
@@ -22106,10 +22417,6 @@
             "name": "billing"
         },
         {
-            "description": "Hosted Helm registries and chart uploads.",
-            "name": "helm-registries"
-        },
-        {
             "description": "Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.",
             "name": "publish"
         },
@@ -22166,11 +22473,11 @@
             "name": "rubygems"
         },
         {
-            "description": "Classic (index.yaml) Helm chart repositories: `index.yaml` and chart tarball downloads. OCI-based Helm registries use the OCI routes instead.",
+            "description": "The classic chart repository of a hosted Helm registry under `/helm/{slug}/`: `index.yaml`, chart and provenance downloads, and the ChartMuseum-style upload and delete. `helm push` and `helm pull oci://` use the OCI routes on the registry's hostname instead.",
             "name": "helm-classic"
         },
         {
-            "description": "OCI Distribution Spec: hosted and mirror Docker registries, served on their registry hostname (`\u003cslug\u003e.\u003cregistry base domain\u003e`), plus pull-through Helm mirrors and `helm push` on per-tenant hostnames. Never on kurra's own host.",
+            "description": "OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`\u003cslug\u003e.\u003cregistry base domain\u003e`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.",
             "name": "oci-distribution-spec"
         },
         {
@@ -22236,7 +22543,6 @@
                 "composer",
                 "rpm",
                 "rubygems",
-                "helm-registries",
                 "helm-classic",
                 "oci-distribution-spec",
                 "terraform"
