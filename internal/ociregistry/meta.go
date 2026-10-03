@@ -158,4 +158,28 @@ type MetaStore interface {
 	// Referrers returns the manifests of repo whose subject is subject,
 	// optionally only those of artifactType, oldest first.
 	Referrers(ctx context.Context, s Scope, repo, subject, artifactType string) ([]Manifest, error)
+
+	// DeleteTag removes the tag from repo, leaving the manifest it pointed
+	// at. ErrNotFound when the tag is absent.
+	DeleteTag(ctx context.Context, s Scope, repo, tag string) error
+	// DeleteManifest unlinks the manifest from repo together with every tag
+	// of repo that points at it. ErrNotFound when repo does not hold it.
+	DeleteManifest(ctx context.Context, s Scope, repo, digest string) error
+	// UnlinkBlob removes repo's link to the blob unless a manifest linked in
+	// repo still names it as its config or a layer, which gives a
+	// *BlobReferencedError and changes nothing. ErrNotFound when repo does
+	// not link the blob. The check and the removal are atomic with respect
+	// to PutManifest.
+	UnlinkBlob(ctx context.Context, s Scope, repo, digest string) error
+}
+
+// BlobReferencedError is returned by UnlinkBlob while a manifest of the
+// repository still names the blob.
+type BlobReferencedError struct {
+	// Manifest is the digest of one manifest that names the blob.
+	Manifest string
+}
+
+func (e *BlobReferencedError) Error() string {
+	return "ociregistry: blob is referenced by manifest " + e.Manifest
 }

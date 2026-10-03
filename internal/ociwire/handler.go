@@ -119,9 +119,21 @@ func (h *handler) manifest(w http.ResponseWriter, r *http.Request, eng *ociregis
 		}
 		hd.Set("Content-Length", "0")
 		w.WriteHeader(http.StatusCreated)
+	case http.MethodDelete:
+		if err := eng.DeleteManifest(r.Context(), rt.name, rt.ref); err != nil {
+			writeError(w, err)
+			return
+		}
+		accepted202(w)
 	default:
 		methodNotAllowed(w)
 	}
+}
+
+// accepted202 answers a removal: the spec's 202 with no body.
+func accepted202(w http.ResponseWriter) {
+	w.Header().Set("Content-Length", "0")
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.Engine, rt route) {
@@ -163,6 +175,12 @@ func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.
 		defer func() { _ = rc.Close() }()
 		w.WriteHeader(status)
 		_, _ = io.Copy(w, rc)
+	case http.MethodDelete:
+		if err := eng.DeleteBlob(r.Context(), rt.name, rt.ref); err != nil {
+			writeError(w, err)
+			return
+		}
+		accepted202(w)
 	default:
 		methodNotAllowed(w)
 	}

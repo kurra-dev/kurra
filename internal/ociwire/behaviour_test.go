@@ -149,7 +149,9 @@ func runBehaviours(t *testing.T, mk func(t *testing.T) *env) {
 		"tags list":                      tagsList,
 		"referrers":                      referrersAPI,
 		"names and references":           namesAndReferences,
-		"delete is not supported":        deleteUnsupported,
+		"delete content":                 deleteContent,
+		"delete is per repository":       deleteIsPerRepository,
+		"delete keeps indexes pullable":  deleteKeepsIndexConsistent,
 		"concurrent chunk is refused":    concurrentChunk,
 		"registries are isolated":        registryIsolation,
 	}
@@ -737,13 +739,90 @@ func namesAndReferences(t *testing.T, e *env) {
 	e.do("GET", "/v2/team/tags/tags/list", nil).code(t, 200, "")
 }
 
-func deleteUnsupported(t *testing.T, e *env) {
-	m := e.image("app", []byte("layer"))
+func deleteContent(t *testing.T, e *env) {
+	layer := []byte("layer")
+	m := e.image("app", layer)
+	md := sum(m)
 	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, m).code(t, 201, "")
-	e.do("DELETE", "/v2/app/manifests/v1", nil).code(t, 405, "UNSUPPORTED")
-	e.do("DELETE", "/v2/app/manifests/"+sum(m), nil).code(t, 405, "UNSUPPORTED")
-	e.do("DELETE", "/v2/app/blobs/"+sum([]byte(`{"os":"linux"}`)), nil).code(t, 405, "UNSUPPORTED")
+	e.putManifest("app", "stable", ociregistry.MediaTypeOCIManifest, m).code(t, 201, "")
+	layerDigest, configDigest := sum(layer), sum([]byte(`{"os":"linux"}`))
+
+	// A blob a manifest of the repository names cannot be deleted, and stays pullable.
+	r := e.do("DELETE", "/v2/app/blobs/"+layerDigest, nil)
+	r.code(t, 409, "DENIED")
+	if !strings.Contains(string(r.body), md) {
+		t.Fatalf("the refusal does not name the manifest: %s", r.body)
+	}
+	e.do("GET", "/v2/app/blobs/"+layerDigest, nil).code(t, 200, "")
+
+	// Deleting a tag leaves the manifest and the other tags.
+	e.do("DELETE", "/v2/app/manifests/v1", nil).code(t, 202, "")
+	e.do("GET", "/v2/app/manifests/v1", nil).code(t, 404, "MANIFEST_UNKNOWN")
+	e.do("GET", "/v2/app/manifests/stable", nil).code(t, 200, "")
+	e.do("GET", "/v2/app/manifests/"+md, nil).code(t, 200, "")
+	e.do("DELETE", "/v2/app/manifests/v1", nil).code(t, 404, "MANIFEST_UNKNOWN")
+
+	// Deleting by digest removes the manifest and every tag that points at it.
+	e.do("DELETE", "/v2/app/manifests/"+md, nil).code(t, 202, "")
+	e.do("HEAD", "/v2/app/manifests/"+md, nil).code(t, 404, "")
+	e.do("GET", "/v2/app/manifests/stable", nil).code(t, 404, "MANIFEST_UNKNOWN")
+	e.do("DELETE", "/v2/app/manifests/"+md, nil).code(t, 404, "MANIFEST_UNKNOWN")
+	tags := e.do("GET", "/v2/app/tags/list", nil)
+	tags.code(t, 200, "")
+	if strings.Contains(string(tags.body), "stable") {
+		t.Fatalf("a deleted tag is still listed: %s", tags.body)
+	}
+	e.do("DELETE", "/v2/ghost/manifests/v1", nil).code(t, 404, "NAME_UNKNOWN")
+	e.do("DELETE", "/v2/app/manifests/-bad", nil).code(t, 404, "MANIFEST_UNKNOWN")
+
+	// With the manifest gone the blobs can go, once each.
+	e.do("DELETE", "/v2/app/blobs/"+layerDigest, nil).code(t, 202, "")
+	e.do("GET", "/v2/app/blobs/"+layerDigest, nil).code(t, 404, "BLOB_UNKNOWN")
+	e.do("DELETE", "/v2/app/blobs/"+layerDigest, nil).code(t, 404, "BLOB_UNKNOWN")
+	e.do("DELETE", "/v2/app/blobs/"+configDigest, nil).code(t, 202, "")
+	e.do("DELETE", "/v2/app/blobs/not-a-digest", nil).code(t, 400, "DIGEST_INVALID")
+
+	// The same image can be pushed again.
+	m = e.image("app", layer)
+	e.putManifest("app", "v1", ociregistry.MediaTypeOCIManifest, m).code(t, 201, "")
 	e.do("GET", "/v2/app/manifests/v1", nil).code(t, 200, "")
+}
+
+// deleteIsPerRepository checks removal in one repository leaves the others'
+// links to the same content alone.
+func deleteIsPerRepository(t *testing.T, e *env) {
+	layer := []byte("shared layer")
+	for _, repo := range []string{"one", "two"} {
+		m := e.image(repo, layer)
+		e.putManifest(repo, "v1", ociregistry.MediaTypeOCIManifest, m).code(t, 201, "")
+	}
+	m := e.image("one", layer)
+	e.do("DELETE", "/v2/one/manifests/"+sum(m), nil).code(t, 202, "")
+	e.do("DELETE", "/v2/one/blobs/"+sum(layer), nil).code(t, 202, "")
+	e.do("GET", "/v2/two/manifests/v1", nil).code(t, 200, "")
+	g := e.do("GET", "/v2/two/blobs/"+sum(layer), nil)
+	g.code(t, 200, "")
+	if !bytes.Equal(g.body, layer) {
+		t.Fatalf("blob of the other repository: %q", g.body)
+	}
+	// The other registry never held the content.
+	e.do("DELETE", "/v2/two/manifests/v1", nil, "X-Registry", "b").code(t, 404, "NAME_UNKNOWN")
+}
+
+// deleteKeepsIndexConsistent checks a blob named only by a child manifest of
+// an index is still protected while the child is linked.
+func deleteKeepsIndexConsistent(t *testing.T, e *env) {
+	child := e.image("app", []byte("child layer"))
+	cd := sum(child)
+	e.putManifest("app", cd, ociregistry.MediaTypeOCIManifest, child).code(t, 201, "")
+	index := fmt.Sprintf(`{"schemaVersion":2,"mediaType":%q,"manifests":[{"mediaType":%q,"digest":%q,"size":%d}]}`,
+		ociregistry.MediaTypeOCIIndex, ociregistry.MediaTypeOCIManifest, cd, len(child))
+	e.putManifest("app", "multi", ociregistry.MediaTypeOCIIndex, []byte(index)).code(t, 201, "")
+	e.do("DELETE", "/v2/app/blobs/"+sum([]byte("child layer")), nil).code(t, 409, "DENIED")
+	e.do("DELETE", "/v2/app/manifests/multi", nil).code(t, 202, "")
+	e.do("DELETE", "/v2/app/blobs/"+sum([]byte("child layer")), nil).code(t, 409, "DENIED")
+	e.do("DELETE", "/v2/app/manifests/"+cd, nil).code(t, 202, "")
+	e.do("DELETE", "/v2/app/blobs/"+sum([]byte("child layer")), nil).code(t, 202, "")
 }
 
 // concurrentChunk holds one PATCH open mid-body and checks a second PATCH is

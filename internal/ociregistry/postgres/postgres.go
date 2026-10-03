@@ -485,6 +485,76 @@ func (st *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID st
 	})
 }
 
+func (st *Store) DeleteTag(ctx context.Context, s ociregistry.Scope, repo, tag string) error {
+	res, err := st.db.NewRaw(`DELETE FROM oci_tags t USING oci_repos r
+		WHERE r.id = t.repo_id AND r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND t.tag = ?`,
+		s.TenantID, s.RegistryID, repo, tag).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ociregistry.ErrNotFound
+	}
+	return nil
+}
+
+func (st *Store) DeleteManifest(ctx context.Context, s ociregistry.Scope, repo, digest string) error {
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		id, err := repoID(ctx, tx, s, repo, false)
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			return ociregistry.ErrNotFound
+		}
+		if _, err := tx.NewRaw(`DELETE FROM oci_tags WHERE repo_id = ? AND manifest_digest = ?`, id, digest).Exec(ctx); err != nil {
+			return err
+		}
+		res, err := tx.NewRaw(`DELETE FROM oci_repo_manifests WHERE repo_id = ? AND digest = ?`, id, digest).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ociregistry.ErrNotFound
+		}
+		return nil
+	})
+}
+
+func (st *Store) UnlinkBlob(ctx context.Context, s ociregistry.Scope, repo, digest string) error {
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		id, err := repoID(ctx, tx, s, repo, false)
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			return ociregistry.ErrNotFound
+		}
+		// The row lock serialises with PutManifest, which takes a share lock
+		// on every blob link it names.
+		var linked string
+		err = tx.NewRaw(`SELECT digest FROM oci_repo_blobs WHERE repo_id = ? AND digest = ? FOR UPDATE`, id, digest).Scan(ctx, &linked)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ociregistry.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var holder string
+		err = tx.NewRaw(`SELECT rm.digest FROM oci_repo_manifests rm
+			JOIN oci_manifest_refs f ON f.registry_id = rm.registry_id AND f.manifest_digest = rm.digest
+			WHERE rm.repo_id = ? AND f.ref_digest = ? AND f.ref_kind <> 'child' ORDER BY rm.digest LIMIT 1`, id, digest).Scan(ctx, &holder)
+		if err == nil {
+			return &ociregistry.BlobReferencedError{Manifest: holder}
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		_, err = tx.NewRaw(`DELETE FROM oci_repo_blobs WHERE repo_id = ? AND digest = ?`, id, digest).Exec(ctx)
+		return err
+	})
+}
+
 func (st *Store) Referrers(ctx context.Context, s ociregistry.Scope, repo, subject, artifactType string) ([]ociregistry.Manifest, error) {
 	var rows []manifestRow
 	err := st.db.NewRaw(`SELECT `+manifestColumns+` FROM oci_repo_manifests rm

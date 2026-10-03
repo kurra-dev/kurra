@@ -355,6 +355,46 @@ func TestLapsedLicenseKeepsReadsAndRefusesPushes(t *testing.T) {
 	}
 }
 
+func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	md := sum(img.manifest)
+
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("read-only delete = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("manifest after a refused delete = %d", rec.Code)
+	}
+
+	// A lapsed license keeps removal available.
+	s.license.set(false)
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusConflict {
+		t.Fatalf("delete of a referenced blob = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "member", nil); rec.Code != http.StatusAccepted {
+		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusAccepted {
+		t.Fatalf("blob delete after the manifest = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted manifest = %d", rec.Code)
+	}
+	// Another registry of the same stack holds none of it.
+	if rec := s.do(s.hostB, http.MethodDelete, "/v2/team/app/manifests/"+md, "stranger", nil); rec.Code != http.StatusNotFound && rec.Code != http.StatusForbidden && rec.Code != http.StatusUnauthorized {
+		t.Fatalf("delete in another tenant's registry = %d", rec.Code)
+	}
+
+	want := []string{audit.ActionHostedPublish, audit.ActionHostedRefused, audit.ActionHostedRefused, audit.ActionHostedDelete, audit.ActionHostedDelete}
+	if got := s.audit.actions(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("audit actions = %v, want %v", got, want)
+	}
+}
+
 func TestRegistriesAreIsolatedAndTokensAreTenantBound(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")

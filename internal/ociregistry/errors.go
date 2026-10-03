@@ -70,6 +70,12 @@ func errBlobUnknown(digest string) *Error {
 	return e
 }
 
+func errBlobReferenced(digest, manifest string) *Error {
+	e := newError(http.StatusConflict, CodeDenied, "the blob is used by a manifest of this repository: delete the manifest first")
+	e.Detail = map[string]string{"digest": digest, "manifest": manifest}
+	return e
+}
+
 func errManifestUnknown(ref string) *Error {
 	e := newError(http.StatusNotFound, CodeManifestUnknown, "manifest unknown")
 	e.Detail = map[string]string{"reference": ref}

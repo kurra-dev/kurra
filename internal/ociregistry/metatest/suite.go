@@ -48,6 +48,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		"manifest put links tags and children":    manifestTags,
 		"tag listing pages in byte order":         tagPaging,
 		"referrers filter by subject and type":    referrers,
+		"deleting tags, manifests and blob links": deletions,
 		"registries are isolated from each other": isolation,
 	}
 	for name, fn := range tests {
@@ -399,6 +400,84 @@ func referrers(t *testing.T, e Env) {
 	none, _ := e.Store.Referrers(ctx, e.A, "app", digest(404), "")
 	if len(none) != 0 {
 		t.Fatalf("referrers of an unknown subject = %v", none)
+	}
+}
+
+func deletions(t *testing.T, e Env) {
+	ctx := context.Background()
+	layer, cfg := blob(1, 10), blob(2, 5)
+	for _, repo := range []string{"app", "other"} {
+		for _, b := range []ociregistry.Blob{layer, cfg} {
+			_, err := e.Store.RecordBlob(ctx, e.A, repo, b)
+			must(t, err)
+		}
+	}
+	refs := []ociregistry.Ref{{Kind: ociregistry.RefConfig, Digest: cfg.Digest}, {Kind: ociregistry.RefLayer, Digest: layer.Digest}}
+	m := manifest(10, refs...)
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v1"))
+	must(t, e.Store.PutManifest(ctx, e.A, "app", m, "v2"))
+	must(t, e.Store.PutManifest(ctx, e.A, "other", m, "v1"))
+
+	// A blob a linked manifest names stays linked; the refusal names the manifest.
+	var held *ociregistry.BlobReferencedError
+	if err := e.Store.UnlinkBlob(ctx, e.A, "app", layer.Digest); !errors.As(err, &held) || held.Manifest != m.Digest {
+		t.Fatalf("UnlinkBlob of a referenced blob = %v, want a BlobReferencedError for %s", err, m.Digest)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app", layer.Digest); err != nil {
+		t.Fatalf("a refused unlink removed the link: %v", err)
+	}
+
+	// Deleting a tag keeps the manifest and the other tag.
+	must(t, e.Store.DeleteTag(ctx, e.A, "app", "v1"))
+	if err := e.Store.DeleteTag(ctx, e.A, "app", "v1"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("DeleteTag of a deleted tag = %v", err)
+	}
+	if _, err := e.Store.FindTag(ctx, e.A, "app", "v2"); err != nil {
+		t.Fatalf("the other tag: %v", err)
+	}
+	if _, err := e.Store.FindManifest(ctx, e.A, "app", m.Digest); err != nil {
+		t.Fatalf("manifest after deleting a tag: %v", err)
+	}
+
+	// Deleting a manifest drops its tags in that repository only.
+	must(t, e.Store.DeleteManifest(ctx, e.A, "app", m.Digest))
+	if err := e.Store.DeleteManifest(ctx, e.A, "app", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("DeleteManifest twice = %v", err)
+	}
+	if err := e.Store.DeleteManifest(ctx, e.A, "ghost", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("DeleteManifest in an unknown repo = %v", err)
+	}
+	if _, err := e.Store.FindTag(ctx, e.A, "app", "v2"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("tag of a deleted manifest: %v", err)
+	}
+	if _, err := e.Store.FindTag(ctx, e.A, "other", "v1"); err != nil {
+		t.Fatalf("a tag of another repository: %v", err)
+	}
+	// The other repository's manifest still protects its blobs; this one's no longer does.
+	if err := e.Store.UnlinkBlob(ctx, e.A, "other", layer.Digest); !errors.As(err, &held) {
+		t.Fatalf("UnlinkBlob in the repo that kept the manifest = %v", err)
+	}
+	must(t, e.Store.UnlinkBlob(ctx, e.A, "app", layer.Digest))
+	if err := e.Store.UnlinkBlob(ctx, e.A, "app", layer.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("UnlinkBlob twice = %v", err)
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "other", layer.Digest); err != nil {
+		t.Fatalf("another repository's link: %v", err)
+	}
+	// A manifest that is gone cannot be pushed over a missing blob.
+	if err := e.Store.PutManifest(ctx, e.A, "app", m, "v3"); err == nil {
+		t.Fatal("manifest pushed over an unlinked blob")
+	}
+
+	// Another registry cannot delete anything here.
+	if err := e.Store.DeleteManifest(ctx, e.B, "other", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("DeleteManifest across registries = %v", err)
+	}
+	if err := e.Store.UnlinkBlob(ctx, e.B, "other", cfg.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("UnlinkBlob across registries = %v", err)
+	}
+	if err := e.Store.DeleteTag(ctx, e.B, "other", "v1"); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("DeleteTag across registries = %v", err)
 	}
 }
 

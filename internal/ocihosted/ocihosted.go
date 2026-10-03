@@ -98,7 +98,33 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: w.n})
 	case write && target.Manifest && c.Request.Method == http.MethodPut:
 		h.reportManifestPut(c, reg, principal, target, w.Status())
+	case write && (target.Manifest || target.Blob) && c.Request.Method == http.MethodDelete:
+		h.reportDelete(c, reg, principal, target, w.Status())
 	}
+}
+
+// reportDelete audits a removal of a manifest, a tag or a blob link. A refused
+// removal, such as a blob a manifest still names, is audited as a refused
+// attempt; one for something that does not exist changed nothing and is not.
+func (h *Handler) reportDelete(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target, status int) {
+	what := "manifest"
+	if target.Blob {
+		what = "blob"
+	}
+	ev := hosted.Event{Name: auditText(target.Name), Version: auditText(target.Ref), Detail: "removed=" + what}
+	switch {
+	case status == http.StatusAccepted:
+		ev.Kind, ev.Outcome = hosted.EventDelete, hosted.OutcomeSuccess
+	case status == http.StatusConflict:
+		ev.Kind, ev.Outcome = hosted.EventRefused, hosted.OutcomeConflict
+		ev.Detail = "operation=" + strconv.Quote("DELETE "+what) + " status=" + strconv.Itoa(status)
+	case status >= http.StatusInternalServerError:
+		ev.Kind, ev.Outcome = hosted.EventRefused, hosted.OutcomeFailed
+		ev.Detail = "operation=" + strconv.Quote("DELETE "+what) + " status=" + strconv.Itoa(status)
+	default:
+		return
+	}
+	h.report(c.Request.Context(), reg, principal, ev)
 }
 
 // isWrite reports whether a method changes the registry.
