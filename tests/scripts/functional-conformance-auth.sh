@@ -17,7 +17,7 @@ echo "2. NuGet (bearer) - flat-container fetch with no Authorization header"
 assert_status 401 "${KURRA_BASE_URL}/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg"
 
 echo "3. Maven (Basic-by-convention) - artifact fetch with no Authorization header"
-assert_status 401 "${KURRA_BASE_URL}/maven/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom"
+assert_status 401 "${KURRA_BASE_URL}/maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom"
 
 echo "4. OCI (challenge-response) - manifest fetch with no Authorization header"
 assert_status 401 "${KURRA_OCI_URL}/v2/library/hello-world/manifests/latest"

@@ -82,19 +82,17 @@ type NpmHosted interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
-// MavenHosted serves a tenant's own deployed Maven artifact instead of (or
-// alongside) the repo1.maven.org mirror — see Deps.MavenHosted's doc.
-// ServeArtifact/ServeMetadata try a GET against a tenant's own deployed
-// package, reporting false (caller falls through to the mirror) if none
-// exists by that path. HandlePut is the full PUT handler (mvn deploy) —
-// only ever registered on /maven/*path when Deps.MavenHosted is non-nil.
-// Unlike npm, there's no wire-protocol delete — see mavenhosted's
-// RegisterRoutes for the admin-API equivalent. The implementation imports
-// this package, so the router reaches it through this interface rather than
-// importing it.
+// MavenHosted serves the Maven registries of kind hosted — see
+// Deps.MavenHosted's doc. ServeFile answers a GET or HEAD of the repository
+// path (relative to the registry, validated as a path but not yet as a layout
+// path) for the resolved registry reg, a miss being a 404 and never a
+// fall-through to a mirror. HandlePut is the full PUT handler (`mvn deploy`)
+// and reads the registry from the request (RegistryFrom). Unlike npm, there is
+// no wire-protocol delete; see mavenhosted's RegisterRoutes for the admin-API
+// equivalent. The implementation imports this package, so the router reaches
+// it through this interface rather than importing it.
 type MavenHosted interface {
-	ServeArtifact(c *gin.Context, principal auth.Principal, path string) (served bool)
-	ServeMetadata(c *gin.Context, principal auth.Principal, path string) (served bool)
+	ServeFile(c *gin.Context, reg registries.Registry, path string)
 	HandlePut(c *gin.Context)
 }
 
@@ -540,10 +538,10 @@ type Deps struct {
 	// hosted registries) a hosted registry answers 404.
 	NpmHosted NpmHosted
 
-	// MavenHosted serves a tenant's own deployed Maven artifacts ahead of
-	// the repo1.maven.org mirror on the /maven/ route. cmd/kurra always sets
-	// it; when nil (router tests that don't exercise deploys) every /maven/
-	// request is the mirror and PUT isn't registered.
+	// MavenHosted serves the Maven registries of kind hosted under
+	// /maven/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404 on
+	// reads and 405 on writes.
 	MavenHosted MavenHosted
 
 	// NuGetHosted serves the NuGet registries of kind hosted under
@@ -862,17 +860,9 @@ func NewRouter(deps Deps) http.Handler {
 	// registerCargoRoutes.
 	registerCargoRoutes(engine, deps)
 
-	// Maven — see maven.go. PUT (mvn deploy) backs a tenant's own deployed
-	// artifacts (see MavenHosted), registered only when deps.MavenHosted is
-	// set. Same write-vs-read gating posture as npm's PUT above:
-	// RequirePermission(rbac.PermissionMavenPublish), not just token
-	// validity; the hosted-registry license is checked per deploy inside the
-	// handler. No DELETE here — mvn deploy's own wire protocol has no
-	// delete; see mavenhosted.RegisterRoutes for the admin-API equivalent.
-	engine.GET("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), mavenHandler(deps))
-	if deps.MavenHosted != nil {
-		engine.PUT("/maven/*path", withMavenAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionMavenPublish), deps.MavenHosted.HandlePut)
-	}
+	// Maven — registry-addressed under /maven/<slug>/; see
+	// registerMavenRoutes.
+	registerMavenRoutes(engine, deps)
 
 	// apt — see apt.go's aptHandler doc. Unlike docker/helm below, apt's
 	// sources.list URI has no forced-addressing constraint, so a tenant's

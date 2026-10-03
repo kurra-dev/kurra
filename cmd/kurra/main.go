@@ -92,7 +92,7 @@
 // @tag.name					pypi
 // @tag.description			PyPI protocol: PEP 503 simple index, file downloads, and the legacy upload endpoint `twine` posts to. `pip` authenticates with HTTP Basic.
 // @tag.name					maven
-// @tag.description			Maven 2 repository layout: `GET` to resolve, `PUT` to deploy. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
+// @tag.description			Maven 2 repository layout under `/maven/{slug}/`: `GET` and `HEAD` to resolve from a mirror of Maven Central or a hosted registry, `PUT` to deploy to a hosted registry. Path shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.
 // @tag.name					nuget
 // @tag.description			NuGet V3 under `/nuget/{slug}/`: service index, flat container, registration, search and autocomplete, served by a mirror of nuget.org or a hosted registry, plus `nuget push`, unlist and relist on hosted registries.
 // @tag.name					go
@@ -178,6 +178,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
+	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	mavenpackagepg "github.com/kurra-dev/kurra/internal/mavenpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
@@ -705,8 +706,7 @@ func main() {
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
-	// Purging a registry also deletes its hosted npm, PyPI, Cargo, RubyGems, Go
-	// and Composer rows (hooks).
+	// Purging a registry also deletes its hosted package rows (hooks).
 	npmPackages := npmpackagepg.New(database)
 	pypiPackages := pypipackagepg.New(database)
 	cargoPackages := cargopackagepg.New(database)
@@ -714,11 +714,12 @@ func main() {
 	gomodPackages := gomodpackagepg.New(database)
 	composerPackages := composerpackagepg.New(database)
 	nugetPackages := nugetpackagepg.New(database)
+	mavenPackages := mavenpackagepg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
-		nugetpackage.NewPurgeHook(nugetPackages),
+		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
@@ -865,19 +866,20 @@ func main() {
 	// A tenant's own deployed Maven artifacts. Deploys check the
 	// hosted-registry entitlement per request; the provenance ingester is
 	// threaded through so a real Maven Central .sigstore.json sibling is
-	// recognized inline. The admin-API version delete is registered
+	// recognized inline, and the registry's signing keys verify .asc files.
+	// The admin-API version removal and promotion are registered
 	// unconditionally.
-	mavenPackages := mavenpackagepg.New(database)
 	mavenHosted := &mavenhosted.Handler{
 		Store:          mavenPackages,
 		Gateway:        gateway,
 		Usage:          usageStore,
 		Entitlement:    entitlementChecker,
+		SigningKeys:    signingkeyspg.New(database),
 		Provenance:     mavenProvenanceIngester(provenanceIngester),
 		MaxDeployBytes: cfg.PublishLimits.Maven,
 	}
-	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		mavenhosted.RegisterRoutes(admin, mavenPackages)
+	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		mavenHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Removes pending hosted-RubyGems version rows that crashed pushes left

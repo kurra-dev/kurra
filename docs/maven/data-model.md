@@ -1,27 +1,116 @@
 # Maven: data model
 
-No Maven-specific table. Same shape as [npm](../npm/data-model.md): the
-only per-tenant state is a generic outbound-credential row keyed by
-tenant + `ecosystem:"maven"`.
+A mirror's only per-tenant state is its registry row and, optionally, a generic
+outbound-credential row keyed by tenant + `ecosystem:"maven"`, as for
+[npm](../npm/data-model.md). A hosted registry owns packages, versions, snapshot
+builds and files, all scoped by tenant and registry, and a list of plugin
+prefixes per group.
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure"
+    TENANTS ||--o{ REGISTRIES : owns
+    REGISTRIES ||--o{ MAVEN_PACKAGES : "hosted registry has"
+    MAVEN_PACKAGES ||--o{ MAVEN_PACKAGE_VERSIONS : has
+    MAVEN_PACKAGE_VERSIONS ||--o{ MAVEN_SNAPSHOT_BUILDS : "snapshot has"
+    MAVEN_PACKAGE_VERSIONS ||--o{ MAVEN_PACKAGE_FILES : has
+    MAVEN_SNAPSHOT_BUILDS ||--o{ MAVEN_PACKAGE_FILES : "timestamped files"
+    REGISTRIES ||--o{ MAVEN_GROUP_PLUGINS : "plugin prefixes"
 
-    UPSTREAM_CREDENTIALS {
+    MAVEN_PACKAGES {
+        uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
+        text group_id "literal; UNIQUE with registry_id and artifact_id"
+        text artifact_id "literal"
+        timestamptz updated_at "moves forward at least a second per change; lastUpdated derives from it"
+    }
+
+    MAVEN_PACKAGE_VERSIONS {
+        uuid id PK
+        uuid tenant_id FK
+        uuid registry_id FK
+        uuid package_id FK
+        text version "the version directory as written"
+        text version_key "canonical key (the literal version: 1.0 and 1.0.0 are different); UNIQUE with package_id"
+        bool is_snapshot
+        text state "staged, ready, removed, purged"
+        text lease_principal "who holds a staged version"
+        timestamptz lease_expires_at
+        timestamptz commit_requested_at "the client's metadata PUT"
+        timestamptz published_at "when the version became ready"
+        timestamptz removed_at
+    }
+
+    MAVEN_SNAPSHOT_BUILDS {
+        uuid id PK
+        uuid version_id FK
+        text build_timestamp "yyyyMMdd.HHmmss"
+        int build_number "UNIQUE with version_id and timestamp"
+        text state "staged, ready"
+        text lease_principal
+        timestamptz lease_expires_at
+        timestamptz published_at
+    }
+
+    MAVEN_PACKAGE_FILES {
+        uuid id PK
+        uuid version_id FK
+        uuid build_id FK "snapshot build files only"
+        text path "repository-relative layout path; UNIQUE with version_id"
+        text kind "content, signature, sigstore"
+        text state "pending, complete"
+        text content_digest "sha256 hex = blob key"
+        text sha1
+        text md5
+        text sha512
+        bigint size_bytes
+        text sig_state "unverified, valid, invalid (signature files)"
+        text claimed_by "the principal that holds a pending claim"
+        text claim_token "names the request that holds it"
+    }
+
+    MAVEN_GROUP_PLUGINS {
+        uuid id PK
+        uuid registry_id FK
+        text group_id
+        text prefix "UNIQUE with registry_id and group_id"
+        text artifact_id
+        text name
+    }
+
+    REGISTRIES {
         uuid id PK
         uuid tenant_id FK
         text ecosystem "maven"
-        text upstream_id "empty — one fixed upstream"
-        text scheme "basic — settings.xml <server> convention"
-        text username "the settings.xml username, arbitrary"
-        bytea secret_encrypted "AES-256-GCM"
-        timestamptz created_at
+        text kind "mirror or hosted"
+        text slug "unique per tenant and ecosystem, immutable"
+        jsonb settings "hosted: version_policy, signature_policy"
     }
 ```
 
-Cached bytes live in `storage.Store`, keyed by
+A new version is `staged`: its files are stored but none is served and no
+metadata lists it, until the client's artifact-level `maven-metadata.xml`
+commits it (`commit_requested_at`) and no file is `pending`, when it turns
+`ready`. A snapshot version becomes ready with its first ready build; a build is
+committed by the version-level metadata that names it. Reads (files, checksums,
+metadata) see only `complete` files of `ready` versions and, for a snapshot build
+file, of `ready` builds.
+
+A file row is the claim on its path while the bytes are written
+(`state = pending`, `claim_token` names the request), so a concurrent deploy of
+the same path is refused before it touches storage and a completion whose claim
+was taken over fails. The row stays, with its digests, once complete; checksum
+sidecars are not rows. Package and version rows are created with
+`INSERT ... ON CONFLICT DO NOTHING` under a lock on the package row, so parallel
+PUTs of a new artifact all succeed.
+
+`removed` is set by the admin removal of a release, with a permanent record in
+`registry_tombstones` (keyed on the canonical `groupId:artifactId` and version)
+written in the same transaction; a snapshot, or a version that was never ready,
+is deleted. Purging a registry deletes every row through the purge hook.
+
+Cached mirror bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"maven", Name:<groupId:artifactId>,
-Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`: `Path`
-is the full repo-relative path, not just a filename, since that's already
-what `Fetch` needs to request upstream verbatim.
+Version:<version>, Path:<full Maven-2-layout path>}.CacheKey()`. A hosted
+registry's files live under its own prefix at
+`<registry-id>/maven/blobs/sha256/<sha256>`.

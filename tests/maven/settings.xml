@@ -2,8 +2,9 @@
 <!--
   Reference settings.xml for a real `mvn` client, matching the
   <repository id="kurra"> in pom.xml. Maven expands ${env.VAR} in
-  settings.xml natively, so nothing token-shaped is checked in here — see
-  README.md for why this file is unverified against a real `mvn`.
+  settings.xml natively, so nothing token-shaped is checked in here. Maven
+  3.8.1 and later block plain-http repositories that no <mirror> covers; see
+  README.md.
 -->
 <settings>
   <servers>

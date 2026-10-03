@@ -2,17 +2,42 @@
 
 `withMavenAuth` requires HTTP Basic (password = kurra token): the
 long-established `~/.m2/settings.xml` `<server><username>/<password>`
-convention Maven's `wagon-http` transport sends for a private repository.
-Maven and Gradle send credentials only after a challenge, so a 401 carries
-`WWW-Authenticate: Basic`. No RBAC beyond token validity: the fetch path is
-read-only.
+convention Maven's `wagon-http` transport sends for a private repository, and
+the `credentials { username; password }` Gradle sends. Maven and Gradle send
+credentials only after a challenge, so a 401 carries
+`WWW-Authenticate: Basic realm="kurra"`; Maven sends the credentials of a `PUT`
+without waiting for one. The token is the password and the username is ignored.
+
+After authentication every request is resolved to the tenant's registry with the
+slug in the path (`api.ResolveRegistry`): a registry of another tenant, an unknown
+slug and a removed registry are all a 404 in plain text. A write (`PUT`) needs the
+`maven:publish` permission (403 without it, plain text), also on a mirror, where
+the answer for a token that has it is 405; a read needs only a valid token. A
+deploy also needs the hosted-registry license (403 with a plain-text body saying
+so); reads, the generated metadata and the admin removal do not.
+
+The writer lease of a staged version is held by the token that deployed it (the
+session or the user when a request has no token id), so two pipelines that may
+deploy one version at the same time must use different tokens. The admin routes
+use the admin API's Bearer credential: removing a version needs `maven:publish`
+and promoting one needs `registries:admin`, on the tenant the token belongs to.
+
+## Signing keys
+
+A hosted registry's detached `.asc` signatures are verified against the public
+OpenPGP keys registered on it
+(`POST /api/v1/tenants/{tenantID}/registries/{registryID}/signing-keys`,
+`registries:admin`). kurra holds no private key and never signs. A revoked key
+verifies nothing, and a signature made with SHA-1, MD5 or RIPEMD-160, or by a key
+that is expired or revoked in its own OpenPGP data, does not verify.
 
 ## Outbound credential
 
 A tenant can configure an outbound credential for the `maven` ecosystem
-(`Scheme:"basic"`, matching Maven's own inbound convention) so
-kurra's fetch to `repo1.maven.org` (or a private repository, if
-reconfigured) is authenticated. Attached only on the cache-through
-artifact path and on the live-proxied `maven-metadata.xml` request
-(`FetchMetadataLive`). If a configured credential cannot be resolved, the
-fetch fails with 502 rather than falling back to anonymous.
+(`Scheme:"basic"`, matching Maven's own inbound convention) so kurra's fetch to
+`repo1.maven.org` (or a private repository, if reconfigured) is authenticated by
+a mirror. Attached only on the cache-through artifact path and on the
+live-proxied `maven-metadata.xml` request (`FetchMetadataLive`). If a configured
+credential cannot be resolved, the fetch fails with 502 rather than falling back
+to anonymous. A hosted registry has no outbound credential: it never reaches an
+upstream.

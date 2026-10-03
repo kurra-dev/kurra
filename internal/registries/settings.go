@@ -32,6 +32,75 @@ func AttestationPolicy(settings map[string]any) string {
 	return AttestationsAccept
 }
 
+// Settings of a hosted Maven registry.
+const (
+	// SettingVersionPolicy says which versions the registry accepts.
+	SettingVersionPolicy = "version_policy"
+	// SettingSignaturePolicy says what the registry does with detached
+	// signatures (.asc) of deployed files.
+	SettingSignaturePolicy = "signature_policy"
+)
+
+// Version policies: a release registry rejects -SNAPSHOT versions, a snapshot
+// registry rejects every other version and a mixed one (the default) accepts
+// both.
+const (
+	VersionPolicyRelease  = "release"
+	VersionPolicySnapshot = "snapshot"
+	VersionPolicyMixed    = "mixed"
+)
+
+// Signature policies. Verification is against the public keys registered on
+// the registry; kurra never signs.
+const (
+	// SignaturePolicyVerify stores signatures and, once a file and its .asc
+	// are both deployed, refuses a pair that does not verify against a
+	// registered key (the default). A registry with no keys stores them
+	// unverified.
+	SignaturePolicyVerify = "verify"
+	// SignaturePolicyRequire also refuses to make a version available until
+	// every file of it (except checksums and signatures) has a valid .asc.
+	SignaturePolicyRequire = "require"
+)
+
+// MavenVersionPolicy is the version policy in settings, mixed when unset.
+func MavenVersionPolicy(settings map[string]any) string {
+	if p, _ := settings[SettingVersionPolicy].(string); p != "" {
+		return p
+	}
+	return VersionPolicyMixed
+}
+
+// MavenSignaturePolicy is the signature policy in settings, verify when unset.
+func MavenSignaturePolicy(settings map[string]any) string {
+	if p, _ := settings[SettingSignaturePolicy].(string); p != "" {
+		return p
+	}
+	return SignaturePolicyVerify
+}
+
+func validateMavenSettings(kind Kind, settings map[string]any) error {
+	allowed := map[string][]string{
+		SettingVersionPolicy:   {VersionPolicyRelease, VersionPolicySnapshot, VersionPolicyMixed},
+		SettingSignaturePolicy: {SignaturePolicyVerify, SignaturePolicyRequire},
+	}
+	for key, value := range settings {
+		values, known := allowed[key]
+		switch {
+		case kind != KindHosted && known:
+			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+		case kind != KindHosted:
+			continue
+		case !known:
+			return &SettingsError{Key: key, Message: "is not a setting of a hosted Maven registry; they are " + SettingVersionPolicy + " and " + SettingSignaturePolicy}
+		}
+		if p, ok := value.(string); !ok || !slices.Contains(values, p) {
+			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(values, ", ")}
+		}
+	}
+	return nil
+}
+
 // SettingsError is a settings object the registry's ecosystem and kind do not
 // accept.
 type SettingsError struct {
@@ -44,7 +113,11 @@ func (e *SettingsError) Error() string { return fmt.Sprintf("settings.%s %s", e.
 // ValidateSettings checks the settings of a registry of the given ecosystem
 // and kind. Ecosystems with no settings of their own accept any object.
 func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) error {
-	if ecosystem != PyPI {
+	switch ecosystem {
+	case Maven:
+		return validateMavenSettings(kind, settings)
+	case PyPI:
+	default:
 		return nil
 	}
 	if kind != KindHosted {

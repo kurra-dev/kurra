@@ -1150,6 +1150,21 @@ definitions:
         description: ID of the user who last set this policy; empty if not attributed
         type: string
     type: object
+  MavenPromoteResponse:
+    properties:
+      artifact_id:
+        type: string
+      group_id:
+        type: string
+      state:
+        description: State is ready once the version is available to readers.
+        enum:
+        - staged
+        - ready
+        type: string
+      version:
+        type: string
+    type: object
   Me:
     properties:
       avatar_url:
@@ -6495,51 +6510,6 @@ paths:
       tags:
       - license-policy
       - enterprise
-  /api/v1/tenants/{tenant_id}/maven-packages/{group_id}/{artifact_id}/{version}:
-    delete:
-      description: |-
-        Requires the `admin` role on `tenant_id`. mvn deploy's own protocol has no
-        delete operation, so this is the only way to remove a published version.
-        Not license-gated, so a lapsed organization can still remove what it deployed.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Maven groupId
-        in: path
-        name: group_id
-        required: true
-        type: string
-      - description: Maven artifactId
-        in: path
-        name: artifact_id
-        required: true
-        type: string
-      - description: Version to delete
-        in: path
-        name: version
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete a tenant's own deployed Maven artifact version
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
       description: 'Requires the `read_only` role on `tenant_id`. Backs a package
@@ -7996,6 +7966,143 @@ paths:
       summary: Restore a removed Go module version
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action}:
+    post:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Makes a staged
+        version available to readers, whatever principal deployed it, for publishers
+        that never upload maven-metadata.xml (curl, custom tooling). The version must
+        have no file still being written, and the registry's signature policy applies:
+        a signature that does not verify, or a missing or unverified one when the
+        registry requires signatures, answers 400 and the version stays staged. A
+        version that is already available is returned unchanged. For a snapshot, every
+        staged build is promoted. Not gated on the hosted-registry license. The path
+        segment is the version followed by `:promote`, for example `1.0.0:promote`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Maven groupId
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Maven artifactId
+        in: path
+        name: artifact_id
+        required: true
+        type: string
+      - description: Version followed by :promote
+        in: path
+        name: version_action
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/MavenPromoteResponse'
+        "400":
+          description: 'bad_request: the registry''s signature policy refuses the
+            version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, version or action'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror, the version was removed
+            or files are still being written'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Promote a staged version of a hosted Maven registry
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}:
+    delete:
+      description: |-
+        Requires the `maven:publish` permission on `tenant_id`. Removes the version at
+        once: every file answers 404 and the version leaves maven-metadata.xml. A
+        removed release also gets a permanent tombstone, so the same version can never be
+        deployed again, and its content is kept in storage. A snapshot is mutable content
+        and a version that was never made available has nothing to protect: both are
+        deleted outright. `mvn deploy`'s own protocol has no delete operation, so this is
+        the only way to remove a deployed version. Clients that already downloaded the
+        version keep their copy, and a client that cached the 404 keeps it until its
+        update interval passes or it runs with `-U`. Not gated on the hosted-registry
+        license, so a lapsed organization can still remove its versions.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Maven groupId
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Maven artifactId
+        in: path
+        name: artifact_id
+        required: true
+        type: string
+      - description: Version to remove
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or deployed version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a version from a hosted Maven registry
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
     post:
       consumes:
@@ -12428,14 +12535,25 @@ paths:
       summary: Classic Helm repo index
       tags:
       - helm-classic
-  /maven/{path}:
+  /maven/{slug}/{path}:
     get:
       description: |-
         path captures the whole remaining Maven 2 layout path
-        (groupPath/artifactId/version/filename). maven-metadata.xml (and its
-        checksums) are live-proxied, mutable; everything else (a specific
-        version's jar/pom/checksum) is cache-through, immutable once published.
+        (groupPath/artifactId/version/filename). On a hosted registry a file, its
+        checksums (.sha1, .md5, .sha256, .sha512) and signature (.asc) are served as
+        deployed, with x-checksum headers, and maven-metadata.xml is generated from the
+        versions that are available: versions of the artifact in Maven's version order,
+        the latest ready build of a snapshot, the plugin prefixes of a group. A version
+        still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is
+        answered with the same headers. On a mirror maven-metadata.xml (and its
+        checksums) are live-proxied, mutable; everything else (a specific version's
+        jar/pom/checksum) is cache-through, immutable once published.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Maven 2 repository layout path
         in: path
         name: path
@@ -12450,8 +12568,16 @@ paths:
           description: invalid maven path
           schema:
             type: string
+        "401":
+          description: missing or invalid token; carries a Basic challenge
+          schema:
+            type: string
+        "404":
+          description: unknown registry, or nothing at the path
+          schema:
+            type: string
         "502":
-          description: upstream unavailable
+          description: upstream or storage unavailable
           schema:
             type: string
       security:
@@ -12459,13 +12585,64 @@ paths:
       summary: Maven 2 repository protocol
       tags:
       - maven
+    head:
+      description: |-
+        On a hosted registry the same headers as GET (Content-Length, Content-Type,
+        ETag and the x-checksum headers) without the body. A mirror answers 404.
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Maven 2 repository layout path
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: headers only
+          schema:
+            type: string
+        "400":
+          description: invalid maven path
+          schema:
+            type: string
+        "404":
+          description: unknown registry, or nothing at the path
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: Maven 2 repository protocol, headers only
+      tags:
+      - maven
     put:
       description: |-
-        PUT of one Maven 2 layout path. A checksum sidecar (.sha1/.md5/...) is
-        accepted and discarded; kurra always serves its own, server-computed
-        from the real content. A real content path already deployed is rejected
-        (409): Maven artifacts are immutable per-path once deployed.
+        PUT of one Maven 2 layout path to a hosted registry. A new version starts
+        staged, invisible to readers; the artifact-level maven-metadata.xml the client
+        uploads last commits it, and it becomes available as soon as none of its files
+        is still being written. Re-running an interrupted deploy is safe: an identical
+        file answers 201 and changes nothing, and the principal that holds a staged
+        version may replace its files. A file of a version that is already available
+        never changes: different bytes answer 409. Another principal deploying a staged
+        version answers 409 until the first one's lease (one hour after its last write)
+        expires, so use a distinct token per pipeline. A removed release can never be
+        deployed again (409). Checksum sidecars (.sha1, .md5, .sha256, .sha512) are
+        checked against the deployed file (400 on a mismatch) and not stored: kurra
+        serves the digests it computed. Signatures (.asc) and Sigstore bundles
+        (.sigstore.json) are stored and served as deployed. The registry's version policy
+        decides whether release or snapshot versions are accepted, and its signature
+        policy whether a version needs verified signatures before it becomes available.
+        A request without a valid token gets 401 with a Basic challenge. The
+        hosted-registry license is required; a mirror answers 405.
       parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
       - description: Maven 2 repository layout path
         in: path
         name: path
@@ -12477,15 +12654,33 @@ paths:
           schema:
             type: string
         "400":
-          description: invalid maven path
+          description: invalid path, checksum or metadata, a version the registry
+            does not accept, or a signature that does not verify
           schema:
             type: string
         "403":
           description: not licensed
           schema:
             type: string
+        "404":
+          description: unknown registry
+          schema:
+            type: string
+        "405":
+          description: the registry is a mirror
+          schema:
+            type: string
         "409":
-          description: already deployed
+          description: different bytes at a published path, a removed version, or
+            a version deployed by another principal
+          schema:
+            type: string
+        "413":
+          description: file too large
+          schema:
+            type: string
+        "503":
+          description: a deploy of this file is in progress
           schema:
             type: string
       security:
@@ -15060,8 +15255,10 @@ tags:
 - description: 'PyPI protocol: PEP 503 simple index, file downloads, and the legacy
     upload endpoint `twine` posts to. `pip` authenticates with HTTP Basic.'
   name: pypi
-- description: 'Maven 2 repository layout: `GET` to resolve, `PUT` to deploy. Path
-    shaped `group/artifact/version/file`, HTTP Basic from `settings.xml`.'
+- description: 'Maven 2 repository layout under `/maven/{slug}/`: `GET` and `HEAD`
+    to resolve from a mirror of Maven Central or a hosted registry, `PUT` to deploy
+    to a hosted registry. Path shaped `group/artifact/version/file`, HTTP Basic from
+    `settings.xml`.'
   name: maven
 - description: 'NuGet V3 under `/nuget/{slug}/`: service index, flat container, registration,
     search and autocomplete, served by a mirror of nuget.org or a hosted registry,
