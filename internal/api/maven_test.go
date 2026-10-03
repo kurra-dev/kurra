@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -155,6 +156,15 @@ func withTestPrincipal(c *gin.Context) {
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
 }
 
+// withTestMavenMirror is withTestPrincipal for a request that route
+// resolution resolved to a Maven mirror registry of tenant t1.
+func withTestMavenMirror(c *gin.Context) {
+	withTestPrincipal(c)
+	c.Set(registryContextKey, registries.Registry{
+		ID: "mirror-1", TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "maven-central",
+	})
+}
+
 // callHandler invokes h(c) and then flushes any response gin.Context
 // methods (c.Status, c.Redirect, ...) recorded but didn't write out —
 // gin only flushes those automatically after a full middleware chain via
@@ -188,7 +198,7 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "path", Value: "/com/google/code/gson/gson/maven-metadata.xml"}}
-		withTestPrincipal(c)
+		withTestMavenMirror(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -228,7 +238,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-		withTestPrincipal(c)
+		withTestMavenMirror(c)
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -268,7 +278,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-			withTestPrincipal(c)
+			withTestMavenMirror(c)
 			callHandler(c, handler)
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
@@ -285,7 +295,7 @@ func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "path", Value: "/../../etc/passwd"}}
-	withTestPrincipal(c)
+	withTestMavenMirror(c)
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusBadRequest {
@@ -315,7 +325,7 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}
 
 	engine := gin.New()
-	engine.GET("/maven/*path", func(c *gin.Context) { withTestPrincipal(c) }, mavenHandler(deps))
+	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c) }, mavenHandler(deps))
 	return engine, paths
 }
 

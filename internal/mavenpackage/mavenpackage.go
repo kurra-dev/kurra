@@ -1,104 +1,392 @@
-// Package mavenpackage is a tenant's own published Maven artifacts:
-// unlike internal/registry/maven's mirror of repo1.maven.org, kurra is
-// the origin for whatever a tenant `mvn deploy`s here — there's no
-// upstream to defer to. internal/api/maven.go checks a package here
-// before falling through to the mirror on GET, so a tenant's own
-// groupId:artifactId shadows (or simply never collides with) a public one.
+// Package mavenpackage is the Maven artifacts deployed to a hosted Maven
+// registry. kurra is the origin for these: there is no upstream to defer to.
+// Every package, version and file belongs to one registry (internal/registries)
+// of one tenant, so the same groupId:artifactId in two hosted registries is
+// two independent packages. See docs/maven/README.md.
 //
-// A Maven "version" is several independently-PUT files (the jar, the pom,
-// sources/javadoc jars, ...) rather than one tarball — see File's doc. See
-// docs/maven/README.md.
+// A Maven version is many files PUT one by one (the pom, the jar, sources,
+// signatures, checksums), and the client says it is done by uploading
+// maven-metadata.xml last. A new version therefore starts staged, invisible to
+// readers, and becomes ready when the client that deployed it commits it.
 package mavenpackage
 
 import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // ErrNotFound is returned by a Store lookup when the requested package,
-// version, or file doesn't exist.
+// version, build or file does not exist.
 var ErrNotFound = errors.New("mavenpackage: not found")
 
-// ErrFileExists is returned by PutFile when this exact (name, path)
-// already has a deployed file — Maven artifacts are immutable per-path
-// once deployed, matching every real Maven repository manager's
-// "cannot overwrite a released artifact" behavior. A client must bump
-// the version (or classifier) to deploy new content.
-var ErrFileExists = errors.New("mavenpackage: file already deployed")
+// ErrFileExists is returned by ClaimFile when the path is already deployed
+// with different bytes in a version that is ready: a published file never
+// changes.
+var ErrFileExists = errors.New("mavenpackage: file already deployed with different content")
 
-// Package is one tenant's published Maven package — a groupId:artifactId
-// coordinate. Name is exactly what mavenParsePath (internal/api/maven.go)
-// builds: "groupId:artifactId".
+// ErrUnchanged is returned by ClaimFile when the path is already deployed
+// with exactly these bytes. A re-run of an interrupted deploy is therefore
+// idempotent; the caller answers success and writes nothing.
+var ErrUnchanged = errors.New("mavenpackage: file already deployed with identical content")
+
+// ErrFilePending is returned by ClaimFile when another request holds an
+// unfinished claim on the same path.
+var ErrFilePending = errors.New("mavenpackage: another deploy of this file is in progress")
+
+// ErrLeaseHeld is returned when the version (or snapshot build) being
+// deployed is held by another principal whose writer lease has not expired.
+var ErrLeaseHeld = errors.New("mavenpackage: version is being deployed by another principal")
+
+// ErrVersionRemoved is returned when the version was removed or purged: a
+// removed release is never deployed again.
+var ErrVersionRemoved = errors.New("mavenpackage: version was removed and cannot be deployed again")
+
+// ErrClaimLost is returned by CompleteFile when the file's claim no longer
+// exists or now belongs to another request.
+var ErrClaimLost = errors.New("mavenpackage: the deploy's claim expired")
+
+// ErrPendingFiles is returned by PromoteVersion when files of the version are
+// still being uploaded.
+var ErrPendingFiles = errors.New("mavenpackage: files of the version are still being uploaded")
+
+// PromotionError is returned when a promotion check refuses a version, for
+// example because a signature the registry requires is missing. The version
+// stays staged.
+type PromotionError struct{ Reason string }
+
+func (e *PromotionError) Error() string { return e.Reason }
+
+// PromotionCheck decides whether a version, or one snapshot build of it, may
+// become ready, given its complete files. It returns a *PromotionError to
+// refuse.
+type PromotionCheck func(v Version, files []File) error
+
+// Version states. A version is staged while its first deploy is in flight
+// (nothing of it is served), ready once committed, removed after an
+// administrator removed it and purged once its content is deleted.
+const (
+	StateStaged  = "staged"
+	StateReady   = "ready"
+	StateRemoved = "removed"
+	StatePurged  = "purged"
+)
+
+// File states: pending while its bytes are being written, complete after.
+const (
+	FileStatePending  = "pending"
+	FileStateComplete = "complete"
+)
+
+// Snapshot build states.
+const (
+	BuildStaged = "staged"
+	BuildReady  = "ready"
+)
+
+// Signature states of a signature file.
+const (
+	SigUnverified = "unverified"
+	SigValid      = "valid"
+	SigInvalid    = "invalid"
+)
+
+// BlobPrefix is where a registry's files live: content-addressed objects
+// under the registry's storage prefix, so purging the registry deletes them.
+func BlobPrefix(registryID string) string {
+	return registries.StoragePrefix(registryID) + "maven/blobs/sha256/"
+}
+
+// BlobKey is the object key of a file with the given sha256 (hex). A key is
+// never rewritten with different bytes.
+func BlobKey(registryID, sha256Hex string) string {
+	return BlobPrefix(registryID) + sha256Hex
+}
+
+// NewPurgeHook is the hook that deletes the packages, versions and files of a
+// purged Maven registry; register it with the registries purger.
+func NewPurgeHook(s Store) registries.PurgeHook {
+	return registries.NewPurgeHook(registries.Maven, func(ctx context.Context, r registries.Registry) error {
+		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
+		return err
+	})
+}
+
+// Package is one groupId:artifactId of a registry.
 type Package struct {
 	ID         string
 	TenantID   string
+	RegistryID string
 	GroupID    string
 	ArtifactID string
 	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// UpdatedAt moves forward on every change to what the package's metadata
+	// shows (a version becoming ready or leaving), and by at least a second
+	// each time, so the lastUpdated of its maven-metadata.xml only increases.
+	UpdatedAt time.Time
 }
 
-// Name returns the package's "groupId:artifactId" coordinate, matching
-// registry.Artifact.Name for a Maven artifact.
-func (p Package) Name() string {
-	return p.GroupID + ":" + p.ArtifactID
-}
+// Name returns the package's "groupId:artifactId" coordinate.
+func (p Package) Name() string { return p.GroupID + ":" + p.ArtifactID }
 
-// Version is one deployed version of a Package — just the version
-// string and when it first appeared; the files themselves are File.
+// Version is one version of a Package.
 type Version struct {
-	ID        string
-	Version   string
+	ID string
+	// Version is the literal version of the layout path, VersionKey the key
+	// versions are unique under (see ParseVersion).
+	Version    string
+	VersionKey string
+	Snapshot   bool
+	State      string
+	// LeasePrincipal is the principal that holds the staged version, and
+	// LeaseExpiresAt when another principal may take it over.
+	LeasePrincipal    string
+	LeaseExpiresAt    *time.Time
+	CommitRequestedAt *time.Time
+	PublishedAt       *time.Time
+	RemovedAt         *time.Time
+	RemovedBy         string
+	CreatedAt         time.Time
+}
+
+// Build is one timestamped build of a snapshot version. Files of a build are
+// served only once the build is ready, so a build in flight never mixes with
+// the previous one.
+type Build struct {
+	ID                string
+	Timestamp         string // yyyyMMdd.HHmmss
+	Number            int
+	State             string
+	LeasePrincipal    string
+	LeaseExpiresAt    *time.Time
+	CommitRequestedAt *time.Time
+	PublishedAt       *time.Time
+	CreatedAt         time.Time
+}
+
+// File is one file of a version: the jar, the pom, a classifier jar, a
+// detached signature or a Sigstore bundle. Checksum sidecars are not stored;
+// kurra serves the digests it computed from the bytes.
+type File struct {
+	ID string
+	// Path is the repository-relative layout path.
+	Path string
+	Kind string
+	// State is pending or complete.
+	State string
+	// ContentDigest is the sha256 (hex) of the file and the key of its blob
+	// (BlobKey).
+	ContentDigest string
+	SHA1          string
+	MD5           string
+	SHA512        string
+	SizeBytes     int64
+	// BuildID and BuildState are set for a file of a timestamped snapshot
+	// build.
+	BuildID    string
+	BuildState string
+	// SigState is the verification result of a signature file.
+	SigState  string
+	ClaimedBy string
+	ClaimedAt time.Time
 	CreatedAt time.Time
 }
 
-// File is one deployed file within a version (the jar, the pom, a
-// sources/javadoc jar, a classifier variant, ...). Path is the full
-// Maven 2 layout path relative to the repository root (mavenParsePath's
-// input) — also used as the registry.Artifact.Path segment of the
-// storage key. Checksums are always server-computed from the stored
-// bytes, never a client's own `.sha1`/`.md5` PUT — see PutFile's doc.
-type File struct {
-	ID            string
-	Path          string
-	ContentDigest string // sha256 of the file; also its blob storage key
-	SHA1          string // Maven's own convention checksum, server-computed
-	MD5           string // likewise
-	SizeBytes     int64
-	CreatedAt     time.Time
+// Served reports whether readers see the file: it is complete, its version
+// is ready and, for a snapshot build file, the build is ready.
+func (f File) Served(v Version) bool {
+	return v.State == StateReady && f.State == FileStateComplete && (f.BuildID == "" || f.BuildState == BuildReady)
 }
 
-// Store persists a tenant's published Maven packages.
+// Plugin is one entry of a group's plugin prefix list (the group-level
+// maven-metadata.xml).
+type Plugin struct {
+	Prefix     string
+	ArtifactID string
+	Name       string
+}
+
+// ClaimRequest is a deploy of one file.
+type ClaimRequest struct {
+	GroupID    string
+	ArtifactID string
+	// Version is the literal version and VersionKey its canonical key.
+	Version    string
+	VersionKey string
+	Snapshot   bool
+	// Principal identifies who deploys; the writer lease is per principal.
+	Principal string
+	// File carries the path, kind and the digests computed from the bytes.
+	File File
+	// BuildTimestamp and BuildNumber name the timestamped snapshot build the
+	// file belongs to; empty for a release file and a non-unique snapshot
+	// file.
+	BuildTimestamp string
+	BuildNumber    int
+	// LeaseTTL is how long the principal holds a staged version after its
+	// last write, and ClaimGrace how long an unfinished claim blocks others.
+	LeaseTTL   time.Duration
+	ClaimGrace time.Duration
+}
+
+// Claim is a held claim on a file path.
+type Claim struct {
+	TenantID   string
+	RegistryID string
+	PackageID  string
+	VersionID  string
+	// BuildID is set for a file of a snapshot build.
+	BuildID string
+	FileID  string
+	// Token identifies this claim: completing it with a token the row no
+	// longer carries is ErrClaimLost.
+	Token string
+	// VersionState is the state of the version at claim time.
+	VersionState string
+}
+
+// Completion is the outcome of CompleteFile.
+type Completion struct {
+	// Promoted is true when this completion made the version (or build)
+	// ready, because the client had already committed it.
+	Promoted bool
+}
+
+// CommitRequest is the client's maven-metadata.xml at the artifact level.
+type CommitRequest struct {
+	Principal string
+	// Versions are the versions the document lists.
+	Versions []string
+	Check    PromotionCheck
+}
+
+// CommitResult says what a commit did to each listed staged version.
+type CommitResult struct {
+	// Promoted versions are ready now.
+	Promoted []string
+	// Waiting versions are committed but have files still being uploaded;
+	// they become ready when the last one completes.
+	Waiting []string
+	// Conflicts are staged versions held by another principal.
+	Conflicts []string
+}
+
+// SnapshotCommit is the client's maven-metadata.xml at the version level of
+// a snapshot, naming the build it just deployed.
+type SnapshotCommit struct {
+	Principal string
+	// Timestamp and Number name the build; empty and zero commit the
+	// version's own (non-timestamped) files.
+	Timestamp string
+	Number    int
+	Check     PromotionCheck
+}
+
+// SnapshotInfo is what the version-level metadata of a snapshot shows: its
+// latest ready build and that build's files.
+type SnapshotInfo struct {
+	Version Version
+	Build   Build
+	Files   []File
+}
+
+// Store persists the packages of hosted Maven registries. Every method is
+// scoped to one registry of one tenant; a registry id of another tenant
+// finds nothing.
 type Store interface {
-	// GetPackage returns ErrNotFound if tenantID has no published
-	// package with this groupID/artifactID.
-	GetPackage(ctx context.Context, tenantID, groupID, artifactID string) (Package, error)
+	// GetPackage returns ErrNotFound if the registry has no such package.
+	GetPackage(ctx context.Context, tenantID, registryID, groupID, artifactID string) (Package, error)
 
-	// ListVersions returns ErrNotFound if the package itself doesn't
-	// exist. Ordered oldest-first
-	// — used to build maven-metadata.xml's <versioning> element.
-	ListVersions(ctx context.Context, tenantID, groupID, artifactID string) ([]Version, error)
+	// ListVersions returns the package and its ready versions, in no
+	// particular order, and ErrNotFound if the package has none.
+	ListVersions(ctx context.Context, tenantID, registryID, groupID, artifactID string) (Package, []Version, error)
 
-	// GetFile returns ErrNotFound if no file has been deployed at path
-	// within groupID/artifactID/version.
-	GetFile(ctx context.Context, tenantID, groupID, artifactID, version, path string) (File, error)
+	// ListStagedVersions returns the package's staged versions (none when
+	// the package does not exist).
+	ListStagedVersions(ctx context.Context, tenantID, registryID, groupID, artifactID string) ([]Version, error)
 
-	// PutFile creates the package and version rows if this is their
-	// first file, and inserts f. Returns ErrFileExists if path is
-	// already deployed for this package, without calling store.
+	// GetVersion returns the version in any state, ErrNotFound if there is
+	// none.
+	GetVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version string) (Version, error)
+
+	// GetFile returns the file at path with its version, in any state;
+	// callers serve it only if File.Served says so. ErrNotFound if there is
+	// no such row.
+	GetFile(ctx context.Context, tenantID, registryID, groupID, artifactID, version, path string) (Version, File, error)
+
+	// ListFiles returns the complete files of a version, any build.
+	ListFiles(ctx context.Context, tenantID, registryID, groupID, artifactID, version string) ([]File, error)
+
+	// SnapshotInfo returns the latest ready build of a ready snapshot
+	// version and its complete files, ErrNotFound if there is none.
+	SnapshotInfo(ctx context.Context, tenantID, registryID, groupID, artifactID, version string) (SnapshotInfo, error)
+
+	// ListPlugins returns the plugin prefix entries of a group, ordered by
+	// prefix.
+	ListPlugins(ctx context.Context, tenantID, registryID, groupID string) ([]Plugin, error)
+
+	// PutPlugins merges plugin prefix entries into a group's list, keyed by
+	// prefix.
+	PutPlugins(ctx context.Context, tenantID, registryID, groupID string, plugins []Plugin) error
+
+	// ClaimFile starts a deploy of one file in a short transaction: it
+	// creates the package, version and (for a timestamped snapshot file)
+	// build rows as needed, applies the writer lease and the rules for
+	// existing files, and inserts the file as a pending claim. It returns:
 	//
-	// The inserted file row is the deploy's claim:
-	// store writes the bytes after the insert
-	// and before commit, so a concurrent deploy of the same path waits on
-	// the claim and then gets ErrFileExists. If store fails, nothing is
-	// committed; store must clean up its own partial write before
-	// returning, while the claim is still held.
-	PutFile(ctx context.Context, tenantID, groupID, artifactID, version string, f File, store func(ctx context.Context) error) (Package, File, error)
+	//   ErrVersionRemoved  the version was removed (release tombstones included)
+	//   ErrLeaseHeld       another principal holds the staged version or build
+	//   ErrUnchanged       the file exists complete with identical bytes
+	//   ErrFileExists      the file exists complete with different bytes and
+	//                      its version is ready
+	//   ErrFilePending     another unfinished claim holds the path
+	//
+	// A staged version's lease holder may replace its files. A principal may
+	// take over a staged version whose lease expired; the stale files are
+	// discarded. An unfinished claim older than ClaimGrace is taken over.
+	ClaimFile(ctx context.Context, tenantID, registryID string, req ClaimRequest) (Claim, error)
 
-	// DeleteVersion removes every file under version and the version
-	// row itself — the admin-API delete path (mvn deploy's own wire
-	// protocol has no delete). If it was the package's last remaining
-	// version, the package row is removed too. Returns ErrNotFound if the version doesn't exist.
-	DeleteVersion(ctx context.Context, tenantID, groupID, artifactID, version string) error
+	// CompleteFile marks the claimed file complete. When the client already
+	// committed the version (or build) and this was its last pending file,
+	// it also makes it ready, unless check refuses. ErrClaimLost if the
+	// claim is gone.
+	CompleteFile(ctx context.Context, claim Claim, check PromotionCheck) (Completion, error)
+
+	// AbandonFile deletes a claim whose bytes could not be written, and the
+	// build, version and package rows when nothing else is left in them.
+	AbandonFile(ctx context.Context, claim Claim)
+
+	// SetSignatureState records the verification result of a signature file.
+	SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state string) error
+
+	// CommitVersions handles the client's artifact-level maven-metadata.xml:
+	// every listed staged version held by the principal is committed, and
+	// becomes ready at once if it has no pending file. check may refuse
+	// (*PromotionError), which commits nothing.
+	CommitVersions(ctx context.Context, tenantID, registryID, groupID, artifactID string, req CommitRequest) (CommitResult, error)
+
+	// CommitSnapshotBuild handles the client's version-level
+	// maven-metadata.xml of a snapshot. It returns whether the build became
+	// ready and ErrNotFound if the build has no files, ErrLeaseHeld if
+	// another principal holds it.
+	CommitSnapshotBuild(ctx context.Context, tenantID, registryID, groupID, artifactID, version string, req SnapshotCommit) (promoted bool, err error)
+
+	// PromoteVersion makes a staged version ready on an administrator's
+	// say, whatever principal deployed it, including every staged snapshot
+	// build. A ready version is returned unchanged. ErrNotFound,
+	// ErrVersionRemoved, ErrPendingFiles or a *PromotionError otherwise.
+	PromoteVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by string, check PromotionCheck) (Version, error)
+
+	// RemoveVersion removes a version that is not already removed. A release
+	// turns removed and a permanent tombstone is written on it in the same
+	// transaction, so the same version is never deployed again; the content
+	// is kept. A snapshot is ordinary mutable content: its rows are
+	// deleted. ErrNotFound if there is no such version.
+	RemoveVersion(ctx context.Context, tenantID, registryID, groupID, artifactID, version, by, reason string) error
+
+	// DeleteRegistryRows deletes every row of the registry, for a purged
+	// registry. It is idempotent.
+	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
 }

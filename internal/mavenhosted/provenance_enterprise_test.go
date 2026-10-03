@@ -4,12 +4,10 @@ package mavenhosted_test
 
 import (
 	"context"
-	"net/http"
 	"sync"
 	"testing"
 
 	"github.com/kurra-dev/kurra/enterprise/provenance"
-	"github.com/kurra-dev/kurra/internal/api"
 )
 
 // memProvenanceStore is a minimal in-memory provenance.Store; the
@@ -74,9 +72,9 @@ func newRealIngester() (realIngester, *memProvenanceStore) {
 // subject-digest convention of Maven Central bundles.
 const realJarSHA256 = "7f5eab041817d603f368e15267d9a1eab3e4a353f8bc18c78494bf0a31f64028"
 
-func requireVerifiedSigstoreStatement(t *testing.T, store *memProvenanceStore) {
+func requireVerifiedSigstoreStatement(t *testing.T, e *env, store *memProvenanceStore) {
 	t.Helper()
-	stmt, found, err := store.Get(context.Background(), "t1", provenance.Subject{
+	stmt, found, err := store.Get(context.Background(), e.tenant, provenance.Subject{
 		Ecosystem: "maven-published",
 		Name:      sigstoreJarName,
 		Digest:    "sha256:" + realJarSHA256,
@@ -101,40 +99,34 @@ func requireVerifiedSigstoreStatement(t *testing.T, store *memProvenanceStore) {
 // (a messageSignature/hashedrekord one), so the generic verifier accepts it
 // with the builder identity taken from the Fulcio certificate.
 func TestMavenDeploy_RealSigstoreSibling_ContentFirst_VerifiedEndToEnd(t *testing.T) {
-	jar, bundle, _ := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing, store := newRealIngester()
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, _ := readSigstoreFixtures(t)
+		ing, store := newRealIngester()
+		e.handler.Provenance = ing
+		router := e.router()
 
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	requireVerifiedSigstoreStatement(t, store)
+		mustPut(t, router, sigstoreJarPath, jar)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		requireVerifiedSigstoreStatement(t, e, store)
+	})
 }
 
-// The same pair in the opposite order: the sibling is held until its jar
+// The same pair in the opposite order: the bundle is stored until its jar
 // arrives.
 func TestMavenDeploy_RealSigstoreSibling_SiblingFirst_VerifiedEndToEnd(t *testing.T) {
-	jar, bundle, _ := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing, store := newRealIngester()
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, _ := readSigstoreFixtures(t)
+		ing, store := newRealIngester()
+		e.handler.Provenance = ing
+		router := e.router()
 
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling (pending): status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if _, found, _ := store.Get(context.Background(), "t1", provenance.Subject{
-		Ecosystem: "maven-published", Name: sigstoreJarName, Digest: "sha256:" + realJarSHA256,
-	}); found {
-		t.Fatal("expected no statement yet: the sibling arrived before its content")
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	requireVerifiedSigstoreStatement(t, store)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		if _, found, _ := store.Get(context.Background(), e.tenant, provenance.Subject{
+			Ecosystem: "maven-published", Name: sigstoreJarName, Digest: "sha256:" + realJarSHA256,
+		}); found {
+			t.Fatal("expected no statement yet: the sibling arrived before its content")
+		}
+		mustPut(t, router, sigstoreJarPath, jar)
+		requireVerifiedSigstoreStatement(t, e, store)
+	})
 }

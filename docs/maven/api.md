@@ -2,15 +2,51 @@
 
 ## Wire protocol
 
-One route, `GET /maven/*path`, dispatched by filename:
+Every route is under `/maven/{slug}/`, where `{slug}` is the slug of one of the
+tenant's Maven registries; `{path}` is the Maven 2 layout path below it. An
+unknown or removed slug is a 404, and so is every unprefixed path. Errors are
+plain text. The 401 of every route carries `WWW-Authenticate: Basic realm="kurra"`;
+the credential is the Basic password (any username).
 
-| `path` shape | Cached? | Notes |
+| Method | Path | Registry | Notes |
+|---|---|---|---|
+| `GET` | `/maven/{slug}/{path}` | both | Mirror: `maven-metadata.xml` (and `maven-metadata.xml.*`, any depth) live-proxied, everything else cache-through; 400 for an unsafe or malformed path, 404 for an artifact absent upstream, 502 for another upstream failure. Hosted: a file, a checksum of it (`.sha1`, `.md5`, `.sha256`, `.sha512`) or the generated `maven-metadata.xml`; 404 for anything it does not have, including a version that is still staged or was removed and `.meta/prefixes.txt`; 502 when storage fails. Never reaches an upstream. |
+| `HEAD` | `/maven/{slug}/{path}` | hosted | The headers of the same `GET`. A mirror answers 404. |
+| `PUT` | `/maven/{slug}/{path}` | hosted | A deploy: a file, a checksum sidecar, a signature, a Sigstore bundle or `maven-metadata.xml`. `maven:publish` and the hosted-registry license. 201, 400, 401, 403, 404, 409, 413, 424, 502, 503. A mirror answers 405 with `Allow: GET`. |
+| `POST`, `PATCH`, `DELETE` | `/maven/{slug}/{path}` | both | 405 with `Allow` (`GET, HEAD, PUT` on a hosted registry, `GET` on a mirror). |
+
+A hosted file is served with `Content-Length`, `Content-Type` by extension, a
+strong `ETag` (its sha256, answering `If-None-Match` with 304) and
+`x-checksum-sha1`, `x-checksum-md5`, `x-checksum-sha256` and `x-checksum-sha512`
+headers. The generated metadata carries the same checksum headers and `ETag`.
+
+The status of a deploy tells the client what to do:
+
+| Status | Meaning |
+|---|---|
+| 201 | Stored (or identical to what is stored), or a sidecar or metadata document accepted. |
+| 400 | Not a layout path, a file not named for its directory, a version the registry's `version_policy` refuses, a checksum that is malformed or does not match, malformed or mismatched `maven-metadata.xml`, a snapshot build with no files, a version a signature policy refuses, or a signature that does not verify on an available version. |
+| 403 | The organization has no hosted-registry license, or the token lacks `maven:publish`. |
+| 409 | Different bytes at a path of an available version, a removed version, or a staged version held by another principal. |
+| 413 | A body past its limit. |
+| 424 | The tenant has no storage bucket. |
+| 503 | Another deploy of the same file is in flight, or this one took too long; `Retry-After: 5`. |
+
+## Admin API
+
+`/api/v1/tenants/{tenantID}/registries` creates, lists and removes registries
+(`{"ecosystem":"maven","kind":"hosted","slug":"releases","settings":{"version_policy":"release","signature_policy":"verify"}}`;
+the slug is permanent). `version_policy` is `release`, `snapshot` or `mixed` and
+`signature_policy` is `verify` or `require`; both are for hosted registries only.
+
+| Method | Path | Notes |
 |---|---|---|
-| ends in `maven-metadata.xml` or `maven-metadata.xml.*` (any depth) | no | Live-proxied version-listing metadata + its checksum siblings. |
-| `{groupPath}/{artifactId}/{version}/{filename}` | yes | Cache-through; `400` if the path doesn't parse to at least 4 segments or contains `..`. |
+| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:publish`; not license-gated. 204; 403, 404 (no such deployed version), 409 (a mirror). A release is tombstoned for good, a snapshot deleted. |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:promote` | Make a staged version available. `registries:admin`; not license-gated. 200 `{"group_id","artifact_id","version","state"}`; 400 (the signature policy refuses it), 403, 404, 409 (a mirror, a removed version, files still being written). |
 
-## Admin API (shared, not Maven-specific)
+`groupId` and `artifactId` are the literal coordinates, and `version` the literal
+version directory.
 
-`/api/v1/tenants/{tenantID}/credentials` with `{"ecosystem":"maven",
-"scheme":"basic","username":"<settings.xml username>","secret":"<password
-or token>"}`: see `internal/credential`. No Maven-specific admin routes.
+The shared credentials and signing-key endpoints apply as for every ecosystem
+(see [auth.md](auth.md)); a hosted registry's public keys are
+`/api/v1/tenants/{tenantID}/registries/{registryID}/signing-keys`.

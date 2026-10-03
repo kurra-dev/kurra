@@ -271,10 +271,16 @@ type Verified struct {
 // OpenPGP data, and signatures made with SHA-1, MD5 or RIPEMD-160, are
 // refused.
 func VerifyDetached(keys []Key, data, sig []byte) (Verified, error) {
+	return verifyDetachedAt(time.Now(), keys, bytes.NewReader(data), sig)
+}
+
+// VerifyDetachedReader is VerifyDetached for signed data too large to hold in
+// memory: it reads data once, to the end.
+func VerifyDetachedReader(keys []Key, data io.Reader, sig []byte) (Verified, error) {
 	return verifyDetachedAt(time.Now(), keys, data, sig)
 }
 
-func verifyDetachedAt(now time.Time, keys []Key, data, sig []byte) (Verified, error) {
+func verifyDetachedAt(now time.Time, keys []Key, data io.Reader, sig []byte) (Verified, error) {
 	var ring openpgp.EntityList
 	byPrimary := map[string]Key{}
 	for _, k := range keys {
@@ -301,7 +307,7 @@ func verifyDetachedAt(now time.Time, keys []Key, data, sig []byte) (Verified, er
 		body = block.Body
 	}
 
-	s, signer, err := openpgp.VerifyDetachedSignature(ring, bytes.NewReader(data), body, &packet.Config{Time: func() time.Time { return now }})
+	s, signer, err := openpgp.VerifyDetachedSignature(ring, data, body, &packet.Config{Time: func() time.Time { return now }})
 	switch {
 	case errors.Is(err, pgperrors.ErrKeyRevoked):
 		return Verified{}, ErrKeyRevoked

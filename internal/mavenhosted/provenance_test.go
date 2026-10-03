@@ -10,25 +10,12 @@ import (
 	"os"
 	"sync"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/mavenhosted"
 )
 
 const (
-	sigstoreJarPath = "/maven/dev/sigstore/sigstore-maven-plugin/2.3.0/sigstore-maven-plugin-2.3.0.jar"
+	sigstoreJarPath = "dev/sigstore/sigstore-maven-plugin/2.3.0/sigstore-maven-plugin-2.3.0.jar"
 	sigstoreJarName = "dev.sigstore:sigstore-maven-plugin"
 )
-
-// setMavenProvenance wires ing into deps' Handler after construction.
-func setMavenProvenance(t *testing.T, deps api.Deps, ing mavenhosted.ProvenanceIngester) {
-	t.Helper()
-	h, ok := deps.MavenHosted.(*mavenhosted.Handler)
-	if !ok {
-		t.Fatal("deps.MavenHosted is not *mavenhosted.Handler")
-	}
-	h.Provenance = ing
-}
 
 type ingestCall struct {
 	tenantID, ecosystem, name, digest string
@@ -43,7 +30,7 @@ type fakeIngester struct {
 	err   error
 }
 
-func (f *fakeIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
+func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
@@ -70,106 +57,108 @@ func readSigstoreFixtures(t *testing.T) (jar, bundle []byte, digest string) {
 	return jar, bundle, "sha256:" + hex.EncodeToString(sum[:])
 }
 
-func requireOneIngest(t *testing.T, ing *fakeIngester, bundle []byte, digest string) {
+func requireOneIngest(t *testing.T, e *env, ing *fakeIngester, bundle []byte, digest string) {
 	t.Helper()
 	calls := ing.snapshot()
 	if len(calls) != 1 {
 		t.Fatalf("ingest calls = %d, want 1", len(calls))
 	}
 	c := calls[0]
-	if c.tenantID != "t1" || c.ecosystem != "maven-published" || c.name != sigstoreJarName || c.digest != digest {
-		t.Fatalf("ingest call = %+v, want tenant t1, maven-published, %s, %s", c, sigstoreJarName, digest)
+	if c.tenantID != e.tenant || c.ecosystem != "maven-published" || c.name != sigstoreJarName || c.digest != digest {
+		t.Fatalf("ingest call = %+v, want tenant %s, maven-published, %s, %s", c, e.tenant, sigstoreJarName, digest)
 	}
 	if !bytes.Equal(c.evidence, bundle) {
 		t.Fatal("the ingester did not receive the sibling's bytes")
 	}
 }
 
-// A .sigstore.json PUT after its jar is handed to the ingester with the
-// jar's own sha256.
-func TestMavenDeploy_SigstoreSiblingAfterContent_Ingested(t *testing.T) {
-	jar, bundle, digest := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing := &fakeIngester{}
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
+// A .sigstore.json PUT after its jar is handed to the ingester with the jar's
+// own sha256.
+func TestSigstore_SiblingAfterContentIsIngested(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, digest := readSigstoreFixtures(t)
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		router := e.router()
 
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	requireOneIngest(t, ing, bundle, digest)
+		mustPut(t, router, sigstoreJarPath, jar)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		requireOneIngest(t, e, ing, bundle, digest)
+	})
 }
 
-// mvn deploy does not order a file and its sidecars: a sibling that arrives
-// first is held and ingested once its jar lands.
-func TestMavenDeploy_SigstoreSiblingBeforeContent_IngestedWhenContentArrives(t *testing.T) {
-	jar, bundle, digest := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing := &fakeIngester{}
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
+// mvn deploy does not order a file and its sidecars: a bundle that arrives
+// first is stored, and ingested once its jar lands.
+func TestSigstore_SiblingBeforeContentIsIngestedWhenContentArrives(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, digest := readSigstoreFixtures(t)
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		router := e.router()
 
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling (pending): status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if n := len(ing.snapshot()); n != 0 {
-		t.Fatalf("ingest calls = %d before the content arrived, want 0", n)
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	requireOneIngest(t, ing, bundle, digest)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		if n := len(ing.snapshot()); n != 0 {
+			t.Fatalf("ingest calls = %d before the content arrived, want 0", n)
+		}
+		mustPut(t, router, sigstoreJarPath, jar)
+		requireOneIngest(t, e, ing, bundle, digest)
+	})
+}
+
+// The bundle survives a restart between the two PUTs: it is stored with the
+// version, not held in memory.
+func TestSigstore_BundleIsStoredAndServed(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, _ := readSigstoreFixtures(t)
+		router := e.router()
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		mustPut(t, router, sigstoreJarPath, jar)
+		mustPut(t, router, "dev/sigstore/sigstore-maven-plugin/maven-metadata.xml",
+			[]byte(`<metadata><groupId>dev.sigstore</groupId><artifactId>sigstore-maven-plugin</artifactId><versioning><versions><version>2.3.0</version></versions></versioning></metadata>`))
+		rec := get(router, hostedURL+"/"+sigstoreJarPath+".sigstore.json")
+		requireStatus(t, rec, http.StatusOK)
+		if !bytes.Equal(rec.Body.Bytes(), bundle) || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatal("the bundle is not served as deployed")
+		}
+	})
 }
 
 // An ingester failure is logged, never surfaced: the deploy still succeeds.
-func TestMavenDeploy_IngestFailureDoesNotBlockDeploy(t *testing.T) {
-	jar, bundle, _ := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing := &fakeIngester{err: errors.New("verifier unavailable")}
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
+func TestSigstore_IngestFailureDoesNotBlockTheDeploy(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, _ := readSigstoreFixtures(t)
+		ing := &fakeIngester{err: errors.New("verifier unavailable")}
+		e.handler.Provenance = ing
+		router := e.router()
 
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d", rec.Code)
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if n := len(ing.snapshot()); n != 1 {
-		t.Fatalf("ingest calls = %d, want 1", n)
-	}
+		mustPut(t, router, sigstoreJarPath, jar)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+		if n := len(ing.snapshot()); n != 1 {
+			t.Fatalf("ingest calls = %d, want 1", n)
+		}
+	})
 }
 
-// Without an ingester the sibling is accepted and dropped, so the build
-// that sends it still succeeds.
-func TestMavenDeploy_SigstoreSiblingAcceptedWithoutIngester(t *testing.T) {
-	jar, bundle, _ := readSigstoreFixtures(t)
-	deps, _ := newMavenHostedTestDeps(t, true)
-	router := api.NewRouter(deps)
-
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath, "cg_test", jar); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy jar: status = %d", rec.Code)
-	}
-	if rec := doMavenRequest(router, http.MethodPut, sigstoreJarPath+".sigstore.json", "cg_test", bundle); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy sibling: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+// Without an ingester the bundle is accepted and stored, so the build that
+// sends it still succeeds.
+func TestSigstore_AcceptedWithoutAnIngester(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		jar, bundle, _ := readSigstoreFixtures(t)
+		router := e.router()
+		mustPut(t, router, sigstoreJarPath, jar)
+		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+	})
 }
 
-// Most deploys carry no sibling at all; wiring an ingester changes nothing.
-func TestMavenDeploy_NoSigstoreSibling_StillWorksWithIngesterWired(t *testing.T) {
-	deps, _ := newMavenHostedTestDeps(t, true)
-	ing := &fakeIngester{}
-	setMavenProvenance(t, deps, ing)
-	router := api.NewRouter(deps)
-
-	path := "/maven/com/acme/foo/1.0.0/foo-1.0.0.jar"
-	if rec := doMavenRequest(router, http.MethodPut, path, "cg_test", []byte("jar-bytes")); rec.Code != http.StatusCreated {
-		t.Fatalf("deploy: status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	if n := len(ing.snapshot()); n != 0 {
-		t.Fatalf("ingest calls = %d, want 0", n)
-	}
+// Most deploys carry no bundle at all; wiring an ingester changes nothing.
+func TestSigstore_NoBundleStillWorksWithAnIngesterWired(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		router := e.router()
+		mustPut(t, router, filePath("1.0.0", "billing-1.0.0.jar"), []byte("jar-bytes"))
+		if n := len(ing.snapshot()); n != 0 {
+			t.Fatalf("ingest calls = %d, want 0", n)
+		}
+	})
 }

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Throwaway pom.xml for a real `mvn` client, pointing the "kurra"
-  repository (credentials in settings.xml) at the mirrored layout. See
-  README.md — this hasn't actually been run against `mvn`.
+  repository (credentials in settings.xml) at the seeded maven-central mirror,
+  /maven/<slug>/. See README.md.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -14,7 +14,7 @@
   <repositories>
     <repository>
       <id>kurra</id>
-      <url>http://localhost:8080/maven/</url>
+      <url>http://localhost:8080/maven/maven-central/</url>
     </repository>
   </repositories>
 

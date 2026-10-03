@@ -65,7 +65,7 @@ func serveMaven(deps Deps, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-	withTestPrincipal(c)
+	withTestMavenMirror(c)
 	callHandler(c, mavenHandler(deps))
 	return rec
 }
