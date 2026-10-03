@@ -447,8 +447,19 @@ it.
   dist shasum verified and its package files extracted, installs a branch version
   from the `~dev` document, refuses a wrong token (`401`), and fails cleanly on a
   package it does not have and on an unknown registry. A mirror of Packagist's
-  `psr/log` installs and the dist is a cache hit on a second cold install. Still
-  unverified: a mirror of a private Packagist with a credential.
+  `psr/log` installs and the dist is a cache hit on a second cold install. A mirror
+  with an upstream credential installs from a fake repository that records what it
+  receives (see the client matrix below); a real private Packagist instance has
+  not been tried.
+- **Real-client matrix.** `make test-clients-composer` (see `tests/README.md`)
+  drives Composer 2 against two hosted registries and two mirrors of a throwaway
+  repository: install and a pinned lock on a clean cache with the registry prefix
+  in `packages.json` and the lock, duplicate uploads, a dev branch moving, strict
+  mode, the abandoned flag, removal and restore, the empty list of an all-removed
+  package that does not fall through, the mirror credential reaching only the
+  repository's own host (never the second host an archive sits on), the mirror's
+  `403` for a name a hosted registry uploaded (cached dist and advisory route
+  included) and the `413` upload limit.
 - **Superseded dev uploads are not swept.** A superseded upload stops being
   served when its retention window ends, but its row and zip stay until the
   package is purged; no job deletes them yet.
