@@ -3,57 +3,65 @@
 `withRPMAuth` requires HTTP Basic (password = kurra token): the
 `baseurl=https://user:pass@host/...` (or `username=`/`password=` in the
 `.repo` file) convention a real dnf/yum client sends for a private
-repository. **Verified with real dnf5** (`fedora:latest`, 2026-09-29): a
+repository. **Verified with real dnf5** (`fedora:latest`): a
 `baseurl=https://x:<token>@host/...` repo is sent as HTTP Basic and works
-for both the mirror and a published upstream. yum on non-Fedora
-distributions is unverified. See `tests/rpm/README.md`. No RBAC beyond
-token validity on the fetch path (mirror and published alike).
+for both a mirror and a hosted registry. yum on non-Fedora distributions is
+unverified. Every 401 carries `WWW-Authenticate: Basic realm="kurra"`.
+Reads need only a valid token; there is no read permission for RPM.
 
-## Resolving which upstream a request means
+## Resolving which registry a request means
 
-A request's `{upstream_slug}` path segment is resolved against *this
-tenant's* own `rpm_upstreams` rows before anything else happens:
-`rpmupstream.Store.GetUpstreamBySlug(tenantID, slug)`, scoped by the
-authenticated principal's tenant. A slug that doesn't match one of that
-tenant's upstreams 404s as "unknown rpm upstream", even if another
-tenant uses the same slug: slug uniqueness is per-tenant, so there's no
-cross-tenant leak to guard against.
+A request's `{slug}` path segment is resolved against *this tenant's* RPM
+registries before anything else happens (`api.ResolveRegistry`), scoped by
+the authenticated principal's tenant. A slug that does not match one of
+that tenant's active RPM registries is a 404 (`registry not found`), the
+same for a removed registry, even if another tenant uses the same slug:
+slugs are unique per tenant and ecosystem, so there is no cross-tenant
+leak to guard against. The resolved registry (kind, upstream, settings) is
+what the handler serves; the request never names a kind.
 
 ## Outbound credential
 
-A tenant can configure an outbound credential **per rpm upstream**
-(`internal/credential`, `ecosystem:"rpm"` + `upstream_id:<rpm_upstreams
-row>`): the same shape apt/docker/helm use. A public EPEL/Fedora mirror
-needs none; a private vendor repo might need Basic, bearer, or a raw
-header, chosen by the tenant via `Scheme`. Attached on the cache-through
-path (`repodata/` checksum-named files, packages) and on the live-proxied
-`repomd.xml[.asc]` path (`FetchMetadataLive` resolves the same
-`(tenantID, "rpm", upstreamID)` credential), so there's no
-metadata-vs-content credential gap. TLS client-certificate auth to an
-upstream isn't supported. A `published` upstream makes no outbound
-requests, so a credential on it is inert.
+A mirror registry may reference a shared upstream credential
+(`upstream_credential_id`, `internal/upstreamcred`): Basic, bearer or a raw
+header, chosen by the tenant via the scheme. Many mirrors can reference one
+credential, and its secret is never returned by the API. It is attached on
+the cache-through path (checksum-named `repodata/` files, packages) and on
+the live-proxied `repomd.xml[.asc]` path, so there is no
+metadata-versus-content credential gap. A credential that is configured but
+cannot be resolved is a 502, never an anonymous fetch. TLS client-certificate
+auth to an upstream is not supported. A hosted registry makes no outbound
+requests.
 
 ## Upload authorization
 
-The admin upload route needs a Bearer token with `rpm_packages:write`
-(granted to the built-in `admin` and `member` roles by migration), a
-same-tenant token (`SameAdminTenant`), and an organization license that
-includes `FeatureHostedRegistry` (403 otherwise). Fetching a published
-repo uses the same Basic-auth token as a mirror.
+The admin upload and signing routes need a Bearer token with
+`rpm_packages:write` (granted to the built-in `admin` and `member` roles),
+a same-tenant token (`SameAdminTenant`; another tenant's registry id is a
+404), and, for the upload and for activating a signed snapshot, an
+organization license that includes `FeatureHostedRegistry` (403 otherwise).
+Fetching the pending `repomd.xml` and every read of a hosted registry need
+no license. Registering and revoking the public keys needs
+`registries:admin`.
 
 ## GPG posture
 
-kurra never signs or verifies anything. For a mirror, `repomd.xml.asc` is
-passed through as upstream sent it. For a published repo there is no
-`repomd.xml.asc` (404): clients must use `repo_gpgcheck=0`. The
-per-package signature inside an uploaded `.rpm`'s header is untouched, so
-a tenant who signs their own packages can use `gpgcheck=1` with their
-public key imported client-side.
+kurra never signs anything and holds no private key. For a mirror,
+`repomd.xml.asc` is passed through as upstream sent it and kurra does not
+verify it. For a hosted registry:
 
-## Deleting an upstream also deletes its credential
-
-`DELETE /api/v1/tenants/{tenantID}/rpm-upstreams/{upstreamID}` best-effort
-deletes the credential configured for that upstream too
-(`deleteOrphanedUpstreamCredential`): `upstream_credentials.upstream_id`
-has no DB-level cascade, so this is the application-layer replacement. A
-failure is logged, not fatal.
+- **Packages** that carry a signature must verify against a public key
+  registered on the registry, or the upload is refused (422); an unsigned
+  package is accepted. The `.rpm` is stored and served untouched, so
+  `gpgcheck=1` works with the tenant's key imported client-side.
+- **`repomd.xml`** is signed by the tenant, outside kurra, when the
+  registry's `signing` setting is `tenant`: the tenant uploads the detached
+  signature of the pending `repomd.xml`, kurra verifies it against the
+  registered keys (a revoked key, a key of another registry and a signature
+  of another document all fail) and serves the pair verbatim. With `signing:
+  none` there is no `repomd.xml.asc` (404) and clients use
+  `repo_gpgcheck=0`.
+- Registered keys must be OpenPGP public keys: kurra refuses private key
+  material, expired or revoked keys, RSA below 2048 bits and
+  algorithms other than RSA, ECDSA and EdDSA; signatures made with SHA-1,
+  MD5 or RIPEMD-160 do not verify.

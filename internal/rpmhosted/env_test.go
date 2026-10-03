@@ -1,0 +1,412 @@
+package rpmhosted_test
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/rpmhosted"
+	"github.com/kurra-dev/kurra/internal/rpmpackage"
+	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
+	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
+	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
+	"github.com/kurra-dev/kurra/internal/usage"
+)
+
+// testRPMFixture is a trivial, real .rpm built with rpmbuild (kurra-test
+// 1.0.0-1 noarch, no files).
+const testRPMFixture = "testdata/kurra-test-1.0.0-1.noarch.rpm"
+
+const (
+	hostedSlug = "corp"
+	signedSlug = "signed"
+	mirrorSlug = "epel"
+	// privateMirrorSlug is a mirror whose upstream needs a Basic credential.
+	privateMirrorSlug = "vendor"
+	tokenMember       = "cg_member" // a member of the env's tenant
+	tokenReader       = "cg_reader" // a read-only member of the env's tenant
+	tokenOther        = "cg_other"  // a member of a second tenant that has its own "corp" registry
+)
+
+type fakeTokenStore struct {
+	principals map[string]auth.Principal
+}
+
+func (f *fakeTokenStore) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
+	return auth.Token{}, nil
+}
+func (f *fakeTokenStore) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
+	p, ok := f.principals[plaintext]
+	if !ok {
+		return auth.Principal{}, auth.ErrInvalidToken
+	}
+	return p, nil
+}
+func (f *fakeTokenStore) RevokeToken(context.Context, string, string) error { return nil }
+func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
+	return auth.TokenPage{}, nil
+}
+func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
+	return nil, nil
+}
+
+type fakeUsageStore struct{}
+
+func (f *fakeUsageStore) RecordRequest(context.Context, string, string, int64, bool) error {
+	return nil
+}
+func (f *fakeUsageStore) TenantUsage(context.Context, string) ([]usage.Counters, error) {
+	return nil, nil
+}
+
+// fakeEntitlement grants only entitlement.FeatureHostedRegistry, and only
+// while licensed is set, so a test can lapse the license mid-run.
+type fakeEntitlement struct{ licensed atomic.Bool }
+
+func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
+	return entitlement.Limits{}, nil
+}
+func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
+	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
+}
+
+// env is the wiring of the hosted RPM tests against the real Postgres store:
+// a fresh tenant with a hosted registry (hostedSlug), a hosted registry with
+// tenant signing (signedSlug) and a mirror (mirrorSlug) whose fake upstream
+// counts its requests; plus a second tenant with its own hosted registry of
+// the same slug.
+type env struct {
+	deps     api.Deps
+	handler  *rpmhosted.Handler
+	store    rpmpackage.Store
+	keys     signingkeys.Store
+	blobs    *memstore.Store
+	ent      *fakeEntitlement
+	gateway  *cache.Gateway
+	database *bun.DB
+	router   http.Handler
+
+	tenant, org     string
+	hosted, signed  registries.Registry
+	mirror          registries.Registry
+	privateMirror   registries.Registry
+	otherTenant     string
+	otherHosted     registries.Registry
+	upstreamHits    atomic.Int64
+	upstreamURL     string
+	upstreamRepomd  []byte
+	upstreamPackage []byte
+}
+
+// newEnv needs KURRA_TEST_DATABASE_URL and self-skips without it.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { database.Close() })
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	organization, err := orgpg.New(database).CreateOrganization(ctx, "Acme")
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenants := tenancypg.New(database, rbacpg.New(database))
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	tenant, err := tenants.CreateTenant(ctx, organization.ID, "Acme", "rpm-hosted-"+suffix)
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	other, err := tenants.CreateTenant(ctx, organization.ID, "Other", "rpm-hosted-other-"+suffix)
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	e := &env{blobs: memstore.New(), ent: &fakeEntitlement{}, database: database, tenant: tenant.ID, org: organization.ID, otherTenant: other.ID}
+	e.ent.licensed.Store(true)
+
+	e.upstreamRepomd = []byte("<repomd>upstream</repomd>")
+	e.upstreamPackage = []byte("upstream rpm bytes")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.upstreamHits.Add(1)
+		path := r.URL.Path
+		// Everything under /private needs the credential of privateMirror.
+		if rest, ok := strings.CutPrefix(path, "/private"); ok {
+			if user, pass, ok := r.BasicAuth(); !ok || user != "mirror-user" || pass != "mirror-secret" {
+				http.Error(w, "credentials required", http.StatusUnauthorized)
+				return
+			}
+			path = rest
+		}
+		switch path {
+		case "/repodata/repomd.xml":
+			_, _ = w.Write(e.upstreamRepomd)
+		case "/Packages/up-1.0-1.noarch.rpm":
+			_, _ = w.Write(e.upstreamPackage)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	e.upstreamURL = upstream.URL
+
+	regStore := registriespg.New(database, "")
+	off := false
+	credentials := upstreamcredpg.New(database)
+	cred, err := credentials.Create(ctx, tenant.ID, upstreamcred.New{Name: "mirror " + suffix, Scheme: upstreamcred.SchemeBasic, Username: "mirror-user", Secret: "mirror-secret"})
+	if err != nil {
+		t.Fatalf("create credential: %v", err)
+	}
+	create := func(tenantID string, kind registries.Kind, slug, upstreamURL string, settings map[string]any) registries.Registry {
+		reg := registries.Registry{TenantID: tenantID, Ecosystem: registries.RPM, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
+		if slug == privateMirrorSlug {
+			reg.UpstreamCredentialID = cred.ID
+		}
+		if kind == registries.KindHosted {
+			reg.StrictMode = &off
+		}
+		r, err := regStore.Create(ctx, reg)
+		if err != nil {
+			t.Fatalf("create %s registry %s: %v", kind, slug, err)
+		}
+		return r
+	}
+	e.hosted = create(tenant.ID, registries.KindHosted, hostedSlug, "", nil)
+	e.signed = create(tenant.ID, registries.KindHosted, signedSlug, "", map[string]any{"signing": "tenant"})
+	e.mirror = create(tenant.ID, registries.KindMirror, mirrorSlug, upstream.URL, nil)
+	e.privateMirror = create(tenant.ID, registries.KindMirror, privateMirrorSlug, upstream.URL+"/private", nil)
+	e.otherHosted = create(other.ID, registries.KindHosted, hostedSlug, "", nil)
+
+	e.store = rpmpackagepg.New(database)
+	e.keys = signingkeyspg.New(database)
+	manager := registry.NewManager()
+	e.gateway = cache.New(manager, e.blobs)
+	e.gateway.UpstreamCredentials = credentials
+	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent}
+	e.deps = api.Deps{
+		Registry: manager,
+		Gateway:  e.gateway,
+		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
+			tokenMember: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenOther:  {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		}},
+		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		RegistryResolver:     registries.NewResolver(regStore, registries.WithResolverTTL(0)),
+		Registries:           regStore,
+		BaseURL:              "https://kurra.example.com",
+		RPMHosted:            e.handler,
+		Usage:                &fakeUsageStore{},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+			e.handler.RegisterRoutes(admin, d.Registries)
+		},
+	}
+	e.router = api.NewRouter(e.deps)
+	return e
+}
+
+func (e *env) uploadPath(tenantID, registryID string) string {
+	return "/api/v1/tenants/" + tenantID + "/registries/" + registryID + "/rpm-packages"
+}
+
+func (e *env) pendingPath(reg registries.Registry) string {
+	return "/api/v1/tenants/" + reg.TenantID + "/registries/" + reg.ID + "/rpm/pending-repomd"
+}
+
+func uploadRequest(t *testing.T, token, path string, rpmBytes []byte) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if rpmBytes != nil {
+		part, err := mw.CreateFormFile("rpm", "package.rpm")
+		if err != nil {
+			t.Fatalf("create rpm field: %v", err)
+		}
+		if _, err := part.Write(rpmBytes); err != nil {
+			t.Fatalf("write rpm bytes: %v", err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, path, &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+token)
+	return req
+}
+
+func serve(router http.Handler, req *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// upload posts an rpm to a registry of the env's tenant as the member.
+func (e *env) upload(t *testing.T, reg registries.Registry, rpmBytes []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	return serve(e.router, uploadRequest(t, tokenMember, e.uploadPath(reg.TenantID, reg.ID), rpmBytes))
+}
+
+func (e *env) mustUpload(t *testing.T, reg registries.Registry, rpmBytes []byte) {
+	t.Helper()
+	if rec := e.upload(t, reg, rpmBytes); rec.Code != http.StatusCreated {
+		t.Fatalf("upload: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+// get sends a repository request the way dnf does: Basic with the token as
+// the password.
+func (e *env) get(path, token string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	if token != "" {
+		req.SetBasicAuth("token", token)
+	}
+	return serve(e.router, req)
+}
+
+func (e *env) getMember(path string) *httptest.ResponseRecorder { return e.get(path, tokenMember) }
+
+func requireStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
+	t.Helper()
+	if rec.Code != want {
+		t.Fatalf("status = %d, want %d (body: %s)", rec.Code, want, rec.Body.String())
+	}
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return b
+}
+
+func testRPM(t *testing.T) []byte { return readFile(t, testRPMFixture) }
+
+// headerFixture reads a real package from the header parser's corpus.
+func headerFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	return readFile(t, filepath.Join("..", "rpmheader", "testdata", "rpms", name))
+}
+
+func gunzip(t *testing.T, b []byte) []byte {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	defer func() { _ = zr.Close() }()
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("gunzip: %v", err)
+	}
+	return out
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// registerKeys registers armored public keys on a registry as the tenant's
+// admin would.
+func (e *env) registerKeys(t *testing.T, reg registries.Registry, armoredKeys []byte) []signingkeys.Key {
+	t.Helper()
+	parsed, err := signingkeys.Parse(armoredKeys)
+	if err != nil {
+		t.Fatalf("parse keys: %v", err)
+	}
+	keys, err := e.keys.Add(context.Background(), reg.TenantID, reg.ID, "test", "user-admin", parsed)
+	if err != nil {
+		t.Fatalf("add keys: %v", err)
+	}
+	return keys
+}
+
+// signer is a tenant's OpenPGP key: the public half is registered on the
+// registry, the private half signs repomd.xml the way the tenant would
+// outside kurra.
+type signer struct {
+	entity *openpgp.Entity
+}
+
+func newSigner(t *testing.T) signer {
+	t.Helper()
+	e, err := openpgp.NewEntity("Tenant Signer", "", "signer@example.test", nil)
+	if err != nil {
+		t.Fatalf("NewEntity: %v", err)
+	}
+	return signer{entity: e}
+}
+
+func (s signer) public(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w, err := armor.Encode(&buf, openpgp.PublicKeyType, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.entity.Serialize(w); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// sign returns the armored detached signature of data.
+func (s signer) sign(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&buf, s.entity, bytes.NewReader(data), nil); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	return buf.Bytes()
+}

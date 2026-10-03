@@ -61,7 +61,7 @@ test-functional-composer: ## Composer p2 metadata + dist cache-hit through kurra
 	./tests/scripts/functional-composer.sh
 
 .PHONY: test-functional-rpm
-test-functional-rpm: ## yum/RPM repodata + package cache-hit through kurra, plus upstream admin CRUD (tests/rpm, curl — see script header)
+test-functional-rpm: ## yum/RPM repodata + package cache-hit through kurra, plus mirror registry admin CRUD (tests/rpm, curl — see script header)
 	./tests/scripts/functional-rpm.sh
 
 .PHONY: test-functional-rubygems
@@ -122,7 +122,7 @@ test-functional-composer-publish: ## Composer hosted-registry admin-API publish 
 	./tests/scripts/functional-composer-publish.sh
 
 .PHONY: test-functional-rpm-publish
-test-functional-rpm-publish: ## RPM published-upstream admin-API publish flow through kurra (tests/rpm, curl — see script header)
+test-functional-rpm-publish: ## RPM hosted-registry admin-API publish flow through kurra (tests/rpm, curl — see script header)
 	./tests/scripts/functional-rpm-publish.sh
 
 .PHONY: test-functional-rubygems-publish

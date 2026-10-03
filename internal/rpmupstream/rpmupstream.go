@@ -60,17 +60,11 @@ type Upstream struct {
 	// UpstreamBase is the real repository's base URL, e.g.
 	// "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64".
 	// repodata/ and package paths are resolved relative to this.
-	// Meaningless when Kind is KindPublished — same "still required,
-	// never read for that kind" posture as
-	// composerupstream.Upstream.UpstreamBase's doc.
 	UpstreamBase string `json:"upstream_base"`
-	// Kind is KindMirror (kurra proxies UpstreamBase, the only kind that
-	// existed before this field did) or KindPublished (kurra is the
-	// origin: internal/api/rpm.go dispatches every request for this
-	// upstream to Deps.RPMHosted.ServePath instead of proxying
-	// anything — see that method's doc and
-	// docs/rpm/README.md). Same one-row,
-	// one-admin-resource shape as composerupstream.Upstream.Kind.
+	// Kind is KindMirror. KindPublished is a leftover of rows created
+	// before hosted packages moved to hosted registries
+	// (internal/registries); new ones are refused. The /rpm routes are
+	// served from registries now, so no row of either kind answers requests.
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"created_at"`
 } //@name RPMUpstream

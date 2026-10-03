@@ -2,43 +2,85 @@
 
 ## Admin API
 
-Under `/api/v1/tenants/{tenantID}`, `withAdminAuth` (Bearer) + RBAC:
+Under `/api/v1/tenants/{tenantID}`, Bearer auth + RBAC. Registries are
+created through the shared registry API (`POST /registries`, ecosystem
+`rpm`, kind `hosted` or `mirror`, optional `settings`); upstream
+credentials through `/upstream-credentials`.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/rpm-upstreams` | `upstreams:write` | `{"name","slug","upstream_base","kind"}`. `slug` must be a single URL path segment (letters, digits, `-`/`_`/`.`, no `/` or whitespace); 409 if already used by this tenant (unique per tenant, not global). `upstream_base` must be an absolute http(s) URL with no embedded userinfo and a safe host (422 otherwise: configure a credential separately instead, see below). `kind` is `"mirror"` (default when omitted) or `"published"`; anything else is 422. For `"published"`, `upstream_base` is still required but never read. Counts against `Tenant.MaxUpstreams`, counted independently of OCI/apt/Composer (403 `quota_exceeded` at the limit). |
-| `GET` | `/rpm-upstreams` | `upstreams:read` | Lists the tenant's own rpm upstreams (cursor-paginated), each with its `kind`. |
-| `DELETE` | `/rpm-upstreams/{upstreamID}` | `upstreams:write` | Drops the row (`rpm_packages` rows cascade), then best-effort deletes any credential configured for it (`ecosystem:"rpm"` + this `upstream_id`): logged, not fatal. Does not GC cached mirror content or stored `.rpm` blobs. |
-| `POST` | `/credentials` | `admin` | `{"ecosystem":"rpm","upstream_id":"<rpm_upstreams.id>","scheme","secret"}`: see `internal/credential`. `upstream_id` is required here, since a tenant can have more than one rpm upstream: same posture as `docker`/`helm`/`apt`. |
-| `GET`/`DELETE` | `/credentials[/{id}]` | `read_only`/`admin` | Shared with every ecosystem. |
-| `POST` | `/rpm-upstreams/{upstreamID}/packages` | `rpm_packages:write` | Upload to a published upstream (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/rpm-packages` | `rpm_packages:write` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
+| `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm_packages:write` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
+| `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm_packages:write` | Upload its detached signature (needs the hosted-registry license). |
+| `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys that package and `repomd.xml` signatures are verified against. Shared with every hosted ecosystem. |
+| `POST` | `/registries/{registryID}/signing-keys/{keyID}/revoke` | `registries:admin` | Revoke a key: signatures made with it no longer verify. |
 
-A new tenant is seeded one `mirror` upstream: name "EPEL 9", slug `epel`,
-`https://download.fedoraproject.org/pub/epel/9/Everything/x86_64`.
+Registry `settings` for an RPM registry: `signing` (`none`, the default, or
+`tenant`), hosted registries only.
 
-### Upload a published package
+The older `/rpm-upstreams` routes still manage per-tenant upstream rows
+(`kind` `mirror` only; `published` is a 422), but those rows no longer
+answer requests: `/rpm` is served from registries.
 
-`POST /api/v1/tenants/{tenantID}/rpm-upstreams/{upstreamID}/packages`,
-`multipart/form-data`, one field: `rpm` (the `.rpm` file). Everything
-else (name, epoch, version, release, arch, summary, description,
-license, build time, installed size, provides, requires) is parsed from
-the file's own header; the SHA-256 and size are computed server-side.
+### Upload a package
+
+`POST /api/v1/tenants/{tenantID}/registries/{registryID}/rpm-packages`,
+`multipart/form-data`, one field: `rpm` (the `.rpm` file). Everything else
+(name, epoch, version, release, arch, summary, description, license,
+vendor, packager, url, source rpm, build time, sizes, header range,
+dependencies, files, changelog) is read from the file's own header; the
+sha256 and size are computed server-side.
 
 | Status | When |
 |---|---|
-| `201` `{"ok":true}` | stored |
+| `201` | stored. Body `{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state}`; `snapshot_state` is `active` (served), `pending` (tenant signing: waiting for a signature) or `stale` (the package is published but regenerating the repodata failed; the next read or upload retries) |
 | `400` `bad_request` | missing or unreadable `rpm` field |
-| `403` `forbidden` | organization's license lacks `FeaturePrivateRegistry`, or the token lacks `rpm_packages:write` |
-| `409` `conflict` | this exact NEVRA is already published for this upstream (immutable) |
-| `422` `validation_error` | `upstreamID` doesn't exist for this tenant, or isn't `kind:"published"`; or the file is not a valid RPM (malformed or hostile header, header lacks name/version/release/arch) |
+| `403` `forbidden` | the organization's license lacks the hosted-registry feature, or the token lacks `rpm_packages:write` |
+| `404` `not_found` | no such registry of this tenant |
+| `409` `conflict` | the same name, version, release and architecture is published (whatever the epoch or bytes), was removed, or another upload of it is in progress (`Retry-After`); or the registry is a mirror |
+| `413` | the file is over `KURRA_RPM_MAX_UPLOAD_BYTES` |
+| `422` `validation_error` | not a valid rpm (malformed or hostile header), a source package, a name or architecture that is not valid, or a signature that does not verify against the registry's keys |
+| `424` | the tenant has no storage bucket configured |
+
+### Sign the pending repomd.xml
+
+With `signing: tenant`:
+
+1. `GET .../rpm/pending-repomd` returns the pending `repomd.xml` (the exact
+   bytes to sign) and `X-Kurra-Snapshot-Revision`. 404 if nothing waits.
+2. Sign it with the key registered on the registry, for example
+   `gpg --detach-sign --armor repomd.xml`.
+3. `PUT .../rpm/pending-repomd/signature[?revision=N]` with the signature
+   as the body (at most 64 KiB; armored or binary).
+
+| Status | When |
+|---|---|
+| `200` `{ok, revision, state, signed_by}` | verified and activated |
+| `400` | no body, or a `revision` that is not a positive whole number |
+| `403` | not licensed, or the token lacks `rpm_packages:write` |
+| `404` | no such registry, or nothing waits for a signature |
+| `409` `conflict` | `stale_pending`: a newer upload replaced the repomd.xml that was signed (`revision` names another, or the signature verifies an older one); or the registry does not use tenant signing, or is a mirror |
+| `413` | signature too large |
+| `422` `validation_error` | the signature does not verify against any registered, unrevoked key |
 
 ## Wire protocol
 
-One route, `GET /rpm/*path`, where `path` is `{upstream_slug}/{rest}`:
-`rest` is an ordinary repository-relative path, dispatched internally.
-`..` in the path, or a path missing the slug or `rest`, is a 400.
+`GET`/`HEAD /rpm/{slug}/{rest}`, where `rest` is an ordinary
+repository-relative path. `..` in it, or an empty `rest`, is a 400.
 
-For a `mirror` upstream:
+For a hosted registry:
+
+| `rest` | Notes |
+|---|---|
+| `repodata/repomd.xml` | The active snapshot, with an `ETag` (the sha256 of the document); `If-None-Match` answers 304. With tenant signing, a 404 until the first signature is accepted. |
+| `repodata/repomd.xml.asc` | The signature the tenant uploaded for the active `repomd.xml`, byte for byte; 404 when it is not signed. |
+| `repodata/repomd.xml.key` | The registry's registered, unrevoked public keys, armored; 404 when it has none. |
+| `repodata/{sha256}-primary.xml.gz`, `-filelists.xml.gz`, `-other.xml.gz` | Generated metadata, named by the sha256 of the compressed bytes; immutable. |
+| `Packages/{name}-{version}-{release}.{arch}.rpm` | The stored bytes; 404 if no such ready package (epoch ignored); 502 if the file is missing from storage. |
+
+Anything else is a 404 (`unknown rpm route`).
+
+For a mirror registry:
 
 | `rest` shape | Cached? | Notes |
 |---|---|---|
@@ -46,16 +88,5 @@ For a `mirror` upstream:
 | any other `repodata/...` file (e.g. `repodata/{sha256}-primary.xml.xz`) | yes | Cache-through: checksum-named, so immutable once published. |
 | anything else (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
 
-For a `published` upstream every request goes to the hosted
-handler's `ServePath`; anything not listed is a 404 (`unknown rpm
-route`):
-
-| `rest` | Notes |
-|---|---|
-| `repodata/repomd.xml` | Built from DB rows on every read, revision = current Unix time. Always unsigned. |
-| `repodata/primary.xml.gz`, `filelists.xml.gz`, `other.xml.gz` | Built and gzipped from DB rows on every read. Fixed names, not checksum-named. `filelists`/`other` are near-empty. |
-| `Packages/{name}-{version}-{release}.{arch}.rpm` | Served from stored bytes; 404 if no such package (epoch ignored). Recorded under the `rpm-published` ecosystem. |
-
-A 404 ("unknown rpm upstream") is returned if `{upstream_slug}` doesn't
-match one of the authenticated tenant's own configured rows:
-`internal/rpmupstream.Store.GetUpstreamBySlug`, scoped by tenant.
+`HEAD` on a mirror is a 405. An unknown or removed slug, and a slug of
+another tenant, is a 404 (`registry not found`).

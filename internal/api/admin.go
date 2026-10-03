@@ -2128,8 +2128,8 @@ type createRPMUpstreamRequest struct {
 	// GET /rpm/{slug}/... . Unique per tenant, not global.
 	Slug         string `json:"slug"`
 	UpstreamBase string `json:"upstream_base"`
-	// Kind is "mirror" (the default, when omitted) or "published" — see
-	// rpmupstream.Upstream.Kind's doc.
+	// Kind is "mirror" (the default, when omitted). "published" is refused:
+	// hosted packages belong to a hosted registry.
 	Kind string `json:"kind"`
 } //@name CreateRPMUpstreamRequest
 
@@ -2262,9 +2262,14 @@ func createRPMUpstreamHandler(deps Deps) gin.HandlerFunc {
 		if kind == "" {
 			kind = rpmupstream.KindMirror
 		}
-		if kind != rpmupstream.KindMirror && kind != rpmupstream.KindPublished {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\" or \"published\"",
-				FieldError{Field: "kind", Message: "must be \"mirror\" or \"published\""})
+		if kind == rpmupstream.KindPublished {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "packages are hosted in a hosted RPM registry, not in an upstream; create a registry of kind hosted instead",
+				FieldError{Field: "kind", Message: "\"published\" is no longer accepted; use a hosted registry"})
+			return
+		}
+		if kind != rpmupstream.KindMirror {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\"",
+				FieldError{Field: "kind", Message: "must be \"mirror\""})
 			return
 		}
 		if !RPMUpstreamQuotaOK(c, deps, tenantID) {

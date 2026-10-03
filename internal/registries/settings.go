@@ -366,6 +366,44 @@ func validateMavenSettings(kind Kind, settings map[string]any) error {
 	return nil
 }
 
+// SettingSigning is a hosted RPM registry's repository signing mode.
+const SettingSigning = "signing"
+
+// Signing modes. kurra never signs: with tenant signing the tenant signs the
+// generated repomd.xml itself and uploads the signature.
+const (
+	// SigningNone serves repomd.xml unsigned as soon as it is generated (the
+	// default). Clients keep repo_gpgcheck off for the repository.
+	SigningNone = "none"
+	// SigningTenant holds every new repomd.xml back until the tenant uploads
+	// a signature of it that verifies against a key registered on the
+	// registry, then serves the pair.
+	SigningTenant = "tenant"
+)
+
+// RPMSigning is the signing mode in settings, none when unset.
+func RPMSigning(settings map[string]any) string {
+	if m, _ := settings[SettingSigning].(string); m != "" {
+		return m
+	}
+	return SigningNone
+}
+
+func validateRPMSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		switch {
+		case key != SettingSigning:
+			return &SettingsError{Key: key, Message: "is not a setting of an RPM registry; the only one is " + SettingSigning + " (hosted)"}
+		case kind != KindHosted:
+			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+		}
+		if m, ok := value.(string); !ok || (m != SigningNone && m != SigningTenant) {
+			return &SettingsError{Key: key, Message: "must be one of " + SigningNone + ", " + SigningTenant}
+		}
+	}
+	return nil
+}
+
 // SettingsError is a settings object the registry's ecosystem and kind do not
 // accept.
 type SettingsError struct {
@@ -387,6 +425,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 		return validateDockerSettings(kind, settings)
 	case Helm:
 		return validateHelmSettings(kind, settings)
+	case RPM:
+		return validateRPMSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

@@ -1,39 +1,76 @@
-// Package rpmpackage is a tenant's own published RPM packages, scoped
-// to one specific internal/rpmupstream.Upstream row (the one with
-// Kind=="published" — see that field's doc). Same posture as
-// internal/composerpackage: yum/dnf has no fixed mirror to shadow at
-// all, so kurra is unconditionally the origin for a "published" row.
+// Package rpmpackage is the RPM packages uploaded to a hosted RPM registry and
+// the repodata snapshots generated from them. kurra is the origin for these:
+// there is no upstream to defer to. Every package belongs to one registry
+// (internal/registries) of one tenant, so the same package in two hosted
+// registries is two independent packages. yum and dnf have no push protocol,
+// so uploads go through an admin API endpoint. See docs/rpm/README.md.
 //
-// Unlike internal/composerpackage/internal/gomodpackage (grouped by
-// package name, with a child table for versions — Composer's p2
-// protocol and GOPROXY both group that way), this is a flat table of
-// NEVRA (name-epoch-version-release-arch) entries: RPM's own
-// primary.xml lists every NEVRA combination as its own <package>
-// element, not a member of a "versions" array under one parent name —
-// see the rpm_packages migration's comment. So there's no separate
-// "Package" vs. "Version" type here, just Package.
+// A package is one NEVRA (name, epoch, version, release, architecture). Unlike
+// most ecosystems there is no package-level row: repodata's primary.xml lists
+// every NEVRA as its own element. Uniqueness ignores the epoch, because the
+// file name dnf downloads never carries it.
 package rpmpackage
 
 import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
-// ErrNotFound is returned by a Store lookup when the requested package
-// doesn't exist.
+// ErrNotFound is returned by a Store lookup when the package or snapshot does
+// not exist (or the package is not ready).
 var ErrNotFound = errors.New("rpmpackage: not found")
 
-// ErrPackageExists is returned by PutPackage when this exact NEVRA is
-// already uploaded — immutable once published, same posture as
-// internal/gomodpackage/internal/composerpackage.
+// ErrPackageExists is returned by PublishPackage when a package with this
+// name, version, release and architecture is already published, under any
+// epoch: they share one file name and one blob key.
 var ErrPackageExists = errors.New("rpmpackage: package already published")
 
-// DependencyFlag is rpm's comparator for a Provides/Requires entry, as
-// a short label rather than rpm's own bitmask — kept independent of the
-// parsing library's own types so a Dependency value can round-trip
-// through jsonb without pulling that package into every reader of this
-// one.
+// ErrPackagePending is returned by PublishPackage when another upload of the
+// same package holds the claim and has not finished.
+var ErrPackagePending = errors.New("rpmpackage: another upload of this package is in progress")
+
+// ErrPackageRemoved is returned by PublishPackage when the package was removed
+// (or purged) earlier: the same name, version, release and architecture is
+// never published again.
+var ErrPackageRemoved = errors.New("rpmpackage: package was removed and cannot be published again")
+
+// ErrClaimLost is returned by PublishPackage when the upload's pending claim
+// disappeared before the upload finished. Nothing was published.
+var ErrClaimLost = errors.New("rpmpackage: the upload took too long and its claim expired")
+
+// ErrNoPending is returned by ActivatePending when the registry has no pending
+// snapshot.
+var ErrNoPending = errors.New("rpmpackage: no snapshot is waiting for a signature")
+
+// ErrStalePending is returned by ActivatePending when the snapshot asked for
+// is not the registry's latest pending one: a newer upload replaced it.
+var ErrStalePending = errors.New("rpmpackage: the snapshot was replaced by a newer one")
+
+// Package states. A package is pending while its upload is in flight (the row
+// is the claim on the file name), ready once published, removed after a soft
+// removal and purged once its content is deleted. Repodata lists, and
+// downloads serve, only ready packages.
+const (
+	StatePending = "pending"
+	StateReady   = "ready"
+	StateRemoved = "removed"
+	StatePurged  = "purged"
+)
+
+// Snapshot states. A registry serves its active snapshot. A snapshot of a
+// registry with tenant signing is pending until its signature is uploaded.
+const (
+	SnapshotPending = "pending"
+	SnapshotActive  = "active"
+	SnapshotRetired = "retired"
+)
+
+// DependencyFlag is rpm's comparator for a dependency entry, as a short label
+// rather than rpm's own bitmask.
 type DependencyFlag string
 
 const (
@@ -45,72 +82,228 @@ const (
 	FlagGreaterOrEqual DependencyFlag = "GE"
 )
 
-// Dependency is one Provides or Requires entry, extracted from an
-// uploaded .rpm's own header at upload time — see the rpm_packages
-// migration's comment on provides/requires.
+// Dependency is one Provides, Requires, Conflicts, Obsoletes or weak
+// dependency entry, read from the uploaded file's header.
 type Dependency struct {
 	Name    string         `json:"name"`
 	Flags   DependencyFlag `json:"flags,omitempty"`
 	Epoch   int            `json:"epoch,omitempty"`
 	Version string         `json:"version,omitempty"`
 	Release string         `json:"release,omitempty"`
+	// Pre marks a requirement needed before the package's scripts run
+	// (primary.xml's pre="1").
+	Pre bool `json:"pre,omitempty"`
 }
 
-// Package is one tenant's published RPM package: one NEVRA, scoped to
-// one upstream row.
+// File kinds of a File.
+const (
+	FileRegular = ""
+	FileDir     = "dir"
+	FileGhost   = "ghost"
+)
+
+// File is one entry of the package's file list.
+type File struct {
+	Path string `json:"path"`
+	Kind string `json:"kind,omitempty"`
+}
+
+// ChangelogEntry is one %changelog entry.
+type ChangelogEntry struct {
+	Time   int64  `json:"time"`
+	Author string `json:"author"`
+	Text   string `json:"text"`
+}
+
+// Package is one uploaded RPM file.
 type Package struct {
-	ID          string
-	TenantID    string
-	UpstreamID  string
-	Name        string
-	Epoch       int
-	Version     string
-	Release     string
-	Arch        string
+	ID         string
+	TenantID   string
+	RegistryID string
+
+	Name    string
+	Epoch   int
+	Version string
+	Release string
+	Arch    string
+	// VersionKey is the canonical form of version-release/arch (VersionKey):
+	// a registry holds at most one package per name and key.
+	VersionKey string
+
 	Summary     string
 	Description string
 	License     string
+	Vendor      string
+	Packager    string
+	URL         string
+	SourceRPM   string
 	BuildTime   time.Time
-	// SizeInstalled is the package's installed (uncompressed) size in
-	// bytes — primary.xml's <size installed="...">, distinct from
-	// SizeBytes (the .rpm file's own size on disk/in storage).
+	// SizeInstalled is the installed (uncompressed) size in bytes, distinct
+	// from SizeBytes, the .rpm file's own size.
 	SizeInstalled int64
-	Provides      []Dependency
-	Requires      []Dependency
-	ContentDigest string // sha256 of the .rpm; also its blob storage key
+	ArchiveSize   int64
+	// HeaderStart and HeaderEnd are the main header's byte range in the file.
+	HeaderStart, HeaderEnd int64
+
+	Provides, Requires, Conflicts, Obsoletes    []Dependency
+	Recommends, Suggests, Supplements, Enhances []Dependency
+	Files                                       []File
+	Changelog                                   []ChangelogEntry
+
+	// ContentDigest is the sha256 of the .rpm and the key of its blob
+	// (BlobKey), always computed from the uploaded bytes.
+	ContentDigest string
 	SizeBytes     int64
-	CreatedAt     time.Time
+	// SignedBy lists the key ids of the signatures that verified against the
+	// registry's keys; empty for an unsigned package.
+	SignedBy    string
+	PublishedBy string
+
+	State        string
+	PendingSince *time.Time
+	RemovedAt    *time.Time
+	RemovedBy    string
+	CreatedAt    time.Time
 }
 
-// Store persists a tenant's published RPM packages.
+// FileName is the name the package is served under, name-version-release.arch.rpm;
+// the epoch is left out, as in every rpm repository.
+func (p Package) FileName() string {
+	return p.Name + "-" + p.Version + "-" + p.Release + "." + p.Arch + ".rpm"
+}
+
+// Snapshot is one generated repomd.xml. The metadata files it names are
+// stored under the registry's prefix, by checksum.
+type Snapshot struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	// Revision grows with every snapshot of the registry; repomd.xml's
+	// revision element carries it.
+	Revision int64
+	// BuiltGeneration is the registry's change counter the snapshot was built
+	// at.
+	BuiltGeneration int64
+	State           string
+	Repomd          []byte
+	RepomdSHA256    string
+	// Signature is the tenant's detached signature of Repomd as uploaded, set
+	// once the snapshot is active under tenant signing.
+	Signature   []byte
+	SignedBy    string
+	CreatedAt   time.Time
+	ActivatedAt *time.Time
+}
+
+// NewSnapshot is a snapshot to record.
+type NewSnapshot struct {
+	// BuiltGeneration is the change counter the package list was read at.
+	BuiltGeneration int64
+	// Pending records the snapshot as waiting for a signature instead of
+	// serving it.
+	Pending bool
+	// Build renders repomd.xml for the revision the store assigned.
+	Build func(revision int64) (repomd []byte, sha256Hex string, err error)
+}
+
+// VersionKey returns the canonical key of a package, the form it is stored
+// and tombstoned under. The epoch is left out on purpose.
+func VersionKey(version, release, arch string) (string, error) {
+	return tombstones.CanonicalVersion(registries.RPM, version+"-"+release+"/"+arch)
+}
+
+// TombstoneVersion is the version string a package is tombstoned under.
+func TombstoneVersion(version, release, arch string) string {
+	return version + "-" + release + "/" + arch
+}
+
+// BlobPrefix is where a registry's package files live: content-addressed
+// objects under the registry's storage prefix, so purging the registry
+// deletes them.
+func BlobPrefix(registryID string) string {
+	return registries.StoragePrefix(registryID) + "rpm/blobs/sha256/"
+}
+
+// BlobKey is the object key of a package file with the given sha256 (hex). A
+// key is never rewritten with different bytes.
+func BlobKey(registryID, sha256Hex string) string {
+	return BlobPrefix(registryID) + sha256Hex
+}
+
+// MetadataKey is the object key of a generated repodata file, named as it is
+// served (checksum-type.xml.gz).
+func MetadataKey(registryID, fileName string) string {
+	return registries.StoragePrefix(registryID) + "rpm/repodata/" + fileName
+}
+
+// NewPurgeHook is the hook that deletes the packages and snapshots of a purged
+// RPM registry; register it with the registries purger.
+func NewPurgeHook(s Store) registries.PurgeHook {
+	return registries.NewPurgeHook(registries.RPM, func(ctx context.Context, r registries.Registry) error {
+		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
+		return err
+	})
+}
+
+// Store persists the packages and snapshots of hosted RPM registries. Every
+// method is scoped to one registry of one tenant; a registry id of another
+// tenant finds nothing.
 type Store interface {
-	// ListPackages returns every package uploaded for this upstream —
-	// internal/rpmhosted uses this to build a fresh primary.xml on
-	// every read (server-built, never a durably-cached blob, same
-	// posture as npm's packument).
-	ListPackages(ctx context.Context, tenantID, upstreamID string) ([]Package, error)
+	// ListReady returns the ready packages in a fixed order (name, epoch,
+	// version, release, architecture, id), the order repodata lists them in.
+	ListReady(ctx context.Context, tenantID, registryID string) ([]Package, error)
 
-	// GetPackage returns ErrNotFound if no package by this
-	// name+version+release+arch has been uploaded for this upstream.
-	// Deliberately ignores Epoch: a package file's own path (unlike
-	// primary.xml's separate <version epoch="..."> attribute) never
-	// encodes epoch either in a real RPM repo — dnf/createrepo don't
-	// need it to be path-unique — so this matches real-world practice
-	// rather than inventing a kurra-specific epoch-in-path convention.
-	// Two uploads sharing name+version+release+arch but differing only
-	// in epoch would collide here, so PutPackage rejects the second one.
-	GetPackage(ctx context.Context, tenantID, upstreamID, name, version, release, arch string) (Package, error)
+	// GetReady returns the ready package served under the file name
+	// name-version-release.arch.rpm, or ErrNotFound.
+	GetReady(ctx context.Context, tenantID, registryID, name, version, release, arch string) (Package, error)
 
-	// PutPackage inserts p. Returns ErrPackageExists, without calling
-	// store, if this name+version+release+arch is already uploaded for
-	// this upstream under any epoch: they share one .rpm path and one
-	// blob key (see GetPackage).
+	// PublishPackage publishes p in three steps. It returns ErrPackageExists
+	// if a package of the same file name is published, ErrPackagePending if
+	// another upload holds its claim and ErrPackageRemoved if it was removed
+	// or purged, without calling store.
 	//
-	// The inserted row is the upload's claim:
-	// store writes the .rpm after the insert
-	// and before commit, so a concurrent upload of the same package waits
-	// on the claim and then gets ErrPackageExists. If store fails, nothing
-	// is committed; store must clean up its own partial write before
-	// returning, while the claim is still held.
-	PutPackage(ctx context.Context, tenantID, upstreamID string, p Package, store func(ctx context.Context) error) (Package, error)
+	// First a short transaction inserts p as a pending row: the unique key is
+	// the claim, so a concurrent upload of the same package is refused at
+	// once. Then, outside any transaction, store writes the file. Then a
+	// second short transaction turns the row ready and bumps the registry's
+	// change counter. If store fails the claim is deleted (store must clean up
+	// its own partial write). A crash leaves a pending row.
+	PublishPackage(ctx context.Context, tenantID, registryID string, p Package, store func(ctx context.Context) error) (Package, error)
+
+	// Generation is the registry's change counter, 0 before any package was
+	// published.
+	Generation(ctx context.Context, tenantID, registryID string) (int64, error)
+
+	// CoveredGeneration is the highest change counter any snapshot of the
+	// registry was built at, -1 when it has none.
+	CoveredGeneration(ctx context.Context, tenantID, registryID string) (int64, error)
+
+	// SaveSnapshot records a snapshot built at s.BuiltGeneration, assigning
+	// the next revision. It reports false and records nothing when a snapshot
+	// built at that counter or a later one exists, so concurrent builders
+	// produce one snapshot. A snapshot that is not pending becomes active and
+	// retires the active one; a pending one replaces the registry's earlier
+	// pending snapshot, which is retired.
+	SaveSnapshot(ctx context.Context, tenantID, registryID string, s NewSnapshot) (Snapshot, bool, error)
+
+	// ActiveSnapshot returns the snapshot the registry serves, or ErrNotFound.
+	ActiveSnapshot(ctx context.Context, tenantID, registryID string) (Snapshot, error)
+
+	// PendingSnapshot returns the snapshot waiting for a signature, or
+	// ErrNotFound.
+	PendingSnapshot(ctx context.Context, tenantID, registryID string) (Snapshot, error)
+
+	// RecentSnapshots returns up to limit snapshots, newest first, in any
+	// state.
+	RecentSnapshots(ctx context.Context, tenantID, registryID string, limit int) ([]Snapshot, error)
+
+	// ActivatePending makes the pending snapshot with the given revision
+	// active, storing the signature that was verified for it and retiring the
+	// active one. ErrNoPending if there is no pending snapshot, ErrStalePending
+	// if the pending one has another revision.
+	ActivatePending(ctx context.Context, tenantID, registryID string, revision int64, signature []byte, signedBy string) (Snapshot, error)
+
+	// DeleteRegistryRows deletes every package, snapshot and counter row of
+	// the registry, for a purged registry. It is idempotent.
+	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
 }

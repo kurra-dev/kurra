@@ -1,141 +1,157 @@
 # rpm: API flows
 
-## repomd.xml: live-proxied metadata, never cached
+## Mirror: repomd.xml is live-proxied, never cached
 
 ```mermaid
 sequenceDiagram
     participant Dnf as dnf / curl
     participant CG as kurra
     participant TS as auth.TokenStore
-    participant RS as rpmupstream.Store
+    participant RR as api.ResolveRegistry
     participant GW as cache.Gateway
-    participant Up as download.fedoraproject.org (or any configured upstream)
+    participant Up as the registry's upstream_url
 
     Dnf->>CG: GET /rpm/epel/repodata/repomd.xml (Basic x:<token>)
     CG->>TS: VerifyToken(password)
     TS-->>CG: Principal
-    CG->>RS: GetUpstreamBySlug(tenantID, "epel")
-    RS-->>CG: rpmupstream.Upstream{ID, UpstreamBase, Kind:"mirror"}
-    CG->>CG: rpm.New(UpstreamBase) — adapter built per request
-    CG->>GW: FetchMetadataLive(artifact, adapter)
-    GW->>Up: GET /repodata/repomd.xml
+    CG->>RR: resolve (tenant, "rpm", "epel")
+    RR-->>CG: Registry{ID, Kind:"mirror", UpstreamURL, UpstreamCredentialID}
+    CG->>CG: rpm.New(UpstreamURL), adapter built per request
+    CG->>GW: FetchMetadataLive(artifact scoped to the registry, adapter)
+    GW->>Up: GET /repodata/repomd.xml (with the registry's credential)
     Up-->>GW: repomd.xml bytes
-    GW-->>CG: bytes, relayed verbatim — no cache write
+    GW-->>CG: bytes, relayed verbatim, no cache write
     CG-->>Dnf: 200
 ```
 
-`repodata/repomd.xml.asc` follows the identical shape. Neither ever
-reaches `storage.Store`: `FetchMetadataLive`'s in-memory ETag
-revalidation only saves bandwidth to upstream.
+`repodata/repomd.xml.asc` follows the identical shape. Neither ever reaches
+`storage.Store`.
 
-## Checksum-named repodata / packages: cache-through, immutable
+## Mirror: checksum-named repodata and packages are cache-through
 
 ```mermaid
 sequenceDiagram
     participant Dnf as dnf / curl
     participant CG as kurra
-    participant RS as rpmupstream.Store
     participant GW as cache.Gateway
-    participant Up as upstream mirror
+    participant Up as upstream
 
     Dnf->>CG: GET /rpm/epel/Packages/g/gpgverify-1-1.el9.noarch.rpm
-    CG->>RS: GetUpstreamBySlug(tenantID, "epel")
-    RS-->>CG: rpmupstream.Upstream{ID, UpstreamBase}
-    CG->>CG: rpmParsePackageFilename -> name "gpgverify", version "1-1.el9"
+    CG->>CG: resolve registry; rpmParsePackageFilename -> name "gpgverify", version "1-1.el9"
     CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        opt tenant credential configured for (ecosystem "rpm", this upstream_id)
-            GW->>GW: attach credential.Resolved
-        end
+        GW->>GW: resolve the registry's shared credential (fail closed)
         GW->>Up: GET /Packages/g/gpgverify-1-1.el9.noarch.rpm
         Up-->>GW: .rpm bytes
-        GW->>GW: write to storage
+        GW->>GW: write under the registry's prefix
     end
     CG-->>Dnf: 200 .rpm bytes
     CG->>CG: record usage
 ```
 
-`repodata/{sha256}-primary.xml.xz` etc. follow the same cache-through
-shape, with `Name`/`Version` empty.
-
-## Admin: create an upstream, then pull through it immediately
+## Hosted: upload a package
 
 ```mermaid
 sequenceDiagram
     participant Admin as tenant admin
     participant CG as kurra admin API
-    participant RS as rpmupstream.Store
-    participant Dnf as dnf / curl
+    participant KS as signingkeys.Store
+    participant PS as rpmpackage.Store
+    participant GW as cache.Gateway
 
-    Admin->>CG: POST /api/v1/tenants/{t}/rpm-upstreams {name, slug, upstream_base, kind?}
-    CG->>CG: IsValidRPMUpstreamSlug / IsValidRPMUpstreamBase / kind / RPMUpstreamQuotaOK
-    CG->>RS: CreateUpstream(...)
-    RS-->>CG: rpmupstream.Upstream{ID, ..., Kind}
-    CG-->>Admin: 201
-
-    Note over Dnf,CG: reachable immediately — no separate activation step
-    Dnf->>CG: GET /rpm/{slug}/repodata/repomd.xml
-    CG-->>Dnf: 200
+    Admin->>CG: POST .../registries/{id}/rpm-packages (multipart rpm=@file.rpm)
+    CG->>CG: RequireAdminPermission(rpm_packages:write), SameAdminTenant
+    CG->>CG: registry is hosted RPM of this tenant (404 / 409)
+    CG->>CG: entitlement HasFeature(hosted registry)
+    CG->>CG: stream to a temp file, sha256, size cap (413)
+    CG->>CG: rpmheader.Parse: pre-check, go-rpmutils under recover (422)
+    CG->>KS: List(registry)
+    CG->>CG: verify every package signature, fail closed (422)
+    CG->>PS: PublishPackage: insert pending claim (409 if taken, removed or pending)
+    CG->>GW: PutBlob(<registry>/rpm/blobs/sha256/<sha256>), no lock held
+    CG->>PS: turn the claim ready, bump the change counter
+    CG->>CG: regenerate (below)
+    CG-->>Admin: 201 {filename, sha256, snapshot_revision, snapshot_state}
 ```
 
-## Publish: upload a package
+## Hosted: regenerate the repodata
 
 ```mermaid
 sequenceDiagram
-    participant Admin as tenant admin
-    participant CG as kurra admin API
-    participant RS as rpmupstream.Store
-    participant GW as cache.Gateway
+    participant CG as kurra
     participant PS as rpmpackage.Store
+    participant TS as tenant storage
 
-    Admin->>CG: POST .../rpm-upstreams/{id}/packages (multipart rpm=@file.rpm)
-    CG->>CG: RequireAdminPermission(rpm_packages:write), SameAdminTenant
-    CG->>CG: entitlement HasFeature(private registry)
-    CG->>RS: GetUpstream(tenantID, id)
-    RS-->>CG: Upstream (must be Kind "published", else 422)
-    CG->>CG: rpm.Read(header) -> NEVRA, provides, requires (rpmlib() dropped)
-    CG->>CG: sha256 + size of the uploaded bytes
-    CG->>GW: PutDirect(rpm-published artifact, bytes)
-    CG->>PS: PutPackage(...)
-    alt NEVRA already published
-        PS-->>CG: ErrPackageExists
-        CG->>GW: DeleteDirect (best-effort cleanup)
-        CG-->>Admin: 409
+    CG->>PS: Generation, CoveredGeneration
+    alt covered >= generation
+        CG-->>CG: nothing to do
     else
-        CG-->>Admin: 201 {"ok":true}
+        CG->>PS: ListReady (fixed order)
+        CG->>CG: primary, filelists, other -> gzip -> <sha256>-<type>.xml.gz
+        CG->>TS: put each file under <registry>/rpm/repodata/ unless it exists
+        CG->>PS: SaveSnapshot(builtGeneration): under a row lock assign the next revision, render repomd.xml, record active (or pending with tenant signing)
+        Note over CG,PS: a builder that finds a snapshot of that counter value or a later one records nothing; the loop starts over while the counter moved
     end
 ```
 
-## Publish: dnf/curl reads a published repo
+## Hosted: dnf reads the repository
 
 ```mermaid
 sequenceDiagram
     participant Dnf as dnf / curl
     participant CG as kurra
     participant PS as rpmpackage.Store
-    participant GW as cache.Gateway
+    participant TS as tenant storage
 
-    Dnf->>CG: GET /rpm/mine/repodata/repomd.xml
-    CG->>CG: upstream Kind == "published" -> RPMHosted.ServePath
-    CG->>PS: ListPackages(tenant, upstream)
-    CG->>CG: build primary/filelists/other, gzip, checksum
-    CG-->>Dnf: 200 repomd.xml (unsigned, revision = now)
+    Dnf->>CG: GET /rpm/corp/repodata/repomd.xml
+    CG->>CG: resolve registry (Kind "hosted") -> RPMHosted.ServePath
+    CG->>PS: ActiveSnapshot (a registry without tenant signing regenerates first if behind)
+    CG-->>Dnf: 200 repomd.xml + ETag (304 on If-None-Match)
 
-    Dnf->>CG: GET /rpm/mine/repodata/primary.xml.gz
-    CG->>PS: ListPackages
-    CG-->>Dnf: 200 freshly generated, gzipped
+    Dnf->>CG: GET /rpm/corp/repodata/<sha256>-primary.xml.gz
+    CG->>TS: get <registry>/rpm/repodata/<sha256>-primary.xml.gz
+    CG-->>Dnf: 200, immutable
 
-    Dnf->>CG: GET /rpm/mine/Packages/kurra-test-1.0.0-1.noarch.rpm
-    CG->>PS: GetPackage(name, version, release, arch) (epoch ignored)
-    CG->>GW: GetDirect(rpm-published artifact)
-    GW-->>CG: stored bytes, unmodified (header signature intact)
-    CG-->>Dnf: 200
+    Dnf->>CG: GET /rpm/corp/Packages/kurra-test-1.0.0-1.noarch.rpm
+    CG->>PS: GetReady(name, version, release, arch) (epoch ignored)
+    CG->>TS: get the content-addressed blob
+    CG-->>Dnf: 200, stored bytes unmodified (header signature intact)
 ```
 
-Nothing on this path is cached: the `repodata/` documents are rebuilt
-from rows on every read, so a newly uploaded package appears immediately.
-`repomd.xml`'s recorded checksums describe the documents as generated for
-that request; a client that fetches `primary.xml.gz` after an upload
-that landed in between could see a checksum mismatch (unmitigated).
+Nothing on a read generates metadata for a registry that is up to date: the
+documents are the stored files the active snapshot names, so a client that
+fetches `repomd.xml` and then `primary.xml.gz` across an upload that landed
+in between still gets files that match each other.
+
+## Hosted: sign a snapshot (tenant signing)
+
+```mermaid
+sequenceDiagram
+    participant Admin as tenant admin
+    participant CG as kurra admin API
+    participant PS as rpmpackage.Store
+    participant KS as signingkeys.Store
+
+    Admin->>CG: POST .../rpm-packages
+    CG->>PS: SaveSnapshot(pending)
+    Note over CG: GET /rpm/corp/repodata/repomd.xml is a 404 until a signature is accepted
+    Admin->>CG: GET .../rpm/pending-repomd
+    CG-->>Admin: repomd.xml bytes, X-Kurra-Snapshot-Revision
+    Admin->>Admin: gpg --detach-sign --armor repomd.xml (outside kurra)
+    Admin->>CG: PUT .../rpm/pending-repomd/signature[?revision=N]
+    CG->>KS: List(registry)
+    CG->>CG: VerifyDetached(keys, pending repomd, signature)
+    alt does not verify an older snapshot either
+        CG-->>Admin: 422
+    else it verifies a replaced snapshot, or revision differs
+        CG-->>Admin: 409 stale_pending
+    else
+        CG->>PS: ActivatePending(revision, signature)
+        CG-->>Admin: 200
+    end
+```
+
+`repodata/repomd.xml.asc` then serves the signature byte for byte next to the
+`repomd.xml` it signs.

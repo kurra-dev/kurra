@@ -7,17 +7,29 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 )
 
-// packageFilename returns the .rpm filename a NEVRA is served under —
-// name-version-release.arch.rpm, epoch deliberately omitted (see
-// rpmpackage.Store.GetPackage's doc: real RPM repos never encode epoch
-// in the filename either).
-func packageFilename(p rpmpackage.Package) string {
-	return fmt.Sprintf("%s-%s-%s.%s.rpm", p.Name, p.Version, p.Release, p.Arch)
-}
+// changelogLimit is how many of a package's newest changelog entries other.xml
+// carries, createrepo_c's default.
+const changelogLimit = 10
+
+// Metadata file types of a repository. Each is generated as
+// <checksum>-<type>.xml.gz, so a client that cached an older repomd.xml never
+// meets a file that changed under it.
+const (
+	typePrimary   = "primary"
+	typeFilelists = "filelists"
+	typeOther     = "other"
+)
+
+// metadataFileRE is the name of a generated metadata file: the sha256 of the
+// compressed bytes and the type.
+const metadataFileRE = `^[0-9a-f]{64}-(primary|filelists|other)\.xml\.gz$`
 
 // --- primary.xml ---
 
@@ -45,8 +57,8 @@ type primaryPackage struct {
 	Format      primaryFormat   `xml:"format"`
 }
 
-// nevraVersion is primary.xml's/filelists.xml's/other.xml's shared
-// <version epoch="" ver="" rel=""/> element.
+// nevraVersion is the <version epoch="" ver="" rel=""/> element shared by
+// primary.xml, filelists.xml and other.xml.
 type nevraVersion struct {
 	Epoch string `xml:"epoch,attr"`
 	Ver   string `xml:"ver,attr"`
@@ -77,17 +89,24 @@ type fileLocation struct {
 type primaryFormat struct {
 	License     string      `xml:"rpm:license"`
 	Vendor      string      `xml:"rpm:vendor"`
-	Group       string      `xml:"rpm:group"`
-	Buildhost   string      `xml:"rpm:buildhost"`
+	Group       string      `xml:"rpm:group,omitempty"`
+	Buildhost   string      `xml:"rpm:buildhost,omitempty"`
 	SourceRPM   string      `xml:"rpm:sourcerpm"`
 	HeaderRange headerRange `xml:"rpm:header-range"`
 	Provides    *entryList  `xml:"rpm:provides"`
 	Requires    *entryList  `xml:"rpm:requires"`
+	Conflicts   *entryList  `xml:"rpm:conflicts"`
+	Obsoletes   *entryList  `xml:"rpm:obsoletes"`
+	Suggests    *entryList  `xml:"rpm:suggests"`
+	Enhances    *entryList  `xml:"rpm:enhances"`
+	Recommends  *entryList  `xml:"rpm:recommends"`
+	Supplements *entryList  `xml:"rpm:supplements"`
+	Files       []fileEntry `xml:"file"`
 }
 
 type headerRange struct {
-	Start int `xml:"start,attr"`
-	End   int `xml:"end,attr"`
+	Start int64 `xml:"start,attr"`
+	End   int64 `xml:"end,attr"`
 }
 
 type entryList struct {
@@ -100,9 +119,19 @@ type entry struct {
 	Epoch string `xml:"epoch,attr,omitempty"`
 	Ver   string `xml:"ver,attr,omitempty"`
 	Rel   string `xml:"rel,attr,omitempty"`
+	Pre   string `xml:"pre,attr,omitempty"`
 }
 
+type fileEntry struct {
+	Type string `xml:"type,attr,omitempty"`
+	Path string `xml:",chardata"`
+}
+
+// toEntryList renders deps, leaving the list out when nothing is left.
 func toEntryList(deps []rpmpackage.Dependency) *entryList {
+	if len(deps) == 0 {
+		return nil
+	}
 	entries := make([]entry, len(deps))
 	for i, d := range deps {
 		e := entry{Name: d.Name, Flags: string(d.Flags)}
@@ -111,17 +140,84 @@ func toEntryList(deps []rpmpackage.Dependency) *entryList {
 			e.Ver = d.Version
 			e.Rel = d.Release
 		}
+		if d.Pre {
+			e.Pre = "1"
+		}
 		entries[i] = e
 	}
 	return &entryList{Entry: entries}
 }
 
-// buildPrimaryXML builds primary.xml (uncompressed) for every package
-// uploaded to one upstream — server-built from Store rows on every
-// read, never a durably-cached blob, same posture as npm's packument.
-// Each package's own self-provide (RPM implicitly provides itself at
-// its own NEVR) is prepended to its explicit Provides list, matching
-// real createrepo output.
+// dedupe drops entries equal to an earlier one, keeping the order.
+func dedupe(deps []rpmpackage.Dependency) []rpmpackage.Dependency {
+	seen := make(map[rpmpackage.Dependency]bool, len(deps))
+	out := make([]rpmpackage.Dependency, 0, len(deps))
+	for _, d := range deps {
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+	}
+	return out
+}
+
+// primaryRequires applies createrepo_c's rules for the requirements primary.xml
+// lists: rpmlib(...) capabilities are left out, and so are requirements the
+// package satisfies itself, either a capability it provides or a file it
+// carries. Duplicates are dropped.
+func primaryRequires(p rpmpackage.Package) []rpmpackage.Dependency {
+	provided := make(map[rpmpackage.Dependency]bool, len(p.Provides))
+	for _, d := range p.Provides {
+		provided[rpmpackage.Dependency{Name: d.Name, Flags: d.Flags, Epoch: d.Epoch, Version: d.Version, Release: d.Release}] = true
+	}
+	files := make(map[string]bool, len(p.Files))
+	for _, f := range p.Files {
+		files[f.Path] = true
+	}
+	var out []rpmpackage.Dependency
+	for _, d := range p.Requires {
+		switch {
+		case strings.HasPrefix(d.Name, "rpmlib("):
+			continue
+		case strings.HasPrefix(d.Name, "/") && files[d.Name]:
+			continue
+		case provided[rpmpackage.Dependency{Name: d.Name, Flags: d.Flags, Epoch: d.Epoch, Version: d.Version, Release: d.Release}]:
+			continue
+		}
+		out = append(out, d)
+	}
+	return dedupe(out)
+}
+
+// isPrimaryFile is createrepo_c's filter for the files primary.xml lists: the
+// ones a dependency is most often written against.
+func isPrimaryFile(path string) bool {
+	return strings.HasPrefix(path, "/etc/") || path == "/usr/lib/sendmail" || strings.Contains(path, "bin/")
+}
+
+func primaryFiles(files []rpmpackage.File) []fileEntry {
+	var out []fileEntry
+	for _, f := range files {
+		if f.Kind == rpmpackage.FileGhost || !isPrimaryFile(f.Path) {
+			continue
+		}
+		out = append(out, fileEntry{Type: f.Kind, Path: f.Path})
+	}
+	return out
+}
+
+func epochString(p rpmpackage.Package) string { return fmt.Sprintf("%d", p.Epoch) }
+
+// unixOrZero is t as a Unix time, 0 for the zero time (a package that records
+// no build time).
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
 func buildPrimaryXML(packages []rpmpackage.Package) ([]byte, error) {
 	doc := primaryMetadata{
 		Xmlns:    "http://linux.duke.edu/metadata/common",
@@ -130,57 +226,40 @@ func buildPrimaryXML(packages []rpmpackage.Package) ([]byte, error) {
 		Package:  make([]primaryPackage, len(packages)),
 	}
 	for i, p := range packages {
-		selfProvide := rpmpackage.Dependency{Name: p.Name, Flags: rpmpackage.FlagEqual, Epoch: p.Epoch, Version: p.Version, Release: p.Release}
-		provides := append([]rpmpackage.Dependency{selfProvide}, p.Provides...)
-
 		doc.Package[i] = primaryPackage{
-			Type: "rpm",
-			Name: p.Name,
-			Arch: p.Arch,
-			Version: nevraVersion{
-				Epoch: fmt.Sprintf("%d", p.Epoch),
-				Ver:   p.Version,
-				Rel:   p.Release,
-			},
+			Type:        "rpm",
+			Name:        p.Name,
+			Arch:        p.Arch,
+			Version:     nevraVersion{Epoch: epochString(p), Ver: p.Version, Rel: p.Release},
 			Checksum:    primaryChecksum{Type: "sha256", Pkgid: "YES", Value: p.ContentDigest},
 			Summary:     p.Summary,
 			Description: p.Description,
-			Time:        primaryTime{File: p.BuildTime.Unix(), Build: p.BuildTime.Unix()},
-			Size:        primarySize{Package: p.SizeBytes, Installed: p.SizeInstalled},
-			Location:    fileLocation{Href: "Packages/" + packageFilename(p)},
+			Packager:    p.Packager,
+			URL:         p.URL,
+			Time:        primaryTime{File: unixOrZero(p.CreatedAt), Build: unixOrZero(p.BuildTime)},
+			Size:        primarySize{Package: p.SizeBytes, Installed: p.SizeInstalled, Archive: p.ArchiveSize},
+			Location:    fileLocation{Href: "Packages/" + p.FileName()},
 			Format: primaryFormat{
-				License: p.License,
-				// header-range is real createrepo's byte offset of the
-				// RPM header within the file, used by some tooling to
-				// fetch just the header over HTTP range requests — kurra
-				// doesn't track this (the upload path only needs the
-				// parsed header, not its byte offsets), a documented,
-				// deliberate gap: a dnf/yum install still works, it just
-				// can't range-fetch only the header from this repo.
-				HeaderRange: headerRange{},
-				Provides:    toEntryList(provides),
-				Requires:    toEntryList(p.Requires),
+				License:     p.License,
+				Vendor:      p.Vendor,
+				SourceRPM:   p.SourceRPM,
+				HeaderRange: headerRange{Start: p.HeaderStart, End: p.HeaderEnd},
+				Provides:    toEntryList(dedupe(p.Provides)),
+				Requires:    toEntryList(primaryRequires(p)),
+				Conflicts:   toEntryList(dedupe(p.Conflicts)),
+				Obsoletes:   toEntryList(dedupe(p.Obsoletes)),
+				Suggests:    toEntryList(dedupe(p.Suggests)),
+				Enhances:    toEntryList(dedupe(p.Enhances)),
+				Recommends:  toEntryList(dedupe(p.Recommends)),
+				Supplements: toEntryList(dedupe(p.Supplements)),
+				Files:       primaryFiles(p.Files),
 			},
 		}
 	}
-
-	var buf bytes.Buffer
-	buf.WriteString(xml.Header)
-	enc := xml.NewEncoder(&buf)
-	if err := enc.Encode(doc); err != nil {
-		return nil, fmt.Errorf("encode primary.xml: %w", err)
-	}
-	return buf.Bytes(), nil
+	return encodeXML(doc, "primary.xml")
 }
 
-// --- filelists.xml / other.xml ---
-//
-// Both are near-empty valid documents — no <file>/<changelog> entries —
-// same "documented, deliberate simplification" this ecosystem's own
-// design doc calls out: dnf only needs them for file-based dependency
-// resolution or changelog display, both rare for a tenant's own
-// internal packages. A real dnf/yum install still works with these
-// present-but-empty.
+// --- filelists.xml ---
 
 type filelistsXML struct {
 	XMLName  xml.Name           `xml:"filelists"`
@@ -194,6 +273,7 @@ type filelistsPackage struct {
 	Name    string       `xml:"name,attr"`
 	Arch    string       `xml:"arch,attr"`
 	Version nevraVersion `xml:"version"`
+	Files   []fileEntry  `xml:"file"`
 }
 
 func buildFilelistsXML(packages []rpmpackage.Package) ([]byte, error) {
@@ -203,22 +283,22 @@ func buildFilelistsXML(packages []rpmpackage.Package) ([]byte, error) {
 		Package:  make([]filelistsPackage, len(packages)),
 	}
 	for i, p := range packages {
+		files := make([]fileEntry, len(p.Files))
+		for j, f := range p.Files {
+			files[j] = fileEntry{Type: f.Kind, Path: f.Path}
+		}
 		doc.Package[i] = filelistsPackage{
 			Pkgid:   p.ContentDigest,
 			Name:    p.Name,
 			Arch:    p.Arch,
-			Version: nevraVersion{Epoch: fmt.Sprintf("%d", p.Epoch), Ver: p.Version, Rel: p.Release},
+			Version: nevraVersion{Epoch: epochString(p), Ver: p.Version, Rel: p.Release},
+			Files:   files,
 		}
 	}
-
-	var buf bytes.Buffer
-	buf.WriteString(xml.Header)
-	enc := xml.NewEncoder(&buf)
-	if err := enc.Encode(doc); err != nil {
-		return nil, fmt.Errorf("encode filelists.xml: %w", err)
-	}
-	return buf.Bytes(), nil
+	return encodeXML(doc, "filelists.xml")
 }
+
+// --- other.xml ---
 
 type otherXML struct {
 	XMLName  xml.Name       `xml:"otherdata"`
@@ -228,10 +308,41 @@ type otherXML struct {
 }
 
 type otherPackage struct {
-	Pkgid   string       `xml:"pkgid,attr"`
-	Name    string       `xml:"name,attr"`
-	Arch    string       `xml:"arch,attr"`
-	Version nevraVersion `xml:"version"`
+	Pkgid     string           `xml:"pkgid,attr"`
+	Name      string           `xml:"name,attr"`
+	Arch      string           `xml:"arch,attr"`
+	Version   nevraVersion     `xml:"version"`
+	Changelog []changelogEntry `xml:"changelog"`
+}
+
+type changelogEntry struct {
+	Author string `xml:"author,attr"`
+	Date   int64  `xml:"date,attr"`
+	Text   string `xml:",chardata"`
+}
+
+// newestChangelog returns the newest changelogLimit entries, oldest first, as
+// createrepo_c lists them.
+func newestChangelog(entries []rpmpackage.ChangelogEntry) []changelogEntry {
+	sorted := slices.Clone(entries)
+	slices.SortStableFunc(sorted, func(a, b rpmpackage.ChangelogEntry) int {
+		switch {
+		case a.Time > b.Time:
+			return -1
+		case a.Time < b.Time:
+			return 1
+		}
+		return 0
+	})
+	if len(sorted) > changelogLimit {
+		sorted = sorted[:changelogLimit]
+	}
+	slices.Reverse(sorted)
+	out := make([]changelogEntry, len(sorted))
+	for i, e := range sorted {
+		out[i] = changelogEntry{Author: e.Author, Date: e.Time, Text: e.Text}
+	}
+	return out
 }
 
 func buildOtherXML(packages []rpmpackage.Package) ([]byte, error) {
@@ -242,18 +353,21 @@ func buildOtherXML(packages []rpmpackage.Package) ([]byte, error) {
 	}
 	for i, p := range packages {
 		doc.Package[i] = otherPackage{
-			Pkgid:   p.ContentDigest,
-			Name:    p.Name,
-			Arch:    p.Arch,
-			Version: nevraVersion{Epoch: fmt.Sprintf("%d", p.Epoch), Ver: p.Version, Rel: p.Release},
+			Pkgid:     p.ContentDigest,
+			Name:      p.Name,
+			Arch:      p.Arch,
+			Version:   nevraVersion{Epoch: epochString(p), Ver: p.Version, Rel: p.Release},
+			Changelog: newestChangelog(p.Changelog),
 		}
 	}
+	return encodeXML(doc, "other.xml")
+}
 
+func encodeXML(doc any, what string) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString(xml.Header)
-	enc := xml.NewEncoder(&buf)
-	if err := enc.Encode(doc); err != nil {
-		return nil, fmt.Errorf("encode other.xml: %w", err)
+	if err := xml.NewEncoder(&buf).Encode(doc); err != nil {
+		return nil, fmt.Errorf("encode %s: %w", what, err)
 	}
 	return buf.Bytes(), nil
 }
@@ -264,7 +378,7 @@ type repomdXML struct {
 	XMLName  xml.Name     `xml:"repomd"`
 	Xmlns    string       `xml:"xmlns,attr"`
 	XmlnsRPM string       `xml:"xmlns:rpm,attr"`
-	Revision string       `xml:"revision"`
+	Revision int64        `xml:"revision"`
 	Data     []repomdData `xml:"data"`
 }
 
@@ -283,71 +397,88 @@ type repomdChecksum struct {
 	Value string `xml:",chardata"`
 }
 
-// gzipAndChecksum gzips raw and returns the compressed bytes alongside
-// both checksums repomd.xml needs: the compressed file's own sha256
-// ("checksum") and the uncompressed content's sha256 ("open-checksum") —
-// real dnf/createrepo track both, since a client verifies the download
-// (compressed) but some tooling wants the decompressed content's
-// identity too.
-func gzipAndChecksum(raw []byte) (compressed []byte, checksum, openChecksum string, err error) {
+// metadataFile is one generated, compressed metadata document.
+type metadataFile struct {
+	Type string
+	// Name is the file name it is served and stored under:
+	// <sha256 of Data>-<type>.xml.gz.
+	Name         string
+	Data         []byte
+	Checksum     string
+	OpenChecksum string
+	OpenSize     int
+}
+
+// compress gzips raw into a metadata file of the given type. The output does
+// not depend on the time it is made at, so the same documents always produce
+// the same file name.
+func compress(typ string, raw []byte) (metadataFile, error) {
 	openSum := sha256.Sum256(raw)
-	openChecksum = hex.EncodeToString(openSum[:])
 
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
 	if _, err := gw.Write(raw); err != nil {
-		return nil, "", "", fmt.Errorf("gzip: %w", err)
+		return metadataFile{}, fmt.Errorf("gzip %s: %w", typ, err)
 	}
 	if err := gw.Close(); err != nil {
-		return nil, "", "", fmt.Errorf("close gzip writer: %w", err)
+		return metadataFile{}, fmt.Errorf("close gzip %s: %w", typ, err)
 	}
-	compressed = buf.Bytes()
-	sum := sha256.Sum256(compressed)
-	checksum = hex.EncodeToString(sum[:])
-	return compressed, checksum, openChecksum, nil
+	sum := sha256.Sum256(buf.Bytes())
+	checksum := hex.EncodeToString(sum[:])
+	return metadataFile{
+		Type:         typ,
+		Name:         checksum + "-" + typ + ".xml.gz",
+		Data:         buf.Bytes(),
+		Checksum:     checksum,
+		OpenChecksum: hex.EncodeToString(openSum[:]),
+		OpenSize:     len(raw),
+	}, nil
 }
 
-// buildRepomdXML builds repomd.xml given the three already-gzipped
-// metadata files. revision is a Unix timestamp — real createrepo uses
-// one too, dnf treats it as an opaque "has anything changed" marker,
-// not a value it interprets.
-func buildRepomdXML(revision int64, primary, filelists, other repomdEntry) ([]byte, error) {
+// buildRepomdXML renders repomd.xml for the given metadata files. timestamp is
+// the time stamped on each file entry; revision grows with every snapshot of
+// the registry.
+func buildRepomdXML(revision, timestamp int64, files []metadataFile) ([]byte, error) {
 	doc := repomdXML{
 		Xmlns:    "http://linux.duke.edu/metadata/repo",
 		XmlnsRPM: "http://linux.duke.edu/metadata/rpm",
-		Revision: fmt.Sprintf("%d", revision),
-		Data: []repomdData{
-			primary.toData("primary", revision),
-			filelists.toData("filelists", revision),
-			other.toData("other", revision),
-		},
+		Revision: revision,
 	}
-
-	var buf bytes.Buffer
-	buf.WriteString(xml.Header)
-	enc := xml.NewEncoder(&buf)
-	if err := enc.Encode(doc); err != nil {
-		return nil, fmt.Errorf("encode repomd.xml: %w", err)
+	for _, f := range files {
+		doc.Data = append(doc.Data, repomdData{
+			Type:         f.Type,
+			Checksum:     repomdChecksum{Type: "sha256", Value: f.Checksum},
+			OpenChecksum: repomdChecksum{Type: "sha256", Value: f.OpenChecksum},
+			Location:     fileLocation{Href: "repodata/" + f.Name},
+			Timestamp:    timestamp,
+			Size:         len(f.Data),
+			OpenSize:     f.OpenSize,
+		})
 	}
-	return buf.Bytes(), nil
+	return encodeXML(doc, "repomd.xml")
 }
 
-// repomdEntry carries one metadata file's location plus the two
-// checksums and sizes buildRepomdXML needs to describe it.
-type repomdEntry struct {
-	href                   string
-	checksum, openChecksum string
-	size, openSize         int
-}
-
-func (e repomdEntry) toData(typ string, timestamp int64) repomdData {
-	return repomdData{
-		Type:         typ,
-		Checksum:     repomdChecksum{Type: "sha256", Value: e.checksum},
-		OpenChecksum: repomdChecksum{Type: "sha256", Value: e.openChecksum},
-		Location:     fileLocation{Href: e.href},
-		Timestamp:    timestamp,
-		Size:         e.size,
-		OpenSize:     e.openSize,
+// generate builds the three metadata documents of packages, compressed and
+// named by checksum.
+func generate(packages []rpmpackage.Package) ([]metadataFile, error) {
+	var out []metadataFile
+	for _, b := range []struct {
+		typ   string
+		build func([]rpmpackage.Package) ([]byte, error)
+	}{
+		{typePrimary, buildPrimaryXML},
+		{typeFilelists, buildFilelistsXML},
+		{typeOther, buildOtherXML},
+	} {
+		raw, err := b.build(packages)
+		if err != nil {
+			return nil, err
+		}
+		f, err := compress(b.typ, raw)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
 	}
+	return out, nil
 }
