@@ -22,9 +22,12 @@ func helmAuthToken(r *http.Request) (string, bool) {
 // registerHelmRoutes mounts the classic Helm chart repository under
 // /helm/<slug>/: every request is authenticated, then resolved to one of the
 // tenant's Helm registries (404 for an unknown or removed slug), then served
-// by the registry's kind. Reads need the helm:read permission; the writes
-// (ChartMuseum-style upload and delete) check helm:push in their handler, so a
-// refused attempt is audited. Errors are plain text, which Helm prints.
+// by the registry's kind: a hosted registry answers from what was pushed to it,
+// a classic mirror (a mirror without its own hostname) from its upstream's index
+// and charts, and an OCI mirror has no classic repository (404). Reads need the
+// helm:read permission; the writes (ChartMuseum-style upload and delete) check
+// helm:push in their handler, so a refused attempt is audited, and a classic
+// mirror answers them with a 405. Errors are plain text, which Helm prints.
 // Nothing is registered without Deps.RegistryResolver.
 func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 	if deps.RegistryResolver == nil {
@@ -44,13 +47,17 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 		}
 	}
 	read("/index.yaml", func(c *gin.Context) {
+		if reg := RegistryFrom(c); helmClassicMirror(reg) {
+			serveHelmMirrorIndex(c, deps, reg)
+			return
+		}
 		if h, ok := helmHostedFor(c, deps); ok {
 			h.ServeIndex(c, RegistryFrom(c))
 		}
 	})
 	read("/charts/:name/:file", func(c *gin.Context) {
-		h, ok := helmHostedFor(c, deps)
-		if !ok {
+		reg := RegistryFrom(c)
+		if !helmClassicMirror(reg) && !helmHostedAvailable(c, deps) {
 			return
 		}
 		name, version, prov, ok := helmChartFile(c.Param("name"), c.Param("file"))
@@ -58,15 +65,25 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 			c.String(http.StatusNotFound, "not found")
 			return
 		}
-		h.ServeChart(c, RegistryFrom(c), name, version, prov)
+		if helmClassicMirror(reg) {
+			serveHelmMirrorChart(c, deps, reg, name, version, prov)
+			return
+		}
+		deps.HelmHosted.ServeChart(c, reg, name, version, prov)
 	})
 
 	g.POST("/api/charts", func(c *gin.Context) {
+		if helmRefuseMirrorWrite(c) {
+			return
+		}
 		if h, ok := helmHostedFor(c, deps); ok {
 			h.HandleUpload(c)
 		}
 	})
 	g.DELETE("/api/charts/:name/:version", func(c *gin.Context) {
+		if helmRefuseMirrorWrite(c) {
+			return
+		}
 		if h, ok := helmHostedFor(c, deps); ok {
 			h.HandleDelete(c, c.Param("name"), c.Param("version"))
 		}
@@ -103,12 +120,30 @@ func helmMethodNotAllowed(allow string) gin.HandlerFunc {
 }
 
 // helmHostedFor returns the hosted handler of the resolved registry, writing
-// a 404 when the registry is not a hosted one this build can serve: a classic
-// chart repository is a hosted registry's view, and a mirror has none.
+// a 404 when the registry is not a hosted one this build can serve: an OCI
+// mirror has no classic chart repository.
 func helmHostedFor(c *gin.Context, deps Deps) (HelmHosted, bool) {
 	if RegistryFrom(c).Kind != registries.KindHosted || deps.HelmHosted == nil {
 		c.String(http.StatusNotFound, "not found")
 		return nil, false
 	}
 	return deps.HelmHosted, true
+}
+
+// helmHostedAvailable reports whether the resolved registry is a hosted one
+// with a handler, writing a 404 when it is not.
+func helmHostedAvailable(c *gin.Context, deps Deps) bool {
+	_, ok := helmHostedFor(c, deps)
+	return ok
+}
+
+// helmRefuseMirrorWrite answers a ChartMuseum-style upload or delete to a
+// classic mirror with a 405 and reports whether it did: a mirror is a
+// read-only copy of its upstream.
+func helmRefuseMirrorWrite(c *gin.Context) bool {
+	if !helmClassicMirror(RegistryFrom(c)) {
+		return false
+	}
+	helmMethodNotAllowed("GET, HEAD")(c)
+	return true
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,9 +43,13 @@ type createRegistryRequest struct {
 	// scanned or held by policy first; changing it is audited). A Helm
 	// registry accepts "oci": true, which gives it a hostname for helm push
 	// and helm pull oci:// (without it the registry is a path-addressed
-	// classic chart repository at /helm/{slug}/ only; either way it has the
-	// classic repository), and, when hosted, "gc_grace_hours" and
-	// "untagged_retention_days".
+	// classic chart repository at /helm/{slug}/ only; either way a hosted
+	// registry has the classic repository), and, when hosted,
+	// "gc_grace_hours" and "untagged_retention_days". A classic Helm mirror
+	// (a mirror without "oci") accepts "merge_pruned_versions": true, which
+	// makes its index also list cached versions the upstream no longer
+	// lists, and "chart_hosts", a list of other hosts the upstream's index may
+	// point chart downloads at; both changes are audited.
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
 	UpstreamURL string `json:"upstream_url"`
@@ -290,6 +295,9 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if created.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
 		}
+		if created.Ecosystem == registries.Helm {
+			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
+		}
 		c.JSON(http.StatusCreated, created)
 	}
 }
@@ -473,6 +481,13 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.Settings != nil && !checkRegistrySettings(c, current.Ecosystem, current.Kind, req.Settings) {
 			return
 		}
+		if req.Settings != nil && current.Ecosystem == registries.Helm {
+			wasOCI, _ := current.Settings[registries.SettingHelmOCI].(bool)
+			if isOCI, _ := req.Settings[registries.SettingHelmOCI].(bool); isOCI != wasOCI {
+				validationFailure(c, "settings."+registries.SettingHelmOCI, "cannot be changed after the registry is created")
+				return
+			}
+		}
 		u := registries.Update{
 			Settings: req.Settings, UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
 			RetentionDays: req.RetentionDays, StrictMode: req.StrictMode,
@@ -519,7 +534,26 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			mode != registries.DockerBlobFetchMode(current.Settings) {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, updated, " blob_fetch_mode="+mode)
 		}
+		if updated.Ecosystem == registries.Helm {
+			auditHelmMirrorSettings(c, deps, current, updated)
+		}
 		c.JSON(http.StatusOK, updated)
+	}
+}
+
+// auditHelmMirrorSettings records a change to the settings of a classic Helm
+// mirror that widen what it lists or fetches: merge_pruned_versions and
+// chart_hosts. before is the zero Registry for a new registry, whose values
+// are recorded when they differ from the defaults.
+func auditHelmMirrorSettings(c *gin.Context, deps Deps, before, after registries.Registry) {
+	if after.Kind != registries.KindMirror {
+		return
+	}
+	if on := registries.HelmMergePrunedVersions(after.Settings); on != registries.HelmMergePrunedVersions(before.Settings) {
+		recordRegistryAudit(c, deps, audit.ActionRegistryMergePruned, after, " merge_pruned_versions="+strconv.FormatBool(on))
+	}
+	if hosts := registries.HelmChartHosts(after.Settings); !slices.Equal(hosts, registries.HelmChartHosts(before.Settings)) {
+		recordRegistryAudit(c, deps, audit.ActionRegistryChartHosts, after, " chart_hosts="+strings.Join(hosts, ","))
 	}
 }
 

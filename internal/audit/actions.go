@@ -47,6 +47,8 @@ const (
 	ActionRegistryRetentionPurge     = "registry.retention_purge"
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionRegistryBlobFetchMode      = "registry.blob_fetch_mode"
+	ActionRegistryMergePruned        = "registry.merge_pruned_versions"
+	ActionRegistryChartHosts         = "registry.chart_hosts"
 	ActionReservationAdd             = "registry.reservation_add"
 	ActionReservationRemove          = "registry.reservation_remove"
 	ActionHostedPublish              = "hosted.publish"
