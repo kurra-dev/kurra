@@ -1,7 +1,7 @@
 ##@ Client matrix (real clients in containers)
 
 # Regression checks driven by real clients (mvn, gradle, dotnet, go,
-# crane, terraform, npm, pip, twine, uv, cargo, gem, bundler, ...) in containers. Containers and networks are
+# crane, terraform, npm, pip, twine, uv, cargo, gem, bundler, composer, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
 # (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -66,3 +66,7 @@ test-clients-rubygems: ## gem + Bundler: hosted push/install/yank/remove/restore
 .PHONY: test-clients-gomod
 test-clients-gomod: ## go (two versions): hosted upload/get/retract/remove/restore, strict mode, mirror credential and deny, oversize 413
 	./tests/scripts/matrix/gomod.sh
+
+.PHONY: test-clients-composer
+test-clients-composer: ## composer 2: hosted upload/install/abandoned/remove/restore, dev supersede, strict mode, mirror credential and deny, oversize 413
+	./tests/scripts/matrix/composer.sh
