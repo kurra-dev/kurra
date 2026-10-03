@@ -160,7 +160,10 @@ leaves a registry, and it is a soft delete:
   version. The version cannot be published again, under any repository, until an
   administrator **restores** it
   (`POST /registries/{id}/helm-charts/restore`): that brings every manifest back
-  within the registry's `retention_days` and clears the tombstone.
+  within the registry's `retention_days` and clears the tombstone; after that
+  period, or after a purge, a restore is a `409`. The version is compared
+  without its build metadata, so removing `1.0.0+build.1` also refuses `1.0.0`
+  and `1.0.0+build.2`, and a restore may name any of those spellings.
 - **Purge** (`POST .../helm-charts/purge`, `registries:hard_delete`) deletes the
   removed version's manifests for good and turns its tombstone permanent: it can
   never be restored or published again. The registry's garbage collection does
