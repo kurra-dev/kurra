@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -26,10 +27,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -70,6 +73,9 @@ type Handler struct {
 	Store   mavenpackage.Store
 	Gateway *cache.Gateway
 	Usage   usage.Store
+	// Governance audits every write, refused attempts included, and meters
+	// downloads. Nil skips both; downloads are then metered through Usage.
+	Governance hosted.Governance
 	// Entitlement gates deploys behind entitlement.FeatureHostedRegistry;
 	// see requireHostedLicensed. Reads and the admin removal are never
 	// gated. Required: a nil Entitlement is a caller bug, not "unlicensed."
@@ -200,26 +206,95 @@ func contentType(path string) string {
 }
 
 // setDigestHeaders adds the x-checksum headers Maven Resolver reads instead of
-// fetching the sidecars, and a strong ETag.
+// fetching the sidecars.
 func setDigestHeaders(c *gin.Context, sha1Hex, md5Hex, sha256Hex, sha512Hex string) {
 	c.Header("x-checksum-sha1", sha1Hex)
 	c.Header("x-checksum-md5", md5Hex)
 	c.Header("x-checksum-sha256", sha256Hex)
 	c.Header("x-checksum-sha512", sha512Hex)
-	c.Header("ETag", `"`+sha256Hex+`"`)
 }
 
-// notModified answers 304 when the request's If-None-Match names the ETag.
-func notModified(c *gin.Context, sha256Hex string) bool {
-	for _, tag := range strings.Split(c.GetHeader("If-None-Match"), ",") {
-		tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
-		if tag == `"`+sha256Hex+`"` {
-			c.Status(http.StatusNotModified)
-			c.Writer.WriteHeaderNow()
-			return true
-		}
+// fileETag is the strong entity tag of a deployed file: its sha256. A
+// checksum sidecar is a different representation and has a tag of its own.
+func fileETag(sha256Hex, sidecarAlgo string) string {
+	if sidecarAlgo != "" {
+		return `"` + sha256Hex + "-" + sidecarAlgo + `"`
 	}
-	return false
+	return `"` + sha256Hex + `"`
+}
+
+// lastModified is when a file last changed for readers: the later of its own
+// creation and the moment its version became available.
+func lastModified(v mavenpackage.Version, f mavenpackage.File) time.Time {
+	t := f.CreatedAt
+	if v.PublishedAt != nil && v.PublishedAt.After(t) {
+		t = *v.PublishedAt
+	}
+	return t.UTC().Truncate(time.Second)
+}
+
+// Cache-Control of what hosted Maven serves. A removal or a regenerated
+// maven-metadata.xml must reach clients that revalidate, so neither is
+// shared-cacheable.
+const (
+	cacheFiles    = "private"
+	cacheMetadata = "private, no-cache"
+)
+
+// meterRead records a download through the governance seam, or the usage
+// recorder when there is none. A request that served no bytes (HEAD, 304, a
+// miss) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+	if bytes <= 0 {
+		return
+	}
+	ctx := c.Request.Context()
+	if e.Governance != nil {
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		return
+	}
+	if e.Usage == nil {
+		return
+	}
+	if err := e.Usage.RecordRequest(ctx, reg.TenantID, mavenPublishedEcosystem, bytes, true); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
+}
+
+// principalActor identifies the caller in an audit record.
+func principalActor(p auth.Principal) string {
+	if p.UserID != "" {
+		return p.UserID
+	}
+	if p.TokenID != "" {
+		return "token:" + p.TokenID
+	}
+	return ""
+}
+
+// auditText bounds text the client supplied before it reaches the audit line.
+func auditText(s string) string {
+	const limit = 256
+	if len(s) > limit {
+		return s[:limit]
+	}
+	return s
+}
+
+// report records ev through the governance seam. An audit failure is logged:
+// it cannot undo the write that already happened.
+func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event) {
+	if e.Governance == nil {
+		return
+	}
+	ev.Registry = reg
+	ev.Actor = principalActor(p)
+	ev.OrganizationID = p.OrganizationID
+	ev.Name = auditText(ev.Name)
+	ev.Version = auditText(ev.Version)
+	if err := e.Governance.Report(context.WithoutCancel(ctx), ev); err != nil {
+		slog.WarnContext(ctx, "maven hosted audit record failed", "kind", string(ev.Kind), "name", ev.Name, "err", err)
+	}
 }
 
 // ServeFile serves a GET or HEAD of path from the hosted registry reg: a
@@ -258,50 +333,95 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 	}
 
 	setDigestHeaders(c, f.SHA1, f.MD5, f.ContentDigest, f.SHA512)
-	if notModified(c, f.ContentDigest) {
-		return
-	}
+	c.Header("Cache-Control", cacheFiles)
+	modified := lastModified(v, f)
 	if p.Checksum != "" {
-		body := checksumOf(f, p.Checksum)
-		c.Header("Content-Type", "text/plain")
-		c.Header("Content-Length", strconv.Itoa(len(body)))
-		if c.Request.Method == http.MethodHead {
-			c.Status(http.StatusOK)
-			c.Writer.WriteHeaderNow()
-			return
-		}
-		c.String(http.StatusOK, "%s", body)
+		// A sidecar is small: it answers conditional, HEAD and Range requests
+		// like any buffered body.
+		api.ServeBuffered(c, "text/plain", fileETag(f.ContentDigest, p.Checksum), modified, []byte(checksumOf(f, p.Checksum)))
 		return
 	}
 
 	c.Header("Content-Type", contentType(p.Filename))
-	c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
+	c.Header("Accept-Ranges", "bytes")
+	if api.WriteNotModified(c, fileETag(f.ContentDigest, ""), modified) {
+		return
+	}
+	name := p.GroupID + ":" + p.ArtifactID
+	principal := api.PrincipalFrom(c)
+	art := blobArtifact(reg, p.GroupID, p.ArtifactID, v.Version, p.FilePath, f.ContentDigest)
+
 	if c.Request.Method == http.MethodHead {
+		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
+		if err != nil || !present {
+			if err == nil {
+				err = storage.ErrNotFound
+			}
+			e.readFailed(c, p.FilePath, err)
+			return
+		}
+		c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
 		c.Status(http.StatusOK)
 		c.Writer.WriteHeaderNow()
 		return
 	}
-	principal := api.PrincipalFrom(c)
-	rc, err := e.Gateway.GetDirect(ctx, principal, blobArtifact(reg, p.GroupID, p.ArtifactID, v.Version, p.FilePath, f.ContentDigest))
-	switch {
-	case api.IsBucketNotConfigured(err):
-		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
-		return
-	case err != nil:
-		// A ready file whose object cannot be read is damage or an outage,
-		// not an absent file: a 404 would make Maven try the next repository.
-		slog.WarnContext(ctx, "maven hosted file read failed", "path", p.FilePath, "err", err)
-		c.String(http.StatusBadGateway, "file storage unavailable")
+
+	rc, err := e.Gateway.GetDirect(ctx, principal, art)
+	if err != nil {
+		e.readFailed(c, p.FilePath, err)
 		return
 	}
 	defer func() { _ = rc.Close() }()
 
+	if c.GetHeader("Range") != "" {
+		e.serveRange(c, reg, name, v.Version, f, modified, rc)
+		return
+	}
+	c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(ctx, "maven deployed file copy interrupted", "path", p.FilePath, "err", copyErr)
 	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, mavenPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
+	e.meterRead(c, reg, name, v.Version, n)
+}
+
+// readFailed answers a failed read of a ready file's object. A ready file
+// whose object cannot be read is damage or an outage, not an absent file: a
+// 404 would make Maven try the next repository.
+func (e *Handler) readFailed(c *gin.Context, path string, err error) {
+	c.Writer.Header().Del("ETag")
+	c.Writer.Header().Del("Last-Modified")
+	if api.IsBucketNotConfigured(err) {
+		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+		return
+	}
+	slog.WarnContext(c.Request.Context(), "maven hosted file read failed", "path", path, "err", err)
+	c.String(http.StatusBadGateway, "file storage unavailable")
+}
+
+// serveRange answers a Range or If-Range request: the object is copied to a
+// temporary file, which http.ServeContent can seek, because storage streams
+// whole objects. A plain GET streams straight through.
+func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, name, version string, f mavenpackage.File, modified time.Time, rc io.Reader) {
+	ctx := c.Request.Context()
+	tmp, err := os.CreateTemp("", "kurra-maven-range-*")
+	if err != nil {
+		e.readFailed(c, f.Path, err)
+		return
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+	n, err := io.Copy(tmp, io.LimitReader(rc, f.SizeBytes+1))
+	if err != nil || n != f.SizeBytes {
+		slog.WarnContext(ctx, "maven hosted range spool incomplete", "path", f.Path, "got", n, "want", f.SizeBytes, "err", err)
+		e.readFailed(c, f.Path, errors.New("object does not match its recorded size"))
+		return
+	}
+	http.ServeContent(c.Writer, c.Request, "", modified, tmp)
+	if status := c.Writer.Status(); status == http.StatusOK || status == http.StatusPartialContent {
+		e.meterRead(c, reg, name, version, int64(max(c.Writer.Size(), 0)))
 	}
 }
 
@@ -325,19 +445,18 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, p maven
 		return
 	}
 
+	// The document and its checksums come from one generation, so a body and
+	// the checksum fetched next never straddle a deploy. The strong ETag is
+	// the document's digest: it changes exactly when a listed version, the
+	// latest build or a plugin entry does.
 	setDigestHeaders(c, g.sha1, g.md5, g.sha256, g.sha512)
-	body, mediaType := g.body, "application/xml"
+	c.Header("Cache-Control", cacheMetadata)
+	modified := doc.modified()
 	if p.Checksum != "" {
-		body, mediaType = []byte(g.checksum(p.Checksum)), "text/plain"
-	}
-	c.Header("Content-Type", mediaType)
-	c.Header("Content-Length", strconv.Itoa(len(body)))
-	if c.Request.Method == http.MethodHead {
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
+		api.ServeBuffered(c, "text/plain", fileETag(g.sha256, p.Checksum), modified, []byte(g.checksum(p.Checksum)))
 		return
 	}
-	c.Data(http.StatusOK, mediaType, body)
+	api.ServeBuffered(c, "application/xml", fileETag(g.sha256, ""), modified, g.body)
 }
 
 // metadataFor builds the document at the directory dirs (the path without

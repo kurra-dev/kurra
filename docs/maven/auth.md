@@ -1,18 +1,23 @@
 # Maven: authentication and authorization
 
-`withMavenAuth` requires HTTP Basic (password = kurra token): the
+`withMavenAuth` takes the kurra token from the HTTP Basic password: the
 long-established `~/.m2/settings.xml` `<server><username>/<password>`
 convention Maven's `wagon-http` transport sends for a private repository, and
-the `credentials { username; password }` Gradle sends. Maven and Gradle send
-credentials only after a challenge, so a 401 carries
+the `credentials { username; password }` Gradle sends. It also accepts a
+`Bearer` header (Gradle's `HttpHeaderCredentials`, Maven's `<httpHeaders>`) and a
+Basic header whose password is empty and whose user name is the token. Maven and
+Gradle send credentials only after a challenge, so a 401 carries
 `WWW-Authenticate: Basic realm="kurra"`; Maven sends the credentials of a `PUT`
-without waiting for one. The token is the password and the username is ignored.
+without waiting for one, and a Bearer header is sent from the start. With Basic the
+token is the password and the username is ignored.
 
 After authentication every request is resolved to the tenant's registry with the
 slug in the path (`api.ResolveRegistry`): a registry of another tenant, an unknown
 slug and a removed registry are all a 404 in plain text. A write (`PUT`) needs the
 `maven:publish` permission (403 without it, plain text), also on a mirror, where
-the answer for a token that has it is 405; a read needs only a valid token. A
+the answer for a token that has it is 405; a read needs only a valid token. The
+write permission is checked in the hosted handler, not by the resolver, so the
+refused attempt is audited with the coordinates it named. A
 deploy also needs the hosted-registry license (403 with a plain-text body saying
 so); reads, the generated metadata and the admin removal do not.
 
@@ -20,7 +25,8 @@ The writer lease of a staged version is held by the token that deployed it (the
 session or the user when a request has no token id), so two pipelines that may
 deploy one version at the same time must use different tokens. The admin routes
 use the admin API's Bearer credential: removing a version needs `maven:publish`
-and promoting one needs `registries:admin`, on the tenant the token belongs to.
+and promoting one needs `registries:admin`, on the tenant the token belongs to;
+both check the permission after the registry is found, so a refusal is audited.
 
 ## Signing keys
 

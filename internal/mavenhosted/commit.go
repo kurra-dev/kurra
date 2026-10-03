@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -94,6 +97,10 @@ func (e *Handler) putPlugins(c *gin.Context, reg registries.Registry, groupID st
 		e.storageFailed(c, "plugins "+groupID, err)
 		return false
 	}
+	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
+		Kind: hosted.EventChange, Action: audit.ActionHostedDeployFile, Name: groupID, Outcome: hosted.OutcomeSuccess,
+		Detail: "file=" + strconv.Quote(mavenpackage.MetadataFile) + " kind=plugins entries=" + strconv.Itoa(len(plugins)),
+	})
 	return true
 }
 
@@ -141,6 +148,9 @@ func (e *Handler) commitVersions(c *gin.Context, reg registries.Registry, doc me
 		c.String(http.StatusConflict, "version "+strings.Join(result.Conflicts, ", ")+" being deployed by another principal; use a distinct token per pipeline")
 		return
 	}
+	for _, version := range result.Promoted {
+		e.reportAvailable(c, reg, groupID+":"+artifactID, version, "committed=true")
+	}
 	msg := "metadata accepted"
 	if len(result.Promoted) > 0 {
 		msg += "; available: " + strings.Join(result.Promoted, ", ")
@@ -177,6 +187,7 @@ func (e *Handler) commitSnapshot(c *gin.Context, reg registries.Registry, doc me
 		return
 	}
 	if promoted {
+		e.reportAvailable(c, reg, groupID+":"+artifactID, version, "snapshot_build="+strconv.Quote(commit.Timestamp)+"-"+strconv.Itoa(commit.Number))
 		c.String(http.StatusCreated, "metadata accepted; snapshot build available")
 		return
 	}

@@ -11,20 +11,33 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 )
 
-// withMavenAuth requires a token as the HTTP Basic password — the
-// ~/.m2/settings.xml <server><username>/<password> convention that
-// Maven's wagon-http transport sends for a private repository. Unlike
-// nuget.go's bearer choice (see tests/nuget/README.md's caveat), this one
-// is a well-established convention; still unverified against a real `mvn`
-// in this environment (see tests/maven/README.md). Maven and Gradle send
-// GET credentials only after a challenge, so 401s carry one.
+// mavenToken extracts the token a Maven or Gradle client sends: the HTTP
+// Basic password (the ~/.m2/settings.xml <server><username>/<password> pair
+// and Gradle's credentials block), a Bearer header (Gradle's
+// HttpHeaderCredentials, Maven's <httpHeaders> configuration), or, for tools
+// that put a token in the user name, a Basic header with an empty password.
+func mavenToken(r *http.Request) (string, bool) {
+	if token, ok := bearerToken(r); ok {
+		return token, true
+	}
+	user, password, ok := r.BasicAuth()
+	if ok && password == "" {
+		return user, true
+	}
+	return password, ok
+}
+
+// withMavenAuth requires a token per mavenToken. Maven and Gradle send GET
+// credentials only after a challenge, so 401s carry a Basic one; a Bearer
+// header is sent without one.
 func withMavenAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withTokenChallenge(tokens, resolver, basicPasswordToken, basicChallenge)
+	return withTokenChallenge(tokens, resolver, mavenToken, basicChallenge)
 }
 
 // mavenIsMetadataPath reports whether path's filename is maven-metadata.xml
@@ -95,7 +108,7 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/maven/:slug",
 		withMavenAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Maven, "slug", asText),
+		ResolveRegistry(deps.RegistryResolver, registries.Maven, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The registry root is a route too, so /maven/<slug> is answered by the
 	// slug lookup and not redirected to a trailing-slash path.
@@ -123,8 +136,13 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 // @Description	deployed, with x-checksum headers, and maven-metadata.xml is generated from the
 // @Description	versions that are available: versions of the artifact in Maven's version order,
 // @Description	the latest ready build of a snapshot, the plugin prefixes of a group. A version
-// @Description	still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. HEAD is
-// @Description	answered with the same headers. A mirror works from its own upstream URL and
+// @Description	still being deployed is invisible (404). `.meta/prefixes.txt` is a 404. Every
+// @Description	response carries a strong ETag (a file's sha256; the digest of a generated
+// @Description	document, or of a checksum, with its own tag) and Last-Modified, so
+// @Description	If-None-Match and If-Modified-Since answer 304; a file answers Range and
+// @Description	If-Range with 206 (Accept-Ranges: bytes). HEAD is answered with the same
+// @Description	headers. The token is the Basic password, a Bearer header, or the user name of a
+// @Description	Basic header with an empty password; a 401 carries a Basic challenge. A mirror works from its own upstream URL and
 // @Description	upstream credential: maven-metadata.xml (and its checksums) and `.meta/` files
 // @Description	are live-proxied unmodified (denied prefixes stay listed in a passed-through
 // @Description	prefixes.txt, and are refused when requested), served stale when the upstream is
@@ -141,6 +159,8 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			path	path	string	true	"Maven 2 repository layout path"
 // @Success		200	{object}	object	"maven-metadata.xml, or the requested jar/pom/checksum bytes"
+// @Success		206	{object}	object	"the requested range of a hosted file"
+// @Success		304	"not modified: the validators match"
 // @Failure		400	{string}	string	"invalid maven path"
 // @Failure		401	{string}	string	"missing or invalid token; carries a Basic challenge"
 // @Failure		403	{string}	string	"group or artifact reserved by a hosted registry"
@@ -290,12 +310,14 @@ func serveMavenMirror(c *gin.Context, deps Deps, reg registries.Registry, path s
 //
 // @Summary		Maven 2 repository protocol, headers only
 // @Description	On a hosted registry the same headers as GET (Content-Length, Content-Type,
-// @Description	ETag and the x-checksum headers) without the body. A mirror answers 404.
+// @Description	ETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,
+// @Description	and 304 for matching validators. A mirror answers 404.
 // @Tags			maven
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			path	path	string	true	"Maven 2 repository layout path"
 // @Success		200	{string}	string	"headers only"
+// @Success		304	"not modified: the validators match"
 // @Failure		400	{string}	string	"invalid maven path"
 // @Failure		404	{string}	string	"unknown registry, or nothing at the path"
 // @Router			/maven/{slug}/{path} [head]
@@ -315,12 +337,17 @@ func mavenHeadHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// mavenPutHandler dispatches a deploy to the hosted registry's handler. A
-// mirror takes no writes. The maven:publish permission was already checked by
-// ResolveRegistry.
+// mavenPutHandler dispatches a deploy to the hosted registry's handler, which
+// checks the maven:publish permission itself so a refused deploy is audited. A
+// mirror takes no writes: nothing is audited for it, but the permission still
+// decides between 403 and 405.
 func mavenPutHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if RegistryFrom(c).Kind != registries.KindHosted || deps.MavenHosted == nil {
+			if !HasPermission(PrincipalFrom(c), rbac.PermissionMavenPublish) {
+				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionMavenPublish)+" permission")
+				return
+			}
 			c.Header("Allow", "GET")
 			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be deployed to")
 			return
@@ -330,15 +357,21 @@ func mavenPutHandler(deps Deps) gin.HandlerFunc {
 }
 
 // mavenUnsupportedHandler answers a method the Maven layout does not use with
-// a 405 that names the ones the registry has.
+// a 405 that names the ones the registry has. A hosted registry audits the
+// attempt; on a mirror the permission still decides between 403 and 405.
 func mavenUnsupportedHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if RegistryFrom(c).Kind == registries.KindHosted && deps.MavenHosted != nil {
-			c.Header("Allow", "GET, HEAD, PUT")
-		} else {
-			c.Header("Allow", "GET")
+		reg := RegistryFrom(c)
+		if reg.Kind == registries.KindHosted && deps.MavenHosted != nil {
+			deps.MavenHosted.ServeUnsupported(c, reg)
+			return
 		}
-		c.String(http.StatusMethodNotAllowed, "method not allowed")
+		if !HasPermission(PrincipalFrom(c), rbac.PermissionMavenPublish) {
+			c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionMavenPublish)+" permission")
+			return
+		}
+		c.Header("Allow", "GET")
+		c.String(http.StatusMethodNotAllowed, "this registry is a mirror and takes no writes")
 	}
 }
 

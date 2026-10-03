@@ -77,6 +77,8 @@ type resolveConfig struct {
 	writeError     func(c *gin.Context, status int, code, message string)
 	readOnly       bool
 	skipPermission bool
+	// skipWritePermission skips the check for write methods only.
+	skipWritePermission bool
 }
 
 // ResolveOption adjusts ResolveRegistry.
@@ -106,6 +108,14 @@ func AsReadRequest() ResolveOption {
 // request is still resolved and authenticated.
 func WithHandlerPermissions() ResolveOption {
 	return func(cfg *resolveConfig) { cfg.skipPermission = true }
+}
+
+// WithHandlerWritePermissions is WithHandlerPermissions for write methods
+// only: reads (GET, HEAD, OPTIONS) still need the ecosystem's read
+// permission, and the handler checks the write permission itself so it can
+// audit a refused attempt.
+func WithHandlerWritePermissions() ResolveOption {
+	return func(cfg *resolveConfig) { cfg.skipWritePermission = true }
 }
 
 // ResolveRegistry is middleware for path-addressed registry routes such as
@@ -147,7 +157,9 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		if cfg.readOnly {
 			method = http.MethodGet
 		}
-		if perm := RegistryPermission(ecosystem, method); !cfg.skipPermission && perm != "" && !HasPermission(principal, perm) {
+		isRead := method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+		skip := cfg.skipPermission || cfg.skipWritePermission && !isRead
+		if perm := RegistryPermission(ecosystem, method); !skip && perm != "" && !HasPermission(principal, perm) {
 			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
 		}

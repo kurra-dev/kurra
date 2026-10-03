@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -135,15 +136,18 @@ func spoolBody(c *gin.Context, limit int64) (*spooled, bool) {
 // @Description	(.sigstore.json) are stored and served as deployed. The registry's version policy
 // @Description	decides whether release or snapshot versions are accepted, and its signature
 // @Description	policy whether a version needs verified signatures before it becomes available.
-// @Description	A request without a valid token gets 401 with a Basic challenge. The
-// @Description	hosted-registry license is required; a mirror answers 405.
+// @Description	A request without a valid token gets 401 with a Basic challenge. The token
+// @Description	needs the maven:publish permission (403 otherwise) and the hosted-registry
+// @Description	license is required; a mirror answers 405. Every attempt is audited: each file
+// @Description	stored (and one found already stored), the version becoming available, and each
+// @Description	refusal with the coordinates it named and the reason given.
 // @Tags			maven
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			path	path	string	true	"Maven 2 repository layout path"
 // @Success		201	{string}	string	"deployed"
 // @Failure		400	{string}	string	"invalid path, checksum or metadata, a version the registry does not accept, or a signature that does not verify"
-// @Failure		403	{string}	string	"not licensed"
+// @Failure		403	{string}	string	"missing the maven:publish permission, or not licensed"
 // @Failure		404	{string}	string	"unknown registry"
 // @Failure		405	{string}	string	"the registry is a mirror"
 // @Failure		409	{string}	string	"different bytes at a published path, a removed version, or a version deployed by another principal"
@@ -151,11 +155,13 @@ func spoolBody(c *gin.Context, limit int64) (*spooled, bool) {
 // @Failure		503	{string}	string	"a deploy of this file is in progress"
 // @Router			/maven/{slug}/{path} [put]
 func (e *Handler) HandlePut(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
-		return
-	}
 	reg := api.RegistryFrom(c)
 	p, err := mavenpackage.ParsePath(strings.Trim(c.Param("path"), "/"))
+	name, version := coordinates(p)
+	defer e.auditWrites(c, reg, opDeploy, name, version)()
+	if !requirePublishPermission(c) || !e.requireHostedLicensed(c) {
+		return
+	}
 	if err != nil {
 		c.String(http.StatusBadRequest, "invalid maven path")
 		return
@@ -240,11 +246,18 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 	claim, err := e.Store.ClaimFile(ctx, reg.TenantID, reg.ID, req)
 	switch {
 	case err == nil:
-		if !e.writeClaimedFile(c, reg, p, claim, sp, promotionCheck(reg)) {
+		promoted, ok := e.writeClaimedFile(c, reg, p, claim, sp, promotionCheck(reg))
+		if !ok {
 			return
+		}
+		e.reportFile(c, reg, p, file, true)
+		if promoted {
+			name, version := coordinates(p)
+			e.reportAvailable(c, reg, name, version, "committed=true last_file="+strconv.Quote(auditText(p.FilePath)))
 		}
 	case errors.Is(err, mavenpackage.ErrUnchanged):
 		// A re-run of an interrupted deploy: nothing to write.
+		e.reportFile(c, reg, p, file, false)
 	default:
 		e.claimFailed(c, p, err)
 		return
@@ -261,8 +274,9 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 
 // writeClaimedFile writes the spooled bytes to their content-addressed key
 // with no transaction or lock held and completes the claim. It answers the
-// request and returns false on failure.
-func (e *Handler) writeClaimedFile(c *gin.Context, reg registries.Registry, p mavenpackage.Path, claim mavenpackage.Claim, sp *spooled, check mavenpackage.PromotionCheck) bool {
+// request and returns ok false on failure; promoted says the completed file was
+// the last one a committed version waited for, so it became available.
+func (e *Handler) writeClaimedFile(c *gin.Context, reg registries.Registry, p mavenpackage.Path, claim mavenpackage.Claim, sp *spooled, check mavenpackage.PromotionCheck) (promoted, ok bool) {
 	ctx := c.Request.Context()
 	principal := api.PrincipalFrom(c)
 	// PutBlob leaves an existing object at the content-addressed key alone and
@@ -278,13 +292,14 @@ func (e *Handler) writeClaimedFile(c *gin.Context, reg registries.Registry, p ma
 	if err != nil {
 		e.Store.AbandonFile(context.WithoutCancel(ctx), claim)
 		e.storageFailed(c, "deploy "+p.FilePath, err)
-		return false
+		return false, false
 	}
-	if _, err := e.Store.CompleteFile(ctx, claim, check); err != nil {
+	done, err := e.Store.CompleteFile(ctx, claim, check)
+	if err != nil {
 		e.claimFailed(c, p, err)
-		return false
+		return false, false
 	}
-	return true
+	return done.Promoted, true
 }
 
 // sha512SRI converts a hex sha512 to the base64 form of a subresource

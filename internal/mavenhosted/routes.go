@@ -3,12 +3,15 @@ package mavenhosted
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -24,19 +27,36 @@ type RegistryLookup interface {
 // way to say a version is complete other than uploading maven-metadata.xml, so
 // removing a version and promoting one by hand are genuine /api/v1 admin
 // routes, not ecosystem adapter routes. Neither is license-gated, so a lapsed
-// organization can still remove what it deployed.
+// organization can still remove what it deployed. The permission checks are in
+// the handlers, so a refused attempt is audited with the registry it named.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
 	}
 	pkgs := admin.Group("/tenants/:tenant_id/registries/:registry_id/maven-packages")
-	pkgs.DELETE("/:group_id/:artifact_id/:version",
-		api.RequireAdminPermission(rbac.PermissionMavenPublish),
-		e.deleteVersionHandler(regs))
+	pkgs.DELETE("/:group_id/:artifact_id/:version", e.deleteVersionHandler(regs))
 	// The action rides on the version segment, as in .../1.0.0:promote.
-	pkgs.POST("/:group_id/:artifact_id/:version_action",
-		api.RequireAdminPermission(rbac.PermissionRegistriesAdmin),
-		e.versionActionHandler(regs))
+	pkgs.POST("/:group_id/:artifact_id/:version_action", e.versionActionHandler(regs))
+}
+
+// adminRefuse answers a refused admin write in the admin API's error envelope
+// and audits the attempt as having changed nothing.
+func (e *Handler) adminRefuse(c *gin.Context, reg registries.Registry, op, name, version string, status int, code, message string) {
+	api.WriteError(c, status, code, message)
+	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
+		Kind: hosted.EventRefused, Name: name, Version: version, Outcome: outcomeFor(status),
+		Detail: "operation=" + strconv.Quote(op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(auditText(message)),
+	})
+}
+
+// adminPermitted answers 403 and audits the attempt unless the principal holds
+// perm.
+func (e *Handler) adminPermitted(c *gin.Context, reg registries.Registry, perm rbac.Permission, op, name, version string) bool {
+	if api.HasPermission(api.PrincipalFrom(c), perm) {
+		return true
+	}
+	e.adminRefuse(c, reg, op, name, version, http.StatusForbidden, api.CodeForbidden, "insufficient permission: "+string(perm)+" is required")
+	return false
 }
 
 // hostedMavenRegistry loads the hosted Maven registry of the request, writing
@@ -72,7 +92,8 @@ func hostedMavenRegistry(c *gin.Context, regs RegistryLookup) (registries.Regist
 // @Description	the only way to remove a deployed version. Clients that already downloaded the
 // @Description	version keep their copy, and a client that cached the 404 keeps it until its
 // @Description	update interval passes or it runs with `-U`. Not gated on the hosted-registry
-// @Description	license, so a lapsed organization can still remove its versions.
+// @Description	license, so a lapsed organization can still remove its versions. Every
+// @Description	attempt is audited, a refused one included.
 // @Tags			publish
 // @Produce		json
 // @Security		BearerAuth
@@ -94,15 +115,22 @@ func (e *Handler) deleteVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		principal := api.PrincipalFrom(c)
-		err := e.Store.RemoveVersion(c.Request.Context(), reg.TenantID, reg.ID, c.Param("group_id"), c.Param("artifact_id"), c.Param("version"), principal.UserID, "")
+		groupID, artifactID, version := c.Param("group_id"), c.Param("artifact_id"), c.Param("version")
+		name := groupID + ":" + artifactID
+		if !e.adminPermitted(c, reg, rbac.PermissionMavenPublish, opRemove, name, version) {
+			return
+		}
+		err := e.Store.RemoveVersion(c.Request.Context(), reg.TenantID, reg.ID, groupID, artifactID, version, principal.UserID, "")
 		if errors.Is(err, mavenpackage.ErrNotFound) {
-			api.WriteError(c, http.StatusNotFound, api.CodeNotFound, "no such deployed version")
+			e.adminRefuse(c, reg, opRemove, name, version, http.StatusNotFound, api.CodeNotFound, "no such deployed version")
 			return
 		}
 		if err != nil {
-			api.WriteInternalError(c, err, "remove maven version")
+			slog.ErrorContext(c.Request.Context(), "remove maven version failed", "name", name, "version", version, "err", err)
+			e.adminRefuse(c, reg, opRemove, name, version, http.StatusInternalServerError, api.CodeInternalError, "internal error")
 			return
 		}
+		e.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventDelete, Name: name, Version: version, Outcome: hosted.OutcomeSuccess})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -127,7 +155,8 @@ type PromoteResponse struct {
 // @Description	a signature that does not verify, or a missing or unverified one when the
 // @Description	registry requires signatures, answers 400 and the version stays staged. A
 // @Description	version that is already available is returned unchanged. For a snapshot, every
-// @Description	staged build is promoted. Not gated on the hosted-registry license. The path
+// @Description	staged build is promoted. Not gated on the hosted-registry license. Every
+// @Description	attempt is audited, a refused one included. The path
 // @Description	segment is the version followed by `:promote`, for example `1.0.0:promote`.
 // @Tags			publish
 // @Produce		json
@@ -159,30 +188,40 @@ func (e *Handler) versionActionHandler(regs RegistryLookup) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		principal := api.PrincipalFrom(c)
 		groupID, artifactID := c.Param("group_id"), c.Param("artifact_id")
+		name := groupID + ":" + artifactID
+		if !e.adminPermitted(c, reg, rbac.PermissionRegistriesAdmin, opPromote, name, version) {
+			return
+		}
+		refuse := func(status int, code, message string) {
+			e.adminRefuse(c, reg, opPromote, name, version, status, code, message)
+		}
 
 		if err := e.reverify(ctx, principal, reg, groupID, artifactID, version); err != nil {
-			api.WriteInternalError(c, err, "verify maven signatures")
+			slog.ErrorContext(ctx, "verify maven signatures failed", "name", name, "version", version, "err", err)
+			refuse(http.StatusInternalServerError, api.CodeInternalError, "internal error")
 			return
 		}
 		v, err := e.Store.PromoteVersion(ctx, reg.TenantID, reg.ID, groupID, artifactID, version, principal.UserID, promotionCheck(reg))
 		var refused *mavenpackage.PromotionError
 		switch {
 		case errors.As(err, &refused):
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, refused.Reason)
+			refuse(http.StatusBadRequest, api.CodeBadRequest, refused.Reason)
 			return
 		case errors.Is(err, mavenpackage.ErrNotFound):
-			api.WriteError(c, http.StatusNotFound, api.CodeNotFound, "no such deployed version")
+			refuse(http.StatusNotFound, api.CodeNotFound, "no such deployed version")
 			return
 		case errors.Is(err, mavenpackage.ErrVersionRemoved):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "the version was removed")
+			refuse(http.StatusConflict, api.CodeConflict, "the version was removed")
 			return
 		case errors.Is(err, mavenpackage.ErrPendingFiles):
-			api.WriteError(c, http.StatusConflict, api.CodeConflict, "files of the version are still being written")
+			refuse(http.StatusConflict, api.CodeConflict, "files of the version are still being written")
 			return
 		case err != nil:
-			api.WriteInternalError(c, err, "promote maven version")
+			slog.ErrorContext(ctx, "promote maven version failed", "name", name, "version", version, "err", err)
+			refuse(http.StatusInternalServerError, api.CodeInternalError, "internal error")
 			return
 		}
+		e.reportAvailable(c, reg, name, version, "promoted_by_admin=true")
 		c.JSON(http.StatusOK, PromoteResponse{GroupID: groupID, ArtifactID: artifactID, Version: v.Version, State: v.State})
 	}
 }
