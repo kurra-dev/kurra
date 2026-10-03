@@ -420,13 +420,16 @@ type Deps struct {
 	// nothing caches.
 	DenyInvalidator reservations.Invalidator
 	// MirrorDenier decides which names a mirror registry must refuse
-	// (reserved by a hosted registry or ever hosted in the tenant). The npm
-	// mirror consults it for packuments, versions, tarballs and audits; nil
-	// disables the check.
+	// (reserved by a hosted registry or ever hosted in the tenant). The
+	// mirrors of most ecosystems, Maven included, consult it before any cache
+	// or upstream access; nil disables the check.
 	MirrorDenier MirrorDenier
 	// NpmMaxMetadataBytes caps an npm mirror's buffered upstream metadata
 	// body; zero means registry.DefaultMaxMetadataBytes.
 	NpmMaxMetadataBytes int64
+	// MavenMaxMetadataBytes is the same cap for a Maven mirror's
+	// maven-metadata.xml and its checksums.
+	MavenMaxMetadataBytes int64
 	// SigningKeys backs the public signing keys registered on hosted
 	// registries (internal/signingkeys).
 	SigningKeys signingkeys.Store

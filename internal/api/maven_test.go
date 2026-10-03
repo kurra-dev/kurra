@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -157,11 +156,13 @@ func withTestPrincipal(c *gin.Context) {
 }
 
 // withTestMavenMirror is withTestPrincipal for a request that route
-// resolution resolved to a Maven mirror registry of tenant t1.
-func withTestMavenMirror(c *gin.Context) {
+// resolution resolved to a Maven mirror registry of tenant t1 whose upstream is
+// upstreamURL and whose upstream credential is credentialID (none when empty).
+func withTestMavenMirror(c *gin.Context, upstreamURL, credentialID string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
 		ID: "mirror-1", TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "maven-central",
+		UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID,
 	})
 }
 
@@ -186,11 +187,9 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
 
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -198,7 +197,7 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "path", Value: "/com/google/code/gson/gson/maven-metadata.xml"}}
-		withTestMavenMirror(c)
+		withTestMavenMirror(c, upstream.URL, "")
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -222,13 +221,11 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	const path = "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar"
@@ -238,7 +235,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, req)
 		c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-		withTestMavenMirror(c)
+		withTestMavenMirror(c, upstream.URL, "")
 		callHandler(c, handler)
 
 		if rec.Code != http.StatusOK {
@@ -270,15 +267,14 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 			}))
 			defer upstream.Close()
 			reg := registry.NewManager()
-			reg.Register(&mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-			handler := mavenHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}})
+			handler := mavenHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()})
 
 			const path = "com/acme/lib/1.0/lib-1.0.jar"
 			req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
 			rec := httptest.NewRecorder()
 			c := newTestContext(rec, req)
 			c.Params = gin.Params{{Key: "path", Value: "/" + path}}
-			withTestMavenMirror(c)
+			withTestMavenMirror(c, upstream.URL, "")
 			callHandler(c, handler)
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
@@ -295,7 +291,7 @@ func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Params = gin.Params{{Key: "path", Value: "/../../etc/passwd"}}
-	withTestMavenMirror(c)
+	withTestMavenMirror(c, "http://upstream.invalid", "")
 	callHandler(c, handler)
 
 	if rec.Code != http.StatusBadRequest {
@@ -319,13 +315,11 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	adapter := &mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()}
 	reg := registry.NewManager()
-	reg.Register(adapter)
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 
 	engine := gin.New()
-	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c) }, mavenHandler(deps))
+	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c, upstream.URL, "") }, mavenHandler(deps))
 	return engine, paths
 }
 

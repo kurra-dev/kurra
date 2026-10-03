@@ -2,10 +2,13 @@ package maven
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -197,5 +200,99 @@ func TestAdapterFetch_EscapesPathInURL(t *testing.T) {
 		if gotPath != "/org/foo/bar/1.0/bar-1.0.jar?x=1#y" || gotQuery != "" {
 			t.Fatalf("upstream path = %q query = %q, want the path passed through literally", gotPath, gotQuery)
 		}
+	}
+}
+
+func TestNewForUpstream_TrimsAndNamesTheHost(t *testing.T) {
+	a := NewForUpstream(" https://repo.example.com:8443/releases/ ", nil)
+	if a.Upstream != "https://repo.example.com:8443/releases" {
+		t.Fatalf("Upstream = %q", a.Upstream)
+	}
+	if got := a.UpstreamHost(); got != "repo.example.com:8443" {
+		t.Fatalf("UpstreamHost = %q", got)
+	}
+	if got := a.upstreamURL("org/x/1/x-1.pom"); got != "https://repo.example.com:8443/releases/org/x/1/x-1.pom" {
+		t.Fatalf("upstreamURL = %q", got)
+	}
+}
+
+// A 429 or 503 on a metadata request is an error that carries Retry-After, so
+// the gateway can serve a stale copy or hold off the upstream.
+func TestAdapterFetchMetadata_ThrottleIsAnErrorWithRetryAfter(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "42")
+			w.WriteHeader(status)
+		}))
+		a := NewForUpstream(upstream.URL, upstream.Client())
+		_, err := a.FetchMetadata(context.Background(), registry.Artifact{Ecosystem: "maven", Path: "org/x/maven-metadata.xml"}, nil, "")
+		upstream.Close()
+
+		var st *registry.ErrUpstreamStatus
+		if !errors.As(err, &st) || st.StatusCode != status || st.RetryAfter != 42*time.Second {
+			t.Fatalf("status %d: err = %v, want an ErrUpstreamStatus with Retry-After 42s", status, err)
+		}
+	}
+}
+
+// The credential goes to the upstream's own origin only: a redirect to another
+// origin (here the same host on another port) is followed without it.
+func TestAdapter_CredentialIsNotForwardedToAnotherOrigin(t *testing.T) {
+	var otherAuth, ownAuth atomic.Value
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherAuth.Store(r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte("bytes"))
+	}))
+	defer other.Close()
+	var own *httptest.Server
+	own = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repo/org/x/1/x-1.jar" {
+			ownAuth.Store(r.Header.Get("Authorization"))
+			http.Redirect(w, r, other.URL+"/cdn/x-1.jar", http.StatusFound)
+			return
+		}
+		ownAuth.Store(r.Header.Get("Authorization"))
+		http.Redirect(w, r, own.URL+"/repo/org/x/1/x-1.jar", http.StatusFound)
+	}))
+	defer own.Close()
+
+	a := NewForUpstream(own.URL+"/repo", own.Client())
+	cred := registry.Credential{Scheme: "bearer", Token: "secret"}
+	art := registry.Artifact{Ecosystem: "maven", Path: "org/x/1/x-1.jar"}
+
+	rc, err := a.FetchWithCredential(context.Background(), art, cred)
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	_ = rc.Close()
+	if got, _ := ownAuth.Load().(string); got != "Bearer secret" {
+		t.Fatalf("the upstream saw Authorization %q, want its credential", got)
+	}
+	if got, _ := otherAuth.Load().(string); got != "" {
+		t.Fatalf("another origin saw Authorization %q after a redirect", got)
+	}
+}
+
+// A redirect within the upstream's origin keeps the credential.
+func TestAdapter_CredentialIsKeptOnASameOriginRedirect(t *testing.T) {
+	var finalAuth atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repo/a.jar" {
+			http.Redirect(w, r, "/repo/b.jar", http.StatusFound)
+			return
+		}
+		finalAuth.Store(r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte("bytes"))
+	}))
+	defer upstream.Close()
+
+	a := NewForUpstream(upstream.URL+"/repo", upstream.Client())
+	rc, err := a.FetchWithCredential(context.Background(), registry.Artifact{Ecosystem: "maven", Path: "a.jar"}, registry.Credential{Scheme: "bearer", Token: "secret"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	_ = rc.Close()
+	if got, _ := finalAuth.Load().(string); got != "Bearer secret" {
+		t.Fatalf("Authorization after a same-origin redirect = %q", got)
 	}
 }

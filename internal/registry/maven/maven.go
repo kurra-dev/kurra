@@ -4,14 +4,17 @@
 // proxied live" decision). Unlike npm/PyPI/NuGet there's no registry API
 // to speak — the layout itself is the protocol, so Fetch just requests
 // art.Path verbatim. Request parsing (metadata-path detection, Maven 2
-// layout parsing) lives in internal/api's maven.go instead.
+// layout parsing) lives in internal/api's maven.go instead. The handlers
+// build one Adapter per mirror registry from the registry's upstream URL.
 package maven
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -42,8 +45,54 @@ func New() *Adapter {
 	return &Adapter{Upstream: defaultUpstream, Client: http.DefaultClient}
 }
 
+// NewForUpstream returns an Adapter for a mirror registry's repository root
+// (trailing slashes are ignored), fetching through client.
+func NewForUpstream(upstream string, client *http.Client) *Adapter {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &Adapter{Upstream: strings.TrimRight(strings.TrimSpace(upstream), "/"), Client: client}
+}
+
 // Name implements registry.Adapter.
 func (a *Adapter) Name() string { return "maven" }
+
+// UpstreamHost implements cache.upstreamHoster: the host requests go to, so
+// each upstream has its own rate-limit bucket and throttle window.
+func (a *Adapter) UpstreamHost() string {
+	if u, err := url.Parse(a.Upstream); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return a.Upstream
+}
+
+// clientFor returns the client a request carrying cred is sent with. A
+// credential belongs to the upstream's own origin: a redirect to another
+// origin is followed without it.
+func (a *Adapter) clientFor(cred *registry.Credential) *http.Client {
+	if cred == nil {
+		return a.Client
+	}
+	c := *a.Client
+	prev := c.CheckRedirect
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 0 && !sameOrigin(req.URL, via[0].URL) {
+			req.Header.Del("Authorization")
+		}
+		if prev != nil {
+			return prev(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("maven: stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &c
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
+}
 
 // Fetch implements registry.Adapter. art.Path is the full repo-relative
 // path (groupPath/artifactId/version/filename) — the caller has already
@@ -78,7 +127,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		req.Header.Set("If-None-Match", etag)
 	}
 
-	resp, err := a.Client.Do(req)
+	resp, err := a.clientFor(cred).Do(req)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -86,6 +135,11 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 
 	if resp.StatusCode == http.StatusNotModified {
 		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+	}
+	// A throttling answer is an error carrying its Retry-After, so the
+	// gateway can serve a stale copy and keep away from the upstream.
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		return registry.MetadataResult{}, registry.NewErrUpstreamStatus(art, resp)
 	}
 
 	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
@@ -104,7 +158,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		registry.ApplyCredential(req, *cred)
 	}
 
-	resp, err := a.Client.Do(req)
+	resp, err := a.clientFor(cred).Do(req)
 	if err != nil {
 		return nil, err
 	}
