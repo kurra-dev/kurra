@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 )
@@ -29,27 +30,19 @@ var (
 // A var so tests can lower it.
 var terraformMetadataMaxBytes int64 = 8 << 20
 
-// publishedModuleMarkerPrefix is an unexported copy of
-// terraformhosted.PublishedModuleMarkerPrefix's own value: that package
-// imports this one, so this one can't import it back, and duplicating one
-// constant beats inventing a shared seam for it. See
-// terraformModuleArchiveHandler's doc for how this is used.
-const publishedModuleMarkerPrefix = "kurra-published-module:"
-
-// Expected routes (added to internal/api/router.go by whoever integrates
-// this adapter — not this file, see the task's hard constraints):
+// Routes. Terraform registries are addressed by hostname, so the registry
+// protocol routes live on the engine NewTerraformHostHandler builds (see
+// terraform_host.go) and every request is first resolved to a registry by its
+// Host. A hosted registry is served by Deps.TerraformHosted; the handlers in
+// this file serve a mirror registry:
 //
-//	GET /.well-known/terraform.json                                                     -> terraformDiscoveryHandler                       (no auth: discovery precedes credential selection)
-//	GET /oauth/terraform/authz                                                          -> terraformAuthzHandler                            (no auth: this *is* the login step — see terraform_oauth.go)
-//	POST /oauth/terraform/authz                                                         -> terraformAuthzApproveHandler(deps)               (see terraform_oauth.go)
-//	POST /oauth/terraform/token                                                         -> terraformTokenHandler(deps)                      (see terraform_oauth.go)
-//	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> withTerraformAuth(terraformProviderVersionsHandler)
-//	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> withTerraformAuth(terraformProviderDownloadMetaHandler)
+//	GET /terraform/providers/v1/{namespace}/{type}/versions                             -> terraformProviderVersionsHandler
+//	GET /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}       -> terraformProviderDownloadMetaHandler
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}  -> terraformProviderArchiveHandler(deps)  (self-authenticates off {enc} — see its doc)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}      -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
 //	GET /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}    -> terraformProviderVerificationFileHandler(deps) (self-authenticates off {enc} — same as above)
-//	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> withTerraformAuth(terraformModuleVersionsHandler(deps))
-//	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> withTerraformAuth(terraformModuleDownloadMetaHandler(deps))
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/versions                      -> terraformModuleVersionsHandler(deps)
+//	GET /terraform/modules/v1/{namespace}/{name}/{system}/{version}/download            -> terraformModuleDownloadMetaHandler(deps)
 //	GET /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}       -> terraformModuleArchiveHandler(deps)    (self-authenticates off {enc} — see its doc)
 //
 // {enc} is an EncodeUpstreamURL-encoded upstream archive URL plus the
@@ -58,9 +51,9 @@ const publishedModuleMarkerPrefix = "kurra-published-module:"
 // npm/PyPI/NuGet do, and why the archive routes authenticate off {enc}
 // itself rather than withTerraformAuth like every route above them.
 //
-// The `terraform login`/`tofu login` OAuth2 dance (login.v1 below) is
-// implemented in terraform_oauth.go, not this file — see its package-level
-// doc for the design.
+// The `terraform login`/`tofu login` OAuth2 dance (login.v1) is implemented
+// in terraform_oauth.go, not this file — see its package-level doc for the
+// design.
 
 // withTerraformAuth requires a bearer token — what `terraform login` and
 // static `credentials` blocks in .terraformrc send. Confirmed live against
@@ -68,38 +61,6 @@ const publishedModuleMarkerPrefix = "kurra-published-module:"
 // deliberately don't use it — see terraformProviderArchiveHandler's doc.
 func withTerraformAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
 	return withToken(tokens, resolver, bearerToken)
-}
-
-// terraformDiscoveryHandler serves /.well-known/terraform.json, pointing
-// the providers.v1/modules.v1 service identifiers — and, for `terraform
-// login`/`tofu login`, login.v1 — at kurra's own routes. Deliberately
-// not behind withTerraformAuth: real registries serve discovery
-// unauthenticated, since it's how the CLI learns where to send credentials
-// in the first place. login.v1's URLs are built from the request itself
-// (SelfBaseURL), not hardcoded, so this works behind whatever host/port
-// it's actually reached on — see terraform_oauth.go for the login flow
-// these point at. No logout.v1: see terraform_oauth.go's doc for why.
-//
-// @Summary		Terraform service discovery
-// @Description	https://developer.hashicorp.com/terraform/internals/remote-service-discovery.
-// @Description	Unauthenticated by design: it's how the CLI learns where to send
-// @Description	credentials in the first place.
-// @Tags			terraform
-// @Success		200	{object}	object	"providers.v1/modules.v1/login.v1 service discovery document"
-// @Router			/.well-known/terraform.json [get]
-func terraformDiscoveryHandler(c *gin.Context) {
-	base := SelfBaseURL(c)
-	c.JSON(http.StatusOK, gin.H{
-		"providers.v1": "/terraform/providers/v1/",
-		"modules.v1":   "/terraform/modules/v1/",
-		"login.v1": gin.H{
-			"client":      terraformOAuthClientID,
-			"grant_types": []string{"authz_code"},
-			"authz":       base + "/oauth/terraform/authz",
-			"token":       base + "/oauth/terraform/token",
-			"ports":       []int{terraformOAuthPortLow, terraformOAuthPortHigh},
-		},
-	})
 }
 
 // terraformProviderVersionsHandler live-proxies the provider version list —
@@ -286,16 +247,9 @@ func terraformProviderVerificationFileHandler(deps Deps) gin.HandlerFunc {
 // @Success		200	{object}	object	"Terraform module versions JSON document"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/terraform/modules/v1/{namespace}/{name}/{system}/versions [get]
-func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
+func terraformModuleVersionsHandler(_ Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		namespace, name, system := c.Param("namespace"), c.Param("name"), c.Param("system")
-
-		// Try a tenant's own uploaded module first (Deps.TerraformModuleHosted),
-		// falling through to the mirror only if nothing's been uploaded by
-		// this namespace/name/system.
-		if deps.TerraformModuleHosted != nil && deps.TerraformModuleHosted.ServeVersions(c, PrincipalFrom(c), namespace, name, system) {
-			return
-		}
 
 		upstreamURL := fmt.Sprintf("%s/%s/%s/%s/versions", terraformModulesUpstream, namespace, name, system)
 		terraformProxyJSON(c, upstreamURL, nil)
@@ -331,16 +285,10 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 // @Success		204	"source in the X-Terraform-Get response header"
 // @Failure		502	{string}	string	"upstream unavailable"
 // @Router			/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download [get]
-func terraformModuleDownloadMetaHandler(deps Deps) gin.HandlerFunc {
+func terraformModuleDownloadMetaHandler(_ Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
 		principal := PrincipalFrom(c)
-
-		// Try a tenant's own uploaded module first — see
-		// terraformModuleVersionsHandler's identical fallthrough above.
-		if deps.TerraformModuleHosted != nil && deps.TerraformModuleHosted.ServeDownloadMeta(c, principal, namespace, name, system, version) {
-			return
-		}
 
 		upstreamURL := fmt.Sprintf("%s/%s/%s/%s/%s/download", terraformModulesUpstream, namespace, name, system, version)
 
@@ -479,16 +427,6 @@ func terraformIsCacheableModuleSource(source string) bool {
 // @Router			/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc} [get]
 func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// {enc} is decoded the same way regardless of mirror-vs-published
-		// origin — real signature verification, real short expiry, same
-		// as every other archive route here. A tenant's own uploaded
-		// module has no upstream URL to sign, so ServeDownloadMeta signs
-		// publishedModuleMarkerPrefix + its own coordinates instead (see
-		// terraformhosted's doc) — recognized here by that prefix, before
-		// falling through to the mirror's own upstream-URL fetch. This
-		// still gets the full protection a real signed/expiring/tenant-
-		// bound token gives (see tfregistry.EncodeUpstreamURL's doc): a
-		// forged or expired token is rejected identically either way.
 		upstreamURL, ok := withTerraformArchivePrincipal(c)
 		if !ok {
 			return
@@ -499,15 +437,6 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		defer release()
-
-		if strings.HasPrefix(upstreamURL, publishedModuleMarkerPrefix) && deps.TerraformModuleHosted != nil {
-			namespace, name, system, version := c.Param("namespace"), c.Param("name"), c.Param("system"), c.Param("version")
-			if deps.TerraformModuleHosted.ServeArchive(c, principal, namespace, name, system, version) {
-				return
-			}
-			c.AbortWithStatus(http.StatusNotFound)
-			return
-		}
 
 		serveArtifact(c, deps, registry.Artifact{
 			Ecosystem: "terraform",
@@ -527,9 +456,17 @@ func terraformModuleArchiveHandler(deps Deps) gin.HandlerFunc {
 // itself, as the registry.Artifact's Path; see tfregistry.Adapter.Fetch's
 // doc for why the raw signed token can't double as the cache key. ok is
 // false if a response was already written and the caller should stop.
+//
+// On a registry hostname the token must also have been issued for the tenant
+// that owns the registry the request resolved to: a token lifted from another
+// tenant's response is refused.
 func withTerraformArchivePrincipal(c *gin.Context) (upstreamURL string, ok bool) {
 	upstreamURL, tenantID, err := tfregistry.DecodeUpstreamURL(c.Param("enc"))
 	if err != nil {
+		c.String(http.StatusUnauthorized, "invalid or expired archive token")
+		return "", false
+	}
+	if v, found := c.Get(registryContextKey); found && v.(registries.Registry).TenantID != tenantID {
 		c.String(http.StatusUnauthorized, "invalid or expired archive token")
 		return "", false
 	}

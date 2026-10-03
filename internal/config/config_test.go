@@ -11,10 +11,11 @@ func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	t.Setenv("KURRA_GO_MAX_UPLOAD_BYTES", "")
 	t.Setenv("KURRA_RUBYGEMS_MAX_PUSH_BYTES", "")
 	t.Setenv("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", "")
+	t.Setenv("KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES", "")
 	t.Setenv("KURRA_COMPOSER_MAX_UPLOAD_BYTES", "")
 
 	got := Load().PublishLimits
-	want := PublishLimits{Npm: 100 << 20, PyPI: 100 << 20, Cargo: 10 << 20, Maven: 1 << 30, NuGet: 250 << 20, Go: 500 << 20, RubyGems: 100 << 20, TerraformModule: 100 << 20, Composer: 100 << 20}
+	want := PublishLimits{Npm: 100 << 20, PyPI: 100 << 20, Cargo: 10 << 20, Maven: 1 << 30, NuGet: 250 << 20, Go: 500 << 20, RubyGems: 100 << 20, TerraformModule: 100 << 20, TerraformProvider: 512 << 20, Composer: 100 << 20}
 	if got != want {
 		t.Fatalf("PublishLimits = %+v, want %+v", got, want)
 	}
@@ -56,10 +57,11 @@ func TestLoad_PublishLimitsOverride(t *testing.T) {
 	t.Setenv("KURRA_GO_MAX_UPLOAD_BYTES", "9012")
 	t.Setenv("KURRA_RUBYGEMS_MAX_PUSH_BYTES", "7890")
 	t.Setenv("KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES", "3456")
+	t.Setenv("KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES", "4567")
 	t.Setenv("KURRA_COMPOSER_MAX_UPLOAD_BYTES", "2345")
 
 	got := Load().PublishLimits
-	want := PublishLimits{Npm: 1234, PyPI: DefaultPyPIMaxUploadBytes, Cargo: DefaultCargoMaxPublishBytes, Maven: 5678, NuGet: DefaultNuGetMaxPushBytes, Go: 9012, RubyGems: 7890, TerraformModule: 3456, Composer: 2345}
+	want := PublishLimits{Npm: 1234, PyPI: DefaultPyPIMaxUploadBytes, Cargo: DefaultCargoMaxPublishBytes, Maven: 5678, NuGet: DefaultNuGetMaxPushBytes, Go: 9012, RubyGems: 7890, TerraformModule: 3456, TerraformProvider: 4567, Composer: 2345}
 	if got != want {
 		t.Fatalf("PublishLimits = %+v, want %+v", got, want)
 	}

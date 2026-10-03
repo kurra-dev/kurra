@@ -18,6 +18,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -86,47 +87,6 @@ func newVerifiableProviderUpstream(t *testing.T, namespace, typ, version, platfo
 
 // fakeUsageStore, withTestPrincipal, and newTestContext are defined in
 // maven_test.go and shared across this package's test files.
-
-func TestTerraformDiscoveryHandler(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/.well-known/terraform.json", nil)
-	rec := httptest.NewRecorder()
-	c := newTestContext(rec, req)
-	terraformDiscoveryHandler(c)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-
-	var doc map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if doc["providers.v1"] != "/terraform/providers/v1/" {
-		t.Errorf("providers.v1 = %q", doc["providers.v1"])
-	}
-	if doc["modules.v1"] != "/terraform/modules/v1/" {
-		t.Errorf("modules.v1 = %q", doc["modules.v1"])
-	}
-	if _, ok := doc["logout.v1"]; ok {
-		t.Errorf("logout.v1 should be absent — no server-side session to revoke, see terraform_oauth.go")
-	}
-
-	login, ok := doc["login.v1"].(map[string]any)
-	if !ok {
-		t.Fatalf("login.v1 = %v, want an object", doc["login.v1"])
-	}
-	if login["client"] != terraformOAuthClientID {
-		t.Errorf("login.v1.client = %v, want %q", login["client"], terraformOAuthClientID)
-	}
-	wantAuthz := "http://" + req.Host + "/oauth/terraform/authz"
-	if login["authz"] != wantAuthz {
-		t.Errorf("login.v1.authz = %v, want %q", login["authz"], wantAuthz)
-	}
-	wantToken := "http://" + req.Host + "/oauth/terraform/token"
-	if login["token"] != wantToken {
-		t.Errorf("login.v1.token = %v, want %q", login["token"], wantToken)
-	}
-}
 
 func TestTerraformProviderVersionsHandler_LiveProxied(t *testing.T) {
 	var upstreamCalls int
@@ -652,11 +612,14 @@ func TestTerraformModuleArchiveRoute_Head(t *testing.T) {
 
 	reg := registry.NewManager()
 	reg.Register(&tfregistry.Adapter{Client: upstream.Client()})
-	router := NewRouter(Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()})
+	router := NewTerraformHostHandler(Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter()})
 
 	encoded := tfregistry.EncodeUpstreamURL(upstream.URL+"/vpc.zip", "t1")
 	head := func(enc string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodHead, "/terraform/modules/v1/archive/ns/vpc/aws/1.0.0/"+enc+"?archive=zip", nil)
+		req = req.WithContext(registries.NewContext(req.Context(), registries.Registry{
+			ID: "r1", TenantID: "t1", Ecosystem: registries.Terraform, Kind: registries.KindMirror, Hostname: "m.registry.example.com",
+		}))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec
