@@ -97,15 +97,16 @@ type MavenPublishExtension interface {
 	HandlePut(c *gin.Context)
 }
 
-// NuGetPublishExtension optionally serves a tenant's own pushed NuGet
-// package instead of (or alongside) the api.nuget.org mirror — see
-// Deps.NuGetPublish's doc. ServeVersions/ServePackageFile try a GET
-// against a tenant's own pushed package, reporting false (caller falls
-// through to the mirror) if none exists by that id. HandlePush/
-// HandleDelete are the full PUT/DELETE handlers (`nuget push`/`nuget
-// delete`) — only ever registered on /nuget/v3/push[/*] when
-// Deps.NuGetPublish is non-nil.
-type NuGetPublishExtension interface {
+// NuGetHosted serves a tenant's own pushed NuGet package instead of (or
+// alongside) the api.nuget.org mirror — see Deps.NuGetHosted's doc.
+// ServeVersions/ServePackageFile try a GET against a tenant's own pushed
+// package, reporting false (caller falls through to the mirror) if none
+// exists by that id. HandlePush/HandleDelete are the full PUT/DELETE
+// handlers (`nuget push`/`nuget delete`) — only ever registered on
+// /nuget/v3/push[/*] when Deps.NuGetHosted is non-nil. The implementation
+// imports this package, so the router reaches it through this interface
+// rather than importing it.
+type NuGetHosted interface {
 	ServeVersions(c *gin.Context, principal auth.Principal, id string) (served bool)
 	ServePackageFile(c *gin.Context, principal auth.Principal, id, version, filename string) (served bool)
 	HandlePush(c *gin.Context)
@@ -538,14 +539,12 @@ type Deps struct {
 	// kurra" section.
 	MavenPublish MavenPublishExtension
 
-	// NuGetPublish optionally serves a tenant's own pushed NuGet
-	// packages. Nil (the default) means every /nuget/ request is the
-	// api.nuget.org mirror (the service index drops PackagePublish),
-	// and the push route isn't registered at all. A real
-	// implementation is an enterprise-only capability — see
-	// NuGetPublishExtension's doc and the architecture doc's "Extending
-	// kurra" section.
-	NuGetPublish NuGetPublishExtension
+	// NuGetHosted serves a tenant's own pushed NuGet packages ahead of the
+	// api.nuget.org mirror. cmd/kurra always sets it; when nil (router
+	// tests that don't exercise pushes) every /nuget/ request is the
+	// mirror, the service index drops PackagePublish, and the push route
+	// isn't registered.
+	NuGetHosted NuGetHosted
 
 	// CargoHosted serves the Cargo registries of kind hosted under
 	// /cargo/<slug>/. cmd/kurra always sets it; when nil (router tests that
@@ -850,15 +849,15 @@ func NewRouter(deps Deps) http.Handler {
 	// first (verified empirically; reversed order 404s the param route).
 	nugetGroup.GET("/v3-flatcontainer/:id/:version/:filename", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetPackageHandler(deps))
 	nugetGroup.GET("/v3-flatcontainer/:id/index.json", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), nugetVersionsHandler(deps))
-	// `nuget push`/`nuget delete` back a tenant's own pushed packages —
-	// an enterprise-only capability (see NuGetPublishExtension), so only
-	// registered at all when deps.NuGetPublish is non-nil. Same
-	// write-vs-read gating posture as npm/Maven's own PUT above:
+	// `nuget push`/`nuget delete` back a tenant's own pushed packages
+	// (see NuGetHosted), registered only when deps.NuGetHosted is set.
+	// Same write-vs-read gating posture as npm/Maven's own PUT above:
 	// RequirePermission(rbac.PermissionNuGetPublish), not just token
-	// validity.
-	if deps.NuGetPublish != nil {
-		nugetGroup.PUT("/v3/push", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandlePush)
-		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetPublish.HandleDelete)
+	// validity; the hosted-registry license is checked per push inside
+	// the handler.
+	if deps.NuGetHosted != nil {
+		nugetGroup.PUT("/v3/push", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetHosted.HandlePush)
+		nugetGroup.DELETE("/v3/push/:id/:version", withNugetAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), RequirePermission(rbac.PermissionNuGetPublish), deps.NuGetHosted.HandleDelete)
 	}
 
 	// RubyGems — registry-addressed under /rubygems/<slug>/; see

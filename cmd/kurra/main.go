@@ -180,6 +180,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
+	"github.com/kurra-dev/kurra/internal/nugethosted"
+	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
@@ -862,8 +864,6 @@ func main() {
 	// Maven Central .sigstore.json sibling inline.
 	mavenPublish, extendMavenRoutes := newMavenPublishExtension(database, gateway, usageStore, entitlementChecker, provenanceIngester, cfg.PublishLimits.Maven)
 
-	// Pushing a tenant's own NuGet packages is likewise an
-	// enterprise-only capability — nil in the OSS build. See
 	// Removes pending hosted-RubyGems version rows that crashed pushes left
 	// behind. No entitlement check.
 	stopRubyGemsReaper, err := newRubyGemsReaperExtension(ctx, jobqueuePool, rubygemsPackages, gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
@@ -878,11 +878,16 @@ func main() {
 		}
 	}()
 
-	// newNuGetPublishExtension's _oss.go/_enterprise.go twins and
-	// api.NuGetPublishExtension's doc. Unlike Maven, NuGet's own wire
-	// protocol has a real delete, so there's no extendRoutes closure
-	// needed here.
-	nugetPublish := newNuGetPublishExtension(database, gateway, usageStore, entitlementChecker, cfg.PublishLimits.NuGet)
+	// A tenant's own pushed NuGet packages. Pushes check the
+	// hosted-registry entitlement per request; NuGet's wire protocol has
+	// a real delete, so there are no extra admin routes.
+	nugetHosted := &nugethosted.Handler{
+		Store:        nugetpackagepg.New(database),
+		Gateway:      gateway,
+		Usage:        usageStore,
+		Entitlement:  entitlementChecker,
+		MaxPushBytes: cfg.PublishLimits.NuGet,
+	}
 
 	// A tenant's own published Cargo crates. Publishing checks the
 	// hosted-registry entitlement per request.
@@ -1331,7 +1336,7 @@ func main() {
 		HelmRegistries:         helmRegistryExt,
 		NpmHosted:              npmHosted,
 		MavenPublish:           mavenPublish,
-		NuGetPublish:           nugetPublish,
+		NuGetHosted:            nugetHosted,
 		CargoHosted:            cargoHosted,
 		PyPIHosted:             pypiHosted,
 		GoModuleHosted:         goModuleHosted,

@@ -106,14 +106,14 @@ func TestNugetIndexHandler_PublishResources(t *testing.T) {
 
 	for _, tc := range []struct {
 		name        string
-		publish     NuGetPublishExtension
+		publish     NuGetHosted
 		wantPublish bool
 	}{
 		{"mirror only", nil, false},
-		{"publish configured", fakeNuGetPublishExtension{}, true},
+		{"publish configured", fakeNuGetHosted{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, NuGetPublish: tc.publish}
+			deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, NuGetHosted: tc.publish}
 			req := httptest.NewRequest(http.MethodGet, "/nuget/v3/index.json", nil)
 			req.Host = "kurra.example"
 			rec := httptest.NewRecorder()
@@ -173,16 +173,16 @@ func TestNugetIndexHandler_DropsRepositorySignatures(t *testing.T) {
 	}
 }
 
-type fakeNuGetPublishExtension struct{}
+type fakeNuGetHosted struct{}
 
-func (fakeNuGetPublishExtension) ServeVersions(*gin.Context, auth.Principal, string) bool {
+func (fakeNuGetHosted) ServeVersions(*gin.Context, auth.Principal, string) bool {
 	return false
 }
-func (fakeNuGetPublishExtension) ServePackageFile(*gin.Context, auth.Principal, string, string, string) bool {
+func (fakeNuGetHosted) ServePackageFile(*gin.Context, auth.Principal, string, string, string) bool {
 	return false
 }
-func (fakeNuGetPublishExtension) HandlePush(*gin.Context)   {}
-func (fakeNuGetPublishExtension) HandleDelete(*gin.Context) {}
+func (fakeNuGetHosted) HandlePush(*gin.Context)   {}
+func (fakeNuGetHosted) HandleDelete(*gin.Context) {}
 
 func TestNugetVersionsHandler_LiveProxiedAndLowercased(t *testing.T) {
 	var upstreamCalls int
