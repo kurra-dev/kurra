@@ -76,7 +76,7 @@ var (
 func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxPackage := e.maxProviderPackageBytes()
 	return func(c *gin.Context) {
-		reg, ok := hostedTerraformRegistry(c, regs, "providers")
+		reg, ok := hostedTerraformRegistry(c, regs, "providers", false)
 		if !ok {
 			return
 		}

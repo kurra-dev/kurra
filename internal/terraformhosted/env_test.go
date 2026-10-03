@@ -22,6 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -63,14 +64,14 @@ type fakeStore struct {
 	mu       sync.Mutex
 	packages map[string]*terraformpackage.Package
 	versions map[string]map[string]*terraformpackage.Version // package key -> version key
-	tombs    map[string]bool
+	tombs    map[string]tombstones.Kind
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
 		packages: map[string]*terraformpackage.Package{},
 		versions: map[string]map[string]*terraformpackage.Version{},
-		tombs:    map[string]bool{},
+		tombs:    map[string]tombstones.Kind{},
 	}
 }
 
@@ -113,7 +114,7 @@ func (f *fakeStore) GetVersion(_ context.Context, tenantID, registryID, ns, name
 func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, ns, name, system string, v terraformpackage.Version, store func(ctx context.Context) error) (terraformpackage.Package, terraformpackage.Version, error) {
 	f.mu.Lock()
 	k := pkgKey(tenantID, registryID, ns, name, system)
-	if f.tombs[k+"|"+v.VersionKey] {
+	if _, tombstoned := f.tombs[k+"|"+v.VersionKey]; tombstoned {
 		f.mu.Unlock()
 		return terraformpackage.Package{}, terraformpackage.Version{}, terraformpackage.ErrVersionRemoved
 	}
@@ -138,6 +139,8 @@ func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, ns
 	}
 	claim := v
 	claim.State, claim.CreatedAt = terraformpackage.StatePending, time.Now()
+	since := claim.CreatedAt
+	claim.PendingSince = &since
 	f.versions[k][v.VersionKey] = &claim
 	f.mu.Unlock()
 
@@ -183,7 +186,7 @@ func (f *fakeStore) tombstone(tenantID, registryID, ns, name, system, version st
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tombs[pkgKey(tenantID, registryID, ns, name, system)+"|"+key] = true
+	f.tombs[pkgKey(tenantID, registryID, ns, name, system)+"|"+key] = tombstones.KindPurged
 }
 
 var _ terraformpackage.Store = (*fakeStore)(nil)
@@ -193,14 +196,14 @@ type fakeProviders struct {
 	mu        sync.Mutex
 	providers map[string]*terraformpackage.Provider
 	versions  map[string]map[string]*terraformpackage.ProviderVersion
-	tombs     map[string]bool
+	tombs     map[string]tombstones.Kind
 }
 
 func newFakeProviders() *fakeProviders {
 	return &fakeProviders{
 		providers: map[string]*terraformpackage.Provider{},
 		versions:  map[string]map[string]*terraformpackage.ProviderVersion{},
-		tombs:     map[string]bool{},
+		tombs:     map[string]tombstones.Kind{},
 	}
 }
 
@@ -237,7 +240,7 @@ func (f *fakeProviders) GetProviderVersion(_ context.Context, tenantID, registry
 func (f *fakeProviders) PublishProviderVersion(ctx context.Context, tenantID, registryID, ns, typ string, v terraformpackage.ProviderVersion, store func(ctx context.Context) error) (terraformpackage.Provider, terraformpackage.ProviderVersion, error) {
 	f.mu.Lock()
 	k := pkgKey(tenantID, registryID, ns, typ, "")
-	if f.tombs[k+"|"+v.VersionKey] {
+	if _, tombstoned := f.tombs[k+"|"+v.VersionKey]; tombstoned {
 		f.mu.Unlock()
 		return terraformpackage.Provider{}, terraformpackage.ProviderVersion{}, terraformpackage.ErrVersionRemoved
 	}
@@ -262,6 +265,8 @@ func (f *fakeProviders) PublishProviderVersion(ctx context.Context, tenantID, re
 	}
 	claim := v
 	claim.State, claim.CreatedAt = terraformpackage.StatePending, time.Now()
+	since := claim.CreatedAt
+	claim.PendingSince = &since
 	f.versions[k][v.VersionKey] = &claim
 	f.mu.Unlock()
 
@@ -306,7 +311,7 @@ func (f *fakeProviders) tombstone(tenantID, registryID, ns, typ, version string)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tombs[pkgKey(tenantID, registryID, ns, typ, "")+"|"+key] = true
+	f.tombs[pkgKey(tenantID, registryID, ns, typ, "")+"|"+key] = tombstones.KindPurged
 }
 
 var _ terraformpackage.ProviderStore = (*fakeProviders)(nil)
@@ -444,6 +449,17 @@ func (f *fakeRegistries) Get(_ context.Context, tenantID, id string) (registries
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistries) GetAny(_ context.Context, tenantID, id string) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.ID == id {
+			return r, nil
+		}
+	}
+	return registries.Registry{}, registries.ErrNotFound
+}
+
 func (f *fakeRegistries) remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -468,6 +484,11 @@ const (
 	tokenOwner  = "cg_test"  // a member of tenant t1
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+
+	// tokenOtherAdmin is an administrator of tenant t2, which owns no
+	// registries of t1.
+	tokenOtherAdmin = "cg_other_admin"
 )
 
 // env is the wiring of the hosted Terraform tests: tenant t1 with a hosted
@@ -492,9 +513,20 @@ type env struct {
 	tenant, organization   string
 	hosted, second, mirror registries.Registry
 	removeRegistry         func()
-	tombstoneModule        func(ns, name, system, version string)
-	tombstoneProvider      func(ns, typ, version string)
-	admin, host            http.Handler
+	// ageRemovals moves the removal time of the main hosted registry's
+	// removed versions back by d, to pass a retention period.
+	ageRemovals func(d time.Duration)
+	// backdatePending moves the claim time of the main hosted registry's
+	// pending versions back by d, to make them stale.
+	backdatePending func(d time.Duration)
+	// tombstoneOf returns the kind of the tombstone on a module or provider
+	// name and version of the main hosted registry.
+	tombstoneOf func(name, version string) (tombstones.Kind, bool)
+	// database is set by newPostgresEnv only.
+	database          *bun.DB
+	tombstoneModule   func(ns, name, system, version string)
+	tombstoneProvider func(ns, typ, version string)
+	admin, host       http.Handler
 }
 
 func newEnv(t *testing.T) *env {
@@ -509,6 +541,25 @@ func newEnv(t *testing.T) *env {
 	}
 	e.tombstoneProvider = func(ns, typ, version string) { e.fakeProv.tombstone(e.tenant, e.hosted.ID, ns, typ, version) }
 	e.removeRegistry = func() { e.regs.remove(e.hosted.ID) }
+	e.ageRemovals = func(d time.Duration) {
+		e.fake.backdateRemovals(e.tenant, e.hosted.ID, d)
+		e.fakeProv.backdateRemovals(e.tenant, e.hosted.ID, d)
+	}
+	e.backdatePending = func(d time.Duration) {
+		e.fake.backdatePending(e.tenant, e.hosted.ID, d)
+		e.fakeProv.backdatePending(e.tenant, e.hosted.ID, d)
+	}
+	e.tombstoneOf = func(name, version string) (tombstones.Kind, bool) {
+		key, err := terraformpackage.VersionKey(version)
+		if err != nil {
+			panic(err)
+		}
+		k, ok := e.fake.tombKind(e.tenant, e.hosted.ID, name, key)
+		if !ok {
+			k, ok = e.fakeProv.tombKind(e.tenant, e.hosted.ID, name, key)
+		}
+		return k, ok
+	}
 
 	e.hosted = e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "acme"})
 	e.second = e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
@@ -517,6 +568,9 @@ func newEnv(t *testing.T) *env {
 		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+
+		tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}, registries.NewResolver(e.regs, registries.WithResolverTTL(0)), e.regs)
 	return e
 }
@@ -646,6 +700,41 @@ func newPostgresEnv(t *testing.T) *env {
 			t.Fatalf("add tombstone: %v", err)
 		}
 	}
+	e.database = database
+	e.ageRemovals = func(d time.Duration) {
+		for _, table := range []string{"terraform_module_package_versions", "terraform_provider_versions"} {
+			if _, err := database.NewRaw(`UPDATE `+table+` SET removed_at = removed_at - make_interval(secs => ?)
+				WHERE state = 'removed' AND removed_at IS NOT NULL AND tenant_id = ? AND registry_id = ?`,
+				d.Seconds(), tenant.ID, e.hosted.ID).Exec(ctx); err != nil {
+				t.Fatalf("age removals: %v", err)
+			}
+		}
+	}
+	e.backdatePending = func(d time.Duration) {
+		for _, table := range []string{"terraform_module_package_versions", "terraform_provider_versions"} {
+			if _, err := database.NewRaw(`UPDATE `+table+` SET pending_since = pending_since - make_interval(secs => ?)
+				WHERE state = 'pending' AND tenant_id = ? AND registry_id = ?`,
+				d.Seconds(), tenant.ID, e.hosted.ID).Exec(ctx); err != nil {
+				t.Fatalf("age pending claims: %v", err)
+			}
+		}
+	}
+	e.tombstoneOf = func(name, version string) (tombstones.Kind, bool) {
+		page, err := tombs.List(ctx, tenant.ID, e.hosted.ID, tombstones.Filter{Name: name})
+		if err != nil {
+			t.Fatalf("list tombstones: %v", err)
+		}
+		key, err := terraformpackage.VersionKey(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range page.Records {
+			if r.VersionKey == key {
+				return r.Kind, true
+			}
+		}
+		return "", false
+	}
 	e.removeRegistry = func() {
 		if _, err := regStore.Remove(ctx, tenant.ID, e.hosted.ID); err != nil {
 			t.Fatalf("remove registry: %v", err)
@@ -654,8 +743,10 @@ func newPostgresEnv(t *testing.T) *env {
 	e.build(t, map[string]auth.Principal{
 		tokenOwner:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A member of a tenant that owns no registries.
-		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		tokenOther:      {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		tokenOtherAdmin: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}, registries.NewResolver(regStore, registries.WithResolverTTL(0)), regStore)
 	return e
 }

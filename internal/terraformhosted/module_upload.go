@@ -58,7 +58,7 @@ const (
 func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxArchive := e.maxModuleBytes()
 	return func(c *gin.Context) {
-		reg, ok := hostedTerraformRegistry(c, regs, "modules")
+		reg, ok := hostedTerraformRegistry(c, regs, "modules", false)
 		if !ok {
 			return
 		}

@@ -241,6 +241,12 @@ type Config struct {
 	NuGetPendingGrace   time.Duration
 	NuGetReaperInterval time.Duration
 
+	// TerraformPendingGrace and TerraformReaperInterval are the same for
+	// pending hosted Terraform module and provider version rows
+	// (internal/terraformpackage/reaper).
+	TerraformPendingGrace   time.Duration
+	TerraformReaperInterval time.Duration
+
 	// MavenPendingGrace and MavenReaperInterval are the same for pending
 	// hosted Maven file claims (internal/mavenpackage/reaper).
 	MavenPendingGrace   time.Duration
@@ -567,6 +573,8 @@ func Load() Config {
 		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
 		NuGetPendingGrace:          getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
 		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
+		TerraformPendingGrace:      getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),
+		TerraformReaperInterval:    getEnvDuration("KURRA_TERRAFORM_REAPER_INTERVAL", 5*time.Minute),
 		MavenPendingGrace:          getEnvDuration("KURRA_MAVEN_PENDING_GRACE", 15*time.Minute),
 		MavenReaperInterval:        getEnvDuration("KURRA_MAVEN_REAPER_INTERVAL", 5*time.Minute),
 		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),

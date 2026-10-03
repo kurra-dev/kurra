@@ -227,6 +227,9 @@ func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, namespac
 
 func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, namespace, name, system string, v terraformpackage.Version) (claim dbVersion, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		newPkg := dbPackage{TenantID: tenantID, RegistryID: registryID, Namespace: namespace, Name: name, System: system}
 		if _, err := tx.NewInsert().Model(&newPkg).On("CONFLICT (registry_id, namespace, name, system) DO NOTHING").Exec(ctx); err != nil {
 			return err
@@ -298,19 +301,25 @@ func (s *Store) abandonClaim(ctx context.Context, claim dbVersion) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
-			Where("id = ?", claim.ID).Where("state = ?", terraformpackage.StatePending).Exec(ctx); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().Model((*dbPackage)(nil)).
-			Where("id = ?", claim.PackageID).
-			Where("NOT EXISTS (SELECT 1 FROM terraform_module_package_versions WHERE package_id = ?)", claim.PackageID).
-			Exec(ctx)
-		return err
+		return deleteClaim(ctx, tx, claim)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "terraform module upload: abandon claim failed", "version_id", claim.ID, "err", err)
 	}
+}
+
+// deleteClaim deletes a pending version row, and its module row when nothing
+// else is left in it. The caller holds the module lock.
+func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
+	if _, err := tx.NewDelete().Model((*dbVersion)(nil)).
+		Where("id = ?", claim.ID).Where("state = ?", terraformpackage.StatePending).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewDelete().Model((*dbPackage)(nil)).
+		Where("id = ?", claim.PackageID).
+		Where("NOT EXISTS (SELECT 1 FROM terraform_module_package_versions WHERE package_id = ?)", claim.PackageID).
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
