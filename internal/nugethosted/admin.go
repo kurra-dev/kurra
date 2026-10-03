@@ -18,9 +18,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
 // RegisterRoutes registers the admin-API endpoints for the packages of a
@@ -33,11 +35,13 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	packages := admin.Group("/tenants/:tenant_id/registries/:registry_id/nuget-packages")
 	packages.PUT("/:id/versions/:version/deprecation", e.deprecateHandler(regs))
 	packages.DELETE("/:id/versions/:version/deprecation", e.undeprecateHandler(regs))
+	e.registerRemovalRoutes(packages, regs)
 }
 
 // hostedNuGetRegistry loads the hosted NuGet registry of the request, writing
-// the error and returning false when there is none.
-func hostedNuGetRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
+// the error and returning false when there is none. includeRemoved also finds
+// a removed registry, for purging.
+func hostedNuGetRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -47,7 +51,11 @@ func hostedNuGetRegistry(c *gin.Context, regs RegistryLookup) (registries.Regist
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.NuGet {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "nuget registry lookup")
@@ -156,7 +164,7 @@ func (e *Handler) setDeprecation(regs RegistryLookup, deprecate bool) gin.Handle
 		op = opDeprecate
 	}
 	return func(c *gin.Context) {
-		reg, ok := hostedNuGetRegistry(c, regs)
+		reg, ok := hostedNuGetRegistry(c, regs, false)
 		if !ok {
 			return
 		}
