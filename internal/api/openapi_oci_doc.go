@@ -81,9 +81,11 @@ func ociDocManifestPut() {}
 
 // @Summary		Delete a manifest or tag
 // @Description	Served on a hosted Docker registry hostname, never on kurra's own primary host.
-// @Description	A digest unlinks the manifest from the repository with every tag pointing at it; a
-// @Description	tag removes only the tag. Needs `oci:push` but not the hosted-registry license. A
-// @Description	mirror answers 405 `UNSUPPORTED`.
+// @Description	A digest removes the manifest from the repository with every tag pointing at it: it
+// @Description	answers 404 at once, its digest cannot be pushed to the repository again, and an
+// @Description	administrator can restore it within the registry's retention period. A tag removes
+// @Description	only the tag. Needs `oci:push` but not the hosted-registry license. A mirror answers
+// @Description	405 `UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"

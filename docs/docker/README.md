@@ -80,21 +80,24 @@ never reused: image references in manifests and lock files carry it.
   can still remove what it pushed.
 - **Deleting content**: `DELETE` of a manifest by digest or tag and of a blob
   follows the Distribution spec (`202`), needs `oci:push` and is per
-  repository. A blob a manifest of the repository still names cannot be
-  deleted (`409` `DENIED`), so an image that can be pulled never loses a
-  layer. The deletion unlinks metadata only: it is not a soft delete with a
-  retention window, restore or digest tombstone, and the bytes stay in the
-  bucket until the registry is purged.
+  repository. A digest removes the manifest (see
+  [Removing and collecting hosted content](#removing-and-collecting-hosted-content)),
+  a tag only the tag. A blob a manifest of the repository still names cannot
+  be deleted (`409` `DENIED`), so an image that can be pulled never loses a
+  layer.
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
   repository and tag or digest, a manifest or blob delete as `hosted.delete`,
-  a refused write (missing permission, missing license, a blob delete the
-  registry refused) as `hosted.refused`, and every download from a hosted
-  registry is metered through the same governance seam the other ecosystems
-  use.
+  an administrator's restore and purge as `hosted.restore` and `hosted.purge`,
+  untagged cleanup as `hosted.cleanup`, a purge after the retention period as
+  `hosted.purge` by the garbage collector, a refused write (missing
+  permission, missing license, a blob delete the registry refused) as
+  `hosted.refused`, and every download from a hosted registry is metered
+  through the same governance seam the other ecosystems use.
 - **Conformance**: `make test-conformance-oci-hosted` runs the OCI
   Distribution v1.1.0 conformance suite (pull, push, content discovery and
-  content management) in its container against the hosted engine over
-  in-memory stores, and `make test-conformance-oci-hosted-live` against a fresh
+  content management, one category at a time in repositories of their own,
+  because a deleted manifest's digest cannot be pushed again) in its container
+  against the hosted engine over in-memory stores, and `make test-conformance-oci-hosted-live` against a fresh
   registry in the dev database and bucket: 76 specs pass and none fail; the
   four the suite skips depend on environment it does not set up. Real-client
   behaviour is covered by `make test-clients-oci` and, for `HEAD` of manifests
@@ -115,6 +118,71 @@ never reused: image references in manifests and lock files carry it.
   mirror references no credential, credentialed against the realm otherwise.
   A credential that is referenced but cannot be resolved refuses the fetch; it
   never falls back to anonymous.
+
+## Removing and collecting hosted content
+
+A removed image is gone at once but can be brought back for a while; what is
+no longer needed is deleted from the bucket later, and never while a push
+could still use it.
+
+- **Removal is a soft delete.** `DELETE /v2/<repo>/manifests/<digest>` and an
+  administrator's `POST .../docker-images/remove` take the manifest, and every
+  tag that points at it, out of the repository. A pull by tag or by digest is
+  `404` `MANIFEST_UNKNOWN` at once (`GET` and `HEAD`), the tags leave `tags/list`
+  and the manifest leaves the referrers of its subject, and a removed subject
+  lists no referrers. The layers and the config only that manifest names are
+  hidden in the repository: `GET` and `HEAD` of them are `404`, and they cannot
+  be mounted into another repository. Layers another live manifest of the
+  repository names stay readable. The rows and objects stay until the content is
+  purged. A client that already pulled the image keeps its copy: removal is
+  server side only. `DELETE` by tag removes only the tag, which a push can
+  point at the image again; it writes no tombstone and cannot be restored.
+- **Tombstones are on digests, not tags.** A removal writes a digest tombstone
+  for the repository and the manifest's digest in the registry's tombstone
+  record. Pushing the same manifest to that repository, by tag or by digest, is
+  `409` `DENIED` with the digest in `detail`; the tombstone is per repository, so
+  the same image can be pushed to another repository, and a tag can be pushed
+  to a different image, so `latest` is never burned. A client uploads the layers
+  before the manifest, so the refusal comes with the manifest upload.
+- **Restore** (`POST .../docker-images/restore`, `registries:admin`) brings a
+  removed image back with the tags the removal took and its layers, within the
+  registry's `retention_days` (default 30) of the removal, and clears the
+  tombstone so the image can be pushed again. After the retention period, after
+  a purge, or when a layer or index child was deleted since, it is `409`.
+- **Purge** (`POST .../docker-images/purge`, `registries:hard_delete`) deletes a
+  removed image's rows for good and its manifest object from the bucket unless
+  another repository of the registry holds the same digest. The tombstone
+  becomes permanent: the digest can never be pushed to that repository again and
+  a purged image cannot be restored. A purge works on a removed registry, and
+  repeating it is safe: an object that could not be deleted stays queued and the
+  garbage collector retries it.
+- **Neither is license gated.** Removal, restore, purge and collection work
+  whatever the license state; only publishing needs the hosted-registry feature.
+- **Garbage collection** runs for every active hosted registry every
+  `KURRA_OCI_GC_INTERVAL` (default one hour) and needs no license. It
+  (1) removes upload sessions idle for 24 hours with their chunks;
+  (2) purges images whose retention period has ended, audited as `hosted.purge`
+  by `system:oci-gc`; (3) when the registry sets `untagged_retention_days`, removes
+  manifests first pushed at least that many days ago that no tag, no live index
+  and no live subject keeps, as `hosted.cleanup`, without a tombstone, so the
+  same digest can be pushed again, also after its purge; (4) deletes blob links
+  no manifest of their repository names and then blobs no repository links,
+  once their grace period has passed; and (5) deletes the objects of everything
+  deleted. Untagged manifests are kept for ever unless the policy is set,
+  because digest-pinned images are legitimate. Signatures and SBOMs that
+  point at a live subject are never cleaned up as untagged.
+- **The grace period cannot race a push.** A blob is only collected when it
+  was last pushed, linked, mounted or read before `gc_grace_hours` (registry
+  `settings`, default 24, 1 to 720) ago; a `HEAD` or `GET` that finds a blob
+  restarts its grace period once a quarter of it has passed. Before deleting a
+  link or blob the collector takes the row lock a manifest push takes, then
+  checks again, so a push that is still writing its manifest is waited for
+  and its layers are kept. Objects are never reused: every push writes new
+  object keys, so deleting the object of a purged image cannot remove the bytes
+  of a later push of the same digest.
+- **Settings of a hosted registry**: `gc_grace_hours` and
+  `untagged_retention_days` (whole numbers; the first 1 to 720, the second 1 to
+  3650, unset by default) are accepted on hosted registries only.
 
 ## Mirror registries
 
@@ -186,13 +254,10 @@ credential budget or a setting.
 
 ## Missing features / known gaps
 
-- Deleting content from a hosted registry unlinks it at once: there is no
-  retention window, restore, digest tombstone or cleanup of the bucket's
-  objects. Tag protection, namespace reservations, the ever-hosted record and
-  strict mode are not built for Docker yet.
+- Tag protection, namespace reservations, the ever-hosted record and strict
+  mode are not built for Docker yet.
+- Garbage collection has no dry run: it deletes what it finds on each run.
 - The `/v2/_catalog` listing is not served.
-- Abandoned upload sessions are expired by the engine but nothing schedules the
-  reaper yet; their chunk objects stay until the registry is purged.
 - Per-upstream IP allowlists and token scopes, and SBOM generation's use of the
   mirror's upstream credential, still key on the older upstream rows: they do
   not apply to Docker mirror registries yet.

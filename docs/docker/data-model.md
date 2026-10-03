@@ -28,7 +28,7 @@ erDiagram
         uuid registry_id PK
         text digest PK
         text media_type
-        text storage_key "<registry id>/oci/manifests/<sha256>"
+        text storage_key "<registry id>/oci/manifests/<sha256>-<id>"
         text artifact_type
         text subject_digest "set for referrers"
     }
@@ -38,6 +38,34 @@ Every table carries `tenant_id` and `registry_id`. A blob is stored once per
 registry and each repository holds a link to it, so the same digest in two
 repositories is one object, and a repository cannot read a blob it has no link
 to. Manifests are stored exactly as pushed; tags list in byte order.
+
+## Removal and collection
+
+A removal is a state of the repository's link to a manifest, so the other
+repositories that hold the digest are unaffected:
+
+- `oci_repo_manifests.removed_at` and `removed_by` say when and by whom a
+  manifest was removed (null while live), and `tombstoned` says whether the
+  removal wrote a digest tombstone. Every read, listing, referrers query and
+  reference check filters on `removed_at IS NULL`.
+- `oci_tags.removed_at` carries the removal time of the manifest that took the
+  tag, so a restore brings back exactly the tags the removal took and a push of
+  the tag to another image clears it.
+- `oci_repo_blobs.hidden_at` is set when the removal leaves no live manifest of
+  the repository naming the blob, and cleared when the blob is pushed or
+  mounted again or the manifest is restored.
+- `oci_blobs.touched_at` and `oci_repo_blobs.touched_at` are the clock of the
+  garbage collector's grace period: the last push, link, mount or read.
+- `oci_pending_deletes` queues the objects whose rows are gone until they are
+  deleted from the bucket, so a failed delete is retried.
+- The tombstones themselves are rows of `registry_tombstones` with ecosystem
+  `docker`, the repository name as the name key and the digest as the version
+  key. A removal writes a `removed` one in the same transaction, a restore
+  deletes it, a purge makes it `purged` for good, and cleanup of untagged
+  manifests writes none. They stay when the registry's rows are deleted.
+- Manifest objects get a new key on every push (`<registry id>/oci/manifests/<hex>-<id>`),
+  and a push of a digest the registry already holds deletes its own object, as
+  for blobs, so no object is ever written twice under one key.
 
 ## Mirrors: catalog rows and cache entries
 
