@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -232,6 +233,15 @@ type Store interface {
 	// is none).
 	AllVersionsPurged(ctx context.Context, tenantID, namespace, name, system string) (bool, error)
 
+	// FindHostedName returns a module whose namespace matches one of globs
+	// ("*" is any run of characters) in a hosted registry of the tenant's
+	// organisation other than excludeRegistryID, which may be another
+	// tenant's. A module with nothing but purged versions no longer holds its
+	// namespace. It backs the rule that a reservation cannot cover a
+	// namespace another hosted registry already holds. The returned Name is
+	// namespace/name/system.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+
 	// DeleteRegistryRows deletes every module and version row of the
 	// registry, for a purged registry. It is idempotent.
 	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error)
@@ -328,6 +338,10 @@ type ProviderStore interface {
 	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
 	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
 	AllVersionsPurged(ctx context.Context, tenantID, namespace, typ string) (bool, error)
+
+	// FindHostedName acts as the Store method does, for the provider
+	// namespaces, and returns Name as namespace/type.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every provider and version row of the
 	// registry, for a purged registry. It is idempotent.

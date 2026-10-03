@@ -38,6 +38,9 @@ import (
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
+	"github.com/kurra-dev/kurra/internal/reservations"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -423,6 +426,12 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	r.Hostname = r.Slug + "." + baseDomain
 	r.State = registries.StateActive
 	r.RetentionDays = 30
+	if r.Kind == registries.KindHosted && r.StrictMode == nil {
+		// Strict mode is off unless a test turns it on, so the upload tests
+		// need no reservations.
+		off := false
+		r.StrictMode = &off
+	}
 	f.rows = append(f.rows, r)
 	return r
 }
@@ -506,6 +515,10 @@ type env struct {
 	ent       *fakeEntitlement
 	gateway   *cache.Gateway
 	keys      signingkeys.Store
+	// reservations is the store strict mode reads.
+	reservations reservations.Store
+	// namespace is the wiring enableNamespace adds.
+	namespace *namespaceWiring
 	// upstreamHits counts the requests that reached the fake registry.
 	upstreamHits atomic.Int64
 	// tenant, organization and the three registries (the Postgres env uses
@@ -533,6 +546,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", organization: "org1"}
 	e.ent.licensed.Store(true)
+	e.reservations = &reservationstest.Reservations{Regs: e.regs}
 	e.fake, e.fakeProv = newFakeStore(), newFakeProviders()
 	e.modules, e.providers = e.fake, e.fakeProv
 	e.keys = &fakeKeys{}
@@ -608,6 +622,9 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,
 		Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent,
+		// Uploading needs a reservation store; the rest of the namespace and
+		// trust wiring comes with enableNamespace.
+		Reservations: e.reservations,
 	}
 	e.deps = api.Deps{
 		Registry:             reg,
@@ -672,8 +689,13 @@ func newPostgresEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	regStore := registriespg.New(database, parsed)
+	off := false
 	create := func(kind registries.Kind, slug string) registries.Registry {
-		r, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Terraform, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: map[bool]string{true: "https://registry.terraform.io"}[kind == registries.KindMirror]})
+		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Terraform, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: map[bool]string{true: "https://registry.terraform.io"}[kind == registries.KindMirror]}
+		if kind == registries.KindHosted {
+			reg.StrictMode = &off
+		}
+		r, err := regStore.Create(ctx, reg)
 		if err != nil {
 			t.Fatalf("create %s registry %s: %v", kind, slug, err)
 		}
@@ -682,6 +704,7 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: tenant.ID, organization: organization.ID}
 	e.ent.licensed.Store(true)
+	e.reservations = reservationspg.New(database)
 	pg := terraformpackagepg.New(database)
 	e.modules, e.providers = pg, terraformpackagepg.NewProviders(database)
 	keyStore := signingkeyspg.New(database)

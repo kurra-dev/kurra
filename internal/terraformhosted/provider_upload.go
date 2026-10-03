@@ -52,7 +52,11 @@ var (
 // @Description	in SHA256SUMS with its sha256, and the signature must verify against a public key
 // @Description	registered on the registry (see signing-keys): kurra verifies signatures and never
 // @Description	signs. A release cannot be uploaded twice, in any spelling of its version, nor
-// @Description	again after it was removed.
+// @Description	again after it was removed. With strict mode on (the default) the namespace
+// @Description	must be reserved on the registry, or the upload is a 403. Once the version is
+// @Description	stored the provider is recorded as hosted. A Terraform address carries the
+// @Description	registry's own host, so a public provider of the same name on a mirror is a
+// @Description	different address and is not checked or refused.
 // @Tags			publish
 // @Accept			mpfd
 // @Produce		json
@@ -68,7 +72,7 @@ var (
 // @Param			package			formData	file	true	"Platform zip (repeat for each platform)"
 // @Success		201	{object}	object	"{ok: true, namespace, type, version, platforms, warnings}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields, checksums or signature"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, or not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, not licensed, or strict mode is on and no reservation covers the namespace"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"upload too large"
@@ -135,6 +139,9 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		display := terraformpackage.DisplayVersion(up.field("version"))
 		u.version = display
+		if !u.checkReserved(u.name) {
+			return
+		}
 
 		protocols, warnings, err := parseProtocols(up.fields["protocols"])
 		if err != nil {
@@ -227,9 +234,14 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return nil
 		}
 		_, _, err = e.Providers.PublishProviderVersion(c.Request.Context(), reg.TenantID, reg.ID, namespace, typ, pv, storeAll)
+		if errors.Is(err, terraformpackage.ErrVersionExists) {
+			// A re-run of an upload heals a name whose recording failed.
+			u.recordEverHosted(u.name)
+		}
 		if !u.publishError(err, "provider", u.name, display) {
 			return
 		}
+		u.recordEverHosted(u.name)
 		var total int64
 		for _, p := range pv.Packages {
 			total += p.SizeBytes

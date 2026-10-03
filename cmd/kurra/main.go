@@ -848,6 +848,9 @@ func main() {
 			registries.Composer: &composerhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.NuGet:    &nugethosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
+			// A Terraform address carries its registry's host, so there is no
+			// name to ask a mirror about; reserving a namespace still warns.
+			registries.Terraform: reservations.NoProbe{},
 		},
 		Overrides:  shadowOverrideStore,
 		EverHosted: everHostedStore,
@@ -1048,10 +1051,13 @@ func main() {
 		Usage:                   usageStore,
 		Governance:              hosted.NewDefault(auditLogger, usageStore, nil),
 		Entitlement:             entitlementChecker,
+		Reservations:            reservationStore,
+		EverHosted:              mirrorDenier,
 		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
 		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,
 	}
 	everHostedPurgeCheck[registries.Terraform] = terraformHosted
+	hostedNameFinders[registries.Terraform] = terraformHosted
 
 	// Removes pending hosted-Terraform version rows that crashed uploads left
 	// behind. No entitlement check.

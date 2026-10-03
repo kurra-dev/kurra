@@ -36,7 +36,11 @@ const (
 // @Description	and ignored for identity) and "archive" (the module as a gzip-compressed tar
 // @Description	archive with its .tf files at the root). Addresses are case-insensitive and stored
 // @Description	in lowercase. A release cannot be uploaded twice, in any spelling of its version,
-// @Description	nor again after it was removed.
+// @Description	nor again after it was removed. With strict mode on (the default) the
+// @Description	namespace must be reserved on the registry, or the upload is a 403. Once
+// @Description	the version is stored the module is recorded as hosted. A Terraform address
+// @Description	carries the registry's own host, so a public module of the same name on a
+// @Description	mirror is a different address and is not checked or refused.
 // @Tags			publish
 // @Accept			mpfd
 // @Produce		json
@@ -50,7 +54,7 @@ const (
 // @Param			archive			formData	file	true	"Module archive (.tar.gz)"
 // @Success		201	{object}	object	"{ok: true, namespace, name, system, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields or archive"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, or not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, not licensed, or strict mode is on and no reservation covers the namespace"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"module archive too large"
@@ -110,6 +114,9 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			u.invalid("invalid module archive: " + err.Error())
 			return
 		}
+		if !u.checkReserved(u.name) {
+			return
+		}
 
 		display := terraformpackage.DisplayVersion(up.field("version"))
 		u.version = display
@@ -135,9 +142,14 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return e.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: archive.size, SHA256: archive.sha256})
 		}
 		_, _, err = e.Store.PublishVersion(c.Request.Context(), reg.TenantID, reg.ID, namespace, name, system, v, storeArchive)
+		if errors.Is(err, terraformpackage.ErrVersionExists) {
+			// A re-run of an upload heals a name whose recording failed.
+			u.recordEverHosted(u.name)
+		}
 		if !u.publishError(err, "module", u.name, display) {
 			return
 		}
+		u.recordEverHosted(u.name)
 		u.published(u.name, display, archive.size, "sha256="+archive.sha256+" size="+strconv.FormatInt(archive.size, 10))
 		c.JSON(http.StatusCreated, gin.H{"ok": true, "namespace": namespace, "name": name, "system": system, "version": display})
 	}

@@ -2,10 +2,12 @@ package terraformhosted_test
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -549,6 +551,60 @@ func (f *fakeProviders) ReapPending(_ context.Context, claim terraformpackage.Pe
 		}
 	}
 	return true, nil
+}
+
+// globMatches reports whether name matches glob, where "*" is any run of
+// characters.
+func globMatches(glob, name string) bool {
+	return regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(glob), `\*`, ".*") + "$").MatchString(name)
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, p := range f.packages {
+		if p.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, v := range f.versions[k] {
+			held = held || v.State != terraformpackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		for _, g := range globs {
+			if globMatches(g, strings.ToLower(p.Namespace)) {
+				return reservations.HostedName{TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.Namespace + "/" + p.Name + "/" + p.System}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
+}
+
+// FindHostedName treats every tenant of the fake as one organisation.
+func (f *fakeProviders) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, p := range f.providers {
+		if p.RegistryID == excludeRegistryID {
+			continue
+		}
+		held := false
+		for _, v := range f.versions[k] {
+			held = held || v.State != terraformpackage.StatePurged
+		}
+		if !held {
+			continue
+		}
+		for _, g := range globs {
+			if globMatches(g, strings.ToLower(p.Namespace)) {
+				return reservations.HostedName{TenantID: p.TenantID, RegistryID: p.RegistryID, Name: p.Namespace + "/" + p.Type}, true, nil
+			}
+		}
+	}
+	return reservations.HostedName{}, false, nil
 }
 
 func (f *fakeProviders) AllVersionsPurged(_ context.Context, tenantID, ns, typ string) (bool, error) {
