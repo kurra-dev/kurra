@@ -40,7 +40,7 @@ dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-t
 		mkdir -p deploy/dev-tls; \
 		openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
 			-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
-			-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"; \
+			-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,DNS:*.kurra.test,IP:127.0.0.1"; \
 	fi
 	@echo "Run with: KURRA_TLS_CERT_FILE=deploy/dev-tls/cert.pem KURRA_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"
 
@@ -118,8 +118,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo "  Blob storage is rustfs — console: http://localhost:9001 (kurra/kurra123),"; \
 	echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."; \
 	echo ""; \
-	echo "  cd tests/terraform && terraform login localhost:8080"; \
-	echo "  (paste the token above into the browser form)"; \
+	echo "  Terraform registries are addressed by hostname: <slug>.kurra.test on :8443 (see tests/terraform/README.md)"; \
 	echo ""; \
 	echo "  cd tests/docker && echo '$$devToken' | docker login localhost:8081 -u kurra --password-stdin"; \
 	echo "  docker pull localhost:8081/library/hello-world:latest"; \

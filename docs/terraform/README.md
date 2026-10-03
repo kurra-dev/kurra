@@ -1,168 +1,282 @@
 # Terraform
 
-A pull-through cache for both HashiCorp registry protocols (the
-[provider registry
+kurra serves both HashiCorp registry protocols (the [provider registry
 protocol](https://developer.hashicorp.com/terraform/internals/provider-registry-protocol)
 and the [module registry
 protocol](https://developer.hashicorp.com/terraform/internals/module-registry-protocol))
-in front of `registry.terraform.io`, plus a real implementation of the
-[`terraform login`/`tofu login`
+for Terraform and OpenTofu, plus the [`terraform login`/`tofu login`
 protocol](https://developer.hashicorp.com/terraform/internals/login-protocol)
 (OpenTofu forked Terraform's protocol verbatim; one implementation serves
-both CLIs). `internal/registry/terraform` fetches archives;
-`internal/api/terraform.go` owns the two registry protocols;
-`internal/api/terraform_oauth.go` owns the login flow.
+both CLIs).
 
-This is the most structurally different ecosystem here. Every other
-fixed-upstream ecosystem can reconstruct a cacheable download URL from
-`name` + `version` alone. Terraform can't: the provider protocol hands
-back an **opaque** `download_url` (typically `releases.hashicorp.com`,
-but not required to be), and the module protocol hands back an opaque
-go-getter source string in a response header: neither is naturally an
-address on kurra's own host. So `internal/registry/terraform`
-base64url-encodes the real upstream URL, **HMAC-signed**, into kurra's
-own download route (`EncodeUpstreamURL`/`DecodeUpstreamURL`): see
-[flows.md](flows.md) and [auth.md](auth.md) for why that signature is
-load-bearing, not cosmetic.
-
-A tenant can also use kurra as the *origin* for its own Terraform
-modules (`api.Deps.TerraformModuleHosted`, implemented in
-`internal/terraformhosted`). The code is open source; uploads are gated
-at runtime on the hosted-registry license (`403` for an unlicensed
-organization), while reads are never gated, so a lapsed organization
-keeps serving what it uploaded. Same shape as Go modules:
-the module registry protocol has no public write API either (Terraform
-Cloud's own module publish is a proprietary VCS-webhook flow, not
-something the `terraform` CLI itself pushes to), so uploading is a plain
-`POST /api/v1/tenants/{tenant_id}/terraform-modules` admin endpoint
-(multipart: `namespace`, `name`, `system`, `version`, and the module
-source `archive`), not an ecosystem-adapter route. Every module-registry
-read route still checks a tenant's own uploaded module first, falling
-through to the mirror only if nothing's been uploaded by that
-namespace/name/system. The download-metadata route's real 204 +
-`X-Terraform-Get` redirect is preserved for a published module too:
-pointed at kurra's own archive route with a genuine signed, tenant-
-bound, short-lived token (reusing the exact `EncodeUpstreamURL`/
-`DecodeUpstreamURL` machinery above, with a marker string standing in
-for the upstream URL there isn't one of), not an unauthenticated
-shortcut; the archive route has no bearer-token auth of its own by
-design, so this is load-bearing here too. `api.TerraformModulePublishExtension`
-is the extension-point seam this plugs into (see "Extending kurra" in the
-architecture docs). Terraform *provider* publish is an explicit
-non-goal: GPG signing infra for a self-published provider is a
-meaningfully larger, separate design.
+A tenant has any number of Terraform **registries**, each either a mirror of
+`registry.terraform.io` or a hosted origin for its own modules and providers,
+never both. Terraform addresses a registry by hostname: service discovery is
+fixed at `https://<host>/.well-known/terraform.json` and a module or provider
+address (`<host>/<namespace>/<name>/<system>`) carries no path, so a registry
+cannot live under a path prefix the way an npm or Go registry does. Every
+Terraform registry therefore has a hostname of its own,
+`<slug>.<registry base domain>`, served by the registry listener (see
+[Running the listener](#running-the-listener)). The slug is permanent and
+globally unique, because the hostname ends up in lock files and credentials
+files.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
 
-## Current features
+## Registries
 
-- Discovery (`/.well-known/terraform.json`), unauthenticated, pointing
-  `providers.v1`/`modules.v1`/`login.v1` at kurra's own routes.
-- Provider version-list and download-metadata live-proxy, `download_url`
-  rewritten to a signed kurra archive URL; cache-through provider
-  archive fetch. Verified live against a real `terraform init` (v1.15.8).
-- Module version-list live-proxy; module download-metadata live-proxy
-  (a 204 + `X-Terraform-Get` header, not a JSON body), rewritten to a
-  signed kurra URL **only** when the source is a plain `http(s)` URL
-  kurra can satisfy with one GET.
-- A real `terraform login`/`tofu login` OAuth2-shaped exchange
-  (`docs/terraform/auth.md`), bridged entirely through the browser's own
-  kurra session: the CLI's opening `GET` redirects straight into the web
-  console's `/dashboard/terraform-authorize` screen, a real React route
-  (`web/src/routes/terraform-authorize.tsx`) that bounces through sign-in
-  and back if it isn't already one, then posts to a JSON
-  `POST /oauth/terraform/authorize` (session-cookie + CSRF-header
-  authenticated, like any other admin-API route) to mint the code. No
-  "paste an existing kurra token" fallback: `terraform login` only works
-  on a deployment with GitHub login or enterprise SSO configured. Full
-  PKCE (S256), a server-enforced loopback-only `redirect_uri`, and a
-  signed, expiring, single-use authorization code. The underlying HTTP
-  mechanism is confirmed working live; the literal `terraform login`
-  command itself needs a real browser, not exercised in a headless
-  environment.
-- **Needs a hosted-registry license:** self-hosted publish: a tenant's
-  own uploaded modules, kurra as origin rather than a mirror, via an
-  admin-API upload endpoint (the module registry protocol itself has no
-  write API). Terraform provider publish is not included: see the
-  paragraph above and `internal/terraformhosted`.
-- **Signature verification for a proxied provider archive: OSS/core,
-  not enterprise-gated.** `internal/registry/terraform/attestation.go`
-  checks a provider release's `SHA256SUMS` file against its
-  `shasums_signature_url` detached GPG signature, verified against
-  HashiCorp's own pinned public key (`hashicorp_pubkey.asc`): the
-  provider-registry protocol's own mandatory signing requirement
-  (`terraform init` itself refuses an unsigned release), not something
-  kurra added. Surfaces on the package-detail lookup as
-  `terraform_gpg_signature`, alongside the signing key's public identity.
-  This proves *authenticity* (whoever holds HashiCorp's key signed these
-  checksums): see "SLSA/in-toto build provenance" below for why that's a
-  different, narrower guarantee than the SLSA/in-toto kind other
-  ecosystems get.
+| Kind | What it does |
+|---|---|
+| `mirror` | Pull-through cache in front of `registry.terraform.io`. `internal/registry/terraform` fetches archives; `internal/api/terraform.go` owns the two registry protocols, live-proxying metadata and caching archives. |
+| `hosted` | kurra is the origin. Modules and providers are uploaded to it through admin API routes and served from it by `internal/terraformhosted`; a miss is a `404` and never a fetch from `registry.terraform.io`. |
+
+Create one with the registries admin API
+(`POST /api/v1/tenants/{tenant}/registries`, `{"ecosystem":"terraform",
+"kind":"hosted","slug":"acme"}`); `slug` must be a label Terraform accepts as
+part of a hostname, and the registries rules already refuse the ones it does not
+(a name beginning `xn--`, or with `--` in the third and fourth positions).
+Every tenant also starts with a mirror whose slug is `terraform-` plus a random
+suffix (no base domain configured means no hostname registries, including that
+one).
+
+Creating a hosted registry and uploading to it need the license's
+hosted-registry feature, checked per request. Reading never does, so an
+organization whose license lapses keeps serving what it published.
+
+## Running the listener
+
+Set `KURRA_REGISTRY_BASE_DOMAIN` (for example `registry.example.com`) and
+`KURRA_REGISTRY_LISTEN_ADDR` (for example `:8443`), and point a wildcard DNS
+name and certificate (`*.registry.example.com`) at that listener. With
+`KURRA_REGISTRY_TLS_CERT_FILE` and `KURRA_REGISTRY_TLS_KEY_FILE` the listener
+terminates TLS itself; without them it speaks plain HTTP for an ingress that
+does. Terraform insists on `https` for discovery and sends credentials to the
+registry host only, so the address clients use must be `https`, on port 443 if
+you want addresses and credentials files free of a port number. The Terraform
+handler is registered with the shared hostname listener
+(`internal/registries/hostlistener`); the listener maps the request's `Host` to
+the registry row and hands the request to it.
+
+## Using a registry
+
+```hcl
+module "vpc" {
+  source  = "acme.registry.example.com/acme/vpc/aws"
+  version = "1.2.0"
+}
+
+terraform {
+  required_providers {
+    internal = {
+      source  = "acme.registry.example.com/acme/internal"
+      version = "1.0.0"
+    }
+  }
+}
+```
+
+Credentials go in the CLI configuration, keyed by the registry host (and port,
+if it is not 443):
+
+```hcl
+credentials "acme.registry.example.com" {
+  token = "cg_..."
+}
+```
+
+A token must belong to the tenant that owns the registry: a valid kurra token of
+another tenant is `403`. Discovery is public. The module and provider download
+URLs are the exception to the rule that every request carries a token: Terraform
+sends no credentials to the URL in `X-Terraform-Get` or `download_url`, so those
+URLs carry their own short-lived signed token (see [auth.md](auth.md)).
+
+## Hosted modules
+
+The module registry protocol has no public write API (HCP Terraform publishes
+from VCS tags, which kurra does not do), so uploading is an admin API route: `POST
+/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules`, a
+multipart form with `namespace`, `name`, `system` (the module's target
+provider, such as `aws`), `version` and the module `archive`. It needs the
+`terraform_modules:write` permission and the hosted-registry license (`403`
+otherwise); a mirror is `409` and an unknown registry `404`. A CI job that runs
+on a version tag and calls the route is the closest thing to a tag-driven
+publish:
+
+```sh
+tar -czf module.tar.gz -C path/to/module .
+curl -sS -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
+  -F namespace=acme -F name=vpc -F system=aws -F version=1.2.0 \
+  -F archive=@module.tar.gz \
+  "$KURRA_URL/api/v1/tenants/$TENANT/registries/$REGISTRY/terraform-modules"
+```
+
+What an upload must satisfy:
+
+- `namespace`, `name` and `system` are letters and digits with `-` and `_`
+  inside, at most 64 characters. They are compared case-insensitively and stored
+  in lowercase.
+- `version` is a semantic version, with or without a leading `v` (tags are
+  often `v1.2.3`). Build metadata (`1.0.0+build.5`) is accepted and shown in the
+  versions list, but ignored when versions are compared: `1.0.0+a`, `1.0.0+b`,
+  `v1.0.0` and `1.0.0` are one release. Versions that are not semantic versions
+  (`1.0`, `01.0.0`, `latest`) are refused with `400`.
+- `archive` is a gzip-compressed tar archive with the module's `.tf` or
+  `.tf.json` files at its root, which is what Terraform installs as the module.
+  kurra reads it to the end: an archive that is not gzip and tar, has an entry
+  outside the archive root, links that point outside it, expands past 1 GiB, or has
+  no configuration at the root is refused with `400`.
+- The archive is streamed to a temporary file while it is hashed, so memory use
+  does not depend on its size. It is bounded by `Content-Length` and as it
+  arrives (default 100 MiB, `KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES`), `413`
+  past that, and the temporary file is removed on every outcome.
+
+A release is immutable. Uploading one that exists, in any spelling of its
+version, is `409` and leaves the original untouched (the archive that was
+published first keeps being served). A release that was removed (once removal
+exists) is `409` too and is never accepted again, so what a lock file pinned can
+never change.
+
+The download answer is `204` with the archive's location in `X-Terraform-Get`:
+
+```
+X-Terraform-Get: /terraform/modules/v1/archive/acme/vpc/aws/1.2.0/<token>?archive=tar.gz&checksum=sha256:<digest>
+```
+
+The location is root-relative, which clients resolve against the host they
+asked, so it never depends on a `Host` header kurra saw. `archive=tar.gz` is not
+optional: the URL has no file extension, and without the hint go-getter takes it
+for an HTML page and neither Terraform nor OpenTofu can install the module.
+`checksum=` makes both clients verify the archive against the digest recorded at
+upload, and both refuse one that does not match.
+
+## Hosted providers
+
+A provider version is a zip per platform, a `SHA256SUMS` file and a binary
+detached signature of it, the way goreleaser and the HashiCorp publishing guide
+produce them. kurra never holds a private key and never signs: the tenant signs
+`SHA256SUMS` in its CI, kurra verifies the signature against a public key
+registered on the registry, and serves the file and the signature exactly as
+uploaded. Clients (both Terraform and OpenTofu) verify it themselves with the
+public key in the download metadata.
+
+Register the public key with the signing keys API
+(`POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys`),
+then upload with `POST
+/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers`, a
+multipart form with:
+
+- `namespace`, `type` (`random` for `terraform-provider-random`) and `version`,
+  validated like a module's.
+- `protocols`, optional, comma separated plugin protocol versions (`5.0,6.0`).
+  When it is left out kurra assumes `5.0`, the default the registry
+  documentation gives for a provider without a manifest, and the response carries
+  a warning (a provider built on the plugin framework with protocol 6 needs
+  `protocols=6.0`).
+- `shasums`, the `SHA256SUMS` file, and `shasums_sig`, its **binary** detached
+  signature (`gpg --detach-sign`, without `--armor`: Terraform and OpenTofu
+  reject an armored signature). An armored signature is refused with `400`.
+- one `package` file per platform, each named
+  `terraform-provider-<type>_<version>_<os>_<arch>.zip`.
+
+What an upload must satisfy: every package is listed in `SHA256SUMS` with the
+sha256 of the bytes that were uploaded; the signature verifies against an
+unrevoked key registered on this registry (the key must be RSA of at least 2048
+bits, ECDSA or EdDSA, and a SHA-1 signature is refused; HashiCorp's
+documentation recommends RSA, not the default ECC type); a registry with no key
+refuses every upload, because both clients refuse a provider whose signature
+they cannot verify and there is no unsigned install path. Each zip is bounded
+while it streams to a temporary file (default 512 MiB per zip,
+`KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES`, up to 32 zips), the same
+duplicate, immutability and removed-version rules as modules apply, and a
+failed upload leaves nothing behind.
+
+The download metadata of a platform names the zip, `SHA256SUMS` and the
+signature by root-relative URLs with signed tokens, gives the zip's sha256 as
+`shasum`, and carries the public key that signed the version in
+`signing_keys.gpg_public_keys`. A key that is revoked later keeps being served
+for the versions it signed: clients need it to verify them, and revoking a key
+only stops it signing new releases.
+
+## `terraform login` and `tofu login` on a registry hostname
+
+A registry hostname serves no web console and holds no session, so `login.v1` in
+its discovery document points at the console host with absolute URLs
+(`KURRA_BASE_URL`; discovery omits `login.v1` when it is not configured). The
+client id names the registry, `kurra-terraform-cli:<registry hostname>`, and
+travels unchanged through the authorization request, the console's confirmation
+screen, the approval and the token request. The approval step checks that the
+user who signed in belongs to the registry's tenant (`403` otherwise), and the
+token request must present the client id the code was issued for, so a code
+approved for one registry cannot be exchanged for another. The token that comes
+back is an ordinary tenant token, saved by the CLI under the hostname given to
+`terraform login`. This path is covered by unit tests; the interactive browser
+step is not exercised by a real client in the automated tests.
+
+## Mirrors
+
+A mirror registry keeps the behaviour of the pull-through cache in front of
+`registry.terraform.io`: discovery, provider version lists and download metadata
+live-proxied with `download_url` rewritten to a signed kurra archive URL,
+cache-through archive fetch, module version lists and download metadata
+live-proxied with `X-Terraform-Get` rewritten when the source is a plain `http(s)`
+URL kurra can satisfy with one GET, and signature verification of a proxied
+provider archive against HashiCorp's pinned key
+(`internal/registry/terraform/attestation.go`, surfaced on the package-detail
+lookup as `terraform_gpg_signature`). A mirror's archive URL is valid only for
+the tenant that owns the mirror.
 
 ## SLSA/in-toto build provenance
 
-**Not built for either provider or module self-publish.** Two separate,
-protocol-level reasons, not one gap closable the same way:
+Not built for either hosted modules or hosted providers. The provider protocol's
+signing slot (`shasums_signature_url` plus `signing_keys`) proves authenticity,
+not build provenance: nothing in the specification carries an in-toto predicate,
+a builder identity or a source-repository claim. The module registry protocol's
+`download` response has no signing metadata at all. The generic provenance API
+(`POST/GET /api/v1/tenants/{tenant_id}/artifacts/provenance`) works against a
+hosted module or provider; nothing populates it automatically.
 
-- **Providers**: the provider-registry protocol's mandatory signing slot
-  (`shasums_signature_url` + `signing_keys.gpg_public_keys[]`: see the
-  proxied-provider signature verification above) proves *authenticity*,
-  not *build provenance*: nothing in that spec carries an in-toto
-  predicate, a builder identity, or a source-repo claim. A future
-  self-published-provider feature would extend the *same* GPG-
-  verification logic to a tenant-registered key set instead of
-  HashiCorp's pinned one (not a new crypto implementation, and not
-  Sigstore-based at all), but that feature doesn't exist yet
-  (`internal/terraformhosted` only covers modules, see the paragraph
-  above). Even once built, it fills the same authenticity role
-  `terraform_gpg_signature` fills today, under a different
-  `attestationKind` (tenant's own key, not HashiCorp's): real SLSA/
-  in-toto build provenance for a provider still has no protocol slot to
-  ride in, self-published or not.
-- **Modules**: the module registry protocol's `download` response is a
-  bare `download_url`: no signing metadata field of any kind, for a
-  proxied *or* a self-published module. The generic fallback API
-  (`POST/GET /api/v1/tenants/{tenant_id}/artifacts/provenance`: see
-  `docs/npm/README.md`) is the only mechanism regardless of investment
-  here, and works against a self-published module today; nothing
-  populates it automatically yet.
+## Missing features and known gaps
 
-## Missing features / known gaps
-
-- **Only plain `http(s)` module sources are cached**: the module
-  protocol's `X-Terraform-Get` follows go-getter syntax, which also
-  allows forced getters (`git::`, `hg::`, `s3::`, ...) and a `//subdir`
-  suffix; kurra is stdlib-only (no go-getter dependency), so anything
-  but a bare URL passes through unrewritten and bypasses the cache
-  entirely. In practice this includes many real modules:
-  `terraform-aws-modules/vpc/aws`'s real source is a `git::https://...`
-  reference, confirmed live.
-- **Signature/checksum verification isn't cached.** A provider's
-  `shasums_url`/`shasums_signature_url` are left pointing straight at
-  `releases.hashicorp.com`: `terraform init`'s verification still works
-  against a real client, just not through kurra.
-- **No outbound credential support at all**: `registry/terraform.Adapter`
-  deliberately doesn't implement `registry.CredentialedAdapter`: the URL
-  it fetches is opaque and can legitimately point at a third-party host
-  unrelated to a tenant's own registry, so attaching a tenant's registry
-  credential would leak it to whatever host the metadata happened to
-  name. Private provider/module namespaces are therefore unimplemented:
-  both live-proxy paths always issue unauthenticated requests to the
-  public registry.
-- **The archive routes have no `tenantRateLimit` middleware** (no
-  principal exists until `{enc}` is decoded): they call
-  `checkTenantRateLimit` directly inside the handler instead. Functionally
-  equivalent, just worth knowing if you're looking for the usual
-  middleware chain and not finding it.
-- **Discovery requires HTTPS with no fallback**: Terraform's own
-  `svchost/disco` client always dials `.well-known/terraform.json` over
-  HTTPS, and (confirmed live, cgo-linked build) ignores
-  `SSL_CERT_FILE`/`SSL_CERT_DIR`; a self-signed dev cert has to be trusted
-  in the OS keychain directly, not just pointed to via env var.
+- **Removal.** There is no way to remove, restore or purge a published module or
+  provider version yet; the data model carries the states and a permanent record
+  of removed versions, and a removed version can never be republished.
+- **Namespace controls.** A hosted registry accepts a publish for any namespace.
+  Reservations, strict mode and the public-name check are not built yet.
+- **Provider uploads are one request.** A provider version is a single multipart
+  upload, so a provider with many large platform zips needs an ingress that
+  allows a request body as large as the sum of them.
+- **OpenTofu's `packages` field** (hashes of every platform in the download
+  metadata) is not served for hosted providers; both clients install without it.
+- **Only plain `http(s)` module sources are cached on a mirror**: the module
+  protocol's `X-Terraform-Get` follows go-getter syntax, which also allows forced
+  getters (`git::`, `hg::`, `s3::`, ...) and a `//subdir` suffix; kurra has no
+  go-getter dependency, so anything but a bare URL passes through unrewritten and
+  bypasses the cache. Many real public modules (`terraform-aws-modules/vpc/aws`)
+  use a `git::` source.
+- **Signature and checksum files of a mirror are not cached.** A proxied
+  provider's `shasums_url`/`shasums_signature_url` still point at the upstream.
+- **A mirror makes no outbound authenticated requests.** `registry/terraform.Adapter`
+  deliberately does not implement `registry.CredentialedAdapter`: the URL it
+  fetches is opaque and can point at a third-party host, so attaching a registry
+  credential would leak it. A mirror's upstream is fixed to the public registry.
+- **Discovery requires HTTPS with no fallback**: Terraform's service discovery
+  always dials `.well-known/terraform.json` over HTTPS and gives no way to skip
+  certificate verification; a local registry needs a certificate the client
+  trusts. On Linux `SSL_CERT_FILE` is enough; macOS builds validate against the
+  keychain.
 - **In-memory, single-instance state for two things**: the terraform-login
-  authorization-code replay guard (`terraformOAuthConsumed`) and the
-  signing keys' random-per-process default if `KURRA_URL_SIGNING_KEY`
-  is unset: both need the same value shared across every HA replica, or
-  a request landing on a different instance than the one that issued a
-  token/code fails.
+  authorization-code replay guard (`terraformOAuthConsumed`), and the signing
+  keys' random-per-process default if `KURRA_URL_SIGNING_KEY` is unset. Every
+  replica of a highly-available deployment needs the same value, or a request
+  that lands on another instance than the one that issued a token or code fails.
+
+## Real-client tests
+
+`internal/terraformhosted/terraform_client_test.go` runs the real `terraform`
+and `tofu` containers against the handlers over TLS (they skip when docker or
+the images are not available locally): module and provider installs, a wrong
+token, another tenant's token, and a module archive or provider zip that no
+longer matches its checksum. `tests/scripts/matrix/terraform.sh`
+(`make test-clients-terraform`) runs the same clients against a stack built from
+the committed tree. See `tests/terraform/README.md`.

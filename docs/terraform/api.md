@@ -1,49 +1,61 @@
 # Terraform: API reference
 
+The protocol routes below are served on a registry's own hostname,
+`<slug>.<registry base domain>`, by the registry listener (see
+[README.md](README.md#running-the-listener)); they are not routes of the API
+host. The upload routes and the login endpoints are on the API host.
+
 ## Discovery
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/.well-known/terraform.json` | none | [Remote service discovery](https://developer.hashicorp.com/terraform/internals/remote-service-discovery). Points `providers.v1`/`modules.v1`/`login.v1` at kurra's own routes, built from the request itself so it works behind whatever host/port it's actually reached on. |
+| `GET` | `/.well-known/terraform.json` | none | [Remote service discovery](https://developer.hashicorp.com/terraform/internals/remote-service-discovery) of this registry. `providers.v1` and `modules.v1` are root-relative; `login.v1` is absolute, on the console host (`KURRA_BASE_URL`), with a client id that names the registry. |
 
 ## Provider registry protocol
 
-| Method | Path | Cached? | Notes |
+| Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/terraform/providers/v1/{namespace}/{type}/versions` | no | Live-proxied version list. |
-| `GET` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | no | Live-proxied download-metadata; `download_url` rewritten to a signed archive URL. `shasums_url`/`shasums_signature_url` left pointing at the real upstream. |
-| `GET` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}` | yes | Cache-through. Self-authenticates off `{enc}`: see [auth.md](auth.md). |
+| `GET` | `/terraform/providers/v1/{namespace}/{type}/versions` | Bearer, tenant of the registry | Hosted: the published versions with their protocols and platforms. Mirror: live-proxied version list. |
+| `GET` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Bearer, tenant of the registry | Hosted: the platform's file name, `shasum`, the three download URLs and the signing key. Mirror: live-proxied, `download_url` rewritten to a signed archive URL. |
+| `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage. Mirror: cache-through. |
+| `GET` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{token}` | signed token | `SHA256SUMS`. Hosted: exactly as uploaded. Mirror: cache-through. |
+| `GET` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{token}` | signed token | The binary detached signature of `SHA256SUMS`. |
 
 ## Module registry protocol
 
-| Method | Path | Cached? | Notes |
+| Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/versions` | no | Live-proxied version list. |
-| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | no | Live-proxied; real protocol quirk: a `204` with the source in the `X-Terraform-Get` response header, not a JSON body. Rewritten only if the source is a plain `http(s)` URL. |
-| `GET` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}` | yes | Cache-through, only reachable when the download-metadata step above rewrote a cacheable source. Self-authenticates off `{enc}`. |
+| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/versions` | Bearer, tenant of the registry | Hosted: published versions in semantic version order. Mirror: live-proxied. |
+| `GET` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | Bearer, tenant of the registry | `204` with the source in `X-Terraform-Get`. Hosted: always a root-relative archive URL with `archive=tar.gz` and `checksum=sha256:<digest>`. Mirror: rewritten only if the source is a plain `http(s)` URL. |
+| `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. |
 
-## `terraform login` / `tofu login`
+Errors from a hosted registry use the registry protocols' shape,
+`{"errors": ["message"]}`: `404` for anything it does not hold (it never falls
+through to an upstream), `403` for a token of another tenant, `503` for a store
+failure and `502` for an object that is missing from storage. A download token
+that is missing, tampered with, expired, issued for another registry, tenant or
+kind of file, or for an item other than the one the URL names is `401`.
+
+## Upload (API host)
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` not licensed, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform_modules:write`. |
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers` | Multipart `namespace`, `type`, `version`, `protocols`, `shasums`, `shasums_sig` and one `package` per platform. `201` with `{ok, namespace, type, version, platforms, warnings}`; the same errors as modules, with `400` for a checksum or signature that does not verify. Needs `terraform_modules:write` too: one permission gates all Terraform uploads. |
+
+Signing keys are registered with the generic registry signing-keys API
+(`/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys`).
+
+## `terraform login` / `tofu login` (API host)
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `GET` | `/oauth/terraform/authz` | none | Validates the request and `302`s into the web console's `/dashboard/terraform-authorize` screen (`web/src/routes/terraform-authorize.tsx`), which does its own signed-in check (bouncing through sign-in and back if needed). This endpoint *is* the login step: see [auth.md](auth.md). |
-| `POST` | `/oauth/terraform/authorize` | session cookie (or bearer token) + CSRF header, like any other `withAdminAuth` route | Called by the web console's confirmation screen, never the CLI. Mints a signed authorization code for the caller's principal and returns `{"redirect_uri": "..."}`: the CLI's loopback URL with `?code=&state=` appended, for the screen to navigate to. |
-| `POST` | `/oauth/terraform/token` | authorization code, PKCE-verified | RFC 6749 §4.1.3 exchange; mints a brand-new `auth.Token`. Errors follow RFC 6749 §5.2's `{"error","error_description"}` shape. |
+| `GET` | `/oauth/terraform/authz` | none | Validates the request and `302`s into the web console's `/dashboard/terraform-authorize` screen. This endpoint *is* the login step: see [auth.md](auth.md). |
+| `POST` | `/oauth/terraform/authorize` | session cookie (or bearer token) + CSRF header | Called by the web console's confirmation screen, never the CLI. Mints a signed authorization code for the caller's principal and returns `{"redirect_uri": "..."}`. When the client id names a registry, `403` unless the caller belongs to the registry's tenant and `404` if the host is not a Terraform registry. |
+| `POST` | `/oauth/terraform/token` | authorization code, PKCE-verified | RFC 6749 §4.1.3 exchange; mints a brand-new `auth.Token`. Errors follow RFC 6749 §5.2's `{"error","error_description"}` shape. The client id must be the one the code was issued for. |
 
-`/oauth/terraform/authorize` isn't part of the login.v1 spec: kurra's
-discovery document never advertises it; it's purely the JSON action the
-web console's own screen calls, following kurra's ordinary
-`/api`-style auth and error conventions rather than the spec's form/
-redirect shape the other two routes follow. No `logout.v1` in discovery,
-and no dedicated revoke route for the *token* this flow issues: it's an
-ordinary `auth.Token`, revoked the same way any other token is: `DELETE
-/api/v1/tenants/{tenantID}/tokens/{tokenID}` (the *session* that
-authorized issuing it has its own logout: `POST /oauth/logout`,
-unrelated to this flow).
-
-## Admin API
-
-No Terraform-specific admin routes and no `/credentials` support (see
-[data-model.md](data-model.md) for why): only the generic token
-management (`/api/v1/tenants/{tenantID}/tokens`) the login flow itself
-issues into.
+`/oauth/terraform/authorize` isn't part of the login.v1 spec: discovery never
+advertises it; it's purely the JSON action the web console's own screen calls.
+There is no `logout.v1` in discovery, and no dedicated revoke route for the token
+this flow issues: it's an ordinary `auth.Token`, revoked the way any other is
+(`DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`).
