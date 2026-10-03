@@ -101,3 +101,53 @@ sequenceDiagram
     CG->>S: get <registry-id>/nuget/blobs/sha256/<digest>
     CG-->>Dn: 200 package bytes
 ```
+
+A version that was removed is not a ready row, so the version list omits it and
+its files are a 404 that stops at kurra. A package whose versions were all
+removed has no ready version, so its version list is a 404 too.
+
+## Hosted: remove, restore and purge
+
+```mermaid
+sequenceDiagram
+    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant NH as nugethosted
+    participant PS as nugetpackage.Store
+    participant T as registry_tombstones
+    participant S3 as tenant bucket
+
+    Ad->>NH: POST .../nuget-packages/remove {package, version}
+    NH->>PS: RemoveVersion (any spelling of the version)
+    PS->>PS: tx: lock package, ready row -> removed, revision + 1
+    PS->>T: same tx: removed tombstone on the id and canonical version
+    NH-->>Ad: 200 (the version is a 404 on every route at once)
+
+    Ad->>NH: POST .../restore {package, version}
+    PS->>PS: tx: within retention_days, removed -> ready, clear the removed tombstone
+    NH-->>Ad: 200 (409 past retention or when purged)
+
+    Ad->>NH: POST .../purge {package, version}
+    PS->>PS: tx: removed -> purged, purged tombstone
+    PS->>S3: DELETE <registry-id>/nuget/blobs/sha256/<digest>, under the exclusive registry lock, only if no other row references it
+    NH-->>Ad: 200 (repeating it repeats the delete)
+```
+
+A push's claim takes the same registry lock shared, so it either commits before a
+purge decides what is unreferenced, and its content is kept, or waits and writes
+its content after the delete.
+
+## Hosted: pending reaper
+
+```mermaid
+sequenceDiagram
+    participant R as reaper (River, every KURRA_NUGET_REAPER_INTERVAL)
+    participant DB as Postgres
+    participant S3 as tenant bucket
+
+    R->>DB: pending rows older than KURRA_NUGET_PENDING_GRACE
+    loop each stale claim
+        R->>DB: tx: exclusive registry lock, claim still pending and stale, delete it (and an empty package row)
+        R->>S3: DELETE the .nupkgs no other row references
+        R->>R: audit hosted.pending_reaped
+    end
+```

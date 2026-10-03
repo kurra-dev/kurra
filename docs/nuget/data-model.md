@@ -58,6 +58,11 @@ clearing of it that changes something; the validators of a package's documents
 derive from it. `listed` and `deprecation` are flags on a ready version: neither
 removes it, tombstones it or schedules it for purge.
 
+`removed_at` and `removed_by` are set on a removed version, and a restore clears
+them. A purge keeps the row as `purged` and deletes the `.nupkg` unless another
+non-purged row of the registry has the same `content_digest`. A pending row older
+than `KURRA_NUGET_PENDING_GRACE` is deleted by the reaper job.
+
 A version row is the claim on its canonical version while a push is pending;
 reads (flat container, registration, search) see only `ready` rows. A package row
 with no ready version is not found. Removal states (`removed`, `purged`) block a

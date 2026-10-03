@@ -290,7 +290,69 @@ clients:
   held by a failed attempt. A pending version is neither listed, downloadable nor
   searchable. Concurrent first pushes of a new package all succeed.
 - Purging a registry deletes its package and version rows (a purge hook) along
-  with everything under its storage prefix.
+  with everything under its storage prefix. The tombstones stay.
+
+## Removal, restore and purge
+
+`nuget delete` only unlists a version, so an administrator removes content
+through three admin routes under
+`/api/v1/tenants/{tenant}/registries/{registry}/nuget-packages`. Each takes a
+JSON body naming the package (any case) and, optionally, a version in any
+spelling (`1.0`, `1.0.0` and `1.0.0+build` are one version):
+
+- `POST .../remove` (`registries:admin`) removes one version, listed or not, or
+  every published version of the package when no version is given.
+- `POST .../restore` (`registries:admin`) works within the registry's
+  `retention_days` of the removal (30 by default), serves the version again and
+  clears its removed tombstone. After the retention period, once the version is
+  purged, or for a version that is not removed, it is a `409`.
+- `POST .../purge` (`registries:hard_delete`) marks a removed version (or every
+  removed version of the package) purged and deletes its `.nupkg`, unless another
+  version row of the registry still references the same bytes. A published
+  version is a `409`. It is repeatable, so a purge whose storage delete failed is
+  retried by calling it again, and it is allowed on a registry that was itself
+  removed.
+
+None of them checks the license: a lapsed organization can still remove, restore
+and purge what it pushed. Each is audited through the governance seam
+(`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A refused
+call is not audited.
+
+A removal turns the version row `removed` (with `removed_at` and `removed_by`) in
+one transaction with a permanent removed tombstone on the id and the canonical
+version, bumps the package's revision, and takes effect at once: the version
+leaves the flat-container list, registration and search (the `ETag` and
+`Last-Modified` move), its `.nupkg` and `.nuspec` answer `404` on `GET` and
+`HEAD`, a relist, unlist or deprecation of it is a `404`, and a hosted registry
+never falls through to a mirror. The same version can never be pushed again under
+any spelling (`403`, so `--skip-duplicate` does not hide it). The `.nupkg` stays
+in storage until a purge, which keeps a permanent `purged` tombstone. Removing
+every version of a package keeps the package row, so the id stays with the
+registry and a new version can be pushed; its version list and registration are
+`404`, which NuGet clients read as "this source has no such package".
+
+What a client sees: a machine that already holds the package in its global
+packages folder keeps using it, and one that cached the version list or
+registration may see the version for up to the client's own HTTP cache lifetime
+(30 minutes). A restore from a clean cache fails once the client asks again.
+
+The purge and the claim of a push serialise on a per-registry lock, so a push
+never claims content that a purge is deleting. Purging a registry deletes its
+rows through a purge hook and keeps the tombstones. The handler also answers the
+ever-hosted release check: an id is released only when every one of its versions,
+in every hosted NuGet registry of the tenant, is purged.
+
+### Pending pushes
+
+A push that crashes after it claimed its version leaves a `pending` row. A
+periodic job (`internal/nugetpackage/reaper`) deletes pending rows older than a
+grace period, their package row when nothing else is in it, and the `.nupkg`s
+nothing else references, which frees the version for a retry. It never touches a
+`ready`, `removed` or `purged` row, checks no license, and records each reap in
+the audit log. A push that finishes after its claim was reaped is told so (`503`
+with `Retry-After`, nothing is published; run it again). Two settings control the
+job: `KURRA_NUGET_PENDING_GRACE` (default `15m`) and `KURRA_NUGET_REAPER_INTERVAL`
+(default `5m`).
 
 ## Current features
 
@@ -316,7 +378,11 @@ floating version and with a differently cased prerelease, a package with a
 dependency, a wrong credential (for a restore, a push and an unlist),
 `dotnet package search`, `dotnet nuget delete`, a pack with a symbol package, and
 `dotnet list package --deprecated`, which shows a deprecated version with its
-reason and alternative and shows nothing once the deprecation is cleared.
+reason and alternative and shows nothing once the deprecation is cleared. A
+further test removes a pushed version through the admin routes: an
+exact-version restore from a clean cache fails with `NU1101` while it is
+removed, works after the restore and fails for good after a purge, and a push of
+the removed version is a `403` throughout.
 `make test-clients-nuget` repeats the push, duplicate and restore checks
 against an isolated stack over TLS.
 
@@ -343,9 +409,11 @@ populates it automatically yet.
 - Metadata is revalidated with the upstream on every request (conditional, and
   stale copies are served when it is down), and the stale and discovery copies are
   kept in memory per instance.
-- A hosted registry has no admin removal, restore or purge of a pushed version,
-  no reserved id prefixes or strict mode, and no check that a pushed id is not a
-  public package a mirror would hide.
+- A hosted registry has no reserved id prefixes or strict mode, and no check
+  that a pushed id is not a public package a mirror would hide.
+- Removal is not time-driven: a removed version stays until an administrator
+  purges it, there is no job that purges after the retention period, and
+  unlisted versions are never removed by one.
 - A hosted registry serves no `VulnerabilityInfo`, so NuGetAudit has no
   vulnerability data from it (a restore with auditing enabled succeeds and
   warns of nothing). Search results carry no validators.
