@@ -24,6 +24,16 @@ one row. A version has a `state`: `pending` while its upload is in flight,
 `ready` once published, `removed` after a removal and `purged` once its content is
 deleted. Readers see only `ready` rows.
 
+`removed_at` and `removed_by` are set on a removed version, and a restore clears
+them. A removal writes a `removed` tombstone on the module (`namespace/name/system`)
+or provider (`namespace/type`) and the canonical version in the same transaction;
+a restore clears it, and a purge upgrades it to `purged`, which is never cleared.
+A purge keeps the row as `purged` and deletes an object unless another non-purged
+row of the registry references it: a module's `content_digest`, a provider
+version's `shasums_digest` and `signature_digest`, or a platform package's
+`sha256`. A pending row older than `KURRA_TERRAFORM_PENDING_GRACE` is deleted by
+the reaper job.
+
 A provider version also records its `protocols`, the digests and size of its
 `SHA256SUMS` file and signature, and the id of the registered signing key
 (`registry_signing_keys`) the signature verified against at upload. kurra holds

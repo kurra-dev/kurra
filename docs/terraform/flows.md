@@ -80,6 +80,54 @@ sequenceDiagram
     A-->>CI: 201
 ```
 
+## Hosted: remove, restore and purge
+
+```mermaid
+sequenceDiagram
+    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant A as admin API
+    participant DB as Postgres
+    participant T as registry_tombstones
+    participant S as storage
+
+    Ad->>A: POST .../terraform-modules/remove {namespace, name, system, version}
+    A->>DB: tx: lock module, ready row -> removed
+    DB->>T: same tx: removed tombstone on the module and canonical version
+    A-->>Ad: 200 (the version is a 404 on every route and issued link at once)
+
+    Ad->>A: POST .../terraform-modules/restore {..., version}
+    A->>DB: tx: within retention_days, removed -> ready, clear the removed tombstone
+    A-->>Ad: 200 (409 past retention or when purged)
+
+    Ad->>A: POST .../terraform-modules/purge {..., version}
+    A->>DB: tx: removed -> purged, purged tombstone
+    A->>DB: tx: exclusive registry lock, find objects no non-purged row references
+    A->>S: DELETE <registry-id>/terraform/blobs/sha256/<digest>
+    A-->>Ad: 200 (repeating it repeats the delete)
+```
+
+Providers follow the same steps through `terraform-providers/...`; the version
+is removed with every platform, and a purge considers its zips, `SHA256SUMS` and
+signature. An upload's claim takes the registry lock shared, so it either
+commits before a purge decides what is unreferenced, and its content is kept, or
+waits and writes its content after the delete.
+
+## Hosted: pending reaper
+
+```mermaid
+sequenceDiagram
+    participant R as reaper (River, every KURRA_TERRAFORM_REAPER_INTERVAL)
+    participant DB as Postgres
+    participant S as storage
+
+    R->>DB: pending module and provider rows older than KURRA_TERRAFORM_PENDING_GRACE
+    loop each stale claim
+        R->>DB: tx: exclusive registry lock, claim still pending and stale, delete it (and an empty module or provider row)
+        R->>S: DELETE the objects no other row references
+        R->>R: audit hosted.pending_reaped
+    end
+```
+
 ## `terraform init`: a mirror
 
 ```mermaid
