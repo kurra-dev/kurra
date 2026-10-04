@@ -26,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { ShellInternalContext, type ShellInternal } from "./shell.context";
-import { shellMessages } from "./shell.messages";
+import { useShellMessages } from "./shell.messages";
 import {
   CHORD_MS,
   CHORD_TARGET,
@@ -129,9 +129,10 @@ export function Shell({
   ...rest
 }: ShellProps) {
   const outer = useContext(ShellInternalContext);
+  const defaultMessages = useShellMessages();
   const messages = useMemo(
-    () => ({ ...shellMessages, ...messagesProp }),
-    [messagesProp],
+    () => ({ ...defaultMessages, ...messagesProp }),
+    [defaultMessages, messagesProp],
   );
   const visible = useMemo(() => visibleSections(sections), [sections]);
   useDataChecks(sections);
@@ -158,6 +159,7 @@ export function Shell({
     defaultValue: storedExpanded ?? defaultExpanded,
     fallback: SECTION_ORDER,
     onChange: onExpandedChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a warning
     name: "Shell expanded",
   });
   const [collapsedState, setCollapsedRaw] = useControllableState<boolean>({
@@ -165,6 +167,7 @@ export function Shell({
     defaultValue: storedCollapsed ?? defaultCollapsed,
     fallback: false,
     onChange: onCollapsedChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a warning
     name: "Shell collapsed",
   });
   const setExpanded = useCallback(

@@ -30,6 +30,7 @@ export type ShellInternal = ShellContext & {
 
 export const ShellInternalContext = createContext<ShellInternal | null>(null);
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
 export function useShellInternal(part = "Shell part"): ShellInternal {
   const value = useContext(ShellInternalContext);
   if (!value) throw new Error(`${part} must be used within Shell`);

@@ -61,6 +61,7 @@ import {
 
 /** Above this many Tenants a filter field shows (G-77). */
 const FILTER_ABOVE = 12;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- aria-keyshortcuts value, not text
 const PALETTE_KEYS = "Control+K Meta+K";
 
 function ScopeOptions({
@@ -123,6 +124,7 @@ export function ShellScopePanel({
   scope: ShellScopeData;
   onChange: (next: ShellScopeChange) => void;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { messages, renderLink } = useShellInternal("Scope");
   const [query, setQuery] = useState("");
   const many = scope.tenants.length > FILTER_ABOVE;
@@ -203,6 +205,7 @@ function ScopeSwitcher({
   scope: ShellScopeData;
   onScopeChange?: (next: ShellScopeChange) => void;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { messages } = useShellInternal("Scope");
   const announce = useAnnounce();
   const { ref: tenantRef, truncated } = useIsTruncated<HTMLSpanElement>();
@@ -267,6 +270,7 @@ function ScopeSwitcher({
 }
 
 function HelpControl({ help }: { help: ShellHelp | undefined }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { messages, renderLink } = useShellInternal("Help");
   const sheet = useKeyboardShortcutSheet();
   if (help?.href) {
@@ -293,6 +297,7 @@ function HelpControl({ help }: { help: ShellHelp | undefined }) {
 }
 
 function AccountMenu({ account }: { account: ShellAccountData }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { messages, renderLink } = useShellInternal("Account");
   return (
     <DropdownMenu>
@@ -358,6 +363,7 @@ export function ShellTopBar({
   help: ShellHelp | undefined;
   onScopeChange?: (next: ShellScopeChange) => void;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("TopBar");
   const { messages } = ctx;
   const barRef = useRef<HTMLElement>(null);

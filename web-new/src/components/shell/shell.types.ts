@@ -76,6 +76,8 @@ export type ShellMessages = {
   manageTenantsLabel: string;
   scopeChangedAnnouncement: (tenant: string) => string;
   attentionName: (label: string, count: number) => string;
+  /** Read after an attention count, for example "5 quarantined". */
+  attentionLabel: string;
   countOverflow: (exact: number) => string;
   countExact: (exact: number) => string;
 };

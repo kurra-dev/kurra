@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeyboardShortcutSheet } from "@/components/keyboard-shortcut-sheet";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   Shell,
   SHELL_SHORTCUTS,
   resolveScopeLanding,
-  shellMessages,
   useShell,
   type ShellProps,
   type ShellSectionData,
@@ -125,15 +125,16 @@ type Setup = {
   width?: number;
   fake?: boolean;
   extra?: ReactNode;
+  locale?: string;
 };
-function renderShell({ props, width, fake, extra }: Setup = {}) {
+function renderShell({ props, width, fake, extra, locale }: Setup = {}) {
   const ui = (p?: Partial<ShellProps>) => (
     <ShellProviders>
       <Shell {...base} {...props} {...p} />
       {extra}
     </ShellProviders>
   );
-  const result = renderWithProviders(ui());
+  const result = renderWithProviders(ui(), { locale });
   const user = fake
     ? userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     : result.user;
@@ -303,10 +304,10 @@ describe("shell", () => {
       props: { current: "governance" },
     });
     expect(
-      within(menu()).getByRole("link", { name: "Governance, 5 need review" }),
+      within(menu()).getByRole("link", { name: "Governance, 5 quarantined" }),
     ).toBeVisible();
     expect(
-      within(rail()).getByRole("button", { name: "Compliance, 5 need review" }),
+      within(rail()).getByRole("button", { name: "Compliance, 5 quarantined" }),
     ).toBeVisible();
     expect(
       rail().querySelector(
@@ -320,7 +321,7 @@ describe("shell", () => {
     const head = within(menu()).getByRole("button", { name: /^Compliance/ });
     expect(head).toHaveAttribute("aria-expanded", "false");
     expect(head.querySelector('[data-variant="attention"]')).not.toBeNull();
-    // One item reads "needs review".
+    // The same name reads the same for a count of one.
     const one = fixtureSections.map((s) =>
       s.id === "compliance"
         ? {
@@ -336,7 +337,7 @@ describe("shell", () => {
       within(menu()).getByRole("button", { name: /^Compliance/ }),
     );
     expect(
-      within(menu()).getByRole("link", { name: "Governance, 1 needs review" }),
+      within(menu()).getByRole("link", { name: "Governance, 1 quarantined" }),
     ).toBeVisible();
     // Another item with an attention count warns.
     const bad = fixtureSections.map((s) =>
@@ -426,7 +427,7 @@ describe("shell", () => {
       "Search",
       "Registry",
       "Access",
-      "Compliance, 5 need review",
+      "Compliance, 5 quarantined",
       "Organization",
     ]);
     expect(items[0]!.tagName).toBe("A");
@@ -718,10 +719,10 @@ describe("shell", () => {
     const { menu } = renderShell({ width: 1400 });
     const btn = within(menu()).getByRole("button", { name: "Collapse menu" });
     expect(btn).toHaveAttribute("aria-keyshortcuts", "[");
-    expect(btn).not.toHaveTextContent("collapse [");
+    expect(btn).not.toHaveTextContent("Collapse [");
     const chip = btn.querySelector('kbd[data-slot="kbd-key"]');
     expect(chip).toHaveTextContent("[");
-    expect(btn).toHaveTextContent("collapse");
+    expect(btn).toHaveTextContent("Collapse");
   });
 
   it("V18 SHL-18 [unit] the shell never opens the palette from a key and does not consume Ctrl or Cmd K", async () => {
@@ -746,7 +747,7 @@ describe("shell", () => {
       resize(w);
       expect(
         screen.getByRole("button", {
-          name: "Organization Acme Corp, Tenant platform-team",
+          name: "Organization Acme Corp, tenant platform-team",
         }),
       ).toBeVisible();
     }
@@ -760,7 +761,7 @@ describe("shell", () => {
         screen.getByRole("button", { name: /^Organization Acme Corp/ }),
       );
       const popover = await screen.findByRole("dialog", {
-        name: "Switch scope",
+        name: "Switch organization or tenant",
       });
       await user.click(
         within(popover).getByRole("option", { name: "data-eng" }),
@@ -773,7 +774,9 @@ describe("shell", () => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
       await waitFor(() =>
         expect(
-          screen.queryByRole("dialog", { name: "Switch scope" }),
+          screen.queryByRole("dialog", {
+            name: "Switch organization or tenant",
+          }),
         ).toBeNull(),
       );
       rerenderShell({
@@ -783,7 +786,7 @@ describe("shell", () => {
         },
       });
       await waitFor(() =>
-        expect(screen.getAllByText("Switched to Tenant data-eng")).toHaveLength(
+        expect(screen.getAllByText("Switched to tenant data-eng")).toHaveLength(
           1,
         ),
       );
@@ -822,7 +825,9 @@ describe("shell", () => {
       await first.user.click(
         screen.getByRole("button", { name: /^Organization Acme Corp/ }),
       );
-      await screen.findByRole("dialog", { name: "Switch scope" });
+      await screen.findByRole("dialog", {
+        name: "Switch organization or tenant",
+      });
       expect(screen.getAllByRole("listbox")).toHaveLength(1);
       expect(screen.getByRole("listbox", { name: "Tenants" })).toBeVisible();
       first.unmount();
@@ -830,7 +835,9 @@ describe("shell", () => {
       await both.user.click(
         screen.getByRole("button", { name: /^Organization Acme Corp/ }),
       );
-      await screen.findByRole("dialog", { name: "Switch scope" });
+      await screen.findByRole("dialog", {
+        name: "Switch organization or tenant",
+      });
       const lists = screen.getAllByRole("listbox");
       expect(lists).toHaveLength(2);
       expect(lists[0]).toHaveAccessibleName("Organization");
@@ -889,7 +896,30 @@ describe("shell", () => {
       screen.getAllByRole("navigation", { name: "Principal" }).length,
     ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Ayuda" })).toBeInTheDocument();
-    expect(shellMessages.skipLinkLabel).toBe("Skip to main content");
+  });
+
+  it("V22 CC-36 [unit] every word and accessible name comes from the catalog, with the scope popover and drawer open", async () => {
+    const { container, user } = renderShell({
+      locale: "en-XA",
+      props: { defaultOpen: true },
+    });
+    await screen.findByRole("dialog");
+    // Fixture data only: the menu labels, names and the logo's name come from the host app. "Search" is the
+    // top bar field's own label, which the search field component owns.
+    const allow = [
+      /^(Registry|Access|Compliance|Organization|Upstreams|Credentials|Members|Tokens|Permissions|Roles)$/,
+      /^(Governance|Security advisories|Policies|Settings|Tenants|Activity|Usage & entitlements)$/,
+      /^(Acme Corp|Acme Labs|Ada Voss|kurra home|Search|Filter)$/,
+    ];
+    expect(untranslatedText(document.body, { allow })).toEqual([]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const trigger = container.querySelector<HTMLElement>(
+      '[data-slot="shell-scope"]',
+    )!;
+    await user.click(trigger);
+    await screen.findAllByRole("listbox");
+    expect(untranslatedText(document.body, { allow })).toEqual([]);
   });
 
   it("V23 CC-45 [axe] axe is clean with the drawer open", async () => {

@@ -39,6 +39,7 @@ function MenuCount({
   attention: boolean;
   heading?: boolean;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { messages } = useShellInternal("MenuCount");
   if (count === null || count === undefined) return null;
   if (count === 0 && !attention) return null;
@@ -64,7 +65,12 @@ function MenuCount({
     );
   }
   return attention ? (
-    <CountBadge variant="attention" count={count} className={className} />
+    <CountBadge
+      variant="attention"
+      count={count}
+      className={className}
+      messages={{ needsReviewLabel: messages.attentionLabel }}
+    />
   ) : (
     <CountBadge count={count} hideZero className={className} />
   );
@@ -77,6 +83,7 @@ export function ShellNavLink({
   item: ShellNavItemData;
   flyout?: boolean;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("NavLink");
   const isCurrent = ctx.current?.itemId === item.id;
   const attention = item.attention ?? null;
@@ -115,6 +122,7 @@ export function ShellNavLink({
 }
 
 export function ShellSearchLink() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("SearchLink");
   return ctx.renderLink({
     href: ctx.searchHref,
@@ -140,6 +148,7 @@ export function ShellSectionHeading({
   section: VisibleSection;
   open: boolean;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("SectionHeading");
   const isCurrent = ctx.current?.sectionId === section.id;
   const attention = section.items.find((i) => i.attention)?.attention ?? null;
@@ -170,6 +179,7 @@ export function ShellSectionHeading({
 }
 
 export function ShellSection({ section }: { section: VisibleSection }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("Section");
   const open = ctx.expanded.includes(section.id);
   return (
@@ -195,6 +205,7 @@ export function ShellSection({ section }: { section: VisibleSection }) {
 
 /** Search entry, hairline and the four sections: the body of the menu and of the drawer (SHL-03). */
 export function ShellNavBody({ children }: { children?: ReactNode }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("NavBody");
   return (
     <>
@@ -212,6 +223,7 @@ export function ShellNavBody({ children }: { children?: ReactNode }) {
 
 /** Docs link and, from 1280 up, the collapse control (`[` does the same). */
 export function ShellFooter({ collapsible }: { collapsible: boolean }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("Footer");
   const { messages } = ctx;
   return (
