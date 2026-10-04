@@ -205,6 +205,7 @@ export default tseslint.config(
             "**/*.test.{ts,tsx}",
             "**/*.states.tsx",
             "**/*.fixtures.ts",
+            "**/*.demo.tsx",
           ],
           plugins: { lingui },
           rules: {
