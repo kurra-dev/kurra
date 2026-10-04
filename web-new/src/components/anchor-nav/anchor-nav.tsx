@@ -35,7 +35,7 @@ import {
   type AnchorNavRenderLink,
 } from "./anchor-nav-parts";
 import {
-  anchorNavMessages,
+  useAnchorNavMessages,
   type AnchorNavMessages,
 } from "./anchor-nav.messages";
 import {
@@ -97,7 +97,8 @@ export function AnchorNav({
   ref,
   ...rest
 }: AnchorNavProps) {
-  const label = messages?.label ?? anchorNavMessages.label;
+  const defaults = useAnchorNavMessages();
+  const label = messages?.label ?? defaults.label;
   const listId = useId();
   const own = useRef<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -144,6 +145,7 @@ export function AnchorNav({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- a name for dev errors, not copy
     name: "AnchorNav open",
   });
 

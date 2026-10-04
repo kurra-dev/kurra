@@ -7,5 +7,5 @@ export type {
   AnchorNavRenderLink,
   AnchorNavLinkRenderProps,
 } from "./anchor-nav";
-export { anchorNavMessages } from "./anchor-nav.messages";
+export { useAnchorNavMessages } from "./anchor-nav.messages";
 export type { AnchorNavMessages } from "./anchor-nav.messages";
