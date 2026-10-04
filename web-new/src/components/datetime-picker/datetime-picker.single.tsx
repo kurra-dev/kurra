@@ -14,6 +14,7 @@ import {
   useControllableState,
   useMergedRef,
 } from "@/hooks";
+import { relativeTimeFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { problemMessage, useShared } from "./datetime-picker.shared";
@@ -55,7 +56,7 @@ const monthOf = (ms: number) => {
 };
 
 function relative(ms: number, nowMs: number): string {
-  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const rtf = relativeTimeFormat({ numeric: "auto" });
   const diff = ms - nowMs;
   const abs = Math.abs(diff);
   if (abs >= DAY) return rtf.format(Math.round(diff / DAY), "day");
@@ -138,6 +139,7 @@ export function SinglePicker(props: Props) {
     defaultValue,
     fallback: null,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker value",
   });
   const [isOpen, setOpen] = useControllableState<boolean>({
@@ -145,6 +147,7 @@ export function SinglePicker(props: Props) {
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker open",
   });
   const [preset, setPreset] = useControllableState<DateTimePresetId | null>({
@@ -152,6 +155,7 @@ export function SinglePicker(props: Props) {
     defaultValue: defaultPreset,
     fallback: null,
     onChange: onPresetChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker preset",
   });
 

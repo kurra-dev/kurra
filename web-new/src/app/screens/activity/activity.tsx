@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
-  datetimePickerMessages,
   resolveZone,
+  useDatetimePickerMessages,
 } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
@@ -226,9 +226,10 @@ export function Activity({
     if (search.after) onSearchChange({ after: undefined });
   };
   const iana = resolveZone(zone);
+  const pickerMessages = useDatetimePickerMessages();
   const periodText =
     period.kind === "preset"
-      ? datetimePickerMessages.presetLabel(`last-${period.id}`)
+      ? pickerMessages.presetLabel(`last-${period.id}`)
       : "";
 
   const chips: AppliedFilter[] = [];
