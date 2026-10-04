@@ -96,11 +96,18 @@ multipart field `rpm`, permission `rpm_packages:write` (`admin` and
   retried by the next read or upload, which finds the newest snapshot
   behind the registry's change counter.
 - **Serving** (all `GET` and `HEAD`, all behind Basic auth): `repodata/repomd.xml`
-  with an `ETag` (a conditional request is a 304), the checksum-named
+  (with its signature and key, see below), the checksum-named
   metadata files (immutable, `Cache-Control: private, max-age=31536000,
   immutable`), and `Packages/{name}-{version}-{release}.{arch}.rpm` (the
-  stored bytes, byte for byte). A miss is a 404 and never reaches another
-  repository. A ready package whose file is missing from storage is a 502,
+  stored bytes, byte for byte). Every file answers `HEAD`, a conditional
+  request (`If-None-Match`, and `If-Modified-Since` where there is a
+  `Last-Modified`) with a 304, and `Range` with a 206 (`Accept-Ranges:
+  bytes` on packages and metadata files). `repomd.xml`, its signature and the key
+  have a strong `ETag` (the sha256 of the bytes), `Last-Modified` (when the
+  snapshot began to be served) and `Cache-Control: private, no-cache`; a
+  package's `ETag` is its content digest. A `HEAD` or 304 on a package is
+  answered from the database row and is not metered. A miss is a 404 and
+  never reaches another repository. A ready package whose file is missing from storage is a 502,
   not a 404 a client would read as "not here".
 
 ### Signing: the tenant signs, kurra never does
@@ -190,7 +197,15 @@ tenant creates the ones it wants (for example EPEL,
   to another host (a redirector such as `download.fedoraproject.org` that
   points at one of its mirrors) is followed without it. Client-certificate
   upstreams are not supported.
-- A mirror answers `GET` only (`HEAD` is a 405; dnf sends none).
+- **`HEAD`, validators and `Range`.** The live-proxied metadata
+  (`repomd.xml`, its signature and key, files without a checksum in the
+  name) answers `HEAD`, `If-None-Match` (a 304) and `Range` from the copy
+  fetched for the request, with an `ETag` that is the sha256 of the bytes
+  served. A package and a checksum-named metadata file answer `GET` only:
+  `HEAD` is a 405, because answering it would fetch the file into the cache,
+  and `Range` is ignored, so the whole file is sent with a 200, which HTTP
+  allows. dnf sends no `HEAD`; a client that resumes a partial download with
+  `Range` restarts it.
 
 ### Names a hosted registry owns
 
@@ -240,12 +255,54 @@ longer answer requests: `/rpm` is served from registries only. A new
 upstream of kind `published` is refused (422): hosted packages belong to a
 hosted registry.
 
+## What dnf does with a repository
+
+Observed with dnf5 in `fedora:latest` against kurra (the Go tests in
+`internal/rpmhosted` run it when docker and the image are present):
+
+- **Signatures.** `gpgcheck=1` checks each package's signature and
+  `repo_gpgcheck=1` the signature of `repomd.xml`, both against the keys
+  dnf imports from `gpgkey`. The key file kurra serves
+  (`repodata/repomd.xml.key`) holds every unrevoked key registered on the
+  registry, so one `gpgkey` covers the key that signs the repository and the
+  keys that sign packages; dnf imports each of them (with `-y`, or after a
+  prompt per key). The key URL has to carry the credentials
+  (`https://x:<token>@host/...`), because dnf does not send the repository's
+  `username` and `password` when it fetches `gpgkey`. `gpgcheck=1` refuses a
+  package that carries no signature: kurra stores packages as uploaded and
+  never signs for the tenant. `repo_gpgcheck=1` needs a registry with
+  `signing=tenant`; against an unsigned repository dnf refuses it.
+- **Metalink and mirrorlist.** kurra serves neither: a repository is
+  configured with `baseurl`. A `metalink=` or `mirrorlist=` that points at
+  kurra is a 404 and the repository fails like any other unreadable one.
+  by-hash paths do not exist in this format, since the metadata files are
+  named by their checksum.
+- **A repository dnf cannot read.** When `repodata/repomd.xml` (or its
+  signature) is a 404, a 403 or a 401, dnf retries and then, with
+  `skip_if_unavailable=0`, fails the whole run ("Failed to download metadata
+  ... Usable URL not found", exit 1). With `skip_if_unavailable=1`, which
+  some distribution images set, it silently drops the repository and exits 0,
+  and a later `install` of a package only that repository had fails with "No
+  match". So an unsigned snapshot of a tenant-signing registry, a revoked
+  token or a removed registry all look to a client like a repository that is
+  not there; a client that must not silently lose a repository sets
+  `skip_if_unavailable=0`. A `.rpm` that is a 403 or 404 fails the
+  transaction either way.
+- **Refreshing.** dnf sends no conditional request for `repomd.xml`: each
+  refresh downloads it in full and then fetches only the metadata files whose
+  checksum-named files it does not have. The `ETag` is for other clients and
+  proxies.
+- **Resuming.** `libcurl`, which librepo downloads with, resumes a partial
+  package with a `Range` request, answered with a 206 by a hosted registry.
+
 ## Known gaps
 
 - **Verified with real dnf5** (`fedora:latest`): a mirror; a hosted
   registry listing, installing and downloading a package from
   kurra-generated repodata; `repo_gpgcheck=1` accepting a tenant-signed
-  `repomd.xml` (and refusing an unsigned repository). These run as Go tests
+  `repomd.xml` (and refusing an unsigned repository), `gpgcheck=1` with a
+  tenant key (and refusing an unsigned package), the failure modes of an
+  unreadable repository and resuming a download. These run as Go tests
   in `internal/rpmhosted` when docker and the image are present locally.
   **Still unverified:** yum on non-Fedora distributions and zypper.
 - **Removal, retention, restore and the namespace controls** (reserved
