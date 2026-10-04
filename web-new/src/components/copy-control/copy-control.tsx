@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { EMPTY_VALUE, useAnnounce, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { copyControlMessages } from "./copy-control.messages";
+import { useCopyControlMessages } from "./copy-control.messages";
 import type {
   CopyControlMessages,
   CopyControlProps,
@@ -124,7 +124,7 @@ export function CopyControl(props: CopyControlProps) {
     showNoun?: boolean;
   };
   const messages: CopyControlMessages = {
-    ...copyControlMessages,
+    ...useCopyControlMessages(),
     ...overrides,
   };
 

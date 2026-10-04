@@ -251,7 +251,7 @@ describe("copy-control", () => {
     );
     await press(button("Copy token prefix"));
     await tick(200);
-    expect(polite().textContent).toBe("Token prefix copied");
+    expect(polite().textContent).toBe("Copied token prefix");
     expect(document.body.innerHTML).not.toContain("kur_live_8f3a");
     expect(JSON.stringify(onStateChange.mock.calls)).not.toContain("kur_live");
     vi.useRealTimers();
@@ -263,7 +263,7 @@ describe("copy-control", () => {
     renderApp(digest());
     await press(button());
     await tick(200);
-    expect(polite().textContent).toBe("Couldn't copy digest");
+    expect(polite().textContent).toBe("Couldn’t copy digest");
   });
 
   it("V6 CPY-08 [axe]: the name is constant, glyphs are hidden, the tooltip and label change", async () => {
@@ -333,7 +333,7 @@ describe("copy-control", () => {
       '[data-slot="copy-control-message"]',
     );
     expect(message?.textContent).toBe(
-      "Couldn't copy. Select the value and press Ctrl C.",
+      "Couldn’t copy. Select the value and press Ctrl+C.",
     );
     expect(el.getAttribute("aria-describedby")).toBe(message?.id);
     expect(window.getSelection()?.toString()).toBe("sha256:9f2c41…e41a");
@@ -345,14 +345,14 @@ describe("copy-control", () => {
     ).toBeTruthy();
   });
 
-  it("V7 CPY-06 [unit]: Cmd C on an Apple platform", async () => {
+  it("V7 CPY-06 [unit]: Cmd+C on an Apple platform", async () => {
     setPlatform("macOS");
     stubClipboard("reject", { execOk: false });
     renderApp(digest());
     await press(button());
     expect(
       document.querySelector('[data-slot="copy-control-message"]')?.textContent,
-    ).toContain("Cmd C");
+    ).toContain("Cmd+C");
   });
 
   it("V7 CPY-06 [unit]: ends on the next activation, blur, or after 8000 ms", async () => {
@@ -397,7 +397,7 @@ describe("copy-control", () => {
     expect(
       document.querySelector('[data-slot="copy-control-message"]'),
     ).toBeNull();
-    expect(screen.getByRole("tooltip").textContent).toContain("Couldn't copy.");
+    expect(screen.getByRole("tooltip").textContent).toContain("Couldn’t copy.");
   });
 
   it("V8 CPY-06, OVS-08 [keyboard]: Escape in a dialog ends the failed state first, then closes the dialog", async () => {
@@ -516,7 +516,7 @@ describe("copy-control", () => {
     await press(button("Copy token"));
     expect(writeText).toHaveBeenCalledWith("kur_live_full");
     await tick(200);
-    expect(polite().textContent).toBe("Token copied");
+    expect(polite().textContent).toBe("Copied token");
     expect(polite().textContent).not.toContain("kur_live");
   });
 
