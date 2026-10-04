@@ -4,6 +4,7 @@ import { act, cleanup, screen, within } from "@testing-library/react";
 
 import { Button } from "@/components/button";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Tag, TagList, tagVariants, type TagProps } from "./index";
@@ -242,7 +243,7 @@ describe("Tag", () => {
     const item = () => tagEl();
     expect(item()).toHaveAttribute("aria-busy", "true");
     expect(item()).toHaveAttribute("data-loading");
-    expect(within(item()).getByText("Loading")).toBeInTheDocument();
+    expect(within(item()).getByText("Loading tag")).toBeInTheDocument();
     expect(container.querySelector("[data-slot=skeleton]")).toBeNull();
     act(() => void vi.advanceTimersByTime(299));
     expect(container.querySelector("[data-slot=skeleton]")).toBeNull();
@@ -337,6 +338,21 @@ describe("Tag", () => {
     ).toBeInTheDocument();
     rerender(one({ loading: true, messages: { loadingLabel: "Busy" } }));
     expect(screen.getByText("Busy")).toBeInTheDocument();
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <TagList aria-label="Fixture filters">
+        <Tag variant="filter" label="Fixture tag" onRemove={() => {}} />
+      </TagList>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("list");
+    expect(
+      untranslatedText(container, {
+        allow: ["Fixture tag", "Fixture filters"],
+      }),
+    ).toEqual([]);
   });
 
   it("CC-45: list items and the overflow are listitems inside the list; no unnamed list", () => {
