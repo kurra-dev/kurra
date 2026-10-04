@@ -11,16 +11,25 @@ import type { TableColumn } from "@/components/table";
 import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
-import type { Registry, UpstreamCredential } from "../../lib/types-registries";
-import { SCHEME_LABEL, mirrorLink } from "./credentials-model";
+import type { UpstreamCredential } from "../../lib/types-registries";
+import {
+  SCHEME_LABEL,
+  mirrorLink,
+  mirrorUseLabel,
+  type UsageMap,
+} from "./credentials-model";
 import { credentialsMessages as t } from "./credentials.messages";
 
-export type UsageMap = ReadonlyMap<string, readonly Registry[]>;
+export type { UsageMap };
 export type UsageReason = "permission" | "error" | "pending" | null;
 
 export interface ColumnOptions {
   zone: string;
   canWrite: boolean;
+  /** The server sends `secret_rotated_at` and `last_used_at`: the two optional columns exist. */
+  showRotation: boolean;
+  /** This person can open a mirror (upstreams:read): its name is a link, else plain text. */
+  canOpenMirrors: boolean;
   /** Undefined when which mirrors use each credential is not known. */
   usage: UsageMap | undefined;
   /** Why it is not known: no permission, the lists failed, or they are still loading. */
@@ -53,6 +62,8 @@ const SHOWN = 2;
 export function credentialColumns({
   zone,
   canWrite,
+  showRotation,
+  canOpenMirrors,
   usage,
   usageReason,
   mirrorsPath,
@@ -129,13 +140,20 @@ export function credentialColumns({
         const more = list.length - SHOWN;
         return (
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            {list.slice(0, SHOWN).map((m) => (
-              <Link key={m.id} href={mirrorLink(mirrorsPath, m)} truncate>
-                {m.state === "active"
-                  ? m.display_name
-                  : `${m.display_name} (${m.state})`}
-              </Link>
-            ))}
+            {list.slice(0, SHOWN).map((m) => {
+              const label = mirrorUseLabel(m, t.mirrorFallback);
+              const text =
+                m.state === "active" ? label : `${label} (${m.state})`;
+              return canOpenMirrors ? (
+                <Link key={m.id} href={mirrorLink(mirrorsPath, m)} truncate>
+                  {text}
+                </Link>
+              ) : (
+                <span key={m.id} className="min-w-0 truncate">
+                  {text}
+                </span>
+              );
+            })}
             {more > 0 ? (
               <Link
                 href={`?credential=${encodeURIComponent(c.id)}`}
@@ -173,6 +191,41 @@ export function credentialColumns({
         <Timestamp iso={c.updated_at} timeZone={zone} format="date-long" />
       ),
     },
+    ...(showRotation
+      ? ([
+          {
+            id: "rotated",
+            header: t.colRotated,
+            priority: 3,
+            hiddenByDefault: true,
+            width: 150,
+            cell: (c) => (
+              <Timestamp
+                iso={c.secret_rotated_at}
+                timeZone={zone}
+                format="date-long"
+              />
+            ),
+          },
+          {
+            id: "lastused",
+            header: t.colLastUsed,
+            priority: 3,
+            hiddenByDefault: true,
+            width: 150,
+            cell: (c) =>
+              c.last_used_at ? (
+                <Timestamp
+                  iso={c.last_used_at}
+                  timeZone={zone}
+                  format="date-long"
+                />
+              ) : (
+                <span className="text-fg-muted">{t.neverUsed}</span>
+              ),
+          },
+        ] satisfies TableColumn<UpstreamCredential>[])
+      : []),
     {
       id: "actions",
       header: t.colActions,

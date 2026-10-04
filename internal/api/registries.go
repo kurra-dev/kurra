@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -340,6 +341,7 @@ func requireHostedLicenseFor(c *gin.Context, deps Deps, action string) bool {
 // @Param			ecosystem	query	string	false	"Only this ecosystem"
 // @Param			kind		query	string	false	"Only this kind"	Enums(mirror, hosted)
 // @Param			state		query	string	false	"Lifecycle state (default active)"	Enums(active, removed, purged)
+// @Param			upstream_credential_id	query	string	false	"Only mirrors referencing this upstream credential"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]registries.Registry,meta=paginationMeta}
@@ -356,6 +358,13 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 		filter := registries.ListFilter{
 			Ecosystem: c.Query("ecosystem"), Kind: registries.Kind(c.Query("kind")),
 			State: registries.State(c.Query("state")), Cursor: c.Query("cursor"),
+			UpstreamCredentialID: c.Query("upstream_credential_id"),
+		}
+		if filter.UpstreamCredentialID != "" {
+			if _, err := uuid.Parse(filter.UpstreamCredentialID); err != nil {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "upstream_credential_id must be a credential id")
+				return
+			}
 		}
 		if filter.Ecosystem != "" && !registries.ValidEcosystem(filter.Ecosystem) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "unknown ecosystem")

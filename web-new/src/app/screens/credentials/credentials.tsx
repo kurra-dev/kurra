@@ -32,8 +32,9 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import {
+  useCredentialsLedger,
   useRegistries,
-  useUpstreamCredentials,
+  useUpstreamCredential,
 } from "../../lib/queries/registries";
 import type { RegistryState } from "../../lib/types-registries";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
@@ -51,11 +52,16 @@ import { credentialColumns, type UsageReason } from "./columns";
 import {
   SCHEMES,
   SCHEME_LABEL,
+  activeUses,
   applyFilters,
   appliedFilterCount,
   effectiveSort,
+  mirrorUseLabel,
+  serverSendsUsage,
   sortRows,
   usageByCredential,
+  usageFromCredentials,
+  type MirrorUse,
 } from "./credentials-model";
 import {
   joinList,
@@ -69,6 +75,7 @@ import type { UpstreamCredential } from "../../lib/types-registries";
 
 const PERM_WRITE = "credentials:write";
 const ALL_STATES: readonly RegistryState[] = ["active", "removed", "purged"];
+const ACTIVE_ONLY: readonly RegistryState[] = ["active"];
 
 export interface CredentialsProps {
   /** The URL's params: search, filters, sort, the open credential and the dialogs. */
@@ -111,12 +118,27 @@ export function Credentials({
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
 
-  const creds = useUpstreamCredentials(tenantId, canRead);
+  const sort = effectiveSort(search);
+  const schemes = splitList(search.scheme);
+  const uses = splitList(search.use);
+  // Only the server's own order (name, ascending) and no client-side filter can stop at the first pages.
+  const needsAll =
+    sort.key !== "name" || sort.direction !== "asc" || uses.length > 0;
+  const creds = useCredentialsLedger(
+    tenantId,
+    canRead,
+    { q: search.q, scheme: schemes },
+    needsAll,
+  );
+  const loaded = useMemo(() => creds.rows, [creds.rows]);
+  const serverUsage = serverSendsUsage(loaded);
+  // A newer server sends the usage on each credential, so the mirrors list is only for names (the active ones); an older one
+  // leaves the usage to be derived from every mirror in every state.
   const mirrors = useRegistries(
     tenantId,
     "mirror",
-    ALL_STATES,
-    canRead && canSeeMirrors,
+    serverUsage ? ACTIVE_ONLY : ALL_STATES,
+    canRead && canSeeMirrors && creds.isSuccess && loaded.length > 0,
   );
   const [deleting, setDeleting] = useState<UpstreamCredential | null>(null);
   const justCreated = useRef(false);
@@ -129,24 +151,59 @@ export function Credentials({
     };
   }, []);
 
-  const rows = useMemo(() => creds.data ?? [], [creds.data]);
+  // A deep link to a credential the loaded pages do not hold (a long, paged list) is read by id.
+  const wantedId = [search.credential, search.edit, search.rotate].find(
+    (id) => id !== undefined && !loaded.some((c) => c.id === id),
+  );
+  const extra = useUpstreamCredential(
+    tenantId,
+    wantedId,
+    canRead && creds.paged && creds.hasMore,
+  );
+  const rows = loaded;
+  const known = useMemo(
+    () =>
+      extra.data && !loaded.some((c) => c.id === extra.data.id)
+        ? [...loaded, extra.data]
+        : loaded,
+    [loaded, extra.data],
+  );
 
-  // Which mirrors use each credential: known only with upstreams:read and every state loaded.
-  const usageReason: UsageReason = !canSeeMirrors
-    ? "permission"
-    : mirrors.failed.length > 0
-      ? mirrors.forbidden && mirrors.allFailed
-        ? "permission"
-        : "error"
-      : mirrors.isPending
-        ? "pending"
-        : null;
+  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no upstreams:read
+  // needed); else known only with upstreams:read and every state loaded.
+  const usageReason: UsageReason = serverUsage
+    ? null
+    : !canSeeMirrors
+      ? "permission"
+      : mirrors.failed.length > 0
+        ? mirrors.forbidden && mirrors.allFailed
+          ? "permission"
+          : "error"
+        : mirrors.isPending
+          ? "pending"
+          : null;
   const usage = useMemo(
-    () => (usageReason === null ? usageByCredential(mirrors.rows) : undefined),
-    [usageReason, mirrors.rows],
+    () =>
+      serverUsage
+        ? usageFromCredentials(known, mirrors.rows)
+        : usageReason === null
+          ? usageByCredential(mirrors.rows)
+          : undefined,
+    [serverUsage, known, usageReason, mirrors.rows],
   );
   const mirrorsById = useMemo(
-    () => new Map(mirrors.rows.map((m) => [m.id, m])),
+    () =>
+      new Map<string, MirrorUse>(
+        mirrors.rows.map((m) => [
+          m.id,
+          {
+            id: m.id,
+            state: m.state,
+            name: m.display_name,
+            ecosystem: m.ecosystem,
+          },
+        ]),
+      ),
     [mirrors.rows],
   );
 
@@ -160,7 +217,6 @@ export function Credentials({
         ? "loading"
         : "ready";
 
-  const sort = effectiveSort(search);
   const filtered = useMemo(
     () =>
       sortRows(
@@ -172,8 +228,7 @@ export function Credentials({
     [rows, search, usage, sort.key, sort.direction],
   );
   const applied = appliedFilterCount(search);
-  const schemes = splitList(search.scheme);
-  const uses = splitList(search.use);
+  const showRotation = rows.some((c) => c.secret_rotated_at !== undefined);
 
   const [text, setText] = useQueryText(search.q, (q) =>
     onSearchChange({ q }, { replace: true }),
@@ -273,6 +328,8 @@ export function Credentials({
       credentialColumns({
         zone: iana,
         canWrite,
+        showRotation,
+        canOpenMirrors: canSeeMirrors,
         usage,
         usageReason,
         mirrorsPath,
@@ -284,23 +341,57 @@ export function Credentials({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iana, canWrite, usage, usageReason, mirrorsPath],
+    [
+      iana,
+      canWrite,
+      showRotation,
+      canSeeMirrors,
+      usage,
+      usageReason,
+      mirrorsPath,
+    ],
   );
 
   const find = (id: string | undefined) =>
-    id ? rows.find((c) => c.id === id) : undefined;
+    id ? known.find((c) => c.id === id) : undefined;
   const selected = find(search.credential);
   const editing = find(search.edit);
   const rotating = find(search.rotate);
   const creating = search.new !== undefined;
+  // Not in the loaded rows: gone, unless a paged list simply has not reached it (then the by-id read decides).
+  const lookingUp =
+    creds.paged && creds.hasMore && (extra.isPending || extra.isFetching);
   const missing =
     search.credential !== undefined &&
     !selected &&
     creds.isSuccess &&
-    !creds.isFetching;
+    !creds.isFetching &&
+    !lookingUp;
 
   const usedByOf = (c: UpstreamCredential) =>
     usage ? (usage.get(c.id) ?? []) : undefined;
+
+  // The active mirrors a check can run against: the ones using the credential, else any this person can list.
+  const verifyCandidates = (c: UpstreamCredential) => {
+    const using = (usedByOf(c) ?? []).filter((m) => m.state === "active");
+    const list: MirrorUse[] =
+      using.length > 0
+        ? using
+        : canSeeMirrors
+          ? mirrors.rows
+              .filter((m) => m.state === "active" && m.upstream_url)
+              .map((m) => ({
+                id: m.id,
+                state: m.state,
+                name: m.display_name,
+                ecosystem: m.ecosystem,
+              }))
+          : [];
+    return list.map((m) => ({
+      id: m.id,
+      label: mirrorUseLabel(m, t.mirrorFallback),
+    }));
+  };
 
   const empty =
     applied > 0
@@ -356,7 +447,9 @@ export function Credentials({
         >
           <ToolbarSearch
             aria-label={t.searchLabel}
-            placeholder={t.searchPlaceholder}
+            placeholder={
+              creds.paged ? t.searchPlaceholderServer : t.searchPlaceholder
+            }
             query={text}
             onQueryChange={setText}
           />
@@ -458,6 +551,24 @@ export function Credentials({
           className="max-h-[36rem] isolate"
           empty={empty}
         />
+        {creds.paged && status === "ready" ? (
+          <div
+            data-slot="credentials-paging"
+            className="flex flex-wrap items-center gap-3"
+          >
+            <span className="text-small text-fg-muted">
+              {t.showingOf(rows.length, creds.total ?? rows.length)}
+            </span>
+            {creds.hasMore ? (
+              <Button
+                onClick={creds.loadMore}
+                loading={creds.isFetchingNextPage}
+              >
+                {creds.isFetchingNextPage ? t.loadingMore : t.loadMore}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </>
     );
   }
@@ -513,7 +624,7 @@ export function Credentials({
           credential={rotating}
           tenantId={tenantId}
           tenantName={me.tenant.name}
-          usedBy={usage ? (usage.get(rotating.id)?.length ?? 0) : null}
+          usedBy={usage ? activeUses(usage.get(rotating.id)) : null}
           onClose={() => onCloseDialog("rotate")}
           onRotated={() => onCloseDialog("rotate")}
         />
@@ -522,11 +633,15 @@ export function Credentials({
       {!forbidden && selected && !creating ? (
         <CredentialDrawer
           credential={selected}
+          tenantId={tenantId}
           tenantName={me.tenant.name}
           zone={iana}
           usedBy={usedByOf(selected)}
           usageReason={usageReason}
           mirrorsPath={mirrorsPath}
+          canOpenMirrors={canSeeMirrors}
+          canListMirrors={canSeeMirrors}
+          verifyCandidates={verifyCandidates(selected)}
           canWrite={canWrite}
           onClose={onCloseOverlay}
           onEdit={() => onEdit(selected)}
@@ -542,6 +657,7 @@ export function Credentials({
           tenantName={me.tenant.name}
           usedBy={usedByOf(deleting)}
           mirrorsById={mirrorsById}
+          canOpenMirrors={canSeeMirrors}
           mirrorsPath={mirrorsPath}
           onClose={() => setDeleting(null)}
           onDone={() => {

@@ -7,7 +7,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -22,7 +24,18 @@ import (
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
 	db *bun.DB
+
+	// lastMarked debounces MarkUsed: credential id -> time.Time of the last
+	// write attempt on this instance.
+	lastMarked sync.Map
 }
+
+// markUsedInterval is the debounce window for last_used_at, in memory and in
+// the UPDATE's own condition.
+const markUsedInterval = time.Minute
+
+// markUsedTimeout bounds the best-effort write.
+const markUsedTimeout = 3 * time.Second
 
 // New wraps an already-connected, already-migrated database.
 func New(database *bun.DB) *Store {
@@ -68,7 +81,76 @@ func (s *Store) Get(ctx context.Context, tenantID, id string) (upstreamcred.Cred
 	if err != nil {
 		return upstreamcred.Credential{}, err
 	}
-	return row.toDomain(), nil
+	out := row.toDomain()
+	if err := s.attachUsage(ctx, tenantID, []*upstreamcred.Credential{&out}); err != nil {
+		return upstreamcred.Credential{}, err
+	}
+	return out, nil
+}
+
+// attachUsage fills Registries and UsedByCount of every credential with one
+// query, whatever the number of credentials. Removed and purged registries
+// are included: they still block a delete.
+func (s *Store) attachUsage(ctx context.Context, tenantID string, creds []*upstreamcred.Credential) error {
+	if len(creds) == 0 {
+		return nil
+	}
+	ids := make([]string, len(creds))
+	byID := make(map[string]*upstreamcred.Credential, len(creds))
+	for i, c := range creds {
+		ids[i] = c.ID
+		byID[c.ID] = c
+	}
+	var rows []struct {
+		CredentialID string `bun:"upstream_credential_id"`
+		ID           string `bun:"id"`
+		State        string `bun:"state"`
+	}
+	if err := s.db.NewSelect().Table("registries").
+		Column("upstream_credential_id", "id", "state").
+		Where("tenant_id = ? AND upstream_credential_id IN (?)", tenantID, bun.In(ids)).
+		OrderExpr("created_at, id").Scan(ctx, &rows); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		c := byID[r.CredentialID]
+		c.Registries = append(c.Registries, upstreamcred.RegistryRef{ID: r.ID, State: r.State})
+	}
+	for _, c := range creds {
+		c.UsedByCount = upstreamcred.CountUsed(c.Registries)
+	}
+	return nil
+}
+
+// MarkUsed implements upstreamcred.UsageRecorder. The hot path costs one
+// sync.Map lookup; at most once a minute per credential per instance it
+// starts a goroutine that runs a conditional UPDATE, which is a no-op row
+// visit when another instance wrote within the minute. Failures are logged
+// at debug level and otherwise ignored.
+func (s *Store) MarkUsed(tenantID, id string) {
+	now := time.Now()
+	if prev, ok := s.lastMarked.Load(id); ok && now.Sub(prev.(time.Time)) < markUsedInterval {
+		return
+	}
+	s.lastMarked.Store(id, now)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), markUsedTimeout)
+		defer cancel()
+		if err := s.writeLastUsed(ctx, tenantID, id); err != nil {
+			slog.DebugContext(ctx, "upstream credential last_used_at write failed", "error", err)
+		}
+	}()
+}
+
+// writeLastUsed sets last_used_at unless it was set within the debounce
+// window. It does not touch updated_at.
+func (s *Store) writeLastUsed(ctx context.Context, tenantID, id string) error {
+	_, err := s.db.NewUpdate().Model((*dbCredential)(nil)).
+		Set("last_used_at = now()").
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", id, tenantID).
+		Where("last_used_at IS NULL OR last_used_at < now() - interval '1 minute'").
+		Exec(ctx)
+	return err
 }
 
 func (s *Store) Resolve(ctx context.Context, tenantID, id string) (upstreamcred.Resolved, error) {
@@ -84,26 +166,41 @@ func (s *Store) Resolve(ctx context.Context, tenantID, id string) (upstreamcred.
 	return row.toResolved()
 }
 
-// List keyset-paginates by (created_at, id).
+// likeEscaper escapes the LIKE metacharacters for ESCAPE '!'.
+var likeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+
+// filtered applies the tenant scope and the q/scheme filters, not the cursor.
+func filtered(q *bun.SelectQuery, tenantID string, filter upstreamcred.ListFilter) *bun.SelectQuery {
+	q = q.Where("tenant_id = ? AND deleted_at IS NULL", tenantID)
+	if term := strings.TrimSpace(filter.Q); term != "" {
+		pattern := "%" + likeEscaper.Replace(term) + "%"
+		q = q.Where("(name ILIKE ? ESCAPE '!' OR description ILIKE ? ESCAPE '!')", pattern, pattern)
+	}
+	if len(filter.Schemes) > 0 {
+		q = q.Where("scheme IN (?)", bun.In(filter.Schemes))
+	}
+	return q
+}
+
+// List keyset-paginates by (name, id); names are unique among live
+// credentials of a tenant, the id is the tie-breaker the cursor carries.
 func (s *Store) List(ctx context.Context, tenantID string, filter upstreamcred.ListFilter) (upstreamcred.Page, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	if filter.All {
+		limit = upstreamcred.AllCap
+	}
 
-	q := s.db.NewSelect().Model((*dbCredential)(nil)).Column(metaColumns...).
-		Where("tenant_id = ? AND deleted_at IS NULL", tenantID)
+	q := filtered(s.db.NewSelect().Model((*dbCredential)(nil)).Column(metaColumns...), tenantID, filter)
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
 		if err != nil {
 			return upstreamcred.Page{}, fmt.Errorf("upstreamcred: %w", err)
 		}
-		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
-		if err != nil {
-			return upstreamcred.Page{}, fmt.Errorf("upstreamcred: %w", pagination.ErrInvalidCursor)
-		}
-		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+		q = q.Where("(name, id) > (?, ?)", fields[0], id)
 	}
 
 	var rows []dbCredential
-	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+	if err := q.OrderExpr("name ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
 		return upstreamcred.Page{}, err
 	}
 	hasMore := len(rows) > limit
@@ -111,13 +208,23 @@ func (s *Store) List(ctx context.Context, tenantID string, filter upstreamcred.L
 		rows = rows[:limit]
 	}
 
-	page := upstreamcred.Page{Records: make([]upstreamcred.Credential, len(rows)), HasMore: hasMore}
+	total, err := filtered(s.db.NewSelect().Model((*dbCredential)(nil)), tenantID, filter).Count(ctx)
+	if err != nil {
+		return upstreamcred.Page{}, err
+	}
+
+	page := upstreamcred.Page{Records: make([]upstreamcred.Credential, len(rows)), HasMore: hasMore, Total: total}
+	refs := make([]*upstreamcred.Credential, len(rows))
 	for i, r := range rows {
 		page.Records[i] = r.toDomain()
+		refs[i] = &page.Records[i]
+	}
+	if err := s.attachUsage(ctx, tenantID, refs); err != nil {
+		return upstreamcred.Page{}, err
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
+		page.NextCursor = pagination.Encode(last.Name, last.ID)
 	}
 	return page, nil
 }
@@ -156,7 +263,8 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 		if err := upstreamcred.Validate(row.Name, row.Description, row.Scheme, row.Username); err != nil {
 			return err
 		}
-		row.UpdatedAt = time.Now()
+		now := time.Now()
+		row.UpdatedAt = now
 
 		cols := []string{"name", "description", "scheme", "username", "updated_at"}
 		if u.Secret != nil {
@@ -165,7 +273,8 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 				return err
 			}
 			row.SecretCiphertext = ciphertext
-			cols = append(cols, "secret_ciphertext")
+			row.SecretRotatedAt = now
+			cols = append(cols, "secret_ciphertext", "secret_rotated_at")
 		}
 		if _, err := tx.NewUpdate().Model(row).Column(cols...).WherePK().Exec(ctx); err != nil {
 			if isPgError(err, "23505") {
@@ -176,7 +285,13 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 		out = row.toDomain()
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return upstreamcred.Credential{}, err
+	}
+	if err := s.attachUsage(ctx, tenantID, []*upstreamcred.Credential{&out}); err != nil {
+		return upstreamcred.Credential{}, err
+	}
+	return out, nil
 }
 
 func (s *Store) Delete(ctx context.Context, tenantID, id string) error {
@@ -224,4 +339,7 @@ func isPgError(err error, code string) bool {
 // a uuid names nothing.
 func isInvalidUUID(err error) bool { return isPgError(err, "22P02") }
 
-var _ upstreamcred.Store = (*Store)(nil)
+var (
+	_ upstreamcred.Store         = (*Store)(nil)
+	_ upstreamcred.UsageRecorder = (*Store)(nil)
+)
