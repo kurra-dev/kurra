@@ -546,7 +546,7 @@ func verifyPackage(keys []signingkeys.Key, file io.ReaderAt, size int64, p *rpmh
 func keyring(keys []signingkeys.Key) (openpgp.EntityList, error) {
 	var ring openpgp.EntityList
 	for _, k := range keys {
-		if k.RevokedAt != nil {
+		if k.RevokedAt != nil || k.KeyType == signingkeys.KeyTypeRSA {
 			continue
 		}
 		es, err := openpgp.ReadArmoredKeyRing(strings.NewReader(k.PublicKey))

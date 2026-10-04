@@ -18,7 +18,7 @@ import (
 
 // Why a key or signature is refused.
 var (
-	ErrInvalidKey  = errors.New("signingkeys: not a usable OpenPGP public key")
+	ErrInvalidKey  = errors.New("signingkeys: not a usable public key")
 	ErrPrivateKey  = errors.New("signingkeys: private key material is not accepted")
 	ErrKeyExpired  = errors.New("signingkeys: key is expired")
 	ErrKeyRevoked  = errors.New("signingkeys: key is revoked")
@@ -38,6 +38,8 @@ const (
 
 // ParsedKey is a validated primary key ready to register.
 type ParsedKey struct {
+	// KeyType is KeyTypeOpenPGP or KeyTypeRSA; empty means OpenPGP.
+	KeyType     string
 	Fingerprint string
 	KeyID       string
 	Algorithm   string
@@ -181,6 +183,7 @@ func parseEntity(e *openpgp.Entity, now time.Time) (ParsedKey, error) {
 	}
 
 	pk := ParsedKey{
+		KeyType:        KeyTypeOpenPGP,
 		Fingerprint:    fingerprintHex(e.PrimaryKey),
 		KeyID:          strings.ToUpper(fmt.Sprintf("%016x", e.PrimaryKey.KeyId)),
 		Algorithm:      algorithm,
@@ -287,7 +290,7 @@ func loadRing(keys []Key) (openpgp.EntityList, map[string]Key) {
 	var ring openpgp.EntityList
 	byPrimary := map[string]Key{}
 	for _, k := range keys {
-		if k.RevokedAt != nil {
+		if k.RevokedAt != nil || k.KeyType == KeyTypeRSA {
 			continue
 		}
 		es, err := openpgp.ReadArmoredKeyRing(strings.NewReader(k.PublicKey))

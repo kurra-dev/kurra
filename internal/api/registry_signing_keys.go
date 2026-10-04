@@ -17,9 +17,14 @@ const maxSigningKeyLabelLen = 200
 
 type addSigningKeyRequest struct {
 	// Label is a free-form name for the key(s), for example "release".
+	// For an rsa key it is the key name an apk signature refers to, for
+	// example "alpine-devel@lists.alpinelinux.org-4a6a0840".
 	Label string `json:"label"`
+	// KeyType is "openpgp" (the default) or "rsa".
+	KeyType string `json:"key_type" enums:"openpgp,rsa"`
 	// PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
-	// form base64-encoded. Private key material is refused.
+	// form base64-encoded; for key_type rsa, one RSA public key as PEM
+	// (PKIX or PKCS#1). Private key material is refused.
 	PublicKey string `json:"public_key"`
 } //@name AddSigningKeyRequest
 
@@ -75,6 +80,8 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Description	material, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with
 // @Description	SHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already
 // @Description	registered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.
+// @Description	With `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048
+// @Description	bits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -115,12 +122,28 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "label", "is too long")
 			return
 		}
-		raw, ok := decodePublicKey(req.PublicKey)
-		if !ok {
-			validationFailure(c, "public_key", "is required: an armored public key or a base64 binary keyring")
+		var parsed []signingkeys.ParsedKey
+		switch req.KeyType {
+		case "", signingkeys.KeyTypeOpenPGP:
+			raw, ok := decodePublicKey(req.PublicKey)
+			if !ok {
+				validationFailure(c, "public_key", "is required: an armored public key or a base64 binary keyring")
+				return
+			}
+			parsed, err = signingkeys.Parse(raw)
+		case signingkeys.KeyTypeRSA:
+			if strings.TrimSpace(req.PublicKey) == "" {
+				validationFailure(c, "public_key", "is required: a PEM encoded RSA public key")
+				return
+			}
+			var pk signingkeys.ParsedKey
+			if pk, err = signingkeys.ParseRSA([]byte(strings.TrimSpace(req.PublicKey))); err == nil {
+				parsed = []signingkeys.ParsedKey{pk}
+			}
+		default:
+			validationFailure(c, "key_type", "must be openpgp or rsa")
 			return
 		}
-		parsed, err := signingkeys.Parse(raw)
 		if err != nil {
 			writeSigningKeyError(c, err, "parse signing key")
 			return
