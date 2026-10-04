@@ -55,7 +55,7 @@ export function useBulkBarMessages(): BulkBarMessages {
           id: "bulk-bar.action-with-count",
           message: `${{ label }} (${{ count: format.number(count) }})`,
           comment:
-            "Bulk action button that shows how many rows it affects. The first placeholder is the action’s own label, a verb, for example Allow, so the result reads Allow (12).",
+            "Bulk action button that shows how many rows it affects. The first placeholder is the action's own label, a verb, for example Allow, so the result reads Allow (12).",
         }),
       pageOfTotal: (count, total) =>
         t({

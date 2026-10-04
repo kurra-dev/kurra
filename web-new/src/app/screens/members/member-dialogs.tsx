@@ -535,7 +535,7 @@ export function RemoveMemberDialog({
       effect={
         <Trans
           id="members.remove.effect"
-          comment="Consequence in the remove member confirmation. The placeholder is the member’s email address."
+          comment="Consequence in the remove member confirmation. The placeholder is the member's email address."
         >
           <ConfirmName className="font-semibold">{email}</ConfirmName> loses
           access to this tenant right away.
@@ -579,18 +579,18 @@ export function RemoveMemberDialog({
             e.status === 403 &&
             e.code === "permission_escalation"
             ? withKeys(
-                t.escalationModify(detailKeys(e.details).length),
-                detailKeys(e.details),
-              )
+              t.escalationModify(detailKeys(e.details).length),
+              detailKeys(e.details),
+            )
             : t.removeFailed(
-                e instanceof APIError && e.status === 404
-                  ? t.removeGone
-                  : e instanceof APIError && e.status === 409
-                    ? t.soleAdmin
-                    : e instanceof APIError && e.status === 403
-                      ? t.selfRemove
-                      : apiCopy(e).reason,
-              ),
+              e instanceof APIError && e.status === 404
+                ? t.removeGone
+                : e instanceof APIError && e.status === 409
+                  ? t.soleAdmin
+                  : e instanceof APIError && e.status === 403
+                    ? t.selfRemove
+                    : apiCopy(e).reason,
+            ),
         )
       }
       onConfirm={async () => {

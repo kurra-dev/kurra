@@ -169,17 +169,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -368,7 +368,7 @@ describe("Policies (tenant level)", () => {
       permissions: ["governance:read", "settings:read", "settings:write"],
     });
     await screen.findByRole("heading", { name: /npm advisories/ });
-    expect(screen.getAllByText(/can’t be read/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/can't be read/).length).toBeGreaterThan(0);
     expect(
       within(row("npm access"))
         .getByRole("button", { name: /Override/ })
@@ -380,7 +380,7 @@ describe("Policies (tenant level)", () => {
     const fn = stubApi();
     renderPolicies({ ...viewer, permissions: ["governance:read"] });
     expect(
-      await screen.findByText("You can’t view these settings"),
+      await screen.findByText("You can't view these settings"),
     ).toBeTruthy();
     expect(fn).not.toHaveBeenCalledWith(
       expect.stringContaining("/settings"),
@@ -392,7 +392,7 @@ describe("Policies (tenant level)", () => {
     stubApi({ tenantsStatus: 500 });
     renderPolicies();
     expect(
-      await screen.findByText(/Couldn’t load settings/, undefined, {
+      await screen.findByText(/Couldn't load settings/, undefined, {
         timeout: 4000,
       }),
     ).toBeTruthy();
@@ -403,7 +403,7 @@ describe("Policies (tenant level)", () => {
     stubApi({ advisoryEntitled: false });
     renderPolicies();
     expect(
-      await screen.findByText("Advisory checks aren’t in your plan"),
+      await screen.findByText("Advisory checks aren't in your plan"),
     ).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: /npm advisories/ }),

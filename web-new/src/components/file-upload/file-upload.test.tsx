@@ -21,8 +21,8 @@ let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -36,7 +36,7 @@ afterEach(() => {
 // Type-only cases: never called (V10).
 export function typeOnly() {
   // @ts-expect-error there is no onUpload prop (UPL-07)
-  <FileUpload accept={[".tgz"]} maxSize={1} onUpload={() => {}} />;
+  <FileUpload accept={[".tgz"]} maxSize={1} onUpload={() => { }} />;
   // @ts-expect-error native accept is replaced by the accept list
   <FileUpload accept={[".tgz"]} maxSize={1} multiple />;
   // @ts-expect-error maxFiles is forbidden on compact
@@ -146,7 +146,7 @@ describe("FileUpload", () => {
     ).toBeVisible();
     expect(
       screen.getByText(
-        "This file type isn’t accepted. Use .tgz, .whl, .nupkg, .crate, or .jar.",
+        "This file type isn't accepted. Use .tgz, .whl, .nupkg, .crate, or .jar.",
       ),
     ).toBeVisible();
     expect(
@@ -352,7 +352,7 @@ describe("FileUpload", () => {
     const said = () => announce.mock.calls.map((c) => c[0] as string);
     expect(said()).toContain("Added left-pad-1.3.0.tgz");
     expect(said()).toContain(
-      "Couldn’t upload bigmodel-9.0.0.jar. The file is 240 MB. The limit is 200 MB.",
+      "Couldn't upload bigmodel-9.0.0.jar. The file is 240 MB. The limit is 200 MB.",
     );
     cleanup();
     announce.mockClear();
@@ -378,7 +378,7 @@ describe("FileUpload", () => {
       ),
     );
     expect(said()).toContain(
-      "Couldn’t upload left-pad-1.3.0.tgz. Connection lost.",
+      "Couldn't upload left-pad-1.3.0.tgz. Connection lost.",
     );
     void rerender;
   });

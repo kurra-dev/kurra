@@ -228,11 +228,11 @@ export function EditRegistryDialog({
               {credentials === undefined ? (
                 <Trans
                   id="registry-common.edit.credential-hidden"
-                  comment="Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written."
+                  comment="Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written."
                 >
                   Listing upstream credentials requires the{" "}
                   <code className="text-mono">credentials:read</code>{" "}
-                  permission, so you can’t change the upstream credential here.
+                  permission, so you can't change the upstream credential here.
                 </Trans>
               ) : (
                 <>

@@ -242,17 +242,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -290,7 +290,7 @@ describe("Roles: list and detail", () => {
     ).toBeInTheDocument();
     expect(within(detail).getByText("tokens:write")).toBeInTheDocument();
     expect(
-      within(detail).getByText(/A system role can’t be edited/),
+      within(detail).getByText(/A system role can't be edited/),
     ).toBeInTheDocument();
     expect(
       within(detail).getByRole("button", { name: "Duplicate role" }),
@@ -347,7 +347,7 @@ describe("Roles: list and detail", () => {
     stubApi();
     renderRoles(admin, { role: "gone" });
     expect(
-      await screen.findByText("That role doesn’t exist"),
+      await screen.findByText("That role doesn't exist"),
     ).toBeInTheDocument();
   });
 
@@ -377,7 +377,7 @@ describe("Roles: states", () => {
     const fn = stubApi({ entitled: false });
     renderRoles();
     expect(
-      await screen.findByText("Custom roles aren’t in your plan"),
+      await screen.findByText("Custom roles aren't in your plan"),
     ).toBeInTheDocument();
     expect(screen.getByText(/Requires Enterprise/)).toBeInTheDocument();
     expect(calls(fn, "GET", "/api/v1/tenants/t1/roles")).toHaveLength(0);
@@ -388,7 +388,7 @@ describe("Roles: states", () => {
     stubApi({ rolesStatus: 404 });
     renderRoles();
     expect(
-      await screen.findByText("Custom roles aren’t in your plan"),
+      await screen.findByText("Custom roles aren't in your plan"),
     ).toBeInTheDocument();
   });
 
@@ -404,7 +404,7 @@ describe("Roles: states", () => {
   it("error with a retry", async () => {
     stubApi({ rolesStatus: 500 });
     renderRoles();
-    expect(await screen.findByText(/Couldn’t load roles/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't load roles/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
@@ -672,7 +672,7 @@ describe("Roles: delete", () => {
       within(dialog).getByRole("heading", { name: "Delete role?" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/You can’t undo this\./),
+      within(dialog).getByText(/You can't undo this\./),
     ).toBeInTheDocument();
     await user.click(
       within(dialog).getByRole("button", { name: "Delete role" }),
@@ -731,7 +731,7 @@ describe("Roles: server counts (newer server)", () => {
       screen.getByText("2 members", { selector: "dd, dd *" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/Tokens with this role aren’t counted/),
+      screen.queryByText(/Tokens with this role aren't counted/),
     ).toBeNull();
     expect(calls(fn, "GET", "/api/v1/tenants/t1/users")).toHaveLength(0);
   });
@@ -756,7 +756,7 @@ describe("Roles: server counts (newer server)", () => {
       expect(screen.getByText("2 members")).toBeInTheDocument(),
     );
     expect(
-      screen.getByText(/Tokens with this role aren’t counted/),
+      screen.getByText(/Tokens with this role aren't counted/),
     ).toBeInTheDocument();
   });
 });
@@ -789,7 +789,7 @@ describe("Roles: server errors on save", () => {
     const { user } = renderRoles();
     const form = await fillAndSave(user, "Release");
     const alert = await within(form).findByText(
-      "You can’t grant permissions you don’t have",
+      "You can't grant permissions you don't have",
     );
     expect(alert).toBeInTheDocument();
     // The refused key is listed in code font, from the error's details.
@@ -802,7 +802,7 @@ describe("Roles: server errors on save", () => {
       within(form).getByRole("checkbox", { name: /tokens:write/ }),
     );
     expect(
-      within(form).queryByText("You can’t grant permissions you don’t have"),
+      within(form).queryByText("You can't grant permissions you don't have"),
     ).toBeNull();
   });
 

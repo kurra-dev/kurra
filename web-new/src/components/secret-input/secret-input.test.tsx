@@ -32,8 +32,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 let writeText: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   // V17 [CC-45]: no console.error during any case.
@@ -178,7 +178,7 @@ describe("secret-input", () => {
 
   it("V4 SEC-03 [axe][keyboard]: toggle name, aria-pressed, Visible text when revealed, Tab order input then toggle then Clear", async () => {
     const { user, container } = renderWithProviders(
-      entry({ onClear: () => {} }),
+      entry({ onClear: () => { } }),
     );
     await user.type(input(), FIXTURE);
     const t = toggle();
@@ -271,7 +271,7 @@ describe("secret-input", () => {
       '[data-slot="secret-input-notice"]',
     )!;
     expect(notice).toHaveTextContent(
-      "Copy this token now. kurra won’t show it again.",
+      "Copy this token now. kurra won't show it again.",
     );
     expect(box.getAttribute("aria-describedby")).toContain(notice.id);
     expect(screen.getByRole("button", { name: "Copy token" })).toBeVisible();
@@ -488,7 +488,7 @@ describe("secret-input", () => {
       updatedLabel: (r: string) => `U ${r}`,
     };
     const { user, unmount } = renderWithProviders(
-      entry({ messages, onClear: () => {} }),
+      entry({ messages, onClear: () => { } }),
     );
     await user.type(input(), "a");
     await user.click(screen.getByRole("button", { name: "S1" }));

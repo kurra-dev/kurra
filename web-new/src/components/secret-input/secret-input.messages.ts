@@ -58,7 +58,7 @@ export function useSecretInputMessages(): SecretInputMessages {
       }),
       onceOnlyNotice: t({
         id: "secret-input.once-only-notice",
-        message: "Copy this token now. kurra won’t show it again.",
+        message: "Copy this token now. kurra won't show it again.",
         comment:
           "Notice beside a newly created token. The token is shown once and can't be retrieved later.",
       }),

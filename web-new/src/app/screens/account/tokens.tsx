@@ -226,16 +226,16 @@ export function TokensSection({ zone }: { zone: string }) {
         getRowLabel={(r) => r.name}
         {...(status === "error"
           ? {
-              status,
-              error: {
-                message: (
-                  <>
-                    <b>{t.tokensErrorTitle}</b> {errorCopy(tokens.error).reason}
-                  </>
-                ),
-                onRetry: () => void tokens.refetch(),
-              },
-            }
+            status,
+            error: {
+              message: (
+                <>
+                  <b>{t.tokensErrorTitle}</b> {errorCopy(tokens.error).reason}
+                </>
+              ),
+              onRetry: () => void tokens.refetch(),
+            },
+          }
           : { status })}
         scroll="self"
         className={BOUNDED}
@@ -282,11 +282,11 @@ export function TokensSection({ zone }: { zone: string }) {
           effect={
             <Trans
               id="account.revoke-token-effect"
-              comment="Consequence line in the revoke token confirmation. The bold placeholder is the token’s name. Revoke means to permanently stop it from working."
+              comment="Consequence line in the revoke token confirmation. The bold placeholder is the token's name. Revoke means to permanently stop it from working."
             >
               Revoking{" "}
               <ConfirmName className="font-semibold">{tokenName}</ConfirmName>{" "}
-              permanently stops it from working. You can’t undo this.
+              permanently stops it from working. You can't undo this.
             </Trans>
           }
           clientImpact={t.revokeTokenClientImpact}

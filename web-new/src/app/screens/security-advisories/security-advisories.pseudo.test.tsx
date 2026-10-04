@@ -126,7 +126,7 @@ const allow = [
   /^Cross-site Scripting in Express$/,
   /^Old row$/,
   /^platform-team$/,
-  // The multi-select summary comes from the activity screen’s shared filter, which is not part of this screen.
+  // The multi-select summary comes from the activity screen's shared filter, which is not part of this screen.
   /^Any$/,
   /^[<>=. 0-9,|a-z-]+$/,
 ];
@@ -137,7 +137,7 @@ afterEach(() => {
 });
 
 describe("security advisories under the pseudo-locale", () => {
-  it("draws the table, the row detail, an advisory’s CVSS breakdown and the filters from the catalog", async () => {
+  it("draws the table, the row detail, an advisory's CVSS breakdown and the filters from the catalog", async () => {
     stubApi({ entitled: true });
     const { container, user } = renderPage();
     await screen.findByText("express@4.17.1");

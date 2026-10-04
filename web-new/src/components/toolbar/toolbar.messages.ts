@@ -23,7 +23,7 @@ export function useToolbarMessages(): ToolbarMessages {
         id: "toolbar.filters-label",
         message: "Filters",
         comment:
-          "Button that opens the panel with the filters that don’t fit in the toolbar. Filter is a noun.",
+          "Button that opens the panel with the filters that don't fit in the toolbar. Filter is a noun.",
       }),
       filtersDrawerTitle: t({
         id: "toolbar.filters-drawer-title",
@@ -46,7 +46,7 @@ export function useToolbarMessages(): ToolbarMessages {
         id: "toolbar.more-label",
         message: "More options",
         comment:
-          "Accessible name of the icon button that opens a menu with the sort and the actions that don’t fit in the toolbar.",
+          "Accessible name of the icon button that opens a menu with the sort and the actions that don't fit in the toolbar.",
       }),
       appliedLabel: t({
         id: "toolbar.applied-label",
@@ -59,7 +59,7 @@ export function useToolbarMessages(): ToolbarMessages {
           id: "toolbar.remove-filter-label",
           message: `Remove filter ${{ filter }}`,
           comment:
-            "Accessible name of the button that removes one applied filter. The placeholder is the filter’s own label, for example Ecosystem: npm. Filter is a noun.",
+            "Accessible name of the button that removes one applied filter. The placeholder is the filter's own label, for example Ecosystem: npm. Filter is a noun.",
         }),
       moreAppliedText: (count) =>
         t({

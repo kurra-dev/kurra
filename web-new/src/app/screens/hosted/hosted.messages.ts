@@ -112,7 +112,7 @@ export function useHostedMessages() {
       // Permission and plan gates.
       noPermissionTitle: t({
         id: "hosted.no-permission-title",
-        message: "You can’t view hosted registries",
+        message: "You can't view hosted registries",
         comment: "Title shown when the person lacks the permission to read.",
       }),
       noPermissionDescription: t({
@@ -143,7 +143,7 @@ export function useHostedMessages() {
       licenseDescription: t({
         id: "hosted.license-description",
         message:
-          "Your plan doesn’t include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan.",
+          "Your plan doesn't include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan.",
         comment:
           "Notice shown when the plan lacks hosted registries. Strict mode is a setting that accepts only reserved package names. Enterprise is the name of a plan.",
       }),
@@ -213,7 +213,7 @@ export function useHostedMessages() {
         id: "hosted.search-placeholder",
         message: "Search by name, slug, or address",
         comment:
-          "Placeholder in the search box. A slug is the short name in a registry’s address.",
+          "Placeholder in the search box. A slug is the short name in a registry's address.",
       }),
       filterEcosystem: t({
         id: "hosted.filter-ecosystem",
@@ -267,7 +267,7 @@ export function useHostedMessages() {
       colName: t({
         id: "hosted.col-name",
         message: "Name",
-        comment: "Column header: the registry’s display name.",
+        comment: "Column header: the registry's display name.",
       }),
       colEcosystem: t({
         id: "hosted.col-ecosystem",
@@ -278,7 +278,7 @@ export function useHostedMessages() {
         id: "hosted.col-address",
         message: "Address",
         comment:
-          "Column header: where clients publish to and install from. It is a path under kurra’s address or the registry’s own hostname.",
+          "Column header: where clients publish to and install from. It is a path under kurra's address or the registry's own hostname.",
       }),
       colStrict: t({
         id: "hosted.col-strict",
@@ -335,37 +335,37 @@ export function useHostedMessages() {
       resultAnnouncement: (n: number) =>
         n === 0
           ? t({
-              id: "hosted.result-announcement-none",
-              message: "No hosted registries match",
-              comment:
-                "Announced to screen readers after filtering finds nothing.",
-            })
+            id: "hosted.result-announcement-none",
+            message: "No hosted registries match",
+            comment:
+              "Announced to screen readers after filtering finds nothing.",
+          })
           : t({
-              id: "hosted.result-announcement",
-              message: plural(n, {
-                one: "# hosted registry shown",
-                other: "# hosted registries shown",
-              }),
-              comment:
-                "Announced to screen readers after the list changes. The number is how many rows are shown.",
+            id: "hosted.result-announcement",
+            message: plural(n, {
+              one: "# hosted registry shown",
+              other: "# hosted registries shown",
             }),
+            comment:
+              "Announced to screen readers after the list changes. The number is how many rows are shown.",
+          }),
       nameResultAnnouncement: (n: number) =>
         n === 0
           ? t({
-              id: "hosted.name-result-announcement-none",
-              message: "No names match",
-              comment:
-                "Announced to screen readers after filtering finds no previously published names.",
-            })
+            id: "hosted.name-result-announcement-none",
+            message: "No names match",
+            comment:
+              "Announced to screen readers after filtering finds no previously published names.",
+          })
           : t({
-              id: "hosted.name-result-announcement",
-              message: plural(n, {
-                one: "# name shown",
-                other: "# names shown",
-              }),
-              comment:
-                "Announced to screen readers after the list of previously published names changes.",
+            id: "hosted.name-result-announcement",
+            message: plural(n, {
+              one: "# name shown",
+              other: "# names shown",
             }),
+            comment:
+              "Announced to screen readers after the list of previously published names changes.",
+          }),
 
       // Storage.
       storageDescription: (bucket: string) =>
@@ -392,7 +392,7 @@ export function useHostedMessages() {
         id: "hosted.storage-link",
         message: "Configure tenant bucket",
         comment:
-          "Link to the page where the tenant’s storage bucket is set up.",
+          "Link to the page where the tenant's storage bucket is set up.",
       }),
       storageUnknown: t({
         id: "hosted.storage-unknown",
@@ -411,9 +411,9 @@ export function useHostedMessages() {
       emptyDescription: t({
         id: "hosted.empty-description",
         message:
-          "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem’s own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one.",
+          "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one.",
         comment:
-          "Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry’s address.",
+          "Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry's address.",
       }),
       emptyLockedDescription: t({
         id: "hosted.empty-locked-description",
@@ -430,14 +430,14 @@ export function useHostedMessages() {
       loadError: (reason: string) =>
         t({
           id: "hosted.load-error",
-          message: `Couldn’t load hosted registries. ${{ reason }}`,
+          message: `Couldn't load hosted registries. ${{ reason }}`,
           comment:
             "Error shown in place of the table. The placeholder is a full sentence that says why and what to do.",
         }),
       partialError: (states: string[]) =>
         t({
           id: "hosted.partial-error",
-          message: `Couldn’t load hosted registries in these statuses: ${{ states: format.list(states) }}.`,
+          message: `Couldn't load hosted registries in these statuses: ${{ states: format.list(states) }}.`,
           comment:
             "Warning when only some statuses failed to load. The placeholder is a list such as Removed, Purged.",
         }),
@@ -467,7 +467,7 @@ export function useHostedMessages() {
       }),
       copyFailed: t({
         id: "hosted.copy-failed",
-        message: "Couldn’t copy the address. Select it and copy it manually.",
+        message: "Couldn't copy the address. Select it and copy it manually.",
         comment: "Notification when the clipboard is not available.",
       }),
       editAction: t({
@@ -507,7 +507,7 @@ export function useHostedMessages() {
       }),
       notFoundTitle: t({
         id: "hosted.not-found-title",
-        message: "Couldn’t find that hosted registry",
+        message: "Couldn't find that hosted registry",
         comment: "Title of a warning when a link points to a missing registry.",
       }),
       notFoundDescription: t({
@@ -552,13 +552,13 @@ export function useHostedMessages() {
         id: "hosted.fact-storage",
         message: "Storage prefix",
         comment:
-          "Label in the details panel for the path inside the storage bucket where the registry’s content is kept.",
+          "Label in the details panel for the path inside the storage bucket where the registry's content is kept.",
       }),
       factSlug: t({
         id: "hosted.fact-slug",
         message: "Slug",
         comment:
-          "Label in the details panel. A slug is the short name in a registry’s address.",
+          "Label in the details panel. A slug is the short name in a registry's address.",
       }),
       factSettings: t({
         id: "hosted.fact-settings",
@@ -591,7 +591,7 @@ export function useHostedMessages() {
       factId: t({
         id: "hosted.fact-id",
         message: "ID",
-        comment: "Label in the details panel for the registry’s identifier.",
+        comment: "Label in the details panel for the registry's identifier.",
       }),
       copyId: t({
         id: "hosted.copy-id",
@@ -602,7 +602,7 @@ export function useHostedMessages() {
         id: "hosted.slug-note",
         message: "Permanent, never reused",
         comment:
-          "Note next to a slug: it can’t be changed, and no registry can take it again, even after removal.",
+          "Note next to a slug: it can't be changed, and no registry can take it again, even after removal.",
       }),
       strictOnDetail: t({
         id: "hosted.strict-on-detail",
@@ -644,16 +644,16 @@ export function useHostedMessages() {
       removedExpiredBanner: t({
         id: "hosted.removed-expired-banner",
         message:
-          "This registry is removed and its retention period has ended. It can’t be restored, and its content is due to be purged.",
+          "This registry is removed and its retention period has ended. It can't be restored, and its content is due to be purged.",
         comment:
           "Warning in the details panel of a removed registry whose retention has ended.",
       }),
       purgedBanner: t({
         id: "hosted.purged-banner",
         message:
-          "This registry was purged. Its content is deleted and it can’t be restored. Its slug stays taken, and mirrors still refuse the names that were published to it.",
+          "This registry was purged. Its content is deleted and it can't be restored. Its slug stays taken, and mirrors still refuse the names that were published to it.",
         comment:
-          "Notice in the details panel of a purged registry. A slug is the short name in a registry’s address. A mirror is a registry that caches packages from an upstream.",
+          "Notice in the details panel of a purged registry. A slug is the short name in a registry's address. A mirror is a registry that caches packages from an upstream.",
       }),
       restoreLabel: t({
         id: "hosted.restore-label",
@@ -724,7 +724,7 @@ export function useHostedMessages() {
       reserveLoadError: (reason: string) =>
         t({
           id: "hosted.reserve-load-error",
-          message: `Couldn’t load reserved names. ${{ reason }}`,
+          message: `Couldn't load reserved names. ${{ reason }}`,
           comment:
             "Error shown in place of the list. The placeholder is a full sentence that says why and what to do.",
         }),
@@ -777,7 +777,7 @@ export function useHostedMessages() {
         }),
       reserveAddFailedTitle: t({
         id: "hosted.reserve-add-failed-title",
-        message: "Couldn’t reserve name",
+        message: "Couldn't reserve name",
         comment:
           "Title of an error shown when reserving a name failed. The reason follows in its own sentence.",
       }),
@@ -791,7 +791,7 @@ export function useHostedMessages() {
       reservePatternInvalid: t({
         id: "hosted.reserve-pattern-invalid",
         message: "Enter a valid name or prefix for this ecosystem.",
-        comment: "Field error when the typed name or prefix isn’t valid.",
+        comment: "Field error when the typed name or prefix isn't valid.",
       }),
       reservePatternDetail: (detail: string) =>
         t({
@@ -816,14 +816,14 @@ export function useHostedMessages() {
         }),
       reserveRemoveFailedTitle: t({
         id: "hosted.reserve-remove-failed-title",
-        message: "Couldn’t delete reserved name",
+        message: "Couldn't delete reserved name",
         comment:
           "Title of an error shown when deleting a reserved name failed. The reason follows in its own sentence.",
       }),
       reserveRemoveNote: t({
         id: "hosted.reserve-remove-note",
         message:
-          "Deleting a reserved name doesn’t delete published packages. Mirrors still refuse any name that was previously published.",
+          "Deleting a reserved name doesn't delete published packages. Mirrors still refuse any name that was previously published.",
         comment:
           "A mirror is a registry that caches packages from an upstream.",
       }),
@@ -858,7 +858,7 @@ export function useHostedMessages() {
       namesDescription: t({
         id: "hosted.names-description",
         message:
-          "Names that were ever published to a hosted registry in this tenant. Mirrors refuse them even after the content is gone, so a public package can’t replace your own package with the same name (dependency confusion). Release a name to let mirrors serve it again.",
+          "Names that were ever published to a hosted registry in this tenant. Mirrors refuse them even after the content is gone, so a public package can't replace your own package with the same name (dependency confusion). Release a name to let mirrors serve it again.",
         comment:
           "A mirror is a registry that caches packages from an upstream. Dependency confusion is an attack where a public package with the same name replaces a private one.",
       }),
@@ -912,7 +912,7 @@ export function useHostedMessages() {
       }),
       namesNoPermissionTitle: t({
         id: "hosted.names-no-permission-title",
-        message: "You can’t view previously published names",
+        message: "You can't view previously published names",
         comment:
           "Title shown when the person lacks the permission to read the names.",
       }),
@@ -942,7 +942,7 @@ export function useHostedMessages() {
       namesLoadError: (reason: string) =>
         t({
           id: "hosted.names-load-error",
-          message: `Couldn’t load previously published names. ${{ reason }}`,
+          message: `Couldn't load previously published names. ${{ reason }}`,
           comment:
             "Error shown in place of the table. The placeholder is a full sentence that says why and what to do.",
         }),
@@ -993,7 +993,7 @@ export function useHostedMessages() {
       releaseConfirmNeeded: t({
         id: "hosted.release-confirm-needed",
         message:
-          "kurra can’t confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway.",
+          "kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway.",
         comment: "Warning in the release dialog.",
       }),
       releaseConfirm: t({
@@ -1015,7 +1015,7 @@ export function useHostedMessages() {
       }),
       releaseFailedTitle: t({
         id: "hosted.release-failed-title",
-        message: "Couldn’t release name",
+        message: "Couldn't release name",
         comment:
           "Title of an error in the release dialog. The reason follows in its own sentence.",
       }),
@@ -1029,7 +1029,7 @@ export function useHostedMessages() {
       releaseNotFound: t({
         id: "hosted.release-not-found",
         message:
-          "That name isn’t in the list anymore. Refresh the list to see the current names.",
+          "That name isn't in the list anymore. Refresh the list to see the current names.",
         comment:
           "Error in the release dialog when the name was already released.",
       }),

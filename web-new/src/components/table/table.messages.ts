@@ -40,21 +40,21 @@ export function useTableMessages(): TableMessages {
           id: "table.select-row-label",
           message: `Select ${{ label }}`,
           comment:
-            "Accessible name of a row checkbox. The placeholder is the row’s name, for example a package and version.",
+            "Accessible name of a row checkbox. The placeholder is the row's name, for example a package and version.",
         }),
       expandRowLabel: (label) =>
         t({
           id: "table.expand-row-label",
           message: `Show details for ${{ label }}`,
           comment:
-            "Accessible name of the button that expands a table row. The placeholder is the row’s name.",
+            "Accessible name of the button that expands a table row. The placeholder is the row's name.",
         }),
       collapseRowLabel: (label) =>
         t({
           id: "table.collapse-row-label",
           message: `Hide details for ${{ label }}`,
           comment:
-            "Accessible name of the button that collapses an expanded table row. The placeholder is the row’s name.",
+            "Accessible name of the button that collapses an expanded table row. The placeholder is the row's name.",
         }),
       moreFactsText: (count) =>
         t({
@@ -111,7 +111,7 @@ export function useTableMessages(): TableMessages {
         id: "table.details-header",
         message: "Details",
         comment:
-          "Screen reader only name of the column that holds each row’s expand button.",
+          "Screen reader only name of the column that holds each row's expand button.",
       }),
       actionsHeader: t({
         id: "table.actions-header",
@@ -144,7 +144,7 @@ export function useTableMessages(): TableMessages {
         id: "table.column-required-reason",
         message: "This column is always shown.",
         comment:
-          "Reason shown next to a column in the column menu that can’t be hidden.",
+          "Reason shown next to a column in the column menu that can't be hidden.",
       }),
     }),
     [t],

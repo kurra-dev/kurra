@@ -56,7 +56,7 @@ const range = (props: Partial<Range> = {}) => (
 
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
 });
 afterEach(async () => {
   cleanup();
@@ -391,14 +391,14 @@ describe("V7 DTP-05 range validation states the limit", () => {
     const view = await openRange();
     await typeRange(view.user, "2026-09-28 00:00", "2026-10-01 00:00");
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "The end can’t be in the future. For example, 2026-09-29 14:30 UTC.",
+      "The end can't be in the future. For example, 2026-09-29 14:30 UTC.",
     );
   });
   it("span over maxRangeDays", async () => {
     const view = await openRange({ maxRangeDays: 90 });
     await typeRange(view.user, "2026-05-01 00:00", "2026-09-01 00:00");
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "The range can’t be longer than 90 days.",
+      "The range can't be longer than 90 days.",
     );
   });
   it("a valid range commits", async () => {
@@ -647,9 +647,9 @@ describe("V15 DTP-09 one month under 720, two from 720", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+        observe() { }
+        unobserve() { }
+        disconnect() { }
       },
     );
   });
@@ -802,9 +802,9 @@ describe("V19 CC-36 CC-45 messages, field integration, no console.error", () => 
     expect(m.dayLabel("2026-09-29")).toBe("September 29, 2026");
     expect(m.monthHeading("2026-09")).toBe("September 2026");
     expect(m.endInFuture("x", "UTC")).toBe(
-      "The end can’t be in the future. For example, x UTC.",
+      "The end can't be in the future. For example, x UTC.",
     );
-    expect(m.beyondRetention(1)).toBe("The range can’t be longer than 1 day.");
+    expect(m.beyondRetention(1)).toBe("The range can't be longer than 1 day.");
     expect(fmtDateTime(NOW.getTime())).toBe("2026-09-29 14:30");
   });
 

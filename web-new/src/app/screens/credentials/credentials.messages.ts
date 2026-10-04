@@ -16,7 +16,7 @@ export function useCredentialsMessages() {
         id: "credentials.page-title",
         message: "Upstream credentials",
         comment:
-          "Heading of the page that lists a tenant’s upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.",
+          "Heading of the page that lists a tenant's upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.",
       }),
       documentTitle: t({
         id: "credentials.document-title",
@@ -43,7 +43,7 @@ export function useCredentialsMessages() {
       // Gates.
       noPermissionTitle: t({
         id: "credentials.no-permission-title",
-        message: "You can’t view upstream credentials",
+        message: "You can't view upstream credentials",
         comment:
           "Title shown when the signed-in person lacks the permission to read upstream credentials.",
       }),
@@ -107,7 +107,7 @@ export function useCredentialsMessages() {
         id: "credentials.copy-id",
         message: "Copy ID",
         comment:
-          "Accessible name of the button that copies an upstream credential’s identifier. ID is short for identifier.",
+          "Accessible name of the button that copies an upstream credential's identifier. ID is short for identifier.",
       }),
       copiedName: t({
         id: "credentials.copied-name",
@@ -118,7 +118,7 @@ export function useCredentialsMessages() {
       copyFailed: t({
         id: "credentials.copy-failed",
         message:
-          "Couldn’t copy the name. Select the name and copy it yourself.",
+          "Couldn't copy the name. Select the name and copy it yourself.",
         comment: "Notification when copying to the clipboard failed.",
       }),
       retry: t({
@@ -156,7 +156,7 @@ export function useCredentialsMessages() {
         id: "credentials.col-rotated",
         message: "Secret last set",
         comment:
-          "Column header: when the secret was created or last replaced by a rotation. A rename doesn’t change it.",
+          "Column header: when the secret was created or last replaced by a rotation. A rename doesn't change it.",
       }),
       colLastUsed: t({
         id: "credentials.col-last-used",
@@ -300,7 +300,7 @@ export function useCredentialsMessages() {
       }),
       usageFailed: t({
         id: "credentials.usage-failed",
-        message: "Couldn’t load mirror use",
+        message: "Couldn't load mirror use",
         comment:
           "Hidden text for an empty Used by cell when loading the mirrors failed.",
       }),
@@ -334,14 +334,14 @@ export function useCredentialsMessages() {
           id: "credentials.mirror-name-removed",
           message: `${{ name }}, removed`,
           comment:
-            "A mirror’s name followed by its state, in the Used by cell. Removed mirrors can be restored.",
+            "A mirror's name followed by its state, in the Used by cell. Removed mirrors can be restored.",
         }),
       mirrorNamePurged: (name: string) =>
         t({
           id: "credentials.mirror-name-purged",
           message: `${{ name }}, purged`,
           comment:
-            "A mirror’s name followed by its state, in the Used by cell. Purged mirrors can’t be restored.",
+            "A mirror's name followed by its state, in the Used by cell. Purged mirrors can't be restored.",
         }),
       resultAnnouncement: (n: number) =>
         t({
@@ -376,14 +376,14 @@ export function useCredentialsMessages() {
       }),
       loadErrorTitle: t({
         id: "credentials.load-error-title",
-        message: "Couldn’t load upstream credentials",
+        message: "Couldn't load upstream credentials",
         comment:
           "Bold title of the error above the table. The reason follows it.",
       }),
       usageError: t({
         id: "credentials.usage-error",
         message:
-          "Couldn’t load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused.",
+          "Couldn't load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused.",
         comment:
           "Warning shown with a button to try again, when the list of mirrors failed to load.",
       }),
@@ -391,7 +391,7 @@ export function useCredentialsMessages() {
         id: "credentials.not-found-title",
         message: "Upstream credential not found",
         comment:
-          "Title of the warning when the requested upstream credential doesn’t exist.",
+          "Title of the warning when the requested upstream credential doesn't exist.",
       }),
       notFoundDescription: t({
         id: "credentials.not-found-description",
@@ -463,7 +463,7 @@ export function useCredentialsMessages() {
         id: "credentials.fact-rotated",
         message: "Secret last set",
         comment:
-          "Details label: when the secret was created or last replaced by a rotation. A rename doesn’t change it.",
+          "Details label: when the secret was created or last replaced by a rotation. A rename doesn't change it.",
       }),
       factLastUsed: t({
         id: "credentials.fact-last-used",
@@ -474,7 +474,7 @@ export function useCredentialsMessages() {
       lastUsedNote: t({
         id: "credentials.last-used-note",
         message:
-          "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn’t count.",
+          "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count.",
         comment:
           "Explains how the last used time is recorded. kurra is the product name.",
       }),
@@ -495,7 +495,7 @@ export function useCredentialsMessages() {
       verifyHelp: t({
         id: "credentials.verify-help",
         message:
-          "Sends one request to a mirror’s upstream URL with this upstream credential applied, and reports how the upstream answered. Upstreams that need a token exchange first, such as container registries, can’t be confirmed this way.",
+          "Sends one request to a mirror's upstream URL with this upstream credential applied, and reports how the upstream answered. Upstreams that need a token exchange first, such as container registries, can't be confirmed this way.",
         comment:
           "Explains the verify section. A mirror is a registry that fetches packages from an upstream.",
       }),
@@ -520,7 +520,7 @@ export function useCredentialsMessages() {
           id: "credentials.verify-one",
           message: `Uses the upstream URL of ${{ mirror }}.`,
           comment:
-            "Says which mirror’s upstream receives the request when only one is available. The placeholder is the mirror name.",
+            "Says which mirror's upstream receives the request when only one is available. The placeholder is the mirror name.",
         }),
       verifyNoMirror: t({
         id: "credentials.verify-no-mirror",
@@ -534,7 +534,7 @@ export function useCredentialsMessages() {
         message:
           "Finding a mirror to verify against needs the upstreams:read permission, and no active mirror is known to use this upstream credential.",
         comment:
-          "Shown instead of a mirror choice when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.",
+          "Shown instead of a mirror choice when the person can't list mirrors. upstreams:read is a permission key and must not be translated.",
       }),
       verifyOkTitle: t({
         id: "credentials.verify-ok-title",
@@ -550,8 +550,8 @@ export function useCredentialsMessages() {
       }),
       verifyUnreachableTitle: t({
         id: "credentials.verify-unreachable-title",
-        message: "Couldn’t reach the upstream",
-        comment: "Title of the result when the upstream didn’t answer.",
+        message: "Couldn't reach the upstream",
+        comment: "Title of the result when the upstream didn't answer.",
       }),
       verifyStatus: (status: number) =>
         t({
@@ -582,7 +582,7 @@ export function useCredentialsMessages() {
         }),
       verifyFailedTitle: t({
         id: "credentials.verify-failed-title",
-        message: "Couldn’t verify the upstream credential",
+        message: "Couldn't verify the upstream credential",
         comment:
           "Title of the error when the verification request itself failed.",
       }),
@@ -602,7 +602,7 @@ export function useCredentialsMessages() {
       verifyNotMirror: t({
         id: "credentials.verify-not-mirror",
         message:
-          "That registry can’t be used for verification. Choose a mirror with an http or https upstream URL.",
+          "That registry can't be used for verification. Choose a mirror with an http or https upstream URL.",
         comment:
           "Shown when the chosen registry has no usable upstream URL. http and https are URL schemes.",
       }),
@@ -616,9 +616,9 @@ export function useCredentialsMessages() {
       usedByUnknown: t({
         id: "credentials.used-by-unknown",
         message:
-          "Which mirrors use this upstream credential isn’t shown without the upstreams:read permission.",
+          "Which mirrors use this upstream credential isn't shown without the upstreams:read permission.",
         comment:
-          "Shown in the details panel when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.",
+          "Shown in the details panel when the person can't list mirrors. upstreams:read is a permission key and must not be translated.",
       }),
       mirrorRemoved: t({
         id: "credentials.mirror-removed",
@@ -675,7 +675,7 @@ export function useCredentialsMessages() {
       }),
       descriptionHelp: t({
         id: "credentials.description-help",
-        message: "Optional. What it’s for, or who owns it.",
+        message: "Optional. What it's for, or who owns it.",
         comment:
           "Helper text under the description field. It refers to the upstream credential.",
       }),
@@ -716,7 +716,7 @@ export function useCredentialsMessages() {
       secretHelp: t({
         id: "credentials.secret-help",
         message:
-          "Paste the value exactly as the upstream issued it. It’s stored encrypted, and kurra never shows it again.",
+          "Paste the value exactly as the upstream issued it. It's stored encrypted, and kurra never shows it again.",
         comment: "Helper text under a secret field. kurra is the product name.",
       }),
       nameRequired: t({
@@ -748,7 +748,7 @@ export function useCredentialsMessages() {
       schemeInvalid: t({
         id: "credentials.scheme-invalid",
         message: "Choose one of the types.",
-        comment: "Validation message when the type isn’t Basic, Bearer or Raw.",
+        comment: "Validation message when the type isn't Basic, Bearer or Raw.",
       }),
       usernameRequired: t({
         id: "credentials.username-required",
@@ -802,7 +802,7 @@ export function useCredentialsMessages() {
         }),
       addFailed: t({
         id: "credentials.add-failed",
-        message: "Couldn’t add the upstream credential.",
+        message: "Couldn't add the upstream credential.",
         comment:
           "First sentence of the error in the add dialog. The reason follows it.",
       }),
@@ -829,7 +829,7 @@ export function useCredentialsMessages() {
       }),
       editNothing: t({
         id: "credentials.edit-nothing",
-        message: "You haven’t changed anything.",
+        message: "You haven't changed anything.",
         comment: "Shown when saving in the edit dialog with no changes.",
       }),
       edited: (name: string) =>
@@ -841,7 +841,7 @@ export function useCredentialsMessages() {
         }),
       editFailed: t({
         id: "credentials.edit-failed",
-        message: "Couldn’t save the upstream credential.",
+        message: "Couldn't save the upstream credential.",
         comment:
           "First sentence of the error in the edit dialog. The reason follows it.",
       }),
@@ -863,30 +863,30 @@ export function useCredentialsMessages() {
       rotateDescription: (n: number | null) =>
         n === null
           ? t({
-              id: "credentials.rotate-description-unknown",
-              message:
-                "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror’s next fetch from its upstream. The old secret is discarded and can’t be recovered.",
-              comment:
-                "Description in the rotate dialog when it isn’t known which mirrors use the upstream credential.",
-            })
+            id: "credentials.rotate-description-unknown",
+            message:
+              "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror's next fetch from its upstream. The old secret is discarded and can't be recovered.",
+            comment:
+              "Description in the rotate dialog when it isn't known which mirrors use the upstream credential.",
+          })
           : n === 0
             ? t({
-                id: "credentials.rotate-description-none",
-                message:
-                  "No mirror uses this upstream credential yet. The old secret is discarded and can’t be recovered.",
-                comment:
-                  "Description in the rotate dialog when no mirror uses the upstream credential.",
-              })
+              id: "credentials.rotate-description-none",
+              message:
+                "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered.",
+              comment:
+                "Description in the rotate dialog when no mirror uses the upstream credential.",
+            })
             : t({
-                id: "credentials.rotate-description-used",
-                message: plural(n, {
-                  one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can’t be recovered.",
-                  other:
-                    "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can’t be recovered.",
-                }),
-                comment:
-                  "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
+              id: "credentials.rotate-description-used",
+              message: plural(n, {
+                one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.",
+                other:
+                  "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.",
               }),
+              comment:
+                "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
+            }),
       rotateSecretLabel: t({
         id: "credentials.rotate-secret-label",
         message: "New secret",
@@ -905,7 +905,7 @@ export function useCredentialsMessages() {
         }),
       rotateFailed: t({
         id: "credentials.rotate-failed",
-        message: "Couldn’t rotate the secret.",
+        message: "Couldn't rotate the secret.",
         comment:
           "First sentence of the error in the rotate dialog. The reason follows it.",
       }),
@@ -937,17 +937,17 @@ export function useCredentialsMessages() {
         message:
           "If a mirror still uses this upstream credential, kurra refuses the delete and lists the mirrors, so no fetch is cut off.",
         comment:
-          "Consequence listed in the delete confirmation when it isn’t known which mirrors use it. kurra is the product name.",
+          "Consequence listed in the delete confirmation when it isn't known which mirrors use it. kurra is the product name.",
       }),
       deleteConsequenceSecret: t({
         id: "credentials.delete-consequence-secret",
         message:
-          "This can’t be undone. The secret is discarded, so adding the upstream credential again needs the secret from the upstream.",
+          "This can't be undone. The secret is discarded, so adding the upstream credential again needs the secret from the upstream.",
         comment: "Consequence listed in the delete confirmation.",
       }),
       deleteClientImpact: t({
         id: "credentials.delete-client-impact",
-        message: "Clients that install through kurra aren’t affected.",
+        message: "Clients that install through kurra aren't affected.",
         comment:
           "Impact on package clients, shown in the delete confirmation. kurra is the product name.",
       }),
@@ -959,7 +959,7 @@ export function useCredentialsMessages() {
       deleteFailed: (name: string) =>
         t({
           id: "credentials.delete-failed",
-          message: `Couldn’t delete ${{ name }}.`,
+          message: `Couldn't delete ${{ name }}.`,
           comment:
             "First sentence of the error in the delete confirmation. The reason follows it. The placeholder is the name.",
         }),
@@ -980,7 +980,7 @@ export function useCredentialsMessages() {
       blockedTitle: (name: string) =>
         t({
           id: "credentials.blocked-title",
-          message: `Can’t delete ${{ name }}`,
+          message: `Can't delete ${{ name }}`,
           comment:
             "Title of the dialog shown when mirrors still use the upstream credential. The placeholder is the name.",
         }),
@@ -1004,7 +1004,7 @@ export function useCredentialsMessages() {
       }),
       blockedUnknownMirror: t({
         id: "credentials.blocked-unknown-mirror",
-        message: "A mirror you can’t see",
+        message: "A mirror you can't see",
         comment:
           "Shown before the identifier of a mirror that the person has no permission to see.",
       }),

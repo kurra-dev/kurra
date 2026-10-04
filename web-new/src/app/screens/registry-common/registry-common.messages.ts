@@ -41,14 +41,14 @@ export function useRegistryCommonMessages() {
               "You can restore it for # days. After that, kurra purges its stored content permanently.",
           }),
           comment:
-            "Consequence line in the remove dialog. The number is the registry’s retention period in days.",
+            "Consequence line in the remove dialog. The number is the registry's retention period in days.",
         }),
       removeConsequenceSlug: (slug: string) =>
         t({
           id: "registry-common.remove-consequence-slug",
           message: `The slug ${slug} stays taken. kurra never reuses a slug, even after a purge.`,
           comment:
-            "Consequence line in the remove dialog. A slug is the short name in a registry’s address.",
+            "Consequence line in the remove dialog. A slug is the short name in a registry's address.",
         }),
       removeClientImpact: (url: string) =>
         t({
@@ -60,21 +60,21 @@ export function useRegistryCommonMessages() {
       removeConfirm: (noun: Noun) =>
         noun === "mirror"
           ? t({
-              id: "registry-common.remove-confirm-mirror",
-              message: "Remove mirror",
-              comment:
-                "Button that confirms removing a mirror. Verb and object.",
-            })
+            id: "registry-common.remove-confirm-mirror",
+            message: "Remove mirror",
+            comment:
+              "Button that confirms removing a mirror. Verb and object.",
+          })
           : t({
-              id: "registry-common.remove-confirm-hosted",
-              message: "Remove hosted registry",
-              comment:
-                "Button that confirms removing a hosted registry. Verb and object.",
-            }),
+            id: "registry-common.remove-confirm-hosted",
+            message: "Remove hosted registry",
+            comment:
+              "Button that confirms removing a hosted registry. Verb and object.",
+          }),
       removeFailed: (name: string, reason: string) =>
         t({
           id: "registry-common.remove-failed",
-          message: `Couldn’t remove ${name}. ${reason}`,
+          message: `Couldn't remove ${name}. ${reason}`,
           comment:
             "Error in the remove dialog. The first placeholder is the registry name, the second a sentence that says why and what to do.",
         }),
@@ -91,7 +91,7 @@ export function useRegistryCommonMessages() {
             other: "You can restore it for # days.",
           }),
           comment:
-            "Second sentence of the notification after a registry is removed. The number is the registry’s retention period in days.",
+            "Second sentence of the notification after a registry is removed. The number is the registry's retention period in days.",
         })}`,
 
       // Restore.
@@ -104,13 +104,13 @@ export function useRegistryCommonMessages() {
       restoreFailed: (name: string, reason: string) =>
         t({
           id: "registry-common.restore-failed",
-          message: `Couldn’t restore ${name}. ${reason}`,
+          message: `Couldn't restore ${name}. ${reason}`,
           comment:
             "Notification when a restore fails. The first placeholder is the registry name, the second a sentence that says why.",
         }),
       restoreExpired: t({
         id: "registry-common.restore-expired",
-        message: "Retention has ended, so this registry can’t be restored.",
+        message: "Retention has ended, so this registry can't be restored.",
         comment:
           "Reason a restore fails when the retention period of a removed registry is over.",
       }),
@@ -121,14 +121,14 @@ export function useRegistryCommonMessages() {
           id: "registry-common.purge-title",
           message: `Purge ${name}?`,
           comment:
-            "Heading of the dialog that permanently deletes a registry’s stored content. The placeholder is the registry name.",
+            "Heading of the dialog that permanently deletes a registry's stored content. The placeholder is the registry name.",
         }),
       purgeConsequenceSlug: (slug: string) =>
         t({
           id: "registry-common.purge-consequence-slug",
           message: `The registry stays listed as purged, and the slug ${slug} stays taken.`,
           comment:
-            "Consequence line in the purge dialog. A slug is the short name in a registry’s address.",
+            "Consequence line in the purge dialog. A slug is the short name in a registry's address.",
         }),
       purgeConsequenceHosted: t({
         id: "registry-common.purge-consequence-hosted",
@@ -154,12 +154,12 @@ export function useRegistryCommonMessages() {
         id: "registry-common.purge-confirm",
         message: "Purge content",
         comment:
-          "Button that confirms permanently deleting a registry’s stored content. Verb and object.",
+          "Button that confirms permanently deleting a registry's stored content. Verb and object.",
       }),
       purgeFailed: (name: string, reason: string) =>
         t({
           id: "registry-common.purge-failed",
-          message: `Couldn’t purge ${name}. ${reason}`,
+          message: `Couldn't purge ${name}. ${reason}`,
           comment:
             "Error in the purge dialog. The first placeholder is the registry name, the second a sentence that says why.",
         }),
@@ -167,12 +167,12 @@ export function useRegistryCommonMessages() {
         t({
           id: "registry-common.purged",
           message: `Purged ${name}`,
-          comment: "Notification after a registry’s content is purged.",
+          comment: "Notification after a registry's content is purged.",
         }),
       purgeNotSupported: t({
         id: "registry-common.purge-not-supported",
         message:
-          "The storage behind this deployment can’t delete a registry’s content, so nothing was purged.",
+          "The storage behind this deployment can't delete a registry's content, so nothing was purged.",
         comment:
           "Reason a purge fails when the storage backend has no delete support.",
       }),

@@ -24,7 +24,7 @@ export function useDestructiveConfirmMessages(): DestructiveConfirmMessages {
           id: "destructive-confirm.title",
           message: `${{ verb }} ${{ objectType }} ${{ objectName }}?`,
           comment:
-            "Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object’s own name, which stays unchanged.",
+            "Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object's own name, which stays unchanged.",
         }),
       confirmLabel: (verb, objectType) =>
         t({
@@ -45,7 +45,7 @@ export function useDestructiveConfirmMessages(): DestructiveConfirmMessages {
           id: "destructive-confirm.typed-label",
           message: `Type ${{ phrase }} to confirm`,
           comment:
-            "Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object’s name. Keep the placeholder text unchanged.",
+            "Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object's name. Keep the placeholder text unchanged.",
         }),
       typedHint: (phrase) =>
         t({
@@ -68,7 +68,7 @@ export function useDestructiveConfirmMessages(): DestructiveConfirmMessages {
       }),
       genericError: t({
         id: "destructive-confirm.generic-error",
-        message: "Couldn’t complete this action. Try again.",
+        message: "Couldn't complete this action. Try again.",
         comment:
           "Error shown in the dialog when the action fails and no more specific reason is known.",
       }),

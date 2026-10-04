@@ -277,17 +277,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -395,7 +395,7 @@ describe("Members: list", () => {
     stub(world({ usersStatus: 500 }));
     renderPage();
     expect(
-      await screen.findByText(/^Couldn’t load members\. /),
+      await screen.findByText(/^Couldn't load members\. /),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again" }),
@@ -827,7 +827,7 @@ describe("Members: change role", () => {
     await u.click(await screen.findByRole("option", { name: "Read only" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
-      (await within(dialog).findAllByText(/isn’t available in this tenant/))
+      (await within(dialog).findAllByText(/isn't available in this tenant/))
         .length,
     ).toBeGreaterThan(0);
   });
@@ -879,7 +879,7 @@ describe("Members: sign out and remove", () => {
       within(dialog).getByRole("button", { name: "Revoke sessions" }),
     );
     expect(
-      await within(dialog).findByText(/isn’t available here/),
+      await within(dialog).findByText(/isn't available here/),
     ).toBeInTheDocument();
   });
 
@@ -1032,7 +1032,7 @@ describe("Members: drawer", () => {
     stub(world());
     renderPage(admin, { member: "nope" });
     expect(
-      await screen.findByText("That member isn’t in this tenant"),
+      await screen.findByText("That member isn't in this tenant"),
     ).toBeInTheDocument();
   });
 });

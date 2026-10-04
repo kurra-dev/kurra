@@ -312,7 +312,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
   "hosted.deploy_file": msg({
     id: "activity.action.hosted-deploy-file",
     message: "Maven file deployed",
-    comment: "Name of an event in the activity feed. Deploy is Maven’s word.",
+    comment: "Name of an event in the activity feed. Deploy is Maven's word.",
   }),
   "hosted.dist_tag": msg({
     id: "activity.action.hosted-dist-tag",
@@ -414,7 +414,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.audit-chain-tamper-detected",
     message: "Audit log tampering detected",
     comment:
-      "Name of an event in the activity feed: a check of the audit log’s integrity found a mismatch.",
+      "Name of an event in the activity feed: a check of the audit log's integrity found a mismatch.",
   }),
   "artifact.allow": msg({
     id: "activity.action.artifact-allow",
@@ -642,19 +642,19 @@ export function useActivityMessages() {
         id: "activity.copy-actor-id",
         message: "Copy actor ID",
         comment:
-          "Accessible name of a button that copies the actor’s identifier. Verb.",
+          "Accessible name of a button that copies the actor's identifier. Verb.",
       }),
       copyTenantId: t({
         id: "activity.copy-tenant-id",
         message: "Copy tenant ID",
         comment:
-          "Accessible name of a button that copies the tenant’s identifier. Verb.",
+          "Accessible name of a button that copies the tenant's identifier. Verb.",
       }),
       copyOrganizationId: t({
         id: "activity.copy-organization-id",
         message: "Copy organization ID",
         comment:
-          "Accessible name of a button that copies the organization’s identifier. Verb.",
+          "Accessible name of a button that copies the organization's identifier. Verb.",
       }),
       rowLabel: (action: string, when: string) =>
         t({
@@ -667,11 +667,11 @@ export function useActivityMessages() {
       relativeAgo: (minutes: number) =>
         minutes < 60
           ? format.relativeTime(-Math.max(1, minutes), "minute", {
-              numeric: "auto",
-            })
+            numeric: "auto",
+          })
           : format.relativeTime(-Math.floor(minutes / 60), "hour", {
-              numeric: "auto",
-            }),
+            numeric: "auto",
+          }),
 
       filtersLabel: t({
         id: "activity.filters-label",
@@ -753,7 +753,7 @@ export function useActivityMessages() {
 
       errorTitle: t({
         id: "activity.error-title",
-        message: "Couldn’t load activity",
+        message: "Couldn't load activity",
         comment: "Title of the message shown when the events fail to load.",
       }),
       emptyTitle: t({
@@ -781,9 +781,9 @@ export function useActivityMessages() {
         t({
           id: "activity.merged-notice",
           message: plural(shown, {
-            one: "Showing the newest # event. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.",
+            one: "Showing the newest # event. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.",
             other:
-              "Showing the newest # events. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.",
+              "Showing the newest # events. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.",
           }),
           comment:
             "Notice shown when an older server forces kurra to merge several result sets. The number is how many events are shown.",
@@ -791,19 +791,19 @@ export function useActivityMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-              id: "activity.result-announcement-more",
-              message: plural(count, {
-                one: "# event, more available",
-                other: "# events, more available",
-              }),
-              comment:
-                "Announced to screen readers after the events load, when more events can be loaded.",
-            })
-          : t({
-              id: "activity.result-announcement",
-              message: plural(count, { one: "# event", other: "# events" }),
-              comment: "Announced to screen readers after the events load.",
+            id: "activity.result-announcement-more",
+            message: plural(count, {
+              one: "# event, more available",
+              other: "# events, more available",
             }),
+            comment:
+              "Announced to screen readers after the events load, when more events can be loaded.",
+          })
+          : t({
+            id: "activity.result-announcement",
+            message: plural(count, { one: "# event", other: "# events" }),
+            comment: "Announced to screen readers after the events load.",
+          }),
       rangeLabel: t({
         id: "activity.range-label",
         message: "Activity pages",
@@ -833,7 +833,7 @@ export function useActivityMessages() {
         id: "activity.export-locked-reason",
         message: "Exporting activity needs the Enterprise plan.",
         comment:
-          "Why the export button can’t be used when the plan doesn’t include the audit log export.",
+          "Why the export button can't be used when the plan doesn't include the audit log export.",
       }),
       exportTitle: t({
         id: "activity.export-title",
@@ -885,26 +885,26 @@ export function useActivityMessages() {
       exportScopeFilteredHelp: (period: string, others: number) =>
         others === 0
           ? t({
-              id: "activity.export-scope-filtered-help",
-              message: `Period: ${{ period }}.`,
-              comment:
-                "Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.",
-            })
+            id: "activity.export-scope-filtered-help",
+            message: `Period: ${{ period }}.`,
+            comment:
+              "Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.",
+          })
           : t({
-              id: "activity.export-scope-filtered-help-others",
-              message: `Period: ${{ period }}, plus ${plural(others, {
-                one: "# other filter",
-                other: "# other filters",
-              })}.`,
-              comment:
-                "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
-            }),
+            id: "activity.export-scope-filtered-help-others",
+            message: `Period: ${{ period }}, plus ${plural(others, {
+              one: "# other filter",
+              other: "# other filters",
+            })}.`,
+            comment:
+              "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
+          }),
       exportMultiReason: t({
         id: "activity.export-multi-reason",
         message:
           "This server can export only one value per filter. Narrow each filter to one value, or export all events.",
         comment:
-          "Why the filtered export choice can’t be used when a filter has several values.",
+          "Why the filtered export choice can't be used when a filter has several values.",
       }),
       exportScopeAll: t({
         id: "activity.export-scope-all",
@@ -928,7 +928,7 @@ export function useActivityMessages() {
       }),
       exportPreparing: t({
         id: "activity.export-preparing",
-        message: "Preparing the export. The file downloads when it’s ready.",
+        message: "Preparing the export. The file downloads when it's ready.",
         comment: "Announced to screen readers when the export starts.",
       }),
       exportDone: (filename: string) =>
@@ -940,7 +940,7 @@ export function useActivityMessages() {
         }),
       exportFailedTitle: t({
         id: "activity.export-failed-title",
-        message: "Couldn’t export activity",
+        message: "Couldn't export activity",
         comment: "Title of the message shown in the export dialog on failure.",
       }),
       exportFilenameFallback: (orgID: string, format: string) =>

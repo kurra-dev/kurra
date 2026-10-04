@@ -177,7 +177,7 @@ export function useSettingsInheritanceMessages(): SettingsInheritanceMessages {
       }),
       lockedReason: t({
         id: "settings-inheritance.locked-reason",
-        message: "Set by the organization. Tenants can’t change it.",
+        message: "Set by the organization. Tenants can't change it.",
         comment:
           "Why a setting the organization controls can't be edited in a tenant.",
       }),

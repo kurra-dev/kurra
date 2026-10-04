@@ -37,7 +37,7 @@ const allow = [
   // The period filter belongs to the Activity page and is shared with it.
   /^Period: .*$/,
   /^Last 24 hours$/,
-  // The create dialog’s own footer.
+  // The create dialog's own footer.
   /^Cancel$/,
   /^I have copied this token and stored it securely$/,
   /^Confirm that you copied the token to finish\.$/,

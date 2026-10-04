@@ -59,13 +59,13 @@ export function useGovernanceMessages() {
       }),
       lockedTitle: t({
         id: "governance.locked-title",
-        message: "Governance isn’t in your plan",
+        message: "Governance isn't in your plan",
         comment: "Title shown when the organization's plan lacks governance.",
       }),
       lockedDescription: t({
         id: "governance.locked-description",
         message:
-          "Governance lets people set and clear manual decisions on packages. It’s part of the Enterprise plan.",
+          "Governance lets people set and clear manual decisions on packages. It's part of the Enterprise plan.",
         comment:
           "Explains what the feature does and which plan includes it. Enterprise is a plan name.",
       }),
@@ -85,14 +85,14 @@ export function useGovernanceMessages() {
       loadError: (reason: string) =>
         t({
           id: "governance.load-error",
-          message: `Couldn’t load manual decisions. ${{ reason }}`,
+          message: `Couldn't load manual decisions. ${{ reason }}`,
           comment:
             "Error shown when the list fails to load. The reason placeholder is a full sentence that explains why and what to do.",
         }),
       entitlementError: (reason: string) =>
         t({
           id: "governance.entitlement-error",
-          message: `Couldn’t check your plan. ${{ reason }}`,
+          message: `Couldn't check your plan. ${{ reason }}`,
           comment:
             "Error shown when kurra can't tell whether the plan includes governance. The reason placeholder is a full sentence that explains why and what to do.",
         }),
@@ -119,15 +119,15 @@ export function useGovernanceMessages() {
       tableLabel: (lens: GovernanceLens) =>
         lens === "quarantine"
           ? t({
-              id: "governance.table-quarantine",
-              message: "Quarantined packages",
-              comment: "Accessible name of the table of quarantined packages.",
-            })
+            id: "governance.table-quarantine",
+            message: "Quarantined packages",
+            comment: "Accessible name of the table of quarantined packages.",
+          })
           : t({
-              id: "governance.table-block",
-              message: "Blocked packages",
-              comment: "Accessible name of the table of blocked packages.",
-            }),
+            id: "governance.table-block",
+            message: "Blocked packages",
+            comment: "Accessible name of the table of blocked packages.",
+          }),
       resultsHeading: t({
         id: "governance.results-heading",
         message: "Manual decisions",
@@ -192,11 +192,11 @@ export function useGovernanceMessages() {
         version
           ? `${name} ${version}`
           : t({
-              id: "governance.row-label-all",
-              message: `${{ name }}, all versions`,
-              comment:
-                "Accessible name of a table row for a decision that covers every version of a package.",
-            }),
+            id: "governance.row-label-all",
+            message: `${{ name }}, all versions`,
+            comment:
+              "Accessible name of a table row for a decision that covers every version of a package.",
+          }),
 
       // Empty
       emptyQuarantineTitle: t({
@@ -283,23 +283,23 @@ export function useGovernanceMessages() {
       resultAnnouncement: (n: number, lens: GovernanceLens) =>
         lens === "quarantine"
           ? t({
-              id: "governance.result-quarantine",
-              message: plural(n, {
-                one: "# quarantined package shown",
-                other: "# quarantined packages shown",
-              }),
-              comment:
-                "Announced to screen readers after the list changes, for example 3 quarantined packages shown.",
-            })
-          : t({
-              id: "governance.result-block",
-              message: plural(n, {
-                one: "# blocked package shown",
-                other: "# blocked packages shown",
-              }),
-              comment:
-                "Announced to screen readers after the list changes, for example 3 blocked packages shown.",
+            id: "governance.result-quarantine",
+            message: plural(n, {
+              one: "# quarantined package shown",
+              other: "# quarantined packages shown",
             }),
+            comment:
+              "Announced to screen readers after the list changes, for example 3 quarantined packages shown.",
+          })
+          : t({
+            id: "governance.result-block",
+            message: plural(n, {
+              one: "# blocked package shown",
+              other: "# blocked packages shown",
+            }),
+            comment:
+              "Announced to screen readers after the list changes, for example 3 blocked packages shown.",
+          }),
 
       // Row actions
       clear: t({
@@ -392,21 +392,21 @@ export function useGovernanceMessages() {
       clearFailed: (name: string, reason: string) =>
         t({
           id: "governance.clear-failed",
-          message: `Couldn’t clear the decision on ${{ name }}. ${{ reason }}`,
+          message: `Couldn't clear the decision on ${{ name }}. ${{ reason }}`,
           comment:
             "Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.",
         }),
       blockFailed: (name: string, reason: string) =>
         t({
           id: "governance.block-failed",
-          message: `Couldn’t block ${{ name }}. ${{ reason }}`,
+          message: `Couldn't block ${{ name }}. ${{ reason }}`,
           comment:
             "Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.",
         }),
       undoFailed: (reason: string) =>
         t({
           id: "governance.undo-failed",
-          message: `Couldn’t undo the change. ${{ reason }}`,
+          message: `Couldn't undo the change. ${{ reason }}`,
           comment:
             "Error notification when Undo fails. The reason placeholder is a full sentence that explains why and what to do.",
         }),
@@ -459,7 +459,7 @@ export function useGovernanceMessages() {
       bulkBlockEffect: t({
         id: "governance.bulk-block-effect",
         message:
-          "These packages are blocked. Clients can’t install them until a person clears the decisions. You can undo this.",
+          "These packages are blocked. Clients can't install them until a person clears the decisions. You can undo this.",
         comment: "Consequence shown before blocking several packages.",
       }),
       bulkSkipped: (skipped: number) =>
@@ -475,7 +475,7 @@ export function useGovernanceMessages() {
       bulkFailed: (reason: string) =>
         t({
           id: "governance.bulk-failed",
-          message: `Some decisions weren’t changed. ${{ reason }}`,
+          message: `Some decisions weren't changed. ${{ reason }}`,
           comment:
             "Error after a bulk action that failed for some rows. The reason placeholder is a full sentence that explains why and what to do.",
         }),
@@ -494,7 +494,7 @@ export function useGovernanceMessages() {
       }),
       reasonPlaceholder: t({
         id: "governance.reason-placeholder",
-        message: "For example, the advisory doesn’t apply to this project.",
+        message: "For example, the advisory doesn't apply to this project.",
         comment: "Example text in the reason field.",
       }),
       reasonHelp: t({
@@ -506,17 +506,17 @@ export function useGovernanceMessages() {
         const decision =
           lens === "quarantine"
             ? t({
-                id: "governance.summary-quarantine",
-                message: "Quarantined",
-                comment:
-                  "Which list a bulk action applies to, shown in the bulk confirmation.",
-              })
+              id: "governance.summary-quarantine",
+              message: "Quarantined",
+              comment:
+                "Which list a bulk action applies to, shown in the bulk confirmation.",
+            })
             : t({
-                id: "governance.summary-block",
-                message: "Blocked",
-                comment:
-                  "Which list a bulk action applies to, shown in the bulk confirmation.",
-              });
+              id: "governance.summary-block",
+              message: "Blocked",
+              comment:
+                "Which list a bulk action applies to, shown in the bulk confirmation.",
+            });
         const filters = t({
           id: "governance.summary-filters",
           message: plural(n, {
@@ -570,20 +570,20 @@ export function useGovernanceMessages() {
       }),
       effectQuarantine: t({
         id: "governance.effect-quarantine",
-        message: "Quarantined by an administrator: clients can’t install it.",
+        message: "Quarantined by an administrator: clients can't install it.",
         comment:
           "Detail value for a quarantine a person set. Says the cause and what clients experience.",
       }),
       effectBlock: t({
         id: "governance.effect-block",
-        message: "Blocked by an administrator: clients can’t install it.",
+        message: "Blocked by an administrator: clients can't install it.",
         comment:
           "Detail value for a block a person set. Says the cause and what clients experience.",
       }),
       effectBlockNoSetter: t({
         id: "governance.effect-block-no-setter",
         message:
-          "Blocked, with no person recorded: clients can’t install it. Clear isn’t offered here.",
+          "Blocked, with no person recorded: clients can't install it. Clear isn't offered here.",
         comment:
           "Detail value for a block with no person recorded as setting it, for example when that account no longer exists.",
       }),

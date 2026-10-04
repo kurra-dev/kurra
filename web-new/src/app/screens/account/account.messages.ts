@@ -12,7 +12,7 @@ export function useAccountMessages() {
         id: "account.page-title",
         message: "Account",
         comment:
-          "Heading of the page about the signed-in person’s own account.",
+          "Heading of the page about the signed-in person's own account.",
       }),
       documentTitle: t({
         id: "account.document-title",
@@ -24,7 +24,7 @@ export function useAccountMessages() {
         id: "account.description",
         message:
           "Your profile, display preferences, personal tokens, sessions, and recent activity.",
-        comment: "Subtitle of the Account page. It lists the page’s sections.",
+        comment: "Subtitle of the Account page. It lists the page's sections.",
       }),
 
       // Section headings double as the section list's link labels.
@@ -36,7 +36,7 @@ export function useAccountMessages() {
       sectionAppearance: t({
         id: "account.section-appearance",
         message: "Appearance",
-        comment: "Heading of the section for theme and time zone.",
+        comment: "Heading of the section for theme, time zone, and language.",
       }),
       sectionTokens: t({
         id: "account.section-tokens",
@@ -116,7 +116,7 @@ export function useAccountMessages() {
         id: "account.appearance-label",
         message: "Appearance settings",
         comment:
-          "Accessible name of the panel that holds the theme and time zone settings.",
+          "Accessible name of the panel that holds the theme, time zone, and language settings.",
       }),
       themeLabel: t({
         id: "account.theme-label",
@@ -127,7 +127,7 @@ export function useAccountMessages() {
       themeDescription: t({
         id: "account.theme-description",
         message:
-          "Choose light, dark, or your device’s setting. This applies in this browser only.",
+          "Choose light, dark, or your device's setting. This applies in this browser only.",
         comment: "Helper text under the theme setting.",
       }),
       themeControlLabel: t({
@@ -149,7 +149,7 @@ export function useAccountMessages() {
         id: "account.theme-system",
         message: "System",
         comment:
-          "Theme option that follows the device’s light or dark setting.",
+          "Theme option that follows the device's light or dark setting.",
       }),
       themeAnnouncement: (value: string) =>
         t({
@@ -176,7 +176,7 @@ export function useAccountMessages() {
           id: "account.zone-local-label",
           message: `Browser time zone: ${{ name }}`,
           comment:
-            "Time zone option that uses the browser’s own zone. The placeholder is the zone’s name, such as Pacific/Auckland.",
+            "Time zone option that uses the browser's own zone. The placeholder is the zone's name, such as Pacific/Auckland.",
         }),
       zoneUtcLabel: t({
         id: "account.zone-utc-label",
@@ -194,8 +194,32 @@ export function useAccountMessages() {
           id: "account.zone-announcement",
           message: `Time zone set to ${{ value }}`,
           comment:
-            "Announced to screen readers after the time zone changes. The placeholder is the chosen zone’s name.",
+            "Announced to screen readers after the time zone changes. The placeholder is the chosen zone's name.",
         }),
+      languageLabel: t({
+        id: "account.language-label",
+        message: "Language",
+        comment:
+          "Label of the setting that chooses the language the console is written in.",
+      }),
+      languageDescription: t({
+        id: "account.language-description",
+        message:
+          "The language this console is written in. Dates, times, and numbers follow it. This applies in this browser only.",
+        comment: "Helper text under the language setting.",
+      }),
+      languageBrowserLabel: (name: string) =>
+        t({
+          id: "account.language-browser-label",
+          message: `Browser language: ${{ name }}`,
+          comment:
+            "Language option that follows the browser's language setting. The placeholder is that language's name in itself, such as English or Deutsch.",
+        }),
+      languagePlaceholder: t({
+        id: "account.language-placeholder",
+        message: "Choose a language",
+        comment: "Placeholder of the language choice field.",
+      }),
 
       // Personal tokens.
       tokensDescription: (organization: string) =>
@@ -203,7 +227,7 @@ export function useAccountMessages() {
           id: "account.tokens-description",
           message: `A personal token acts as you and keeps the role you have when you create it. This list shows your tokens in every tenant of ${{ organization }}.`,
           comment:
-            "Description under the Personal tokens heading. The placeholder is the organization’s name. A tenant is a team or business unit inside the organization.",
+            "Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.",
         }),
       createToken: t({
         id: "account.create-token",
@@ -260,7 +284,7 @@ export function useAccountMessages() {
       noExpiry: t({
         id: "account.no-expiry",
         message: "No expiry",
-        comment: "Shown in the Expires column for a token that doesn’t expire.",
+        comment: "Shown in the Expires column for a token that doesn't expire.",
       }),
       expired: t({
         id: "account.expired",
@@ -285,7 +309,7 @@ export function useAccountMessages() {
           id: "account.revoke-name",
           message: `Revoke token ${{ name }}`,
           comment:
-            "Accessible name of the row button that starts revoking a token. It must start with the visible word Revoke. The placeholder is the token’s name.",
+            "Accessible name of the row button that starts revoking a token. It must start with the visible word Revoke. The placeholder is the token's name.",
         }),
       tokensEmptyTitle: t({
         id: "account.tokens-empty-title",
@@ -301,7 +325,7 @@ export function useAccountMessages() {
       }),
       tokensErrorTitle: t({
         id: "account.tokens-error-title",
-        message: "Couldn’t load personal tokens",
+        message: "Couldn't load personal tokens",
         comment:
           "Title of the error shown when the list of personal tokens fails to load.",
       }),
@@ -320,7 +344,7 @@ export function useAccountMessages() {
       createNameLabel: t({
         id: "account.create-name-label",
         message: "Name",
-        comment: "Label of the field for the token’s name.",
+        comment: "Label of the field for the token's name.",
       }),
       createNameDescription: t({
         id: "account.create-name-description",
@@ -339,7 +363,7 @@ export function useAccountMessages() {
           id: "account.create-scope",
           message: `Tenant ${{ tenant }}`,
           comment:
-            "Label of the chip that names the tenant a token belongs to. The placeholder is the tenant’s name.",
+            "Label of the chip that names the tenant a token belongs to. The placeholder is the tenant's name.",
         }),
       revealTitle: t({
         id: "account.reveal-title",
@@ -354,7 +378,7 @@ export function useAccountMessages() {
       summaryName: t({
         id: "account.summary-name",
         message: "Name",
-        comment: "Label in the new token summary: the token’s name.",
+        comment: "Label in the new token summary: the token's name.",
       }),
       summaryExpires: t({
         id: "account.summary-expires",
@@ -365,7 +389,7 @@ export function useAccountMessages() {
       revealNotice: t({
         id: "account.reveal-notice",
         message:
-          "This token is shown once. Copy it now and store it somewhere secure, because kurra can’t show it again.",
+          "This token is shown once. Copy it now and store it somewhere secure, because kurra can't show it again.",
         comment:
           "Warning above the new token. kurra keeps only a hash of the token.",
       }),
@@ -373,14 +397,14 @@ export function useAccountMessages() {
         id: "account.reveal-done-reason",
         message: "Confirm that you copied the token to finish.",
         comment:
-          "Visible reason the Done button isn’t ready until the confirmation checkbox is selected.",
+          "Visible reason the Done button isn't ready until the confirmation checkbox is selected.",
       }),
       tokenCreated: (name: string) =>
         t({
           id: "account.token-created",
           message: `Token ${{ name }} created`,
           comment:
-            "Notification after a personal token is created. The placeholder is the token’s name.",
+            "Notification after a personal token is created. The placeholder is the token's name.",
         }),
 
       // Revoke token.
@@ -405,21 +429,21 @@ export function useAccountMessages() {
           id: "account.token-revoked",
           message: `Token ${{ name }} revoked`,
           comment:
-            "Notification after a personal token is revoked. The placeholder is the token’s name.",
+            "Notification after a personal token is revoked. The placeholder is the token's name.",
         }),
       tokenRevokeFailed: (name: string, reason: string) =>
         t({
           id: "account.token-revoke-failed",
-          message: `Couldn’t revoke token ${{ name }}. ${{ reason }}`,
+          message: `Couldn't revoke token ${{ name }}. ${{ reason }}`,
           comment:
-            "Error in the revoke token confirmation. The first placeholder is the token’s name, the second is a sentence that says why and what to do.",
+            "Error in the revoke token confirmation. The first placeholder is the token's name, the second is a sentence that says why and what to do.",
         }),
 
       // Sessions.
       sessionsDescription: t({
         id: "account.sessions-description",
         message:
-          "Each browser where you’re signed in. By default, a session ends after 24 hours idle or 30 days in total.",
+          "Each browser where you're signed in. By default, a session ends after 24 hours idle or 30 days in total.",
         comment:
           "Description under the Sessions heading. A session is a signed-in browser. Idle means no activity.",
       }),
@@ -521,7 +545,7 @@ export function useAccountMessages() {
       sessionRevokeFailed: (reason: string) =>
         t({
           id: "account.session-revoke-failed",
-          message: `Couldn’t revoke the session. ${{ reason }}`,
+          message: `Couldn't revoke the session. ${{ reason }}`,
           comment:
             "Notification when revoking one session fails. The placeholder is a sentence that says why and what to do.",
         }),
@@ -533,7 +557,7 @@ export function useAccountMessages() {
       othersRevokeFailed: (reason: string) =>
         t({
           id: "account.others-revoke-failed",
-          message: `Couldn’t revoke other sessions. ${{ reason }}`,
+          message: `Couldn't revoke other sessions. ${{ reason }}`,
           comment:
             "Error in the confirmation when revoking other sessions fails. The placeholder is a sentence that says why and what to do.",
         }),
@@ -550,18 +574,18 @@ export function useAccountMessages() {
       }),
       sessionsUnavailableTitle: t({
         id: "account.sessions-unavailable-title",
-        message: "Sessions aren’t available",
+        message: "Sessions aren't available",
         comment: "Title shown when the kurra server keeps no list of sessions.",
       }),
       sessionsUnavailableDescription: t({
         id: "account.sessions-unavailable-description",
         message:
-          "This kurra server doesn’t keep a list of sessions, so there’s nothing to review or revoke here.",
+          "This kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here.",
         comment: "Body shown when the kurra server keeps no list of sessions.",
       }),
       sessionsErrorTitle: t({
         id: "account.sessions-error-title",
-        message: "Couldn’t load sessions",
+        message: "Couldn't load sessions",
         comment:
           "Title of the error shown when the list of sessions fails to load.",
       }),
@@ -575,14 +599,14 @@ export function useAccountMessages() {
           id: "account.device-label",
           message: `${{ browser }} on ${{ system }}`,
           comment:
-            "Names a session’s device. The first placeholder is a browser such as Chrome, the second an operating system such as macOS.",
+            "Names a session's device. The first placeholder is a browser such as Chrome, the second an operating system such as macOS.",
         }),
 
       // Activity.
       activityDescription: t({
         id: "account.activity-description",
         message:
-          "What you did in kurra, across every tenant of your organization where you’re a member, newest first.",
+          "What you did in kurra, across every tenant of your organization where you're a member, newest first.",
         comment:
           "Description under the Recent activity heading. A tenant is a team or business unit inside the organization.",
       }),
@@ -664,7 +688,7 @@ export function useAccountMessages() {
       }),
       activityErrorTitle: t({
         id: "account.activity-error-title",
-        message: "Couldn’t load your activity",
+        message: "Couldn't load your activity",
         comment: "Title of the error shown when your activity fails to load.",
       }),
       activityLoaded: (n: number) =>
@@ -688,7 +712,7 @@ export function useAccountMessages() {
         id: "account.row-detail-action",
         message: "Action",
         comment:
-          "Label in the expanded activity row: the event’s action code, shown as recorded.",
+          "Label in the expanded activity row: the event's action code, shown as recorded.",
       }),
       rowDetailTenant: t({
         id: "account.row-detail-tenant",
@@ -712,7 +736,7 @@ export function useAccountMessages() {
         id: "account.copy-resource",
         message: "Copy resource",
         comment:
-          "Accessible name of the button that copies the event’s resource.",
+          "Accessible name of the button that copies the event's resource.",
       }),
     }),
     [t],
@@ -746,7 +770,7 @@ export function useLifetimeMessages() {
         }),
       helperOptional: t({
         id: "account.lifetime-helper-optional",
-        message: "Optional. Leave blank for a token that doesn’t expire.",
+        message: "Optional. Leave blank for a token that doesn't expire.",
         comment:
           "Helper text under the token lifetime field when no limit is set.",
       }),
@@ -754,12 +778,12 @@ export function useLifetimeMessages() {
         id: "account.lifetime-no-expiry",
         message: "No expiry",
         comment:
-          "Placeholder of the lifetime field when it is blank, meaning the token doesn’t expire.",
+          "Placeholder of the lifetime field when it is blank, meaning the token doesn't expire.",
       }),
       whole: t({
         id: "account.lifetime-whole",
         message: "Enter a whole number of days.",
-        comment: "Validation message when the lifetime isn’t a whole number.",
+        comment: "Validation message when the lifetime isn't a whole number.",
       }),
       required: t({
         id: "account.lifetime-required",

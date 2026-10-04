@@ -16,18 +16,18 @@ interface Base {
 }
 export type SettingField =
   | (Base & {
-      type: "select";
-      options: readonly SettingOption[];
-      default: string;
-    })
+    type: "select";
+    options: readonly SettingOption[];
+    default: string;
+  })
   | (Base & { type: "switch"; default: boolean })
   | (Base & {
-      type: "int";
-      min: number;
-      max: number;
-      /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
-      default: number | null;
-    });
+    type: "int";
+    min: number;
+    max: number;
+    /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
+    default: number | null;
+  });
 
 const opts = (...pairs: [string, string][]): SettingOption[] =>
   pairs.map(([value, label]) => ({ value, label }));
@@ -90,16 +90,16 @@ export function settingFields(
           type: "select",
           label: t({
             id: "registry-common.settings.module-sources-label",
-            message: "Module sources kurra can’t cache",
+            message: "Module sources kurra can't cache",
             comment:
               "Label of the setting for Terraform modules whose source is not a plain archive, such as a git repository.",
           }),
           help: t({
             id: "registry-common.settings.module-sources-help",
             message:
-              "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can’t cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra.",
+              "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can't cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra.",
             comment:
-              "Helper text of the setting for Terraform modules kurra can’t cache. git, hg, s3 and gcs are source types and stay as written.",
+              "Helper text of the setting for Terraform modules kurra can't cache. git, hg, s3 and gcs are source types and stay as written.",
           }),
           options: opts(
             [
@@ -117,7 +117,7 @@ export function settingFields(
                 id: "registry-common.settings.module-sources-refuse",
                 message: "Refuse it",
                 comment:
-                  "Option: kurra answers with an error for a module source it can’t cache.",
+                  "Option: kurra answers with an error for a module source it can't cache.",
               }),
             ],
           ),
@@ -138,7 +138,7 @@ export function settingFields(
           help: t({
             id: "registry-common.settings.keep-pruned-help",
             message:
-              "Lists cached chart versions that the upstream’s index no longer includes. Changes to this setting are recorded in the audit log.",
+              "Lists cached chart versions that the upstream's index no longer includes. Changes to this setting are recorded in the audit log.",
             comment: "Helper text of the keep pruned versions switch.",
           }),
           default: false,
@@ -161,7 +161,7 @@ export function settingFields(
           help: t({
             id: "registry-common.settings.attestations-help",
             message:
-              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn’t verify. It shows that a bundle verifies, not who published it.",
+              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it.",
             comment: "Helper text of the PyPI attestations setting.",
           }),
           options: opts(
@@ -369,7 +369,7 @@ const signing = (file: string): SettingField => ({
   label: t({
     id: "registry-common.settings.signing-label",
     message: "Repository signing",
-    comment: "Label of the setting for how a repository’s index is signed.",
+    comment: "Label of the setting for how a repository's index is signed.",
   }),
   help: t({
     id: "registry-common.settings.signing-help",

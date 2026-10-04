@@ -123,17 +123,17 @@ export function useGovernanceReviewMessages(): GovernanceReviewMessages {
       reasonPlaceholder: (decision) =>
         decision === "approve"
           ? t({
-              id: "governance-review.reason-placeholder-allow",
-              message: "Why you’re allowing this version",
-              comment:
-                "Placeholder in the reason field while the Allow decision is chosen.",
-            })
+            id: "governance-review.reason-placeholder-allow",
+            message: "Why you're allowing this version",
+            comment:
+              "Placeholder in the reason field while the Allow decision is chosen.",
+          })
           : t({
-              id: "governance-review.reason-placeholder-block",
-              message: "Why you’re blocking this version",
-              comment:
-                "Placeholder in the reason field while the Block decision is chosen.",
-            }),
+            id: "governance-review.reason-placeholder-block",
+            message: "Why you're blocking this version",
+            comment:
+              "Placeholder in the reason field while the Block decision is chosen.",
+          }),
       reasonTooShort: (min) =>
         t({
           id: "governance-review.reason-too-short",
@@ -203,7 +203,7 @@ export function useGovernanceReviewMessages(): GovernanceReviewMessages {
         }),
       decideFailed: t({
         id: "governance-review.decide-failed",
-        message: "Couldn’t save the decision. Try again.",
+        message: "Couldn't save the decision. Try again.",
         comment: "Error when saving a decision failed.",
       }),
       backToQueue: t({

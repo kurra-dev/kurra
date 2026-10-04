@@ -21,11 +21,11 @@ const t = {
   openPackageLabel: (pkg: string) => `${pkg}, package page`,
   notEvaluated: "Not evaluated",
   detailMatched: "Matched advisories",
-  decisionsLockedTitle: "Decisions aren’t shown",
+  decisionsLockedTitle: "Decisions aren't shown",
   emptyTitle: "No cached versions with advisories",
   errorMessage:
-    "Couldn’t load security advisories. Something went wrong on the server. Try again.",
-  noPermissionTitle: "You don’t have access to security advisories",
+    "Couldn't load security advisories. Something went wrong on the server. Try again.",
+  noPermissionTitle: "You don't have access to security advisories",
   advisoryTableLabel: (pkg: string) => `Advisories for ${pkg}`,
   advisoryTruncated: (shown: number) =>
     `Showing the ${shown} most severe advisories. The package page lists all of them.`,

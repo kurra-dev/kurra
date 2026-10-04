@@ -29,6 +29,7 @@ const t = {
   themeSystem: "System",
   zoneLabel: "Time zone",
   zoneUtcLabel: "UTC",
+  languageLabel: "Language",
   tokensTableLabel: "Personal tokens",
   never: "Never",
   noExpiry: "No expiry",
@@ -47,7 +48,7 @@ const t = {
   revokeTokenTitle: "Revoke token?",
   revokeTokenConfirm: "Revoke token",
   tokenRevoked: (name: string) => `Token ${name} revoked`,
-  tokensErrorTitle: "Couldn’t load personal tokens",
+  tokensErrorTitle: "Couldn't load personal tokens",
   expired: "Expired",
   expiresSoon: "Expires soon",
   sessionsTableLabel: "Browser sessions",
@@ -59,8 +60,8 @@ const t = {
   revokeOthersTitle: "Revoke other sessions?",
   revokeOthersConfirm: "Revoke other sessions",
   othersRevoked: "Other sessions revoked",
-  sessionsUnavailableTitle: "Sessions aren’t available",
-  sessionsErrorTitle: "Couldn’t load sessions",
+  sessionsUnavailableTitle: "Sessions aren't available",
+  sessionsErrorTitle: "Couldn't load sessions",
   activityTableLabel: "Your recent activity",
   loadMore: "Load more events",
   activityEmptyForPeriodTitle: "No activity in the last 24 hours",
@@ -352,6 +353,50 @@ describe("Account: appearance", () => {
       expect(time.textContent).toMatch(/2026-09-01 10:00:00 UTC/),
     );
   });
+
+  it("puts the language setting below the time zone", async () => {
+    stubApi();
+    renderAccount();
+    const zone = await screen.findByRole("combobox", { name: t.zoneLabel });
+    const language = screen.getByRole("combobox", { name: t.languageLabel });
+    expect(
+      zone.compareDocumentPosition(language) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("offers the browser's language and each available language, remembers a choice, and clears it", async () => {
+    localStorage.removeItem("kurra-locale");
+    stubApi();
+    const { user } = renderAccount();
+    const field = await screen.findByRole("combobox", {
+      name: t.languageLabel,
+    });
+    // With no saved choice the field shows the browser option.
+    expect(field).toHaveValue("Browser language: English");
+    await user.click(field);
+    expect(
+      await screen.findByRole("option", { name: "Browser language: English" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "English" }));
+    expect(localStorage.getItem("kurra-locale")).toBe("en");
+
+    await user.click(field);
+    await user.click(
+      await screen.findByRole("option", { name: "Browser language: English" }),
+    );
+    expect(localStorage.getItem("kurra-locale")).toBeNull();
+  });
+
+  it("shows a saved language as the choice", async () => {
+    localStorage.setItem("kurra-locale", "en");
+    stubApi();
+    renderAccount();
+    expect(
+      await screen.findByRole("combobox", { name: t.languageLabel }),
+    ).toHaveValue("English");
+    localStorage.removeItem("kurra-locale");
+  });
 });
 
 describe("Account: personal tokens", () => {
@@ -602,7 +647,7 @@ describe("Account: personal tokens", () => {
     );
     expect(
       await within(dialog).findByText(
-        "Couldn’t revoke token token-1. Something went wrong. Try again.",
+        "Couldn't revoke token token-1. Something went wrong. Try again.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
@@ -874,7 +919,7 @@ describe("Account: section headers and dialogs", () => {
       const action = header.querySelector("button[data-action]")!;
       expect(
         description.compareDocumentPosition(action) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
   });

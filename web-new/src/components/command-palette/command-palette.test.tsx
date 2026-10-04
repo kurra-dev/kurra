@@ -36,8 +36,8 @@ import {
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(async () => {
   // Radix returns focus on unmount in a timeout; let it fire before the next case starts.
@@ -132,7 +132,7 @@ describe("command-palette", () => {
         <CommandPalette
           tenant="t"
           destinations={destinations}
-          onSelect={() => {}}
+          onSelect={() => { }}
           onOpenChange={onOpenChange}
         />
       </>,
@@ -153,7 +153,7 @@ describe("command-palette", () => {
         hotkey={false}
         tenant="t"
         destinations={destinations}
-        onSelect={() => {}}
+        onSelect={() => { }}
       />,
     );
     await off.user.keyboard("{Control>}k{/Control}");
@@ -171,7 +171,7 @@ describe("command-palette", () => {
         <CommandPalette
           tenant="t"
           destinations={destinations}
-          onSelect={() => {}}
+          onSelect={() => { }}
         />
       </>,
     );
@@ -199,7 +199,7 @@ describe("command-palette", () => {
         <CommandPalette
           tenant="t"
           destinations={destinations}
-          onSelect={() => {}}
+          onSelect={() => { }}
         />
       </>,
     );
@@ -471,7 +471,7 @@ describe("command-palette", () => {
     ).toHaveLength(1);
     expect(
       options().find((o) => /lodash 4\.17\.21/.test(o.textContent ?? "")) ??
-        null,
+      null,
     ).toBeNull();
   });
 
@@ -528,7 +528,7 @@ describe("command-palette", () => {
       return el!;
     });
     expect(alert).toHaveTextContent(
-      "Couldn’t search packages. You can still go to pages and run actions.",
+      "Couldn't search packages. You can still go to pages and run actions.",
     );
     expect(option(/Upstreams/)).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Go to" })).toBeInTheDocument();
@@ -543,7 +543,7 @@ describe("command-palette", () => {
         // @ts-expect-error CMD-07: there is no destructive field
         asAction({ id: "x", label: "x", href: "/x", destructive: true }),
         // @ts-expect-error CMD-07: an action has an href or an onRun, never both
-        asAction({ id: "y", label: "y", href: "/y", onRun: () => {} }),
+        asAction({ id: "y", label: "y", href: "/y", onRun: () => { } }),
         // @ts-expect-error CMD-09: no secret or value field on a destination
         asDestination({ id: "z", label: "z", href: "/z", token: "kr_live_x" }),
       ];
@@ -685,7 +685,7 @@ describe("command-palette", () => {
         defaultOpen
         tenant="t"
         destinations={destinations}
-        onSelect={() => {}}
+        onSelect={() => { }}
       />,
     );
     void rerender;
@@ -727,7 +727,7 @@ describe("command-palette", () => {
         actions={actions}
         searchPackages={() => Promise.reject(new Error("down"))}
         searchPageHref={(q) => `/search?q=${q}`}
-        onSelect={() => {}}
+        onSelect={() => { }}
       />,
       { locale: "en-XA" },
     );
@@ -791,7 +791,7 @@ describe("command-palette", () => {
   it("V18 CC-45 [unit] loading state has no axe violations", async () => {
     vi.useFakeTimers();
     const { container } = setup({
-      searchPackages: () => new Promise(() => {}),
+      searchPackages: () => new Promise(() => { }),
     });
     fireEvent.change(input(), { target: { value: "lodash" } });
     await act(async () => vi.advanceTimersByTimeAsync(600));
@@ -826,7 +826,7 @@ describe("command-palette", () => {
             }}
             tenant="t"
             destinations={destinations}
-            onSelect={() => {}}
+            onSelect={() => { }}
           />
         </>
       );

@@ -171,17 +171,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -385,7 +385,7 @@ describe("Credentials: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can’t view upstream credentials"),
+      await screen.findByText("You can't view upstream credentials"),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("upstream-credentials"))).toBe(
       false,
@@ -396,7 +396,7 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world({ credsStatus: 403 }));
     renderPage();
     expect(
-      await screen.findByText("You can’t view upstream credentials"),
+      await screen.findByText("You can't view upstream credentials"),
     ).toBeInTheDocument();
   });
 
@@ -404,7 +404,7 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world({ credsStatus: 500 }));
     renderPage();
     expect(
-      await screen.findByText("Couldn’t load upstream credentials", undefined, {
+      await screen.findByText("Couldn't load upstream credentials", undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
@@ -418,7 +418,7 @@ describe("Credentials: states", () => {
     renderPage();
     expect(
       await screen.findByText(
-        /Couldn’t load which mirrors use each upstream credential/,
+        /Couldn't load which mirrors use each upstream credential/,
         undefined,
         {
           timeout: 5000,
@@ -763,7 +763,7 @@ describe("Credentials: rotate secret", () => {
       name: "Rotate secret for hub-login",
     });
     await waitFor(() => expect(dialog).toHaveTextContent("3 mirrors"));
-    expect(dialog).toHaveTextContent("can’t be recovered");
+    expect(dialog).toHaveTextContent("can't be recovered");
     expect(dialog).toHaveTextContent("recorded in the audit log");
     const box = dialog.querySelector(
       'input[name="secret"]',
@@ -825,7 +825,7 @@ describe("Credentials: rotate secret", () => {
       within(dialog).getByRole("button", { name: "Rotate secret" }),
     );
     expect(
-      (await within(dialog).findAllByText(/Couldn’t rotate the secret/)).length,
+      (await within(dialog).findAllByText(/Couldn't rotate the secret/)).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(new RegExp(SECRET2))).toBeNull();
   });
@@ -854,7 +854,7 @@ describe("Credentials: delete", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-              "/api/v1/tenants/t1/upstream-credentials/cr3" &&
+            "/api/v1/tenants/t1/upstream-credentials/cr3" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),
@@ -868,7 +868,7 @@ describe("Credentials: delete", () => {
     const { user } = renderPage();
     await openMenu(user, "ghcr-token", "Delete upstream credential");
     const dialog = await screen.findByRole("dialog", {
-      name: "Can’t delete ghcr-token",
+      name: "Can't delete ghcr-token",
     });
     expect(dialog).toHaveTextContent(
       "1 mirror still uses this upstream credential",
@@ -904,7 +904,7 @@ describe("Credentials: delete", () => {
       }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "Can’t delete hub-login",
+      name: "Can't delete hub-login",
     });
     expect(blocked).toHaveTextContent(
       "3 mirrors still use this upstream credential",
@@ -928,7 +928,7 @@ describe("Credentials: delete", () => {
       }),
     );
     expect(
-      await within(dialog).findByText(/Couldn’t delete cargo-key/),
+      await within(dialog).findByText(/Couldn't delete cargo-key/),
     ).toBeInTheDocument();
   });
 

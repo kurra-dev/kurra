@@ -19,9 +19,9 @@ export function useEditMessages() {
       description: t({
         id: "registry-common.edit.description",
         message:
-          "You can’t change the slug, ecosystem or address, because clients and lockfiles record the address.",
+          "You can't change the slug, ecosystem or address, because clients and lockfiles record the address.",
         comment:
-          "Description of the edit dialog for a registry. A slug is the short name in a registry’s address. A lockfile records the exact packages a project installed.",
+          "Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed.",
       }),
       submit: t({
         id: "registry-common.edit.submit",
@@ -38,7 +38,7 @@ export function useEditMessages() {
       failed: (reason: string) =>
         t({
           id: "registry-common.edit.failed",
-          message: `Couldn’t save the changes. ${reason}`,
+          message: `Couldn't save the changes. ${reason}`,
           comment:
             "Error in the edit dialog. The placeholder is a sentence that says why and what to do.",
         }),
@@ -58,7 +58,7 @@ export function useEditMessages() {
       nameLabel: t({
         id: "registry-common.edit.name-label",
         message: "Name",
-        comment: "Label of the field for a registry’s display name.",
+        comment: "Label of the field for a registry's display name.",
       }),
       nameRequired: t({
         id: "registry-common.edit.name-required",
@@ -80,7 +80,7 @@ export function useEditMessages() {
       upstreamUrlHelp: t({
         id: "registry-common.edit.upstream-url-help",
         message:
-          "Where this mirror fetches from. Changing it changes what clients get for packages that aren’t cached yet.",
+          "Where this mirror fetches from. Changing it changes what clients get for packages that aren't cached yet.",
         comment: "Helper text of the upstream URL field in the edit dialog.",
       }),
       credentialLabel: t({
@@ -120,7 +120,7 @@ export function useEditMessages() {
       strictLabel: t({
         id: "registry-common.edit.strict-label",
         message: "Strict mode",
-        comment: "Label of the switch for a hosted registry’s strict mode.",
+        comment: "Label of the switch for a hosted registry's strict mode.",
       }),
       strictHelp: t({
         id: "registry-common.edit.strict-help",
@@ -132,7 +132,7 @@ export function useEditMessages() {
         id: "registry-common.edit.strict-locked",
         message: "Changing strict mode requires the Enterprise plan.",
         comment:
-          "Shown next to the strict mode switch when the organization’s plan has no hosted registries.",
+          "Shown next to the strict mode switch when the organization's plan has no hosted registries.",
       }),
       intInvalid: (min: number, max: number) =>
         t({

@@ -40,7 +40,7 @@ export function useStatTileMessages(): StatTileMessages {
     () => ({
       errorMessage: t({
         id: "stat-tile.error",
-        message: "Couldn’t load this value",
+        message: "Couldn't load this value",
         comment: "Shown in a statistic tile when its number failed to load.",
       }),
       retryLabel: t({

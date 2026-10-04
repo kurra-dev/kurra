@@ -28,7 +28,7 @@ export function useMirrorsMessages() {
       description: (tenant: string) =>
         t({
           id: "mirrors.description",
-          message: `Mirrors in ${tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror’s address, not the upstream’s.`,
+          message: `Mirrors in ${tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror's address, not the upstream's.`,
           comment:
             "Description under the Mirrors heading. The placeholder is the tenant name. The upstream is the external registry a mirror fetches from.",
         }),
@@ -36,7 +36,7 @@ export function useMirrorsMessages() {
       // Gates.
       noPermissionTitle: t({
         id: "mirrors.no-permission-title",
-        message: "You can’t view mirrors",
+        message: "You can't view mirrors",
         comment:
           "Heading shown when the person lacks the permission to read mirrors.",
       }),
@@ -51,13 +51,13 @@ export function useMirrorsMessages() {
         id: "mirrors.needs-admin",
         message: "Needs the registries:admin permission.",
         comment:
-          "Shown next to an action the person can’t use. The permission key is shown as written.",
+          "Shown next to an action the person can't use. The permission key is shown as written.",
       }),
       needsHardDelete: t({
         id: "mirrors.needs-hard-delete",
         message: "Needs the registries:hard_delete permission.",
         comment:
-          "Shown next to the purge action when the person can’t use it. The permission key is shown as written.",
+          "Shown next to the purge action when the person can't use it. The permission key is shown as written.",
       }),
 
       // Actions.
@@ -144,7 +144,7 @@ export function useMirrorsMessages() {
       colName: t({
         id: "mirrors.col-name",
         message: "Name",
-        comment: "Column header: the mirror’s name.",
+        comment: "Column header: the mirror's name.",
       }),
       colEcosystem: t({
         id: "mirrors.col-ecosystem",
@@ -253,16 +253,16 @@ export function useMirrorsMessages() {
       loadError: (reason: string) =>
         t({
           id: "mirrors.load-error",
-          message: `Couldn’t load mirrors. ${reason}`,
+          message: `Couldn't load mirrors. ${reason}`,
           comment:
             "Error shown in place of the table. The placeholder is a sentence that says why and what to do.",
         }),
       partialError: (states: string[]) =>
         t({
           id: "mirrors.partial-error",
-          message: `Couldn’t load the ${{ states: format.list(states) }} mirrors.`,
+          message: `Couldn't load the ${{ states: format.list(states) }} mirrors.`,
           comment:
-            "Warning when some statuses loaded and others didn’t. The placeholder is a list of the statuses that failed, such as Removed and Purged.",
+            "Warning when some statuses loaded and others didn't. The placeholder is a list of the statuses that failed, such as Removed and Purged.",
         }),
       retry: t({
         id: "mirrors.retry",
@@ -274,7 +274,7 @@ export function useMirrorsMessages() {
       openDetails: t({
         id: "mirrors.open-details",
         message: "Open details",
-        comment: "Row menu item that opens the mirror’s details panel.",
+        comment: "Row menu item that opens the mirror's details panel.",
       }),
       removeAction: t({
         id: "mirrors.remove-action",
@@ -291,7 +291,7 @@ export function useMirrorsMessages() {
         id: "mirrors.purge-action",
         message: "Purge content",
         comment:
-          "Menu item and button that permanently delete a removed mirror’s stored content.",
+          "Menu item and button that permanently delete a removed mirror's stored content.",
       }),
       copyAddress: t({
         id: "mirrors.copy-address",
@@ -307,7 +307,7 @@ export function useMirrorsMessages() {
       copyId: t({
         id: "mirrors.copy-id",
         message: "Copy mirror ID",
-        comment: "Button that copies the mirror’s identifier to the clipboard.",
+        comment: "Button that copies the mirror's identifier to the clipboard.",
       }),
       copiedAddress: t({
         id: "mirrors.copied-address",
@@ -316,7 +316,7 @@ export function useMirrorsMessages() {
       }),
       copyFailed: t({
         id: "mirrors.copy-failed",
-        message: "Couldn’t copy the address. Select it and copy it yourself.",
+        message: "Couldn't copy the address. Select it and copy it yourself.",
         comment: "Notification when copying to the clipboard fails.",
       }),
       editAction: t({
@@ -328,7 +328,7 @@ export function useMirrorsMessages() {
         id: "mirrors.manage-credential",
         message: "Manage upstream credential",
         comment:
-          "Link to the page where the mirror’s upstream credential is managed.",
+          "Link to the page where the mirror's upstream credential is managed.",
       }),
       drawerDescription: t({
         id: "mirrors.drawer-description",
@@ -344,16 +344,16 @@ export function useMirrorsMessages() {
         }),
       notFoundTitle: t({
         id: "mirrors.not-found-title",
-        message: "Couldn’t find that mirror",
+        message: "Couldn't find that mirror",
         comment:
-          "Heading of the warning when the mirror in the address isn’t in the list.",
+          "Heading of the warning when the mirror in the address isn't in the list.",
       }),
       notFoundDescription: t({
         id: "mirrors.not-found-description",
         message:
           "It may belong to another tenant, or its status may be hidden by the filter. Choose a mirror from the list.",
         comment:
-          "Body of the warning when the mirror in the address isn’t in the list.",
+          "Body of the warning when the mirror in the address isn't in the list.",
       }),
       notFoundAction: t({
         id: "mirrors.not-found-action",
@@ -394,7 +394,7 @@ export function useMirrorsMessages() {
         id: "mirrors.fact-settings",
         message: "Settings",
         comment:
-          "Label in the details panel for the mirror’s ecosystem-specific settings.",
+          "Label in the details panel for the mirror's ecosystem-specific settings.",
       }),
       factStatus: t({
         id: "mirrors.fact-status",
@@ -423,16 +423,16 @@ export function useMirrorsMessages() {
         id: "mirrors.fact-slug",
         message: "Slug",
         comment:
-          "Label in the details panel: the short name in the mirror’s address.",
+          "Label in the details panel: the short name in the mirror's address.",
       }),
       factId: t({
         id: "mirrors.fact-id",
         message: "ID",
-        comment: "Label in the details panel for the mirror’s identifier.",
+        comment: "Label in the details panel for the mirror's identifier.",
       }),
       slugNote: t({
         id: "mirrors.slug-note",
-        message: "You can’t change it, and kurra never reuses it.",
+        message: "You can't change it, and kurra never reuses it.",
         comment: "Note next to the slug in the details panel.",
       }),
       credentialNoneDetail: t({
@@ -445,7 +445,7 @@ export function useMirrorsMessages() {
         id: "mirrors.credential-gone-detail",
         message:
           "This mirror refers to an upstream credential that no longer exists in this tenant.",
-        comment: "Explains an upstream credential that can’t be found.",
+        comment: "Explains an upstream credential that can't be found.",
       }),
       retentionValue: (days: number) =>
         t({
@@ -460,7 +460,7 @@ export function useMirrorsMessages() {
       defaultNote: t({
         id: "mirrors.default-note",
         message:
-          "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn’t create a removed default again.",
+          "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn't create a removed default again.",
         comment: "Note shown in the details panel of a default mirror.",
       }),
       connectTitle: t({
@@ -510,16 +510,16 @@ export function useMirrorsMessages() {
       removedExpiredBanner: t({
         id: "mirrors.removed-expired-banner",
         message:
-          "This mirror is removed and its retention has ended. You can’t restore it, and kurra will purge its content.",
+          "This mirror is removed and its retention has ended. You can't restore it, and kurra will purge its content.",
         comment:
           "Banner in the details panel of a removed mirror whose retention period is over.",
       }),
       purgedBanner: t({
         id: "mirrors.purged-banner",
         message:
-          "This mirror was purged. Its content is deleted and you can’t restore it. Its slug stays taken.",
+          "This mirror was purged. Its content is deleted and you can't restore it. Its slug stays taken.",
         comment:
-          "Banner in the details panel of a purged mirror. A slug is the short name in a mirror’s address.",
+          "Banner in the details panel of a purged mirror. A slug is the short name in a mirror's address.",
       }),
       restoreLabel: t({
         id: "mirrors.restore-label",
@@ -544,20 +544,20 @@ export function useMirrorsMessages() {
       allowLockedNote: t({
         id: "mirrors.allow-locked-note",
         message:
-          "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn’t enforce them.",
+          "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn't enforce them.",
         comment:
-          "Warning shown when the organization’s plan doesn’t enforce client IP ranges.",
+          "Warning shown when the organization's plan doesn't enforce client IP ranges.",
       }),
       allowUnavailable: t({
         id: "mirrors.allow-unavailable",
-        message: "Client IP ranges aren’t available on this kurra deployment.",
+        message: "Client IP ranges aren't available on this kurra deployment.",
         comment:
-          "Shown when the server has no routes for client IP ranges, because the deployment doesn’t include the feature.",
+          "Shown when the server has no routes for client IP ranges, because the deployment doesn't include the feature.",
       }),
       allowLoadError: (reason: string) =>
         t({
           id: "mirrors.allow-load-error",
-          message: `Couldn’t load the client IP ranges. ${reason}`,
+          message: `Couldn't load the client IP ranges. ${reason}`,
           comment:
             "Error in the client IP ranges section. The placeholder is a sentence that says why and what to do.",
         }),
@@ -613,7 +613,7 @@ export function useMirrorsMessages() {
       allowAddFailed: (reason: string) =>
         t({
           id: "mirrors.allow-add-failed",
-          message: `Couldn’t add the range. ${reason}`,
+          message: `Couldn't add the range. ${reason}`,
           comment:
             "Error when adding a client IP range fails. The placeholder is a sentence that says why.",
         }),
@@ -634,7 +634,7 @@ export function useMirrorsMessages() {
       allowRemoveFailed: (cidr: string, reason: string) =>
         t({
           id: "mirrors.allow-remove-failed",
-          message: `Couldn’t remove ${cidr}. ${reason}`,
+          message: `Couldn't remove ${cidr}. ${reason}`,
           comment:
             "Error when removing a client IP range fails. The first placeholder is the range, the second a sentence that says why.",
         }),

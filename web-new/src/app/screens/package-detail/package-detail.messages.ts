@@ -26,7 +26,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.state.loading",
         message: "Loading package",
         comment:
-          "Accessible name of the loading placeholder while a package’s details load.",
+          "Accessible name of the loading placeholder while a package's details load.",
       }),
       notCachedTitle: t({
         id: "package-detail.state.not-cached-title",
@@ -56,9 +56,9 @@ export function usePackageDetailMessages() {
       }),
       loadErrorTitle: t({
         id: "package-detail.state.load-error-title",
-        message: "Couldn’t load package",
+        message: "Couldn't load package",
         comment:
-          "Title of the error shown when a package’s details fail to load.",
+          "Title of the error shown when a package's details fail to load.",
       }),
       retry: t({
         id: "package-detail.state.retry",
@@ -87,9 +87,9 @@ export function usePackageDetailMessages() {
       downloadTagOnly: t({
         id: "package-detail.header.download-tag-only",
         message:
-          "This image was pulled by tag and kurra didn’t store it, so there’s nothing to download.",
+          "This image was pulled by tag and kurra didn't store it, so there's nothing to download.",
         comment:
-          "Reason the Download file menu item isn’t available. A tag pull is relayed to the client without being stored.",
+          "Reason the Download file menu item isn't available. A tag pull is relayed to the client without being stored.",
       }),
       copyInstall: t({
         id: "package-detail.header.copy-install",
@@ -109,57 +109,57 @@ export function usePackageDetailMessages() {
       }),
       downloadFailed: t({
         id: "package-detail.header.download-failed",
-        message: "Couldn’t get a download link",
+        message: "Couldn't get a download link",
         comment:
           "Notification when requesting a download link for a file failed.",
       }),
       downloadUnavailable: t({
         id: "package-detail.header.download-unavailable",
-        message: "Download isn’t available for this file",
+        message: "Download isn't available for this file",
         comment:
-          "Notification when kurra can’t offer a download link, for example because the file is no longer in storage or a decision stops it.",
+          "Notification when kurra can't offer a download link, for example because the file is no longer in storage or a decision stops it.",
       }),
       needGovernanceWrite: t({
         id: "package-detail.header.need-governance-write",
         message:
           "Setting a manual decision needs the governance:write permission. Ask an administrator for access.",
         comment:
-          "Reason a manual decision action isn’t available. governance:write is a permission key and stays as written.",
+          "Reason a manual decision action isn't available. governance:write is a permission key and stays as written.",
       }),
       needGovernanceEntitlement: t({
         id: "package-detail.header.need-governance-entitlement",
         message: "Manual decisions require the Enterprise plan.",
         comment:
-          "Reason a manual decision action isn’t available. Enterprise is a plan name.",
+          "Reason a manual decision action isn't available. Enterprise is a plan name.",
       }),
       quarantineMenu: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.header.quarantine-package",
-              message: "Quarantine package",
-              comment:
-                "Menu item that quarantines every version of the package. Opens a dialog.",
-            })
+            id: "package-detail.header.quarantine-package",
+            message: "Quarantine package",
+            comment:
+              "Menu item that quarantines every version of the package. Opens a dialog.",
+          })
           : t({
-              id: "package-detail.header.quarantine-version",
-              message: "Quarantine version",
-              comment:
-                "Menu item that quarantines the selected version. Opens a dialog.",
-            }),
+            id: "package-detail.header.quarantine-version",
+            message: "Quarantine version",
+            comment:
+              "Menu item that quarantines the selected version. Opens a dialog.",
+          }),
       blockMenu: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.header.block-package",
-              message: "Block package",
-              comment:
-                "Menu item that blocks every version of the package. Opens a dialog. Also used to change a quarantine into a block.",
-            })
+            id: "package-detail.header.block-package",
+            message: "Block package",
+            comment:
+              "Menu item that blocks every version of the package. Opens a dialog. Also used to change a quarantine into a block.",
+          })
           : t({
-              id: "package-detail.header.block-version",
-              message: "Block version",
-              comment:
-                "Menu item that blocks the selected version. Opens a dialog. Also used to change a quarantine into a block.",
-            }),
+            id: "package-detail.header.block-version",
+            message: "Block version",
+            comment:
+              "Menu item that blocks the selected version. Opens a dialog. Also used to change a quarantine into a block.",
+          }),
       clearMenu: t({
         id: "package-detail.header.clear-decision",
         message: "Clear manual decision",
@@ -235,7 +235,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.controls.unknown-version",
         message: "Unknown version",
         comment:
-          "Option in the PyPI version list for files whose version kurra can’t read from the file name.",
+          "Option in the PyPI version list for files whose version kurra can't read from the file name.",
       }),
       unspecifiedPlatform: t({
         id: "package-detail.controls.unspecified-platform",
@@ -252,7 +252,7 @@ export function usePackageDetailMessages() {
       pypiGrouping: t({
         id: "package-detail.banner.pypi-body",
         message:
-          "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn’t follow the standard format.",
+          "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format.",
         comment: "Body of a warning on PyPI packages.",
       }),
       helmMechanics: t({
@@ -291,21 +291,21 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.upstream-unknown",
         message: "Not recorded",
         comment:
-          "Value of the Upstream row when kurra didn’t record where the package came from.",
+          "Value of the Upstream row when kurra didn't record where the package came from.",
       }),
       viewOn: (source: string) =>
         t({
           id: "package-detail.sidebar.view-on",
           message: `View on ${{ source }}`,
           comment:
-            "Link to the package’s page on its public registry. The placeholder is the registry name, for example npm Registry.",
+            "Link to the package's page on its public registry. The placeholder is the registry name, for example npm Registry.",
         }),
       packagePageName: (label: string) =>
         t({
           id: "package-detail.sidebar.package-page-name",
           message: `${{ label }}, package page`,
           comment:
-            "Accessible name of a link to the package’s page on the upstream registry. Starts with the visible link text, which is the registry name and host.",
+            "Accessible name of a link to the package's page on the upstream registry. Starts with the visible link text, which is the registry name and host.",
         }),
       mirrorName: (label: string) =>
         t({
@@ -359,7 +359,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.compressed-size",
         message: "Compressed size",
         comment:
-          "Label of the total compressed size of an image’s config and layers.",
+          "Label of the total compressed size of an image's config and layers.",
       }),
       path: t({
         id: "package-detail.sidebar.path",
@@ -394,12 +394,12 @@ export function usePackageDetailMessages() {
       sha256: t({
         id: "package-detail.sidebar.sha256",
         message: "SHA-256",
-        comment: "Name of a checksum algorithm. Don’t translate.",
+        comment: "Name of a checksum algorithm. Don't translate.",
       }),
       sha1: t({
         id: "package-detail.sidebar.sha1",
         message: "SHA-1",
-        comment: "Name of a checksum algorithm. Don’t translate.",
+        comment: "Name of a checksum algorithm. Don't translate.",
       }),
       sri: t({
         id: "package-detail.sidebar.sri",
@@ -416,7 +416,7 @@ export function usePackageDetailMessages() {
       namespace: t({
         id: "package-detail.sidebar.namespace",
         message: "Namespace",
-        comment: "Label of a Terraform provider’s namespace.",
+        comment: "Label of a Terraform provider's namespace.",
       }),
       module: t({
         id: "package-detail.sidebar.module",
@@ -460,7 +460,7 @@ export function usePackageDetailMessages() {
       tagPulledNote: t({
         id: "package-detail.sidebar.tag-pulled-note",
         message:
-          "This image was pulled by tag, so kurra didn’t store its manifest and has no checksum or serve history for it. Its layers are cached separately.",
+          "This image was pulled by tag, so kurra didn't store its manifest and has no checksum or serve history for it. Its layers are cached separately.",
         comment:
           "Note shown for an image that was pulled by tag and relayed without being stored.",
       }),
@@ -480,13 +480,13 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.copy-sha256-noun",
         message: "SHA-256",
         comment:
-          "Name of the checksum, used after Copy. Don’t translate the algorithm name.",
+          "Name of the checksum, used after Copy. Don't translate the algorithm name.",
       }),
       copySha1Noun: t({
         id: "package-detail.sidebar.copy-sha1-noun",
         message: "SHA-1",
         comment:
-          "Name of the checksum, used after Copy. Don’t translate the algorithm name.",
+          "Name of the checksum, used after Copy. Don't translate the algorithm name.",
       }),
       copySriNoun: t({
         id: "package-detail.sidebar.copy-sri-noun",
@@ -551,7 +551,7 @@ export function usePackageDetailMessages() {
       colSha256: t({
         id: "package-detail.files.col-sha256",
         message: "SHA-256",
-        comment: "Column header: checksum. Don’t translate the algorithm name.",
+        comment: "Column header: checksum. Don't translate the algorithm name.",
       }),
       colPlatform: t({
         id: "package-detail.files.col-platform",
@@ -576,7 +576,7 @@ export function usePackageDetailMessages() {
       colSignature: t({
         id: "package-detail.files.col-signature",
         message: "Signature",
-        comment: "Column header: whether the file’s signature was verified.",
+        comment: "Column header: whether the file's signature was verified.",
       }),
       colClassifier: t({
         id: "package-detail.files.col-classifier",
@@ -699,12 +699,12 @@ export function usePackageDetailMessages() {
       layersPanel: t({
         id: "package-detail.oci.layers-panel",
         message: "Layers",
-        comment: "Heading of the table of an image’s config and layers.",
+        comment: "Heading of the table of an image's config and layers.",
       }),
       chartContentsPanel: t({
         id: "package-detail.oci.chart-contents-panel",
         message: "Chart contents",
-        comment: "Heading of the table of a Helm chart’s parts.",
+        comment: "Heading of the table of a Helm chart's parts.",
       }),
       colLayerRole: t({
         id: "package-detail.oci.col-role",
@@ -741,19 +741,19 @@ export function usePackageDetailMessages() {
         id: "package-detail.oci.advisories-not-checked",
         message: "Not checked",
         comment:
-          "Cell value: kurra doesn’t check Docker or Helm layers against advisories.",
+          "Cell value: kurra doesn't check Docker or Helm layers against advisories.",
       }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
-        message: "kurra hasn’t recorded the structure of this manifest yet.",
-        comment: "Shown when an image manifest’s layers aren’t recorded.",
+        message: "kurra hasn't recorded the structure of this manifest yet.",
+        comment: "Shown when an image manifest's layers aren't recorded.",
       }),
       childNotRecorded: t({
         id: "package-detail.oci.child-not-recorded",
         message:
-          "kurra hasn’t recorded the structure of this platform’s manifest yet.",
+          "kurra hasn't recorded the structure of this platform's manifest yet.",
         comment:
-          "Shown in an expanded platform row when its layers aren’t recorded.",
+          "Shown in an expanded platform row when its layers aren't recorded.",
       }),
       childLoading: (platform: string) =>
         t({
@@ -773,7 +773,7 @@ export function usePackageDetailMessages() {
             return t({
               id: "package-detail.oci.role-config",
               message: "Config",
-              comment: "Role of an image’s configuration blob.",
+              comment: "Role of an image's configuration blob.",
             });
           case "layer":
             return t({
@@ -821,7 +821,7 @@ export function usePackageDetailMessages() {
           id: "package-detail.oci.digest-of-layer",
           message: `digest of layer ${{ position: format.number(position) }}`,
           comment:
-            "Lowercase name of a digest, used after Copy. The number is the layer’s position.",
+            "Lowercase name of a digest, used after Copy. The number is the layer's position.",
         }),
       digestOfManifest: (platform: string) =>
         t({
@@ -849,20 +849,20 @@ export function usePackageDetailMessages() {
           id: "package-detail.oci.child-digest-of-layer",
           message: `digest of ${{ platform }} layer ${{ position: format.number(position) }}`,
           comment:
-            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer’s position.",
+            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer's position.",
         }),
       childDigestOfManifest: (platform: string, position: number) =>
         t({
           id: "package-detail.oci.child-digest-of-manifest",
           message: `digest of ${{ platform }} manifest ${{ position: format.number(position) }}`,
           comment:
-            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest’s position.",
+            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest's position.",
         }),
       chartMetadataPanel: t({
         id: "package-detail.oci.chart-metadata-panel",
         message: "Chart metadata",
         comment:
-          "Heading of the panel with fields read from a Helm chart’s Chart.yaml.",
+          "Heading of the panel with fields read from a Helm chart's Chart.yaml.",
       }),
       chartVersion: t({
         id: "package-detail.oci.chart-version",
@@ -878,7 +878,7 @@ export function usePackageDetailMessages() {
       description: t({
         id: "package-detail.oci.description",
         message: "Description",
-        comment: "Label of a Helm chart’s description.",
+        comment: "Label of a Helm chart's description.",
       }),
       dependencies: t({
         id: "package-detail.oci.dependencies",
@@ -892,9 +892,9 @@ export function usePackageDetailMessages() {
       }),
       chartNotParsed: t({
         id: "package-detail.oci.chart-not-parsed",
-        message: "kurra hasn’t read Chart.yaml for this chart yet.",
+        message: "kurra hasn't read Chart.yaml for this chart yet.",
         comment:
-          "Shown when a Helm chart’s metadata isn’t recorded. Chart.yaml is a file name.",
+          "Shown when a Helm chart's metadata isn't recorded. Chart.yaml is a file name.",
       }),
 
       // SBOM
@@ -948,7 +948,7 @@ export function usePackageDetailMessages() {
       }),
       sbomRetryFailed: t({
         id: "package-detail.sbom.retry-failed",
-        message: "Couldn’t retry SBOM generation",
+        message: "Couldn't retry SBOM generation",
         comment: "Notification when starting SBOM generation again failed.",
       }),
       sbomFailedNoRetry: t({
@@ -956,7 +956,7 @@ export function usePackageDetailMessages() {
         message:
           "SBOM generation failed. Ask a security manager or an administrator to retry it.",
         comment:
-          "Shown to a person who can’t retry SBOM generation. Security manager and administrator are role names.",
+          "Shown to a person who can't retry SBOM generation. Security manager and administrator are role names.",
       }),
       sbomNone: t({
         id: "package-detail.sbom.none",
@@ -981,14 +981,14 @@ export function usePackageDetailMessages() {
         message:
           "No advisory result is available for this package, so nothing is known about its advisories.",
         comment:
-          "Shown when the server returns no advisory result for the package. It doesn’t say whether a check ran.",
+          "Shown when the server returns no advisory result for the package. It doesn't say whether a check ran.",
       }),
       advisoriesNotChecked: t({
         id: "package-detail.advisories.not-checked",
         message:
-          "kurra hasn’t checked this version against advisory data yet, so nothing is known about its advisories.",
+          "kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories.",
         comment:
-          "Shown when an advisory check is possible but hasn’t produced a result for this version.",
+          "Shown when an advisory check is possible but hasn't produced a result for this version.",
       }),
       viewAdvisory: t({
         id: "package-detail.advisories.view",
@@ -1014,7 +1014,7 @@ export function usePackageDetailMessages() {
       }),
       sigNone: t({
         id: "package-detail.signature.none",
-        message: "kurra didn’t verify a signature for this package.",
+        message: "kurra didn't verify a signature for this package.",
         comment: "Shown in the Trust section when no signature was verified.",
       }),
       sigKeyName: t({
@@ -1056,7 +1056,7 @@ export function usePackageDetailMessages() {
       sigNever: t({
         id: "package-detail.signature.never",
         message: "Never",
-        comment: "Value of Expires for a signing key that doesn’t expire.",
+        comment: "Value of Expires for a signing key that doesn't expire.",
       }),
       sigFiles: t({
         id: "package-detail.signature.files",
@@ -1070,7 +1070,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.panel",
         message: "Trust",
         comment:
-          "Heading of the panel listing the checks behind this version’s decision.",
+          "Heading of the panel listing the checks behind this version's decision.",
       }),
       decisionName: t({
         id: "package-detail.trust.decision-name",
@@ -1086,7 +1086,7 @@ export function usePackageDetailMessages() {
       kindAutomatic: t({
         id: "package-detail.trust.kind-automatic",
         message: "Automatic decision",
-        comment: "Chip: kurra’s rules reached this decision.",
+        comment: "Chip: kurra's rules reached this decision.",
       }),
       reasonRecorded: t({
         id: "package-detail.trust.reason-recorded",
@@ -1096,17 +1096,17 @@ export function usePackageDetailMessages() {
       noReason: (decision: Exclude<Decision, "allow">) =>
         decision === "block"
           ? t({
-              id: "package-detail.trust.no-reason-block",
-              message: "Blocked. No reason was recorded.",
-              comment:
-                "Reason text for a blocked version with no recorded reason.",
-            })
+            id: "package-detail.trust.no-reason-block",
+            message: "Blocked. No reason was recorded.",
+            comment:
+              "Reason text for a blocked version with no recorded reason.",
+          })
           : t({
-              id: "package-detail.trust.no-reason-quarantine",
-              message: "Quarantined. No reason was recorded.",
-              comment:
-                "Reason text for a quarantined version with no recorded reason.",
-            }),
+            id: "package-detail.trust.no-reason-quarantine",
+            message: "Quarantined. No reason was recorded.",
+            comment:
+              "Reason text for a quarantined version with no recorded reason.",
+          }),
       repName: t({
         id: "package-detail.trust.rep-name",
         message: "Reputation check",
@@ -1115,7 +1115,7 @@ export function usePackageDetailMessages() {
       }),
       repClear: t({
         id: "package-detail.trust.rep-clear",
-        message: "The name doesn’t closely resemble a well-known package.",
+        message: "The name doesn't closely resemble a well-known package.",
         comment: "Result of the reputation check when it found no lookalike.",
       }),
       repSuspicious: t({
@@ -1133,7 +1133,7 @@ export function usePackageDetailMessages() {
       repError: t({
         id: "package-detail.trust.rep-error",
         message:
-          "The reputation check couldn’t run, so kurra doesn’t know whether this name resembles a well-known package.",
+          "The reputation check couldn't run, so kurra doesn't know whether this name resembles a well-known package.",
         comment: "Shown when the reputation check failed to run.",
       }),
       repNotAvailable: t({
@@ -1150,23 +1150,23 @@ export function usePackageDetailMessages() {
       aqDescription: t({
         id: "package-detail.trust.aq-description",
         message:
-          "Compares npm’s advisory data with this tenant’s severity thresholds.",
+          "Compares npm's advisory data with this tenant's severity thresholds.",
         comment:
           "Description of the advisory check row. Tenant is a business unit within an organization.",
       }),
       aqClear: t({
         id: "package-detail.trust.aq-clear",
         message:
-          "No advisory for this version reaches this tenant’s severity thresholds.",
+          "No advisory for this version reaches this tenant's severity thresholds.",
         comment:
-          "Result of the advisory check when it didn’t quarantine or block.",
+          "Result of the advisory check when it didn't quarantine or block.",
       }),
       aqOverridden: t({
         id: "package-detail.trust.aq-overridden",
         message:
-          "A manual decision applies, so this check doesn’t change the outcome.",
+          "A manual decision applies, so this check doesn't change the outcome.",
         comment:
-          "Shown on the advisory check row when a person’s decision takes priority.",
+          "Shown on the advisory check row when a person's decision takes priority.",
       }),
       aqMatched: t({
         id: "package-detail.trust.aq-matched",
@@ -1176,7 +1176,7 @@ export function usePackageDetailMessages() {
       }),
       aqNotEvaluated: t({
         id: "package-detail.trust.aq-not-evaluated",
-        message: "kurra hasn’t evaluated this exact version yet.",
+        message: "kurra hasn't evaluated this exact version yet.",
         comment:
           "Shown when the advisory check has no result for this version.",
       }),
@@ -1190,7 +1190,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.prov-kind",
         message: "SLSA and in-toto",
         comment:
-          "Chip naming the two standards a provenance record can follow. Don’t translate the names.",
+          "Chip naming the two standards a provenance record can follow. Don't translate the names.",
       }),
       provNone: t({
         id: "package-detail.trust.prov-none",
@@ -1200,7 +1200,7 @@ export function usePackageDetailMessages() {
       provFailed: t({
         id: "package-detail.trust.prov-failed",
         message: "Provenance verification failed.",
-        comment: "Shown when a supplied provenance bundle didn’t verify.",
+        comment: "Shown when a supplied provenance bundle didn't verify.",
       }),
       provVerifiedBuild: (repo: string) =>
         t({
@@ -1251,20 +1251,20 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.locked-reputation",
         message: "Reputation checks require the Enterprise plan.",
         comment:
-          "Shown on the reputation row when the plan doesn’t include it. Enterprise is a plan name.",
+          "Shown on the reputation row when the plan doesn't include it. Enterprise is a plan name.",
       }),
       lockedAdvisory: t({
         id: "package-detail.trust.locked-advisory",
         message:
           "Automatic decisions from advisories require the Enterprise plan.",
         comment:
-          "Shown on the advisory check row when the plan doesn’t include it. Enterprise is a plan name.",
+          "Shown on the advisory check row when the plan doesn't include it. Enterprise is a plan name.",
       }),
       lockedProvenance: t({
         id: "package-detail.trust.locked-provenance",
         message: "Provenance verification requires the Enterprise plan.",
         comment:
-          "Shown on the provenance row when the plan doesn’t include it. Enterprise is a plan name.",
+          "Shown on the provenance row when the plan doesn't include it. Enterprise is a plan name.",
       }),
       viewPlans: t({
         id: "package-detail.trust.view-plans",
@@ -1309,48 +1309,48 @@ export function usePackageDetailMessages() {
       quarantineTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.quarantine-title-package",
-              message: "Quarantine package?",
-              comment:
-                "Title of the dialog that quarantines every version of a package.",
-            })
+            id: "package-detail.decision.quarantine-title-package",
+            message: "Quarantine package?",
+            comment:
+              "Title of the dialog that quarantines every version of a package.",
+          })
           : t({
-              id: "package-detail.decision.quarantine-title-version",
-              message: "Quarantine version?",
-              comment: "Title of the dialog that quarantines one version.",
-            }),
+            id: "package-detail.decision.quarantine-title-version",
+            message: "Quarantine version?",
+            comment: "Title of the dialog that quarantines one version.",
+          }),
       quarantineEffect: (subject: string) =>
         t({
           id: "package-detail.decision.quarantine-effect",
-          message: `Quarantined by an administrator: clients can’t install ${{ subject }}. You can clear this decision later.`,
+          message: `Quarantined by an administrator: clients can't install ${{ subject }}. You can clear this decision later.`,
           comment:
             "Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.",
         }),
       quarantineAction: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.quarantine-action-package",
-              message: "Quarantine package",
-              comment: "Button that quarantines every version of a package.",
-            })
+            id: "package-detail.decision.quarantine-action-package",
+            message: "Quarantine package",
+            comment: "Button that quarantines every version of a package.",
+          })
           : t({
-              id: "package-detail.decision.quarantine-action-version",
-              message: "Quarantine version",
-              comment: "Button that quarantines one version.",
-            }),
+            id: "package-detail.decision.quarantine-action-version",
+            message: "Quarantine version",
+            comment: "Button that quarantines one version.",
+          }),
       blockTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.block-title-package",
-              message: "Block package?",
-              comment:
-                "Title of the dialog that blocks every version of a package.",
-            })
+            id: "package-detail.decision.block-title-package",
+            message: "Block package?",
+            comment:
+              "Title of the dialog that blocks every version of a package.",
+          })
           : t({
-              id: "package-detail.decision.block-title-version",
-              message: "Block version?",
-              comment: "Title of the dialog that blocks one version.",
-            }),
+            id: "package-detail.decision.block-title-version",
+            message: "Block version?",
+            comment: "Title of the dialog that blocks one version.",
+          }),
       blockEffect: (subject: string) =>
         t({
           id: "package-detail.decision.block-effect",
@@ -1361,15 +1361,15 @@ export function usePackageDetailMessages() {
       blockAction: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.block-action-package",
-              message: "Block package",
-              comment: "Button that blocks every version of a package.",
-            })
+            id: "package-detail.decision.block-action-package",
+            message: "Block package",
+            comment: "Button that blocks every version of a package.",
+          })
           : t({
-              id: "package-detail.decision.block-action-version",
-              message: "Block version",
-              comment: "Button that blocks one version.",
-            }),
+            id: "package-detail.decision.block-action-version",
+            message: "Block version",
+            comment: "Button that blocks one version.",
+          }),
       clearTitle: t({
         id: "package-detail.decision.clear-title",
         message: "Clear manual decision?",
@@ -1378,7 +1378,7 @@ export function usePackageDetailMessages() {
       clearEffect: (subject: string) =>
         t({
           id: "package-detail.decision.clear-effect",
-          message: `${{ subject }} goes back to kurra’s automatic rules, which can still quarantine or block it.`,
+          message: `${{ subject }} goes back to kurra's automatic rules, which can still quarantine or block it.`,
           comment:
             "Consequence shown in the clear dialog. The placeholder is the package name, with the version when one is selected.",
         }),
@@ -1405,30 +1405,30 @@ export function usePackageDetailMessages() {
       quarantineFailedTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.quarantine-failed-package",
-              message: "Couldn’t quarantine package",
-              comment: "Title of the error when quarantining a package failed.",
-            })
+            id: "package-detail.decision.quarantine-failed-package",
+            message: "Couldn't quarantine package",
+            comment: "Title of the error when quarantining a package failed.",
+          })
           : t({
-              id: "package-detail.decision.quarantine-failed-version",
-              message: "Couldn’t quarantine version",
-              comment: "Title of the error when quarantining a version failed.",
-            }),
+            id: "package-detail.decision.quarantine-failed-version",
+            message: "Couldn't quarantine version",
+            comment: "Title of the error when quarantining a version failed.",
+          }),
       blockFailedTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-              id: "package-detail.decision.block-failed-package",
-              message: "Couldn’t block package",
-              comment: "Title of the error when blocking a package failed.",
-            })
+            id: "package-detail.decision.block-failed-package",
+            message: "Couldn't block package",
+            comment: "Title of the error when blocking a package failed.",
+          })
           : t({
-              id: "package-detail.decision.block-failed-version",
-              message: "Couldn’t block version",
-              comment: "Title of the error when blocking a version failed.",
-            }),
+            id: "package-detail.decision.block-failed-version",
+            message: "Couldn't block version",
+            comment: "Title of the error when blocking a version failed.",
+          }),
       clearFailedTitle: t({
         id: "package-detail.decision.clear-failed",
-        message: "Couldn’t clear manual decision",
+        message: "Couldn't clear manual decision",
         comment: "Title of the error when removing a manual decision failed.",
       }),
     }),

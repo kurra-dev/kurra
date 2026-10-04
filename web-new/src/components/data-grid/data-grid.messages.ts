@@ -70,14 +70,14 @@ export function useGridMessages(): GridMessages {
           id: "data-grid.resize-label",
           message: `Resize ${{ header }}`,
           comment:
-            "Accessible name of the drag handle that changes a column’s width. The placeholder is the column header.",
+            "Accessible name of the drag handle that changes a column's width. The placeholder is the column header.",
         }),
       selectRowLabel: (label) =>
         t({
           id: "data-grid.select-row-label",
           message: `Select ${{ label }}`,
           comment:
-            "Accessible name of a row checkbox. The placeholder is the row’s name.",
+            "Accessible name of a row checkbox. The placeholder is the row's name.",
         }),
       selectAllLabel: t({
         id: "data-grid.select-all-label",
@@ -118,7 +118,7 @@ export function useGridMessages(): GridMessages {
           id: "data-grid.always-shown-label",
           message: `${{ header }}, always shown`,
           comment:
-            "Column chooser entry for a column that can’t be hidden. The placeholder is the column header.",
+            "Column chooser entry for a column that can't be hidden. The placeholder is the column header.",
         }),
       moveUpLabel: (header) =>
         t({
@@ -173,7 +173,7 @@ export function useGridMessages(): GridMessages {
           id: "data-grid.editor-title",
           message: `Edit ${{ label }}`,
           comment:
-            "Title of the sheet that edits one row on a narrow screen. The placeholder is the row’s name.",
+            "Title of the sheet that edits one row on a narrow screen. The placeholder is the row's name.",
         }),
       saveLabel: t({
         id: "data-grid.save-label",
@@ -188,7 +188,7 @@ export function useGridMessages(): GridMessages {
       loadingLabel: t({
         id: "data-grid.loading-label",
         message: "Loading rows",
-        comment: "Screen reader text while the grid’s rows load.",
+        comment: "Screen reader text while the grid's rows load.",
       }),
     };
   }, [t, format]);

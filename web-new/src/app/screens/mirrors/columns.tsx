@@ -27,7 +27,7 @@ import { addressOf, mirrorHref, upstreamCell } from "./mirrors-model";
 import type { MirrorsMessages } from "./mirrors.messages";
 
 export interface ColumnOptions {
-  /** The page’s copy: columns are built outside a component, so the page passes it in. */
+  /** The page's copy: columns are built outside a component, so the page passes it in. */
   messages: MirrorsMessages;
   zone: string;
   now: Date;

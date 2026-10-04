@@ -29,8 +29,8 @@ beforeEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   resetWarnOnce();
   toast.clear();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   // V17 [CC-45]: no console.error in any case that does not expect one.
@@ -373,7 +373,7 @@ describe("mode, keyboard and focus", () => {
     await user.click(confirmBtn());
     await waitFor(() => expect(alertIn()).toBeInTheDocument());
     expect(alertIn()).toHaveTextContent(
-      "Couldn’t complete this action. Try again.",
+      "Couldn't complete this action. Try again.",
     );
     expect(onError).toHaveBeenCalledWith(boom);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();

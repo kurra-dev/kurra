@@ -18,7 +18,7 @@ const t = {
   tableLabel: "Activity events",
   organizationLevel: "Organization",
   systemActor: "System",
-  errorTitle: "Couldn’t load activity",
+  errorTitle: "Couldn't load activity",
   emptyTitle: "No events in the last 24 hours",
   emptyAction: "Show last 30 days",
   noMatchTitle: "No events match your filters",
@@ -30,7 +30,7 @@ const t = {
   exportFormatCsv: "CSV",
   exportDownload: "Download export",
   exportDone: (filename: string) => `Downloaded ${filename}`,
-  exportFailedTitle: "Couldn’t export activity",
+  exportFailedTitle: "Couldn't export activity",
   detailActorId: "Actor ID",
   filtersLabel: "Activity filters",
   rangeLabel: "Activity pages",
@@ -271,7 +271,7 @@ describe("table", () => {
   it("shows a busy table while the first page loads", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise(() => {})),
+      vi.fn(() => new Promise(() => { })),
     );
     renderActivity();
     const table = await screen.findByRole("table", { name: t.tableLabel });

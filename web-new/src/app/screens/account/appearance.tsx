@@ -18,18 +18,29 @@ import {
   SettingsRowLabel,
 } from "@/components/settings-row";
 import { useAnnounce } from "@/hooks";
+import {
+  detectedLocales,
+  languageName,
+  matchLocale,
+  readStoredLocale,
+  resolveLocale,
+  useLocale,
+} from "@/lib/i18n";
 
 import { useTheme, type ThemePreference } from "../../layout/theme";
 import { browserTimeZone } from "../../lib/time";
 import { useAccountMessages } from "./account.messages";
+import { languageAnnouncement } from "./language-announcement";
+
+const BROWSER_LANGUAGE = "browser";
 
 const MAX_ZONE_ROWS = 50;
 const noop = () => undefined;
 
 /**
- * The two per-browser preferences. Both apply the moment they change, so there is no Save button and no unsaved
- * state (SET-01); the result is announced instead. They live in this browser's storage (the API has no
- * per-person preference to keep them in), which the description says.
+ * The per-browser preferences: theme, time zone and language. Each applies the moment it changes, so there is no
+ * Save button and no unsaved state (SET-01); the result is announced instead. They live in this browser's storage
+ * (the API has no per-person preference to keep them in), which the descriptions say.
  */
 export function Appearance({
   zone,
@@ -41,6 +52,15 @@ export function Appearance({
   const t = useAccountMessages();
   const announce = useAnnounce();
   const { preference, setPreference } = useTheme();
+  const { selectable, setLocale } = useLocale();
+  // "Browser language" (no saved choice) or one of the languages on offer.
+  const [language, setLanguage] = useState<string>(() => {
+    const stored = readStoredLocale();
+    return (stored && matchLocale(stored, selectable)) || BROWSER_LANGUAGE;
+  });
+  const browserLanguage = languageName(
+    resolveLocale({ supported: selectable, detected: detectedLocales() }),
+  );
   const THEMES: readonly { value: ThemePreference; label: string }[] = [
     { value: "light", label: t.themeLight },
     { value: "dark", label: t.themeDark },
@@ -173,6 +193,63 @@ export function Appearance({
                           value={z.value}
                           label={z.label}
                           keywords={z.keywords}
+                        />
+                      ))}
+                    </ComboboxContent>
+                  </Combobox>
+                );
+              }}
+            </SettingsRowControl>
+          </SettingsRow>
+          <SettingsRow label={t.languageLabel} apply="immediate">
+            <SettingsRowLabel />
+            <SettingsRowDescription>
+              {t.languageDescription}
+            </SettingsRowDescription>
+            <SettingsRowControl>
+              {({ readOnly, unavailable, ref, id, ...rest }) => {
+                void readOnly;
+                void unavailable;
+                return (
+                  <Combobox
+                    ref={ref}
+                    fieldName={t.languageLabel}
+                    value={language}
+                    onValueChange={(next) => {
+                      if (!next) return;
+                      setLanguage(next);
+                      const name =
+                        next === BROWSER_LANGUAGE
+                          ? browserLanguage
+                          : languageName(next);
+                      void setLocale(next === BROWSER_LANGUAGE ? null : next).then(
+                        () =>
+                          announce(languageAnnouncement(name), {
+                            politeness: "polite",
+                            key: "account:language",
+                          }),
+                      );
+                    }}
+                  >
+                    <ComboboxField>
+                      <ComboboxInput
+                        {...rest}
+                        id={id}
+                        aria-label={t.languageLabel}
+                        placeholder={t.languagePlaceholder}
+                      />
+                    </ComboboxField>
+                    <ComboboxContent>
+                      <ComboboxItem
+                        value={BROWSER_LANGUAGE}
+                        label={t.languageBrowserLabel(browserLanguage)}
+                        keywords={["browser", "device", "automatic"]}
+                      />
+                      {selectable.map((code) => (
+                        <ComboboxItem
+                          key={code}
+                          value={code}
+                          label={languageName(code)}
                         />
                       ))}
                     </ComboboxContent>

@@ -37,14 +37,14 @@ export function useCopyControlMessages(): CopyControlMessages {
       failedAnnouncement: (noun) =>
         t({
           id: "copy-control.failed-announcement",
-          message: `Couldn’t copy ${{ noun }}`,
+          message: `Couldn't copy ${{ noun }}`,
           comment:
-            "Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn’t copy digest.",
+            "Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn't copy digest.",
         }),
       failedText: (shortcut) =>
         t({
           id: "copy-control.failed-text",
-          message: `Couldn’t copy. Select the value and press ${{ shortcut }}.`,
+          message: `Couldn't copy. Select the value and press ${{ shortcut }}.`,
           comment:
             "Shown next to a copy button when copying failed. The placeholder is the keyboard shortcut for copy, for example Ctrl+C.",
         }),

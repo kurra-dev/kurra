@@ -72,20 +72,20 @@ export function useMembersMessages() {
         id: "members.needs-write",
         message: "Managing members needs the users:write permission.",
         comment:
-          "Reason a members action isn’t available. users:write is a permission key and stays untranslated.",
+          "Reason a members action isn't available. users:write is a permission key and stays untranslated.",
       }),
       needsRevoke: t({
         id: "members.needs-revoke",
         message: "Revoking sessions needs the sessions:revoke permission.",
         comment:
-          "Reason the revoke sessions action isn’t available. sessions:revoke is a permission key and stays untranslated.",
+          "Reason the revoke sessions action isn't available. sessions:revoke is a permission key and stays untranslated.",
       }),
       selfRemove: t({
         id: "members.self-remove",
         message:
-          "You can’t remove yourself. Another member with the Admin role can remove you.",
+          "You can't remove yourself. Another member with the Admin role can remove you.",
         comment:
-          "Reason Remove member isn’t available on the row of the person who is signed in.",
+          "Reason Remove member isn't available on the row of the person who is signed in.",
       }),
       soleAdmin: t({
         id: "members.sole-admin",
@@ -119,7 +119,7 @@ export function useMembersMessages() {
       copyEmail: t({
         id: "members.copy-email",
         message: "Copy email",
-        comment: "Menu item and button that copy a member’s email address.",
+        comment: "Menu item and button that copy a member's email address.",
       }),
       copiedEmail: t({
         id: "members.copied-email",
@@ -128,7 +128,7 @@ export function useMembersMessages() {
       }),
       copyFailed: t({
         id: "members.copy-failed",
-        message: "Couldn’t copy the email. Select it and copy it yourself.",
+        message: "Couldn't copy the email. Select it and copy it yourself.",
         comment:
           "Notification when copying the email address to the clipboard failed.",
       }),
@@ -154,7 +154,7 @@ export function useMembersMessages() {
         id: "members.copy-id",
         message: "Copy member ID",
         comment:
-          "Accessible name of the button that copies a member’s identifier.",
+          "Accessible name of the button that copies a member's identifier.",
       }),
 
       // Toolbar and table.
@@ -248,12 +248,12 @@ export function useMembersMessages() {
       colMember: t({
         id: "members.col-member",
         message: "Member",
-        comment: "Table column header: the member’s email address.",
+        comment: "Table column header: the member's email address.",
       }),
       colRole: t({
         id: "members.col-role",
         message: "Role",
-        comment: "Table column header: the member’s role.",
+        comment: "Table column header: the member's role.",
       }),
       colActive: t({
         id: "members.col-active",
@@ -327,7 +327,7 @@ export function useMembersMessages() {
           return t({
             id: "members.provider.sso",
             message: "Single sign-on",
-            comment: "Sign-in method: the organization’s single sign-on.",
+            comment: "Sign-in method: the organization's single sign-on.",
           });
         // An unknown provider id from the server, shown as written.
         return provider.charAt(0).toUpperCase() + provider.slice(1);
@@ -371,7 +371,7 @@ export function useMembersMessages() {
           id: "members.seats",
           message: `${{ used: format.number(used) }} of ${plural(max, { one: "# member", other: "# members" })}`,
           comment:
-            "Header chip: members in use out of the number the plan includes. The first placeholder is the members in use, the second the plan’s limit with the noun.",
+            "Header chip: members in use out of the number the plan includes. The first placeholder is the members in use, the second the plan's limit with the noun.",
         }),
       seatsNote: t({
         id: "members.seats-note",
@@ -388,7 +388,7 @@ export function useMembersMessages() {
               "Your plan includes # members, and that member limit is reached. Remove a member or revoke an invite, or ask an organization owner about your plan.",
           }),
           comment:
-            "Reason Add member isn’t available. The number is the plan’s member limit. A plan is what an organization may use: Free, Team or Enterprise.",
+            "Reason Add member isn't available. The number is the plan's member limit. A plan is what an organization may use: Free, Team or Enterprise.",
         }),
       truncated: (n: number) =>
         t({
@@ -441,14 +441,14 @@ export function useMembersMessages() {
       loadFailed: (reason: string) =>
         t({
           id: "members.load-failed",
-          message: `Couldn’t load members. ${{ reason }}`,
+          message: `Couldn't load members. ${{ reason }}`,
           comment:
             "Error shown in place of the member table. The placeholder is a sentence saying why and what to do.",
         }),
       notFoundTitle: t({
         id: "members.not-found.title",
-        message: "That member isn’t in this tenant",
-        comment: "Heading when the member in the address isn’t in this tenant.",
+        message: "That member isn't in this tenant",
+        comment: "Heading when the member in the address isn't in this tenant.",
       }),
       notFoundDescription: t({
         id: "members.not-found.description",
@@ -467,12 +467,12 @@ export function useMembersMessages() {
         id: "members.invites.heading",
         message: "Pending invites",
         comment:
-          "Heading of the section listing invites that haven’t been used.",
+          "Heading of the section listing invites that haven't been used.",
       }),
       invitesDescription: t({
         id: "members.invites.description",
         message:
-          "An invite lets a GitHub username sign in to this tenant with a role. It’s used when that person first signs in to kurra with GitHub, and it expires after 14 days.",
+          "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to kurra with GitHub, and it expires after 14 days.",
         comment:
           "Description under the Pending invites heading. kurra is the product name and stays untranslated.",
       }),
@@ -505,7 +505,7 @@ export function useMembersMessages() {
         id: "members.invites.inviter-unknown",
         message: "Removed or not loaded",
         comment:
-          "Shown in the Invited by column when the person who made the invite isn’t known, because they were removed or aren’t in the loaded list.",
+          "Shown in the Invited by column when the person who made the invite isn't known, because they were removed or aren't in the loaded list.",
       }),
       revokeInvite: t({
         id: "members.invites.revoke",
@@ -530,7 +530,7 @@ export function useMembersMessages() {
       revokeInviteConsequence: t({
         id: "members.invites.revoke-consequence",
         message:
-          "You can’t undo this, but you can invite the same GitHub username again.",
+          "You can't undo this, but you can invite the same GitHub username again.",
         comment: "Consequence in the revoke invite confirmation.",
       }),
       revokedInvite: (login: string) =>
@@ -543,7 +543,7 @@ export function useMembersMessages() {
       revokeInviteFailed: (login: string, reason: string) =>
         t({
           id: "members.invites.revoke-failed",
-          message: `Couldn’t revoke the invite for ${{ login }}. ${{ reason }}`,
+          message: `Couldn't revoke the invite for ${{ login }}. ${{ reason }}`,
           comment:
             "Error in the revoke invite confirmation. The first placeholder is the GitHub username, the second a sentence saying why and what to do.",
         }),
@@ -556,7 +556,7 @@ export function useMembersMessages() {
       invitesFailed: (reason: string) =>
         t({
           id: "members.invites.load-failed",
-          message: `Couldn’t load pending invites. ${{ reason }}`,
+          message: `Couldn't load pending invites. ${{ reason }}`,
           comment:
             "Error shown in place of the pending invites. The placeholder is a sentence saying why and what to do.",
         }),
@@ -565,41 +565,41 @@ export function useMembersMessages() {
       drawerDescription: t({
         id: "members.drawer.description",
         message: "Role, activity, sessions, and tokens of this member",
-        comment: "Description under the member’s email in the details panel.",
+        comment: "Description under the member's email in the details panel.",
       }),
       factEmail: t({
         id: "members.drawer.fact-email",
         message: "Email",
-        comment: "Label of the member’s email address in the details panel.",
+        comment: "Label of the member's email address in the details panel.",
       }),
       factName: t({
         id: "members.drawer.fact-name",
         message: "Name",
         comment:
-          "Label of the member’s display name and GitHub username in the details panel.",
+          "Label of the member's display name and GitHub username in the details panel.",
       }),
       factStatus: t({
         id: "members.drawer.fact-status",
         message: "Status",
-        comment: "Label of the member’s status in the details panel.",
+        comment: "Label of the member's status in the details panel.",
       }),
       factRole: t({
         id: "members.drawer.fact-role",
         message: "Role",
-        comment: "Label of the member’s role in the details panel.",
+        comment: "Label of the member's role in the details panel.",
       }),
       viewRole: t({
         id: "members.drawer.view-role",
         message: "View role details",
         comment:
-          "Link from a member’s role to the Roles page, where the role’s permissions are listed.",
+          "Link from a member's role to the Roles page, where the role's permissions are listed.",
       }),
       roleNotLinked: t({
         id: "members.drawer.role-not-linked",
         message:
           "Role details need the roles:read permission and the Enterprise plan.",
         comment:
-          "Shown instead of the role link when the Roles page can’t be opened. roles:read is a permission key and stays untranslated. Enterprise is a plan name.",
+          "Shown instead of the role link when the Roles page can't be opened. roles:read is a permission key and stays untranslated. Enterprise is a plan name.",
       }),
       factActive: t({
         id: "members.drawer.fact-active",
@@ -632,13 +632,13 @@ export function useMembersMessages() {
       factId: t({
         id: "members.drawer.fact-id",
         message: "Member ID",
-        comment: "Label of the member’s identifier.",
+        comment: "Label of the member's identifier.",
       }),
       sessionsHeading: t({
         id: "members.drawer.sessions-heading",
         message: "Active sessions",
         comment:
-          "Label of the member’s signed-in browsers in the details panel.",
+          "Label of the member's signed-in browsers in the details panel.",
       }),
       sessionsNone: t({
         id: "members.drawer.sessions-none",
@@ -648,17 +648,17 @@ export function useMembersMessages() {
       sessionsLoading: t({
         id: "members.drawer.sessions-loading",
         message: "Loading sessions",
-        comment: "Shown while the member’s sessions load.",
+        comment: "Shown while the member's sessions load.",
       }),
       sessionsError: t({
         id: "members.drawer.sessions-error",
-        message: "Couldn’t load sessions. Reopen the member to try again.",
-        comment: "Shown when the member’s sessions fail to load.",
+        message: "Couldn't load sessions. Reopen the member to try again.",
+        comment: "Shown when the member's sessions fail to load.",
       }),
       sessionsUnavailable: t({
         id: "members.drawer.sessions-unavailable",
         message:
-          "This kurra deployment doesn’t keep browser sessions, so none are listed.",
+          "This kurra deployment doesn't keep browser sessions, so none are listed.",
         comment:
           "Shown when the server has no session list. kurra is the product name and stays untranslated.",
       }),
@@ -667,7 +667,7 @@ export function useMembersMessages() {
         t({
           id: "members.drawer.session-unknown",
           message: "Unknown browser",
-          comment: "Name of a session whose browser couldn’t be identified.",
+          comment: "Name of a session whose browser couldn't be identified.",
         }),
       sessionSeen: t({
         id: "members.drawer.session-seen",
@@ -702,7 +702,7 @@ export function useMembersMessages() {
       endSessionFailed: (reason: string) =>
         t({
           id: "members.drawer.end-session-failed",
-          message: `Couldn’t revoke the session. ${{ reason }}`,
+          message: `Couldn't revoke the session. ${{ reason }}`,
           comment:
             "Error notification. The placeholder is a sentence saying why and what to do.",
         }),
@@ -726,14 +726,14 @@ export function useMembersMessages() {
             other: "# active tokens",
           }),
           comment:
-            "Number of tokens attributed to the member that haven’t expired or been revoked.",
+            "Number of tokens attributed to the member that haven't expired or been revoked.",
         }),
       tokenItem: (name: string, role: string) =>
         t({
           id: "members.drawer.token-item",
           message: `${{ name }} (${{ role }})`,
           comment:
-            "A token in the member’s list. The first placeholder is the token name, the second the token’s role name.",
+            "A token in the member's list. The first placeholder is the token name, the second the token's role name.",
         }),
       tokensNone: t({
         id: "members.drawer.tokens-none",
@@ -748,12 +748,12 @@ export function useMembersMessages() {
       tokensLoading: t({
         id: "members.drawer.tokens-loading",
         message: "Loading tokens",
-        comment: "Shown while the member’s tokens load.",
+        comment: "Shown while the member's tokens load.",
       }),
       tokensError: t({
         id: "members.drawer.tokens-error",
-        message: "Couldn’t load tokens. Reopen the member to try again.",
-        comment: "Shown when the member’s tokens fail to load.",
+        message: "Couldn't load tokens. Reopen the member to try again.",
+        comment: "Shown when the member's tokens fail to load.",
       }),
       tokensNeedRead: t({
         id: "members.drawer.tokens-need-read",
@@ -814,7 +814,7 @@ export function useMembersMessages() {
       emailHelp: t({
         id: "members.add.email-help",
         message:
-          "Creates the member now and sends no message. It doesn’t invite them to sign in.",
+          "Creates the member now and sends no message. It doesn't invite them to sign in.",
         comment:
           "Help text under the email field. It states that adding by email sends nothing and gives no way to sign in.",
       }),
@@ -853,7 +853,7 @@ export function useMembersMessages() {
         id: "members.add.github-invalid",
         message:
           "Use only letters, numbers, and single hyphens, up to 39 characters.",
-        comment: "Error under the GitHub username field when it isn’t valid.",
+        comment: "Error under the GitHub username field when it isn't valid.",
       }),
       emailRequired: t({
         id: "members.add.email-required",
@@ -863,7 +863,7 @@ export function useMembersMessages() {
       emailInvalid: t({
         id: "members.add.email-invalid",
         message: "Enter an email address like name@example.com.",
-        comment: "Error under the email field when it isn’t a valid address.",
+        comment: "Error under the email field when it isn't a valid address.",
       }),
       emailTooLong: (max: number) =>
         t({
@@ -910,16 +910,16 @@ export function useMembersMessages() {
       addFailed: (reason: string) =>
         t({
           id: "members.add.failed",
-          message: `Couldn’t add the member. ${{ reason }}`,
+          message: `Couldn't add the member. ${{ reason }}`,
           comment:
             "Error in the Add member dialog. The placeholder is a sentence saying why and what to do.",
         }),
       quotaExceeded: t({
         id: "members.add.quota-exceeded",
         message:
-          "Your plan’s member limit is reached. Remove a member or revoke an invite, or ask an organization owner about your plan.",
+          "Your plan's member limit is reached. Remove a member or revoke an invite, or ask an organization owner about your plan.",
         comment:
-          "Error in the Add member dialog when the plan’s member limit is used up. Pending invites count toward the limit.",
+          "Error in the Add member dialog when the plan's member limit is used up. Pending invites count toward the limit.",
       }),
       addForbidden: t({
         id: "members.add.forbidden",
@@ -930,18 +930,18 @@ export function useMembersMessages() {
       roleNotSet: (email: string) =>
         t({
           id: "members.add.role-not-set",
-          message: `Added ${{ email }} with the Read only role, but kurra couldn’t set the role you chose. Change the role in their details.`,
+          message: `Added ${{ email }} with the Read only role, but kurra couldn't set the role you chose. Change the role in their details.`,
           comment:
-            "Notification when the member was added but the chosen role wasn’t applied. The placeholder is the email address. Read only is a role name.",
+            "Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Read only is a role name.",
         }),
       roleInvalid: t({
         id: "members.add.role-invalid",
-        message: "That role isn’t available in this tenant.",
-        comment: "Error under the role field when the role doesn’t exist.",
+        message: "That role isn't available in this tenant.",
+        comment: "Error under the role field when the role doesn't exist.",
       }),
       roleBeyondYou: t({
         id: "members.add.role-beyond-you",
-        message: "That role has permissions you don’t have.",
+        message: "That role has permissions you don't have.",
         comment:
           "Error under the role field when the role grants permissions the person choosing lacks.",
       }),
@@ -949,25 +949,25 @@ export function useMembersMessages() {
         t({
           id: "members.escalation-grant",
           message: plural(n, {
-            0: "You can’t grant a role with permissions you don’t have. Choose a different role, or ask someone who has them.",
-            one: "You can’t grant a role with a permission you don’t have. Choose a different role, or ask someone who has this permission:",
+            0: "You can't grant a role with permissions you don't have. Choose a different role, or ask someone who has them.",
+            one: "You can't grant a role with a permission you don't have. Choose a different role, or ask someone who has this permission:",
             other:
-              "You can’t grant a role with permissions you don’t have. Choose a different role, or ask someone who has these permissions:",
+              "You can't grant a role with permissions you don't have. Choose a different role, or ask someone who has these permissions:",
           }),
           comment:
-            "Error when a role can’t be given because it grants permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.",
+            "Error when a role can't be given because it grants permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.",
         }),
       escalationModify: (n: number) =>
         t({
           id: "members.escalation-modify",
           message: plural(n, {
-            0: "You can’t change or remove a member whose role has permissions you don’t have. Ask someone who has them to make this change.",
-            one: "You can’t change or remove a member whose role has a permission you don’t have. Ask someone who has this permission to make this change:",
+            0: "You can't change or remove a member whose role has permissions you don't have. Ask someone who has them to make this change.",
+            one: "You can't change or remove a member whose role has a permission you don't have. Ask someone who has this permission to make this change:",
             other:
-              "You can’t change or remove a member whose role has permissions you don’t have. Ask someone who has these permissions to make this change:",
+              "You can't change or remove a member whose role has permissions you don't have. Ask someone who has these permissions to make this change:",
           }),
           comment:
-            "Error when a member can’t be changed or removed because their role has permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.",
+            "Error when a member can't be changed or removed because their role has permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.",
         }),
 
       // Change role dialog.
@@ -976,7 +976,7 @@ export function useMembersMessages() {
           id: "members.change-role.title",
           message: `Change role for ${{ email }}`,
           comment:
-            "Heading of the dialog that gives a member a different role. The placeholder is the member’s email address.",
+            "Heading of the dialog that gives a member a different role. The placeholder is the member's email address.",
         }),
       changeRoleDescription: t({
         id: "members.change-role.description",
@@ -986,24 +986,24 @@ export function useMembersMessages() {
       changeRoleSubmit: t({
         id: "members.change-role.submit",
         message: "Change role",
-        comment: "Button that saves the member’s new role. Change is a verb.",
+        comment: "Button that saves the member's new role. Change is a verb.",
       }),
       changedRole: (email: string, role: string) =>
         t({
           id: "members.change-role.toast",
           message: `Changed the role of ${{ email }} to ${{ role }}`,
           comment:
-            "Notification after a role changes. The first placeholder is the member’s email address, the second the new role name.",
+            "Notification after a role changes. The first placeholder is the member's email address, the second the new role name.",
         }),
       roleUnchanged: t({
         id: "members.change-role.unchanged",
         message: "Choose a different role.",
-        comment: "Error under the role field when the role wasn’t changed.",
+        comment: "Error under the role field when the role wasn't changed.",
       }),
       changeRoleFailed: (reason: string) =>
         t({
           id: "members.change-role.failed",
-          message: `Couldn’t change the role. ${{ reason }}`,
+          message: `Couldn't change the role. ${{ reason }}`,
           comment:
             "Error in the Change role dialog. The placeholder is a sentence saying why and what to do.",
         }),
@@ -1024,7 +1024,7 @@ export function useMembersMessages() {
         message:
           "Sessions that are already open may keep the old role until they end. Revoke their sessions to end them now.",
         comment:
-          "Note in the Change role dialog for a server that doesn’t apply the role to open sessions.",
+          "Note in the Change role dialog for a server that doesn't apply the role to open sessions.",
       }),
       roleChangeEffect: t({
         id: "members.change-role.effect",
@@ -1038,7 +1038,7 @@ export function useMembersMessages() {
           id: "members.change-role.current",
           message: `Current role: ${{ role }}`,
           comment:
-            "Help text under the role field. The placeholder is the member’s current role name.",
+            "Help text under the role field. The placeholder is the member's current role name.",
         }),
       currentRoleNone: t({
         id: "members.change-role.current-none",
@@ -1052,7 +1052,7 @@ export function useMembersMessages() {
           id: "members.revoke-sessions.title",
           message: `Revoke sessions for ${{ email }}?`,
           comment:
-            "Heading of the confirmation to revoke every session of a member. The placeholder is the member’s email address.",
+            "Heading of the confirmation to revoke every session of a member. The placeholder is the member's email address.",
         }),
       revokeSessionsEffect: t({
         id: "members.revoke-sessions.effect",
@@ -1062,33 +1062,33 @@ export function useMembersMessages() {
       }),
       revokeSessionsConsequence: t({
         id: "members.revoke-sessions.consequence",
-        message: "Their tokens keep working. You can’t undo this.",
+        message: "Their tokens keep working. You can't undo this.",
         comment:
           "Consequence in the revoke sessions confirmation. Tokens are separate from sessions.",
       }),
       revokeSessionsConfirm: t({
         id: "members.revoke-sessions.confirm",
         message: "Revoke sessions",
-        comment: "Button that confirms revoking the member’s sessions.",
+        comment: "Button that confirms revoking the member's sessions.",
       }),
       revokedSessions: (email: string) =>
         t({
           id: "members.revoke-sessions.toast",
           message: `Sessions revoked for ${{ email }}`,
           comment:
-            "Notification after sessions are revoked. The placeholder is the member’s email address.",
+            "Notification after sessions are revoked. The placeholder is the member's email address.",
         }),
       revokeSessionsFailed: (reason: string) =>
         t({
           id: "members.revoke-sessions.failed",
-          message: `Couldn’t revoke the sessions. ${{ reason }}`,
+          message: `Couldn't revoke the sessions. ${{ reason }}`,
           comment:
             "Error in the revoke sessions confirmation. The placeholder is a sentence saying why and what to do.",
         }),
       revokeSessionsUnavailable: t({
         id: "members.revoke-sessions.unavailable",
         message:
-          "Revoking sessions isn’t available here, because this kurra deployment keeps no browser sessions.",
+          "Revoking sessions isn't available here, because this kurra deployment keeps no browser sessions.",
         comment:
           "Reason the revoke failed on a server with no session list. kurra is the product name and stays untranslated.",
       }),
@@ -1105,7 +1105,7 @@ export function useMembersMessages() {
           id: "members.remove.title",
           message: `Remove ${{ email }}?`,
           comment:
-            "Heading of the confirmation to remove a member. The placeholder is the member’s email address.",
+            "Heading of the confirmation to remove a member. The placeholder is the member's email address.",
         }),
       removeDeleteAccount: t({
         id: "members.remove.delete-account",
@@ -1117,9 +1117,9 @@ export function useMembersMessages() {
       removeNoRevoke: t({
         id: "members.remove.no-revoke",
         message:
-          "Removal doesn’t end their browser sessions or revoke their tokens. Revoke their sessions first, and revoke their tokens on the Tokens page.",
+          "Removal doesn't end their browser sessions or revoke their tokens. Revoke their sessions first, and revoke their tokens on the Tokens page.",
         comment:
-          "Consequence in the remove member confirmation on a server that doesn’t end sessions and tokens itself.",
+          "Consequence in the remove member confirmation on a server that doesn't end sessions and tokens itself.",
       }),
       removeRevokes: t({
         id: "members.remove.revokes",
@@ -1130,14 +1130,14 @@ export function useMembersMessages() {
       }),
       removeUndo: t({
         id: "members.remove.undo",
-        message: "You can’t undo this, but you can add them as a member again.",
+        message: "You can't undo this, but you can add them as a member again.",
         comment: "Consequence in the remove member confirmation.",
       }),
       removeAlsoRevoke: t({
         id: "members.remove.also-revoke",
         message: "Revoke their sessions first",
         comment:
-          "Checkbox in the remove member confirmation. When selected, kurra revokes the member’s sessions before removing them.",
+          "Checkbox in the remove member confirmation. When selected, kurra revokes the member's sessions before removing them.",
       }),
       removeConfirm: t({
         id: "members.remove.confirm",
@@ -1149,12 +1149,12 @@ export function useMembersMessages() {
           id: "members.remove.toast",
           message: `Removed ${{ email }}`,
           comment:
-            "Notification after a member is removed. The placeholder is the member’s email address.",
+            "Notification after a member is removed. The placeholder is the member's email address.",
         }),
       removeFailed: (reason: string) =>
         t({
           id: "members.remove.failed",
-          message: `Couldn’t remove the member. ${{ reason }}`,
+          message: `Couldn't remove the member. ${{ reason }}`,
           comment:
             "Error in the remove member confirmation. The placeholder is a sentence saying why and what to do.",
         }),

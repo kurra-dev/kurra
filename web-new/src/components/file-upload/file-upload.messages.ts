@@ -79,7 +79,7 @@ export function useFileUploadMessages(): FileUploadMessages {
       fileWrongType: (accept) =>
         t({
           id: "file-upload.file-wrong-type",
-          message: `This file type isn’t accepted. Use ${{ types: format.list(accept, { type: "disjunction" }) }}.`,
+          message: `This file type isn't accepted. Use ${{ types: format.list(accept, { type: "disjunction" }) }}.`,
           comment:
             "Error on a file that was not added because of its type. The placeholder is a list of allowed extensions or types joined with or, for example .zip or .tgz.",
         }),
@@ -150,17 +150,17 @@ export function useFileUploadMessages(): FileUploadMessages {
       failedAnnouncement: (name, reason) =>
         reason
           ? t({
-              id: "file-upload.failed-announcement-with-reason",
-              message: `Couldn’t upload ${name}. ${reason}`,
-              comment:
-                "Announced to screen readers when an upload fails. The first placeholder is the file name. The second is the reason, a full sentence.",
-            })
+            id: "file-upload.failed-announcement-with-reason",
+            message: `Couldn't upload ${name}. ${reason}`,
+            comment:
+              "Announced to screen readers when an upload fails. The first placeholder is the file name. The second is the reason, a full sentence.",
+          })
           : t({
-              id: "file-upload.failed-announcement",
-              message: `Couldn’t upload ${name}.`,
-              comment:
-                "Announced to screen readers when an upload fails and no reason is known. The placeholder is the file name.",
-            }),
+            id: "file-upload.failed-announcement",
+            message: `Couldn't upload ${name}.`,
+            comment:
+              "Announced to screen readers when an upload fails and no reason is known. The placeholder is the file name.",
+          }),
       uploadFailed: t({
         id: "file-upload.upload-failed",
         message: "Try again.",

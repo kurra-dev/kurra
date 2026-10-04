@@ -47,7 +47,7 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
         id: "package-browser.search-placeholder-short",
         message: "Search packages",
         comment:
-          "Placeholder of the search field, used when the longer one doesn’t fit.",
+          "Placeholder of the search field, used when the longer one doesn't fit.",
       }),
       searchLabel: t({
         id: "package-browser.search-label",
@@ -98,19 +98,19 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
       resultCount: (count, more = false) =>
         more
           ? t({
-              id: "package-browser.result-count-more",
-              message: plural(count, {
-                one: "#+ package",
-                other: "#+ packages",
-              }),
-              comment:
-                "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
-            })
-          : t({
-              id: "package-browser.result-count",
-              message: plural(count, { one: "# package", other: "# packages" }),
-              comment: "Count of packages above the results.",
+            id: "package-browser.result-count-more",
+            message: plural(count, {
+              one: "#+ package",
+              other: "#+ packages",
             }),
+            comment:
+              "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
+          })
+          : t({
+            id: "package-browser.result-count",
+            message: plural(count, { one: "# package", other: "# packages" }),
+            comment: "Count of packages above the results.",
+          }),
       countAnnouncement: (count) =>
         t({
           id: "package-browser.count-announcement",
@@ -140,7 +140,7 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
       }),
       errorTitle: t({
         id: "package-browser.error-title",
-        message: "Couldn’t load packages",
+        message: "Couldn't load packages",
         comment:
           "Title of the error shown when the package search fails. The reason follows it.",
       }),
@@ -220,9 +220,9 @@ export function useColdStartMessages(): ColdStartMessages {
     () => ({
       loadError: t({
         id: "package-browser.cold-start.load-error",
-        message: "Couldn’t check this tenant’s setup. Try again.",
+        message: "Couldn't check this tenant's setup. Try again.",
         comment:
-          "Error in the first-use checklist when checking the tenant’s registries, tokens or bucket fails. A tenant is a team or business unit.",
+          "Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.",
       }),
       bucketTitle: t({
         id: "package-browser.cold-start.bucket-title",
@@ -240,7 +240,7 @@ export function useColdStartMessages(): ColdStartMessages {
       bucketAction: t({
         id: "package-browser.cold-start.bucket-action",
         message: "Connect bucket",
-        comment: "Button that opens the tenant’s bucket settings.",
+        comment: "Button that opens the tenant's bucket settings.",
       }),
     }),
     [t],

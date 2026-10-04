@@ -200,7 +200,7 @@ export function useDatetimePickerMessages(): DateTimePickerMessages {
       endInFuture: (example, zone) =>
         t({
           id: "datetime-picker.end-in-future",
-          message: `The end can’t be in the future. For example, ${example} ${zone}.`,
+          message: `The end can't be in the future. For example, ${example} ${zone}.`,
           comment:
             "Validation message when the end of a range is later than now. The first placeholder is an example date and time that would work. The second is the time zone, for example UTC.",
         }),
@@ -215,8 +215,8 @@ export function useDatetimePickerMessages(): DateTimePickerMessages {
         t({
           id: "datetime-picker.beyond-retention",
           message: plural(days, {
-            one: "The range can’t be longer than # day.",
-            other: "The range can’t be longer than # days.",
+            one: "The range can't be longer than # day.",
+            other: "The range can't be longer than # days.",
           }),
           comment:
             "Validation message when a date range is longer than the allowed number of days.",

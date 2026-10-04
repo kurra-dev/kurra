@@ -115,7 +115,7 @@ msgstr ""
 msgid "breadcrumbs.show-more-label"
 msgstr ""
 
-#. Bulk action button that shows how many rows it affects. The first placeholder is the action’s own label, a verb, for example Allow, so the result reads Allow (12).
+#. Bulk action button that shows how many rows it affects. The first placeholder is the action's own label, a verb, for example Allow, so the result reads Allow (12).
 #. js-lingui-explicit-id
 #: src/components/bulk-bar/bulk-bar.messages.ts
 msgid "bulk-bar.action-with-count"
@@ -703,7 +703,7 @@ msgstr ""
 msgid "copy-control.copy-short"
 msgstr ""
 
-#. Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn’t copy digest.
+#. Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn't copy digest.
 #. js-lingui-explicit-id
 #: src/components/copy-control/copy-control.messages.ts
 msgid "copy-control.failed-announcement"
@@ -799,7 +799,7 @@ msgstr ""
 msgid "data-grid.actions-header"
 msgstr ""
 
-#. Column chooser entry for a column that can’t be hidden. The placeholder is the column header.
+#. Column chooser entry for a column that can't be hidden. The placeholder is the column header.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.always-shown-label"
@@ -823,7 +823,7 @@ msgstr ""
 msgid "data-grid.edit-row-label"
 msgstr ""
 
-#. Title of the sheet that edits one row on a narrow screen. The placeholder is the row’s name.
+#. Title of the sheet that edits one row on a narrow screen. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.editor-title"
@@ -847,7 +847,7 @@ msgstr ""
 msgid "data-grid.hidden-columns"
 msgstr ""
 
-#. Screen reader text while the grid’s rows load.
+#. Screen reader text while the grid's rows load.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.loading-label"
@@ -889,7 +889,7 @@ msgstr ""
 msgid "data-grid.reset-columns-label"
 msgstr ""
 
-#. Accessible name of the drag handle that changes a column’s width. The placeholder is the column header.
+#. Accessible name of the drag handle that changes a column's width. The placeholder is the column header.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.resize-label"
@@ -919,7 +919,7 @@ msgstr ""
 msgid "data-grid.select-all-label"
 msgstr ""
 
-#. Accessible name of a row checkbox. The placeholder is the row’s name.
+#. Accessible name of a row checkbox. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.select-row-label"
@@ -1147,7 +1147,7 @@ msgstr ""
 msgid "destructive-confirm.name-matches"
 msgstr ""
 
-#. Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object’s own name, which stays unchanged.
+#. Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object's own name, which stays unchanged.
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
 msgid "destructive-confirm.title"
@@ -1159,7 +1159,7 @@ msgstr ""
 msgid "destructive-confirm.typed-hint"
 msgstr ""
 
-#. Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object’s name. Keep the placeholder text unchanged.
+#. Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object's name. Keep the placeholder text unchanged.
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
 msgid "destructive-confirm.typed-label"
@@ -1501,13 +1501,13 @@ msgstr ""
 msgid "filter-bulk.clear-selection"
 msgstr ""
 
-#. Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions.
+#. Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions.
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.confirm-label"
 msgstr ""
 
-#. Title of the dialog that confirms a bulk action. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions?
+#. Title of the dialog that confirms a bulk action. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions?
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.confirm-title"
@@ -1525,7 +1525,7 @@ msgstr ""
 msgid "filter-bulk.filters-label"
 msgstr ""
 
-#. Title of the panel that holds the filters that don’t fit in the toolbar. Filter is a noun.
+#. Title of the panel that holds the filters that don't fit in the toolbar. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.more-filters-label"
@@ -3865,7 +3865,7 @@ msgstr ""
 msgid "table.clear-filters-label"
 msgstr ""
 
-#. Accessible name of the button that collapses an expanded table row. The placeholder is the row’s name.
+#. Accessible name of the button that collapses an expanded table row. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.collapse-row-label"
@@ -3877,19 +3877,19 @@ msgstr ""
 msgid "table.column-chooser-label"
 msgstr ""
 
-#. Reason shown next to a column in the column menu that can’t be hidden.
+#. Reason shown next to a column in the column menu that can't be hidden.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.column-required-reason"
 msgstr ""
 
-#. Screen reader only name of the column that holds each row’s expand button.
+#. Screen reader only name of the column that holds each row's expand button.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.details-header"
 msgstr ""
 
-#. Accessible name of the button that expands a table row. The placeholder is the row’s name.
+#. Accessible name of the button that expands a table row. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.expand-row-label"
@@ -3925,7 +3925,7 @@ msgstr ""
 msgid "table.select-header"
 msgstr ""
 
-#. Accessible name of a row checkbox. The placeholder is the row’s name, for example a package and version.
+#. Accessible name of a row checkbox. The placeholder is the row's name, for example a package and version.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.select-row-label"
@@ -3961,19 +3961,19 @@ msgstr ""
 msgid "tabs.attention-name"
 msgstr ""
 
-#. Accessible name of a tab the reader can’t use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.
+#. Accessible name of a tab the reader can't use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.locked-name"
 msgstr ""
 
-#. Visible label of the button that opens a menu with the tabs that don’t fit in the tab bar.
+#. Visible label of the button that opens a menu with the tabs that don't fit in the tab bar.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.more"
 msgstr ""
 
-#. Accessible name of the button that opens the menu of tabs that don’t fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.
+#. Accessible name of the button that opens the menu of tabs that don't fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.more-label"
@@ -4195,7 +4195,7 @@ msgstr ""
 msgid "toolbar.filters-drawer-title"
 msgstr ""
 
-#. Button that opens the panel with the filters that don’t fit in the toolbar. Filter is a noun.
+#. Button that opens the panel with the filters that don't fit in the toolbar. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.filters-label"
@@ -4213,13 +4213,13 @@ msgstr ""
 msgid "toolbar.more-applied-text"
 msgstr ""
 
-#. Accessible name of the icon button that opens a menu with the sort and the actions that don’t fit in the toolbar.
+#. Accessible name of the icon button that opens a menu with the sort and the actions that don't fit in the toolbar.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.more-label"
 msgstr ""
 
-#. Accessible name of the button that removes one applied filter. The placeholder is the filter’s own label, for example Ecosystem: npm. Filter is a noun.
+#. Accessible name of the button that removes one applied filter. The placeholder is the filter's own label, for example Ecosystem: npm. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.remove-filter-label"

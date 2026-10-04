@@ -53,7 +53,7 @@ export function useSettingsRowMessages(): SettingsRowMessages {
       resetTooltip: (value) =>
         t({
           id: "settings-row.reset-tooltip",
-          message: `Resets to the organization’s value: ${value}`,
+          message: `Resets to the organization's value: ${value}`,
           comment:
             "Tooltip on the reset button. The placeholder is the organization's current value, for example 30 days.",
         }),

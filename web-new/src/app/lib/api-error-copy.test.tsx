@@ -63,6 +63,6 @@ describe("useApiErrorCopy", () => {
 
   it("reads from the catalog in the pseudo-locale", async () => {
     const copy = await copyFor(new APIError(404, "not_found", "x"), "en-XA");
-    expect(copy.reason).not.toMatch(/^It doesn’t exist/);
+    expect(copy.reason).not.toMatch(/^It doesn't exist/);
   });
 });

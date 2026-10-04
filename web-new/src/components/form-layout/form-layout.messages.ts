@@ -34,7 +34,7 @@ export function useFormLayoutMessages(): FormLayoutMessages {
       guardDescription: t({
         id: "form-layout.guard-description",
         message:
-          "Your changes haven’t been saved. Discarding them can’t be undone.",
+          "Your changes haven't been saved. Discarding them can't be undone.",
         comment:
           "Body of the question shown when someone tries to leave a form with unsaved changes.",
       }),

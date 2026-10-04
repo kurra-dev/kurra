@@ -162,17 +162,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -367,7 +367,7 @@ describe("Mirrors: search and filters", () => {
       ]),
     );
     expect(
-      within(rowOf(t, "Gone crates")).getAllByText(/can’t be restored/).length,
+      within(rowOf(t, "Gone crates")).getAllByText(/can't be restored/).length,
     ).toBeGreaterThan(0);
   });
 
@@ -394,7 +394,7 @@ describe("Mirrors: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can’t view mirrors"),
+      await screen.findByText("You can't view mirrors"),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/requires the upstreams:read permission/),
@@ -406,7 +406,7 @@ describe("Mirrors: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 403 } }));
     renderPage();
     expect(
-      await screen.findByText("You can’t view mirrors"),
+      await screen.findByText("You can't view mirrors"),
     ).toBeInTheDocument();
   });
 
@@ -414,7 +414,7 @@ describe("Mirrors: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 500 } }));
     const first = renderPage();
     expect(
-      await screen.findByText(/^Couldn’t load mirrors\. /, undefined, {
+      await screen.findByText(/^Couldn't load mirrors\. /, undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
@@ -426,7 +426,7 @@ describe("Mirrors: states", () => {
     stubRegistriesApi(world({ listStatus: { removed: 500 } }));
     renderPage(admin, { state: "active,removed" });
     expect(
-      await screen.findByText("Couldn’t load the Removed mirrors.", undefined, {
+      await screen.findByText("Couldn't load the Removed mirrors.", undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
@@ -723,7 +723,7 @@ describe("Mirrors: add", () => {
       await within(dialog).findByText(/no registry base domain configured/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/That upstream credential doesn’t exist/),
+      within(dialog).getByText(/That upstream credential doesn't exist/),
     ).toBeInTheDocument();
   });
 
@@ -758,7 +758,7 @@ describe("Mirrors: detail drawer", () => {
     );
     expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
     expect(drawer).toHaveTextContent(
-      "You can’t change it, and kurra never reuses it.",
+      "You can't change it, and kurra never reuses it.",
     );
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(
@@ -828,7 +828,7 @@ describe("Mirrors: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { mirror: "gone-for-good" });
     expect(
-      await screen.findByText("Couldn’t find that mirror"),
+      await screen.findByText("Couldn't find that mirror"),
     ).toBeInTheDocument();
   });
 });
@@ -897,7 +897,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
       await within(drawer).findByText(
-        /aren’t available on this kurra deployment/,
+        /aren't available on this kurra deployment/,
       ),
     ).toBeInTheDocument();
     first.unmount();
@@ -921,7 +921,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      await within(drawer).findByText(/saved, but kurra doesn’t enforce them/),
+      await within(drawer).findByText(/saved, but kurra doesn't enforce them/),
     ).toBeInTheDocument();
   });
 });
@@ -1091,7 +1091,7 @@ describe("Mirrors: remove, restore and purge", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-              "/api/v1/tenants/t1/registries/hub" &&
+            "/api/v1/tenants/t1/registries/hub" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),
@@ -1114,7 +1114,7 @@ describe("Mirrors: remove, restore and purge", () => {
       within(dialog).getByRole("button", { name: "Remove mirror" }),
     );
     expect(
-      await within(dialog).findByText(/Couldn’t remove Debian/),
+      await within(dialog).findByText(/Couldn't remove Debian/),
     ).toBeInTheDocument();
   });
 
@@ -1172,7 +1172,7 @@ describe("Mirrors: remove, restore and purge", () => {
     );
     expect(
       await screen.findByText(
-        /Retention has ended, so this registry can’t be restored/,
+        /Retention has ended, so this registry can't be restored/,
       ),
     ).toBeInTheDocument();
   });
@@ -1182,7 +1182,7 @@ describe("Mirrors: remove, restore and purge", () => {
     const { user } = renderPage(admin, { state: "removed" });
     await openMenu(user, "Old index", "Purge content");
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("You can’t undo this.");
+    expect(dialog).toHaveTextContent("You can't undo this.");
     expect(dialog).toHaveTextContent("slug old-index stays taken");
     await user.type(within(dialog).getByRole("textbox"), "Old index");
     await user.click(
@@ -1236,7 +1236,7 @@ describe("Mirrors: remove, restore and purge", () => {
     );
     expect(
       await within(dialog).findByText(
-        /can’t delete a registry’s content, so nothing was purged/,
+        /can't delete a registry's content, so nothing was purged/,
       ),
     ).toBeInTheDocument();
   });
