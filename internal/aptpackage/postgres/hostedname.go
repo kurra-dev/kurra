@@ -29,7 +29,7 @@ func (s *Store) FindHostedName(ctx context.Context, tenantID string, globs []str
 	err := s.db.NewRaw(`SELECT p.tenant_id, p.registry_id, p.name FROM apt_packages p
 			JOIN tenants t ON t.id = p.tenant_id
 			WHERE t.organization_id = (SELECT organization_id FROM tenants WHERE id = ?)
-			AND p.registry_id <> ? AND p.name LIKE ANY (?)
+			AND p.registry_id <> ? AND p.purged_at IS NULL AND p.name LIKE ANY (?)
 			ORDER BY p.created_at LIMIT 1`, tenantID, excludeRegistryID, pgdialect.Array(patterns)).
 		Scan(ctx, &found.TenantID, &found.RegistryID, &found.Name)
 	if errors.Is(err, sql.ErrNoRows) {

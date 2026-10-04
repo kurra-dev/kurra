@@ -31,12 +31,7 @@ const aptDeniedMessage = "this package is, or provides, a name reserved by a hos
 // registry for the cache key, stored under the registry's prefix and carrying
 // the registry's own upstream credential.
 func aptMirrorArtifact(reg registries.Registry, name, version, path string) registry.Artifact {
-	art := registry.Artifact{
-		Ecosystem: "apt", Name: name, Version: version, Path: path,
-		RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
-	}
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
-	return art
+	return aptregistry.MirrorArtifact(reg, name, version, path)
 }
 
 // serveAptMirror serves rest, the path after the slug, from the mirror reg.

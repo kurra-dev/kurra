@@ -274,12 +274,88 @@ how a repository that stops being signed stops being trusted.
 
 A hosted registry is in **strict mode** by default: only names a reservation
 of the registry covers are accepted, and an upload of any other name is a 403
-(an admin reserves the name, or turns strict mode off). Reservation patterns
-are literal names or a literal with a trailing `*`, unique across the
-organization. Every uploaded name is also recorded in the tenant's
-ever-hosted record. A reservation cannot cover a name that another hosted apt
-registry of the organization already holds. The reservation and
-ever-hosted routes are the registry routes shared by every ecosystem.
+(an admin reserves the name, or turns strict mode off). The name is the
+`Package` field of the `.deb`'s control file, not its file name. Reservation
+patterns are package-name globs: a literal name, or a literal with `*` for any
+run of characters (`acme-*`, `lib*-acme`), over the characters Debian allows in
+a package name (lowercase letters, digits, `+`, `-`, `.`). Reservations are
+unique across the organization: two hosted registries cannot reserve
+overlapping names. A reservation cannot cover a name that another hosted apt
+registry of the organization already holds, until every version of it there is
+purged (a package that is only removed still holds its name, since it can be
+restored). The reservation, override and ever-hosted routes are the registry
+routes shared by every ecosystem. Every refusal, and every upload, is audited
+(`hosted.refused`, `hosted.publish`).
+
+### The ever-hosted record
+
+Once a package is listed in a suite, its name is recorded in the tenant's
+ever-hosted record, after the listing and not inside it: the record is another
+store, and a failed upload must not leave a name behind. Recording is
+idempotent and is tried three times; if it still fails the upload stands (the
+package is already served) and `ever_hosted.record_failed` is audited. A re-run
+of the same upload is a 409 for the package and records the name again, so a
+failed record heals.
+
+The record feeds the mirror deny list (see [The deny list](#the-deny-list)):
+after `kurra-hello` is uploaded, the tenant's mirrors answer 403 for its
+`.deb`, a cached copy included, and no other tenant's mirror is affected. A
+name leaves the record by an audited release (`DELETE .../ever-hosted`), which
+needs every version of the name purged in every hosted apt registry of the
+tenant or an explicit confirmation, and is allowed under a lapsed license.
+
+### Uploading a name a mirror already lists
+
+Publishing or reserving a name that a mirror of the tenant already serves makes
+every mirror of the tenant refuse that public package. So before the first
+upload of a name (a name already in the ever-hosted record, or carrying an
+override, is not checked again), kurra looks the exact name up in the Packages
+indexes the tenant's apt mirrors hold. apt has no per-package endpoint, so the
+lookup reads what the mirror has:
+
+- the Packages indexes the mirror cached in memory when a client fetched them,
+  and the by-hash index files cached in the tenant's bucket (apt fetches an
+  index by its checksum when the suite offers `Acquire-By-Hash`);
+- before they count as the upstream's answer, the suite's `InRelease` (or
+  `Release`) is fetched live with the mirror's credential, through the same
+  upstream rate limit and backoff as a client's request. A suite the upstream
+  no longer has is ignored.
+
+A stanza whose `Package` field is exactly the name counts; a package that only
+`Provides` the name, or whose name merely starts with it, does not. If a mirror
+lists the name, the upload is a **409** naming the mirror and saying that a
+user with `registries:admin` must record a `shadow_public_override` for the
+name (`PUT /api/v1/tenants/{tenant_id}/shadow-overrides`, audited); the
+override lets the upload through, and the mirrors still refuse the name
+afterwards. If the upstream cannot be asked (an error, a timeout, a throttling
+window) the indexes the mirror holds still decide, and the 409 says the
+mirror's cache holds a record of the name. If nothing is found and an upstream
+could not be asked, the upload goes ahead and `guardrail.probe_unavailable` is
+audited. Reserving an exact name goes through the same check; a reservation
+with `*` is not checked and only warns that the mirrors will refuse everything
+it covers (`guardrail.public_prefix`).
+
+**Limits.** A mirror whose suites no client has fetched has no index to search,
+so a name that only it serves is not found; run an `apt-get update` through the
+mirror, or record the reservation before the first upload. Only indexes of
+binary packages count (Sources and Contents do not), and a mirror that cached a
+very large number of files may hold by-hash files beyond the part of its cache
+that is searched.
+
+**What apt prints.** An upload is an admin-API call, so apt is not involved in
+a refusal. After a name is hosted, a client that still asks a mirror for the
+package gets (real apt 2.6, Debian 12):
+
+```
+Err:1 http://kurra.example.com/apt/chain stable/main amd64 kurra-hello amd64 1.0-1
+  403  Forbidden [IP: 192.0.2.1 443]
+E: Failed to fetch http://kurra.example.com/apt/chain/pool/k/kurra-hello/kurra-hello_1.0-1_amd64.deb  403  Forbidden [IP: 192.0.2.1 443]
+E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+```
+
+and exit status 100, with the other packages of the transaction fetched but not
+installed. A repository that strict mode keeps a name out of simply does not
+list it: `apt-cache policy` knows nothing of the name.
 
 ## Mirrors
 
@@ -455,5 +531,7 @@ shadows a configured upstream of the same slug. Create mirrors as registries.
   version, a `.udeb` and a `.dsc`, strict mode, mirrors with and without a
   credential (a package redirected to a second host gets none), a flat
   upstream, and the 403 and pinning for a name a hosted registry published.
+  The Go tests also drive real apt through a mirror of a signed registry for
+  the public-name refusal, the override and the 403 that follows.
   **Still unverified:** apt on Ubuntu releases, and `apt-get source` against a
   mirror whose upstream offers `Sources`.

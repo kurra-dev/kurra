@@ -152,6 +152,9 @@ type env struct {
 
 	upstreamHits atomic.Int64
 
+	// namespace is set by enableNamespace.
+	namespace *namespaceWiring
+
 	clockMu sync.Mutex
 	clock   time.Time
 }

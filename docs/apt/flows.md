@@ -14,6 +14,7 @@ sequenceDiagram
     CG->>CG: stream to a temp file, sha256/sha512/md5
     CG->>CG: debfile.Parse (ar, control archive, control file), validate
     CG->>CG: strict mode: a reservation covers the name
+    CG->>CG: public-name check: is the name in a mirror's cached Packages indexes (override or ever-hosted skips it)
     CG->>S3: PutBlob {r}/apt/pool/sha256/{sha256} (no change if already there)
     CG->>ST: PublishPackageChecked(suite, component, package, file is stored?)
     Note over ST: one transaction, the registry's content lock shared,<br/>then under the suite's lock: the file is still stored,<br/>tombstone check, insert or find the package,<br/>refuse same name+version with other content,<br/>refuse a version not newer than the suite lists,<br/>list it, supersede older listings, generation + 1
