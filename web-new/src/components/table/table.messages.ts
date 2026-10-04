@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type TableMessages = {
   selectAllLabel: string;
@@ -21,7 +23,7 @@ export type TableMessages = {
   columnRequiredReason: string;
 };
 
-const number = new Intl.NumberFormat("en-US");
+const number = numberFormat();
 
 export const tableMessages: TableMessages = {
   selectAllLabel: "Select all rows on this page",

@@ -17,6 +17,7 @@ import {
   useMergedRef,
   warnOnce,
 } from "@/hooks";
+import { relativeTimeFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import "./loading-indicator.css";
@@ -289,11 +290,9 @@ const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 1],
 ];
 
+const formatter = relativeTimeFormat({ style: "narrow", numeric: "auto" });
+
 function relativeTime(then: number, now: number): string {
-  const formatter = new Intl.RelativeTimeFormat("en", {
-    style: "narrow",
-    numeric: "auto",
-  });
   const seconds = Math.round((then - now) / 1000);
   const abs = Math.abs(seconds);
   const [unit, size] = UNITS.find(([, s]) => abs >= s) ?? UNITS[3]!;

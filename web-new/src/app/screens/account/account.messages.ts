@@ -1,6 +1,8 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for the Account page. No literal text lives in the components.
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const accountMessages = {
   pageTitle: "Account",
@@ -119,7 +121,7 @@ export const accountMessages = {
   signOutOthersEffectAfter:
     " now. Every browser except this one has to sign in again.",
   otherSessionsCount: (n: number) =>
-    `${n.toLocaleString()} other ${n === 1 ? "session" : "sessions"}`,
+    `${formatNumber(n)} other ${n === 1 ? "session" : "sessions"}`,
   signOutOthersScope: "Your account",
   signOutOthersConfirm: "Sign out other sessions",
   sessionSignedOut: (device: string) => `Signed out ${device}`,

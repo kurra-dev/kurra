@@ -32,6 +32,7 @@ import {
   useMergedRef,
   warnOnce,
 } from "@/hooks";
+import { numberFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import "./table.css";
@@ -60,7 +61,7 @@ import type {
 
 const VirtualBody = lazy(() => import("./table-virtual"));
 
-const NUMBER = new Intl.NumberFormat("en-US");
+const NUMBER = numberFormat();
 const NONE: readonly string[] = [];
 const AUTO_VIRTUAL_ROWS = 200;
 const MAX_DATA_COLUMNS = 8;

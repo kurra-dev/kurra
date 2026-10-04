@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type GridMessages = {
   chooserLabel: string;
@@ -25,7 +27,7 @@ export type GridMessages = {
   loadingLabel: string;
 };
 
-const number = new Intl.NumberFormat("en-US");
+const number = numberFormat();
 const plural = (n: number, one: string, many: string) =>
   `${number.format(n)} ${n === 1 ? one : many}`;
 

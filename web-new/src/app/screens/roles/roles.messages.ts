@@ -1,6 +1,8 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for Access > Roles. No literal text lives in the components (CC-35). Sentence case.
 const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const rolesMessages = {
   pageTitle: "Roles",
@@ -87,8 +89,8 @@ export const rolesMessages = {
     `Showing the ${count(n, "permission", "permissions")} that match your search.`,
   permissionsFilterPlaceholder: "Filter the catalog",
   grantedCount: (granted: number, total: number) =>
-    `${granted.toLocaleString()} of ${total.toLocaleString()} permissions granted`,
-  groupCount: (n: number) => n.toLocaleString(),
+    `${formatNumber(granted)} of ${formatNumber(total)} permissions granted`,
+  groupCount: (n: number) => formatNumber(n),
   noPermissionMatchTitle: "No permissions match",
   noPermissionMatchDescription: "Try another word or clear the filter.",
   unknownPermission: "Not in the current catalog.",
@@ -122,18 +124,18 @@ export const rolesMessages = {
   pickerLegend: "Permissions",
   pickerFilterLabel: "Filter the catalog",
   selectedSummary: (n: number, total: number) =>
-    `${n.toLocaleString()} of ${total.toLocaleString()} selected`,
+    `${formatNumber(n)} of ${formatNumber(total)} selected`,
   groupSelect: "Select all",
   groupSelectLabel: (label: string) => `Select every ${label} permission shown`,
   groupClear: "Clear",
   groupClearLabel: (label: string) => `Clear every ${label} permission shown`,
   groupSummary: (selected: number, total: number) =>
-    `${selected.toLocaleString()} of ${total.toLocaleString()}`,
+    `${formatNumber(selected)} of ${formatNumber(total)}`,
   diffAgainstSaved: "Compared with the saved role",
   diffAgainstTemplate: (name: string) => `Compared with ${name}`,
   diffNone: "No difference.",
-  diffAdded: (n: number) => `${n.toLocaleString()} added`,
-  diffRemoved: (n: number) => `${n.toLocaleString()} removed`,
+  diffAdded: (n: number) => `${formatNumber(n)} added`,
+  diffRemoved: (n: number) => `${formatNumber(n)} removed`,
   writeWithoutRead: (keys: readonly string[]) =>
     `Grants ${keys.join(", ")} without the matching read permission. The role can change what it cannot see.`,
   beyondYours: (keys: readonly string[]) =>

@@ -5,6 +5,7 @@ import {
   DescriptionListItem,
 } from "@/components/description-list";
 import { DetailLayoutSidebar } from "@/components/detail-layout";
+import { formatNumber } from "@/lib/i18n";
 
 import type {
   ArtifactDetail,
@@ -49,7 +50,7 @@ export function ArtifactFacts({
             <Time iso={a?.last_accessed_at} />
           </DescriptionListItem>
           <DescriptionListItem term={t.pulls}>
-            {a?.download_count.toLocaleString()}
+            {a ? formatNumber(a.download_count) : undefined}
           </DescriptionListItem>
           <UpstreamFact {...source} ready={ready && !!a} />
         </DescriptionList>
@@ -121,7 +122,7 @@ export function ManifestFacts({
                 <Time iso={a.last_accessed_at} />
               </DescriptionListItem>
               <DescriptionListItem term={t.pulls}>
-                {a.download_count.toLocaleString()}
+                {formatNumber(a.download_count)}
               </DescriptionListItem>
             </>
           ) : (
@@ -207,7 +208,7 @@ export function VersionSummary({
             <Time iso={latest || undefined} />
           </DescriptionListItem>
           <DescriptionListItem term={t.totalDownloads}>
-            {total.toLocaleString()}
+            {formatNumber(total)}
           </DescriptionListItem>
           <UpstreamFact {...source} />
         </DescriptionList>

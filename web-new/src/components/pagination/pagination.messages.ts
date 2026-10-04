@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type PageSize = 25 | 50 | 100;
 
@@ -18,7 +20,7 @@ export type PaginationMessages = {
   loadError: string;
 };
 
-const number = new Intl.NumberFormat("en-US");
+const number = numberFormat();
 
 export const paginationMessages: PaginationMessages = {
   navLabel: "Pagination",

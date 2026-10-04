@@ -11,6 +11,7 @@ import {
 
 import { Icon } from "@/components/icon";
 import { useMergedRef, warnOnce } from "@/hooks";
+import { formatNumber } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { floorPercent, fillRatio, quotaState } from "./progress-meter.math";
@@ -91,7 +92,7 @@ const FORBIDDEN_HOSTS =
   '[data-slot="stat-tile"], [data-slot="toast"], [data-slot="top-bar"], [data-slot="table-cell"][data-dense]';
 const MAX_PER_PANEL = 6;
 
-const defaultFormat = (n: number) => new Intl.NumberFormat("en-US").format(n);
+const defaultFormat = (n: number) => formatNumber(n);
 
 /** Fill animates only for changes after mount, never on first render (G-33). */
 function useAnimateAfterMount(): boolean {
