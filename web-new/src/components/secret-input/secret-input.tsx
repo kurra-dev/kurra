@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import {
-  secretInputMessages,
+  useSecretInputMessages,
   type SecretInputMessages,
 } from "./secret-input.messages";
 import { relativeAge } from "./secret-input.time";
@@ -159,6 +159,7 @@ function EntryBody({
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "SecretInput value",
   });
 
@@ -220,6 +221,7 @@ function EntryBody({
     setValue(next);
   };
   const syncCaps = (event: KeyboardEvent<HTMLInputElement>) => {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- keyboard modifier name, not copy
     setCaps(event.getModifierState("CapsLock"));
   };
 
@@ -353,7 +355,7 @@ function SecretEntry({
   ...root
 }: SecretEntryProps) {
   void _variant;
-  const msg = { ...secretInputMessages, ...messages };
+  const msg = { ...useSecretInputMessages(), ...messages };
   const rootRef = useRef<HTMLDivElement>(null);
   useNestingWarning(rootRef);
   return (
@@ -415,7 +417,7 @@ function CreatedOnce({
   ...root
 }: SecretCreatedOnceProps) {
   void _variant;
-  const msg = { ...secretInputMessages, ...messages };
+  const msg = { ...useSecretInputMessages(), ...messages };
   const field = useFieldContext();
   const noticeId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -523,7 +525,7 @@ function Stored({
   ...root
 }: SecretStoredProps) {
   void _variant;
-  const msg = { ...secretInputMessages, ...messages };
+  const msg = { ...useSecretInputMessages(), ...messages };
   const rootRef = useRef<HTMLDivElement>(null);
   const setRootRef = useMergedRef<HTMLDivElement>(ref, rootRef);
   const replaceRef = useRef<HTMLButtonElement>(null);
@@ -536,6 +538,7 @@ function Stored({
     defaultValue: defaultReplacing,
     fallback: false,
     onChange: onReplacingChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "SecretInput replacing",
   });
 
