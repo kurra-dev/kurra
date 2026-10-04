@@ -39,6 +39,7 @@ const (
 	ActionUpstreamCredentialCreate   = "upstream_credential.create" //nolint:gosec // an audit action name, not a credential value
 	ActionUpstreamCredentialUpdate   = "upstream_credential.update" //nolint:gosec // ditto
 	ActionUpstreamCredentialDelete   = "upstream_credential.delete" //nolint:gosec // ditto
+	ActionUpstreamCredentialVerify   = "upstream_credential.verify" //nolint:gosec // ditto
 	ActionRegistryCreate             = "registry.create"
 	ActionRegistryUpdate             = "registry.update"
 	ActionRegistryDelete             = "registry.delete"

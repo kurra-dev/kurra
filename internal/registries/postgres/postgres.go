@@ -185,6 +185,9 @@ func (s *Store) List(ctx context.Context, tenantID string, filter registries.Lis
 	if filter.Kind != "" {
 		q = q.Where("kind = ?", string(filter.Kind))
 	}
+	if filter.UpstreamCredentialID != "" {
+		q = q.Where("upstream_credential_id = ?", filter.UpstreamCredentialID)
+	}
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
 		if err != nil {
