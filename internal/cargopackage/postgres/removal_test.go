@@ -487,7 +487,9 @@ func TestReaper_StaleClaimsOnly(t *testing.T) {
 	}
 
 	cutoff := time.Now().Add(-15 * time.Minute)
-	claims, err := e.store.ListStalePending(ctx, cutoff, 100)
+	// The limit is far above any backlog a shared database holds, so stale
+	// claims from other registries cannot crowd this registry's out.
+	claims, err := e.store.ListStalePending(ctx, cutoff, 1_000_000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +569,7 @@ func TestReaper_PublishAfterReapIsClaimLost(t *testing.T) {
 		if _, err := e.db.NewRaw("UPDATE cargo_package_versions SET pending_since = now() - interval '1 hour' WHERE registry_id = ?", registryID).Exec(ctx); err != nil {
 			return err
 		}
-		claims, err := e.store.ListStalePending(ctx, time.Now().Add(-15*time.Minute), 100)
+		claims, err := e.store.ListStalePending(ctx, time.Now().Add(-15*time.Minute), 1_000_000)
 		if err != nil {
 			return err
 		}
