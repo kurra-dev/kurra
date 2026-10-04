@@ -195,7 +195,7 @@ func (h *Handler) serveKey(c *gin.Context, reg registries.Registry) {
 	}
 	var body strings.Builder
 	for _, k := range keys {
-		if k.RevokedAt != nil {
+		if k.RevokedAt != nil || k.KeyType == signingkeys.KeyTypeRSA {
 			continue
 		}
 		body.WriteString(strings.TrimSpace(k.PublicKey))
