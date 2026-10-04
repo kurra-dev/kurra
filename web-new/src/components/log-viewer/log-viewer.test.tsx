@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   DEFAULT_LOG_REDACTION,
   LogViewer,
-  logViewerMessages,
   VIRTUALIZE_ABOVE,
   type LogLine,
 } from "./index";
@@ -229,6 +229,41 @@ describe("LogViewer", () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(["l2", "l4", "l5"]);
   });
 
+  it("V3 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <LogViewer
+          variant="live"
+          aria-label={NAME}
+          lines={scanLines}
+          follow={false}
+          onDownload={() => {}}
+        />
+        <LogViewer
+          aria-label="Output"
+          lines={[]}
+          status="error"
+          error={{ message: "Log stream disconnected", onRetry: () => {} }}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          NAME,
+          "Output",
+          "Log stream disconnected",
+          // Log lines are data, shown verbatim.
+          ...scanLines.map((line) => line.message),
+          // Drawn by the inline alert component.
+          "Error:",
+        ],
+      }),
+    ).toEqual([]);
+  });
+
   it("V3 CC-36 [unit] messages override every copy", () => {
     renderWithProviders(
       <LogViewer
@@ -240,7 +275,13 @@ describe("LogViewer", () => {
           followLabel: "Suivre",
           lineCount: (n) => `${n} lignes`,
           pausedStatus: "En pause",
-          levelLabel: { ...logViewerMessages.levelLabel, error: "ERREUR" },
+          levelLabel: {
+            neutral: "DBG",
+            info: "INF",
+            success: "OK",
+            warning: "WRN",
+            error: "ERREUR",
+          },
         }}
       />,
     );
@@ -506,7 +547,9 @@ describe("LogViewer", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Wrap lines" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Download raw" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "Download raw output" }),
+    ).toHaveFocus();
     await user.tab();
     // under 480 the overflow trigger stands in for the three (hidden by container query, not by jsdom)
     expect(screen.getByRole("button", { name: "More actions" })).toHaveFocus();
@@ -590,7 +633,7 @@ describe("LogViewer", () => {
     );
     const copied = clipboard();
     expect(
-      screen.queryByRole("button", { name: "Download raw" }),
+      screen.queryByRole("button", { name: "Download raw output" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Copy selected lines" }),
@@ -598,7 +641,9 @@ describe("LogViewer", () => {
     rerender(
       <LogViewer aria-label={NAME} lines={scanLines} onDownload={onDownload} />,
     );
-    await user.click(screen.getByRole("button", { name: "Download raw" }));
+    await user.click(
+      screen.getByRole("button", { name: "Download raw output" }),
+    );
     expect(onDownload).toHaveBeenCalledTimes(1);
 
     await user.click(rows()[1]!);
@@ -630,7 +675,7 @@ describe("LogViewer", () => {
     const { user } = renderWithProviders(
       <LogViewer aria-label={NAME} lines={scanLines} onDownload={onDownload} />,
     );
-    const btn = screen.getByRole("button", { name: "Download raw" });
+    const btn = screen.getByRole("button", { name: "Download raw output" });
     await user.click(btn);
     expect(btn).toHaveAttribute("aria-busy", "true");
     await act(async () => done());
@@ -660,7 +705,7 @@ describe("LogViewer", () => {
     expect(onWrapChange).toHaveBeenLastCalledWith(true);
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(
-      await screen.findByRole("menuitem", { name: "Download raw" }),
+      await screen.findByRole("menuitem", { name: "Download raw output" }),
     );
     expect(onDownload).toHaveBeenCalledTimes(1);
   });
@@ -716,7 +761,7 @@ describe("LogViewer", () => {
       ...container.querySelectorAll('[data-slot="inline-alert"],[role=log]'),
     ];
     expect(order[0]).toBe(alert);
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
