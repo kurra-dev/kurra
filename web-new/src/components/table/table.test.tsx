@@ -14,7 +14,6 @@ import {
   TableColumnChooser,
   TableSelectToggle,
   TableSortMenu,
-  tableMessages,
   tableVariants,
   useTable,
   type TableColumn,
@@ -593,7 +592,7 @@ describe("table", () => {
     expect(onRowActivate).toHaveBeenCalledTimes(1);
   });
 
-  it("V11 TBL-06 TBL-08 [unit] numbers print thousands separators; null, undefined and empty print the en dash", () => {
+  it("V11 TBL-06 TBL-08 [unit] numbers print thousands separators; null, undefined and empty print nothing", () => {
     renderWithProviders(
       <Basic
         columns={[
@@ -617,7 +616,11 @@ describe("table", () => {
     expect(screen.getByText("1,433,600")).toBeInTheDocument();
     expect(screen.getByText("131,072")).toBeInTheDocument();
     // size null, upstream "" and upstream null
-    expect(screen.getAllByText("–")).toHaveLength(3);
+    const empty = Array.from(
+      document.querySelectorAll('[data-slot="table-cell"]'),
+    ).filter((cell) => cell.textContent === "");
+    expect(empty).toHaveLength(3);
+    expect(screen.queryByText("–")).toBeNull();
     expect(screen.getByRole("columnheader", { name: "Size" })).toHaveAttribute(
       "data-align",
       "end",
@@ -769,7 +772,7 @@ describe("table", () => {
     expect(screen.getByText("1 filter is active.")).toBeInTheDocument();
   });
 
-  it("V15 [unit] error keeps stale rows, shows Retry, Retry calls onRetry", async () => {
+  it("V15 [unit] error keeps stale rows, shows Try again, Try again calls onRetry", async () => {
     const onRetry = vi.fn();
     const { user } = renderWithProviders(
       <Basic
@@ -779,7 +782,7 @@ describe("table", () => {
     );
     expect(screen.getByText("Could not load packages.")).toBeInTheDocument();
     expect(bodyRows()).toHaveLength(3);
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
@@ -958,7 +961,6 @@ describe("table", () => {
     expect(
       screen.getByRole("button", { name: "Open lodash-es 4.17.22" }),
     ).toBeInTheDocument();
-    expect(tableMessages.selectRowLabel("x")).toBe("Select x");
   });
 
   it("V25 CC-25 not applicable: the Table renders no form field", () => {

@@ -24,7 +24,6 @@ import { Skeleton, useSkeleton } from "@/components/skeleton";
 import { StickyRegion, StickyScope } from "@/components/sticky-regions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import {
-  EMPTY_VALUE,
   truncateDigest,
   truncateMiddle,
   useContainerWidth,
@@ -38,7 +37,7 @@ import { cn } from "@/lib/utils";
 import "./table.css";
 import { TableCtx, type TableInternal } from "./table-context";
 import type { VirtualHandle } from "./table-virtual";
-import { tableMessages } from "./table.messages";
+import { useTableMessages } from "./table.messages";
 import {
   cellTextClasses,
   headClasses,
@@ -145,7 +144,7 @@ function CellText({
 function CellValue({ col, row }: { col: Col; row: AnyRow }) {
   const value = col.def.cell(row);
   if (value === null || value === undefined || value === "")
-    return <span className={cellTextClasses}>{EMPTY_VALUE}</span>;
+    return <span className={cellTextClasses} />;
   if (typeof value === "number")
     return <span className={cellTextClasses}>{NUMBER.format(value)}</span>;
   if (typeof value === "string") {
@@ -244,9 +243,10 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   const rows = rowsProp as readonly AnyRow[];
   const density =
     densityProp ?? (variant === "ledger" ? "compact" : "comfortable");
+  const defaultMessages = useTableMessages();
   const m = useMemo(
-    () => ({ ...tableMessages, ...messagesProp }),
-    [messagesProp],
+    () => ({ ...defaultMessages, ...messagesProp }),
+    [defaultMessages, messagesProp],
   );
   const uid = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -270,6 +270,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     }
   }
 
+  /* eslint-disable lingui/no-unlocalized-strings -- `name` is a developer-facing prop name used in warnings */
   const [selected, setSelected] = useControllableState<readonly string[]>({
     value: selectedProp,
     defaultValue: defaultSelected,
@@ -307,6 +308,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     onChange: onPageSizeChange,
     name: "Table pageSize",
   });
+  /* eslint-enable lingui/no-unlocalized-strings */
   const [selecting, setSelecting] = useState(false);
 
   const selectable = selectionMode !== "none";
