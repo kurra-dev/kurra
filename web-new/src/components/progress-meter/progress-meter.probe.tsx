@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- browser-test probe with sample content, not product copy */
 import { useEffect, useState } from "react";
 
 import { ProgressBar, QuotaMeter } from "./index";
