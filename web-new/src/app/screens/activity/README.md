@@ -39,8 +39,8 @@ limit (`keepPreviousData`, so paging does not blank the table); one retry after 
 
 Ordered by what an auditor scans: **Time** (the person's own zone with its short name, `2026-09-30 01:00:07 GMT+13`, mono, tabular,
 `<time datetime>`; the exact UTC time, `2026-09-29 12:00:07 UTC`, is the tooltip, opens on hover and keyboard focus, and is the
-element's description; G-43 shows audit times absolute, so there is no relative text; `Timestamp` and `lib/time.ts` are shared, use
-them for any instant), **Action** (readable label; the raw code is in the row detail and is what the filter and export use), **Actor** (email;
+element's description; the table shows audit times absolute, and the row detail adds "5 minutes ago" for an event under a day old; `Timestamp` and `lib/time.ts` are shared, use
+them for any instant), **Action** (a plain-words event name from `activity.messages.ts`, such as "Registry removed"; an action with no entry shows its code; the raw code is in the row detail and is what the filter and export use), **Actor** (email;
 the id when the person is unknown; "System" when empty), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
 API is newest-first only. There is no Result or IP column because the API records neither.
@@ -136,14 +136,14 @@ scroll. The e2e measures it (right edge at the row's content edge, under 320px t
 detail `td` stayed a table cell inside a block row, shrank to its content and collapsed a full-width child to 0 wide (see the handoff notes).
 
 Loading: the table's own skeleton after 300ms (G-62), toolbar disabled during the first load. Error: the table's alert with
-Retry and a fixed message (never the server text). Empty: With the default period and no other filter it reads "No activity in the last 24 hours" and offers "Show the last 30 days". Filtered-empty: "No activity matches
-these filters" with Clear filters. Next-page loads keep the last page visible (`refreshing`, `aria-busy`); the count of a
+Try again, a title and a reason written from the error code (never the server text). Empty: With the default period and no other filter it reads "No events in the last 24 hours" and offers "Show last 30 days". Filtered-empty: "No events match
+your filters" with Clear filters. Next-page loads keep the last page visible (`refreshing`, `aria-busy`); the count of a
 new page is announced politely.
 
 ## Deviations from the design system and web/ (deliberate)
 
 - Export is a toolbar action opening a dialog, not a header button: VISUAL_IDENTITY 10.6 says "filter bar first, export at the right".
-- The Action label is humanized (as web/); the raw code is in the detail. The spec's mono rule applies to the code.
+- The Action label is a plain-words event name; the raw code is in the detail. The spec's mono rule applies to the code.
 - The single-choice filters are a button with a radio menu (the toolbar's own scaffold pattern), not `select` (its 5 to 12 option limit) or `combobox`.
 - The page size select logs the `select` dev warning "holds 5 to 12 options, got 3" (a known pagination note).
 - web/ used date inputs at UTC day boundaries and had no default period; the range picker gives times in a chosen zone and the page starts on the last 24 hours.
