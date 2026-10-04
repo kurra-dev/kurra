@@ -1,8 +1,9 @@
 import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -98,8 +99,10 @@ describe("Kbd", () => {
   });
 
   it("renders nothing and warns once, naming the provider, outside KbdProvider", () => {
-    const { container, rerender } = render(<Kbd shortcut="search.focus" />);
-    expect(container).toBeEmptyDOMElement();
+    const { container, rerender } = renderWithProviders(
+      <Kbd shortcut="search.focus" />,
+    );
+    expect(container.querySelector('[data-slot="kbd"]')).toBeNull();
     rerender(<Kbd shortcut="search.focus" />);
     expect(warns).toHaveBeenCalledTimes(1);
     expect(String(warns.mock.calls[0]?.[0])).toContain("KbdProvider");
@@ -107,7 +110,7 @@ describe("Kbd", () => {
 
   it("V4 KBD-04 [unit]: apple gives Cmd, other gives Ctrl; the platform is read once", () => {
     const registry = createStaticKbdRegistry(specimenBindings);
-    const { rerender, container } = render(
+    const { rerender, container } = renderWithProviders(
       <KbdProvider registry={registry} platform="apple">
         <Kbd shortcut="palette.open" />
       </KbdProvider>,
@@ -170,7 +173,7 @@ describe("Kbd", () => {
     expect(
       roots[2]?.querySelector('[data-slot="kbd-separator"]')?.textContent,
     ).toBe("then");
-    expect(roots[3]?.querySelector(".sr-only")?.textContent).toBe("Up");
+    expect(roots[3]?.querySelector(".sr-only")?.textContent).toBe("Up arrow");
     expect(roots[4]?.textContent).toBe("a"); // bare key as typed
     expect(container.textContent).not.toMatch(/[⌘⌥⇧⌃↩]/);
   });
@@ -303,6 +306,23 @@ describe("Kbd", () => {
     );
     expect(container.textContent).toContain("Strg");
     expect(container.textContent).toContain("dann");
+  });
+
+  it("V11 CC-36 [unit]: every key name and separator comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <KbdProvider
+        registry={createStaticKbdRegistry(specimenBindings)}
+        platform="other"
+      >
+        <Kbd shortcut="palette.open" usage="reference" />
+        <Kbd shortcut="nav.go-registry" usage="reference" />
+        <Kbd shortcut="nav.up" usage="reference" />
+        <Kbd shortcut="form.submit" usage="reference" />
+      </KbdProvider>,
+      { locale: "en-XA" },
+    );
+    await waitFor(() => expect(container.querySelector("kbd")).not.toBeNull());
+    expect(untranslatedText(container, { allow: [/^[a-z]$/i] })).toEqual([]);
   });
 
   it("V12 KBD-12 [unit]: warns in development for more than 3 hints and for a hint inside a tooltip", () => {
