@@ -239,18 +239,18 @@ describe("Hosted: list", () => {
     stubRegistriesApi(world({ bucket: "acme-kurra" }));
     renderPage();
     expect(
-      await screen.findByText(/kept in the tenant's bucket acme-kurra/),
+      await screen.findByText(/in the storage bucket acme-kurra/),
     ).toBeInTheDocument();
   });
 
-  it("warns, with a way to fix it, when no bucket is configured", async () => {
+  it("warns, with a way to fix it, when the tenant has no bucket of its own", async () => {
     stubRegistriesApi(world({ bucket: null }));
     renderPage();
     expect(
-      await screen.findByText("No bucket is configured"),
+      await screen.findByText("No storage bucket of its own"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Configure the bucket" }),
+      screen.getByRole("link", { name: "Configure tenant bucket" }),
     ).toHaveAttribute("href", "/dashboard/organization/tenants/t1");
   });
 
@@ -328,18 +328,18 @@ describe("Hosted: states", () => {
       await screen.findByText("No hosted registries yet"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/kurra is the origin, not a cache/),
+      screen.getByText(/a registry kurra owns, not a cache of an upstream/),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Create hosted registry" }).length,
     ).toBeGreaterThan(0);
   });
 
-  it("is licence-locked: says so, keeps the list readable and makes Create unavailable with the reason", async () => {
+  it("is plan-locked: says so, keeps the list readable and makes Create unavailable with the reason", async () => {
     stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
     const { user } = renderPage();
     expect(
-      await screen.findByText("Hosted registries aren't included in this plan"),
+      await screen.findByText("Hosted registries require the Enterprise plan"),
     ).toBeInTheDocument();
     await screen.findByText("Corp apt");
     const create = screen.getByRole("button", {
@@ -356,7 +356,7 @@ describe("Hosted: states", () => {
     );
     renderPage();
     expect(
-      await screen.findByText(/plan doesn't include hosted registries/),
+      await screen.findByText(/Creating one requires the Enterprise plan/),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Create hosted registry" })[0],
@@ -367,7 +367,7 @@ describe("Hosted: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can't view hosted registries"),
+      await screen.findByText("You can’t view hosted registries"),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
   });
@@ -376,7 +376,7 @@ describe("Hosted: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 403 } }));
     renderPage();
     expect(
-      await screen.findByText("You can't view hosted registries"),
+      await screen.findByText("You can’t view hosted registries"),
     ).toBeInTheDocument();
   });
 
@@ -384,20 +384,20 @@ describe("Hosted: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 500 } }));
     const first = renderPage();
     expect(
-      await screen.findByText(
-        "Couldn't load the hosted registries.",
-        undefined,
-        { timeout: 5000 },
-      ),
+      await screen.findByText(/Couldn’t load hosted registries\./, undefined, {
+        timeout: 5000,
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
     first.unmount();
 
     stubRegistriesApi(world({ listStatus: { removed: 500 } }));
     renderPage(admin, { state: "active,removed" });
     expect(
       await screen.findByText(
-        "Couldn't load the Removed hosted registries.",
+        "Couldn’t load hosted registries in these statuses: Removed.",
         undefined,
         { timeout: 5000 },
       ),
@@ -413,7 +413,7 @@ describe("Hosted: states", () => {
       screen.getByRole("button", { name: "Create hosted registry" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByRole("tab", { name: "Ever-hosted names" }),
+      screen.getByRole("tab", { name: "Previously published names" }),
     ).toHaveAttribute("aria-disabled", "true");
     await user.click(
       screen.getByRole("button", { name: "Actions for Corp apt" }),
@@ -441,7 +441,9 @@ describe("Hosted: create", () => {
     const { user } = renderPage(admin, {}, { search: spy });
     const dialog = await openCreate(user);
     expect(
-      within(dialog).getByText(/can't be changed and is never reused/),
+      within(dialog).getByText(
+        /You can’t change the slug, and kurra never reuses it/,
+      ),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(/start in strict mode/),
@@ -510,7 +512,7 @@ describe("Hosted: create", () => {
     expect(within(dialog).getByText(/own hostname/)).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/^Slug/), "charts");
     expect(
-      within(dialog).getByText(/https:\/\/charts\.<registry base domain>/),
+      within(dialog).getByText(/https:\/\/charts\.<base domain>/),
     ).toBeInTheDocument();
     await submit(user, dialog);
     await waitFor(() =>
@@ -555,7 +557,7 @@ describe("Hosted: create", () => {
     await first.user.type(within(dialog).getByLabelText(/^Slug/), "internal");
     await submit(first.user, dialog);
     expect(
-      await within(dialog).findByText(/Slugs are never reused/),
+      await within(dialog).findByText(/That slug is taken/),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -574,9 +576,7 @@ describe("Hosted: create", () => {
     await second.user.type(within(dialog).getByLabelText(/^Slug/), "fresh");
     await submit(second.user, dialog);
     expect(
-      await within(dialog).findByText(
-        /requires a license that includes hosted registries/,
-      ),
+      await within(dialog).findByText(/Your plan limit is reached/),
     ).toBeInTheDocument();
   });
 
@@ -605,11 +605,11 @@ describe("Hosted: detail drawer", () => {
     const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
     expect(drawer).toHaveTextContent("http://localhost:3000/npm/internal/");
     expect(drawer).toHaveTextContent(
-      "Only names a reservation below covers can be published",
+      "Only names that are reserved in this registry can be published",
     );
     expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
     expect(drawer).toHaveTextContent("acme-kurra/h-npm/");
-    expect(drawer).toHaveTextContent("Fixed and never reused");
+    expect(drawer).toHaveTextContent("Permanent, never reused");
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     // Tabs: configure, publish, install.
     expect(
@@ -618,15 +618,15 @@ describe("Hosted: detail drawer", () => {
     await user.click(within(drawer).getByRole("tab", { name: "Publish" }));
     expect(drawer.textContent).toMatch(/npm publish/);
     expect(drawer).toHaveTextContent(
-      "reserve the name below before the first publish",
+      "Reserve the package name in Reserved names before you publish it",
     );
   });
 
-  it("says an ecosystem without a client push protocol uploads through the admin API", async () => {
+  it("says an ecosystem without a client publish protocol uploads through the kurra API", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(admin, { registry: "h-apt" });
     const drawer = await screen.findByRole("dialog", { name: "Corp apt" });
-    expect(drawer).toHaveTextContent("no client push protocol");
+    expect(drawer).toHaveTextContent("no client publish protocol");
     await user.click(within(drawer).getByRole("tab", { name: "Publish" }));
     expect(drawer.textContent).toContain("registries/h-apt/apt-packages");
     expect(drawer).toHaveTextContent("Any name can be published");
@@ -636,7 +636,7 @@ describe("Hosted: detail drawer", () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { registry: "h-old", state: "removed" });
     const drawer = await screen.findByRole("dialog", { name: "Old wheels" });
-    expect(drawer).toHaveTextContent("removed and doesn't serve");
+    expect(drawer).toHaveTextContent("kurra no longer serves this registry");
     expect(
       within(drawer).getAllByRole("button", { name: "Restore registry" })
         .length,
@@ -656,7 +656,7 @@ describe("Hosted: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { registry: "nope" });
     expect(
-      await screen.findByText("That hosted registry doesn't exist"),
+      await screen.findByText("Couldn’t find that hosted registry"),
     ).toBeInTheDocument();
   });
 });
@@ -668,14 +668,16 @@ describe("Hosted: reserved names", () => {
     const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
     expect(
       await within(drawer).findByText(
-        /strict mode is on, so nothing can be published/,
+        /Strict mode is on, so nothing can be published/,
       ),
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(/npm scope such as @acme/),
     ).toBeInTheDocument();
     await user.type(within(drawer).getByLabelText(/^Name or prefix/), "@acme");
-    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    await user.click(
+      within(drawer).getByRole("button", { name: "Reserve name" }),
+    );
     await waitFor(() =>
       expect(
         calls(fn, "POST", "/api/v1/tenants/t1/registries/h-npm/reservations"),
@@ -687,7 +689,7 @@ describe("Hosted: reserved names", () => {
     });
     expect(list).toHaveTextContent("@acme");
     await user.click(
-      within(list).getByRole("button", { name: "Remove reservation @acme" }),
+      within(list).getByRole("button", { name: "Delete reserved name @acme" }),
     );
     await waitFor(() =>
       expect(
@@ -695,7 +697,7 @@ describe("Hosted: reserved names", () => {
       ).toBeNull(),
     );
     expect(
-      await screen.findByText("Removed reservation @acme"),
+      await screen.findByText("Deleted reserved name @acme"),
     ).toBeInTheDocument();
   });
 
@@ -712,7 +714,9 @@ describe("Hosted: reserved names", () => {
         name: /Reserve even if a mirror already serves/,
       }),
     );
-    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    await user.click(
+      within(drawer).getByRole("button", { name: "Reserve name" }),
+    );
     await waitFor(() =>
       expect(
         calls(fn, "POST", "/api/v1/tenants/t1/registries/h-npm/reservations"),
@@ -736,9 +740,16 @@ describe("Hosted: reserved names", () => {
       await within(drawer).findByLabelText(/^Name or prefix/),
       "@acme/foo",
     );
-    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    await user.click(
+      within(drawer).getByRole("button", { name: "Reserve name" }),
+    );
     expect(
-      await within(drawer).findByText(/pattern overlaps reservation r9/),
+      await within(drawer).findByText(
+        /overlaps a reserved name in your organization/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(/Details: pattern overlaps reservation r9/),
     ).toBeInTheDocument();
   });
 
@@ -747,7 +758,9 @@ describe("Hosted: reserved names", () => {
     renderPage(viewer, { registry: "h-npm" });
     const plain = await screen.findByRole("dialog", { name: "Internal npm" });
     expect(
-      within(plain).getByText("Listing reservations needs registries:admin."),
+      within(plain).getByText(
+        "Listing reserved names needs the registries:admin permission.",
+      ),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/reservations"))).toBe(false);
   });
@@ -761,7 +774,7 @@ describe("Hosted: reserved names", () => {
     await within(drawer).findByLabelText(/^Name or prefix/);
     await waitFor(() =>
       expect(
-        within(drawer).getByRole("button", { name: "Reserve" }),
+        within(drawer).getByRole("button", { name: "Reserve name" }),
       ).toHaveAttribute("aria-disabled", "true"),
     );
   });
@@ -811,7 +824,7 @@ describe("Hosted: edit", () => {
       within(dialog).getByRole("combobox", { name: /^Repository signing/ }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Tenant signs" }),
+      await screen.findByRole("option", { name: "Signed by your tenant" }),
     );
     await user.type(within(dialog).getByLabelText(/^Release validity/), "30");
     await user.click(
@@ -880,9 +893,7 @@ describe("Hosted: edit", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await within(dialog).findByText(
-        /needs a license that includes hosted registries/,
-      ),
+      await within(dialog).findByText(/Your plan limit is reached/),
     ).toBeInTheDocument();
   });
 });
@@ -923,7 +934,9 @@ describe("Hosted: remove, restore and purge", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText("Removed Corp apt. Restorable for 90 days."),
+      await screen.findByText(
+        "Removed Corp apt. You can restore it for 90 days.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -943,13 +956,15 @@ describe("Hosted: remove, restore and purge", () => {
     expect(await screen.findByText("Restored Old wheels")).toBeInTheDocument();
   });
 
-  it("purges after a typed confirmation that says the names stay in the ever-hosted list", async () => {
+  it("purges after a typed confirmation that says the names stay on the previously published names", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { state: "removed" });
     await openMenu(user, "Old wheels", "Purge content");
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Its names stay in the ever-hosted list");
-    expect(dialog).toHaveTextContent("cannot be undone");
+    expect(dialog).toHaveTextContent(
+      "Its names stay on the previously published names",
+    );
+    expect(dialog).toHaveTextContent("You can’t undo this");
     await user.type(within(dialog).getByRole("textbox"), "Old wheels");
     await user.click(
       within(dialog).getByRole("button", { name: "Purge content" }),
@@ -976,13 +991,13 @@ describe("Hosted: remove, restore and purge", () => {
       within(dialog).getByRole("button", { name: "Remove hosted registry" }),
     );
     expect(
-      await within(dialog).findByText(/Couldn't remove Images/),
+      await within(dialog).findByText(/Couldn’t remove Images/),
     ).toBeInTheDocument();
   });
 });
 
 describe("Hosted: ever-hosted names", () => {
-  const ledger = () => table("Ever-hosted names");
+  const ledger = () => table("Previously published names");
 
   it("lists every name ever published with where it was first published, on its own tab", async () => {
     const fn = stubRegistriesApi(world());
@@ -990,13 +1005,13 @@ describe("Hosted: ever-hosted names", () => {
     const t = await ledger();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     // Ordered by the ecosystem's name (Maven, npm, PyPI), then the name.
-    expect(await rowNames("Ever-hosted names")).toEqual([
+    expect(await rowNames("Previously published names")).toEqual([
       "com.acme:billing",
       "@acme/ui",
       "acme-tools",
     ]);
     expect(t).toHaveTextContent("Internal npm");
-    expect(t).toHaveTextContent("A registry that no longer exists");
+    expect(t).toHaveTextContent("Removed or purged registry");
     expect(t.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(urls(fn).some((u) => u.includes("/ever-hosted"))).toBe(true);
     // One self-scrolling ledger on this tab, not two stacked.
@@ -1010,7 +1025,9 @@ describe("Hosted: ever-hosted names", () => {
     const spy = vi.fn();
     const { user } = renderPage(admin, {}, { search: spy });
     await screen.findByText("Corp apt");
-    await user.click(screen.getByRole("tab", { name: "Ever-hosted names" }));
+    await user.click(
+      screen.getByRole("tab", { name: "Previously published names" }),
+    );
     await waitFor(() =>
       expect(spy).toHaveBeenLastCalledWith(
         expect.objectContaining({ tab: "names" }),
@@ -1023,7 +1040,7 @@ describe("Hosted: ever-hosted names", () => {
     stubRegistriesApi(world());
     renderPage(admin, { tab: "names", q: "acme", eco: "npm,pypi" });
     await waitFor(async () =>
-      expect(await rowNames("Ever-hosted names")).toEqual([
+      expect(await rowNames("Previously published names")).toEqual([
         "@acme/ui",
         "acme-tools",
       ]),
@@ -1035,14 +1052,14 @@ describe("Hosted: ever-hosted names", () => {
     stubRegistriesApi(world({ everHosted: [] }));
     const first = renderPage(admin, { tab: "names" });
     expect(
-      await screen.findByText("No names have been published yet"),
+      await screen.findByText("No names published yet"),
     ).toBeInTheDocument();
     first.unmount();
 
     stubRegistriesApi(world());
     const second = renderPage(viewer, { tab: "names" });
     expect(
-      await screen.findByText("You can't view the ever-hosted names"),
+      await screen.findByText("You can’t view previously published names"),
     ).toBeInTheDocument();
     second.unmount();
 
@@ -1050,7 +1067,7 @@ describe("Hosted: ever-hosted names", () => {
     renderPage(admin, { tab: "names" });
     expect(
       await screen.findByText(
-        "Couldn't load the ever-hosted names.",
+        /Couldn’t load previously published names\./,
         undefined,
         { timeout: 5000 },
       ),
@@ -1077,10 +1094,10 @@ describe("Hosted: ever-hosted names", () => {
     const { user } = renderPage(admin, { tab: "names" });
     const dialog = await openRelease(user, "@acme/ui");
     expect(dialog).toHaveTextContent(
-      "Mirrors of this tenant can serve a package of that name again",
+      "mirrors in this tenant can serve a package with that name again",
     );
     expect(dialog).toHaveTextContent("dependency confusion");
-    expect(dialog).toHaveTextContent("recorded in the audit log");
+    expect(dialog).toHaveTextContent("records the release in the audit log");
     const confirm = within(dialog).getByRole("button", {
       name: "Release name",
     });
