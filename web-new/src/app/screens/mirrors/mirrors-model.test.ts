@@ -110,8 +110,8 @@ describe("list model", () => {
       sortRows(rows, key, dir).map((r) => r.id);
     expect(ids("name", "asc")).toEqual(["deb", "hub", "npmjs"]);
     expect(ids("name", "desc")).toEqual(["npmjs", "hub", "deb"]);
-    // apt, npm, OCI (Docker): by the ecosystem's display name.
-    expect(ids("ecosystem", "asc")).toEqual(["deb", "npmjs", "hub"]);
+    // apt, Docker, npm: by the ecosystem's display name.
+    expect(ids("ecosystem", "asc")).toEqual(["deb", "hub", "npmjs"]);
     expect(ids("created", "desc")).toEqual(["deb", "npmjs", "hub"]);
   });
 

@@ -336,7 +336,7 @@ describe("Mirrors: search and filters", () => {
     renderPage(admin, { eco: "docker" });
     await waitFor(async () => expect(await rowNames()).toEqual(["Docker Hub"]));
     expect(
-      screen.getAllByText("Ecosystem: OCI (Docker)").length,
+      screen.getAllByText("Ecosystem: Docker").length,
     ).toBeGreaterThan(0);
   });
 

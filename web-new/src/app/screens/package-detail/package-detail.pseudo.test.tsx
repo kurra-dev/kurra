@@ -142,6 +142,7 @@ const allow = [
   "High",
   "Error:",
   "Terraform",
+  "Docker",
   "HashiCorp",
   /^[A-Z][a-z]{2} \d{1,2}, \d{4}/,
   /^lodash/,

@@ -394,12 +394,12 @@ describe("results", () => {
     stubApi();
     renderBrowser({ query: "ecosystem:cobol size:abc foo:bar" });
     expect(
-      await screen.findByText(/ecosystem:cobol is not a value Ecosystem/),
+      await screen.findByText(/ecosystem:cobol isn’t valid for Ecosystem/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/size:abc is not a value Size/),
+      screen.getByText(/size:abc isn’t valid for/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/foo:bar is not a filter/)).toBeInTheDocument();
+    expect(screen.getByText(/foo:bar isn’t a filter/)).toBeInTheDocument();
   });
 
   it("shows the empty state with a way back", async () => {
