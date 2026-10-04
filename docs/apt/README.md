@@ -53,7 +53,7 @@ multipart fields `deb`, `suite` and `component`, permission
   no `debian-installer` index, and `apt-get source` finds nothing: the
   `Release` lists no `Sources`, so apt fetches no source index for a
   `deb-src` line, and `apt-get source` answers that there are no `deb-src`
-  URIs to read (checked with apt 2.6). Flat repositories (a repository whose
+  URIs to read (checked with apt 2.6; apt 3.0 also fails). Flat repositories (a repository whose
   `sources.list` line ends in `./`) are not served either.
 - **Validation.** The file is streamed to a temporary file (bounded by
   `KURRA_APT_MAX_UPLOAD_BYTES`, 1 GiB by default, 413 past it) while its
@@ -113,6 +113,8 @@ multipart fields `deb`, `suite` and `component`, permission
   `.../by-hash/SHA512/{hash}`. The files of the active snapshot and of the
   three snapshots it replaced stay available by hash, so a client that read
   a `Release` just before the suite changed finds the index files it names.
+  The `Release` lists SHA512 as well as SHA256 and apt asks by the strongest
+  one (`by-hash/SHA512/...` on Debian 12 and 13).
 - **Pool.** `pool/{prefix}/{name}/{name}_{version}_{arch}.deb` where the
   prefix is the first letter of the name, or the first four characters for
   names starting with `lib`. The path must be the one the package is listed
@@ -123,7 +125,11 @@ multipart fields `deb`, `suite` and `component`, permission
   without reading the object, a `Range` is answered from a temporary copy,
   and `Release`, the signature files and the indexes carry an `ETag` (the
   sha256 of the bytes) and the `Last-Modified` above. Nothing is cached for
-  good except the by-hash files (`immutable`).
+  good except the by-hash files (`immutable`). apt resumes an interrupted
+  `.deb` download with `Range: bytes=N-` and gets the rest with a 206.
+- **No pdiffs.** `Packages.diff/Index` and the patches are a 404 and the
+  `Release` lists none, so apt always takes the whole index (by hash, from the
+  newest snapshot); `Acquire::PDiffs=true` makes no difference.
 - **No fall-through.** A miss in a hosted registry is a 404 and is never
   fetched from a mirror. A package whose row exists but whose file is missing
   is a 502, not a 404 that looks like a removal.
@@ -165,7 +171,12 @@ A registry's `signing` setting is `none` (the default) or `tenant`.
 
 Verified against real apt clients: Debian 12 (apt 2.6) and Debian 13 (apt
 3.0, which verifies with `sqv`) update and install from a registry signed this
-way, with the key given in `Signed-By`.
+way, with the key given in `Signed-By`. Both refuse a registry whose `Release`
+nobody signed, a key kurra was never given and a signature by a key that is not
+registered; with `Release.gpg` alone they fall back from `InRelease` and still
+install; a second `apt-get update` of an unchanged repository answers `Hit`
+(apt sends `If-Modified-Since`, which a `Release` answers with 304); and a
+`Release` changed within the same second is never taken for the old one.
 
 ### Valid-Until
 
@@ -176,7 +187,11 @@ newest snapshot, the next read, upload or look at the suite generates a fresh
 snapshot of the same packages with a later `Date` and `Valid-Until`, pending
 under tenant signing. The tenant signs it before the active `Release`'s
 `valid_until` (shown by `GET .../apt/suites`), or clients get apt's
-"Release file expired" error. Unset, a `Release` does not expire.
+"Release file expired" error. Unset, a `Release` does not expire. A client
+that considers the `Release` expired (the date has passed, or its own
+`Acquire::Max-ValidTime` is shorter) refuses the update with "Release file for
+... is expired" on Debian 12 and 13 alike and keeps the lists it has; that is
+how a repository that stops being signed stops being trusted.
 
 ## Namespace controls
 
@@ -217,7 +232,13 @@ Live-proxied files answer `HEAD`, `If-None-Match` (an ETag of the bytes) and
 `Range` from the fetched copy. Packages and by-hash files answer `GET` only: a
 `HEAD` is a 405, because answering it would mean fetching the file into the
 cache, and `Range` is ignored (the whole file is sent with a 200). apt uses
-neither.
+neither for a fresh download.
+
+apt revalidates a `Release` with `If-Modified-Since` only, and a mirror's
+`Release` carries no `Last-Modified` of its own (the file is relayed live), so
+a second `apt-get update` through a mirror fetches `InRelease` again (a small
+file) instead of printing `Hit`, and then skips every index whose hash it
+already has. The `ETag` answers `If-None-Match` for clients that send it.
 
 Characters Debian uses in names (`+`, `~`, `:`) reach the upstream as written.
 
@@ -334,4 +355,26 @@ shadows a configured upstream of the same slug. Create mirrors as registries.
   registry (a client requesting one gets a 404, and apt falls back to the full
   `Packages` file where the protocol defines that fallback). A mirror relays
   its upstream's answer.
-- Flat repositories and source packages are not hosted (above).
+- Flat repositories and source packages are not hosted (above): a `./` line
+  against a hosted registry fails `apt-get update` with "does not have a
+  Release file", while the same line against a mirror of a flat upstream
+  installs (the `./` never reaches the upstream).
+
+## Tests
+
+- **Go tests** in `internal/apthosted`, `internal/api` and
+  `internal/registry/apt` cover the handlers against Postgres and, when docker
+  and the Debian images are present locally, real apt 2.6 and 3.0.
+- **Real-client matrix.** `make test-clients-apt` (see `tests/README.md`)
+  runs the apt of Debian 12 and Debian 13 against five hosted registries and
+  three mirrors of a throwaway signed archive: the signed-by keyring flow
+  with the tenant's key, `Acquire-By-Hash`, `Valid-Until` and an expired
+  `Release`, no pdiffs, no `Sources`, a `./` line, HEAD, `Range` and
+  `If-None-Match` on pool files, apt resuming a partial download, `ETag` and
+  `If-Modified-Since` on `Release`, supersede and upgrade (an older index
+  still finds the superseded file), the refusals of a duplicate, an older
+  version, a `.udeb` and a `.dsc`, strict mode, mirrors with and without a
+  credential (a package redirected to a second host gets none), a flat
+  upstream, and the 403 and pinning for a name a hosted registry published.
+  **Still unverified:** apt on Ubuntu releases, and `apt-get source` against a
+  mirror whose upstream offers `Sources`.
