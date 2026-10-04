@@ -14,7 +14,7 @@ import {
 } from "@/components/select";
 
 import { COMBOBOX_FROM, type RoleOption } from "./members-model";
-import { membersMessages as t } from "./members.messages";
+import { useMembersMessages } from "./members.messages";
 
 export interface RolePickerProps {
   options: readonly RoleOption[];
@@ -34,6 +34,7 @@ export function RolePicker({
   onChange,
   name = "role",
 }: RolePickerProps) {
+  const t = useMembersMessages();
   if (options.length > COMBOBOX_FROM) {
     return (
       <Combobox
@@ -52,7 +53,7 @@ export function RolePicker({
             <ComboboxItem
               key={o.name}
               value={o.name}
-              label={o.name}
+              label={t.roleName(o.name)}
               secondary={o.system ? undefined : t.customTag}
               keywords={o.description ? [o.description] : undefined}
             />
@@ -76,7 +77,7 @@ export function RolePicker({
         {custom.length === 0 ? (
           system.map((o) => (
             <SelectItem key={o.name} value={o.name}>
-              {o.name}
+              {t.roleName(o.name)}
             </SelectItem>
           ))
         ) : (
@@ -84,7 +85,7 @@ export function RolePicker({
             <SelectGroup label={t.systemGroup}>
               {system.map((o) => (
                 <SelectItem key={o.name} value={o.name}>
-                  {o.name}
+                  {t.roleName(o.name)}
                 </SelectItem>
               ))}
             </SelectGroup>

@@ -297,6 +297,7 @@ export class RoleNotSetError extends Error {
     readonly email: string,
   ) {
     super("created, role not set");
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- the class name, never shown
     this.name = "RoleNotSetError";
   }
 }

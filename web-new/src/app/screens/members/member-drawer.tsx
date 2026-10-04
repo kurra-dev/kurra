@@ -24,7 +24,7 @@ import type {
   MemberToken,
   TenantUser,
 } from "../../lib/types-members";
-import { membersMessages as t } from "./members.messages";
+import { useMembersMessages, type MembersMessages } from "./members.messages";
 
 export type TokensState =
   | { kind: "needs-permission" }
@@ -86,6 +86,7 @@ export function MemberDrawer({
   onSignOut,
   onRemove,
 }: MemberDrawerProps) {
+  const t = useMembersMessages();
   const writeGate = canWrite ? {} : { unavailable: { reason: t.needsWrite } };
   return (
     <Drawer
@@ -109,7 +110,7 @@ export function MemberDrawer({
           <DescriptionList variant="stacked">
             <DescriptionListItem
               term={t.factEmail}
-              copy={{ value: member.email, label: t.copyEmailLabel }}
+              copy={{ value: member.email, label: t.copyEmail }}
             >
               <span className="flex flex-wrap items-center gap-2">
                 {member.email}
@@ -150,7 +151,7 @@ export function MemberDrawer({
               <span className="grid gap-1">
                 <span>
                   {member.role ? (
-                    <Badge>{member.role}</Badge>
+                    <Badge>{t.roleName(member.role)}</Badge>
                   ) : (
                     <span className="text-fg-muted">{t.noRole}</span>
                   )}
@@ -189,6 +190,7 @@ export function MemberDrawer({
             {sessions ? (
               <DescriptionListItem term={t.sessionsHeading}>
                 <SessionsList
+                  t={t}
                   state={sessions}
                   zone={zone}
                   canRevoke={canRevoke}
@@ -203,7 +205,12 @@ export function MemberDrawer({
                   {t.tokenCount(member.token_count)}
                 </span>
               ) : null}
-              <TokensList state={tokens} tokensPath={tokensPath} zone={zone} />
+              <TokensList
+                t={t}
+                state={tokens}
+                tokensPath={tokensPath}
+                zone={zone}
+              />
             </DescriptionListItem>
             <DescriptionListItem
               term={t.factId}
@@ -222,7 +229,7 @@ export function MemberDrawer({
             {...(isSelf
               ? { unavailable: { reason: t.selfRemove } }
               : soleAdmin
-                ? { unavailable: { reason: t.soleAdminRemove } }
+                ? { unavailable: { reason: t.soleAdmin } }
                 : writeGate)}
           >
             {t.removeAction}
@@ -232,13 +239,13 @@ export function MemberDrawer({
             onClick={onSignOut}
             {...(canRevoke ? {} : { unavailable: { reason: t.needsRevoke } })}
           >
-            {t.signOutAction}
+            {t.revokeSessions}
           </Button>
           <Button
             aria-haspopup="dialog"
             onClick={onChangeRole}
             {...(soleAdmin
-              ? { unavailable: { reason: t.soleAdminRole } }
+              ? { unavailable: { reason: t.soleAdmin } }
               : writeGate)}
           >
             {t.changeRole}
@@ -250,12 +257,14 @@ export function MemberDrawer({
 }
 
 function SessionsList({
+  t,
   state,
   zone,
   canRevoke,
   endingId,
   onEnd,
 }: {
+  t: MembersMessages;
   state: SessionsState;
   zone: string;
   canRevoke: boolean;
@@ -314,10 +323,12 @@ function SessionsList({
 }
 
 function TokensList({
+  t,
   state,
   tokensPath,
   zone,
 }: {
+  t: MembersMessages;
   state: TokensState;
   tokensPath: string;
   zone: string;
@@ -343,7 +354,7 @@ function TokensList({
               className="flex min-w-0 flex-wrap items-center gap-x-3"
             >
               <span className="min-w-0 truncate">
-                {t.tokenItem(k.name, k.role)}
+                {t.tokenItem(k.name, t.roleName(k.role))}
               </span>
               {k.last_used_at ? (
                 <Timestamp

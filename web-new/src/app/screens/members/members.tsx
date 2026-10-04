@@ -32,6 +32,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useMemberSessions,
@@ -86,7 +87,7 @@ import {
   type MembersSearch,
   type SortKey,
 } from "./members-state";
-import { membersMessages as t } from "./members.messages";
+import { MEMBERS_ROUTE_KEY, useMembersMessages } from "./members.messages";
 
 export interface MembersProps {
   /** The URL's params: search, filters, sort, the open member and the dialogs. */
@@ -102,14 +103,9 @@ export interface MembersProps {
   tokensPath: string;
 }
 
-const ACTIVITY_OPTIONS: FilterOption[] = ACTIVITY_BUCKETS.map((value) => ({
-  value,
-  label: t.activityOptions[value],
-}));
-
 /**
  * Access > Members: the tenant's people as one ledger with a role each. A row opens an inspector drawer (role, last
- * activity, attributed tokens, sign out everywhere, remove); Add, Change role and Remove are dialogs. The API pages
+ * activity, attributed tokens, revoke sessions, remove); Add, Change role and Remove are dialogs. The API pages
  * members and has no search, so search and filters read the pages (bounded) and run here. Plain props, not the router.
  * See ./README.md.
  */
@@ -119,9 +115,24 @@ export function Members({
   rolesPath,
   tokensPath,
 }: MembersProps) {
+  const t = useMembersMessages();
+  const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const announce = useAnnounce();
+  const activityOptions: FilterOption[] = useMemo(
+    () =>
+      ACTIVITY_BUCKETS.map((value) => ({
+        value,
+        label:
+          value === "recent"
+            ? t.activityRecent
+            : value === "stale"
+              ? t.activityStale
+              : t.activityNever,
+      })),
+    [t],
+  );
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("users:read");
   const canWrite = has("users:write");
@@ -185,7 +196,7 @@ export function Members({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const forbidden =
     !canRead ||
@@ -214,11 +225,11 @@ export function Members({
   );
 
   const roleFilterOptions: FilterOption[] = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const o of options) names.set(o.name, o.name);
-    for (const o of rolesPresent(rows)) names.set(o.name, o.name);
-    return [...names.keys()].map((value) => ({ value, label: value }));
-  }, [options, rows]);
+    const names = new Set<string>();
+    for (const o of options) names.add(o.name);
+    for (const o of rolesPresent(rows)) names.add(o.name);
+    return [...names].map((value) => ({ value, label: t.roleName(value) }));
+  }, [options, rows, t]);
 
   const [text, setText] = useQueryText(search.q, (q) =>
     onSearchChange({ q }, { replace: true }),
@@ -244,7 +255,7 @@ export function Members({
   const chips: AppliedFilter[] = [
     ...roleFilter.map((v) => ({
       id: `role:${v}`,
-      label: t.chip(t.filterRole, v),
+      label: t.chip(t.filterRole, t.roleName(v)),
       onRemove: () =>
         change({ role: joinList(roleFilter.filter((x) => x !== v)) }),
     })),
@@ -252,7 +263,7 @@ export function Members({
       id: `activity:${v}`,
       label: t.chip(
         t.filterActivity,
-        ACTIVITY_OPTIONS.find((o) => o.value === v)?.label ?? v,
+        activityOptions.find((o) => o.value === v)?.label ?? v,
       ),
       onRemove: () =>
         change({
@@ -285,7 +296,7 @@ export function Members({
         key: "members:count",
       });
     lastCount.current = key;
-  }, [status, forbidden, shownCount, applied, announce]);
+  }, [status, forbidden, shownCount, applied, announce, t]);
 
   const copyEmail = async (u: TenantUser) => {
     try {
@@ -299,6 +310,7 @@ export function Members({
   const columns = useMemo(
     () =>
       memberColumns({
+        messages: t,
         zone: iana,
         selfId: me.user_id,
         canWrite,
@@ -313,7 +325,7 @@ export function Members({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iana, me.user_id, canWrite, canRevoke, soleAdminId, enhanced],
+    [t, iana, me.user_id, canWrite, canRevoke, soleAdminId, enhanced],
   );
 
   // A member opened in the drawer stays available while a filter moves them out of the loaded rows.
@@ -406,9 +418,7 @@ export function Members({
           t.endSessionFailed(
             e instanceof APIError && e.status === 404
               ? t.endSessionGone
-              : e instanceof Error && e.message
-                ? e.message
-                : t.reasonFallback,
+              : apiCopy(e).reason,
           ),
         ),
       )
@@ -444,7 +454,7 @@ export function Members({
     ...(!canWrite
       ? { unavailable: { reason: t.needsWrite } }
       : seat?.full
-        ? { unavailable: { reason: t.atSeatLimit(seat.used, seat.max) } }
+        ? { unavailable: { reason: t.atSeatLimit(seat.max) } }
         : {}),
   };
   const firstUse =
@@ -458,11 +468,6 @@ export function Members({
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else {
@@ -512,7 +517,7 @@ export function Members({
               <FilterMulti
                 badge={false}
                 label={t.filterActivity}
-                options={ACTIVITY_OPTIONS}
+                options={activityOptions}
                 value={asList(value)}
                 onValueChange={onValueChange}
               />
@@ -555,7 +560,11 @@ export function Members({
           aria-label={t.tableLabel}
           columns={columns}
           rows={filtered}
-          getRowLabel={(u) => t.rowLabel(u.email, u.role)}
+          getRowLabel={(u) =>
+            u.role
+              ? t.rowLabel(u.email, t.roleName(u.role))
+              : t.rowLabelNoRole(u.email)
+          }
           onRowActivate={(u) => onOpen(u.id)}
           sort={sort}
           onSortChange={(next: TableSort | null) =>
@@ -569,7 +578,7 @@ export function Members({
             ? {
                 status: "error" as const,
                 error: {
-                  message: t.loadError,
+                  message: t.loadFailed(apiCopy(ledger.error).reason),
                   onRetry: () => void ledger.refetch(),
                 },
               }
@@ -612,6 +621,7 @@ export function Members({
           members={rows}
           zone={iana}
           canWrite={canWrite}
+          error={invitesQuery.error}
           onRetry={() => void invitesQuery.refetch()}
           onRevoke={setRevokingInvite}
         />
@@ -621,7 +631,7 @@ export function Members({
 
   return (
     <div data-slot="members" className="flex min-w-0 flex-col gap-4">
-      <PageHeader variant="list" routeKey={t.routeKey}>
+      <PageHeader variant="list" routeKey={MEMBERS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         {seat ? (
           <PageHeaderBadges

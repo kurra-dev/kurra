@@ -4506,6 +4506,1122 @@ msgstr ""
 msgid "hosted.warnings-title"
 msgstr ""
 
+#. Option of the Last active filter.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.activity.never"
+msgstr ""
+
+#. Option of the Last active filter.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.activity.recent"
+msgstr ""
+
+#. Option of the Last active filter.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.activity.stale"
+msgstr ""
+
+#. Button that opens the dialog to add a member to the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add-action"
+msgstr ""
+
+#. Notification after a member is added. The placeholder is the email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.added-toast"
+msgstr ""
+
+#. Error under the GitHub username field when an invite exists.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.already-invited"
+msgstr ""
+
+#. Error under the email field when the member exists.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.already-member"
+msgstr ""
+
+#. Heading of the group of roles the tenant created.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.custom-group"
+msgstr ""
+
+#. Badge on a role the tenant created.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.custom-tag"
+msgstr ""
+
+#. Description under the Add member dialog heading.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.description"
+msgstr ""
+
+#. Help text under the email field. It states that adding by email sends nothing and gives no way to sign in.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.email-help"
+msgstr ""
+
+#. Error under the email field when it isn’t a valid address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.email-invalid"
+msgstr ""
+
+#. Label of the field for the email address of the new member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.email-label"
+msgstr ""
+
+#. Error under the email field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.email-required"
+msgstr ""
+
+#. Error under the email field. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.email-too-long"
+msgstr ""
+
+#. Error in the Add member dialog. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.failed"
+msgstr ""
+
+#. Error in the Add member dialog. users:write is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.forbidden"
+msgstr ""
+
+#. Help text under the GitHub username field.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.github-help"
+msgstr ""
+
+#. Error under the GitHub username field when it isn’t valid.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.github-invalid"
+msgstr ""
+
+#. Label of the field for the GitHub username to invite.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.github-label"
+msgstr ""
+
+#. Error under the GitHub username field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.github-required"
+msgstr ""
+
+#. Notification after an invite is created. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.invited-toast"
+msgstr ""
+
+#. Option that adds a member by email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.mode-email"
+msgstr ""
+
+#. Option that invites a person by GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.mode-github"
+msgstr ""
+
+#. Accessible name of the switch between inviting a GitHub username and adding by email.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.mode-label"
+msgstr ""
+
+#. Error in the Add member dialog when the plan’s member limit is used up. Pending invites count toward the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.quota-exceeded"
+msgstr ""
+
+#. Error under the role field when the role grants permissions the person choosing lacks.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.role-beyond-you"
+msgstr ""
+
+#. Help text under the role field. Read only is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.role-help"
+msgstr ""
+
+#. Error under the role field when the role doesn’t exist.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.role-invalid"
+msgstr ""
+
+#. Label of the role field.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.role-label"
+msgstr ""
+
+#. Notification when the member was added but the chosen role wasn’t applied. The placeholder is the email address. Read only is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.role-not-set"
+msgstr ""
+
+#. Button that adds a member by email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.submit-email"
+msgstr ""
+
+#. Button that creates an invite for a GitHub username. kurra sends no message.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.submit-github"
+msgstr ""
+
+#. Heading of the group of built-in roles in the role list.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.system-group"
+msgstr ""
+
+#. Heading of the dialog that adds a member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.add.title"
+msgstr ""
+
+#. Reason Add member isn’t available. The number is the plan’s member limit. A plan is what an organization may use: Free, Team or Enterprise.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.at-seat-limit"
+msgstr ""
+
+#. Menu item and button that open the dialog to give a member a different role. Change is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role"
+msgstr ""
+
+#. Help text under the role field. The placeholder is the member’s current role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.current"
+msgstr ""
+
+#. Help text under the role field when the member has no role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.current-none"
+msgstr ""
+
+#. Description under the Change role dialog heading.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.description"
+msgstr ""
+
+#. Note in the Change role dialog saying what happens to sessions and tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.effect"
+msgstr ""
+
+#. Error in the Change role dialog. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.failed"
+msgstr ""
+
+#. Reason the role change failed because the member was removed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.gone"
+msgstr ""
+
+#. Warning when a person changes their own role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.self-warning"
+msgstr ""
+
+#. Note in the Change role dialog for a server that doesn’t apply the role to open sessions.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.sessions-advice"
+msgstr ""
+
+#. Button that saves the member’s new role. Change is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.submit"
+msgstr ""
+
+#. Heading of the dialog that gives a member a different role. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.title"
+msgstr ""
+
+#. Notification after a role changes. The first placeholder is the member’s email address, the second the new role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.toast"
+msgstr ""
+
+#. Error under the role field when the role wasn’t changed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.change-role.unchanged"
+msgstr ""
+
+#. Chip for an applied filter. The first placeholder is the filter name, the second the chosen value, for example Role: Admin.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.chip"
+msgstr ""
+
+#. Table column header of the row actions menu.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-actions"
+msgstr ""
+
+#. Table column header: when the member was last active.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-active"
+msgstr ""
+
+#. Table column header: when the member was added.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-added"
+msgstr ""
+
+#. Table column header: the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-member"
+msgstr ""
+
+#. Table column header: the member’s role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-role"
+msgstr ""
+
+#. Table column header: how many browser sessions the member has.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-sessions"
+msgstr ""
+
+#. Table column header: how the member signs in, for example GitHub.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-sign-in"
+msgstr ""
+
+#. Table column header: whether the member has signed in or used a token.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-status"
+msgstr ""
+
+#. Table column header: how many tokens are attributed to the member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.col-tokens"
+msgstr ""
+
+#. Notification after the email address was copied.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.copied-email"
+msgstr ""
+
+#. Menu item and button that copy a member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.copy-email"
+msgstr ""
+
+#. Notification when copying the email address to the clipboard failed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.copy-failed"
+msgstr ""
+
+#. Accessible name of the button that copies a member’s identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.copy-id"
+msgstr ""
+
+#. Page description under the Members heading. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.description"
+msgstr ""
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.document-title"
+msgstr ""
+
+#. Explains how Last active is worked out. Their refers to the member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.active-note"
+msgstr ""
+
+#. Description under the member’s email in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.description"
+msgstr ""
+
+#. Button that revokes one browser session of the member. Revoke is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.end-session"
+msgstr ""
+
+#. Error notification. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.end-session-failed"
+msgstr ""
+
+#. Reason the revoke failed because the session no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.end-session-gone"
+msgstr ""
+
+#. Accessible name of the Revoke session button. The placeholder is the browser and system. It must start with the visible label.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.end-session-label"
+msgstr ""
+
+#. Notification after a session is revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.ended-session-toast"
+msgstr ""
+
+#. Label of when the member was last active in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-active"
+msgstr ""
+
+#. Label of when the member was added.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-added"
+msgstr ""
+
+#. Label of the member’s email address in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-email"
+msgstr ""
+
+#. Label of the member’s identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-id"
+msgstr ""
+
+#. Label of when the member last signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-last-sign-in"
+msgstr ""
+
+#. Label of the member’s display name and GitHub username in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-name"
+msgstr ""
+
+#. Label of the member’s role in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-role"
+msgstr ""
+
+#. Label of the member’s status in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.fact-status"
+msgstr ""
+
+#. Link to the Tokens page.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.manage-tokens"
+msgstr ""
+
+#. Shown when the member has never signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.never-signed-in"
+msgstr ""
+
+#. Shown instead of the role link when the Roles page can’t be opened. roles:read is a permission key and stays untranslated. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.role-not-linked"
+msgstr ""
+
+#. Badge on the session the person is using right now to view the page.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.session-current"
+msgstr ""
+
+#. Label before the time a session was last used. The time follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.session-seen"
+msgstr ""
+
+#. Name of a session whose browser couldn’t be identified.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.session-unknown"
+msgstr ""
+
+#. Shown when the member’s sessions fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.sessions-error"
+msgstr ""
+
+#. Label of the member’s signed-in browsers in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.sessions-heading"
+msgstr ""
+
+#. Shown while the member’s sessions load.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.sessions-loading"
+msgstr ""
+
+#. Shown when the member has no active browser session.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.sessions-none"
+msgstr ""
+
+#. Shown when the server has no session list. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.sessions-unavailable"
+msgstr ""
+
+#. Number of tokens attributed to the member that haven’t expired or been revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.token-count"
+msgstr ""
+
+#. A token in the member’s list. The first placeholder is the token name, the second the token’s role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.token-item"
+msgstr ""
+
+#. Shown when the member’s tokens fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-error"
+msgstr ""
+
+#. Label of the tokens created for or by the member, in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-heading"
+msgstr ""
+
+#. Shown while the member’s tokens load.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-loading"
+msgstr ""
+
+#. Shown when the member has more tokens than the list holds.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-more"
+msgstr ""
+
+#. Shown instead of the token list. tokens:read is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-need-read"
+msgstr ""
+
+#. Shown when no token is attributed to the member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.tokens-none"
+msgstr ""
+
+#. Link from a member’s role to the Roles page, where the role’s permissions are listed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.drawer.view-role"
+msgstr ""
+
+#. Body of the first-use state when the tenant has no members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.empty.description"
+msgstr ""
+
+#. Heading of the first-use state when the tenant has no members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.empty.title"
+msgstr ""
+
+#. Error when a role can’t be given because it grants permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.escalation-grant"
+msgstr ""
+
+#. Error when a member can’t be changed or removed because their role has permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.escalation-modify"
+msgstr ""
+
+#. Name of the filter that narrows the list by how recently a member was active.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.filter-activity"
+msgstr ""
+
+#. Name of the filter that narrows the list by role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.filter-role"
+msgstr ""
+
+#. Accessible name of the toolbar with the search box and filters. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.filters-label"
+msgstr ""
+
+#. Table column header: when the invite expires.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.col-expires"
+msgstr ""
+
+#. Table column header: the member who created the invite.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.col-invited-by"
+msgstr ""
+
+#. Table column header: the GitHub username an invite is for.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.col-login"
+msgstr ""
+
+#. Description under the Pending invites heading. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.description"
+msgstr ""
+
+#. Badge on an invite that has passed its expiry time.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.expired"
+msgstr ""
+
+#. Reason the revoke failed because the invite no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.gone"
+msgstr ""
+
+#. Heading of the section listing invites that haven’t been used.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.heading"
+msgstr ""
+
+#. Shown in the Invited by column when the person who made the invite isn’t known, because they were removed or aren’t in the loaded list.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.inviter-unknown"
+msgstr ""
+
+#. Accessible name of the table of pending invites.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.label"
+msgstr ""
+
+#. Error shown in place of the pending invites. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.load-failed"
+msgstr ""
+
+#. Menu item and button that revoke a pending invite. Revoke is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoke"
+msgstr ""
+
+#. Consequence in the revoke invite confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoke-consequence"
+msgstr ""
+
+#. Consequence in the revoke invite confirmation. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoke-effect"
+msgstr ""
+
+#. Error in the revoke invite confirmation. The first placeholder is the GitHub username, the second a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoke-failed"
+msgstr ""
+
+#. Heading of the confirmation to revoke an invite. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoke-title"
+msgstr ""
+
+#. Notification after an invite is revoked. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.invites.revoked-toast"
+msgstr ""
+
+#. Error shown in place of the member table. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.load-failed"
+msgstr ""
+
+#. Button that loads the next page of members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.load-more"
+msgstr ""
+
+#. Shown under the table when a search or filter is on and more pages exist.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.load-more-hint"
+msgstr ""
+
+#. Button label while the next page of members loads.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.loading-more"
+msgstr ""
+
+#. Reason the revoke sessions action isn’t available. sessions:revoke is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.needs-revoke"
+msgstr ""
+
+#. Reason a members action isn’t available. users:write is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.needs-write"
+msgstr ""
+
+#. Shown in the Last active column when the member has never been active.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.never-active"
+msgstr ""
+
+#. Heading when the search and filters find no member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.no-match.title"
+msgstr ""
+
+#. Body of the no-access state. Text between backticks is a permission key shown in code font: keep the backticks and the key unchanged.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.no-permission.description"
+msgstr ""
+
+#. Heading when the person lacks the permission to read members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.no-permission.title"
+msgstr ""
+
+#. Shown when a member has no sign-in method linked.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.no-providers"
+msgstr ""
+
+#. Shown when a member has no role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.no-role"
+msgstr ""
+
+#. Button that dismisses the member-not-found message.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.not-found.action"
+msgstr ""
+
+#. Body of the member-not-found state.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.not-found.description"
+msgstr ""
+
+#. Heading when the member in the address isn’t in this tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.not-found.title"
+msgstr ""
+
+#. Menu item that opens the details panel of a member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.open-details"
+msgstr ""
+
+#. Page heading for the members of a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.page-title"
+msgstr ""
+
+#. Sign-in method. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.provider.github"
+msgstr ""
+
+#. Sign-in method: the organization’s single sign-on.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.provider.sso"
+msgstr ""
+
+#. Consequence line in confirmations: the action is written to the audit log.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.recorded-in-audit"
+msgstr ""
+
+#. Button that reloads the member list. Refresh is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.refresh-action"
+msgstr ""
+
+#. Menu item and button that remove a member from the tenant. Remove is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove-action"
+msgstr ""
+
+#. Checkbox in the remove member confirmation. When selected, kurra revokes the member’s sessions before removing them.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.also-revoke"
+msgstr ""
+
+#. Button that confirms removing the member.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.confirm"
+msgstr ""
+
+#. Consequence in the remove member confirmation. kurra is the product name and stays untranslated. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.delete-account"
+msgstr ""
+
+#. Consequence in the remove member confirmation. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/member-dialogs.tsx
+msgid "members.remove.effect"
+msgstr ""
+
+#. Error in the remove member confirmation. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.failed"
+msgstr ""
+
+#. Reason the removal failed because the member is already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.gone"
+msgstr ""
+
+#. Consequence in the remove member confirmation on a server that doesn’t end sessions and tokens itself.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.no-revoke"
+msgstr ""
+
+#. Consequence in the remove member confirmation. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.revokes"
+msgstr ""
+
+#. Heading of the confirmation to remove a member. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.title"
+msgstr ""
+
+#. Notification after a member is removed. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.toast"
+msgstr ""
+
+#. Consequence in the remove member confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.remove.undo"
+msgstr ""
+
+#. Announced to screen readers after the search or filters change. The number is how many members are shown.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.result-announcement"
+msgstr ""
+
+#. Heading read by screen readers before the table of members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.results-heading"
+msgstr ""
+
+#. Button that repeats a request that failed.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.retry"
+msgstr ""
+
+#. Menu item and button that end every browser session of a member. Revoke is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions"
+msgstr ""
+
+#. Button that confirms revoking the member’s sessions.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.confirm"
+msgstr ""
+
+#. Consequence in the revoke sessions confirmation. Tokens are separate from sessions.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.consequence"
+msgstr ""
+
+#. Consequence in the revoke sessions confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.effect"
+msgstr ""
+
+#. Error in the revoke sessions confirmation. The placeholder is a sentence saying why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.failed"
+msgstr ""
+
+#. Consequence shown when the person revokes the sessions of their own account.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.self"
+msgstr ""
+
+#. Heading of the confirmation to revoke every session of a member. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.title"
+msgstr ""
+
+#. Notification after sessions are revoked. The placeholder is the member’s email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.toast"
+msgstr ""
+
+#. Reason the revoke failed on a server with no session list. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.revoke-sessions.unavailable"
+msgstr ""
+
+#. Accessible name of a member row. The first placeholder is the email address, the second the role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.row-label"
+msgstr ""
+
+#. Accessible name of a member row when the member has no role. The placeholder is the email address.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.row-label-no-role"
+msgstr ""
+
+#. Chip naming the tenant an action applies to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.scope"
+msgstr ""
+
+#. Chip for an applied search. The placeholder is the text searched for. Search is a noun here.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.search-chip"
+msgstr ""
+
+#. Accessible name of the member search box.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.search-label"
+msgstr ""
+
+#. Placeholder in the member search box when the search matches email and role.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.search-placeholder"
+msgstr ""
+
+#. Placeholder in the member search box when the search matches email only.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.search-placeholder-server"
+msgstr ""
+
+#. Header chip: members in use out of the number the plan includes. The first placeholder is the members in use, the second the plan’s limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.seats"
+msgstr ""
+
+#. Tooltip on the member count in the page header. The limit is the number of members the plan includes.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.seats-note"
+msgstr ""
+
+#. Reason Remove member isn’t available on the row of the person who is signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.self-remove"
+msgstr ""
+
+#. Shown under the table when more pages exist. The number is how many members are loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.showing-of"
+msgstr ""
+
+#. Shown under the table when more pages exist. The first placeholder is how many members are loaded, the second how many members match in total, with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.showing-of-total"
+msgstr ""
+
+#. Shown when the only member with the Admin role would be demoted or removed. Admin is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.sole-admin"
+msgstr ""
+
+#. Status of a member who has signed in or used a token.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.status-active"
+msgstr ""
+
+#. Status of a member who has neither signed in nor used a token.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.status-pending"
+msgstr ""
+
+#. Accessible name of the table of members.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.table-label"
+msgstr ""
+
+#. Warning above the table when the list was cut off. The number is how many members were loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.truncated"
+msgstr ""
+
+#. Badge on the row of the person who is signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.you"
+msgstr ""
+
 #. Button that opens the dialog to add a mirror.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts

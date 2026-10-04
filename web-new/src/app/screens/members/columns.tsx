@@ -14,9 +14,11 @@ import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { TenantUser } from "../../lib/types-members";
-import { membersMessages as t } from "./members.messages";
+import type { MembersMessages } from "./members.messages";
 
 export interface ColumnOptions {
+  /** The screen's copy: this builder isn't a component, so it can't call the hook. */
+  messages: MembersMessages;
   zone: string;
   selfId: string;
   canWrite: boolean;
@@ -47,6 +49,7 @@ const PLAIN_CLICK = (event: {
 
 /** Who (identity), what they can do, when they were last here and when they joined. */
 export function memberColumns({
+  messages: t,
   zone,
   selfId,
   canWrite,
@@ -167,7 +170,7 @@ export function memberColumns({
       minWidth: 150,
       cell: (u) =>
         u.role ? (
-          <Badge>{u.role}</Badge>
+          <Badge>{t.roleName(u.role)}</Badge>
         ) : (
           <span className="text-fg-muted">{t.noRole}</span>
         ),
@@ -226,7 +229,7 @@ export function memberColumns({
             <DropdownMenuItem
               icon={<Icon name="edit" size={16} />}
               {...(u.id === soleAdminId
-                ? { unavailable: { reason: t.soleAdminRole } }
+                ? { unavailable: { reason: t.soleAdmin } }
                 : writeGate)}
               onSelect={() => onChangeRole(u)}
             >
@@ -237,7 +240,7 @@ export function memberColumns({
               {...revokeGate}
               onSelect={() => onSignOut(u)}
             >
-              {t.signOutAction}
+              {t.revokeSessions}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -246,7 +249,7 @@ export function memberColumns({
               {...(u.id === selfId
                 ? { unavailable: { reason: t.selfRemove } }
                 : u.id === soleAdminId
-                  ? { unavailable: { reason: t.soleAdminRemove } }
+                  ? { unavailable: { reason: t.soleAdmin } }
                   : writeGate)}
               onSelect={() => onRemove(u)}
             >

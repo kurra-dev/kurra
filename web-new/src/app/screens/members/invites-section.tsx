@@ -17,14 +17,17 @@ import {
 } from "@/components/section-header";
 import { Table, type TableColumn } from "@/components/table";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { Timestamp } from "../../lib/timestamp";
 import type { MemberInvite, TenantUser } from "../../lib/types-members";
 import { inviteExpired } from "./members-model";
-import { membersMessages as t } from "./members.messages";
+import { useMembersMessages } from "./members.messages";
 
 export interface InvitesSectionProps {
   invites: readonly MemberInvite[];
   status: "loading" | "ready" | "error";
+  /** The failure behind an `error` status, for the reason shown. */
+  error?: unknown;
   members: readonly TenantUser[];
   zone: string;
   canWrite: boolean;
@@ -36,12 +39,15 @@ export interface InvitesSectionProps {
 export function InvitesSection({
   invites,
   status,
+  error,
   members,
   zone,
   canWrite,
   onRetry,
   onRevoke,
 }: InvitesSectionProps) {
+  const t = useMembersMessages();
+  const apiCopy = useApiErrorCopy();
   const now = Date.now();
   const columns = useMemo<readonly TableColumn<MemberInvite>[]>(
     () => [
@@ -59,7 +65,7 @@ export function InvitesSection({
         header: t.colRole,
         priority: 1,
         minWidth: 140,
-        cell: (i) => <Badge>{i.role}</Badge>,
+        cell: (i) => <Badge>{t.roleName(i.role)}</Badge>,
       },
       {
         id: "by",
@@ -116,7 +122,7 @@ export function InvitesSection({
         ),
       },
     ],
-    [members, zone, canWrite, onRevoke, now],
+    [t, members, zone, canWrite, onRevoke, now],
   );
 
   if (status === "ready" && invites.length === 0) return null;
@@ -143,7 +149,7 @@ export function InvitesSection({
           insertion="dynamic"
           action={{ label: t.retry, onClick: onRetry }}
         >
-          {t.invitesError}
+          {t.invitesFailed(apiCopy(error).reason)}
         </InlineAlert>
       ) : (
         <Table
