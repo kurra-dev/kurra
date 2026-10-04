@@ -491,7 +491,7 @@ describe("numeric-stepper", () => {
     const { container } = renderWithProviders(<Basic defaultValue={1} />, {
       locale: "en-XA",
     });
-    await waitFor(() => expect(hintEl().textContent).not.toContain("minimum"));
+    await waitFor(() => expect(hintEl()?.textContent).not.toContain("minimum"));
     expect(untranslatedText(container, { allow: [LABEL] })).toEqual([]);
   });
 
