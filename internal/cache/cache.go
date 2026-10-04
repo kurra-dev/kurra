@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -1335,6 +1336,31 @@ func (g *Gateway) ProbeExists(ctx context.Context, principal auth.Principal, art
 func (g *Gateway) MetadataCached(principal auth.Principal, art registry.Artifact) bool {
 	_, ok := g.metaCache.get(principal.TenantID + ":" + art.CacheKey())
 	return ok
+}
+
+// CachedMetadataDoc is a live-proxied metadata document this gateway still
+// holds in memory.
+type CachedMetadataDoc struct {
+	// Path is the artifact path the document was fetched for, relative to
+	// the prefix it was found under.
+	Path string
+	Body []byte
+}
+
+// CachedMetadataUnder returns up to limit of the metadata documents this
+// gateway still holds in memory for the tenant whose artifact cache key starts
+// with keyPrefix (a registry's "<ecosystem>/<registry id>/"), most recently
+// used first. Like MetadataCached it is a record of what clients fetched, kept
+// in memory only.
+func (g *Gateway) CachedMetadataUnder(principal auth.Principal, keyPrefix string, limit int) []CachedMetadataDoc {
+	tenantPrefix := principal.TenantID + ":" + keyPrefix
+	found := g.metaCache.withPrefix(tenantPrefix, limit)
+	docs := make([]CachedMetadataDoc, 0, len(found))
+	for key, v := range found {
+		docs = append(docs, CachedMetadataDoc{Path: strings.TrimPrefix(key, tenantPrefix), Body: v.body})
+	}
+	sort.Slice(docs, func(i, j int) bool { return docs[i].Path < docs[j].Path })
+	return docs
 }
 
 // FetchMetadataLive fetches art's metadata document straight from adapter

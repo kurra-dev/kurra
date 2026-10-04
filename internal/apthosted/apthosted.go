@@ -89,6 +89,9 @@ type Handler struct {
 	// EverHosted records every package name uploaded, which feeds the tenant's
 	// mirror deny list. nil skips recording.
 	EverHosted EverHostedRecorder
+	// Guardrail refuses uploading a name a mirror of the tenant already
+	// lists. nil skips it.
+	Guardrail *reservations.Guardrail
 	// MaxUploadBytes caps one .deb; 0 means config.DefaultAptMaxUploadBytes.
 	MaxUploadBytes int64
 	// Now is the clock, for tests; nil means time.Now.

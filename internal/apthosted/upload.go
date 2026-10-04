@@ -235,7 +235,12 @@ func readUpload(c *gin.Context, maxDeb int64, up *spooledDeb) bool {
 // @Description	is a 409. The same package with the same content can be listed in another suite
 // @Description	(a promotion); other content under the same name, version and architecture
 // @Description	is a 409. With strict mode on (the default) the package name must be covered by
-// @Description	one of the registry's reservations, or the upload is a 403. kurra regenerates
+// @Description	one of the registry's reservations, or the upload is a 403. A name no mirror of
+// @Description	the tenant has been checked against is looked up in the Packages indexes the
+// @Description	tenant's apt mirrors hold: when one lists a package of that name the upload is a
+// @Description	409, unless a `registries:admin` user recorded an override for the name. Once the
+// @Description	package is listed its name is recorded as hosted, and the tenant's mirrors stop
+// @Description	serving it. kurra regenerates
 // @Description	the suite's indexes and Release file: the registry serves them at once, or,
 // @Description	with tenant signing, once the signatures of the pending Release file are
 // @Description	uploaded.
@@ -252,7 +257,7 @@ func readUpload(c *gin.Context, maxDeb int64, up *spooledDeb) bool {
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing deb or suite form field"
 // @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed, or strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: the package exists with other content or is listed already, the suite lists a newer version, the package was removed, or the registry is a mirror"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: the package exists with other content or is listed already, the suite lists a newer version, the package was removed, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"deb file too large"
 // @Failure		422	{object}	api.ErrorEnvelope	"validation_error: invalid .deb, suite or component"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages [post]
@@ -323,7 +328,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			SHA256: up.sha256, SHA512: up.sha512, MD5: up.md5, SizeBytes: up.size, PublishedBy: principal.UserID,
 		}
 
-		if !h.checkReserved(c, reg, pkg.Name) {
+		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) {
 			return
 		}
 

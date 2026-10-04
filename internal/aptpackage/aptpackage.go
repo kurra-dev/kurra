@@ -401,7 +401,8 @@ type Store interface {
 	// FindHostedName returns a package whose name matches one of globs ("*"
 	// is any run of characters) in a hosted apt registry of the tenant's
 	// organisation other than excludeRegistryID, which may be another
-	// tenant's. It backs the rule that a reservation cannot cover a name
+	// tenant's. A purged package no longer holds its name; a removed one
+	// does, since it can be restored. It backs the rule that a reservation cannot cover a name
 	// another hosted registry already holds.
 	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 

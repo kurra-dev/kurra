@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -128,6 +129,34 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, name st
 		"no reservation of this registry covers the package name "+strconv.Quote(name)+", and the registry is in strict mode: "+
 			"a user with the registries:admin permission must reserve the name on the registry, or turn strict mode off. Nothing was uploaded.")
 	return false
+}
+
+// checkGuardrail refuses an upload of a name a mirror of the tenant already
+// lists (409, naming the mirror and the override needed) and audits the
+// warnings of an upload it lets through. It reports whether the upload may
+// continue.
+func (h *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name string) bool {
+	if h.Guardrail == nil {
+		return true
+	}
+	ctx := c.Request.Context()
+	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, registries.Apt, name)
+	if err != nil {
+		slog.ErrorContext(ctx, "apt upload: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
+		h.refuseUpload(c, reg, name, http.StatusInternalServerError, api.CodeInternalError, "public name check failed")
+		return false
+	}
+	if verdict.Refused {
+		h.refuseUpload(c, reg, name, http.StatusConflict, api.CodeConflict, verdict.Reason+". Nothing was uploaded.")
+		return false
+	}
+	for _, warn := range verdict.Warnings {
+		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
+			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: name, Outcome: hosted.OutcomeSuccess,
+			Detail: "operation=publish message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+		})
+	}
+	return true
 }
 
 // recordEverHosted records the uploaded package name in the tenant's

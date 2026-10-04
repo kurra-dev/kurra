@@ -875,6 +875,7 @@ func main() {
 			registries.NuGet:    &nugethosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.RPM:      &rpmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
+			registries.Apt:      &apthosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
 			// A Terraform address carries its registry's host, so there is no
 			// name to ask a mirror about; reserving a namespace still warns.
 			registries.Terraform: reservations.NoProbe{},
@@ -1247,6 +1248,7 @@ func main() {
 		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		Reservations:   reservationStore,
 		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.Apt,
 	}
 	everHostedPurgeCheck[registries.Apt] = aptHosted

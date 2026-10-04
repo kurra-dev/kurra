@@ -2,6 +2,7 @@ package cache
 
 import (
 	"container/list"
+	"strings"
 	"sync"
 	"time"
 )
@@ -85,6 +86,22 @@ func (c *metadataCache) get(key string) (cachedMetadata, bool) {
 	}
 	c.order.MoveToFront(el)
 	return el.Value.(*metadataCacheEntry).value, true
+}
+
+// withPrefix returns the entries whose key starts with prefix, most recently
+// used first, without changing their order of use.
+func (c *metadataCache) withPrefix(prefix string, limit int) map[string]cachedMetadata {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	out := map[string]cachedMetadata{}
+	for el := c.order.Front(); el != nil && len(out) < limit; el = el.Next() {
+		e := el.Value.(*metadataCacheEntry)
+		if strings.HasPrefix(e.key, prefix) {
+			out[e.key] = e.value
+		}
+	}
+	return out
 }
 
 func (c *metadataCache) delete(key string) {

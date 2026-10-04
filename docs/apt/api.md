@@ -63,7 +63,7 @@ regenerated just now; the next read or upload regenerates them).
 | `401` | no token |
 | `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `apt_packages:write`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | unknown registry (also another tenant's) |
-| `409` `conflict` | the registry is a mirror; the name, version and architecture exists with other content or is listed in the suite already; the suite lists the same package and architecture at the same or a newer version; the name, version and architecture was removed earlier |
+| `409` `conflict` | the registry is a mirror; the name, version and architecture exists with other content or is listed in the suite already; the suite lists the same package and architecture at the same or a newer version; the name, version and architecture was removed earlier; a mirror of the tenant already lists the package name and no `registries:admin` user recorded an override for it (see [Uploading a name a mirror already lists](README.md#uploading-a-name-a-mirror-already-lists)) |
 | `413` | the file is larger than `KURRA_APT_MAX_UPLOAD_BYTES` |
 | `422` `validation_error` | not a valid `.deb`; a source, `.udeb` or `.ddeb` file; an invalid suite or component |
 

@@ -89,6 +89,28 @@ func TestStore_FindHostedName(t *testing.T) {
 	}
 }
 
+// A package that is only removed still holds its name, since it can be
+// restored; once it is purged it no longer does.
+func TestStore_FindHostedName_PurgedPackagesNoLongerHoldTheName(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	publish(t, f, f.registry, "stable", "main", pkg(t, "acme-widget", "1.0-1", "amd64"))
+	r := ref("acme-widget", "1.0-1", "amd64")
+
+	if _, err := f.store.RemovePackage(ctx, f.tenant, f.registry, r, "user-admin", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := f.store.FindHostedName(ctx, f.tenant, []string{"acme-*"}, f.second); err != nil || !ok {
+		t.Fatalf("removed package: found %v, %v; want it to hold its name", ok, err)
+	}
+	if _, err := f.store.PurgePackage(ctx, f.tenant, f.registry, r, "user-admin", func(context.Context, []string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := f.store.FindHostedName(ctx, f.tenant, []string{"acme-*"}, f.second); err != nil || ok {
+		t.Fatalf("purged package: found %v, %v; want the name free", ok, err)
+	}
+}
+
 func TestStore_AllVersionsPurged(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
