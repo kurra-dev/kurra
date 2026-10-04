@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
@@ -10,6 +11,7 @@ import { Table, type TableColumn } from "@/components/table";
 import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useMySessions,
   useRevokeMyOtherSessions,
@@ -17,19 +19,15 @@ import {
 } from "../../lib/queries/account";
 import { Timestamp } from "../../lib/timestamp";
 import type { MySession } from "../../lib/types-account";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 import { BOUNDED } from "./bounded";
 import { Section } from "./section";
 import { describeUserAgent } from "./user-agent";
 
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : "Try again.";
-
-const device = (s: MySession) =>
-  describeUserAgent(s.user_agent, t.unknownDevice);
-
-/** Browser sessions: every live sign-in of this person, sign one out, or all but this one. */
+/** Browser sessions: every live sign-in of this person, revoke one, or all but this one. */
 export function SessionsSection({ zone }: { zone: string }) {
+  const t = useAccountMessages();
+  const errorCopy = useApiErrorCopy();
   const toast = useToast();
   const sessions = useMySessions();
   const revokeOne = useRevokeMySession();
@@ -37,8 +35,14 @@ export function SessionsSection({ zone }: { zone: string }) {
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<ReactNode>(null);
 
+  const device = (s: MySession) =>
+    describeUserAgent(s.user_agent, t.unknownDevice, t.deviceLabel);
+
   const rows = sessions.data ?? [];
   const hasOthers = rows.some((s) => !s.is_current);
+  const otherCount = t.otherSessionsCount(
+    rows.filter((s) => !s.is_current).length,
+  );
   // The routes exist only when the server keeps a session store; without one they 404.
   const unavailable =
     sessions.error instanceof APIError && sessions.error.status === 404;
@@ -95,16 +99,16 @@ export function SessionsSection({ zone }: { zone: string }) {
         r.is_current ? null : (
           <Button
             variant="ghost"
-            aria-label={t.signOutName(device(r))}
+            aria-label={t.sessionRevokeName(device(r))}
             onClick={() =>
               revokeOne.mutate(r.id, {
-                onSuccess: () => toast.success(t.sessionSignedOut(device(r))),
+                onSuccess: () => toast.success(t.sessionRevoked(device(r))),
                 onError: (error) =>
-                  toast.error(t.sessionSignOutFailed(reasonOf(error))),
+                  toast.error(t.sessionRevokeFailed(errorCopy(error).reason)),
               })
             }
           >
-            {t.signOut}
+            {t.sessionRevoke}
           </Button>
         ),
     },
@@ -126,7 +130,7 @@ export function SessionsSection({ zone }: { zone: string }) {
         hasOthers
           ? {
               id: "sign-out-others",
-              label: t.signOutOthers,
+              label: t.revokeOthers,
               onSelect: () => {
                 setConfirmError(null);
                 setConfirming(true);
@@ -154,7 +158,12 @@ export function SessionsSection({ zone }: { zone: string }) {
             ? {
                 status,
                 error: {
-                  message: t.sessionsError,
+                  message: (
+                    <>
+                      <b>{t.sessionsErrorTitle}</b>{" "}
+                      {errorCopy(sessions.error).reason}
+                    </>
+                  ),
                   onRetry: () => void sessions.refetch(),
                 },
               }
@@ -175,19 +184,21 @@ export function SessionsSection({ zone }: { zone: string }) {
           onOpenChange={(open) => {
             if (!open) setConfirming(false);
           }}
-          title={t.signOutOthersTitle}
-          scope={<Chip>{t.signOutOthersScope}</Chip>}
+          title={t.revokeOthersTitle}
+          scope={<Chip>{t.revokeOthersScope}</Chip>}
           effect={
-            <>
-              {t.signOutOthersEffectBefore}
-              <ConfirmName className="font-semibold">
-                {t.otherSessionsCount(rows.filter((s) => !s.is_current).length)}
-              </ConfirmName>
-              {t.signOutOthersEffectAfter}
-            </>
+            <Trans
+              id="account.revoke-others-effect"
+              comment="Consequence in the revoke other sessions confirmation. The bold placeholder is a count such as 3 other sessions. Revoke means to permanently end a session."
+            >
+              Revoking{" "}
+              <ConfirmName className="font-semibold">{otherCount}</ConfirmName>{" "}
+              ends them now and can’t be undone. Each browser has to sign in
+              again. This session stays signed in.
+            </Trans>
           }
-          confirmLabel={t.signOutOthersConfirm}
-          target={{ kind: "single", name: t.signOutOthersName }}
+          confirmLabel={t.revokeOthersConfirm}
+          target={{ kind: "single", name: t.otherSessionsName }}
           impact={{
             tenantCount: 1,
             cachedItemCount: 0,
@@ -201,11 +212,11 @@ export function SessionsSection({ zone }: { zone: string }) {
             ) : null
           }
           onError={(error) =>
-            setConfirmError(t.othersSignOutFailed(reasonOf(error)))
+            setConfirmError(t.othersRevokeFailed(errorCopy(error).reason))
           }
           onConfirm={async () => {
             await revokeOthers.mutateAsync();
-            toast.success(t.othersSignedOut);
+            toast.success(t.othersRevoked);
           }}
         />
       ) : null}

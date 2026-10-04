@@ -2,29 +2,33 @@ import { CreateEditField } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
 import { NumberInput } from "@/components/number-input";
 
-import { lifetimeMessages, type TokenLifetimePolicy } from "./token-lifetime";
+import { useLifetimeMessages } from "./account.messages";
+import type { TokenLifetimePolicy } from "./token-lifetime";
 
 export function TokenLifetimeField({
   policy,
 }: {
   policy: TokenLifetimePolicy;
 }) {
+  const m = useLifetimeMessages();
   return (
     <CreateEditField name="days" required={policy.defaultDays !== null}>
-      <FieldLabel>{lifetimeMessages.label}</FieldLabel>
+      <FieldLabel>{m.label}</FieldLabel>
       <NumberInput
         name="days"
         {...(policy.defaultDays !== null
           ? { defaultValue: policy.defaultDays }
           : {})}
-        placeholder={
-          policy.defaultDays === null ? lifetimeMessages.noExpiry : undefined
-        }
+        placeholder={policy.defaultDays === null ? m.noExpiry : undefined}
         min={1}
         {...(policy.ceilingDays !== null ? { max: policy.ceilingDays } : {})}
-        unit={lifetimeMessages.unit}
+        unit={m.unit}
       />
-      <FieldDescription>{lifetimeMessages.helper(policy)}</FieldDescription>
+      <FieldDescription>
+        {policy.defaultDays === null || policy.ceilingDays === null
+          ? m.helperOptional
+          : m.helperCapped(policy.ceilingDays, policy.defaultDays)}
+      </FieldDescription>
     </CreateEditField>
   );
 }

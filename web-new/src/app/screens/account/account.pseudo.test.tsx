@@ -1,0 +1,194 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { toast } from "@/components/toast";
+import { untranslatedText } from "@/test/pseudo";
+import { renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import { Account } from "./account";
+
+const me: Me = {
+  user_id: "u1",
+  role: "viewer",
+  permissions: ["artifacts:read"],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+  login: "ada",
+  name: "Ada Lovelace",
+  token_lifetime: { default_days: 30, max_days: 90 },
+};
+
+// Fixture data, and text owned by components that have their own catalogs or are not yet migrated.
+const allow = [
+  /^(Ada Lovelace|ada|u1|viewer|Acme|platform-team|token-1|new-token)$/,
+  // Placeholders are browser and system names, which stay as they are; the joining word is translated.
+  /^(Chrome|Firefox) \S+ (macOS|Windows)$/,
+  /^203\.0\.113\.7$/,
+  /^Pacific\/Auckland$/,
+  // Event data: the action label is derived from the recorded action code, and the resource is recorded text.
+  /^(Upstream create|Token create|upstream\.create|resource-0)$/,
+  // Time zone names and UTC timestamps are formatted data.
+  /^Browser time zone: .*$/,
+  // The secret reveal step has its own catalog.
+  /^(Reveal|Hide|Copy|Done|Reveal token|Token|Close|Token, masked)$/,
+  // The period filter belongs to the Activity page and is shared with it.
+  /^Period: .*$/,
+  /^Last 24 hours$/,
+  // The create dialog’s own footer.
+  /^Cancel$/,
+  /^I have copied this token and stored it securely$/,
+  /^Confirm that you copied the token to finish\.$/,
+];
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+function stubApi() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const p = new URL(input, "http://x").pathname;
+      const method = init?.method ?? "GET";
+      if (p === "/api/v1/me/tokens" && method === "GET")
+        return json({
+          data: [
+            {
+              id: "1",
+              tenant_id: "t1",
+              tenant_name: "platform-team",
+              name: "token-1",
+              role: "viewer",
+              created_at: "2026-09-01T10:00:00Z",
+              expires_at: "2020-01-01T00:00:00Z",
+            },
+          ],
+        });
+      if (p === "/api/v1/me/tokens" && method === "POST")
+        return json(
+          {
+            id: "2",
+            tenant_id: "t1",
+            tenant_name: "platform-team",
+            name: "new-token",
+            role: "viewer",
+            plaintext: "cg_0123456789abcdef",
+            created_at: "2026-09-01T10:00:00Z",
+            expires_at: "2026-12-01T00:00:00Z",
+          },
+          201,
+        );
+      if (p === "/api/v1/me/sessions")
+        return json({
+          data: [
+            {
+              id: "s1",
+              user_agent:
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+              ip: "203.0.113.7",
+              created_at: "2026-09-20T10:00:00Z",
+              last_seen_at: "2026-09-29T10:00:00Z",
+              is_current: true,
+            },
+            {
+              id: "s2",
+              user_agent:
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0",
+              ip: "203.0.113.7",
+              created_at: "2026-09-20T10:00:00Z",
+              last_seen_at: "2026-09-29T10:00:00Z",
+              is_current: false,
+            },
+          ],
+        });
+      if (p === "/api/v1/me/activity")
+        return json({
+          data: [
+            {
+              action: "upstream.create",
+              artifact: "resource-0",
+              tenant_name: "platform-team",
+              created_at: new Date().toISOString(),
+            },
+          ],
+          meta: {
+            has_more: false,
+            available_actions: ["token.create", "upstream.create"],
+          },
+        });
+      return json({}, 404);
+    }),
+  );
+}
+
+function renderAccount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={me}>
+        <Account />
+      </AuthProvider>
+    </QueryClientProvider>,
+    { toast: true, locale: "en-XA" },
+  );
+}
+
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  toast.clear();
+});
+afterEach(() => {
+  vi.stubGlobal("fetch", realFetch);
+});
+
+describe("Account under the pseudo-locale", () => {
+  it("has no untranslated text on the page", async () => {
+    stubApi();
+    const { container } = renderAccount();
+    // The catalog loads asynchronously, so the first render can take a while on a busy machine.
+    const slow = { timeout: 15_000 };
+    await screen.findByText("token-1", {}, slow);
+    await screen.findByText(/^Chrome .* macOS$/, {}, slow);
+    await screen.findByText("Upstream create", {}, slow);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the create token dialog", async () => {
+    stubApi();
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    await user.click(
+      document.querySelector<HTMLElement>("button[data-action=create-token]")!,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the revoke confirmations", async () => {
+    stubApi();
+    const { user } = renderAccount();
+    await screen.findByText("token-1");
+    const row = screen.getByText("token-1").closest("[data-slot=table-row]")!;
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: /token-1$/ }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
+    await user.keyboard("{Escape}");
+
+    await screen.findByText(/^Firefox .* Windows$/);
+    const others = document.querySelector<HTMLElement>(
+      "button[data-action=sign-out-others]",
+    )!;
+    await user.click(others);
+    const sessionsDialog = await screen.findByRole("alertdialog");
+    expect(untranslatedText(sessionsDialog, { allow })).toEqual([]);
+  });
+});

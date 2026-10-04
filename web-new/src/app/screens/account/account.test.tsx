@@ -13,8 +13,63 @@ import type {
   MyToken,
 } from "../../lib/types-account";
 import { Account } from "./account";
-import { accountMessages as t } from "./account.messages";
-import { lifetimeMessages } from "./token-lifetime";
+// The English copy the tests look for, written out so a wording change shows up here.
+const t = {
+  pageTitle: "Account",
+  profileLabel: "Profile details",
+  sectionProfile: "Profile",
+  sectionAppearance: "Appearance",
+  sectionTokens: "Personal tokens",
+  sectionSessions: "Sessions",
+  sectionActivity: "Recent activity",
+  copyUserId: "Copy user ID",
+  themeControlLabel: "Theme",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeSystem: "System",
+  zoneLabel: "Time zone",
+  zoneUtcLabel: "UTC",
+  tokensTableLabel: "Personal tokens",
+  never: "Never",
+  noExpiry: "No expiry",
+  tokensEmptyTitle: "No personal tokens yet",
+  createToken: "Create token",
+  createTitle: "Create personal token",
+  createSubmit: "Create token",
+  createNameRequired: "Enter a name for the token.",
+  createScope: (tenant: string) => `Tenant ${tenant}`,
+  revealTitle: "Token created",
+  revealRole: "Role",
+  summaryName: "Name",
+  summaryExpires: "Expires",
+  tokenCreated: (name: string) => `Token ${name} created`,
+  revokeName: (name: string) => `Revoke token ${name}`,
+  revokeTokenTitle: "Revoke token?",
+  revokeTokenConfirm: "Revoke token",
+  tokenRevoked: (name: string) => `Token ${name} revoked`,
+  tokensErrorTitle: "Couldn’t load personal tokens",
+  expired: "Expired",
+  expiresSoon: "Expires soon",
+  sessionsTableLabel: "Browser sessions",
+  thisSession: "This session",
+  activeNow: "Active now",
+  sessionRevokeName: (device: string) => `Revoke session on ${device}`,
+  sessionRevoked: (device: string) => `Session on ${device} revoked`,
+  revokeOthers: "Revoke other sessions",
+  revokeOthersTitle: "Revoke other sessions?",
+  revokeOthersConfirm: "Revoke other sessions",
+  othersRevoked: "Other sessions revoked",
+  sessionsUnavailableTitle: "Sessions aren’t available",
+  sessionsErrorTitle: "Couldn’t load sessions",
+  activityTableLabel: "Your recent activity",
+  loadMore: "Load more events",
+  activityEmptyForPeriodTitle: "No activity in the last 24 hours",
+  activityEmptyForPeriodAction: "Show last 30 days",
+  copyResource: "Copy resource",
+};
+const lifetimeMessages = {
+  aboveCeiling: (max: number) => `Enter at most ${max} days.`,
+};
 
 const me: Me = {
   user_id: "u1",
@@ -362,7 +417,7 @@ describe("Account: personal tokens", () => {
     );
   });
 
-  it("keeps the dialog open with the server's reason when creating fails", async () => {
+  it("keeps the dialog open and says what to do when creating fails", async () => {
     stubApi({ createStatus: 500 });
     const { user } = renderAccount();
     await screen.findByText(t.tokensEmptyTitle);
@@ -377,7 +432,11 @@ describe("Account: personal tokens", () => {
     await user.click(
       within(dialog).getByRole("button", { name: t.createSubmit }),
     );
-    expect(await within(dialog).findByText(/no room/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Something went wrong. Try again."),
+    ).toBeInTheDocument();
+    // The server's own wording is not the message.
+    expect(within(dialog).queryByText(/no room/)).toBeNull();
     expect(
       screen.getByRole("dialog", { name: t.createTitle }),
     ).toBeInTheDocument();
@@ -411,7 +470,7 @@ describe("Account: personal tokens", () => {
         ),
       );
     const daysBox = (dialog: HTMLElement) =>
-      within(dialog).getByRole("textbox", { name: /Expires in/ });
+      within(dialog).getByRole("textbox", { name: /Days until expiry/ });
 
     it("shows the default and sends it as expires_in_days", async () => {
       const { dialog, user, fetchMock } = await openDialog(capped);
@@ -446,7 +505,7 @@ describe("Account: personal tokens", () => {
       expect(calls(fetchMock, "POST", "/api/v1/me/tokens")).toHaveLength(0);
     });
 
-    it("puts a server 422 on the field", async () => {
+    it("puts a server 422 on the field, in kurra's own words", async () => {
       const { dialog, user } = await openDialog(capped, {
         createRejects: {
           field: "expires_in_days",
@@ -455,8 +514,13 @@ describe("Account: personal tokens", () => {
       });
       await user.click(submit(dialog));
       expect(
-        (await within(dialog).findAllByText("must be at most 20 days")).length,
+        (
+          await within(dialog).findAllByText(
+            "Enter a number of days within the limit set by your organization or tenant.",
+          )
+        ).length,
       ).toBeGreaterThan(0);
+      expect(within(dialog).queryByText("must be at most 20 days")).toBeNull();
       expect(
         screen.getByRole("dialog", { name: t.createTitle }),
       ).toBeInTheDocument();
@@ -487,11 +551,11 @@ describe("Account: personal tokens", () => {
       screen.getByRole("button", { name: t.revokeName("token-1") }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.revokeTokenTitle("token-1"),
+      name: t.revokeTokenTitle,
     });
     expect(calls(fetchMock, "DELETE", "/api/v1/me/tokens/1")).toHaveLength(0);
     await user.click(
-      within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+      within(dialog).getByRole("button", { name: t.revokeTokenConfirm }),
     );
     await waitFor(() =>
       expect(calls(fetchMock, "DELETE", "/api/v1/me/tokens/1")).toHaveLength(1),
@@ -514,13 +578,13 @@ describe("Account: personal tokens", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     const confirm = within(dialog).getByRole("button", {
-      name: t.revokeName("token-1"),
+      name: t.revokeTokenConfirm,
     });
     expect(confirm).toHaveAttribute("aria-disabled", "true");
     await user.type(within(dialog).getByRole("textbox"), "token-1");
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+        within(dialog).getByRole("button", { name: t.revokeTokenConfirm }),
       ).not.toHaveAttribute("aria-disabled", "true"),
     );
   });
@@ -534,10 +598,12 @@ describe("Account: personal tokens", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     await user.click(
-      within(dialog).getByRole("button", { name: t.revokeName("token-1") }),
+      within(dialog).getByRole("button", { name: t.revokeTokenConfirm }),
     );
     expect(
-      await within(dialog).findByText(/Could not revoke token-1/),
+      await within(dialog).findByText(
+        "Couldn’t revoke token token-1. Something went wrong. Try again.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
@@ -545,9 +611,9 @@ describe("Account: personal tokens", () => {
   it("shows an error with Try again when the list cannot load", async () => {
     const fetchMock = stubApi({ tokensStatus: 500 });
     const { user } = renderAccount();
-    expect(await screen.findByText(t.tokensError)).toBeInTheDocument();
+    expect(await screen.findByText(t.tokensErrorTitle)).toBeInTheDocument();
     const before = calls(fetchMock, "GET", "/api/v1/me/tokens").length;
-    await user.click(screen.getAllByRole("button", { name: /retry/i })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Try again" })[0]!);
     await waitFor(() =>
       expect(
         calls(fetchMock, "GET", "/api/v1/me/tokens").length,
@@ -562,7 +628,7 @@ describe("Account: sessions", () => {
     session("s2"),
   ];
 
-  it("marks this session, and offers no sign out for it", async () => {
+  it("marks this session, and offers no revoke for it", async () => {
     stubApi({ sessions: two });
     renderAccount();
     const table = await screen.findByRole("table", {
@@ -572,16 +638,18 @@ describe("Account: sessions", () => {
     expect(within(table).getByText("Firefox on Windows")).toBeInTheDocument();
     expect(within(table).getByText(t.activeNow)).toBeInTheDocument();
     expect(
-      within(table).getAllByRole("button", { name: /^Sign out /i }),
+      within(table).getAllByRole("button", { name: /^Revoke session on / }),
     ).toHaveLength(1);
   });
 
-  it("signs out one other session at once, with a toast", async () => {
+  it("revokes one other session at once, with a notification", async () => {
     const fetchMock = stubApi({ sessions: two });
     const { user } = renderAccount();
     await screen.findByText("Firefox on Windows");
     await user.click(
-      screen.getByRole("button", { name: t.signOutName("Firefox on Windows") }),
+      screen.getByRole("button", {
+        name: t.sessionRevokeName("Firefox on Windows"),
+      }),
     );
     await waitFor(() =>
       expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions/s2")).toHaveLength(
@@ -589,38 +657,38 @@ describe("Account: sessions", () => {
       ),
     );
     expect(
-      await screen.findByText(t.sessionSignedOut("Firefox on Windows")),
+      await screen.findByText(t.sessionRevoked("Firefox on Windows")),
     ).toBeInTheDocument();
   });
 
-  it("signs out every other session after a confirmation", async () => {
+  it("revokes every other session after a confirmation", async () => {
     const fetchMock = stubApi({ sessions: two });
     const { user } = renderAccount();
     await screen.findByText("Firefox on Windows");
-    await user.click(screen.getByRole("button", { name: t.signOutOthers }));
+    await user.click(screen.getByRole("button", { name: t.revokeOthers }));
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.signOutOthersTitle,
+      name: t.revokeOthersTitle,
     });
+    expect(dialog).toHaveTextContent("1 other session");
+    expect(dialog).toHaveTextContent("This session stays signed in.");
     expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions")).toHaveLength(0);
     await user.click(
-      within(dialog).getByRole("button", { name: t.signOutOthersConfirm }),
+      within(dialog).getByRole("button", { name: t.revokeOthersConfirm }),
     );
     await waitFor(() =>
       expect(calls(fetchMock, "DELETE", "/api/v1/me/sessions")).toHaveLength(1),
     );
-    expect(await screen.findByText(t.othersSignedOut)).toBeInTheDocument();
+    expect(await screen.findByText(t.othersRevoked)).toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: t.signOutOthers }),
-      ).toBeNull(),
+      expect(screen.queryByRole("button", { name: t.revokeOthers })).toBeNull(),
     );
   });
 
-  it("offers no bulk sign out when this is the only session", async () => {
+  it("offers no bulk revoke when this is the only session", async () => {
     stubApi({ sessions: [session("s1", { is_current: true })] });
     renderAccount();
     await screen.findByText(t.thisSession);
-    expect(screen.queryByRole("button", { name: t.signOutOthers })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.revokeOthers })).toBeNull();
   });
 
   it("says sessions are not available when the server keeps none (404)", async () => {
@@ -635,7 +703,7 @@ describe("Account: sessions", () => {
   it("shows an error when sessions cannot load", async () => {
     stubApi({ sessionsStatus: 500 });
     renderAccount();
-    expect(await screen.findByText(t.sessionsError)).toBeInTheDocument();
+    expect(await screen.findByText(t.sessionsErrorTitle)).toBeInTheDocument();
   });
 });
 
@@ -898,16 +966,12 @@ describe("Account: create token is one dialog with one message", () => {
   it("warns once, labels the summary, gates Done on the checkbox and blocks Escape until then", async () => {
     const { user } = await createToken();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getAllByText(/shown only once/i)).toHaveLength(1);
+    expect(within(dialog).getAllByText(/is shown once/i)).toHaveLength(1);
     expect(dialog.textContent).not.toContain("stays on your clipboard");
     const terms = Array.from(dialog.querySelectorAll("dt")).map(
       (d) => d.textContent,
     );
-    expect(terms).toEqual([
-      t.summaryName,
-      t.summaryPermissions,
-      t.summaryExpires,
-    ]);
+    expect(terms).toEqual([t.summaryName, t.revealRole, t.summaryExpires]);
     const done = within(dialog).getByRole("button", { name: "Done" });
     expect(done).toHaveAttribute("aria-disabled", "true");
     await user.keyboard("{Escape}");
@@ -950,7 +1014,7 @@ describe("Account: token expiry", () => {
     expect(dialog.textContent).not.toContain("Does not expire");
   });
 
-  it("marks expired and soon-to-expire tokens with a word beside the time, and Never for none", async () => {
+  it("marks expired and soon-to-expire tokens with a word beside the time, and No expiry for none", async () => {
     stubApi({
       tokens: [
         token("a", { expires_at: "2020-01-01T00:00:00Z" }),
@@ -978,9 +1042,8 @@ describe("Account: token expiry", () => {
     ).toBeInTheDocument();
     expect(within(rowOf("token-c")).queryByText(t.expired)).toBeNull();
     expect(within(rowOf("token-c")).queryByText(t.expiresSoon)).toBeNull();
-    expect(
-      within(rowOf("token-d")).getAllByText(t.never).length,
-    ).toBeGreaterThan(0);
+    expect(within(rowOf("token-d")).getByText(t.noExpiry)).toBeInTheDocument();
+    expect(within(rowOf("token-d")).getByText(t.never)).toBeInTheDocument();
   });
 });
 
