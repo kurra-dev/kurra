@@ -7,7 +7,7 @@ import { useAnnounce, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  emptyStateMessages,
+  useEmptyStateMessages,
   type EmptyStateMessages,
 } from "./empty-state.messages";
 import {
@@ -149,7 +149,7 @@ export function EmptyState(props: EmptyStateProps) {
   const own = useRef<HTMLDivElement | null>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
   const announce = useAnnounce();
-  const copy = { ...emptyStateMessages, ...messages };
+  const copy = { ...useEmptyStateMessages(), ...messages };
 
   useEffect(() => {
     if (loading || variant !== "no-results") return;
