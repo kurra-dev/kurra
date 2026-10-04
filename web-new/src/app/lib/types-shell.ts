@@ -22,6 +22,10 @@ export interface Tenant {
 export interface Entitlements {
   max_tenants: number;
   max_upstreams: number;
+  /** Newer server: the organization's seat limit; 0 means unlimited. Absent on a server without member limits. */
+  max_members?: number;
+  /** Newer server: seats in use, members plus live invites. */
+  member_count?: number;
   sso: boolean;
   advanced_rbac: boolean;
   artifact_governance: boolean;

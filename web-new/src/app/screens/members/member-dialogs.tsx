@@ -28,6 +28,7 @@ import {
 import type { MemberInvite, TenantUser } from "../../lib/types-members";
 import {
   BASELINE_ROLE,
+  detailKeys,
   EMAIL_MAX,
   isSoleAdmin,
   normalizeLogin,
@@ -55,10 +56,18 @@ function addError(
   if (error.status === 409)
     return {
       message: t.addFailed(error.message),
-      fields: { github: t.alreadyInvited },
+      fields:
+        mode === "email"
+          ? { email: t.alreadyMember }
+          : { github: t.alreadyInvited },
     };
   if (error.status === 403 && error.code === "quota_exceeded")
     return { message: t.quotaExceeded };
+  if (error.status === 403 && error.code === "permission_escalation")
+    return {
+      message: t.escalationGrant(detailKeys(error.details)),
+      fields: { role: t.roleBeyondYou },
+    };
   if (error.status === 403) return { message: t.addForbidden };
   if (error.status === 422 && error.details?.length) {
     const fields: Record<string, ReactNode> = {};
@@ -87,6 +96,8 @@ export interface AddMemberDialogProps {
   /** The members and pending invites known so far, to refuse a duplicate before the server does. */
   members: readonly TenantUser[];
   invites: readonly MemberInvite[];
+  /** A newer server takes the role in the create call and enforces the rules itself. */
+  enhanced?: boolean;
   /** The member just created by email, after the dialog has closed (so the drawer can open on them). */
   onAdded?: (email: string) => void;
 }
@@ -105,10 +116,11 @@ export function AddMemberDialog({
   roles,
   members,
   invites,
+  enhanced = false,
   onAdded,
 }: AddMemberDialogProps) {
   const invite = useCreateMemberInvite(tenantId);
-  const addByEmail = useAddMemberByEmail(tenantId);
+  const addByEmail = useAddMemberByEmail(tenantId, enhanced);
   const [role, setRole] = useState(BASELINE_ROLE);
   const added = useRef<string | null>(null);
 
@@ -238,11 +250,16 @@ export interface ChangeRoleDialogProps {
   /** Every member, and whether every page was read: the only admin cannot be demoted. */
   members: readonly TenantUser[];
   complete: boolean;
+  /** A newer server guards the last admin and escalation, applies the role at once and revokes outranked tokens. */
+  enhanced?: boolean;
   onClose: () => void;
   onSaved: (member: TenantUser, role: string) => void;
 }
 
-/** Change role: one control. The server enforces only users:write; the guard against demoting the only admin is here. */
+/**
+ * Change role: one control. A newer server refuses demoting the only admin (409) and granting or changing beyond your own
+ * permissions (403); the same guard for the only admin is checked here first when the whole list is known.
+ */
 export function ChangeRoleDialog({
   member,
   tenantId,
@@ -251,6 +268,7 @@ export function ChangeRoleDialog({
   selfId,
   members,
   complete,
+  enhanced = false,
   onClose,
   onSaved,
 }: ChangeRoleDialogProps) {
@@ -277,6 +295,32 @@ export function ChangeRoleDialog({
           ok: false,
           error: { message: t.changeRoleFailed(t.changeRoleGone) },
         };
+      if (error instanceof APIError && error.status === 409)
+        return {
+          ok: false,
+          error: {
+            message: t.changeRoleFailed(t.soleAdminRole),
+            fields: { role: t.soleAdminRole },
+          },
+        };
+      if (
+        error instanceof APIError &&
+        error.status === 403 &&
+        error.code === "permission_escalation"
+      ) {
+        const keys = detailKeys(error.details);
+        // The server says which rule: the member's current role, or the one being granted.
+        const modifying = /change or remove/i.test(error.message);
+        return {
+          ok: false,
+          error: {
+            message: modifying
+              ? t.escalationModify(keys)
+              : t.escalationGrant(keys),
+            ...(modifying ? {} : { fields: { role: t.roleBeyondYou } }),
+          },
+        };
+      }
       if (error instanceof APIError && error.status === 422)
         return {
           ok: false,
@@ -332,7 +376,9 @@ export function ChangeRoleDialog({
           {t.selfRoleWarning}
         </InlineAlert>
       ) : null}
-      <p className="m-0 text-small text-fg-muted">{t.signOutAdvice}</p>
+      <p className="m-0 text-small text-fg-muted">
+        {enhanced ? t.roleChangeEffect : t.signOutAdvice}
+      </p>
     </CreateEditDialog>
   );
 }
@@ -406,8 +452,10 @@ export interface RemoveMemberDialogProps {
   member: TenantUser;
   tenantId: string;
   tenantName: string;
-  /** sessions:revoke: offers signing them out first. */
+  /** sessions:revoke: offers signing them out first (an older server, which does not do it on removal). */
   canRevoke: boolean;
+  /** A newer server revokes the member's sessions and tokens in this tenant itself, so there is nothing to offer. */
+  enhanced?: boolean;
   onClose: () => void;
   onDone: (member: TenantUser) => void;
 }
@@ -418,6 +466,7 @@ export function RemoveMemberDialog({
   tenantId,
   tenantName,
   canRevoke,
+  enhanced = false,
   onClose,
   onDone,
 }: RemoveMemberDialogProps) {
@@ -442,9 +491,14 @@ export function RemoveMemberDialog({
           {t.removeEffectAfter}
         </>
       }
-      consequences={[...t.removeConsequences(false), t.recordedInAudit]}
+      consequences={[
+        ...(enhanced
+          ? t.removeConsequencesRevoking(false)
+          : t.removeConsequences(false)),
+        t.recordedInAudit,
+      ]}
       fields={
-        canRevoke ? (
+        canRevoke && !enhanced ? (
           <Checkbox
             checked={alsoSignOut}
             onCheckedChange={(v) => setAlsoSignOut(v === true)}
@@ -471,17 +525,23 @@ export function RemoveMemberDialog({
       }
       onError={(e) =>
         setError(
-          t.removeFailed(
-            e instanceof APIError && e.status === 404
-              ? t.removeGone
-              : e instanceof APIError && e.status === 403
-                ? t.removeSelf
-                : reasonOf(e),
-          ),
+          e instanceof APIError &&
+            e.status === 403 &&
+            e.code === "permission_escalation"
+            ? t.removeFailed(t.escalationModify(detailKeys(e.details)))
+            : t.removeFailed(
+                e instanceof APIError && e.status === 404
+                  ? t.removeGone
+                  : e instanceof APIError && e.status === 409
+                    ? t.soleAdminRemove
+                    : e instanceof APIError && e.status === 403
+                      ? t.removeSelf
+                      : reasonOf(e),
+              ),
         )
       }
       onConfirm={async () => {
-        if (canRevoke && alsoSignOut) {
+        if (canRevoke && alsoSignOut && !enhanced) {
           try {
             await revoke.mutateAsync(member.id);
           } catch (e) {
