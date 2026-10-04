@@ -22,7 +22,7 @@ import { useAnnounce, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  paginationMessages,
+  usePaginationMessages,
   type PageSize,
   type PaginationMessages,
 } from "./pagination.messages";
@@ -94,7 +94,7 @@ export function Pagination({
   ...rest
 }: PaginationProps) {
   void _cursor; // server owned: the consumer changes it, focus follows the pending move only
-  const m = { ...paginationMessages, ...messagesProp };
+  const m = { ...usePaginationMessages(), ...messagesProp };
   const announce = useAnnounce();
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
