@@ -10,6 +10,7 @@ import {
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
+import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { TenantUser } from "../../lib/types-members";
@@ -22,6 +23,8 @@ export interface ColumnOptions {
   canRevoke: boolean;
   /** Whether the whole list was read: only then is "the only admin" known. */
   soleAdminId: string | undefined;
+  /** A newer server: status, sign-in providers and session and token counts are columns too. */
+  enhanced?: boolean;
   onOpen: (row: TenantUser) => void;
   onChangeRole: (row: TenantUser) => void;
   onSignOut: (row: TenantUser) => void;
@@ -49,6 +52,7 @@ export function memberColumns({
   canWrite,
   canRevoke,
   soleAdminId,
+  enhanced = false,
   onOpen,
   onChangeRole,
   onSignOut,
@@ -59,6 +63,70 @@ export function memberColumns({
   const revokeGate = canRevoke
     ? {}
     : { unavailable: { reason: t.needsRevoke } };
+  const statusColumns: readonly TableColumn<TenantUser>[] = [
+    {
+      id: "status",
+      header: t.colStatus,
+      priority: 2,
+      width: 150,
+      cell: (u) =>
+        u.status ? (
+          <Badge>
+            {u.status === "active" ? t.statusActive : t.statusPending}
+          </Badge>
+        ) : (
+          <span className="text-fg-muted">{EMPTY_VALUE}</span>
+        ),
+    },
+    {
+      id: "signin",
+      header: t.colSignIn,
+      priority: 2,
+      minWidth: 120,
+      cell: (u) =>
+        u.auth_providers?.length ? (
+          <span className="flex flex-wrap items-center gap-1">
+            {u.auth_providers.map((p) => (
+              <Badge key={p} variant="outline">
+                {t.providerLabel(p)}
+              </Badge>
+            ))}
+          </span>
+        ) : (
+          <span className="text-fg-muted">{t.noProviders}</span>
+        ),
+    },
+  ];
+  const countColumns: readonly TableColumn<TenantUser>[] = [
+    {
+      id: "sessions",
+      header: t.colSessions,
+      kind: "numeric",
+      priority: 3,
+      hiddenByDefault: true,
+      width: 110,
+      cell: (u) =>
+        typeof u.session_count === "number" ? (
+          u.session_count
+        ) : (
+          <span className="text-fg-muted">{EMPTY_VALUE}</span>
+        ),
+    },
+    {
+      id: "tokens",
+      header: t.colTokens,
+      kind: "numeric",
+      priority: 3,
+      hiddenByDefault: true,
+      width: 110,
+      cell: (u) =>
+        typeof u.token_count === "number" ? (
+          u.token_count
+        ) : (
+          <span className="text-fg-muted">{EMPTY_VALUE}</span>
+        ),
+    },
+  ];
   return [
     {
       id: "member",
@@ -82,6 +150,11 @@ export function memberColumns({
           >
             {u.email}
           </Link>
+          {u.display_name ? (
+            <span className="min-w-0 truncate text-small text-fg-muted">
+              {u.display_name}
+            </span>
+          ) : null}
           {u.id === selfId ? <Badge>{t.you}</Badge> : null}
         </span>
       ),
@@ -99,6 +172,7 @@ export function memberColumns({
           <span className="text-fg-muted">{t.noRole}</span>
         ),
     },
+    ...(enhanced ? statusColumns : []),
     {
       id: "active",
       header: t.colActive,
@@ -126,6 +200,7 @@ export function memberColumns({
         <Timestamp iso={u.created_at} timeZone={zone} format="date-long" />
       ),
     },
+    ...(enhanced ? countColumns : []),
     {
       id: "actions",
       header: t.colActions,
