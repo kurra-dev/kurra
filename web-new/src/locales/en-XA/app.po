@@ -12,3 +12,74 @@ msgstr ""
 "Last-Translator: \n"
 "Language-Team: \n"
 "Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bad-gateway"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bad-request"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.conflict"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.forbidden"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.internal"
+msgstr ""
+
+#. Shown when a request fails before the server answers, for example when the device is offline.
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.network"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.not-found"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.not-implemented"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.permission-escalation"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.quota-exceeded"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.rate-limited"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.unauthorized"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.unknown"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.validation"
+msgstr ""
