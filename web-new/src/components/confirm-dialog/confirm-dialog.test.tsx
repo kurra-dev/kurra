@@ -15,6 +15,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { OverlayRefusalError } from "@/components/overlay-stack";
 import source from "./confirm-dialog.tsx?raw";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -22,7 +23,6 @@ import {
   ConfirmDialog,
   ConfirmDialogTrigger,
   ConfirmName,
-  confirmDialogMessages,
   expectedConfirmText,
   matchesConfirmText,
   requiresTypedName,
@@ -550,7 +550,29 @@ describe("matching, async and copy", () => {
     expect(
       document.querySelector('[data-slot="confirm-dialog-help"]'),
     ).toHaveTextContent("Match npmjs exactly.");
-    expect(confirmDialogMessages.matchStatus).toBe("Name matches");
+  });
+
+  it("pseudo-locale: the typed dialog has no untranslated text", async () => {
+    const { user } = renderWithProviders(<ConfirmDialog {...typedProps} />, {
+      locale: "en-XA",
+    });
+    const panel = await dialog();
+    const allow = [
+      "Delete upstream npmjs",
+      "Tenant platform-team",
+      "This removes 1,204 cached packages from",
+      "Clients get 404 until a new upstream is added.",
+      "Delete upstream",
+      "Cancel",
+    ];
+    await waitFor(() => expect(untranslatedText(panel, { allow })).toEqual([]));
+    await user.type(field(), "npmjs");
+    await waitFor(() =>
+      expect(
+        panel.querySelector('[data-slot="confirm-dialog-match"]'),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(panel, { allow })).toEqual([]);
   });
 
   it("V16 [unit]: the typed field turns autocomplete and spellcheck off and is never invalid", async () => {
