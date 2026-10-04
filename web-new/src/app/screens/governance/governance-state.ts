@@ -1,13 +1,13 @@
 import type { GovernanceOverride } from "../../lib/types-shell";
 
-/** The two lenses: held for review (quarantine) and denied (block). Isolated is the default, so it is no param. */
+/** The two lists: quarantined and blocked. Quarantined is the default, so it is no param. */
 export type Lens = GovernanceOverride["decision"];
 export const DEFAULT_LENS: Lens = "quarantine";
 
 export type SortKey = "name" | "set_at";
 export type SortDir = "asc" | "desc";
 
-/** The URL's params. Every one is optional; the bare route is the Isolated queue, oldest first. */
+/** The URL's params. Every one is optional; the bare route is the Quarantined list, oldest first. */
 export interface GovernanceSearch {
   decision?: "block";
   q?: string;
@@ -73,11 +73,11 @@ export const setByKey = (o: GovernanceOverride): string | undefined =>
 export const setByLabel = (o: GovernanceOverride): string | undefined =>
   o.set_by_name || setByKey(o);
 
-/** A denylist entry nobody set came from an automated check (an advisory match): there is no manual override to clear. */
+/** A block with no person recorded as setting it (for example, the account was deleted): the page offers no Clear for it. */
 export const isAutomated = (o: GovernanceOverride): boolean =>
   o.decision === "block" && !setByKey(o);
 
-/** The sort the table shows: the URL's, else oldest first for the review queue and newest first for the denylist. */
+/** The sort the table shows: the URL's, else oldest first for the quarantined list and newest first for the blocked list. */
 export function effectiveSort(s: GovernanceSearch): {
   key: SortKey;
   direction: SortDir;

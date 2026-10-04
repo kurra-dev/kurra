@@ -7,7 +7,7 @@ import { VerdictPill } from "@/components/verdict-pill";
 import { APP_BASE } from "../../lib/paths";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemName, tileProps } from "../package-detail/ecosystem";
-import { governanceMessages as t } from "./governance.messages";
+import type { GovernanceMessages } from "./governance.messages";
 import {
   isAutomated,
   setByLabel,
@@ -21,15 +21,21 @@ export function packageHref(r: GovernanceRow): string {
   return `${APP_BASE}/packages?${q.toString()}`;
 }
 
+/** The package, with its version when the decision covers one: the accessible target of a row action. */
+export const targetOf = (r: GovernanceRow): string =>
+  r.version ? `${r.name} ${r.version}` : r.name;
+
 export interface ColumnOptions {
+  t: GovernanceMessages;
   zone: string;
   canWrite: boolean;
   onRelease: (row: GovernanceRow) => void;
   onEscalate: (row: GovernanceRow) => void;
 }
 
-/** Verdict-led: what the artifact is, then the decision with its reason, who and when, and the row's actions. */
+/** Decision-led: what the package is, then the decision, who and when, and the row's actions. */
 export function governanceColumns({
+  t,
   zone,
   canWrite,
   onRelease,
@@ -77,11 +83,6 @@ export function governanceColumns({
         <VerdictPill
           verdict={r.decision === "quarantine" ? "quarantined" : "blocked"}
           reason=""
-          // reason={
-          //   <span className="line-clamp-2">
-          //     {r.reason || (isAutomated(r) ? t.automatedReason : t.noReason)}
-          //   </span>
-          // }
         />
       ),
     },
@@ -90,7 +91,7 @@ export function governanceColumns({
       header: t.colSetBy,
       priority: 2,
       minWidth: 140,
-      cell: (r) => setByLabel(r) || t.automated,
+      cell: (r) => setByLabel(r) || t.notRecorded,
     },
     {
       id: "set-at",
@@ -116,18 +117,18 @@ export function governanceColumns({
             {r.decision === "quarantine" ? (
               <Button
                 variant="ghost"
-                aria-label={t.escalateName(r.name)}
+                aria-label={t.blockName(targetOf(r))}
                 onClick={() => onEscalate(r)}
               >
-                {t.escalate}
+                {t.block}
               </Button>
             ) : null}
             <Button
               variant="ghost"
-              aria-label={t.releaseName(r.name)}
+              aria-label={t.clearName(targetOf(r))}
               onClick={() => onRelease(r)}
             >
-              {t.release}
+              {t.clear}
             </Button>
           </span>
         ),

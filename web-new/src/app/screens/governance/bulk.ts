@@ -9,26 +9,27 @@ import type {
   OverrideInput,
   OverrideRef,
 } from "../../lib/queries/governance";
-import { governanceMessages as t } from "./governance.messages";
+import type { GovernanceMessages } from "./governance.messages";
 import { isAutomated, type GovernanceRow, type Lens } from "./governance-state";
 
 export const RELEASE_ID = "release";
 export const ESCALATE_ID = "escalate";
 
-/** The bulk actions of a lens: Release everywhere; Escalate only for the isolated queue (a denylist entry is already final). */
+/** The bulk actions of a lens: Clear everywhere; Block only for the quarantined list (a blocked package is already blocked). */
 export function bulkActions(
+  t: GovernanceMessages,
   lens: Lens,
-  /** The server records a release reason: Release then confirms, with a Reason field. */
+  /** The server records a reason when a decision is cleared: Clear then confirms, with a Reason field. */
   reasonSupported = false,
 ): readonly FilterBulkAction[] {
   const release: FilterBulkAction = {
     id: RELEASE_ID,
-    label: t.bulkRelease,
-    doneLabel: t.bulkReleased,
+    label: t.bulkClear,
+    doneLabel: t.bulkCleared,
     alreadyLabel: "",
     variant: "secondary",
     pinned: true,
-    effect: t.bulkReleaseEffect,
+    effect: t.bulkClearEffect,
     ...(reasonSupported ? { confirm: true } : {}),
   };
   if (lens === "block") return [release];
@@ -36,12 +37,12 @@ export function bulkActions(
     release,
     {
       id: ESCALATE_ID,
-      label: t.bulkEscalate,
-      doneLabel: t.bulkEscalated,
+      label: t.bulkBlock,
+      doneLabel: t.bulkBlocked,
       alreadyLabel: "",
       variant: "danger",
       pinned: true,
-      effect: t.bulkEscalateEffect,
+      effect: t.bulkBlockEffect,
     },
   ];
 }
@@ -57,8 +58,11 @@ export interface BulkWrites {
 export interface BulkOptions {
   /** The server has the batch route: one atomic request instead of one call per row. */
   batch?: boolean;
-  /** The reason typed in the Release confirmation (read when the action runs); empty or absent means none. */
+  /** The reason typed in the Clear confirmation (read when the action runs); empty or absent means none. */
   reason?: () => string;
+  /** The page's copy, and the way an API failure becomes a sentence. */
+  messages: GovernanceMessages;
+  describeError: (error: unknown) => string;
 }
 
 const refOf = (r: GovernanceRow): OverrideRef => ({
@@ -76,9 +80,6 @@ const escalateOf = (r: GovernanceRow): OverrideInput => ({
   decision: "block",
   reason: r.reason,
 });
-
-const reasonOf = (e: unknown) =>
-  e instanceof Error && e.message ? e.message : "Try again.";
 
 /** Runs `step` for every row, a few at a time (a server without the batch route); resolves with the rows that failed. */
 async function runAll(
@@ -105,15 +106,17 @@ async function runAll(
 }
 
 /**
- * The FilterBulk `perform` for the visible rows. Release skips automated entries and Escalate skips what is not
- * isolated (counted, never an error). Undo is the exact inverse: Release is set again with its decision and reason,
- * Escalate puts the artifact back into isolation. The original `set_by` is not restorable (the API stamps the caller).
+ * The FilterBulk `perform` for the visible rows. Clear skips rows with no person recorded and Block skips what is
+ * not quarantined (counted, never an error). Undo is the exact inverse: Clear sets the decision again with its
+ * reason, Block puts the package back into quarantine. The original `set_by` is not restorable (the API stamps the
+ * caller).
  */
 export function makePerform(
   rows: readonly GovernanceRow[],
   writes: BulkWrites,
-  options: BulkOptions = {},
+  options: BulkOptions,
 ) {
+  const t = options.messages;
   const byId = new Map(rows.map((r) => [r.id, r]));
   return async (
     action: FilterBulkAction,
@@ -150,7 +153,7 @@ export function makePerform(
           status: "failed",
           changed: 0,
           failedIds: eligible.map((r) => r.id),
-          error: t.bulkBatchFailed(reasonOf(e)),
+          error: t.bulkBatchFailed(options.describeError(e)),
         };
       }
       await writes.refresh();
@@ -182,7 +185,7 @@ export function makePerform(
         status: "failed",
         changed: done.length,
         failedIds: failed.map((r) => r.id),
-        error: t.bulkFailed(reasonOf(error)),
+        error: t.bulkFailed(options.describeError(error)),
         ...(done.length > 0 ? { undo } : {}),
       };
     }
@@ -190,4 +193,4 @@ export function makePerform(
   };
 }
 
-export { refOf, restoreOf, escalateOf, reasonOf };
+export { refOf, restoreOf, escalateOf };
