@@ -33,7 +33,6 @@ const VERDICT_LABEL: Record<Verdict, string> = {
   allowed: "Allowed",
   quarantined: "Quarantined",
   blocked: "Blocked",
-  scanning: "Scanning",
 };
 
 export const PACKAGES: PackageRow[] = [
@@ -82,7 +81,7 @@ export const PACKAGES: PackageRow[] = [
     id: "golang.org/x/net@v0.29.0",
     name: "golang.org/x/net",
     version: "v0.29.0",
-    verdict: "scanning",
+    verdict: "allowed",
     ecosystem: "go",
     upstream: "proxy.golang.org",
     fetched: "3d ago",

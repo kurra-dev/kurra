@@ -23,7 +23,7 @@ const btnBase =
   "inline-flex items-center justify-center gap-2 min-h-control px-pad rounded-control border whitespace-nowrap text-body-medium";
 const ghostBtn = `${btnBase} border-transparent bg-transparent text-fg-muted hover:bg-bg-subtle hover:text-fg-default`;
 const unavailableBtn = `${btnBase} border-dashed border-border-disabled bg-bg-disabled text-fg-disabled`;
-type Verdict = "allowed" | "quarantined" | "blocked" | "scanning";
+type Verdict = "allowed" | "quarantined" | "blocked";
 
 function Review({ disabled }: { disabled?: boolean }) {
   return (
@@ -213,9 +213,9 @@ const queue = [
     id: "library/postgres",
     name: "library/postgres",
     version: "16.4",
-    verdict: "scanning",
-    word: "Scanning",
-    reason: "queued · dockerhub",
+    verdict: "allowed",
+    word: "Allowed",
+    reason: "no advisories found · dockerhub",
     meta: "just now",
   },
 ] as const satisfies readonly Omit<RowProps, "disabled">[];

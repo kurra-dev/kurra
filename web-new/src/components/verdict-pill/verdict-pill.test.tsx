@@ -258,14 +258,6 @@ describe("VerdictPill", () => {
     );
   });
 
-  it("V8 G-44 [unit]: a scanning decision does not exist, so it draws the no-decision dash", () => {
-    const { container } = render(<VerdictPill verdict="scanning" />);
-    expect(pill(container).textContent).toBe("–No decision");
-    expect(pill(container)).toHaveAttribute("data-empty");
-    expect(container.textContent).not.toMatch(/scanning/i);
-    expect(warns).not.toHaveBeenCalled();
-  });
-
   it("V9 VDP-03 [unit]: two pills in one row warn; one per row does not", () => {
     render(
       <ul>

@@ -33,7 +33,7 @@ type PillBase = Omit<
 
 type ReasonRequired =
   | { verdict: "quarantined" | "blocked"; reason: ReactNode }
-  | { verdict: "allowed" | "scanning"; reason?: ReactNode };
+  | { verdict: "allowed"; reason?: ReactNode };
 
 export type VerdictPillProps = PillBase &
   (
@@ -114,9 +114,8 @@ export function VerdictPill(props: VerdictPillProps) {
     ...messages,
     labels: { ...defaults.labels, ...messages?.labels },
   };
-  // `"scanning"` is not a decision: it draws the no-decision dash.
-  const noDecision = empty || verdict === "scanning";
-  const text = verdict === "scanning" ? m.emptyLabel : m.labels[verdict];
+  const noDecision = empty;
+  const text = m.labels[verdict];
   const hasReason = isPresent(reason);
   const needsReason =
     (variant === "standard" || variant === "header") &&

@@ -108,10 +108,6 @@ export const states = defineStates([
             <VerdictIcon verdict="blocked" size={12} />
             Blocked
           </span>
-          <span className={`${pill} bg-verdict-scan-bg text-verdict-scan`}>
-            <VerdictIcon verdict="scanning" size={12} />
-            Scanning
-          </span>
         </div>
         <div className={family}>
           <b className={familyName}>cache state</b>
