@@ -15,7 +15,10 @@ import { cn } from "@/lib/utils";
 import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 
-import { chipMessages, type ChipMessages } from "./chip-scoped-label.messages";
+import {
+  useChipMessages,
+  type ChipMessages,
+} from "./chip-scoped-label.messages";
 import { ChipOverflowPopover } from "./chip-scoped-label.overflow";
 import {
   HIDE_BY_INDEX,
@@ -69,7 +72,7 @@ export function Chip(props: ChipProps) {
     children?: ReactNode;
     ref?: ComponentProps<"span">["ref"];
   };
-  const m = { ...chipMessages, ...messages };
+  const m = { ...useChipMessages(), ...messages };
   const shown = useDelayedFlag(loading);
 
   const value = typeof children === "string" ? children : null;
@@ -199,7 +202,7 @@ export function ChipGroup({
   ref,
   ...rest
 }: ChipGroupProps) {
-  const m = { ...chipMessages, ...messages };
+  const m = { ...useChipMessages(), ...messages };
   const label = overflowLabel ?? m.overflowLabel;
   const chips = Children.toArray(children).filter(
     (c): c is ReactElement<ChipProps> => isValidElement(c),
