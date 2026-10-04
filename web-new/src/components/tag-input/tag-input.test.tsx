@@ -1,17 +1,25 @@
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   TAG_INPUT_LIMIT_NOTICE_AT,
   TAG_INPUT_MAX_ENTRIES,
   TagInput,
-  tagInputMessages,
   tagInputVariants,
+  useTagInputMessages,
   type TagInputProps,
 } from "./index";
 
@@ -181,7 +189,7 @@ describe("TagInput", () => {
     expect(labels()).toEqual([HOST]);
     expect(input()).toHaveValue(HOST);
     expect(
-      screen.getByText(tagInputMessages.duplicate(HOST)),
+      screen.getByText(`${HOST} is already in the list.`),
     ).toBeInTheDocument();
     expect(input()).toHaveAttribute("aria-invalid", "true");
     expect(input().getAttribute("aria-describedby")).toContain(
@@ -192,7 +200,7 @@ describe("TagInput", () => {
     ).toHaveAttribute("data-invalid");
     await user.type(input(), "x");
     expect(
-      screen.queryByText(tagInputMessages.duplicate(HOST)),
+      screen.queryByText(`${HOST} is already in the list.`),
     ).not.toBeInTheDocument();
   });
 
@@ -232,7 +240,7 @@ describe("TagInput", () => {
     expect(labels()).toEqual(["10.1.1.1", "10.2.2.2"]);
     expect(
       screen.getByText(
-        tagInputMessages.rejectedEntries(["999.1.1.1", "x", "10.1.1.1"]),
+        "Not added: 999.1.1.1, x, and 10.1.1.1. They stay in the input so you can edit them.",
       ),
     ).toBeInTheDocument();
     expect(input()).toHaveValue("999.1.1.1 x 10.1.1.1");
@@ -299,17 +307,19 @@ describe("TagInput", () => {
       tags({ defaultValue: many(TAG_INPUT_LIMIT_NOTICE_AT - 1) }),
     );
     expect(status()).toHaveTextContent(
-      tagInputMessages.statusText(TAG_INPUT_LIMIT_NOTICE_AT - 1),
+      "15 entries. Press Enter or type a comma to add another, or paste a list.",
     );
     await user.type(input(), "extra-16.io{Enter}");
     expect(items()).toHaveLength(16);
-    expect(status()).toHaveTextContent(
-      tagInputMessages.limitNotice(TAG_INPUT_MAX_ENTRIES),
-    );
+    expect(status()).toHaveTextContent("The limit is 20 entries.");
     input().focus();
     await user.paste("p1.io p2.io p3.io p4.io p5.io p6.io");
     expect(items()).toHaveLength(TAG_INPUT_MAX_ENTRIES);
-    expect(screen.getByText(/^Not added: p5\.io, p6\.io$/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Not added: p5.io and p6.io. They stay in the input so you can edit them.",
+      ),
+    ).toBeInTheDocument();
     expect(input()).toHaveAttribute("readonly");
     expect(input()).toHaveAttribute("aria-disabled", "true");
     expect(input()).not.toBeDisabled();
@@ -379,16 +389,40 @@ describe("TagInput", () => {
     expect(live().textContent).not.toContain("a.io");
   });
 
-  it("V9 TGI-06 G-45: status text is plural aware", () => {
-    expect(tagInputMessages.statusText(1)).toBe(
-      "1 entry. Enter, comma or paste adds.",
+  it("V9 TGI-06 G-45: status text and announcements are plural aware", () => {
+    const { result } = renderHook(() => useTagInputMessages(), {
+      wrapper: ({ children }) => <AppProviders>{children}</AppProviders>,
+    });
+    expect(result.current.statusText(0)).toBe(
+      "No entries yet. Press Enter or type a comma to add one, or paste a list.",
     );
-    expect(tagInputMessages.statusText(2)).toBe(
-      "2 entries. Enter, comma or paste adds.",
+    expect(result.current.statusText(1)).toBe(
+      "1 entry. Press Enter or type a comma to add another, or paste a list.",
     );
-    expect(tagInputMessages.removedAnnouncement("x", 1)).toBe(
+    expect(result.current.statusText(2)).toBe(
+      "2 entries. Press Enter or type a comma to add another, or paste a list.",
+    );
+    expect(result.current.removedAnnouncement("x", 1)).toBe(
       "Removed x. 1 entry.",
     );
+  });
+
+  it("V9 CC-36: the status text, remove buttons and error come from the catalog", async () => {
+    const { user, container } = renderWithProviders(
+      tags({ defaultValue: [HOST, CIDR] }),
+      { locale: "en-XA" },
+    );
+    await user.type(await screen.findByRole("textbox"), `${HOST}{Enter}`);
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Allowed hostnames",
+          HOST,
+          CIDR,
+          `${HOST} is already in the list.`,
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V10 TGI-08 [visual]: identifier sets mono on chips and the input, and no autocapitalize or spellcheck; otherwise not mono", () => {
