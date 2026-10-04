@@ -24,6 +24,7 @@ export function TableSortMenu({
   messages,
   ...props
 }: ComponentProps<"button"> & MessagesProp) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const table = useTableInternal("TableSortMenu");
   const m = { ...table.messages, ...messages };
   const { sort, setSort, sortableColumns } = table;
@@ -81,6 +82,7 @@ export function TableSelectToggle({
   messages,
   ...props
 }: Omit<ComponentProps<"button">, "type" | "children"> & MessagesProp) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const table = useTableInternal("TableSelectToggle");
   const m = { ...table.messages, ...messages };
   return (
@@ -102,6 +104,7 @@ export function TableColumnChooser({
   messages,
   ...props
 }: Omit<ComponentProps<"button">, "type" | "children"> & MessagesProp) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const table = useTableInternal("TableColumnChooser");
   const m = { ...table.messages, ...messages };
   const { columns, columnVisibility, setColumnVisibility } = table;
