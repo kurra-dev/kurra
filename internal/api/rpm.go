@@ -1,18 +1,14 @@
 package api
 
 import (
-	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	rpmregistry "github.com/kurra-dev/kurra/internal/registry/rpm"
 )
 
 // withRPMAuth requires a token as the HTTP Basic password — the
@@ -49,12 +45,12 @@ func registerRPMRoutes(engine *gin.Engine, deps Deps) {
 	}
 }
 
-// rpmIsRepomd reports whether a repodata/-relative path is repomd.xml or
-// its detached GPG signature repomd.xml.asc — the small, mutable index a real
-// dnf/yum client verifies everything else against, unlike every other file
-// under repodata/ (checksum-named, content-addressed and immutable).
+// rpmIsRepomd reports whether a repository-relative path is repomd.xml, its
+// detached GPG signature repomd.xml.asc or the public key repomd.xml.key: the
+// small, mutable files a real dnf/yum client verifies everything else
+// against, unlike the checksum-named, immutable files under repodata/.
 func rpmIsRepomd(path string) bool {
-	return path == "repodata/repomd.xml" || path == "repodata/repomd.xml.asc"
+	return path == "repodata/repomd.xml" || path == "repodata/repomd.xml.asc" || path == "repodata/repomd.xml.key"
 }
 
 // rpmParsePackageFilename splits a package filename
@@ -106,9 +102,10 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // after the slug is the repository-relative path a real client's baseurl
 // produces verbatim. A hosted registry answers from the packages uploaded to
 // it, and a miss is a 404 that never reaches an upstream. A mirror proxies its
-// upstream: repodata/repomd.xml[.asc] is live-proxied, and every other
-// repodata/ file and every package file is cache-through, immutable once
-// published. See docs/rpm/README.md.
+// upstream: repomd.xml, its signature and key, and repodata/ files without a
+// checksum in their name are live-proxied and served stale when the upstream
+// is down; repodata/ files named by their sha256 and package files are
+// cache-through. See docs/rpm/README.md.
 //
 // @Summary		yum/dnf repository protocol
 // @Description	path is the repository-relative path after the registry slug. A hosted
@@ -117,17 +114,26 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // @Description	repodata/{sha256}-{primary,filelists,other}.xml.gz files and
 // @Description	Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
 // @Description	with tenant signing nothing is served until the first signature is accepted.
-// @Description	A mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every
-// @Description	other repodata/ file and package file cache-through.
+// @Description	A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
+// @Description	file without a sha256 in its name (never cached for good, served stale when the
+// @Description	upstream is down), and serves repodata/{sha256}-* files (verified against the
+// @Description	name) and package files cache-through, stored under the registry's own prefix.
+// @Description	A package that a hosted registry of the organisation reserves, or the tenant has
+// @Description	ever hosted, is a 403, also when it is cached; the repository metadata is
+// @Description	passed through untouched, so a client that lists the package still gets the 403
+// @Description	when it downloads it. That covers the package's own name and any name it
+// @Description	provides or obsoletes.
 // @Tags			rpm
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			path	path	string	true	"repository-relative path"
 // @Success		200	{object}	object	"repomd.xml bytes, or the requested repodata/package file"
 // @Failure		400	{string}	string	"invalid rpm path"
-// @Failure		404	{string}	string	"unknown registry or unrecognized route"
+// @Failure		403	{string}	string	"package reserved by a hosted registry, or rpm disabled for the tenant"
+// @Failure		404	{string}	string	"unknown registry, unrecognized route, or the upstream has no such file"
 // @Failure		405	{string}	string	"HEAD on a mirror"
-// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Failure		429	{string}	string	"the upstream is rate limiting kurra"
+// @Failure		502	{string}	string	"upstream or storage unavailable, or its credential could not be resolved"
 // @Router			/rpm/{slug}/{path} [get]
 // @Router			/rpm/{slug}/{path} [head]
 func rpmHandler(deps Deps) gin.HandlerFunc {
@@ -168,59 +174,4 @@ func rpmMirrorArtifact(reg registries.Registry, name, version, path string) regi
 	}
 	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
 	return art
-}
-
-// serveRPMMirror serves rest, the path after the slug, from the mirror reg.
-func serveRPMMirror(c *gin.Context, deps Deps, reg registries.Registry, rest string) {
-	if strings.TrimSpace(reg.UpstreamURL) == "" {
-		c.String(http.StatusBadGateway, "mirror has no upstream")
-		return
-	}
-	adapter := rpmregistry.New(reg.UpstreamURL)
-	// Built per request, unlike every centrally-registered ecosystem
-	// (cmd/kurra sets Client on those directly).
-	if deps.UpstreamHTTPClient != nil {
-		adapter.Client = deps.UpstreamHTTPClient
-	}
-
-	switch {
-	case rpmIsRepomd(rest):
-		rpmProxyMetadata(c, deps, adapter, rpmMirrorArtifact(reg, "", "", rest))
-	case rest == "repodata" || strings.HasPrefix(rest, "repodata/"):
-		serveArtifactWithAdapter(c, deps, rpmMirrorArtifact(reg, "", "", rest), adapter)
-	default:
-		name, version, _ := rpmParsePackageFilename(rest)
-		serveArtifactWithAdapter(c, deps, rpmMirrorArtifact(reg, name, version, rest), adapter)
-	}
-}
-
-// rpmProxyMetadata live-proxies repodata/repomd.xml[.asc] through
-// cache.Gateway.FetchMetadataLive — credentialed, rate-limited against
-// the same per-upstream budget as a package download, coalesced — with
-// no caching, same never-durably-cached posture as apt's Release/
-// InRelease (see aptProxyMetadata). This is the one path in this handler
-// carrying a real trust root a client verifies (repomd.xml's GPG
-// signature, and every other repodata/ file against the checksums it
-// names): kurra passes these bytes through exactly as upstream sent them
-// and is not a party to that verification — see
-// docs/rpm/README.md.
-func rpmProxyMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art registry.Artifact) {
-	principal := PrincipalFrom(c)
-	if !checkReputationGate(c, deps, principal, art) {
-		return
-	}
-
-	statusCode, body, contentType, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
-	if err != nil {
-		if errors.Is(err, cache.ErrCredentialUnavailable) {
-			logCredentialUnavailable(c, art, err)
-			c.String(http.StatusBadGateway, "upstream credential unavailable")
-			return
-		}
-		slog.WarnContext(c.Request.Context(), "rpm metadata fetch failed", "path", art.Path, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-
-	c.Data(statusCode, contentType, body)
 }
