@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -70,13 +72,33 @@ func serveRPMMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 			rpmMirrorMetadata(c, deps, adapter, art)
 			return
 		}
+		if rpmRefuseHead(c) {
+			return
+		}
 		art.ExpectedSHA256 = m[1]
 		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
 	case rpmIsPackageFile(rest):
+		if rpmRefuseHead(c) {
+			return
+		}
 		serveRPMMirrorPackage(c, deps, reg, adapter, rest)
 	default:
 		c.String(http.StatusNotFound, "unknown rpm route")
 	}
+}
+
+// rpmRefuseHead answers a HEAD for a file the mirror caches with a 405,
+// because answering it would mean fetching the file into the cache. It
+// reports whether it did. Clients download with GET (dnf sends no HEAD), and
+// the mirror ignores Range for these files, which HTTP allows: the whole file
+// is sent with a 200.
+func rpmRefuseHead(c *gin.Context) bool {
+	if c.Request.Method != http.MethodHead {
+		return false
+	}
+	c.Header("Allow", "GET")
+	c.String(http.StatusMethodNotAllowed, "a mirror serves package and checksum-named metadata files to GET requests only")
+	return true
 }
 
 // rpmMirrorMetadata live-proxies a mutable repodata/ file through the
@@ -102,7 +124,11 @@ func rpmMirrorMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art 
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		c.Data(http.StatusOK, ct, res.Body)
+		// An ETag of the bytes lets a client revalidate with If-None-Match and
+		// a 304; Range and HEAD are answered from the fetched copy.
+		c.Header("Cache-Control", "private, no-cache")
+		sum := sha256.Sum256(res.Body)
+		serveBuffered(c, ct, responseValidators{ETag: `"` + hex.EncodeToString(sum[:]) + `"`}, res.Body)
 	case http.StatusNotFound, http.StatusGone:
 		c.String(res.StatusCode, "not found")
 	case http.StatusUnauthorized, http.StatusForbidden:

@@ -15587,6 +15587,13 @@ paths:
         repodata/{sha256}-{primary,filelists,other}.xml.gz files and
         Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
         with tenant signing nothing is served until the first signature is accepted.
+        A hosted registry answers HEAD, conditional requests (If-None-Match,
+        If-Modified-Since) and Range for all of them: repomd.xml, its signature and the
+        key carry an ETag (the sha256 of the bytes) and Last-Modified, a package's ETag
+        is its content digest. A mirror's live-proxied metadata answers HEAD,
+        If-None-Match and Range from the fetched copy; its packages and checksum-named
+        files answer GET only (HEAD is a 405) and ignore Range, sending the whole file.
+        No metalink or mirrorlist is served: use baseurl.
         A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
         file without a sha256 in its name (never cached for good, served stale when the
         upstream is down), and serves repodata/{sha256}-* files (verified against the
@@ -15627,7 +15634,7 @@ paths:
           schema:
             type: string
         "405":
-          description: HEAD on a mirror
+          description: HEAD on a mirror's package or checksum-named metadata file
           schema:
             type: string
         "429":
@@ -15652,6 +15659,13 @@ paths:
         repodata/{sha256}-{primary,filelists,other}.xml.gz files and
         Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
         with tenant signing nothing is served until the first signature is accepted.
+        A hosted registry answers HEAD, conditional requests (If-None-Match,
+        If-Modified-Since) and Range for all of them: repomd.xml, its signature and the
+        key carry an ETag (the sha256 of the bytes) and Last-Modified, a package's ETag
+        is its content digest. A mirror's live-proxied metadata answers HEAD,
+        If-None-Match and Range from the fetched copy; its packages and checksum-named
+        files answer GET only (HEAD is a 405) and ignore Range, sending the whole file.
+        No metalink or mirrorlist is served: use baseurl.
         A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
         file without a sha256 in its name (never cached for good, served stale when the
         upstream is down), and serves repodata/{sha256}-* files (verified against the
@@ -15692,7 +15706,7 @@ paths:
           schema:
             type: string
         "405":
-          description: HEAD on a mirror
+          description: HEAD on a mirror's package or checksum-named metadata file
           schema:
             type: string
         "429":

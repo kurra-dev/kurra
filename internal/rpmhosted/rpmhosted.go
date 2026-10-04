@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -148,10 +149,8 @@ func (h *Handler) serveRepomd(c *gin.Context, reg registries.Registry) {
 	if !ok {
 		return
 	}
-	if notModified(c, `"`+snap.RepomdSHA256+`"`) {
-		return
-	}
-	c.Data(http.StatusOK, "application/xml", snap.Repomd)
+	c.Header("Cache-Control", "private, no-cache")
+	api.ServeBuffered(c, "application/xml", `"`+snap.RepomdSHA256+`"`, snapshotTime(snap), snap.Repomd)
 }
 
 // serveSignature serves the signature the tenant uploaded for the active
@@ -165,7 +164,8 @@ func (h *Handler) serveSignature(c *gin.Context, reg registries.Registry) {
 		c.String(http.StatusNotFound, "this repository's metadata is not signed")
 		return
 	}
-	c.Data(http.StatusOK, "application/pgp-signature", snap.Signature)
+	c.Header("Cache-Control", "private, no-cache")
+	api.ServeBuffered(c, "application/pgp-signature", bodyETag(snap.Signature), snapshotTime(snap), snap.Signature)
 }
 
 // serveKey serves the public keys registered on the registry, armored, for
@@ -188,7 +188,8 @@ func (h *Handler) serveKey(c *gin.Context, reg registries.Registry) {
 		c.String(http.StatusNotFound, "no signing key is registered on this repository")
 		return
 	}
-	c.Data(http.StatusOK, "application/pgp-keys", []byte(body.String()))
+	c.Header("Cache-Control", "private, no-cache")
+	api.ServeBuffered(c, "application/pgp-keys", bodyETag([]byte(body.String())), time.Time{}, []byte(body.String()))
 }
 
 // serveMetadata serves a generated primary, filelists or other document. Its
@@ -215,6 +216,11 @@ func (h *Handler) serveMetadata(c *gin.Context, reg registries.Registry, name st
 	defer func() { _ = rc.Close() }()
 	c.Header("Cache-Control", "private, max-age=31536000, immutable")
 	c.Header("Content-Type", "application/gzip")
+	c.Header("Accept-Ranges", "bytes")
+	if c.Request.Method == http.MethodHead || c.GetHeader("Range") != "" {
+		serveSpooled(c, rc, -1, time.Time{})
+		return
+	}
 	c.Status(http.StatusOK)
 	if _, err := io.Copy(c.Writer, rc); err != nil {
 		slog.WarnContext(ctx, "rpm metadata copy interrupted", "file", name, "err", err)
@@ -259,31 +265,72 @@ func (h *Handler) servePackage(c *gin.Context, reg registries.Registry, filename
 		return
 	}
 
-	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), packageArtifact(reg, pkg))
-	switch {
-	case api.IsBucketNotConfigured(err):
-		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+	// The digest of the bytes is a strong validator: HEAD and conditional
+	// requests are answered from the row without reading the object.
+	if api.WriteNotModified(c, `"`+pkg.ContentDigest+`"`, pkg.CreatedAt) {
 		return
-	case errors.Is(err, storage.ErrNotFound):
-		// A ready row whose file is missing is damage, not an absent package.
-		slog.ErrorContext(ctx, "rpm hosted package missing for a ready row", "package", filename)
-		c.String(http.StatusBadGateway, "package file unavailable")
+	}
+	c.Header("Content-Type", "application/x-rpm")
+	c.Header("Accept-Ranges", "bytes")
+	c.Header("Cache-Control", "private")
+	art := packageArtifact(reg, pkg)
+	if c.Request.Method == http.MethodHead {
+		present, err := h.Gateway.ExistsDirect(ctx, api.PrincipalFrom(c), art)
+		if err == nil && !present {
+			err = storage.ErrNotFound
+		}
+		if err != nil {
+			h.packageUnavailable(c, filename, err)
+			return
+		}
+		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
+		c.Status(http.StatusOK)
+		c.Writer.WriteHeaderNow()
 		return
-	case err != nil:
-		slog.WarnContext(ctx, "rpm hosted package read failed", "package", filename, "err", err)
-		c.String(http.StatusBadGateway, "package file unavailable")
+	}
+
+	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), art)
+	if err != nil {
+		h.packageUnavailable(c, filename, err)
 		return
 	}
 	defer func() { _ = rc.Close() }()
 
-	c.Header("Content-Type", "application/x-rpm")
-	c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "rpm hosted package copy interrupted", "package", filename, "err", copyErr)
+	var n int64
+	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
+		// The storage layer streams whole objects, so a range is cut from a
+		// temporary copy.
+		if n = serveSpooled(c, rc, pkg.SizeBytes, pkg.CreatedAt); n < 0 {
+			return
+		}
+	} else {
+		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
+		var copyErr error
+		n, copyErr = io.Copy(c.Writer, rc)
+		if copyErr != nil {
+			slog.WarnContext(ctx, "rpm hosted package copy interrupted", "package", filename, "err", copyErr)
+		}
 	}
 	if err := h.Usage.RecordRequest(ctx, reg.TenantID, rpmPublishedEcosystem, n, true); err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
+}
+
+// packageUnavailable answers a failed read of a ready package's object: a
+// tenant without a bucket gets its own error, and a missing object is damage
+// (a 502), never a 404 that looks like a removal.
+func (h *Handler) packageUnavailable(c *gin.Context, filename string, err error) {
+	c.Writer.Header().Del("ETag")
+	c.Writer.Header().Del("Last-Modified")
+	switch {
+	case api.IsBucketNotConfigured(err):
+		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+	case errors.Is(err, storage.ErrNotFound):
+		slog.ErrorContext(c.Request.Context(), "rpm hosted package missing for a ready row", "package", filename)
+		c.String(http.StatusBadGateway, "package file unavailable")
+	default:
+		slog.WarnContext(c.Request.Context(), "rpm hosted package read failed", "package", filename, "err", err)
+		c.String(http.StatusBadGateway, "package file unavailable")
 	}
 }
 
