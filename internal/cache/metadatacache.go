@@ -40,10 +40,12 @@ type cachedMetadata struct {
 // stale-if-error copy during an upstream outage (see staleServable), where
 // a miss just means no stale copy on that replica. See docs/npm/README.md.
 type metadataCache struct {
-	mu      sync.Mutex
-	cap     int
-	entries map[string]*list.Element
-	order   *list.List // front = most recently used
+	mu       sync.Mutex
+	cap      int
+	maxBytes int64
+	bytes    int64
+	entries  map[string]*list.Element
+	order    *list.List // front = most recently used
 }
 
 type metadataCacheEntry struct {
@@ -51,13 +53,26 @@ type metadataCacheEntry struct {
 	value cachedMetadata
 }
 
+// defaultMetadataCacheBytes bounds the bodies the cache holds in total, so a
+// few very large documents (an apt Packages index is tens of megabytes) cannot
+// fill the process's memory however few entries there are.
+const defaultMetadataCacheBytes int64 = 512 << 20
+
 // newMetadataCache returns a metadataCache holding at most capacity
 // entries. capacity <= 0 uses defaultMetadataCacheSize.
 func newMetadataCache(capacity int) *metadataCache {
 	if capacity <= 0 {
 		capacity = defaultMetadataCacheSize
 	}
-	return &metadataCache{cap: capacity, entries: make(map[string]*list.Element), order: list.New()}
+	return &metadataCache{cap: capacity, maxBytes: defaultMetadataCacheBytes, entries: make(map[string]*list.Element), order: list.New()}
+}
+
+// remove drops el; the caller holds the lock.
+func (c *metadataCache) remove(el *list.Element) {
+	e := el.Value.(*metadataCacheEntry)
+	c.order.Remove(el)
+	delete(c.entries, e.key)
+	c.bytes -= int64(len(e.value.body))
 }
 
 func (c *metadataCache) get(key string) (cachedMetadata, bool) {
@@ -77,29 +92,33 @@ func (c *metadataCache) delete(key string) {
 	defer c.mu.Unlock()
 
 	if el, ok := c.entries[key]; ok {
-		c.order.Remove(el)
-		delete(c.entries, key)
+		c.remove(el)
 	}
 }
 
+// set remembers value under key, evicting the least recently used entries
+// while the cache holds more than its entry or byte budget. A body larger
+// than a quarter of the byte budget is not kept (any older copy under the key
+// is dropped), so one document cannot push out everything else.
 func (c *metadataCache) set(key string, value cachedMetadata) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if el, ok := c.entries[key]; ok {
-		el.Value.(*metadataCacheEntry).value = value
-		c.order.MoveToFront(el)
+		c.remove(el)
+	}
+	if int64(len(value.body)) > c.maxBytes/4 {
 		return
 	}
 
-	el := c.order.PushFront(&metadataCacheEntry{key: key, value: value})
-	c.entries[key] = el
+	c.entries[key] = c.order.PushFront(&metadataCacheEntry{key: key, value: value})
+	c.bytes += int64(len(value.body))
 
-	if c.order.Len() > c.cap {
+	for c.order.Len() > c.cap || c.bytes > c.maxBytes {
 		oldest := c.order.Back()
-		if oldest != nil {
-			c.order.Remove(oldest)
-			delete(c.entries, oldest.Value.(*metadataCacheEntry).key)
+		if oldest == nil || oldest == c.entries[key] {
+			break
 		}
+		c.remove(oldest)
 	}
 }

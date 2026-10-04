@@ -76,6 +76,9 @@ type Artifact struct {
 	// cache gateway refuses to store or serve bytes that don't match and
 	// answers cache.ErrIntegrity. Not part of CacheKey.
 	ExpectedSHA256 string
+	// ExpectedSHA512 is ExpectedSHA256 for a protocol that names a file by
+	// its sha512 (apt's by-hash/SHA512 paths). Both may be set.
+	ExpectedSHA512 string
 	// StorageKey, when set, is the exact object key in the tenant's bucket
 	// (the gateway adds no tenant prefix). Hosted registries use it to keep
 	// all their objects under the registry's own prefix, so deleting the

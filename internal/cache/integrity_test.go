@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -46,6 +47,52 @@ func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
 			// failed Put above can't race it)
 			art.Version, art.Path = "1.0.1", "foo-1.0.1.crate"
 			good := &fakeAdapter{name: "cargo", body: "genuine"}
+			reg2 := registry.NewManager()
+			reg2.Register(good)
+			gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
+			if err != nil {
+				t.Fatalf("matching fetch: %v", err)
+			}
+			if _, err := io.ReadAll(rc); err != nil {
+				t.Fatalf("matching read: %v", err)
+			}
+			_ = rc.Close()
+			waitStoreLen(t, store, 1)
+		})
+	}
+}
+
+func sha512Hex(s string) string {
+	sum := sha512.Sum512([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// A file named by its sha512 is held to it the same way, in both fetch modes.
+func TestGatewayFetch_ExpectedSHA512(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1"}
+	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			store := memstore.New()
+			adapter := &fakeAdapter{name: "apt", body: "tampered"}
+			reg := registry.NewManager()
+			reg.Register(adapter)
+			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			art := registry.Artifact{Ecosystem: "apt", Path: "dists/x/main/binary-amd64/by-hash/SHA512/a", ExpectedSHA512: sha512Hex("genuine")}
+
+			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
+			if err == nil {
+				_, err = io.ReadAll(rc)
+				_ = rc.Close()
+			}
+			var mismatch *ErrIntegrityMismatch
+			if !errors.Is(err, ErrIntegrity) || !errors.As(err, &mismatch) || mismatch.Algorithm != "sha512" {
+				t.Fatalf("err = %v, want a sha512 ErrIntegrity", err)
+			}
+			waitStoreEmpty(t, store)
+
+			art.Path = "dists/x/main/binary-amd64/by-hash/SHA512/b"
+			good := &fakeAdapter{name: "apt", body: "genuine"}
 			reg2 := registry.NewManager()
 			reg2.Register(good)
 			gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
