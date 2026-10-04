@@ -6,11 +6,8 @@ import { useLingui } from "@lingui/react/macro";
 /** The three decisions kurra can reach about a package version. */
 export type Decision = "allowed" | "quarantined" | "blocked";
 
-/**
- * A decision, or `"scanning"`, which is kept only so older callers still compile. No such decision exists: a pill
- * given it draws the no-decision dash, never a label of its own.
- */
-export type Verdict = Decision | "scanning";
+/** What a pill shows: one of the decisions. */
+export type Verdict = Decision;
 
 export type VerdictPillMessages = {
   labels: Record<Decision, string>;
@@ -45,9 +42,9 @@ const empty = msg({
     "Read by screen readers where a package version has no decision to show. Sighted readers see a dash.",
 });
 
-/** The label of a decision, for text outside React. A missing decision reads as no decision. */
+/** The label of a decision, for text outside React. */
 export function verdictLabel(verdict: Verdict): string {
-  return i18n._(verdict === "scanning" ? empty : labels[verdict]);
+  return i18n._(labels[verdict]);
 }
 
 /** Default copy in the active locale. Callers override single entries through the `messages` prop. */

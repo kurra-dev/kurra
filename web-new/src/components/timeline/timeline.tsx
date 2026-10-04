@@ -82,7 +82,6 @@ const verdictColor: Record<Verdict, string> = {
   allowed: "text-verdict-allow",
   quarantined: "text-verdict-quarantine",
   blocked: "text-verdict-block",
-  scanning: "text-verdict-scan",
 };
 
 const TICK_MS = 60_000;

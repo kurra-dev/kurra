@@ -84,7 +84,6 @@ const verdictColor: Record<IconVerdict, string> = {
   allowed: "text-verdict-allow",
   quarantined: "text-verdict-quarantine",
   blocked: "text-verdict-block",
-  scanning: "text-verdict-scan",
 };
 
 /** The tile box. Also drawn directly by the loading state, like the verdict pill skeleton. */

@@ -83,7 +83,7 @@ const VERSION_MAX = 24;
 
 // A result row has no room for a reason; the pill's own dev hint about one does not apply (HANDOFFS).
 function PackageVerdict({ verdict }: { verdict: Verdict }) {
-  return verdict === "allowed" || verdict === "scanning" ? (
+  return verdict === "allowed" ? (
     <VerdictPill verdict={verdict} />
   ) : (
     <VerdictPill verdict={verdict} reason={undefined} />

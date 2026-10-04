@@ -95,7 +95,6 @@ const VERDICTS: MultiSelectOption[] = [
   { value: "allowed", label: "Allowed" },
   { value: "quarantined", label: "Quarantined" },
   { value: "blocked", label: "Blocked" },
-  { value: "scanning", label: "Scanning" },
   { value: "npm", label: "npm" },
   { value: "pypi", label: "PyPI" },
   { value: "maven", label: "Maven" },

@@ -543,17 +543,17 @@ describe("segmented-control", () => {
   it("V12 SEG-06 [unit] the collapsed select lists counts through labelWithCount", async () => {
     const { user } = renderWithProviders(
       <SegmentedControl
-        aria-label="Verdict"
+        aria-label="Decision"
         options={[
           { value: "all", label: "All", count: 128 },
           { value: "a", label: "Allowed", count: 110 },
           { value: "q", label: "Quarantined", count: 12 },
           { value: "b", label: "Blocked", count: 6 },
-          { value: "s", label: "Scanning", count: 1 },
+          { value: "n", label: "No decision", count: 0 },
         ]}
       />,
     );
-    await user.click(screen.getByRole("combobox", { name: "Verdict" }));
+    await user.click(screen.getByRole("combobox", { name: "Decision" }));
     expect(
       await screen.findByRole("option", { name: "Quarantined, 12" }),
     ).toBeInTheDocument();
