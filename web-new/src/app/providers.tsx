@@ -22,6 +22,13 @@ export function QueryProviders({
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+// The keys the console binds. The default catalog also lists the review keys of the design-system governance
+// component, which the Governance page doesn't use, so the sheet must not offer them.
+const boundShortcuts = defaultShortcuts.filter(
+  (shortcut) =>
+    shortcut.scope === "global" || shortcut.scope.page !== "governance",
+);
+
 // Only the app root element goes inert under a modal: the overlay root (toasts, layers) lives outside it.
 const appRootTargets = () => {
   const el = document.getElementById("root");
@@ -45,7 +52,7 @@ export function DesignSystemProviders({
         <OverlayStack pathname={pathname} inertTargets={appRootTargets}>
           <ToastProvider>
             <ShortcutRegistryProvider
-              shortcuts={defaultShortcuts}
+              shortcuts={boundShortcuts}
               pageLabels={defaultPageLabels}
               page={null}
             >
