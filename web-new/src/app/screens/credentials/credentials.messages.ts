@@ -30,7 +30,6 @@ export const credentialsMessages = {
   copyId: "Copy ID",
   copiedName: "Copied the name",
   copyFailed: "Couldn't copy. Select the name and copy it by hand.",
-  closeDrawer: "Close",
   retry: "Retry",
 
   // Toolbar and table.

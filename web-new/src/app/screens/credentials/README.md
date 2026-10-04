@@ -130,7 +130,7 @@ text when the person cannot open mirrors. **Fallback for an older server** (the 
 
 ## Design
 
-One workspace on one path: ledger, inspector drawer, three dialogs. Overlays are **search state**, not paths (the overlay stack closes overlays
+One workspace on one path: ledger, inspector drawer (closes with the header X, Escape or a press outside; the footer holds Delete, Rotate and Edit and wraps), three dialogs. Overlays are **search state**, not paths (the overlay stack closes overlays
 on a pathname change, OVS-16): `?credential=<id>`, `?new=add`, `?edit=<id>`, `?rotate=<id>`. Delete is local state (a confirm, as on Mirrors).
 
 - **Header** (list variant): title, description, primary "Add credential" (unavailable with "Requires credentials:write"; secondary while the

@@ -162,10 +162,95 @@ test.describe("a mirror's drawer", () => {
       drawer.locator('[data-slot="timestamp"]').first(),
     ).toBeVisible();
     await expect(drawer.getByText(/docker login hub\.registry/)).toBeVisible();
-    await drawer.getByRole("button", { name: "Close" }).first().click();
+    // The header X is the only close control: the footer carries actions only.
+    await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await drawer.getByRole("button", { name: "Close" }).click();
     await expect(page).not.toHaveURL(/mirror=/);
     await expect(drawer).toHaveCount(0);
   });
+
+  test("closes on a press outside, not inside, and Escape returns focus to the row", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    const link = page.getByRole("link", { name: "Docker Hub", exact: true });
+    await link.click();
+    await expect(page).toHaveURL(/mirror=hub/);
+    const drawer = page.getByRole("complementary", { name: "Docker Hub" });
+    await expect(drawer).toBeVisible();
+    // Inside: not a dismissal.
+    await drawer.getByRole("heading", { name: "Docker Hub" }).click();
+    await expect(drawer).toBeVisible();
+    // Outside, on the page behind.
+    await page.getByRole("heading", { level: 1, name: "Mirrors" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).not.toHaveURL(/mirror=/);
+    await expect(link).toBeFocused();
+
+    await link.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(page).not.toHaveURL(/mirror=/);
+    await expect(link).toBeFocused();
+  });
+
+  test("a press on another row's link switches the panel; a nested dialog is not outside", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    await page.getByRole("link", { name: "Docker Hub", exact: true }).click();
+    const hub = page.getByRole("complementary", { name: "Docker Hub" });
+    await expect(hub).toBeVisible();
+    await hub.getByRole("button", { name: "Edit mirror" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Docker Hub" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("heading", { name: "Edit Docker Hub" }).click();
+    await expect(dialog).toBeVisible();
+    // The press inside the dialog did not close the drawer: its URL state is intact and it is back once the dialog is.
+    await expect(page).toHaveURL(/mirror=hub/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(hub).toBeVisible();
+    await expect(page).toHaveURL(/mirror=hub/);
+
+    await page.getByRole("link", { name: "Debian", exact: true }).click();
+    await expect(page).toHaveURL(/mirror=deb/);
+    await expect(
+      page.getByRole("complementary", { name: "Debian" }),
+    ).toBeVisible();
+    await expect(hub).toHaveCount(0);
+  });
+
+  for (const width of [1440, 1000, 390]) {
+    test(`every drawer button lies inside the panel at ${width} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockRegistries(page, newWorld());
+      await page.goto(`${BASE}?mirror=hub`);
+      const drawer = page
+        .getByRole("dialog", { name: "Docker Hub" })
+        .or(page.getByRole("complementary", { name: "Docker Hub" }));
+      await expect(drawer).toBeVisible();
+      // Measure after the slide-in has finished.
+      await drawer.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      const panel = (await drawer.boundingBox())!;
+      const buttons = drawer.getByRole("button");
+      const count = await buttons.count();
+      expect(count).toBeGreaterThan(2);
+      for (let i = 0; i < count; i++) {
+        const b = await buttons.nth(i).boundingBox();
+        if (!b) continue;
+        expect(b.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      }
+    });
+  }
 
   test("a link to a mirror that does not exist says so", async ({ page }) => {
     await mockRegistries(page, newWorld());

@@ -7,7 +7,6 @@ import {
 import {
   Drawer,
   DrawerBody,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -84,7 +83,7 @@ export function CredentialDrawer({
         if (!open) onClose();
       }}
     >
-      <DrawerContent data-slot="credential-drawer">
+      <DrawerContent data-slot="credential-drawer" dismissOnOutsidePress>
         <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
           <DrawerTitle>{credential.name}</DrawerTitle>
           <DrawerDescription>{t.drawerDescription}</DrawerDescription>
@@ -234,9 +233,6 @@ export function CredentialDrawer({
           <Button aria-haspopup="dialog" onClick={onEdit} {...gate}>
             {t.editAction}
           </Button>
-          <DrawerClose asChild>
-            <Button>{t.closeDrawer}</Button>
-          </DrawerClose>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
