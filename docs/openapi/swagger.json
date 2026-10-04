@@ -1184,7 +1184,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `read_only` role on `org_id`.",
+                "description": "Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)\nlimit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).",
                 "produces": [
                     "application/json"
                 ],
@@ -4200,7 +4200,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites\nonly: an invite stops appearing here as soon as it's accepted.",
+                "description": "Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites\nonly: an invite stops appearing here as soon as it's accepted. Expired invites are\nstill listed (`expired: true`) so they can be revoked; `invited_by_email` names the\ninviter when they still exist.",
                 "produces": [
                     "application/json"
                 ],
@@ -4241,7 +4241,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Pre-authorizes github_login\n(case-insensitive) to sign in to this tenant under role, the first time that\nlogin signs in with GitHub, bypassing the ordinary sign-up flow, which is\notherwise closed. Expires automatically after 14 days if never accepted.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Pre-authorizes github_login\n(case-insensitive) to sign in to this tenant under role, the first time that\nlogin signs in with GitHub, bypassing the ordinary sign-up flow, which is\notherwise closed. Expires automatically after 14 days if never accepted.\nBehaviour changes: the role may not include permissions the caller does not hold\n(403 `permission_escalation`, system admin exempt). A live invite holds a seat:\n403 `quota_exceeded` once members plus live invites reach the organization's member\nlimit (`max_members`, unlimited when unset); consuming the invite then needs no\nfurther check. The response carries `invited_by_email` and `expired`.",
                 "produces": [
                     "application/json"
                 ],
@@ -4276,6 +4276,12 @@
                     },
                     "400": {
                         "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13260,6 +13266,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "Only tokens attributed to this user id",
+                        "name": "created_by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
                         "name": "cursor",
                         "in": "query"
@@ -13291,6 +13303,12 @@
                     },
                     "400": {
                         "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: created_by is not a user id",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13933,7 +13951,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `read_only` role on `tenant_id`. Every user has a role from the moment\nthey're created; PUT .../users/{user_id}/role changes it.",
+                "description": "Requires the `users:read` permission on `tenant_id`. Every user has a role from the\nmoment they're created; PUT .../users/{user_id}/role changes it. Filter with `q`\n(literal, case-insensitive substring of the email), `role` and `activity`\n(repeatable or comma list; `active_30d` = active within 30 days, `inactive` = active\nearlier, `never` = no session or token activity), and order with `sort` (`email`, `role`,\n`created_at`, `last_active_at`) and `dir` (`asc`, `desc`). Default order is\n`created_at` ascending; `last_active_at` defaults to descending, never-active members\nlast. Keyset paging: with neither `limit` nor `cursor` the whole list is returned\n(capped at 1000); once either is sent the page size is `limit` (default 50, max 200). A\ncursor is only valid with the `sort` and `dir` it was issued for. `meta.total` is the\nfiltered count. Each member carries `status` (`active`: signed in or used a credential;\n`pending`: neither yet), `auth_providers` (`github`, `sso`), `display_name`/`login` from a\nlinked identity, `last_login_at`, `session_count` (live sessions in this tenant, only when\nsessions are kept in Postgres) and `token_count` (live API tokens in this tenant).",
                 "produces": [
                     "application/json"
                 ],
@@ -13951,13 +13969,43 @@
                     },
                     {
                         "type": "string",
+                        "description": "Case-insensitive substring of the email",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role name; repeatable or comma list",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "active_30d, inactive or never; repeatable or comma list",
+                        "name": "activity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "email, role, created_at or last_active_at (default created_at)",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "asc or desc (default asc; desc for last_active_at)",
+                        "name": "dir",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
                         "name": "cursor",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "Page size (default 50, max 200)",
+                        "description": "Page size (default 50, max 200); with neither limit nor cursor the whole list (max 1000)",
                         "name": "limit",
                         "in": "query"
                     }
@@ -13975,13 +14023,19 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
+                                    "$ref": "#/definitions/UserListMeta"
                                 }
                             }
                         }
                     },
                     "400": {
                         "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown role, activity, sort or dir",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14000,7 +14054,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Grants a baseline read_only role under\n`tenant_id` immediately; use PUT .../role to change it. Does not itself\ncreate a token or send an invitation: pair with POST .../tokens' `user_id`\nto mint one for them.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Grants `role` (default\n`read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does\nnot itself create a token or send an invitation: pair with POST .../tokens'\n`user_id` to mint one for them.\nBehaviour change: an email that is already a member of the tenant is now a 409\nconflict (it used to answer 201 and keep the existing role). The role may not\ninclude permissions the caller does not hold (403 `permission_escalation`; holders\nof the system admin role may grant any role). A person who is not yet a member of\nany tenant of the organization takes a seat: 403 `quota_exceeded` once the\norganization's member limit (`max_members`, unlimited when unset) is reached.",
                 "produces": [
                     "application/json"
                 ],
@@ -14017,7 +14071,7 @@
                         "required": true
                     },
                     {
-                        "description": "User email",
+                        "description": "User email and optional role",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -14030,7 +14084,7 @@
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/User"
+                            "$ref": "#/definitions/TenantUser"
                         }
                     },
                     "400": {
@@ -14039,8 +14093,20 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the email is already a member of this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "422": {
-                        "description": "validation_error: missing email",
+                        "description": "validation_error: missing email, or bad role",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14061,7 +14127,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Removes the user's membership in\n`tenant_id` only. If they also belong to another tenant of the same\norganization, that access is untouched. Only works for a `user_id` that\nhas a membership under `tenant_id`. A caller can't remove their own\naccount this way, to prevent accidentally locking themselves out.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Removes the user's\nmembership in `tenant_id` only. If they also belong to another tenant of the same\norganization, that access is untouched. Only works for a `user_id` that\nhas a membership under `tenant_id`. A caller can't remove their own\naccount this way, to prevent accidentally locking themselves out.\nBehaviour changes: removing the tenant's only admin is a 409 conflict; a member whose\nrole has permissions the caller lacks cannot be removed (403 `permission_escalation`,\nsystem admin exempt). The removal now also revokes, in the same transaction, the\nmember's browser sessions and API tokens in this tenant (never another tenant's);\nthe audit event records how many of each.",
                 "produces": [
                     "application/json"
                 ],
@@ -14090,13 +14156,19 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: can't remove your own account",
+                        "description": "forbidden: can't remove your own account; permission_escalation: the member's role has permissions the caller lacks",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "404": {
                         "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: would leave the tenant without an admin",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14117,7 +14189,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Upserts the membership: works whether\n`user_id` already has a role or not.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Changes the role of an\nexisting member.\nBehaviour changes: a change that would leave the tenant with no admin (demoting the\nonly admin, including the caller) is a 409 conflict. The new role may not include\npermissions the caller does not hold, and a member whose current role has\npermissions the caller lacks cannot be changed: 403 `permission_escalation`, offending\nkeys in details (holders of the system admin role are exempt). A role change takes\neffect immediately: sessions resolve the role from the membership on every request,\nand the member's API tokens in this tenant that carry permissions the new role does\nnot grant are revoked in the same transaction (the count is in the audit event).",
                 "produces": [
                     "application/json"
                 ],
@@ -14163,8 +14235,20 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "permission_escalation: grants or modifies beyond the caller's own permissions (keys in details)",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found: `user_id` not found, or not in this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: would leave the tenant without an admin",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14185,6 +14269,65 @@
             }
         },
         "/api/v1/tenants/{tenant_id}/users/{user_id}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `users:read` permission on `tenant_id`. Live browser sessions the\nmember holds in this tenant, most recently active first. `ip` is only included\nfor callers holding `sessions:revoke` or `users:write`. Registered only when the\ndeployment keeps browser sessions. 404 for a user who is not a member of this\ntenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List a member's active sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/MemberSession"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: `user_id` not found, or not in this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -14221,6 +14364,63 @@
                     },
                     "404": {
                         "description": "not_found: `user_id` not found, or not in this tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/users/{user_id}/sessions/{session_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sessions:revoke` permission on `tenant_id`. Ends one live browser\nsession of the member in this tenant; API tokens are untouched. Registered only\nwhen the deployment keeps browser sessions. 404 for an unknown session, a user\nwho is not a member of this tenant, or a session belonging to another tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Revoke one of a user's sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -20066,6 +20266,10 @@
             "properties": {
                 "email": {
                     "type": "string"
+                },
+                "role": {
+                    "description": "Role is the role to grant in the tenant: a system role or one of the\ntenant's own custom roles. Defaults to read_only.",
+                    "type": "string"
                 }
             }
         },
@@ -20293,10 +20497,17 @@
                 "hosted_registry": {
                     "type": "boolean"
                 },
+                "max_members": {
+                    "description": "MaxMembers is the organization's effective seat limit: a license\nlimit when one is offered, else the organization's own setting. Unlike\nthe two limits above, 0 means unlimited. MemberCount is the seats in\nuse (distinct members across the organization's tenants plus live\ninvites). Both are absent on a server without member limits.",
+                    "type": "integer"
+                },
                 "max_tenants": {
                     "type": "integer"
                 },
                 "max_upstreams": {
+                    "type": "integer"
+                },
+                "member_count": {
                     "type": "integer"
                 },
                 "osv_proactive_sync": {
@@ -20566,6 +20777,10 @@
                 "created_at": {
                     "type": "string"
                 },
+                "expired": {
+                    "description": "Expired reports whether ExpiresAt has passed, computed when the\ninvite is read. An expired invite can no longer be used to sign in\nbut is still listed so it can be revoked.",
+                    "type": "boolean"
+                },
                 "expires_at": {
                     "type": "string"
                 },
@@ -20577,6 +20792,10 @@
                 },
                 "invited_by": {
                     "description": "user id; \"\" if the inviter was later deleted",
+                    "type": "string"
+                },
+                "invited_by_email": {
+                    "description": "InvitedByEmail is the inviter's email, absent when the inviter was\nlater deleted or is unknown.",
                     "type": "string"
                 },
                 "role": {
@@ -20709,6 +20928,32 @@
                 },
                 "max_days": {
                     "type": "number"
+                }
+            }
+        },
+        "MemberSession": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "is_current": {
+                    "type": "boolean"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
+                },
+                "user_agent_summary": {
+                    "type": "string"
                 }
             }
         },
@@ -21196,6 +21441,10 @@
                 },
                 "id": {
                     "type": "string"
+                },
+                "max_members": {
+                    "description": "MaxMembers is the organization's seat limit: the most distinct\npeople it may have as members (plus live invites). 0 means\nunlimited; a license limit overrides it.",
+                    "type": "integer"
                 },
                 "max_tenants": {
                     "type": "integer"
@@ -22193,7 +22442,18 @@
         "TenantUser": {
             "type": "object",
             "properties": {
+                "auth_providers": {
+                    "description": "AuthProviders names the linked sign-in providers (github, sso).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "created_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "description": "DisplayName and Login come from a linked sign-in identity.",
                     "type": "string"
                 },
                 "email": {
@@ -22205,11 +22465,30 @@
                 "last_active_at": {
                     "type": "string"
                 },
+                "last_login_at": {
+                    "description": "LastLoginAt is when the member's latest session in this tenant began.",
+                    "type": "string"
+                },
+                "login": {
+                    "type": "string"
+                },
                 "organization_id": {
                     "type": "string"
                 },
                 "role": {
                     "type": "string"
+                },
+                "session_count": {
+                    "description": "SessionCount is the member's live sessions in this tenant; absent\nwhen sessions are not kept in Postgres.",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status is active (the member has signed in or used a credential) or\npending (neither yet). There is no disabled state.",
+                    "type": "string"
+                },
+                "token_count": {
+                    "description": "TokenCount is the member's live API tokens in this tenant.",
+                    "type": "integer"
                 }
             }
         },
@@ -22537,6 +22816,21 @@
                 },
                 "organization_id": {
                     "type": "string"
+                }
+            }
+        },
+        "UserListMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "total": {
+                    "description": "Total counts every member matching the filters, whatever the page.",
+                    "type": "integer"
                 }
             }
         },

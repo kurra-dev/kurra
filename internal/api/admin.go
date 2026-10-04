@@ -85,6 +85,9 @@ type createTokenRequest struct {
 
 type createTenantUserRequest struct {
 	Email string `json:"email"`
+	// Role is the role to grant in the tenant: a system role or one of the
+	// tenant's own custom roles. Defaults to read_only.
+	Role string `json:"role,omitempty"`
 } //@name CreateTenantUserRequest
 
 // createTokenHandler mints a new API token for a tenant.
@@ -181,24 +184,36 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 // token afterward.
 //
 // @Summary		Create a tenant user
-// @Description	Requires the `admin` role on `tenant_id`. Grants a baseline read_only role under
-// @Description	`tenant_id` immediately; use PUT .../role to change it. Does not itself
-// @Description	create a token or send an invitation: pair with POST .../tokens' `user_id`
-// @Description	to mint one for them.
+// @Description	Requires the `users:write` permission on `tenant_id`. Grants `role` (default
+// @Description	`read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+// @Description	not itself create a token or send an invitation: pair with POST .../tokens'
+// @Description	`user_id` to mint one for them.
+// @Description	Behaviour change: an email that is already a member of the tenant is now a 409
+// @Description	conflict (it used to answer 201 and keep the existing role). The role may not
+// @Description	include permissions the caller does not hold (403 `permission_escalation`; holders
+// @Description	of the system admin role may grant any role). A person who is not yet a member of
+// @Description	any tenant of the organization takes a seat: 403 `quota_exceeded` once the
+// @Description	organization's member limit (`max_members`, unlimited when unset) is reached.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string						true	"Tenant ID"
-// @Param			body		body	createTenantUserRequest	true	"User email"
-// @Success		201	{object}	tenancy.User
+// @Param			body		body	createTenantUserRequest	true	"User email and optional role"
+// @Success		201	{object}	tenantUserResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the email is already a member of this tenant"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [post]
 func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if ms := memberStoreOf(deps); ms != nil {
+			createTenantUserWithMembers(c, deps, ms, tenantID)
 			return
 		}
 
@@ -263,22 +278,44 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 // whole list.
 //
 // @Summary		List tenant users
-// @Description	Requires the `read_only` role on `tenant_id`. Every user has a role from the moment
-// @Description	they're created; PUT .../users/{user_id}/role changes it.
+// @Description	Requires the `users:read` permission on `tenant_id`. Every user has a role from the
+// @Description	moment they're created; PUT .../users/{user_id}/role changes it. Filter with `q`
+// @Description	(literal, case-insensitive substring of the email), `role` and `activity`
+// @Description	(repeatable or comma list; `active_30d` = active within 30 days, `inactive` = active
+// @Description	earlier, `never` = no session or token activity), and order with `sort` (`email`, `role`,
+// @Description	`created_at`, `last_active_at`) and `dir` (`asc`, `desc`). Default order is
+// @Description	`created_at` ascending; `last_active_at` defaults to descending, never-active members
+// @Description	last. Keyset paging: with neither `limit` nor `cursor` the whole list is returned
+// @Description	(capped at 1000); once either is sent the page size is `limit` (default 50, max 200). A
+// @Description	cursor is only valid with the `sort` and `dir` it was issued for. `meta.total` is the
+// @Description	filtered count. Each member carries `status` (`active`: signed in or used a credential;
+// @Description	`pending`: neither yet), `auth_providers` (`github`, `sso`), `display_name`/`login` from a
+// @Description	linked identity, `last_login_at`, `session_count` (live sessions in this tenant, only when
+// @Description	sessions are kept in Postgres) and `token_count` (live API tokens in this tenant).
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			q			query	string	false	"Case-insensitive substring of the email"
+// @Param			role		query	string	false	"Role name; repeatable or comma list"
+// @Param			activity	query	string	false	"active_30d, inactive or never; repeatable or comma list"
+// @Param			sort		query	string	false	"email, role, created_at or last_active_at (default created_at)"
+// @Param			dir			query	string	false	"asc or desc (default asc; desc for last_active_at)"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]tenantUserResponse,meta=paginationMeta}
+// @Param			limit		query	int		false	"Page size (default 50, max 200); with neither limit nor cursor the whole list (max 1000)"
+// @Success		200	{object}	object{data=[]tenantUserResponse,meta=userListMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown role, activity, sort or dir"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [get]
 func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if ms := memberStoreOf(deps); ms != nil {
+			listTenantUsersWithMembers(c, deps, ms, tenantID)
 			return
 		}
 
@@ -356,6 +393,24 @@ type tenantUserResponse struct {
 	tenancy.User
 	Role         string     `json:"role"`
 	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
+	// The fields below are filled by the list on stores that support
+	// member management; clients detect them by their presence.
+
+	// Status is active (the member has signed in or used a credential) or
+	// pending (neither yet). There is no disabled state.
+	Status string `json:"status,omitempty"`
+	// LastLoginAt is when the member's latest session in this tenant began.
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	// SessionCount is the member's live sessions in this tenant; absent
+	// when sessions are not kept in Postgres.
+	SessionCount *int `json:"session_count,omitempty"`
+	// TokenCount is the member's live API tokens in this tenant.
+	TokenCount *int `json:"token_count,omitempty"`
+	// AuthProviders names the linked sign-in providers (github, sso).
+	AuthProviders []string `json:"auth_providers,omitempty"`
+	// DisplayName and Login come from a linked sign-in identity.
+	DisplayName string `json:"display_name,omitempty"`
+	Login       string `json:"login,omitempty"`
 } //@name TenantUser
 
 type putTenantUserRoleRequest struct {
@@ -369,8 +424,16 @@ type putTenantUserRoleRequest struct {
 // the web console's RBAC screen.
 //
 // @Summary		Set a tenant user's role
-// @Description	Requires the `admin` role on `tenant_id`. Upserts the membership: works whether
-// @Description	`user_id` already has a role or not.
+// @Description	Requires the `users:write` permission on `tenant_id`. Changes the role of an
+// @Description	existing member.
+// @Description	Behaviour changes: a change that would leave the tenant with no admin (demoting the
+// @Description	only admin, including the caller) is a 409 conflict. The new role may not include
+// @Description	permissions the caller does not hold, and a member whose current role has
+// @Description	permissions the caller lacks cannot be changed: 403 `permission_escalation`, offending
+// @Description	keys in details (holders of the system admin role are exempt). A role change takes
+// @Description	effect immediately: sessions resolve the role from the membership on every request,
+// @Description	and the member's API tokens in this tenant that carry permissions the new role does
+// @Description	not grant are revoked in the same transaction (the count is in the audit event).
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
@@ -379,7 +442,9 @@ type putTenantUserRoleRequest struct {
 // @Param			body		body	putTenantUserRoleRequest	true	"Role"
 // @Success		200	{object}	tenancy.Membership
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: grants or modifies beyond the caller's own permissions (keys in details)"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `user_id` not found, or not in this tenant"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: would leave the tenant without an admin"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/role [put]
@@ -387,6 +452,10 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if ms := memberStoreOf(deps); ms != nil {
+			putTenantUserRoleWithMembers(c, deps, ms, tenantID)
 			return
 		}
 
@@ -450,30 +519,40 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 // anywhere in the organization, the now-orphaned User row itself is
 // cleaned up via DeleteUser — same end state as before for the common
 // single-tenant-per-user case, without the cross-tenant side effect for
-// anyone who belongs to more than one. Doesn't revoke their active
-// sessions in this tenant; pair with DELETE .../users/{user_id}/sessions
-// first for a leaked-credential concern.
+// anyone who belongs to more than one. On a MemberStore the removal also
+// revokes the member's sessions and tokens in this tenant — see
+// removeTenantUserWithMembers; the plain path below does not.
 //
 // @Summary		Remove a tenant user
-// @Description	Requires the `admin` role on `tenant_id`. Removes the user's membership in
-// @Description	`tenant_id` only. If they also belong to another tenant of the same
+// @Description	Requires the `users:write` permission on `tenant_id`. Removes the user's
+// @Description	membership in `tenant_id` only. If they also belong to another tenant of the same
 // @Description	organization, that access is untouched. Only works for a `user_id` that
 // @Description	has a membership under `tenant_id`. A caller can't remove their own
 // @Description	account this way, to prevent accidentally locking themselves out.
+// @Description	Behaviour changes: removing the tenant's only admin is a 409 conflict; a member whose
+// @Description	role has permissions the caller lacks cannot be removed (403 `permission_escalation`,
+// @Description	system admin exempt). The removal now also revokes, in the same transaction, the
+// @Description	member's browser sessions and API tokens in this tenant (never another tenant's);
+// @Description	the audit event records how many of each.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			user_id		path	string	true	"User ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't remove your own account"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't remove your own account; permission_escalation: the member's role has permissions the caller lacks"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: would leave the tenant without an admin"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id} [delete]
 func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if ms := memberStoreOf(deps); ms != nil {
+			removeTenantUserWithMembers(c, deps, ms, tenantID)
 			return
 		}
 
@@ -576,10 +655,12 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			created_by	query	string	false	"Only tokens attributed to this user id"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]auth.Token,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: created_by is not a user id"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [get]
 func listTokensHandler(deps Deps) gin.HandlerFunc {
@@ -590,7 +671,12 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit"))
-		filter := auth.TokenListFilter{Cursor: c.Query("cursor"), Limit: limit}
+		filter := auth.TokenListFilter{Cursor: c.Query("cursor"), Limit: limit, CreatedBy: c.Query("created_by")}
+		if filter.CreatedBy != "" && !validUUID(filter.CreatedBy) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "created_by must be a user id",
+				FieldError{Field: "created_by", Message: "must be a user id"})
+			return
+		}
 		page, err := deps.Tokens.ListTokens(c.Request.Context(), tenantID, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
@@ -917,8 +1003,15 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // organization's or tenant's own configured limit applies instead) and
 // every feature flag is false.
 type entitlementsResponse struct {
-	MaxTenants              int  `json:"max_tenants"`
-	MaxUpstreams            int  `json:"max_upstreams"`
+	MaxTenants   int `json:"max_tenants"`
+	MaxUpstreams int `json:"max_upstreams"`
+	// MaxMembers is the organization's effective seat limit: a license
+	// limit when one is offered, else the organization's own setting. Unlike
+	// the two limits above, 0 means unlimited. MemberCount is the seats in
+	// use (distinct members across the organization's tenants plus live
+	// invites). Both are absent on a server without member limits.
+	MaxMembers              *int `json:"max_members,omitempty"`
+	MemberCount             *int `json:"member_count,omitempty"`
 	SSO                     bool `json:"sso"`
 	AdvancedRBAC            bool `json:"advanced_rbac"`
 	SBOM                    bool `json:"sbom"`
@@ -943,7 +1036,8 @@ type entitlementsResponse struct {
 // toggle).
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
+// @Description	limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -960,6 +1054,20 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		var resp entitlementsResponse
+		if ms := memberStoreOf(deps); ms != nil {
+			maxMembers, err := effectiveMaxMembers(ctx, deps, orgID)
+			if err != nil {
+				WriteInternalError(c, err, "member limit lookup")
+				return
+			}
+			members, invites, err := ms.CountSeats(ctx, orgID)
+			if err != nil {
+				WriteInternalError(c, err, "seat count")
+				return
+			}
+			used := members + invites
+			resp.MaxMembers, resp.MemberCount = &maxMembers, &used
+		}
 		if deps.Entitlement != nil {
 			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
 			if err != nil {

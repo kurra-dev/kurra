@@ -248,4 +248,8 @@ func (s *Store) LastSeenForUsers(ctx context.Context, tenantID string, userIDs [
 	return out, nil
 }
 
+// SessionsInTable implements session.TableBacked.
+func (s *Store) SessionsInTable() bool { return true }
+
 var _ session.Store = (*Store)(nil)
+var _ session.TableBacked = (*Store)(nil)

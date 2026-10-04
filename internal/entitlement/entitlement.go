@@ -154,6 +154,10 @@ const (
 type Limits struct {
 	MaxTenants   int
 	MaxUpstreams int
+	// MaxMembers is the seat limit across an organization's tenants (see
+	// Organization.MaxMembers). Zero defers to the organization row,
+	// whose own zero means unlimited.
+	MaxMembers int
 }
 
 // Checker resolves what a deployment is currently entitled to for a
