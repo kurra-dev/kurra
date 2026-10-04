@@ -16,5 +16,5 @@ export type {
 } from "./checkbox";
 export { checkboxVariants } from "./checkbox.variants";
 export type { CheckboxVariants } from "./checkbox.variants";
-export { checkboxMessages } from "./checkbox.messages";
+export { useCheckboxMessages } from "./checkbox.messages";
 export type { CheckboxMessages } from "./checkbox.messages";

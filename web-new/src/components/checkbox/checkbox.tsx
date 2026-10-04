@@ -26,7 +26,10 @@ import type { Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import type { CheckedState } from "./checkbox.state";
-import { checkboxMessages, type CheckboxMessages } from "./checkbox.messages";
+import {
+  useCheckboxMessages,
+  type CheckboxMessages,
+} from "./checkbox.messages";
 import {
   checkboxVariants,
   hitClasses,
@@ -194,7 +197,7 @@ export function Checkbox(props: CheckboxProps) {
     }
   }, [selection, label, named]);
 
-  const m = { ...checkboxMessages, ...messages };
+  const m = { ...useCheckboxMessages(), ...messages };
   const selectionName =
     target === "page"
       ? m.selectAllLabel
@@ -213,6 +216,7 @@ export function Checkbox(props: CheckboxProps) {
       if (shift.current) onRangeToggle?.(on);
       shift.current = false;
     },
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Checkbox checked",
   });
   const handleChange = (next: CheckedState) => {
@@ -371,6 +375,7 @@ export function CheckboxGroup({
     defaultValue,
     fallback: [],
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "CheckboxGroup value",
   });
   const items = useRef(new Map<string, number>());
