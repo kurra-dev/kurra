@@ -42,7 +42,7 @@ import {
   useSectionHeader,
 } from "./section-header.context";
 import {
-  sectionHeaderMessages,
+  useSectionHeaderMessages,
   type SectionHeaderMessages,
 } from "./section-header.messages";
 import type {
@@ -414,7 +414,10 @@ export function SectionHeader({
   children,
   ...rest
 }: SectionHeaderProps) {
-  const text: SectionHeaderMessages = { ...sectionHeaderMessages, ...messages };
+  const text: SectionHeaderMessages = {
+    ...useSectionHeaderMessages(),
+    ...messages,
+  };
   const own = useRef<HTMLDivElement | null>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
   const [open, setOpen] = useControllableState<boolean>({
@@ -422,6 +425,7 @@ export function SectionHeader({
     defaultValue: defaultOpen,
     fallback: true,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "SectionHeader open",
   });
   const s = slot(children);

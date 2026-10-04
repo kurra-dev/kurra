@@ -6,7 +6,7 @@ export {
   SectionHeaderHelp,
   SectionHeaderTitle,
 } from "./section-header";
-export { sectionHeaderMessages } from "./section-header.messages";
+export { useSectionHeaderMessages } from "./section-header.messages";
 export type { SectionHeaderMessages } from "./section-header.messages";
 export type {
   SectionHeaderAction,
