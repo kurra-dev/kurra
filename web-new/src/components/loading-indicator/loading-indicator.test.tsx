@@ -320,12 +320,12 @@ describe("V7 LDG-05 indeterminate", () => {
     const { container } = renderWithProviders(
       <LoadingProgress
         variant="indeterminate"
-        label="Re-scanning cached packages"
+        label="Rechecking cached packages"
         resultHint="Find the result in Activity."
       />,
     );
     const bar = screen.getByRole("progressbar", {
-      name: "Re-scanning cached packages",
+      name: "Rechecking cached packages",
     });
     expect(bar).not.toHaveAttribute("aria-valuenow");
     expect(

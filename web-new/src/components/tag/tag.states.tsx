@@ -172,7 +172,7 @@ export const states = defineStates([
         aria-label="Applied filters"
         overflow={<Button variant="ghost">Clear filters</Button>}
       >
-        <Tag variant="filter" label="Verdict: Quarantined" onRemove={noop} />
+        <Tag variant="filter" label="Decision: Quarantined" onRemove={noop} />
         <Tag variant="filter" label="Ecosystem: npm" onRemove={noop} />
       </TagList>
     ),
@@ -247,7 +247,7 @@ export const states = defineStates([
           <Tag
             data-probe="filter"
             variant="filter"
-            label="Verdict: Quarantined"
+            label="Decision: Quarantined"
             onRemove={noop}
           />
         </TagList>

@@ -524,7 +524,7 @@ describe("settings-inheritance", () => {
       untranslatedText(container, {
         // Demo fixture: setting names, help text, values and the scope chip.
         allow: [
-          /^(Block critical advisories|Action on high advisories|Advisory score threshold|Minimum package age|Allowed ecosystems|Block unlicensed packages|Cache retention|Storage limit|Monthly download limit)$/,
+          /^(Block critical advisories|Action on high advisories|Advisory score threshold|Minimum package age|Allowed ecosystems|Block packages without a license|Cache retention|Storage limit|Monthly download limit)$/,
           /advisor|Quarantined|Blocked|cached|Cached|SPDX|Requests|npm, PyPI/,
           /^Tenant |^Organization /,
           /^(Settings|Policies|Usage and entitlements)$|^Effective settings for |^Inherited from Organization\. Choose/,

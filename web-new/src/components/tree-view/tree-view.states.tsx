@@ -447,7 +447,7 @@ export const states = defineStates([
     render: () => (
       <Panel>
         <Tree
-          aria-label="Verdict rows"
+          aria-label="Decision rows"
           nodes={[
             leaf("express", "4.19.2"),
             leaf("debug", "2.6.9", quarantined),

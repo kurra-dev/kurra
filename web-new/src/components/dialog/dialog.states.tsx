@@ -259,7 +259,7 @@ function Alert() {
           registry.npmjs.org did not answer within 10 s. Check the URL and
           credential.
         </span>
-        <Button className="mt-1 justify-self-start">Retry test</Button>
+        <Button className="mt-1 justify-self-start">Try again</Button>
       </div>
     </div>
   );

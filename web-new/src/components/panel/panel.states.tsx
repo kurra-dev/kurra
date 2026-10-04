@@ -51,7 +51,7 @@ function ReviewActions() {
         Filters
       </Button>
       <MoreMenu narrowOnly />
-      <Button variant="secondary">Review all</Button>
+      <Button variant="secondary">Open all</Button>
     </PanelActions>
   );
 }
@@ -137,7 +137,7 @@ function StatusPanel({
   const inner = (
     <>
       <PanelHeader>
-        <PanelTitle count={2}>Recent verdict changes</PanelTitle>
+        <PanelTitle count={2}>Recent decisions</PanelTitle>
         <ReviewActions />
       </PanelHeader>
       <PanelBody>
@@ -178,7 +178,7 @@ function LoadDemo() {
       <Button onClick={() => setLoading((v) => !v)}>Toggle loading</Button>
       <Panel status={loading ? "loading" : "ready"}>
         <PanelHeader>
-          <PanelTitle>Recent verdict changes</PanelTitle>
+          <PanelTitle>Recent decisions</PanelTitle>
         </PanelHeader>
         <PanelBody>
           <div className="h-7">Two rows of text</div>
@@ -196,7 +196,7 @@ export const states = defineStates([
       pixelsByTheme: { light: 401, dark: 121 },
       specSelector: ".x-data1-ph .k-btn, .x-data1-pf .k-btn",
       reason:
-        "The specimen draws Review all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04) and Next without the 64px button minimum; the real Button uses --border-strong-subtle there and keeps --btn-min-w.",
+        "The specimen draws Open all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04) and Next without the 64px button minimum; the real Button uses --border-strong-subtle there and keeps --btn-min-w.",
     },
     label: "flush, comfortable (header strip, list, footer strip)",
     widths: WIDTHS,
@@ -205,7 +205,7 @@ export const states = defineStates([
       <Vp>
         <Panel variant="flush">
           <PanelHeader>
-            <PanelTitle count={5}>Needs review</PanelTitle>
+            <PanelTitle count={5}>Quarantined packages</PanelTitle>
             <PanelDescription>Oldest first</PanelDescription>
             <ReviewActions />
           </PanelHeader>
@@ -325,7 +325,7 @@ export const states = defineStates([
         <Vp grid>
           <Panel status="loading">
             <PanelHeader>
-              <PanelTitle>Recent verdict changes</PanelTitle>
+              <PanelTitle>Recent decisions</PanelTitle>
             </PanelHeader>
             <PanelBody />
           </Panel>
@@ -349,7 +349,7 @@ export const states = defineStates([
       pixelsByTheme: { light: 264, dark: 5 },
       specSelector: ".x-data1-ph .k-btn",
       reason:
-        "The specimen draws Review all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04); the real Button uses --border-strong-subtle there.",
+        "The specimen draws Open all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04); the real Button uses --border-strong-subtle there.",
     },
     label: "under 720px container: primary plus overflow",
     widths: WIDTHS,
@@ -358,10 +358,10 @@ export const states = defineStates([
       <Vp>
         <Panel>
           <PanelHeader>
-            <PanelTitle count={5}>Needs review</PanelTitle>
+            <PanelTitle count={5}>Quarantined packages</PanelTitle>
             <ReviewActions />
           </PanelHeader>
-          <PanelBody>Actions collapse to Review all and a menu.</PanelBody>
+          <PanelBody>Actions collapse to Open all and a menu.</PanelBody>
         </Panel>
       </Vp>
     ),
@@ -375,8 +375,7 @@ export const states = defineStates([
       <Panel variant="flush" className="w-full">
         <PanelHeader>
           <PanelTitle count={5}>
-            Quarantined package versions waiting for review from every
-            configured upstream registry in this Organization
+            Quarantined package versions from every mirror in this organization
           </PanelTitle>
           <PanelDescription>Oldest first</PanelDescription>
           <ReviewActions />

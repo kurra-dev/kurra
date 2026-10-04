@@ -91,7 +91,7 @@ function BulkFromTable() {
       selection={{ mode: "rows", count: t.selectedCount }}
       loadedCount={PACKAGES.length}
       actions={[
-        { id: "approve", label: "Approve", kind: "reversible", onSelect: noop },
+        { id: "approve", label: "Allow", kind: "reversible", onSelect: noop },
         { id: "block", label: "Block", kind: "reversible", onSelect: noop },
       ]}
       onClear={t.clearSelection}
@@ -478,7 +478,7 @@ export const states = defineStates([
       <StickyScope className="w-full min-w-0">
         <Table<PackageRow>
           variant="ledger"
-          aria-label="Needs review"
+          aria-label="Quarantined packages"
           columns={packageColumns}
           rows={REVIEWS}
           getRowLabel={packageLabel}

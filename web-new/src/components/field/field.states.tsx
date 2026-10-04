@@ -304,9 +304,11 @@ const browserStates = defineStates([
     render: () => (
       <div className={panel}>
         <Field variant="check-row">
-          <Checkbox aria-label="Require review" />
-          <FieldLabel>Require review</FieldLabel>
-          <FieldDescription>Two approvals before merge.</FieldDescription>
+          <Checkbox aria-label="Require a reason" />
+          <FieldLabel>Require a reason</FieldLabel>
+          <FieldDescription>
+            Ask for a reason when someone sets a manual decision.
+          </FieldDescription>
         </Field>
       </div>
     ),

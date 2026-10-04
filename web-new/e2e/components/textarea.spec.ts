@@ -100,7 +100,7 @@ test.describe("textarea loading and example (FCC-08, TXA-08)", () => {
     await expect(control(page)).toHaveValue("");
     await expect(control(page)).toHaveAttribute(
       "placeholder",
-      "Approved for internal build tooling",
+      "Allowed for internal build tooling",
     );
   });
 
@@ -229,7 +229,7 @@ test.describe("textarea unavailable", () => {
     );
     await page.keyboard.type("zz");
     await expect(control(page)).toHaveValue(
-      "Approved for internal build tooling.",
+      "Allowed for internal build tooling.",
     );
   });
 });

@@ -286,7 +286,7 @@ describe("FirstRunEmpty", () => {
       "PyPI",
       "Go",
       "Cargo",
-      "OCI (Docker)",
+      "Docker",
       "Terraform",
     ]);
     expect(all.more).toHaveLength(CLIENTS.length - 6);
@@ -496,7 +496,7 @@ describe("FirstRunEmpty", () => {
           /^Go$/,
           /^Cargo$/,
           /^Terraform$/,
-          /^OCI \(Docker\)$/,
+          /^Docker$/,
         ],
       }),
     ).toEqual([]);

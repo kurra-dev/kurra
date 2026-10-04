@@ -58,7 +58,7 @@ export const CLIENTS: readonly FirstRunClient[] = [
   },
   {
     ecosystem: "oci",
-    label: "OCI (Docker)",
+    label: "Docker",
     language: "shell",
     command: cmd(
       `echo "$KURRA_TOKEN" | docker login kurra.example.com -u token --password-stdin`,

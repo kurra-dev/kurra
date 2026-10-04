@@ -54,12 +54,12 @@ function Buttons() {
         type="button"
         className={btn}
         onClick={() =>
-          announce("Approved lodash-es 4.17.22. 11 remaining", {
+          announce("Allowed lodash-es 4.17.22. 11 quarantined", {
             key: "decision",
           })
         }
       >
-        Approve lodash-es 4.17.22 (polite)
+        Allow lodash-es 4.17.22 (polite)
       </button>
       <button
         type="button"
@@ -76,7 +76,7 @@ function Buttons() {
         type="button"
         className={btn}
         onClick={() => {
-          for (let i = 1; i <= 8; i++) announce(`Scanning upstream ${i} of 8`);
+          for (let i = 1; i <= 8; i++) announce(`Checking upstream ${i} of 8`);
         }}
       >
         Send 8 different messages (queue)

@@ -42,7 +42,7 @@ Gates and states
 
 - Entitlement `custom_roles` gates the **whole** page, reads included: on a build without the enterprise routes the endpoints answer 404
   (`cmd/kurra/customroles_*.go`, build tags), so the old UI fetched roles only after the entitlement check. Locked: an enterprise panel with an upsell.
-- `roles:read` for the GETs, `roles:write` plus the licence for POST, PUT and DELETE (licence checked again server side, `403`).
+- `roles:read` for the GETs, `roles:write` plus the Enterprise plan for POST, PUT and DELETE (the plan is checked again server side, `403`).
   Without `roles:write` the old UI hid Create, Edit and Delete; a direct visit to the form showed a "no permission" alert.
 - Loading skeleton; empty custom list ("No custom roles yet"); form errors from the API shown in an alert; a role from another tenant or a
   missing id is `404` ("doesn't exist, or belongs to another tenant"); system role opened in the form: "immutable" alert.
@@ -98,7 +98,7 @@ Kept: system and custom distinction, read-only system roles, Start from, catalog
 blocked while in use, entitlement and permission gating, immutable-role handling. Changed: two tables and two form routes became one
 workspace and one form page; three-key summaries became full grouped permissions; picker groups are the old console's curated groups, widened to today's keys, with a fallback group per resource (a new catalog key appears by itself); organization-scoped keys follow the server list; "Edit" for a system role is
 not drawn. Added: duplicate, diff against the starting role, member and token counts (server `member_count` and `token_count`; client-side members on an older server), the server's escalation and name errors on the picker and the name field, search over permissions, unsaved guard, advisories.
-Dropped: the per-key Enterprise badges (the catalog carries no tier, and a client copy goes stale; the whole page is licensed), the
+Dropped: the per-key Enterprise badges (the catalog carries no tier, and a client copy goes stale; the whole page needs the Enterprise plan), the
 "preview" upsell strip, the three-key summary.
 
 ## Files

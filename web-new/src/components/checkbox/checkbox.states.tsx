@@ -191,7 +191,8 @@ export const states = defineStates([
     render: () => (
       <div className={perm}>
         <Checkbox invalid aria-describedby="x-cb-err">
-          I understand quarantined packages stay unavailable until approved
+          I understand quarantined packages stay unavailable until a person
+          allows them
         </Checkbox>
         <ErrorMessage />
       </div>
@@ -270,7 +271,7 @@ export const states = defineStates([
         <Checkbox value="advisories">New advisories</Checkbox>
         <Checkbox
           value="quarantined"
-          description="Sent when a package is held for review."
+          description="Sent when a package is quarantined."
         >
           Quarantined packages
         </Checkbox>

@@ -19,7 +19,7 @@ import {
 
 const approved = (
   <>
-    Approved <ToastName>lodash-es 4.17.22</ToastName>
+    Allowed <ToastName>lodash-es 4.17.22</ToastName>
   </>
 );
 const blocked = (
@@ -84,7 +84,7 @@ function LiveInner() {
         <Button
           onClick={() =>
             void api.success(
-              "Approved 12 versions of lodash-es across the npm and PyPI upstreams",
+              "Allowed 12 versions of lodash-es across the npm and PyPI mirrors",
             )
           }
         >

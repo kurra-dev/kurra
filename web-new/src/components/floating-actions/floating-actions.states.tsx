@@ -68,7 +68,7 @@ function Allowed() {
         <span className="m-0 text-body-strong text-fg-default">
           3 versions selected
         </span>
-        <Button variant="secondary">Approve versions</Button>
+        <Button variant="secondary">Allow versions</Button>
         <Button variant="secondary" className="@max-cq-sm/vp:hidden">
           Quarantine versions
         </Button>
@@ -129,7 +129,7 @@ function Live() {
             actions={[
               {
                 id: "approve",
-                label: "Approve",
+                label: "Allow",
                 kind: "reversible",
                 onSelect: noop,
               },

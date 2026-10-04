@@ -177,7 +177,7 @@ const padCatalog = [
     group: "general",
     binding: { shape: "single", key: "a" },
     effect: "stage",
-    description: "Choose Approve",
+    description: "Choose Allow",
   }),
 ];
 
@@ -197,7 +197,7 @@ function PadBindings({
   useShortcut("pad-previous", say("k: previous row"));
   useShortcut("pad-search", say("/: focus Search"));
   useShortcut("pad-go-registry", say("g then r: go to Registry"));
-  useShortcut("pad-approve", say("a: choose Approve"));
+  useShortcut("pad-approve", say("a: choose Allow"));
   return null;
 }
 

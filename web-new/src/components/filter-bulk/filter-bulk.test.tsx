@@ -87,7 +87,7 @@ function Host({
       actions={actions}
       perform={perform}
       itemNoun={noun}
-      filtersSummary="Verdict Quarantined, Ecosystem npm"
+      filtersSummary="Decision Quarantined, Ecosystem npm"
       {...rest}
     >
       <FilterBulkToolbar search={<span>search</span>} aria-label="Filters" />
@@ -162,7 +162,7 @@ describe("FilterBulk", () => {
     const search = screen.getByRole("searchbox", { name: "Search packages" });
     const ecosystem = screen.getByRole("button", { name: "Ecosystem: npm" });
     const verdict = screen.getByRole("button", {
-      name: "Verdict: Quarantined",
+      name: "Decision: Quarantined",
     });
     const sort = screen.getByRole("button", { name: "Sort: Newest" });
     const before = (a: Element, b: Element) =>
@@ -197,9 +197,7 @@ describe("FilterBulk", () => {
     const { user } = renderWithProviders(<Host defaultSelection={three} />);
     const region = screen.getByRole("region", { name: "Bulk actions" });
     expect(region).toHaveTextContent("3 selected on this page");
-    expect(
-      within(region).getByRole("button", { name: "Approve" }),
-    ).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Allow" })).toBeVisible();
     expect(within(region).getByRole("button", { name: "Block" })).toBeVisible();
     expect(within(region).queryByRole("button", { name: /\d/ })).toBeNull();
     await user.click(row("@acme/ui 8.1.0"));
@@ -267,7 +265,7 @@ describe("FilterBulk", () => {
         unavailable={{ reason: "Requires governance:write" }}
       />,
     );
-    const approve = button("Approve");
+    const approve = button("Allow");
     approve.focus();
     expect(approve).toHaveFocus();
     expect(approve).toHaveAttribute("aria-disabled", "true");
@@ -282,7 +280,7 @@ describe("FilterBulk", () => {
     const clear = button("Clear selection");
     clear.focus();
     await user.tab();
-    expect(button("Approve")).toHaveFocus();
+    expect(button("Allow")).toHaveFocus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(bar()).toBeNull());
     await waitFor(() => expect(row("lodash-es 4.17.22")).toHaveFocus());
@@ -302,7 +300,7 @@ describe("FilterBulk", () => {
       name: "Block 101 versions?",
     });
     expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
-    expect(dialog).toHaveTextContent("Verdict Quarantined, Ecosystem npm");
+    expect(dialog).toHaveTextContent("Decision Quarantined, Ecosystem npm");
     expect(dialog).toHaveTextContent("Clients receive errors");
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     await waitFor(() =>
@@ -369,11 +367,11 @@ describe("FilterBulk", () => {
         perform={() => new Promise<BulkResult>((resolve) => (finish = resolve))}
       />,
     );
-    await user.click(button("Approve"));
+    await user.click(button("Allow"));
     const root = document.querySelector('[data-slot="filter-bulk"]');
     await waitFor(() => expect(root).toHaveAttribute("aria-busy", "true"));
     expect(root).toHaveAttribute("data-loading");
-    expect(button("Approve")).toHaveAttribute("aria-busy", "true");
+    expect(button("Allow")).toHaveAttribute("aria-busy", "true");
     expect(bar()).toHaveTextContent("3 selected on this page");
     expect(row("lodash-es 4.17.22")).toBeChecked();
     // A second action while applying is not started.
@@ -413,18 +411,18 @@ describe("FilterBulk", () => {
       { toast: true },
     );
     await act(async () => {
-      fireEvent.click(button("Approve"));
+      fireEvent.click(button("Allow"));
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(screen.getByText("Approved 3 versions")).toBeVisible();
+    expect(screen.getByText("Allowed 3 versions")).toBeVisible();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9_900);
     });
-    expect(screen.getByText("Approved 3 versions")).toBeVisible();
+    expect(screen.getByText("Allowed 3 versions")).toBeVisible();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
-    expect(screen.queryByText("Approved 3 versions")).toBeNull();
+    expect(screen.queryByText("Allowed 3 versions")).toBeNull();
   });
 
   it("V11 FBA-09 [unit] rows already in the target state are reported, not failed", async () => {
@@ -435,7 +433,7 @@ describe("FilterBulk", () => {
       />,
       { toast: true },
     );
-    fireEvent.click(button("Approve"));
+    fireEvent.click(button("Allow"));
     expect(await screen.findByText("3 were already Allowed")).toBeVisible();
     await waitFor(() => expect(bar()).toBeNull());
   });
@@ -459,8 +457,8 @@ describe("FilterBulk", () => {
       expect.objectContaining({ politeness: "polite" }),
     );
     announce.mockClear();
-    fireEvent.click(button("Approve"));
-    expect(await screen.findByText("Approved 3 versions")).toBeVisible();
+    fireEvent.click(button("Allow"));
+    expect(await screen.findByText("Allowed 3 versions")).toBeVisible();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
@@ -485,7 +483,7 @@ describe("FilterBulk", () => {
       <Host defaultSelection={three} perform={perform} />,
       { toast: true },
     );
-    fireEvent.click(button("Approve"));
+    fireEvent.click(button("Allow"));
     await screen.findByText("Couldn’t update 2 versions");
     // Radix Toast announces from a timer; let it settle inside act.
     await act(async () => {
@@ -523,7 +521,7 @@ describe("FilterBulk", () => {
       />,
       { toast: true },
     );
-    fireEvent.click(button("Approve"));
+    fireEvent.click(button("Allow"));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(bar()).toHaveTextContent("3 selected on this page");
     expect(
@@ -558,8 +556,8 @@ describe("FilterBulk", () => {
       { toast: true },
     );
     expect(bar()).toHaveTextContent("1 ticked");
-    await user.click(button("Approve"));
-    expect(await screen.findByText(/^Approved 3 versions$/)).toBeVisible();
+    await user.click(button("Allow"));
+    expect(await screen.findByText(/^Allowed 3 versions$/)).toBeVisible();
   });
 
   it("V14 CC-36 [unit] one is singular", async () => {
@@ -572,8 +570,8 @@ describe("FilterBulk", () => {
       />,
       { toast: true },
     );
-    fireEvent.click(button("Approve"));
-    expect(await screen.findByText("Approved 1 version")).toBeVisible();
+    fireEvent.click(button("Allow"));
+    expect(await screen.findByText("Allowed 1 version")).toBeVisible();
     expect(screen.getByText("1 version")).toBeVisible();
   });
 
@@ -602,7 +600,7 @@ describe("FilterBulk", () => {
     ).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: "Remove filter Verdict: Quarantined",
+        name: "Remove filter Decision: Quarantined",
       }),
     ).toBeVisible();
   });

@@ -50,7 +50,7 @@ export const scanLines: LogLine[] = [
     id: "l8",
     time: at("10:14:11.301"),
     tone: "info",
-    message: "verdict: Quarantined (typosquat heuristic), sha256:9f2c41…e41a",
+    message: "decision: Quarantined (reputation check), sha256:9f2c41…e41a",
   },
 ];
 
