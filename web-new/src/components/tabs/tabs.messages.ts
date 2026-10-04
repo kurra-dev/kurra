@@ -22,7 +22,7 @@ export function useTabsMessages(): TabsMessages {
         id: "tabs.more",
         message: "More",
         comment:
-          "Visible label of the button that opens a menu with the tabs that don’t fit in the tab bar.",
+          "Visible label of the button that opens a menu with the tabs that don't fit in the tab bar.",
       }),
       moreLabel: (hiddenCount) =>
         t({
@@ -32,7 +32,7 @@ export function useTabsMessages(): TabsMessages {
             other: "More, # tabs",
           }),
           comment:
-            "Accessible name of the button that opens the menu of tabs that don’t fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.",
+            "Accessible name of the button that opens the menu of tabs that don't fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.",
         }),
       tabName: (label, count) =>
         t({
@@ -56,7 +56,7 @@ export function useTabsMessages(): TabsMessages {
           id: "tabs.locked-name",
           message: `${{ label }}, locked`,
           comment:
-            "Accessible name of a tab the reader can’t use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.",
+            "Accessible name of a tab the reader can't use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.",
         }),
     }),
     [t, format],

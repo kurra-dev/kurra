@@ -95,7 +95,7 @@ export function useFilterBulkMessages(): FilterBulkMessages {
         id: "filter-bulk.more-filters-label",
         message: "More filters",
         comment:
-          "Title of the panel that holds the filters that don’t fit in the toolbar. Filter is a noun.",
+          "Title of the panel that holds the filters that don't fit in the toolbar. Filter is a noun.",
       }),
       clearFiltersLabel: t({
         id: "filter-bulk.clear-filters-label",
@@ -144,7 +144,7 @@ export function useFilterBulkMessages(): FilterBulkMessages {
         const noun = nounFor(failed, nouns);
         return t({
           id: "filter-bulk.failed-alert",
-          message: `Couldn’t update ${{ failed: formatCount(failed) }} ${{ noun }}`,
+          message: `Couldn't update ${{ failed: formatCount(failed) }} ${{ noun }}`,
           comment:
             "Title of the alert shown when a bulk action failed for some items. The noun placeholder is the name of the items already in the right plural form.",
         });
@@ -161,7 +161,7 @@ export function useFilterBulkMessages(): FilterBulkMessages {
           id: "filter-bulk.confirm-title",
           message: `${{ verb }} ${{ count: formatCount(count) }} ${{ noun }}?`,
           comment:
-            "Title of the dialog that confirms a bulk action. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions?",
+            "Title of the dialog that confirms a bulk action. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions?",
         });
       },
       confirmLabel: (verb, count, nouns) =>
@@ -169,7 +169,7 @@ export function useFilterBulkMessages(): FilterBulkMessages {
           id: "filter-bulk.confirm-label",
           message: "{verb} {count, number} {noun}",
           comment:
-            "Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions.",
+            "Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions.",
           values: { verb, count, noun: nounFor(count, nouns) },
         }),
       cancelLabel: t({

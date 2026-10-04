@@ -134,7 +134,7 @@ export function RoleDetail({
               {members === undefined ? (
                 <Trans
                   id="roles.members-unknown"
-                  comment="Shown instead of the member count when the person can’t view members. The code element is a permission key and stays unchanged."
+                  comment="Shown instead of the member count when the person can't view members. The code element is a permission key and stays unchanged."
                 >
                   Not shown. Viewing members needs the <code>users:read</code>{" "}
                   permission.

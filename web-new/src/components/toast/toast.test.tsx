@@ -52,8 +52,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -611,7 +611,7 @@ describe("provider, roles and keyboard", () => {
     );
     act(() => void a.add({ message: "Blocked", action: fail }));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
+    await act(async () => { });
     expect(onActionError).toHaveBeenCalledTimes(1);
     cleanup();
 
@@ -619,9 +619,9 @@ describe("provider, roles and keyboard", () => {
     mount(b);
     act(() => void b.add({ message: "Blocked", action: fail }));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
+    await act(async () => { });
     expect(within(region()).getByRole("alert")).toHaveTextContent(
-      "Couldn’t complete the action. Try again.",
+      "Couldn't complete the action. Try again.",
     );
   });
 
@@ -641,9 +641,9 @@ describe("provider, roles and keyboard", () => {
         }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
+    await act(async () => { });
     expect(within(region()).getByRole("alert")).toHaveTextContent(
-      "Couldn’t complete the action. Try again.",
+      "Couldn't complete the action. Try again.",
     );
   });
 
@@ -710,7 +710,7 @@ describe("provider, roles and keyboard", () => {
       screen.getByRole("region", { name: "Meldungen" }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
+    await act(async () => { });
     expect(
       screen.getAllByRole("button", { name: "Schliessen" }).length,
     ).toBeGreaterThan(0);
@@ -852,7 +852,7 @@ describe("provider, roles and keyboard", () => {
   it("V17 R-33 [unit]: a toast is never also announced through the live region", async () => {
     const { store } = mount();
     act(() => void store.add({ message: "Approved lodash-es" }));
-    await act(async () => {});
+    await act(async () => { });
     const live = document.querySelector('[data-slot="live-region"]');
     expect(live?.textContent ?? "").toBe("");
   });

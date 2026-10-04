@@ -97,7 +97,7 @@ export function AllowlistSection({
       <p className="m-0 text-small text-fg-muted">
         <Trans
           id="mirrors.needs-access"
-          comment="Shown in place of the client IP ranges when the person can’t manage them. The code part is a permission key, shown as written."
+          comment="Shown in place of the client IP ranges when the person can't manage them. The code part is a permission key, shown as written."
         >
           Managing client IP ranges requires the{" "}
           <code className="text-mono">upstream_access:write</code> permission.

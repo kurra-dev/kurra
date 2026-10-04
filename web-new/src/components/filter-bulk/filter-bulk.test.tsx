@@ -33,8 +33,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -151,7 +151,7 @@ describe("FilterBulk", () => {
     b.rerender(
       <Host
         selection={{ mode: "ids", ids: ["lodash-es@4.17.22"] }}
-        onSelectionChange={() => {}}
+        onSelectionChange={() => { }}
       />,
     );
     expect(bar()).toHaveTextContent("1 selected on this page");
@@ -360,7 +360,7 @@ describe("FilterBulk", () => {
   });
 
   it("V10 FBA-05 [unit] while applying the action is aria-busy and the selection is kept", async () => {
-    let finish: (r: BulkResult) => void = () => {};
+    let finish: (r: BulkResult) => void = () => { };
     const { user } = renderWithProviders(
       <Host
         defaultSelection={three}
@@ -484,7 +484,7 @@ describe("FilterBulk", () => {
       { toast: true },
     );
     fireEvent.click(button("Allow"));
-    await screen.findByText("Couldn’t update 2 versions");
+    await screen.findByText("Couldn't update 2 versions");
     // Radix Toast announces from a timer; let it settle inside act.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));

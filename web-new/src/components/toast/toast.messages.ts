@@ -26,7 +26,7 @@ export function useToastMessages(): ToastMessages {
       }),
       actionFailed: t({
         id: "toast.action-failed",
-        message: "Couldn’t complete the action. Try again.",
+        message: "Couldn't complete the action. Try again.",
         comment:
           "Shown in a notification when the button on another notification, such as Undo, fails.",
       }),

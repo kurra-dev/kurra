@@ -11,7 +11,7 @@ export function statusText(registry: Registry, now: Date): string {
   if (registry.state === "purged")
     return t({
       id: "registry-common.status-purged",
-      message: "Purged. The content is deleted and can’t be restored.",
+      message: "Purged. The content is deleted and can't be restored.",
       comment: "Status of a registry whose content was purged.",
     });
   if (registry.state === "removed") {
@@ -19,7 +19,7 @@ export function statusText(registry: Registry, now: Date): string {
       return t({
         id: "registry-common.status-removed-ended",
         message:
-          "Removed. Retention has ended, so it can’t be restored and kurra will purge its content.",
+          "Removed. Retention has ended, so it can't be restored and kurra will purge its content.",
         comment: "Status of a removed registry whose retention period is over.",
       });
     const days = daysToRestore(registry, now);
@@ -36,14 +36,14 @@ export function statusText(registry: Registry, now: Date): string {
   const warning = registry.warnings?.[0];
   return warning
     ? t({
-        id: "registry-common.status-active-warning",
-        message: `Active. ${warning}`,
-        comment:
-          "Status of an active registry that has a warning. The placeholder is the warning text.",
-      })
+      id: "registry-common.status-active-warning",
+      message: `Active. ${warning}`,
+      comment:
+        "Status of an active registry that has a warning. The placeholder is the warning text.",
+    })
     : t({
-        id: "registry-common.status-active",
-        message: "Active",
-        comment: "Status of a registry that is serving clients.",
-      });
+      id: "registry-common.status-active",
+      message: "Active",
+      comment: "Status of a registry that is serving clients.",
+    });
 }

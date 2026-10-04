@@ -85,7 +85,7 @@ function Effect({
         comment="Consequence in the dialog that blocks one version. The name is the package name and the version follows it."
       >
         <ConfirmName className={bold}>{name}</ConfirmName> {version} is blocked.
-        Clients can’t install it until a person clears the decision. You can
+        Clients can't install it until a person clears the decision. You can
         undo this.
       </Trans>
     );
@@ -95,7 +95,7 @@ function Effect({
       comment="Consequence in the dialog that blocks every version of a package. The name is the package name."
     >
       Every version of <ConfirmName className={bold}>{name}</ConfirmName> is
-      blocked. Clients can’t install a version until a person clears the
+      blocked. Clients can't install a version until a person clears the
       decision. You can undo this.
     </Trans>
   );

@@ -55,8 +55,8 @@ function setPlatform(platform: string) {
 beforeEach(() => {
   resetWarnOnce();
   vi.useFakeTimers();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
   stubClipboard("ok");
   setPlatform("Linux");
   // RTL only advances fake timers for user-event when a jest global exists.
@@ -263,7 +263,7 @@ describe("copy-control", () => {
     renderApp(digest());
     await press(button());
     await tick(200);
-    expect(polite().textContent).toBe("Couldn’t copy digest");
+    expect(polite().textContent).toBe("Couldn't copy digest");
   });
 
   it("V6 CPY-08 [axe]: the name is constant, glyphs are hidden, the tooltip and label change", async () => {
@@ -333,7 +333,7 @@ describe("copy-control", () => {
       '[data-slot="copy-control-message"]',
     );
     expect(message?.textContent).toBe(
-      "Couldn’t copy. Select the value and press Ctrl+C.",
+      "Couldn't copy. Select the value and press Ctrl+C.",
     );
     expect(el.getAttribute("aria-describedby")).toBe(message?.id);
     expect(window.getSelection()?.toString()).toBe("sha256:9f2c41…e41a");
@@ -397,7 +397,7 @@ describe("copy-control", () => {
     expect(
       document.querySelector('[data-slot="copy-control-message"]'),
     ).toBeNull();
-    expect(screen.getByRole("tooltip").textContent).toContain("Couldn’t copy.");
+    expect(screen.getByRole("tooltip").textContent).toContain("Couldn't copy.");
   });
 
   it("V8 CPY-06, OVS-08 [keyboard]: Escape in a dialog ends the failed state first, then closes the dialog", async () => {
@@ -499,7 +499,7 @@ describe("copy-control", () => {
   });
 
   it("V12 CPY-07 [unit][lint]: secret without SecretCopyScope throws in development; inside the scope it copies", async () => {
-    errors.mockImplementation(() => {});
+    errors.mockImplementation(() => { });
     expect(() =>
       render(
         <AppProviders>

@@ -129,11 +129,11 @@ export function CreateRegistryDialog({
       ...(selected.settings ? { settings: selected.settings } : {}),
       ...(mirror
         ? {
-            upstream_url: text(values.get("upstream_url")).trim(),
-            ...(credentialId && credentialId !== NONE
-              ? { upstream_credential_id: credentialId }
-              : {}),
-          }
+          upstream_url: text(values.get("upstream_url")).trim(),
+          ...(credentialId && credentialId !== NONE
+            ? { upstream_credential_id: credentialId }
+            : {}),
+        }
         : retention
           ? { retention_days: Number(retention) }
           : {}),
@@ -248,7 +248,7 @@ export function CreateRegistryDialog({
               {credentials === undefined ? (
                 <Trans
                   id="registry-common.create.credential-hidden"
-                  comment="Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written."
+                  comment="Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written."
                 >
                   Listing upstream credentials requires the{" "}
                   <code className="text-mono">credentials:read</code>{" "}

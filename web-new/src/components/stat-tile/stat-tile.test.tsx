@@ -16,8 +16,8 @@ let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   expect(errors).not.toHaveBeenCalled();
@@ -393,7 +393,7 @@ describe("V9 STT-07 [unit] loading and error", () => {
         error={{ onRetry }}
       />,
     );
-    expect(screen.getByText("Couldn’t load this value")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load this value")).toBeInTheDocument();
     expect(screen.getByText("–")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);

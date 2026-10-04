@@ -70,7 +70,7 @@ export function useCommandPaletteMessages(): CommandPaletteMessages {
       packageSearchUnavailable: t({
         id: "command-palette.package-search-unavailable",
         message:
-          "Couldn’t search packages. You can still go to pages and run actions.",
+          "Couldn't search packages. You can still go to pages and run actions.",
         comment:
           "Error shown when the request for matching packages fails. Pages and actions are listed as usual.",
       }),

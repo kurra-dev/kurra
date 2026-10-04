@@ -31,7 +31,7 @@ export function usePoliciesMessages() {
       description: t({
         id: "policies.description",
         message:
-          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren’t listed here.",
+          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren't listed here.",
         comment:
           "Page description under the heading. Ecosystem names are product names and stay as written.",
       }),
@@ -90,31 +90,31 @@ export function usePoliciesMessages() {
       sourceGroup: (source: SourceId) =>
         source === "npm"
           ? t({
-              id: "policies.group-npm",
-              message: "npm advisories",
-              comment:
-                "Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.",
-            })
+            id: "policies.group-npm",
+            message: "npm advisories",
+            comment:
+              "Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.",
+          })
           : t({
-              id: "policies.group-osv",
-              message: "OSV.dev advisories",
-              comment:
-                "Heading of the group of settings for the advisory check that uses OSV.dev advisories. OSV.dev is a product name.",
-            }),
+            id: "policies.group-osv",
+            message: "OSV.dev advisories",
+            comment:
+              "Heading of the group of settings for the advisory check that uses OSV.dev advisories. OSV.dev is a product name.",
+          }),
       sourceName: (source: SourceId) =>
         source === "npm"
           ? t({
-              id: "policies.source-npm",
-              message: "npm",
-              comment:
-                "Short name of the npm advisory source, used at the start of a setting label. Product name, keep as written.",
-            })
+            id: "policies.source-npm",
+            message: "npm",
+            comment:
+              "Short name of the npm advisory source, used at the start of a setting label. Product name, keep as written.",
+          })
           : t({
-              id: "policies.source-osv",
-              message: "OSV.dev",
-              comment:
-                "Short name of the OSV.dev advisory source, used at the start of a setting label. Product name, keep as written.",
-            }),
+            id: "policies.source-osv",
+            message: "OSV.dev",
+            comment:
+              "Short name of the OSV.dev advisory source, used at the start of a setting label. Product name, keep as written.",
+          }),
 
       enabledLabel: (source: string) =>
         t({
@@ -126,18 +126,18 @@ export function usePoliciesMessages() {
       enabledHelp: (source: SourceId) =>
         source === "npm"
           ? t({
-              id: "policies.enabled-help-npm",
-              message:
-                "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn’t use npm advisories.",
-              comment: "Help text under the npm advisory check switch.",
-            })
+            id: "policies.enabled-help-npm",
+            message:
+              "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn't use npm advisories.",
+            comment: "Help text under the npm advisory check switch.",
+          })
           : t({
-              id: "policies.enabled-help-osv",
-              message:
-                "Quarantines or blocks Cargo, Go, Maven and NuGet versions that have an OSV.dev advisory at or above a threshold. When off, kurra doesn’t use OSV.dev advisories.",
-              comment:
-                "Help text under the OSV.dev advisory check switch. Ecosystem names are product names.",
-            }),
+            id: "policies.enabled-help-osv",
+            message:
+              "Quarantines or blocks Cargo, Go, Maven and NuGet versions that have an OSV.dev advisory at or above a threshold. When off, kurra doesn't use OSV.dev advisories.",
+            comment:
+              "Help text under the OSV.dev advisory check switch. Ecosystem names are product names.",
+          }),
       quarantineLabel: (source: string) =>
         t({
           id: "policies.quarantine-label",
@@ -148,7 +148,7 @@ export function usePoliciesMessages() {
       quarantineHelp: t({
         id: "policies.quarantine-help",
         message:
-          "A version with an advisory at this severity or higher is quarantined, and clients can’t install it. Applies only while the advisory check is on.",
+          "A version with an advisory at this severity or higher is quarantined, and clients can't install it. Applies only while the advisory check is on.",
         comment: "Help text under the quarantine threshold.",
       }),
       blockLabel: (source: string) =>
@@ -186,7 +186,7 @@ export function usePoliciesMessages() {
       }),
       lockedReason: t({
         id: "policies.locked-reason",
-        message: "The organization sets this value. A tenant can’t change it.",
+        message: "The organization sets this value. A tenant can't change it.",
         comment: "Why a value can't be edited at all.",
       }),
       floorNote: (value: string) =>
@@ -199,7 +199,7 @@ export function usePoliciesMessages() {
       floorHelp: t({
         id: "policies.floor-help",
         message:
-          "A tenant threshold that applies to less severe advisories than this minimum isn’t allowed. kurra uses the minimum instead.",
+          "A tenant threshold that applies to less severe advisories than this minimum isn't allowed. kurra uses the minimum instead.",
         comment: "Help text under an organization minimum.",
       }),
       firstPullLabel: (source: string) =>
@@ -212,18 +212,18 @@ export function usePoliciesMessages() {
       firstPullHelp: (source: SourceId) =>
         source === "npm"
           ? t({
-              id: "policies.first-pull-help-npm",
-              message:
-                "Checks a version’s npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on.",
-              comment: "Help text under the npm check on first pull switch.",
-            })
+            id: "policies.first-pull-help-npm",
+            message:
+              "Checks a version's npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on.",
+            comment: "Help text under the npm check on first pull switch.",
+          })
           : t({
-              id: "policies.first-pull-help-osv",
-              message:
-                "Checks a version’s OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on.",
-              comment:
-                "Help text under the OSV.dev check on first pull switch.",
-            }),
+            id: "policies.first-pull-help-osv",
+            message:
+              "Checks a version's OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on.",
+            comment:
+              "Help text under the OSV.dev check on first pull switch.",
+          }),
       failClosedLabel: (source: string) =>
         t({
           id: "policies.fail-closed-label",
@@ -255,7 +255,7 @@ export function usePoliciesMessages() {
       ecosystemOrgHelp: (eco: string) =>
         t({
           id: "policies.ecosystem-org-help",
-          message: `When off, kurra refuses every ${{ eco }} request in every tenant of the organization. This list replaces each tenant’s own list.`,
+          message: `When off, kurra refuses every ${{ eco }} request in every tenant of the organization. This list replaces each tenant's own list.`,
           comment:
             "Help text under an ecosystem switch at organization level. The placeholder is an ecosystem name.",
         }),
@@ -336,31 +336,31 @@ export function usePoliciesMessages() {
       readOnlyNoRaw: t({
         id: "policies.read-only-no-raw",
         message:
-          "This tenant’s own values can’t be read, so editing isn’t available. Saving could copy organization values into the tenant.",
+          "This tenant's own values can't be read, so editing isn't available. Saving could copy organization values into the tenant.",
         comment: "Why the form can't be edited.",
       }),
       orgUnreadable: t({
         id: "policies.org-unreadable",
         message:
-          "Your role can’t view organization settings, so minimums aren’t shown. They still apply when you save.",
+          "Your role can't view organization settings, so minimums aren't shown. They still apply when you save.",
         comment:
           "Information shown above the form when the person can't read the organization's settings.",
       }),
       advisoryLockedTitle: t({
         id: "policies.advisory-locked-title",
-        message: "Advisory checks aren’t in your plan",
+        message: "Advisory checks aren't in your plan",
         comment:
           "Heading of the locked state that replaces the advisory settings.",
       }),
       advisoryLockedDescription: t({
         id: "policies.advisory-locked-description",
         message:
-          "Without them, kurra doesn’t quarantine or block packages for advisories. Ecosystem access still applies.",
+          "Without them, kurra doesn't quarantine or block packages for advisories. Ecosystem access still applies.",
         comment: "Body of the locked state for advisory checks.",
       }),
       belowMinimum: t({
         id: "policies.below-minimum",
-        message: "Less severe than the organization’s minimum.",
+        message: "Less severe than the organization's minimum.",
         comment:
           "Why a severity option can't be chosen: it applies to less severe advisories than the organization's minimum threshold.",
       }),
@@ -377,7 +377,7 @@ export function usePoliciesMessages() {
       }),
       noPermissionTitle: t({
         id: "policies.no-permission-title",
-        message: "You can’t view these settings",
+        message: "You can't view these settings",
         comment: "Heading shown when the person lacks the read permission.",
       }),
       noPermissionDescription: t({
@@ -389,7 +389,7 @@ export function usePoliciesMessages() {
       }),
       loadFailedTitle: t({
         id: "policies.load-failed-title",
-        message: "Couldn’t load settings.",
+        message: "Couldn't load settings.",
         comment:
           "First sentence of the error shown when the settings can't be loaded. The reason follows it.",
       }),
@@ -418,7 +418,7 @@ export function usePoliciesMessages() {
       saveFailed: (reason: string) =>
         t({
           id: "policies.save-failed",
-          message: `Couldn’t save the settings. ${{ reason }}`,
+          message: `Couldn't save the settings. ${{ reason }}`,
           comment:
             "Error when saving fails. The placeholder is a sentence that explains why and what to do.",
         }),
@@ -429,28 +429,28 @@ export function usePoliciesMessages() {
       ) =>
         field === "block"
           ? t({
-              id: "policies.below-floor-block",
-              message: `The ${{ source }} block threshold can’t be less severe than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
-              comment:
-                "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
-            })
+            id: "policies.below-floor-block",
+            message: `The ${{ source }} block threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
+            comment:
+              "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
+          })
           : t({
-              id: "policies.below-floor-quarantine",
-              message: `The ${{ source }} quarantine threshold can’t be less severe than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
-              comment:
-                "Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
-            }),
+            id: "policies.below-floor-quarantine",
+            message: `The ${{ source }} quarantine threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
+            comment:
+              "Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
+          }),
       blockBelowQuarantine: (source: string) =>
         t({
           id: "policies.block-below-quarantine",
-          message: `The ${{ source }} block threshold can’t be less severe than its quarantine threshold. Choose the same severity or a more severe one for blocking.`,
+          message: `The ${{ source }} block threshold can't be less severe than its quarantine threshold. Choose the same severity or a more severe one for blocking.`,
           comment:
             "Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.",
         }),
       resetFailed: (reason: string) =>
         t({
           id: "policies.reset-failed",
-          message: `Couldn’t reset the setting. ${{ reason }}`,
+          message: `Couldn't reset the setting. ${{ reason }}`,
           comment:
             "Error when a setting can't be reset to its inherited value. The placeholder is a sentence that explains why and what to do.",
         }),
@@ -498,7 +498,7 @@ export function usePoliciesMessages() {
       orgEffectRules: t({
         id: "policies.org-effect-rules",
         message:
-          "A minimum replaces any tenant threshold that applies to less severe advisories, and an ecosystem list replaces each tenant’s own list.",
+          "A minimum replaces any tenant threshold that applies to less severe advisories, and an ecosystem list replaces each tenant's own list.",
         comment:
           "Second sentence of the organization confirmation. It explains how organization values affect tenant values.",
       }),

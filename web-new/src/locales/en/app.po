@@ -41,7 +41,7 @@ msgstr "Active now"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.activity-description"
-msgstr "What you did in kurra, across every tenant of your organization where you’re a member, newest first."
+msgstr "What you did in kurra, across every tenant of your organization where you're a member, newest first."
 
 #. Button in the empty activity state that widens the time range to 30 days.
 #. js-lingui-explicit-id
@@ -65,7 +65,7 @@ msgstr "No activity in the last 24 hours"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.activity-error-title"
-msgstr "Couldn’t load your activity"
+msgstr "Couldn't load your activity"
 
 #. Announced to screen readers after Load more events adds a page of events.
 #. js-lingui-explicit-id
@@ -85,7 +85,7 @@ msgstr "No activity matches your filters"
 msgid "account.activity-table-label"
 msgstr "Your recent activity"
 
-#. Accessible name of the panel that holds the theme and time zone settings.
+#. Accessible name of the panel that holds the theme, time zone, and language settings.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.appearance-label"
@@ -187,7 +187,7 @@ msgstr "Tenant"
 msgid "account.col-when"
 msgstr "Time"
 
-#. Accessible name of the button that copies the event’s resource.
+#. Accessible name of the button that copies the event's resource.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.copy-resource"
@@ -205,7 +205,7 @@ msgstr "Copy user ID"
 msgid "account.create-name-description"
 msgstr "A name that tells you what the token is for, such as my laptop."
 
-#. Label of the field for the token’s name.
+#. Label of the field for the token's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.create-name-label"
@@ -217,7 +217,7 @@ msgstr "Name"
 msgid "account.create-name-required"
 msgstr "Enter a name for the token."
 
-#. Label of the chip that names the tenant a token belongs to. The placeholder is the tenant’s name.
+#. Label of the chip that names the tenant a token belongs to. The placeholder is the tenant's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.create-scope"
@@ -241,13 +241,13 @@ msgstr "Create personal token"
 msgid "account.create-token"
 msgstr "Create token"
 
-#. Subtitle of the Account page. It lists the page’s sections.
+#. Subtitle of the Account page. It lists the page's sections.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.description"
 msgstr "Your profile, display preferences, personal tokens, sessions, and recent activity."
 
-#. Names a session’s device. The first placeholder is a browser such as Chrome, the second an operating system such as macOS.
+#. Names a session's device. The first placeholder is a browser such as Chrome, the second an operating system such as macOS.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.device-label"
@@ -271,6 +271,36 @@ msgstr "Expired"
 msgid "account.expires-soon"
 msgstr "Expires soon"
 
+#. Announced to screen readers after the language changes, in the new language. The placeholder is the new language's name in itself, such as English or Deutsch.
+#. js-lingui-explicit-id
+#: src/app/screens/account/language-announcement.ts
+msgid "account.language-announcement"
+msgstr "Language set to {name}"
+
+#. Language option that follows the browser's language setting. The placeholder is that language's name in itself, such as English or Deutsch.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.language-browser-label"
+msgstr "Browser language: {name}"
+
+#. Helper text under the language setting.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.language-description"
+msgstr "The language this console is written in. Dates, times, and numbers follow it. This applies in this browser only."
+
+#. Label of the setting that chooses the language the console is written in.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.language-label"
+msgstr "Language"
+
+#. Placeholder of the language choice field.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.language-placeholder"
+msgstr "Choose a language"
+
 #. Validation message when the lifetime is longer than the limit. The number is the limit.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -293,7 +323,7 @@ msgstr "Tokens can last up to {max, plural, one {# day} other {# days}}, a limit
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.lifetime-helper-optional"
-msgstr "Optional. Leave blank for a token that doesn’t expire."
+msgstr "Optional. Leave blank for a token that doesn't expire."
 
 #. Label of the field where you enter how many days a token lasts.
 #. js-lingui-explicit-id
@@ -301,7 +331,7 @@ msgstr "Optional. Leave blank for a token that doesn’t expire."
 msgid "account.lifetime-label"
 msgstr "Days until expiry"
 
-#. Placeholder of the lifetime field when it is blank, meaning the token doesn’t expire.
+#. Placeholder of the lifetime field when it is blank, meaning the token doesn't expire.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.lifetime-no-expiry"
@@ -325,7 +355,7 @@ msgstr "Enter a number of days within the limit set by your organization or tena
 msgid "account.lifetime-unit"
 msgstr "days"
 
-#. Validation message when the lifetime isn’t a whole number.
+#. Validation message when the lifetime isn't a whole number.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.lifetime-whole"
@@ -343,7 +373,7 @@ msgstr "Load more events"
 msgid "account.never"
 msgstr "Never"
 
-#. Shown in the Expires column for a token that doesn’t expire.
+#. Shown in the Expires column for a token that doesn't expire.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.no-expiry"
@@ -365,7 +395,7 @@ msgstr "other sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.others-revoke-failed"
-msgstr "Couldn’t revoke other sessions. {reason}"
+msgstr "Couldn't revoke other sessions. {reason}"
 
 #. Notification after every other session is revoked.
 #. js-lingui-explicit-id
@@ -373,7 +403,7 @@ msgstr "Couldn’t revoke other sessions. {reason}"
 msgid "account.others-revoked"
 msgstr "Other sessions revoked"
 
-#. Heading of the page about the signed-in person’s own account.
+#. Heading of the page about the signed-in person's own account.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.page-title"
@@ -391,7 +421,7 @@ msgstr "Profile details"
 msgid "account.profile-note"
 msgstr "Your name, username, and picture come from GitHub or your single sign-on provider. Change them there."
 
-#. Visible reason the Done button isn’t ready until the confirmation checkbox is selected.
+#. Visible reason the Done button isn't ready until the confirmation checkbox is selected.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.reveal-done-reason"
@@ -401,7 +431,7 @@ msgstr "Confirm that you copied the token to finish."
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.reveal-notice"
-msgstr "This token is shown once. Copy it now and store it somewhere secure, because kurra can’t show it again."
+msgstr "This token is shown once. Copy it now and store it somewhere secure, because kurra can't show it again."
 
 #. Label in the new token summary: the role the token has.
 #. js-lingui-explicit-id
@@ -421,7 +451,7 @@ msgstr "Token created"
 msgid "account.revoke"
 msgstr "Revoke"
 
-#. Accessible name of the row button that starts revoking a token. It must start with the visible word Revoke. The placeholder is the token’s name.
+#. Accessible name of the row button that starts revoking a token. It must start with the visible word Revoke. The placeholder is the token's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.revoke-name"
@@ -443,7 +473,7 @@ msgstr "Revoke other sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/account/sessions.tsx
 msgid "account.revoke-others-effect"
-msgstr "Revoking <0>{otherCount}</0> ends them now and can’t be undone. Each browser has to sign in again. This session stays signed in."
+msgstr "Revoking <0>{otherCount}</0> ends them now and can't be undone. Each browser has to sign in again. This session stays signed in."
 
 #. Label of the chip that says the confirmation affects your own account.
 #. js-lingui-explicit-id
@@ -469,11 +499,11 @@ msgstr "Clients that use this token fail on their next request until you give th
 msgid "account.revoke-token-confirm"
 msgstr "Revoke token"
 
-#. Consequence line in the revoke token confirmation. The bold placeholder is the token’s name. Revoke means to permanently stop it from working.
+#. Consequence line in the revoke token confirmation. The bold placeholder is the token's name. Revoke means to permanently stop it from working.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.tsx
 msgid "account.revoke-token-effect"
-msgstr "Revoking <0>{tokenName}</0> permanently stops it from working. You can’t undo this."
+msgstr "Revoking <0>{tokenName}</0> permanently stops it from working. You can't undo this."
 
 #. Title of the confirmation for revoking a personal token.
 #. js-lingui-explicit-id
@@ -481,7 +511,7 @@ msgstr "Revoking <0>{tokenName}</0> permanently stops it from working. You can�
 msgid "account.revoke-token-title"
 msgstr "Revoke token?"
 
-#. Label in the expanded activity row: the event’s action code, shown as recorded.
+#. Label in the expanded activity row: the event's action code, shown as recorded.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.row-detail-action"
@@ -517,7 +547,7 @@ msgstr "Time"
 msgid "account.section-activity"
 msgstr "Recent activity"
 
-#. Heading of the section for theme and time zone.
+#. Heading of the section for theme, time zone, and language.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.section-appearance"
@@ -551,7 +581,7 @@ msgstr "Revoke"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.session-revoke-failed"
-msgstr "Couldn’t revoke the session. {reason}"
+msgstr "Couldn't revoke the session. {reason}"
 
 #. Accessible name of the row button that revokes one session. It must start with the visible word Revoke. The placeholder is the browser and system, such as Chrome on macOS.
 #. js-lingui-explicit-id
@@ -569,7 +599,7 @@ msgstr "Session on {device} revoked"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.sessions-description"
-msgstr "Each browser where you’re signed in. By default, a session ends after 24 hours idle or 30 days in total."
+msgstr "Each browser where you're signed in. By default, a session ends after 24 hours idle or 30 days in total."
 
 #. Body of the empty state of the sessions table.
 #. js-lingui-explicit-id
@@ -587,7 +617,7 @@ msgstr "No browser sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.sessions-error-title"
-msgstr "Couldn’t load sessions"
+msgstr "Couldn't load sessions"
 
 #. Accessible name of the table of your sessions.
 #. js-lingui-explicit-id
@@ -599,13 +629,13 @@ msgstr "Browser sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.sessions-unavailable-description"
-msgstr "This kurra server doesn’t keep a list of sessions, so there’s nothing to review or revoke here."
+msgstr "This kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here."
 
 #. Title shown when the kurra server keeps no list of sessions.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.sessions-unavailable-title"
-msgstr "Sessions aren’t available"
+msgstr "Sessions aren't available"
 
 #. Label in the new token summary: when the token stops working.
 #. js-lingui-explicit-id
@@ -613,7 +643,7 @@ msgstr "Sessions aren’t available"
 msgid "account.summary-expires"
 msgstr "Expires"
 
-#. Label in the new token summary: the token’s name.
+#. Label in the new token summary: the token's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.summary-name"
@@ -677,7 +707,7 @@ msgstr "Dark"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.theme-description"
-msgstr "Choose light, dark, or your device’s setting. This applies in this browser only."
+msgstr "Choose light, dark, or your device's setting. This applies in this browser only."
 
 #. Label of the setting that switches between light and dark colors.
 #. js-lingui-explicit-id
@@ -691,7 +721,7 @@ msgstr "Theme"
 msgid "account.theme-light"
 msgstr "Light"
 
-#. Theme option that follows the device’s light or dark setting.
+#. Theme option that follows the device's light or dark setting.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.theme-system"
@@ -703,25 +733,25 @@ msgstr "System"
 msgid "account.this-session"
 msgstr "This session"
 
-#. Notification after a personal token is created. The placeholder is the token’s name.
+#. Notification after a personal token is created. The placeholder is the token's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.token-created"
 msgstr "Token {name} created"
 
-#. Error in the revoke token confirmation. The first placeholder is the token’s name, the second is a sentence that says why and what to do.
+#. Error in the revoke token confirmation. The first placeholder is the token's name, the second is a sentence that says why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.token-revoke-failed"
-msgstr "Couldn’t revoke token {name}. {reason}"
+msgstr "Couldn't revoke token {name}. {reason}"
 
-#. Notification after a personal token is revoked. The placeholder is the token’s name.
+#. Notification after a personal token is revoked. The placeholder is the token's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.token-revoked"
 msgstr "Token {name} revoked"
 
-#. Description under the Personal tokens heading. The placeholder is the organization’s name. A tenant is a team or business unit inside the organization.
+#. Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.tokens-description"
@@ -743,7 +773,7 @@ msgstr "No personal tokens yet"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.tokens-error-title"
-msgstr "Couldn’t load personal tokens"
+msgstr "Couldn't load personal tokens"
 
 #. Accessible name of the table of personal tokens.
 #. js-lingui-explicit-id
@@ -757,7 +787,7 @@ msgstr "Personal tokens"
 msgid "account.unknown-device"
 msgstr "Unknown device"
 
-#. Announced to screen readers after the time zone changes. The placeholder is the chosen zone’s name.
+#. Announced to screen readers after the time zone changes. The placeholder is the chosen zone's name.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.zone-announcement"
@@ -775,7 +805,7 @@ msgstr "The time zone used to show times in this console. Hover over or focus a 
 msgid "account.zone-label"
 msgstr "Time zone"
 
-#. Time zone option that uses the browser’s own zone. The placeholder is the zone’s name, such as Pacific/Auckland.
+#. Time zone option that uses the browser's own zone. The placeholder is the zone's name, such as Pacific/Auckland.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.zone-local-label"
@@ -817,7 +847,7 @@ msgstr "Manual decision cleared"
 msgid "activity.action.artifact-quarantine"
 msgstr "Manual quarantine set"
 
-#. Name of an event in the activity feed: a check of the audit log’s integrity found a mismatch.
+#. Name of an event in the activity feed: a check of the audit log's integrity found a mismatch.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.audit-chain-tamper-detected"
@@ -907,7 +937,7 @@ msgstr "Unused content cleaned up"
 msgid "activity.action.hosted-delete"
 msgstr "Package removed"
 
-#. Name of an event in the activity feed. Deploy is Maven’s word.
+#. Name of an event in the activity feed. Deploy is Maven's word.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.hosted-deploy-file"
@@ -1405,19 +1435,19 @@ msgstr "Time"
 msgid "activity.copy-actor"
 msgstr "Copy actor"
 
-#. Accessible name of a button that copies the actor’s identifier. Verb.
+#. Accessible name of a button that copies the actor's identifier. Verb.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.copy-actor-id"
 msgstr "Copy actor ID"
 
-#. Accessible name of a button that copies the organization’s identifier. Verb.
+#. Accessible name of a button that copies the organization's identifier. Verb.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.copy-organization-id"
 msgstr "Copy organization ID"
 
-#. Accessible name of a button that copies the tenant’s identifier. Verb.
+#. Accessible name of a button that copies the tenant's identifier. Verb.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.copy-tenant-id"
@@ -1511,7 +1541,7 @@ msgstr "No events in the last 24 hours"
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.error-title"
-msgstr "Couldn’t load activity"
+msgstr "Couldn't load activity"
 
 #. Toolbar button that opens the export dialog. Verb.
 #. js-lingui-explicit-id
@@ -1547,7 +1577,7 @@ msgstr "Download export"
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.export-failed-title"
-msgstr "Couldn’t export activity"
+msgstr "Couldn't export activity"
 
 #. js-lingui-explicit-id
 #: src/app/screens/activity/export-dialog.tsx
@@ -1584,13 +1614,13 @@ msgstr "NDJSON"
 msgid "activity.export-format-ndjson-help"
 msgstr "One JSON object per line, for scripts and log pipelines."
 
-#. Why the export button can’t be used when the plan doesn’t include the audit log export.
+#. Why the export button can't be used when the plan doesn't include the audit log export.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.export-locked-reason"
 msgstr "Exporting activity needs the Enterprise plan."
 
-#. Why the filtered export choice can’t be used when a filter has several values.
+#. Why the filtered export choice can't be used when a filter has several values.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.export-multi-reason"
@@ -1600,7 +1630,7 @@ msgstr "This server can export only one value per filter. Narrow each filter to 
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.export-preparing"
-msgstr "Preparing the export. The file downloads when it’s ready."
+msgstr "Preparing the export. The file downloads when it's ready."
 
 #. Export choice: every event, with no filters.
 #. js-lingui-explicit-id
@@ -1678,7 +1708,7 @@ msgstr "Activity filters"
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.merged-notice"
-msgstr "{shown, plural, one {Showing the newest # event. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.} other {Showing the newest # events. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.}}"
+msgstr "{shown, plural, one {Showing the newest # event. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.} other {Showing the newest # events. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.}}"
 
 #. Title shown when the chosen filters match no events.
 #. js-lingui-explicit-id
@@ -1785,12 +1815,12 @@ msgstr "Activity events"
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-gateway"
-msgstr "The upstream didn’t respond correctly. Try again in a few minutes."
+msgstr "The upstream didn't respond correctly. Try again in a few minutes."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-request"
-msgstr "kurra couldn’t read the request. Reload the page, then try again."
+msgstr "kurra couldn't read the request. Reload the page, then try again."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
@@ -1800,7 +1830,7 @@ msgstr "It conflicts with something that already exists. Change the values, then
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.forbidden"
-msgstr "You don’t have permission to do this. Ask an administrator for access."
+msgstr "You don't have permission to do this. Ask an administrator for access."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
@@ -1816,17 +1846,17 @@ msgstr "The request failed before kurra answered. Check your connection, then tr
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.not-found"
-msgstr "It doesn’t exist, or you don’t have access to it. Go back and try again."
+msgstr "It doesn't exist, or you don't have access to it. Go back and try again."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.not-implemented"
-msgstr "This kurra deployment can’t do that."
+msgstr "This kurra deployment can't do that."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.permission-escalation"
-msgstr "A role can’t grant a permission that you don’t have. Remove it from the role, or ask an administrator for it."
+msgstr "A role can't grant a permission that you don't have. Remove it from the role, or ask an administrator for it."
 
 #. The API uses one error code for a plan that lacks a feature and for a plan limit that is used up.
 #. js-lingui-explicit-id
@@ -1852,9 +1882,9 @@ msgstr "Something went wrong. Try again."
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.validation"
-msgstr "Some values aren’t valid. Correct them, then try again."
+msgstr "Some values aren't valid. Correct them, then try again."
 
-#. Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can’t combine more than 24 combinations at once.
+#. Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can't combine more than 24 combinations at once.
 #. js-lingui-explicit-id
 #: src/app/lib/queries/activity.ts
 msgid "app-lib-rest.activity-too-many-filters"
@@ -2002,7 +2032,7 @@ msgstr "Store a secret that kurra uses to authenticate to an upstream. After you
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.add-failed"
-msgstr "Couldn’t add the upstream credential."
+msgstr "Couldn't add the upstream credential."
 
 #. Button that saves the new upstream credential.
 #. js-lingui-explicit-id
@@ -2056,13 +2086,13 @@ msgstr "Removed mirrors count too, because restoring a mirror needs its upstream
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.blocked-title"
-msgstr "Can’t delete {name}"
+msgstr "Can't delete {name}"
 
 #. Shown before the identifier of a mirror that the person has no permission to see.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.blocked-unknown-mirror"
-msgstr "A mirror you can’t see"
+msgstr "A mirror you can't see"
 
 #. Applied filter chip. The first placeholder is the filter name, the second is the chosen value.
 #. js-lingui-explicit-id
@@ -2094,7 +2124,7 @@ msgstr "Last used"
 msgid "credentials.col-name"
 msgstr "Name"
 
-#. Column header: when the secret was created or last replaced by a rotation. A rename doesn’t change it.
+#. Column header: when the secret was created or last replaced by a rotation. A rename doesn't change it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.col-rotated"
@@ -2134,9 +2164,9 @@ msgstr "Name copied"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.copy-failed"
-msgstr "Couldn’t copy the name. Select the name and copy it yourself."
+msgstr "Couldn't copy the name. Select the name and copy it yourself."
 
-#. Accessible name of the button that copies an upstream credential’s identifier. ID is short for identifier.
+#. Accessible name of the button that copies an upstream credential's identifier. ID is short for identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.copy-id"
@@ -2164,7 +2194,7 @@ msgstr "Delete upstream credential"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.delete-client-impact"
-msgstr "Clients that install through kurra aren’t affected."
+msgstr "Clients that install through kurra aren't affected."
 
 #. Button that deletes the upstream credential for good.
 #. js-lingui-explicit-id
@@ -2176,9 +2206,9 @@ msgstr "Delete upstream credential"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.delete-consequence-secret"
-msgstr "This can’t be undone. The secret is discarded, so adding the upstream credential again needs the secret from the upstream."
+msgstr "This can't be undone. The secret is discarded, so adding the upstream credential again needs the secret from the upstream."
 
-#. Consequence listed in the delete confirmation when it isn’t known which mirrors use it. kurra is the product name.
+#. Consequence listed in the delete confirmation when it isn't known which mirrors use it. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.delete-consequence-unknown"
@@ -2200,7 +2230,7 @@ msgstr "This permanently deletes the upstream credential <0>{name}</0> and disca
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.delete-failed"
-msgstr "Couldn’t delete {name}."
+msgstr "Couldn't delete {name}."
 
 #. Reason shown when deleting finds the upstream credential already gone.
 #. js-lingui-explicit-id
@@ -2230,7 +2260,7 @@ msgstr "An upstream credential is a stored secret that kurra uses to authenticat
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.description-help"
-msgstr "Optional. What it’s for, or who owns it."
+msgstr "Optional. What it's for, or who owns it."
 
 #. Form label for the optional description.
 #. js-lingui-explicit-id
@@ -2272,7 +2302,7 @@ msgstr "Change the name, description, type or username. To replace the secret, u
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.edit-failed"
-msgstr "Couldn’t save the upstream credential."
+msgstr "Couldn't save the upstream credential."
 
 #. Reason shown when the upstream credential was deleted while it was open.
 #. js-lingui-explicit-id
@@ -2284,7 +2314,7 @@ msgstr "That upstream credential no longer exists. Refresh the list."
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.edit-nothing"
-msgstr "You haven’t changed anything."
+msgstr "You haven't changed anything."
 
 #. Button that saves the edited upstream credential.
 #. js-lingui-explicit-id
@@ -2340,7 +2370,7 @@ msgstr "ID"
 msgid "credentials.fact-last-used"
 msgstr "Last used"
 
-#. Details label: when the secret was created or last replaced by a rotation. A rename doesn’t change it.
+#. Details label: when the secret was created or last replaced by a rotation. A rename doesn't change it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.fact-rotated"
@@ -2404,13 +2434,13 @@ msgstr "Filter upstream credentials"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.last-used-note"
-msgstr "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn’t count."
+msgstr "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count."
 
 #. Bold title of the error above the table. The reason follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.load-error-title"
-msgstr "Couldn’t load upstream credentials"
+msgstr "Couldn't load upstream credentials"
 
 #. Button that loads the next page of upstream credentials. Load is a verb.
 #. js-lingui-explicit-id
@@ -2430,13 +2460,13 @@ msgstr "Loading more upstream credentials"
 msgid "credentials.mirror-fallback"
 msgstr "Mirror {id}"
 
-#. A mirror’s name followed by its state, in the Used by cell. Purged mirrors can’t be restored.
+#. A mirror's name followed by its state, in the Used by cell. Purged mirrors can't be restored.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.mirror-name-purged"
 msgstr "{name}, purged"
 
-#. A mirror’s name followed by its state, in the Used by cell. Removed mirrors can be restored.
+#. A mirror's name followed by its state, in the Used by cell. Removed mirrors can be restored.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.mirror-name-removed"
@@ -2524,7 +2554,7 @@ msgstr "Viewing upstream credentials needs the credentials:read permission."
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.no-permission-title"
-msgstr "You can’t view upstream credentials"
+msgstr "You can't view upstream credentials"
 
 #. Button that closes the not found warning and returns to the list.
 #. js-lingui-explicit-id
@@ -2538,7 +2568,7 @@ msgstr "Back to upstream credentials"
 msgid "credentials.not-found-description"
 msgstr "It was deleted, or it belongs to another tenant."
 
-#. Title of the warning when the requested upstream credential doesn’t exist.
+#. Title of the warning when the requested upstream credential doesn't exist.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.not-found-title"
@@ -2556,7 +2586,7 @@ msgstr "Not used"
 msgid "credentials.open-details"
 msgstr "Open details"
 
-#. Heading of the page that lists a tenant’s upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.
+#. Heading of the page that lists a tenant's upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.page-title"
@@ -2596,25 +2626,25 @@ msgstr "Rotate secret"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.rotate-description-none"
-msgstr "No mirror uses this upstream credential yet. The old secret is discarded and can’t be recovered."
+msgstr "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered."
 
-#. Description in the rotate dialog when it isn’t known which mirrors use the upstream credential.
+#. Description in the rotate dialog when it isn't known which mirrors use the upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.rotate-description-unknown"
-msgstr "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror’s next fetch from its upstream. The old secret is discarded and can’t be recovered."
+msgstr "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror's next fetch from its upstream. The old secret is discarded and can't be recovered."
 
 #. Description in the rotate dialog. The number is how many mirrors use the upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.rotate-description-used"
-msgstr "{n, plural, one {The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can’t be recovered.} other {The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can’t be recovered.}}"
+msgstr "{n, plural, one {The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.} other {The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.}}"
 
 #. First sentence of the error in the rotate dialog. The reason follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.rotate-failed"
-msgstr "Couldn’t rotate the secret."
+msgstr "Couldn't rotate the secret."
 
 #. Form label for the replacement secret.
 #. js-lingui-explicit-id
@@ -2664,7 +2694,7 @@ msgstr "Sends the header Authorization: Bearer followed by the secret."
 msgid "credentials.scheme-help-raw"
 msgstr "Sends the secret as the entire Authorization header value, with no prefix. Cargo registries expect this."
 
-#. Validation message when the type isn’t Basic, Bearer or Raw.
+#. Validation message when the type isn't Basic, Bearer or Raw.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.scheme-invalid"
@@ -2710,7 +2740,7 @@ msgstr "Search name or description"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.secret-help"
-msgstr "Paste the value exactly as the upstream issued it. It’s stored encrypted, and kurra never shows it again."
+msgstr "Paste the value exactly as the upstream issued it. It's stored encrypted, and kurra never shows it again."
 
 #. Form label for the secret of a Basic upstream credential. Issued by the upstream, not a kurra token.
 #. js-lingui-explicit-id
@@ -2764,13 +2794,13 @@ msgstr "Upstream credentials"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.usage-error"
-msgstr "Couldn’t load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused."
+msgstr "Couldn't load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused."
 
 #. Hidden text for an empty Used by cell when loading the mirrors failed.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.usage-failed"
-msgstr "Couldn’t load mirror use"
+msgstr "Couldn't load mirror use"
 
 #. Hidden text for an empty Used by cell, and status text in the details panel, while the mirrors load.
 #. js-lingui-explicit-id
@@ -2802,11 +2832,11 @@ msgstr "In use"
 msgid "credentials.used-by-none"
 msgstr "No mirror uses this upstream credential. Choose it on a mirror under Registry, then Mirrors, or delete it."
 
-#. Shown in the details panel when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown in the details panel when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.used-by-unknown"
-msgstr "Which mirrors use this upstream credential isn’t shown without the upstreams:read permission."
+msgstr "Which mirrors use this upstream credential isn't shown without the upstreams:read permission."
 
 #. Helper text under the username field. Basic is the name of a type.
 #. js-lingui-explicit-id
@@ -2860,7 +2890,7 @@ msgstr "Checked"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-failed-title"
-msgstr "Couldn’t verify the upstream credential"
+msgstr "Couldn't verify the upstream credential"
 
 #. Shown when the verification request finds the mirror or upstream credential missing.
 #. js-lingui-explicit-id
@@ -2872,7 +2902,7 @@ msgstr "That mirror or upstream credential no longer exists. Refresh the list."
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-help"
-msgstr "Sends one request to a mirror’s upstream URL with this upstream credential applied, and reports how the upstream answered. Upstreams that need a token exchange first, such as container registries, can’t be confirmed this way."
+msgstr "Sends one request to a mirror's upstream URL with this upstream credential applied, and reports how the upstream answered. Upstreams that need a token exchange first, such as container registries, can't be confirmed this way."
 
 #. Label of the choice of mirror whose upstream receives the request.
 #. js-lingui-explicit-id
@@ -2886,7 +2916,7 @@ msgstr "Mirror to verify against"
 msgid "credentials.verify-no-mirror"
 msgstr "No active mirror is available to verify against. First choose this upstream credential on a mirror, under Registry, then Mirrors."
 
-#. Shown instead of a mirror choice when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown instead of a mirror choice when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-no-mirror-list"
@@ -2896,7 +2926,7 @@ msgstr "Finding a mirror to verify against needs the upstreams:read permission, 
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-not-mirror"
-msgstr "That registry can’t be used for verification. Choose a mirror with an http or https upstream URL."
+msgstr "That registry can't be used for verification. Choose a mirror with an http or https upstream URL."
 
 #. Title of the result when the upstream answered with a success or redirect status.
 #. js-lingui-explicit-id
@@ -2904,7 +2934,7 @@ msgstr "That registry can’t be used for verification. Choose a mirror with an 
 msgid "credentials.verify-ok-title"
 msgstr "Upstream accepted the request"
 
-#. Says which mirror’s upstream receives the request when only one is available. The placeholder is the mirror name.
+#. Says which mirror's upstream receives the request when only one is available. The placeholder is the mirror name.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-one"
@@ -2928,11 +2958,11 @@ msgstr "HTTP status {status}"
 msgid "credentials.verify-too-soon"
 msgstr "This upstream credential was verified a moment ago. Try again in a few seconds."
 
-#. Title of the result when the upstream didn’t answer.
+#. Title of the result when the upstream didn't answer.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-unreachable-title"
-msgstr "Couldn’t reach the upstream"
+msgstr "Couldn't reach the upstream"
 
 #. Label of the verify button while the request is running.
 #. js-lingui-explicit-id
@@ -2962,19 +2992,19 @@ msgstr "Block package"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/row-dialogs.tsx
 msgid "governance.block-effect-all"
-msgstr "Every version of <0>{name}</0> is blocked. Clients can’t install a version until a person clears the decision. You can undo this."
+msgstr "Every version of <0>{name}</0> is blocked. Clients can't install a version until a person clears the decision. You can undo this."
 
 #. Consequence in the dialog that blocks one version. The name is the package name and the version follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/row-dialogs.tsx
 msgid "governance.block-effect-version"
-msgstr "<0>{name}</0> {version} is blocked. Clients can’t install it until a person clears the decision. You can undo this."
+msgstr "<0>{name}</0> {version} is blocked. Clients can't install it until a person clears the decision. You can undo this."
 
 #. Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.block-failed"
-msgstr "Couldn’t block {name}. {reason}"
+msgstr "Couldn't block {name}. {reason}"
 
 #. Accessible name of the Block button in a row. The target placeholder is the package name, followed by the version when the decision covers one version. Must start with the visible label, Block.
 #. js-lingui-explicit-id
@@ -3010,7 +3040,7 @@ msgstr "Block"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.bulk-block-effect"
-msgstr "These packages are blocked. Clients can’t install them until a person clears the decisions. You can undo this."
+msgstr "These packages are blocked. Clients can't install them until a person clears the decisions. You can undo this."
 
 #. Past tense of the bulk Block action, followed by a count and noun, for example Blocked 3 packages.
 #. js-lingui-explicit-id
@@ -3040,7 +3070,7 @@ msgstr "Cleared"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.bulk-failed"
-msgstr "Some decisions weren’t changed. {reason}"
+msgstr "Some decisions weren't changed. {reason}"
 
 #. Singular noun for the rows in bulk actions, for example Clear 1 package. A row can cover one version.
 #. js-lingui-explicit-id
@@ -3094,7 +3124,7 @@ msgstr "<0>{name}</0> {version} goes back to the automatic rules. Clients can in
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.clear-failed"
-msgstr "Couldn’t clear the decision on {name}. {reason}"
+msgstr "Couldn't clear the decision on {name}. {reason}"
 
 #. Accessible name of the Clear button in a row. The target placeholder is the package name, followed by the version when the decision covers one version. Must start with the visible label, Clear.
 #. js-lingui-explicit-id
@@ -3238,19 +3268,19 @@ msgstr "Governance | kurra"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.effect-block"
-msgstr "Blocked by an administrator: clients can’t install it."
+msgstr "Blocked by an administrator: clients can't install it."
 
 #. Detail value for a block with no person recorded as setting it, for example when that account no longer exists.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.effect-block-no-setter"
-msgstr "Blocked, with no person recorded: clients can’t install it. Clear isn’t offered here."
+msgstr "Blocked, with no person recorded: clients can't install it. Clear isn't offered here."
 
 #. Detail value for a quarantine a person set. Says the cause and what clients experience.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.effect-quarantine"
-msgstr "Quarantined by an administrator: clients can’t install it."
+msgstr "Quarantined by an administrator: clients can't install it."
 
 #. Link to the package browser, shown in an empty list.
 #. js-lingui-explicit-id
@@ -3286,7 +3316,7 @@ msgstr "No quarantined packages"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.entitlement-error"
-msgstr "Couldn’t check your plan. {reason}"
+msgstr "Couldn't check your plan. {reason}"
 
 #. Name of the filter by package ecosystem. Filter is a noun.
 #. js-lingui-explicit-id
@@ -3328,7 +3358,7 @@ msgstr "Quarantined"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.load-error"
-msgstr "Couldn’t load manual decisions. {reason}"
+msgstr "Couldn't load manual decisions. {reason}"
 
 #. Link that opens an email to the sales team.
 #. js-lingui-explicit-id
@@ -3340,7 +3370,7 @@ msgstr "Contact sales"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.locked-description"
-msgstr "Governance lets people set and clear manual decisions on packages. It’s part of the Enterprise plan."
+msgstr "Governance lets people set and clear manual decisions on packages. It's part of the Enterprise plan."
 
 #. Subject line of the email that the Contact sales link opens. Enterprise is a plan name.
 #. js-lingui-explicit-id
@@ -3364,7 +3394,7 @@ msgstr "Requires Enterprise"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.locked-title"
-msgstr "Governance isn’t in your plan"
+msgstr "Governance isn't in your plan"
 
 #. Title when the search and filters match no decision.
 #. js-lingui-explicit-id
@@ -3430,7 +3460,7 @@ msgstr "Reason"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.reason-placeholder"
-msgstr "For example, the advisory doesn’t apply to this project."
+msgstr "For example, the advisory doesn't apply to this project."
 
 #. Announced to screen readers after the list changes, for example 3 blocked packages shown.
 #. js-lingui-explicit-id
@@ -3526,7 +3556,7 @@ msgstr "Undo"
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.undo-failed"
-msgstr "Couldn’t undo the change. {reason}"
+msgstr "Couldn't undo the change. {reason}"
 
 #. Notification after Undo put the earlier decision back. The placeholder is the package name.
 #. js-lingui-explicit-id
@@ -3552,7 +3582,7 @@ msgstr "{label}: {value}"
 msgid "hosted.col-actions"
 msgstr "Actions"
 
-#. Column header: where clients publish to and install from. It is a path under kurra’s address or the registry’s own hostname.
+#. Column header: where clients publish to and install from. It is a path under kurra's address or the registry's own hostname.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.col-address"
@@ -3582,7 +3612,7 @@ msgstr "First published"
 msgid "hosted.col-first-registry"
 msgstr "First registry"
 
-#. Column header: the registry’s display name.
+#. Column header: the registry's display name.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.col-name"
@@ -3670,7 +3700,7 @@ msgstr "address of {name}"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.copy-failed"
-msgstr "Couldn’t copy the address. Select it and copy it manually."
+msgstr "Couldn't copy the address. Select it and copy it manually."
 
 #. Button that copies the registry identifier.
 #. js-lingui-explicit-id
@@ -3702,11 +3732,11 @@ msgstr "Where clients publish and install, which names it accepts, and where kur
 msgid "hosted.edit-action"
 msgstr "Edit hosted registry"
 
-#. Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry’s address.
+#. Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.empty-description"
-msgstr "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem’s own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one."
+msgstr "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one."
 
 #. Empty state when the plan lacks hosted registries. Enterprise is the name of a plan.
 #. js-lingui-explicit-id
@@ -3738,7 +3768,7 @@ msgstr "Created"
 msgid "hosted.fact-ecosystem"
 msgstr "Ecosystem"
 
-#. Label in the details panel for the registry’s identifier.
+#. Label in the details panel for the registry's identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.fact-id"
@@ -3762,7 +3792,7 @@ msgstr "Retention"
 msgid "hosted.fact-settings"
 msgstr "Settings"
 
-#. Label in the details panel. A slug is the short name in a registry’s address.
+#. Label in the details panel. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.fact-slug"
@@ -3774,7 +3804,7 @@ msgstr "Slug"
 msgid "hosted.fact-status"
 msgstr "Status"
 
-#. Label in the details panel for the path inside the storage bucket where the registry’s content is kept.
+#. Label in the details panel for the path inside the storage bucket where the registry's content is kept.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.fact-storage"
@@ -3814,7 +3844,7 @@ msgstr "Filter hosted registries"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.license-description"
-msgstr "Your plan doesn’t include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan."
+msgstr "Your plan doesn't include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan."
 
 #. Reason a button is unavailable. An organization owner is a person who manages the paying organization.
 #. js-lingui-explicit-id
@@ -3832,7 +3862,7 @@ msgstr "Hosted registries require the Enterprise plan"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.load-error"
-msgstr "Couldn’t load hosted registries. {reason}"
+msgstr "Couldn't load hosted registries. {reason}"
 
 #. Announced to screen readers after the list of previously published names changes.
 #. js-lingui-explicit-id
@@ -3850,7 +3880,7 @@ msgstr "No names match"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.names-description"
-msgstr "Names that were ever published to a hosted registry in this tenant. Mirrors refuse them even after the content is gone, so a public package can’t replace your own package with the same name (dependency confusion). Release a name to let mirrors serve it again."
+msgstr "Names that were ever published to a hosted registry in this tenant. Mirrors refuse them even after the content is gone, so a public package can't replace your own package with the same name (dependency confusion). Release a name to let mirrors serve it again."
 
 #. A mirror is a registry that caches packages from an upstream.
 #. js-lingui-explicit-id
@@ -3874,7 +3904,7 @@ msgstr "Filter names"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.names-load-error"
-msgstr "Couldn’t load previously published names. {reason}"
+msgstr "Couldn't load previously published names. {reason}"
 
 #. Title shown when filters or search hide every name.
 #. js-lingui-explicit-id
@@ -3892,7 +3922,7 @@ msgstr "Viewing previously published names needs the registries:admin permission
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.names-no-permission-title"
-msgstr "You can’t view previously published names"
+msgstr "You can't view previously published names"
 
 #. Accessible name of a table row. The first placeholder is a package name, the second is its ecosystem.
 #. js-lingui-explicit-id
@@ -3952,7 +3982,7 @@ msgstr "Viewing hosted registries in this tenant needs the upstreams:read permis
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.no-permission-title"
-msgstr "You can’t view hosted registries"
+msgstr "You can't view hosted registries"
 
 #. Button that closes the warning and shows the list.
 #. js-lingui-explicit-id
@@ -3970,7 +4000,7 @@ msgstr "Removed and purged registries are hidden unless you change the Status fi
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.not-found-title"
-msgstr "Couldn’t find that hosted registry"
+msgstr "Couldn't find that hosted registry"
 
 #. Row menu item that opens the details panel of a registry.
 #. js-lingui-explicit-id
@@ -3988,7 +4018,7 @@ msgstr "Hosted"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.partial-error"
-msgstr "Couldn’t load hosted registries in these statuses: {states}."
+msgstr "Couldn't load hosted registries in these statuses: {states}."
 
 #. Button and menu item that permanently deletes the stored content of a removed registry.
 #. js-lingui-explicit-id
@@ -3996,11 +4026,11 @@ msgstr "Couldn’t load hosted registries in these statuses: {states}."
 msgid "hosted.purge-action"
 msgstr "Purge content"
 
-#. Notice in the details panel of a purged registry. A slug is the short name in a registry’s address. A mirror is a registry that caches packages from an upstream.
+#. Notice in the details panel of a purged registry. A slug is the short name in a registry's address. A mirror is a registry that caches packages from an upstream.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.purged-banner"
-msgstr "This registry was purged. Its content is deleted and it can’t be restored. Its slug stays taken, and mirrors still refuse the names that were published to it."
+msgstr "This registry was purged. Its content is deleted and it can't be restored. Its slug stays taken, and mirrors still refuse the names that were published to it."
 
 #. Button that loads the list again. A verb.
 #. js-lingui-explicit-id
@@ -4036,7 +4066,7 @@ msgstr "Release anyway"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.release-confirm-needed"
-msgstr "kurra can’t confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway."
+msgstr "kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway."
 
 #. Title of a warning in the release dialog.
 #. js-lingui-explicit-id
@@ -4072,13 +4102,13 @@ msgstr "This removes <0>{name}</0> from the previously published names, so mirro
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.release-failed-title"
-msgstr "Couldn’t release name"
+msgstr "Couldn't release name"
 
 #. Error in the release dialog when the name was already released.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.release-not-found"
-msgstr "That name isn’t in the list anymore. Refresh the list to see the current names."
+msgstr "That name isn't in the list anymore. Refresh the list to see the current names."
 
 #. Title of the confirmation dialog for releasing a name.
 #. js-lingui-explicit-id
@@ -4108,7 +4138,7 @@ msgstr "{days, plural, one {kurra no longer serves this registry. You can restor
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.removed-expired-banner"
-msgstr "This registry is removed and its retention period has ended. It can’t be restored, and its content is due to be purged."
+msgstr "This registry is removed and its retention period has ended. It can't be restored, and its content is due to be purged."
 
 #. Button that reserves the name or prefix that was typed.
 #. js-lingui-explicit-id
@@ -4120,7 +4150,7 @@ msgstr "Reserve name"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-add-failed-title"
-msgstr "Couldn’t reserve name"
+msgstr "Couldn't reserve name"
 
 #. Notification after a name was reserved. The placeholder is the name or prefix.
 #. js-lingui-explicit-id
@@ -4162,7 +4192,7 @@ msgstr "Reserved names"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-load-error"
-msgstr "Couldn’t load reserved names. {reason}"
+msgstr "Couldn't load reserved names. {reason}"
 
 #. Shown while the reserved names load.
 #. js-lingui-explicit-id
@@ -4248,7 +4278,7 @@ msgstr "A package ID prefix such as Acme."
 msgid "hosted.reserve-pattern-help-terraform"
 msgstr "A namespace such as acme."
 
-#. Field error when the typed name or prefix isn’t valid.
+#. Field error when the typed name or prefix isn't valid.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-pattern-invalid"
@@ -4282,13 +4312,13 @@ msgstr "Delete reserved name {pattern}"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-remove-failed-title"
-msgstr "Couldn’t delete reserved name"
+msgstr "Couldn't delete reserved name"
 
 #. A mirror is a registry that caches packages from an upstream.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-remove-note"
-msgstr "Deleting a reserved name doesn’t delete published packages. Mirrors still refuse any name that was previously published."
+msgstr "Deleting a reserved name doesn't delete published packages. Mirrors still refuse any name that was previously published."
 
 #. Notification after a reserved name was deleted. The placeholder is the name or prefix.
 #. js-lingui-explicit-id
@@ -4386,13 +4416,13 @@ msgstr "Search: {q}"
 msgid "hosted.search-label"
 msgstr "Search hosted registries"
 
-#. Placeholder in the search box. A slug is the short name in a registry’s address.
+#. Placeholder in the search box. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.search-placeholder"
 msgstr "Search by name, slug, or address"
 
-#. Note next to a slug: it can’t be changed, and no registry can take it again, even after removal.
+#. Note next to a slug: it can't be changed, and no registry can take it again, even after removal.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.slug-note"
@@ -4422,7 +4452,7 @@ msgstr "Removed"
 msgid "hosted.storage-description"
 msgstr "kurra stores published packages in the storage bucket {bucket}, each registry under its own prefix."
 
-#. Link to the page where the tenant’s storage bucket is set up.
+#. Link to the page where the tenant's storage bucket is set up.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.storage-link"
@@ -4570,9 +4600,9 @@ msgstr "Choose how to add the member. Either way, they get one role in this tena
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.email-help"
-msgstr "Creates the member now and sends no message. It doesn’t invite them to sign in."
+msgstr "Creates the member now and sends no message. It doesn't invite them to sign in."
 
-#. Error under the email field when it isn’t a valid address.
+#. Error under the email field when it isn't a valid address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.email-invalid"
@@ -4600,7 +4630,7 @@ msgstr "Enter an email address of {max} characters or fewer."
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.failed"
-msgstr "Couldn’t add the member. {reason}"
+msgstr "Couldn't add the member. {reason}"
 
 #. Error in the Add member dialog. users:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
@@ -4614,7 +4644,7 @@ msgstr "Adding members needs the users:write permission."
 msgid "members.add.github-help"
 msgstr "Lets this GitHub username join this tenant with the role you choose. The invite is used at their first sign-in and expires after 14 days."
 
-#. Error under the GitHub username field when it isn’t valid.
+#. Error under the GitHub username field when it isn't valid.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.github-invalid"
@@ -4656,17 +4686,17 @@ msgstr "Invite GitHub username"
 msgid "members.add.mode-label"
 msgstr "Add method"
 
-#. Error in the Add member dialog when the plan’s member limit is used up. Pending invites count toward the limit.
+#. Error in the Add member dialog when the plan's member limit is used up. Pending invites count toward the limit.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.quota-exceeded"
-msgstr "Your plan’s member limit is reached. Remove a member or revoke an invite, or ask an organization owner about your plan."
+msgstr "Your plan's member limit is reached. Remove a member or revoke an invite, or ask an organization owner about your plan."
 
 #. Error under the role field when the role grants permissions the person choosing lacks.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-beyond-you"
-msgstr "That role has permissions you don’t have."
+msgstr "That role has permissions you don't have."
 
 #. Help text under the role field. Read only is a role name.
 #. js-lingui-explicit-id
@@ -4674,11 +4704,11 @@ msgstr "That role has permissions you don’t have."
 msgid "members.add.role-help"
 msgstr "Starts as Read only, the role with the least access. You can change it later."
 
-#. Error under the role field when the role doesn’t exist.
+#. Error under the role field when the role doesn't exist.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-invalid"
-msgstr "That role isn’t available in this tenant."
+msgstr "That role isn't available in this tenant."
 
 #. Label of the role field.
 #. js-lingui-explicit-id
@@ -4686,11 +4716,11 @@ msgstr "That role isn’t available in this tenant."
 msgid "members.add.role-label"
 msgstr "Role"
 
-#. Notification when the member was added but the chosen role wasn’t applied. The placeholder is the email address. Read only is a role name.
+#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Read only is a role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-not-set"
-msgstr "Added {email} with the Read only role, but kurra couldn’t set the role you chose. Change the role in their details."
+msgstr "Added {email} with the Read only role, but kurra couldn't set the role you chose. Change the role in their details."
 
 #. Button that adds a member by email address.
 #. js-lingui-explicit-id
@@ -4716,7 +4746,7 @@ msgstr "System roles"
 msgid "members.add.title"
 msgstr "Add member"
 
-#. Reason Add member isn’t available. The number is the plan’s member limit. A plan is what an organization may use: Free, Team or Enterprise.
+#. Reason Add member isn't available. The number is the plan's member limit. A plan is what an organization may use: Free, Team or Enterprise.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.at-seat-limit"
@@ -4728,7 +4758,7 @@ msgstr "{max, plural, one {Your plan includes # member, and that member limit is
 msgid "members.change-role"
 msgstr "Change role"
 
-#. Help text under the role field. The placeholder is the member’s current role name.
+#. Help text under the role field. The placeholder is the member's current role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.current"
@@ -4756,7 +4786,7 @@ msgstr "The new role applies to their open sessions on their next request. Token
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.failed"
-msgstr "Couldn’t change the role. {reason}"
+msgstr "Couldn't change the role. {reason}"
 
 #. Reason the role change failed because the member was removed.
 #. js-lingui-explicit-id
@@ -4770,31 +4800,31 @@ msgstr "This person is no longer a member of this tenant."
 msgid "members.change-role.self-warning"
 msgstr "This is your own account. If the new role has fewer permissions, you may lose access to this page."
 
-#. Note in the Change role dialog for a server that doesn’t apply the role to open sessions.
+#. Note in the Change role dialog for a server that doesn't apply the role to open sessions.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.sessions-advice"
 msgstr "Sessions that are already open may keep the old role until they end. Revoke their sessions to end them now."
 
-#. Button that saves the member’s new role. Change is a verb.
+#. Button that saves the member's new role. Change is a verb.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.submit"
 msgstr "Change role"
 
-#. Heading of the dialog that gives a member a different role. The placeholder is the member’s email address.
+#. Heading of the dialog that gives a member a different role. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.title"
 msgstr "Change role for {email}"
 
-#. Notification after a role changes. The first placeholder is the member’s email address, the second the new role name.
+#. Notification after a role changes. The first placeholder is the member's email address, the second the new role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.toast"
 msgstr "Changed the role of {email} to {role}"
 
-#. Error under the role field when the role wasn’t changed.
+#. Error under the role field when the role wasn't changed.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.unchanged"
@@ -4824,13 +4854,13 @@ msgstr "Last active"
 msgid "members.col-added"
 msgstr "Added"
 
-#. Table column header: the member’s email address.
+#. Table column header: the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.col-member"
 msgstr "Member"
 
-#. Table column header: the member’s role.
+#. Table column header: the member's role.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.col-role"
@@ -4866,7 +4896,7 @@ msgstr "Tokens"
 msgid "members.copied-email"
 msgstr "Email copied"
 
-#. Menu item and button that copy a member’s email address.
+#. Menu item and button that copy a member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.copy-email"
@@ -4876,9 +4906,9 @@ msgstr "Copy email"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.copy-failed"
-msgstr "Couldn’t copy the email. Select it and copy it yourself."
+msgstr "Couldn't copy the email. Select it and copy it yourself."
 
-#. Accessible name of the button that copies a member’s identifier.
+#. Accessible name of the button that copies a member's identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.copy-id"
@@ -4902,7 +4932,7 @@ msgstr "Members | kurra"
 msgid "members.drawer.active-note"
 msgstr "The later of their latest session and latest token use in this tenant."
 
-#. Description under the member’s email in the details panel.
+#. Description under the member's email in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.description"
@@ -4918,7 +4948,7 @@ msgstr "Revoke session"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.end-session-failed"
-msgstr "Couldn’t revoke the session. {reason}"
+msgstr "Couldn't revoke the session. {reason}"
 
 #. Reason the revoke failed because the session no longer exists.
 #. js-lingui-explicit-id
@@ -4950,13 +4980,13 @@ msgstr "Last active"
 msgid "members.drawer.fact-added"
 msgstr "Added"
 
-#. Label of the member’s email address in the details panel.
+#. Label of the member's email address in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.fact-email"
 msgstr "Email"
 
-#. Label of the member’s identifier.
+#. Label of the member's identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.fact-id"
@@ -4968,19 +4998,19 @@ msgstr "Member ID"
 msgid "members.drawer.fact-last-sign-in"
 msgstr "Last sign-in"
 
-#. Label of the member’s display name and GitHub username in the details panel.
+#. Label of the member's display name and GitHub username in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.fact-name"
 msgstr "Name"
 
-#. Label of the member’s role in the details panel.
+#. Label of the member's role in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.fact-role"
 msgstr "Role"
 
-#. Label of the member’s status in the details panel.
+#. Label of the member's status in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.fact-status"
@@ -4998,7 +5028,7 @@ msgstr "Manage tokens"
 msgid "members.drawer.never-signed-in"
 msgstr "Never"
 
-#. Shown instead of the role link when the Roles page can’t be opened. roles:read is a permission key and stays untranslated. Enterprise is a plan name.
+#. Shown instead of the role link when the Roles page can't be opened. roles:read is a permission key and stays untranslated. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.role-not-linked"
@@ -5016,25 +5046,25 @@ msgstr "Current session"
 msgid "members.drawer.session-seen"
 msgstr "Last seen"
 
-#. Name of a session whose browser couldn’t be identified.
+#. Name of a session whose browser couldn't be identified.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.session-unknown"
 msgstr "Unknown browser"
 
-#. Shown when the member’s sessions fail to load.
+#. Shown when the member's sessions fail to load.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.sessions-error"
-msgstr "Couldn’t load sessions. Reopen the member to try again."
+msgstr "Couldn't load sessions. Reopen the member to try again."
 
-#. Label of the member’s signed-in browsers in the details panel.
+#. Label of the member's signed-in browsers in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.sessions-heading"
 msgstr "Active sessions"
 
-#. Shown while the member’s sessions load.
+#. Shown while the member's sessions load.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.sessions-loading"
@@ -5050,25 +5080,25 @@ msgstr "No active sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.sessions-unavailable"
-msgstr "This kurra deployment doesn’t keep browser sessions, so none are listed."
+msgstr "This kurra deployment doesn't keep browser sessions, so none are listed."
 
-#. Number of tokens attributed to the member that haven’t expired or been revoked.
+#. Number of tokens attributed to the member that haven't expired or been revoked.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.token-count"
 msgstr "{n, plural, one {# active token} other {# active tokens}}"
 
-#. A token in the member’s list. The first placeholder is the token name, the second the token’s role name.
+#. A token in the member's list. The first placeholder is the token name, the second the token's role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.token-item"
 msgstr "{name} ({role})"
 
-#. Shown when the member’s tokens fail to load.
+#. Shown when the member's tokens fail to load.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.tokens-error"
-msgstr "Couldn’t load tokens. Reopen the member to try again."
+msgstr "Couldn't load tokens. Reopen the member to try again."
 
 #. Label of the tokens created for or by the member, in the details panel.
 #. js-lingui-explicit-id
@@ -5076,7 +5106,7 @@ msgstr "Couldn’t load tokens. Reopen the member to try again."
 msgid "members.drawer.tokens-heading"
 msgstr "Attributed tokens"
 
-#. Shown while the member’s tokens load.
+#. Shown while the member's tokens load.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.tokens-loading"
@@ -5100,7 +5130,7 @@ msgstr "Viewing tokens needs the tokens:read permission."
 msgid "members.drawer.tokens-none"
 msgstr "None"
 
-#. Link from a member’s role to the Roles page, where the role’s permissions are listed.
+#. Link from a member's role to the Roles page, where the role's permissions are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.view-role"
@@ -5118,17 +5148,17 @@ msgstr "Invite a GitHub username so a person can sign in with a role, or add a m
 msgid "members.empty.title"
 msgstr "No members yet"
 
-#. Error when a role can’t be given because it grants permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
+#. Error when a role can't be given because it grants permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.escalation-grant"
-msgstr "{n, plural, =0 {You can’t grant a role with permissions you don’t have. Choose a different role, or ask someone who has them.} one {You can’t grant a role with a permission you don’t have. Choose a different role, or ask someone who has this permission:} other {You can’t grant a role with permissions you don’t have. Choose a different role, or ask someone who has these permissions:}}"
+msgstr "{n, plural, =0 {You can't grant a role with permissions you don't have. Choose a different role, or ask someone who has them.} one {You can't grant a role with a permission you don't have. Choose a different role, or ask someone who has this permission:} other {You can't grant a role with permissions you don't have. Choose a different role, or ask someone who has these permissions:}}"
 
-#. Error when a member can’t be changed or removed because their role has permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
+#. Error when a member can't be changed or removed because their role has permissions the person lacks. A list of permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.escalation-modify"
-msgstr "{n, plural, =0 {You can’t change or remove a member whose role has permissions you don’t have. Ask someone who has them to make this change.} one {You can’t change or remove a member whose role has a permission you don’t have. Ask someone who has this permission to make this change:} other {You can’t change or remove a member whose role has permissions you don’t have. Ask someone who has these permissions to make this change:}}"
+msgstr "{n, plural, =0 {You can't change or remove a member whose role has permissions you don't have. Ask someone who has them to make this change.} one {You can't change or remove a member whose role has a permission you don't have. Ask someone who has this permission to make this change:} other {You can't change or remove a member whose role has permissions you don't have. Ask someone who has these permissions to make this change:}}"
 
 #. Name of the filter that narrows the list by how recently a member was active.
 #. js-lingui-explicit-id
@@ -5170,7 +5200,7 @@ msgstr "GitHub username"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.description"
-msgstr "An invite lets a GitHub username sign in to this tenant with a role. It’s used when that person first signs in to kurra with GitHub, and it expires after 14 days."
+msgstr "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to kurra with GitHub, and it expires after 14 days."
 
 #. Badge on an invite that has passed its expiry time.
 #. js-lingui-explicit-id
@@ -5184,13 +5214,13 @@ msgstr "Expired"
 msgid "members.invites.gone"
 msgstr "The invite was already used or revoked."
 
-#. Heading of the section listing invites that haven’t been used.
+#. Heading of the section listing invites that haven't been used.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.heading"
 msgstr "Pending invites"
 
-#. Shown in the Invited by column when the person who made the invite isn’t known, because they were removed or aren’t in the loaded list.
+#. Shown in the Invited by column when the person who made the invite isn't known, because they were removed or aren't in the loaded list.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.inviter-unknown"
@@ -5206,7 +5236,7 @@ msgstr "Pending invites"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.load-failed"
-msgstr "Couldn’t load pending invites. {reason}"
+msgstr "Couldn't load pending invites. {reason}"
 
 #. Menu item and button that revoke a pending invite. Revoke is a verb.
 #. js-lingui-explicit-id
@@ -5218,7 +5248,7 @@ msgstr "Revoke invite"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.revoke-consequence"
-msgstr "You can’t undo this, but you can invite the same GitHub username again."
+msgstr "You can't undo this, but you can invite the same GitHub username again."
 
 #. Consequence in the revoke invite confirmation. The placeholder is the GitHub username.
 #. js-lingui-explicit-id
@@ -5230,7 +5260,7 @@ msgstr "{login} can no longer use this invite to join this tenant."
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.revoke-failed"
-msgstr "Couldn’t revoke the invite for {login}. {reason}"
+msgstr "Couldn't revoke the invite for {login}. {reason}"
 
 #. Heading of the confirmation to revoke an invite. The placeholder is the GitHub username.
 #. js-lingui-explicit-id
@@ -5248,7 +5278,7 @@ msgstr "Invite for {login} revoked"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.load-failed"
-msgstr "Couldn’t load members. {reason}"
+msgstr "Couldn't load members. {reason}"
 
 #. Button that loads the next page of members.
 #. js-lingui-explicit-id
@@ -5268,13 +5298,13 @@ msgstr "Search and filters cover the members loaded so far. Load more members to
 msgid "members.loading-more"
 msgstr "Loading more members"
 
-#. Reason the revoke sessions action isn’t available. sessions:revoke is a permission key and stays untranslated.
+#. Reason the revoke sessions action isn't available. sessions:revoke is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.needs-revoke"
 msgstr "Revoking sessions needs the sessions:revoke permission."
 
-#. Reason a members action isn’t available. users:write is a permission key and stays untranslated.
+#. Reason a members action isn't available. users:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.needs-write"
@@ -5328,11 +5358,11 @@ msgstr "Close"
 msgid "members.not-found.description"
 msgstr "The member may have been removed, or the link is for another tenant."
 
-#. Heading when the member in the address isn’t in this tenant.
+#. Heading when the member in the address isn't in this tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.not-found.title"
-msgstr "That member isn’t in this tenant"
+msgstr "That member isn't in this tenant"
 
 #. Menu item that opens the details panel of a member.
 #. js-lingui-explicit-id
@@ -5352,7 +5382,7 @@ msgstr "Members"
 msgid "members.provider.github"
 msgstr "GitHub"
 
-#. Sign-in method: the organization’s single sign-on.
+#. Sign-in method: the organization's single sign-on.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.provider.sso"
@@ -5376,7 +5406,7 @@ msgstr "Refresh"
 msgid "members.remove-action"
 msgstr "Remove member"
 
-#. Checkbox in the remove member confirmation. When selected, kurra revokes the member’s sessions before removing them.
+#. Checkbox in the remove member confirmation. When selected, kurra revokes the member's sessions before removing them.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.also-revoke"
@@ -5394,7 +5424,7 @@ msgstr "Remove member"
 msgid "members.remove.delete-account"
 msgstr "If this is their only tenant, kurra deletes their account. If they belong to other tenants in the organization, that access stays."
 
-#. Consequence in the remove member confirmation. The placeholder is the member’s email address.
+#. Consequence in the remove member confirmation. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/member-dialogs.tsx
 msgid "members.remove.effect"
@@ -5404,7 +5434,7 @@ msgstr "<0>{email}</0> loses access to this tenant right away."
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.failed"
-msgstr "Couldn’t remove the member. {reason}"
+msgstr "Couldn't remove the member. {reason}"
 
 #. Reason the removal failed because the member is already gone.
 #. js-lingui-explicit-id
@@ -5412,11 +5442,11 @@ msgstr "Couldn’t remove the member. {reason}"
 msgid "members.remove.gone"
 msgstr "This person is no longer a member of this tenant."
 
-#. Consequence in the remove member confirmation on a server that doesn’t end sessions and tokens itself.
+#. Consequence in the remove member confirmation on a server that doesn't end sessions and tokens itself.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.no-revoke"
-msgstr "Removal doesn’t end their browser sessions or revoke their tokens. Revoke their sessions first, and revoke their tokens on the Tokens page."
+msgstr "Removal doesn't end their browser sessions or revoke their tokens. Revoke their sessions first, and revoke their tokens on the Tokens page."
 
 #. Consequence in the remove member confirmation. kurra is the product name and stays untranslated.
 #. js-lingui-explicit-id
@@ -5424,13 +5454,13 @@ msgstr "Removal doesn’t end their browser sessions or revoke their tokens. Rev
 msgid "members.remove.revokes"
 msgstr "kurra revokes their browser sessions and the tokens attributed to them in this tenant. Nothing in another tenant changes."
 
-#. Heading of the confirmation to remove a member. The placeholder is the member’s email address.
+#. Heading of the confirmation to remove a member. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.title"
 msgstr "Remove {email}?"
 
-#. Notification after a member is removed. The placeholder is the member’s email address.
+#. Notification after a member is removed. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.toast"
@@ -5440,7 +5470,7 @@ msgstr "Removed {email}"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.undo"
-msgstr "You can’t undo this, but you can add them as a member again."
+msgstr "You can't undo this, but you can add them as a member again."
 
 #. Announced to screen readers after the search or filters change. The number is how many members are shown.
 #. js-lingui-explicit-id
@@ -5466,7 +5496,7 @@ msgstr "Try again"
 msgid "members.revoke-sessions"
 msgstr "Revoke sessions"
 
-#. Button that confirms revoking the member’s sessions.
+#. Button that confirms revoking the member's sessions.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.confirm"
@@ -5476,7 +5506,7 @@ msgstr "Revoke sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.consequence"
-msgstr "Their tokens keep working. You can’t undo this."
+msgstr "Their tokens keep working. You can't undo this."
 
 #. Consequence in the revoke sessions confirmation.
 #. js-lingui-explicit-id
@@ -5488,7 +5518,7 @@ msgstr "Every browser session this member has in this tenant ends now. They can 
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.failed"
-msgstr "Couldn’t revoke the sessions. {reason}"
+msgstr "Couldn't revoke the sessions. {reason}"
 
 #. Consequence shown when the person revokes the sessions of their own account.
 #. js-lingui-explicit-id
@@ -5496,13 +5526,13 @@ msgstr "Couldn’t revoke the sessions. {reason}"
 msgid "members.revoke-sessions.self"
 msgstr "This is your own account, so your current session ends too."
 
-#. Heading of the confirmation to revoke every session of a member. The placeholder is the member’s email address.
+#. Heading of the confirmation to revoke every session of a member. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.title"
 msgstr "Revoke sessions for {email}?"
 
-#. Notification after sessions are revoked. The placeholder is the member’s email address.
+#. Notification after sessions are revoked. The placeholder is the member's email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.toast"
@@ -5512,7 +5542,7 @@ msgstr "Sessions revoked for {email}"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.unavailable"
-msgstr "Revoking sessions isn’t available here, because this kurra deployment keeps no browser sessions."
+msgstr "Revoking sessions isn't available here, because this kurra deployment keeps no browser sessions."
 
 #. Accessible name of a member row. The first placeholder is the email address, the second the role name.
 #. js-lingui-explicit-id
@@ -5556,7 +5586,7 @@ msgstr "Search by email or role"
 msgid "members.search-placeholder-server"
 msgstr "Search by email"
 
-#. Header chip: members in use out of the number the plan includes. The first placeholder is the members in use, the second the plan’s limit with the noun.
+#. Header chip: members in use out of the number the plan includes. The first placeholder is the members in use, the second the plan's limit with the noun.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.seats"
@@ -5568,11 +5598,11 @@ msgstr "{used} of {max, plural, one {# member} other {# members}}"
 msgid "members.seats-note"
 msgstr "Pending invites count toward the limit."
 
-#. Reason Remove member isn’t available on the row of the person who is signed in.
+#. Reason Remove member isn't available on the row of the person who is signed in.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.self-remove"
-msgstr "You can’t remove yourself. Another member with the Admin role can remove you."
+msgstr "You can't remove yourself. Another member with the Admin role can remove you."
 
 #. Shown under the table when more pages exist. The number is how many members are loaded.
 #. js-lingui-explicit-id
@@ -5638,7 +5668,7 @@ msgstr "Add range"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-add-failed"
-msgstr "Couldn’t add the range. {reason}"
+msgstr "Couldn't add the range. {reason}"
 
 #. Accessible name of the form that adds a client IP range.
 #. js-lingui-explicit-id
@@ -5704,7 +5734,7 @@ msgstr "Client IP ranges"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-load-error"
-msgstr "Couldn’t load the client IP ranges. {reason}"
+msgstr "Couldn't load the client IP ranges. {reason}"
 
 #. Shown while the client IP ranges load.
 #. js-lingui-explicit-id
@@ -5712,11 +5742,11 @@ msgstr "Couldn’t load the client IP ranges. {reason}"
 msgid "mirrors.allow-loading"
 msgstr "Loading client IP ranges"
 
-#. Warning shown when the organization’s plan doesn’t enforce client IP ranges.
+#. Warning shown when the organization's plan doesn't enforce client IP ranges.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-locked-note"
-msgstr "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn’t enforce them."
+msgstr "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn't enforce them."
 
 #. Accessible name of the button that removes a client IP range. The placeholder is the range.
 #. js-lingui-explicit-id
@@ -5728,7 +5758,7 @@ msgstr "Remove {cidr}"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-remove-failed"
-msgstr "Couldn’t remove {cidr}. {reason}"
+msgstr "Couldn't remove {cidr}. {reason}"
 
 #. Notification after a client IP range is removed. The placeholder is the range.
 #. js-lingui-explicit-id
@@ -5742,11 +5772,11 @@ msgstr "Removed {cidr}"
 msgid "mirrors.allow-title"
 msgstr "Client IP ranges"
 
-#. Shown when the server has no routes for client IP ranges, because the deployment doesn’t include the feature.
+#. Shown when the server has no routes for client IP ranges, because the deployment doesn't include the feature.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-unavailable"
-msgstr "Client IP ranges aren’t available on this kurra deployment."
+msgstr "Client IP ranges aren't available on this kurra deployment."
 
 #. An applied filter shown as a chip. The first placeholder is the filter name, the second the chosen value.
 #. js-lingui-explicit-id
@@ -5784,7 +5814,7 @@ msgstr "Upstream credential"
 msgid "mirrors.col-ecosystem"
 msgstr "Ecosystem"
 
-#. Column header: the mirror’s name.
+#. Column header: the mirror's name.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.col-name"
@@ -5836,9 +5866,9 @@ msgstr "Copy address"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.copy-failed"
-msgstr "Couldn’t copy the address. Select it and copy it yourself."
+msgstr "Couldn't copy the address. Select it and copy it yourself."
 
-#. Button that copies the mirror’s identifier to the clipboard.
+#. Button that copies the mirror's identifier to the clipboard.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.copy-id"
@@ -5850,7 +5880,7 @@ msgstr "Copy mirror ID"
 msgid "mirrors.copy-upstream"
 msgstr "Copy upstream URL"
 
-#. Explains an upstream credential that can’t be found.
+#. Explains an upstream credential that can't be found.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.credential-gone-detail"
@@ -5884,7 +5914,7 @@ msgstr "No upstream credential is set, so kurra fetches from the upstream anonym
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.default-note"
-msgstr "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn’t create a removed default again."
+msgstr "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn't create a removed default again."
 
 #. Badge on a mirror that kurra created for the tenant as one of its defaults.
 #. js-lingui-explicit-id
@@ -5896,7 +5926,7 @@ msgstr "Default"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.description"
-msgstr "Mirrors in {tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror’s address, not the upstream’s."
+msgstr "Mirrors in {tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror's address, not the upstream's."
 
 #. Browser tab title of the Mirrors page. Keep the vertical bar.
 #. js-lingui-explicit-id
@@ -5952,7 +5982,7 @@ msgstr "Upstream credential"
 msgid "mirrors.fact-ecosystem"
 msgstr "Ecosystem"
 
-#. Label in the details panel for the mirror’s identifier.
+#. Label in the details panel for the mirror's identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.fact-id"
@@ -5970,13 +6000,13 @@ msgstr "Removed"
 msgid "mirrors.fact-retention"
 msgstr "Retention"
 
-#. Label in the details panel for the mirror’s ecosystem-specific settings.
+#. Label in the details panel for the mirror's ecosystem-specific settings.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.fact-settings"
 msgstr "Settings"
 
-#. Label in the details panel: the short name in the mirror’s address.
+#. Label in the details panel: the short name in the mirror's address.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.fact-slug"
@@ -6022,27 +6052,27 @@ msgstr "Filter mirrors"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.load-error"
-msgstr "Couldn’t load mirrors. {reason}"
+msgstr "Couldn't load mirrors. {reason}"
 
-#. Link to the page where the mirror’s upstream credential is managed.
+#. Link to the page where the mirror's upstream credential is managed.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.manage-credential"
 msgstr "Manage upstream credential"
 
-#. Shown in place of the client IP ranges when the person can’t manage them. The code part is a permission key, shown as written.
+#. Shown in place of the client IP ranges when the person can't manage them. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/allowlist-section.tsx
 msgid "mirrors.needs-access"
 msgstr "Managing client IP ranges requires the <0>upstream_access:write</0> permission."
 
-#. Shown next to an action the person can’t use. The permission key is shown as written.
+#. Shown next to an action the person can't use. The permission key is shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.needs-admin"
 msgstr "Needs the registries:admin permission."
 
-#. Shown next to the purge action when the person can’t use it. The permission key is shown as written.
+#. Shown next to the purge action when the person can't use it. The permission key is shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.needs-hard-delete"
@@ -6064,7 +6094,7 @@ msgstr "Viewing mirrors requires the upstreams:read permission. Ask a tenant adm
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.no-permission-title"
-msgstr "You can’t view mirrors"
+msgstr "You can't view mirrors"
 
 #. Button in the warning that closes the details panel and returns to the list.
 #. js-lingui-explicit-id
@@ -6072,19 +6102,19 @@ msgstr "You can’t view mirrors"
 msgid "mirrors.not-found-action"
 msgstr "Back to mirrors"
 
-#. Body of the warning when the mirror in the address isn’t in the list.
+#. Body of the warning when the mirror in the address isn't in the list.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.not-found-description"
 msgstr "It may belong to another tenant, or its status may be hidden by the filter. Choose a mirror from the list."
 
-#. Heading of the warning when the mirror in the address isn’t in the list.
+#. Heading of the warning when the mirror in the address isn't in the list.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.not-found-title"
-msgstr "Couldn’t find that mirror"
+msgstr "Couldn't find that mirror"
 
-#. Row menu item that opens the mirror’s details panel.
+#. Row menu item that opens the mirror's details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.open-details"
@@ -6096,23 +6126,23 @@ msgstr "Open details"
 msgid "mirrors.page-title"
 msgstr "Mirrors"
 
-#. Warning when some statuses loaded and others didn’t. The placeholder is a list of the statuses that failed, such as Removed and Purged.
+#. Warning when some statuses loaded and others didn't. The placeholder is a list of the statuses that failed, such as Removed and Purged.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.partial-error"
-msgstr "Couldn’t load the {states} mirrors."
+msgstr "Couldn't load the {states} mirrors."
 
-#. Menu item and button that permanently delete a removed mirror’s stored content.
+#. Menu item and button that permanently delete a removed mirror's stored content.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.purge-action"
 msgstr "Purge content"
 
-#. Banner in the details panel of a purged mirror. A slug is the short name in a mirror’s address.
+#. Banner in the details panel of a purged mirror. A slug is the short name in a mirror's address.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.purged-banner"
-msgstr "This mirror was purged. Its content is deleted and you can’t restore it. Its slug stays taken."
+msgstr "This mirror was purged. Its content is deleted and you can't restore it. Its slug stays taken."
 
 #. Button that reloads the list of mirrors. A verb.
 #. js-lingui-explicit-id
@@ -6136,7 +6166,7 @@ msgstr "{days, plural, one {This mirror is removed and no longer serves clients.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.removed-expired-banner"
-msgstr "This mirror is removed and its retention has ended. You can’t restore it, and kurra will purge its content."
+msgstr "This mirror is removed and its retention has ended. You can't restore it, and kurra will purge its content."
 
 #. Next to the removal time in the details panel. The placeholder slot is the time when the mirror stops being restorable.
 #. js-lingui-explicit-id
@@ -6220,7 +6250,7 @@ msgstr "{key}: {value}"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.slug-note"
-msgstr "You can’t change it, and kurra never reuses it."
+msgstr "You can't change it, and kurra never reuses it."
 
 #. Status of a mirror that is serving clients.
 #. js-lingui-explicit-id
@@ -6252,7 +6282,7 @@ msgstr "Mirrors"
 msgid "mirrors.warnings-title"
 msgstr "Needs attention"
 
-#. Item in the account menu that opens the page with the person’s own tokens, sessions and activity.
+#. Item in the account menu that opens the page with the person's own tokens, sessions and activity.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.account-item"
@@ -6484,7 +6514,7 @@ msgstr "kurra home"
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.no-tenant-in-organization"
-msgstr "Couldn’t switch organization. You don’t have access to a tenant in it."
+msgstr "Couldn't switch organization. You don't have access to a tenant in it."
 
 #. Name of the menu section that holds members, tokens, permissions and roles.
 #. js-lingui-explicit-id
@@ -6520,7 +6550,7 @@ msgstr "Sign out"
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.switch-tenant-failed"
-msgstr "Couldn’t switch tenant. {reason}"
+msgstr "Couldn't switch tenant. {reason}"
 
 #. Item in the account menu, shown while the light color theme is on. Theme means the light or dark colors.
 #. js-lingui-explicit-id
@@ -6570,7 +6600,7 @@ msgstr "Back to results"
 msgid "package-browser.clear-search"
 msgstr "Clear search and filters"
 
-#. Button that opens the tenant’s bucket settings.
+#. Button that opens the tenant's bucket settings.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.bucket-action"
@@ -6588,11 +6618,11 @@ msgstr "kurra keeps cached packages in a storage bucket. Connect an S3-compatibl
 msgid "package-browser.cold-start.bucket-title"
 msgstr "No storage bucket connected"
 
-#. Error in the first-use checklist when checking the tenant’s registries, tokens or bucket fails. A tenant is a team or business unit.
+#. Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.load-error"
-msgstr "Couldn’t check this tenant’s setup. Try again."
+msgstr "Couldn't check this tenant's setup. Try again."
 
 #. Announced to screen readers after a search finishes with results.
 #. js-lingui-explicit-id
@@ -6634,7 +6664,7 @@ msgstr "No matching packages"
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.error-title"
-msgstr "Couldn’t load packages"
+msgstr "Couldn't load packages"
 
 #. Accessible name of the ecosystem choices that narrow the search. Filter is a verb here.
 #. js-lingui-explicit-id
@@ -6696,7 +6726,7 @@ msgstr "Search packages"
 msgid "package-browser.search-placeholder"
 msgstr "Search by name, or filter with ecosystem:npm"
 
-#. Placeholder of the search field, used when the longer one doesn’t fit.
+#. Placeholder of the search field, used when the longer one doesn't fit.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.search-placeholder-short"
@@ -6732,17 +6762,17 @@ msgstr "None known"
 msgid "package-detail.advisories.none-as-of"
 msgstr "No known advisories as of <0/>."
 
-#. Shown when the server returns no advisory result for the package. It doesn’t say whether a check ran.
+#. Shown when the server returns no advisory result for the package. It doesn't say whether a check ran.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.not-available"
-msgstr "kurra doesn’t check advisories for this package, so nothing is known about its advisories."
+msgstr "kurra doesn't check advisories for this package, so nothing is known about its advisories."
 
-#. Shown when an advisory check is possible but hasn’t produced a result for this version.
+#. Shown when an advisory check is possible but hasn't produced a result for this version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.not-checked"
-msgstr "kurra hasn’t checked this version against advisory data yet, so nothing is known about its advisories."
+msgstr "kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories."
 
 #. Heading of the panel that lists published security advisories for this package version.
 #. js-lingui-explicit-id
@@ -6772,7 +6802,7 @@ msgstr "kurra caches a Helm chart the way it caches a container image: as a mani
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.banner.pypi-body"
-msgstr "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn’t follow the standard format."
+msgstr "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format."
 
 #. Title of a warning on PyPI packages.
 #. js-lingui-explicit-id
@@ -6822,7 +6852,7 @@ msgstr "Select a version"
 msgid "package-detail.controls.tag"
 msgstr "Tag"
 
-#. Option in the PyPI version list for files whose version kurra can’t read from the file name.
+#. Option in the PyPI version list for files whose version kurra can't read from the file name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.controls.unknown-version"
@@ -6874,13 +6904,13 @@ msgstr "kurra will stop serving {subject} to clients. You can clear this decisio
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.block-failed-package"
-msgstr "Couldn’t block package"
+msgstr "Couldn't block package"
 
 #. Title of the error when blocking a version failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.block-failed-version"
-msgstr "Couldn’t block version"
+msgstr "Couldn't block version"
 
 #. Title of the dialog that blocks every version of a package.
 #. js-lingui-explicit-id
@@ -6916,13 +6946,13 @@ msgstr "Clear decision"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.clear-effect"
-msgstr "{subject} goes back to kurra’s automatic rules, which can still quarantine or block it."
+msgstr "{subject} goes back to kurra's automatic rules, which can still quarantine or block it."
 
 #. Title of the error when removing a manual decision failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.clear-failed"
-msgstr "Couldn’t clear manual decision"
+msgstr "Couldn't clear manual decision"
 
 #. Title of the dialog that removes a manual decision.
 #. js-lingui-explicit-id
@@ -6952,19 +6982,19 @@ msgstr "Quarantine version"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.quarantine-effect"
-msgstr "Clients can’t install {subject} while it’s quarantined. You can clear this decision later."
+msgstr "Clients can't install {subject} while it's quarantined. You can clear this decision later."
 
 #. Title of the error when quarantining a package failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.quarantine-failed-package"
-msgstr "Couldn’t quarantine package"
+msgstr "Couldn't quarantine package"
 
 #. Title of the error when quarantining a version failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.quarantine-failed-version"
-msgstr "Couldn’t quarantine version"
+msgstr "Couldn't quarantine version"
 
 #. Title of the dialog that quarantines every version of a package.
 #. js-lingui-explicit-id
@@ -7080,13 +7110,13 @@ msgstr "Role"
 msgid "package-detail.files.col-served"
 msgstr "Times served"
 
-#. Column header: checksum. Don’t translate the algorithm name.
+#. Column header: checksum. Don't translate the algorithm name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.files.col-sha256"
 msgstr "SHA-256"
 
-#. Column header: whether the file’s signature was verified.
+#. Column header: whether the file's signature was verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.files.col-signature"
@@ -7246,7 +7276,7 @@ msgstr "Copy page link"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-failed"
-msgstr "Couldn’t get a download link"
+msgstr "Couldn't get a download link"
 
 #. Menu item that downloads the selected cached file.
 #. js-lingui-explicit-id
@@ -7260,25 +7290,25 @@ msgstr "Download file"
 msgid "package-detail.header.download-preparing"
 msgstr "Preparing download"
 
-#. Reason the Download file menu item isn’t available. A tag pull is relayed to the client without being stored.
+#. Reason the Download file menu item isn't available. A tag pull is relayed to the client without being stored.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-tag-only"
-msgstr "This image was pulled by tag and kurra didn’t store it, so there’s nothing to download."
+msgstr "This image was pulled by tag and kurra didn't store it, so there's nothing to download."
 
-#. Notification when kurra can’t offer a download link, for example because the file is no longer in storage or a decision stops it.
+#. Notification when kurra can't offer a download link, for example because the file is no longer in storage or a decision stops it.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-unavailable"
-msgstr "Download isn’t available for this file"
+msgstr "Download isn't available for this file"
 
-#. Reason a manual decision action isn’t available. Enterprise is a plan name.
+#. Reason a manual decision action isn't available. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.need-governance-entitlement"
 msgstr "Manual decisions require the Enterprise plan."
 
-#. Reason a manual decision action isn’t available. governance:write is a permission key and stays as written.
+#. Reason a manual decision action isn't available. governance:write is a permission key and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.need-governance-write"
@@ -7296,7 +7326,7 @@ msgstr "Quarantine package"
 msgid "package-detail.header.quarantine-version"
 msgstr "Quarantine version"
 
-#. Cell value: kurra doesn’t check Docker or Helm layers against advisories.
+#. Cell value: kurra doesn't check Docker or Helm layers against advisories.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.advisories-not-checked"
@@ -7320,7 +7350,7 @@ msgstr "Chart archive"
 msgid "package-detail.oci.chart-config"
 msgstr "Chart config"
 
-#. Heading of the table of a Helm chart’s parts.
+#. Heading of the table of a Helm chart's parts.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.chart-contents-panel"
@@ -7332,17 +7362,17 @@ msgstr "Chart contents"
 msgid "package-detail.oci.chart-manifest"
 msgstr "Manifest"
 
-#. Heading of the panel with fields read from a Helm chart’s Chart.yaml.
+#. Heading of the panel with fields read from a Helm chart's Chart.yaml.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.chart-metadata-panel"
 msgstr "Chart metadata"
 
-#. Shown when a Helm chart’s metadata isn’t recorded. Chart.yaml is a file name.
+#. Shown when a Helm chart's metadata isn't recorded. Chart.yaml is a file name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.chart-not-parsed"
-msgstr "kurra hasn’t read Chart.yaml for this chart yet."
+msgstr "kurra hasn't read Chart.yaml for this chart yet."
 
 #. Label of the version of a Helm chart.
 #. js-lingui-explicit-id
@@ -7356,13 +7386,13 @@ msgstr "Chart version"
 msgid "package-detail.oci.child-digest-of-config"
 msgstr "digest of {platform} config"
 
-#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer’s position.
+#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer's position.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.child-digest-of-layer"
 msgstr "digest of {platform} layer {position}"
 
-#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest’s position.
+#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest's position.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.child-digest-of-manifest"
@@ -7374,11 +7404,11 @@ msgstr "digest of {platform} manifest {position}"
 msgid "package-detail.oci.child-loading"
 msgstr "Loading layers of {platform}"
 
-#. Shown in an expanded platform row when its layers aren’t recorded.
+#. Shown in an expanded platform row when its layers aren't recorded.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.child-not-recorded"
-msgstr "kurra hasn’t recorded the structure of this platform’s manifest yet."
+msgstr "kurra hasn't recorded the structure of this platform's manifest yet."
 
 #. Column header: advisory results for a layer.
 #. js-lingui-explicit-id
@@ -7422,7 +7452,7 @@ msgstr "Role"
 msgid "package-detail.oci.dependencies"
 msgstr "Dependencies"
 
-#. Label of a Helm chart’s description.
+#. Label of a Helm chart's description.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.description"
@@ -7440,7 +7470,7 @@ msgstr "digest of {part}"
 msgid "package-detail.oci.digest-of-config"
 msgstr "digest of config"
 
-#. Lowercase name of a digest, used after Copy. The number is the layer’s position.
+#. Lowercase name of a digest, used after Copy. The number is the layer's position.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.digest-of-layer"
@@ -7452,7 +7482,7 @@ msgstr "digest of layer {position}"
 msgid "package-detail.oci.digest-of-manifest"
 msgstr "digest of {platform}"
 
-#. Heading of the table of an image’s config and layers.
+#. Heading of the table of an image's config and layers.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.layers-panel"
@@ -7470,13 +7500,13 @@ msgstr "Maintainers"
 msgid "package-detail.oci.manifest-fallback"
 msgstr "Manifest"
 
-#. Shown when an image manifest’s layers aren’t recorded.
+#. Shown when an image manifest's layers aren't recorded.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.manifest-not-recorded"
-msgstr "kurra hasn’t recorded the structure of this manifest yet."
+msgstr "kurra hasn't recorded the structure of this manifest yet."
 
-#. Role of an image’s configuration blob.
+#. Role of an image's configuration blob.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.role-config"
@@ -7512,7 +7542,7 @@ msgstr "Download SBOM"
 msgid "package-detail.sbom.failed"
 msgstr "Failed"
 
-#. Shown to a person who can’t retry SBOM generation. Security manager and administrator are role names.
+#. Shown to a person who can't retry SBOM generation. Security manager and administrator are role names.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.failed-no-retry"
@@ -7564,7 +7594,7 @@ msgstr "Retry generation"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.retry-failed"
-msgstr "Couldn’t retry SBOM generation"
+msgstr "Couldn't retry SBOM generation"
 
 #. Label of the time the version was cached.
 #. js-lingui-explicit-id
@@ -7584,7 +7614,7 @@ msgstr "Cached"
 msgid "package-detail.sidebar.checksums-panel"
 msgstr "Checksums"
 
-#. Label of the total compressed size of an image’s config and layers.
+#. Label of the total compressed size of an image's config and layers.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.compressed-size"
@@ -7608,13 +7638,13 @@ msgstr "manifest digest"
 msgid "package-detail.sidebar.copy-path-noun"
 msgstr "path"
 
-#. Name of the checksum, used after Copy. Don’t translate the algorithm name.
+#. Name of the checksum, used after Copy. Don't translate the algorithm name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.copy-sha1-noun"
 msgstr "SHA-1"
 
-#. Name of the checksum, used after Copy. Don’t translate the algorithm name.
+#. Name of the checksum, used after Copy. Don't translate the algorithm name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.copy-sha256-noun"
@@ -7704,7 +7734,7 @@ msgstr "Most recently cached"
 msgid "package-detail.sidebar.name"
 msgstr "Package details"
 
-#. Label of a Terraform provider’s namespace.
+#. Label of a Terraform provider's namespace.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.namespace"
@@ -7716,7 +7746,7 @@ msgstr "Namespace"
 msgid "package-detail.sidebar.no-path"
 msgstr "None"
 
-#. Accessible name of a link to the package’s page on the upstream registry. Starts with the visible link text, which is the registry name and host.
+#. Accessible name of a link to the package's page on the upstream registry. Starts with the visible link text, which is the registry name and host.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.package-page-name"
@@ -7740,13 +7770,13 @@ msgstr "Platform"
 msgid "package-detail.sidebar.resolved"
 msgstr "Resolved"
 
-#. Name of a checksum algorithm. Don’t translate.
+#. Name of a checksum algorithm. Don't translate.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.sha1"
 msgstr "SHA-1"
 
-#. Name of a checksum algorithm. Don’t translate.
+#. Name of a checksum algorithm. Don't translate.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.sha256"
@@ -7786,7 +7816,7 @@ msgstr "Version summary"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.tag-pulled-note"
-msgstr "This image was pulled by tag, so kurra didn’t store its manifest and has no checksum or serve history for it. Its layers are cached separately."
+msgstr "This image was pulled by tag, so kurra didn't store its manifest and has no checksum or serve history for it. Its layers are cached separately."
 
 #. Label of how many times kurra has served this file to clients.
 #. js-lingui-explicit-id
@@ -7806,13 +7836,13 @@ msgstr "Total times served"
 msgid "package-detail.sidebar.upstream"
 msgstr "Upstream"
 
-#. Value of the Upstream row when kurra didn’t record where the package came from.
+#. Value of the Upstream row when kurra didn't record where the package came from.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.upstream-unknown"
 msgstr "Not recorded"
 
-#. Link to the package’s page on its public registry. The placeholder is the registry name, for example npm Registry.
+#. Link to the package's page on its public registry. The placeholder is the registry name, for example npm Registry.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.view-on"
@@ -7872,7 +7902,7 @@ msgstr "Name"
 msgid "package-detail.signature.name"
 msgstr "Signature verification"
 
-#. Value of Expires for a signing key that doesn’t expire.
+#. Value of Expires for a signing key that doesn't expire.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.signature.never"
@@ -7882,7 +7912,7 @@ msgstr "Never"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.signature.none"
-msgstr "kurra didn’t verify a signature for this package."
+msgstr "kurra didn't verify a signature for this package."
 
 #. Heading of the panel about verified GPG signatures.
 #. js-lingui-explicit-id
@@ -7896,13 +7926,13 @@ msgstr "Signature verification"
 msgid "package-detail.signature.verified-at"
 msgstr "The GPG signature of the SHA256SUMS file was verified <0/>."
 
-#. Title of the error shown when a package’s details fail to load.
+#. Title of the error shown when a package's details fail to load.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.state.load-error-title"
-msgstr "Couldn’t load package"
+msgstr "Couldn't load package"
 
-#. Accessible name of the loading placeholder while a package’s details load.
+#. Accessible name of the loading placeholder while a package's details load.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.state.loading"
@@ -7938,17 +7968,17 @@ msgstr "kurra has no cached copy of the selected version. Choose another version
 msgid "package-detail.state.selection-not-cached-title"
 msgstr "Nothing cached for this selection"
 
-#. Result of the advisory check when it didn’t quarantine or block.
+#. Result of the advisory check when it didn't quarantine or block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-clear"
-msgstr "No advisory for this version reaches this tenant’s severity thresholds."
+msgstr "No advisory for this version reaches this tenant's severity thresholds."
 
 #. Description of the advisory check row. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-description"
-msgstr "Compares npm’s advisory data with this tenant’s severity thresholds."
+msgstr "Compares npm's advisory data with this tenant's severity thresholds."
 
 #. Says when the advisory check last ran for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
@@ -7972,13 +8002,13 @@ msgstr "Advisory check"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-not-evaluated"
-msgstr "kurra hasn’t evaluated this exact version yet."
+msgstr "kurra hasn't evaluated this exact version yet."
 
-#. Shown on the advisory check row when a person’s decision takes priority.
+#. Shown on the advisory check row when a person's decision takes priority.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-overridden"
-msgstr "A manual decision applies, so this check doesn’t change the outcome."
+msgstr "A manual decision applies, so this check doesn't change the outcome."
 
 #. Name of the row showing the recorded decision (quarantined or blocked) and its reason.
 #. js-lingui-explicit-id
@@ -7986,7 +8016,7 @@ msgstr "A manual decision applies, so this check doesn’t change the outcome."
 msgid "package-detail.trust.decision-name"
 msgstr "Decision"
 
-#. Chip: kurra’s rules reached this decision.
+#. Chip: kurra's rules reached this decision.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.kind-automatic"
@@ -7998,19 +8028,19 @@ msgstr "Automatic decision"
 msgid "package-detail.trust.kind-manual"
 msgstr "Manual decision"
 
-#. Shown on the advisory check row when the plan doesn’t include it. Enterprise is a plan name.
+#. Shown on the advisory check row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-advisory"
 msgstr "Automatic decisions from advisories require the Enterprise plan."
 
-#. Shown on the provenance row when the plan doesn’t include it. Enterprise is a plan name.
+#. Shown on the provenance row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-provenance"
 msgstr "Provenance verification requires the Enterprise plan."
 
-#. Shown on the reputation row when the plan doesn’t include it. Enterprise is a plan name.
+#. Shown on the reputation row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-reputation"
@@ -8028,7 +8058,7 @@ msgstr "Blocked. No reason was recorded."
 msgid "package-detail.trust.no-reason-quarantine"
 msgstr "Quarantined. No reason was recorded."
 
-#. Heading of the panel listing the checks behind this version’s decision.
+#. Heading of the panel listing the checks behind this version's decision.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.panel"
@@ -8058,13 +8088,13 @@ msgstr "Builder"
 msgid "package-detail.trust.prov-checked-at"
 msgstr "Last checked <0/>."
 
-#. Shown when a supplied provenance bundle didn’t verify.
+#. Shown when a supplied provenance bundle didn't verify.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.prov-failed"
 msgstr "Provenance verification failed."
 
-#. Chip naming the two standards a provenance record can follow. Don’t translate the names.
+#. Chip naming the two standards a provenance record can follow. Don't translate the names.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.prov-kind"
@@ -8128,13 +8158,13 @@ msgstr "Recorded reason"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-clear"
-msgstr "The name doesn’t closely resemble a well-known package."
+msgstr "The name doesn't closely resemble a well-known package."
 
 #. Shown when the reputation check failed to run.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-error"
-msgstr "The reputation check couldn’t run, so kurra doesn’t know whether this name resembles a well-known package."
+msgstr "The reputation check couldn't run, so kurra doesn't know whether this name resembles a well-known package."
 
 #. Result of the reputation check. Malicious is the name of the outcome that blocks.
 #. js-lingui-explicit-id
@@ -8182,43 +8212,43 @@ msgstr "Enterprise"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.advisory-locked-description"
-msgstr "Without them, kurra doesn’t quarantine or block packages for advisories. Ecosystem access still applies."
+msgstr "Without them, kurra doesn't quarantine or block packages for advisories. Ecosystem access still applies."
 
 #. Heading of the locked state that replaces the advisory settings.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.advisory-locked-title"
-msgstr "Advisory checks aren’t in your plan"
+msgstr "Advisory checks aren't in your plan"
 
 #. Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-floor-block"
-msgstr "The {source} block threshold can’t be lower than the organization’s minimum of {floor}. Choose {floor} or higher."
+msgstr "The {source} block threshold can't be lower than the organization's minimum of {floor}. Choose {floor} or higher."
 
 #. Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-floor-quarantine"
-msgstr "The {source} quarantine threshold can’t be lower than the organization’s minimum of {floor}. Choose {floor} or higher."
+msgstr "The {source} quarantine threshold can't be lower than the organization's minimum of {floor}. Choose {floor} or higher."
 
 #. Why a severity option can't be chosen: it applies to less severe advisories than the organization's minimum threshold.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-minimum"
-msgstr "This is lower than the organization’s minimum."
+msgstr "This is lower than the organization's minimum."
 
 #. Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.block-below-quarantine"
-msgstr "The {source} block threshold can’t be lower than its quarantine threshold. Raise the block threshold, or lower the quarantine threshold."
+msgstr "The {source} block threshold can't be lower than its quarantine threshold. Raise the block threshold, or lower the quarantine threshold."
 
 #. Help text under the block threshold.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.block-help"
-msgstr "A version with an advisory at this severity or higher is blocked. The block threshold can’t be lower than the quarantine threshold, or kurra ignores it."
+msgstr "A version with an advisory at this severity or higher is blocked. The block threshold can't be lower than the quarantine threshold, or kurra ignores it."
 
 #. Label of the severity threshold from which versions are blocked. The placeholder is the advisory source, npm or OSV.dev.
 #. js-lingui-explicit-id
@@ -8278,13 +8308,13 @@ msgstr "Turned off"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.ecosystem-org-help"
-msgstr "When off, kurra refuses every {eco} request in every tenant of the organization. This list replaces each tenant’s own list."
+msgstr "When off, kurra refuses every {eco} request in every tenant of the organization. This list replaces each tenant's own list."
 
 #. Help text under the npm advisory check switch.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-help-npm"
-msgstr "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn’t use npm advisories."
+msgstr "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn't use npm advisories."
 
 #. Help text under the OSV.dev advisory check switch. Ecosystem names are product names.
 #. js-lingui-explicit-id
@@ -8314,13 +8344,13 @@ msgstr "{source}: fail closed on errors"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.first-pull-help-npm"
-msgstr "Checks a version’s npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on."
+msgstr "Checks a version's npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on."
 
 #. Help text under the OSV.dev check on first pull switch.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.first-pull-help-osv"
-msgstr "Checks a version’s OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on."
+msgstr "Checks a version's OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on."
 
 #. Label of the switch that checks advisories when a version is first requested. The placeholder is the advisory source, npm or OSV.dev.
 #. js-lingui-explicit-id
@@ -8338,7 +8368,7 @@ msgstr "{source}: minimum block threshold"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.floor-help"
-msgstr "Tenants can’t set a threshold lower than this minimum. A lower tenant threshold is raised to it."
+msgstr "Tenants can't set a threshold lower than this minimum. A lower tenant threshold is raised to it."
 
 #. Added to the help text of a threshold. The placeholder is a severity level, for example Moderate.
 #. js-lingui-explicit-id
@@ -8404,7 +8434,7 @@ msgstr "This tenant"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.load-failed-title"
-msgstr "Couldn’t load settings."
+msgstr "Couldn't load settings."
 
 #. Accessible name of the loading indicator.
 #. js-lingui-explicit-id
@@ -8416,7 +8446,7 @@ msgstr "Loading settings"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.locked-reason"
-msgstr "The organization sets this value. A tenant can’t change it."
+msgstr "The organization sets this value. A tenant can't change it."
 
 #. Confirm button of the looser settings confirmation.
 #. js-lingui-explicit-id
@@ -8452,7 +8482,7 @@ msgstr "Viewing advisory and ecosystem settings needs the settings:read permissi
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.no-permission-title"
-msgstr "You can’t view these settings"
+msgstr "You can't view these settings"
 
 #. Shown when the person cancels the confirmation, so nothing was saved and the edits remain.
 #. js-lingui-explicit-id
@@ -8494,7 +8524,7 @@ msgstr "The audit log records the change."
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.org-effect-rules"
-msgstr "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant’s own list."
+msgstr "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant's own list."
 
 #. Chip in the confirmation that says which organization is affected. The placeholder is an organization name.
 #. js-lingui-explicit-id
@@ -8512,7 +8542,7 @@ msgstr "Save organization settings?"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.org-unreadable"
-msgstr "Your role can’t view organization settings, so minimums aren’t shown. They still apply when you save."
+msgstr "Your role can't view organization settings, so minimums aren't shown. They still apply when you save."
 
 #. Chip that says whose settings the form edits. The placeholder is an organization name.
 #. js-lingui-explicit-id
@@ -8530,7 +8560,7 @@ msgstr "Policies"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.quarantine-help"
-msgstr "A version with an advisory at this severity or higher is quarantined, and clients can’t install it. Applies only while the advisory check is on."
+msgstr "A version with an advisory at this severity or higher is quarantined, and clients can't install it. Applies only while the advisory check is on."
 
 #. Label of the severity threshold from which versions are quarantined. The placeholder is the advisory source, npm or OSV.dev.
 #. js-lingui-explicit-id
@@ -8542,7 +8572,7 @@ msgstr "{source}: quarantine threshold"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.read-only-no-raw"
-msgstr "This tenant’s own values can’t be read, so editing isn’t available. Saving could copy organization values into the tenant."
+msgstr "This tenant's own values can't be read, so editing isn't available. Saving could copy organization values into the tenant."
 
 #. Why the form can't be edited. settings:write is a permission key and stays as written.
 #. js-lingui-explicit-id
@@ -8560,7 +8590,7 @@ msgstr "Changing organization settings needs the org_settings:write permission."
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.reset-failed"
-msgstr "Couldn’t reset the setting. {reason}"
+msgstr "Couldn't reset the setting. {reason}"
 
 #. Button that loads the settings again after an error.
 #. js-lingui-explicit-id
@@ -8572,7 +8602,7 @@ msgstr "Try again"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.save-failed"
-msgstr "Couldn’t save the settings. {reason}"
+msgstr "Couldn't save the settings. {reason}"
 
 #. Notification after the settings are saved.
 #. js-lingui-explicit-id
@@ -8646,7 +8676,7 @@ msgstr "Helm (classic repository)"
 msgid "registry-common.choice-helm-oci"
 msgstr "Helm (OCI images)"
 
-#. Stand-in for the deployment’s registry base domain inside an address. Keep the angle brackets.
+#. Stand-in for the deployment's registry base domain inside an address. Keep the angle brackets.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.base-domain-placeholder"
@@ -8662,9 +8692,9 @@ msgstr "How kurra authenticates to the upstream."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.credential-gone"
-msgstr "That upstream credential doesn’t exist in this tenant. Choose another."
+msgstr "That upstream credential doesn't exist in this tenant. Choose another."
 
-#. Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written.
+#. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-dialog.tsx
 msgid "registry-common.create.credential-hidden"
@@ -8704,13 +8734,13 @@ msgstr "Created hosted registry {name}"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hosted-description"
-msgstr "kurra stores and serves the packages your teams publish to it, in this tenant’s storage bucket. Choose the ecosystem and a slug."
+msgstr "kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug."
 
 #. Error in the Create hosted registry dialog. The placeholder is a sentence that says why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hosted-failed"
-msgstr "Couldn’t create the hosted registry. {reason}"
+msgstr "Couldn't create the hosted registry. {reason}"
 
 #. Shown in the Create hosted registry dialog when the plan has no hosted registries.
 #. js-lingui-explicit-id
@@ -8752,7 +8782,7 @@ msgstr "A mirror fetches packages from an upstream the first time something asks
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.mirror-failed"
-msgstr "Couldn’t add the mirror. {reason}"
+msgstr "Couldn't add the mirror. {reason}"
 
 #. Button that adds a mirror.
 #. js-lingui-explicit-id
@@ -8766,13 +8796,13 @@ msgstr "Add mirror"
 msgid "registry-common.create.mirror-title"
 msgstr "Add mirror"
 
-#. Helper text of the name field. A slug is the short name in a registry’s address.
+#. Helper text of the name field. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.name-description"
 msgstr "Shown in lists. Leave it empty to use the slug."
 
-#. Label of the field for a registry’s display name.
+#. Label of the field for a registry's display name.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.name-label"
@@ -8784,11 +8814,11 @@ msgstr "Name"
 msgid "registry-common.create.name-too-long"
 msgstr "Use {max} characters or fewer."
 
-#. Validation error for the upstream URL. The network allowlist is the organization’s list of approved private network ranges that mirrors may reach.
+#. Validation error for the upstream URL. The network allowlist is the organization's list of approved private network ranges that mirrors may reach.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.private-network"
-msgstr "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they’re on the network allowlist, and the host must resolve."
+msgstr "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve."
 
 #. Link to the organization settings where the network allowlist is edited.
 #. js-lingui-explicit-id
@@ -8796,7 +8826,7 @@ msgstr "kurra can only reach public addresses. Loopback, link-local and private 
 msgid "registry-common.create.private-network-link"
 msgstr "Manage the network allowlist"
 
-#. Shown with the private network error when the person can’t edit the network allowlist.
+#. Shown with the private network error when the person can't edit the network allowlist.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.private-network-plain"
@@ -8830,25 +8860,25 @@ msgstr "days"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-description"
-msgstr "Clients use {address}. You can’t change the slug, and kurra never reuses it, even after you remove the registry."
+msgstr "Clients use {address}. You can't change the slug, and kurra never reuses it, even after you remove the registry."
 
 #. Validation error for a slug.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-hyphen-edge"
-msgstr "A slug can’t start or end with a hyphen."
+msgstr "A slug can't start or end with a hyphen."
 
 #. Validation error for a slug.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-hyphen-pair"
-msgstr "A slug can’t have hyphens in its third and fourth positions."
+msgstr "A slug can't have hyphens in its third and fourth positions."
 
 #. Validation error for a slug on a registry that is addressed by its own hostname.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-invalid-hostname"
-msgstr "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry’s hostname."
+msgstr "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry's hostname."
 
 #. Validation error for a slug.
 #. js-lingui-explicit-id
@@ -8856,13 +8886,13 @@ msgstr "Use lowercase letters, digits and hyphens. The slug becomes the first la
 msgid "registry-common.create.slug-invalid-path"
 msgstr "Use lowercase letters, digits and hyphens only."
 
-#. Label of the field for a registry’s slug, the short name in its address.
+#. Label of the field for a registry's slug, the short name in its address.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-label"
 msgstr "Slug"
 
-#. Stand-in for a slug the person hasn’t typed yet, inside an address. Keep the angle brackets.
+#. Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-placeholder"
@@ -8872,7 +8902,7 @@ msgstr "<slug>"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-punycode"
-msgstr "A slug can’t start with xn--."
+msgstr "A slug can't start with xn--."
 
 #. Validation error when the slug field is empty.
 #. js-lingui-explicit-id
@@ -8970,11 +9000,11 @@ msgstr "Raw"
 msgid "registry-common.edit.credential-help"
 msgstr "How kurra authenticates to the upstream."
 
-#. Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written.
+#. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-dialog.tsx
 msgid "registry-common.edit.credential-hidden"
-msgstr "Listing upstream credentials requires the <0>credentials:read</0> permission, so you can’t change the upstream credential here."
+msgstr "Listing upstream credentials requires the <0>credentials:read</0> permission, so you can't change the upstream credential here."
 
 #. Label of the field that picks the stored secret a mirror uses to authenticate to its upstream.
 #. js-lingui-explicit-id
@@ -8988,17 +9018,17 @@ msgstr "Upstream credential"
 msgid "registry-common.edit.credential-none"
 msgstr "None (anonymous)"
 
-#. Description of the edit dialog for a registry. A slug is the short name in a registry’s address. A lockfile records the exact packages a project installed.
+#. Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.description"
-msgstr "You can’t change the slug, ecosystem or address, because clients and lockfiles record the address."
+msgstr "You can't change the slug, ecosystem or address, because clients and lockfiles record the address."
 
 #. Error in the edit dialog. The placeholder is a sentence that says why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.failed"
-msgstr "Couldn’t save the changes. {reason}"
+msgstr "Couldn't save the changes. {reason}"
 
 #. Validation error for a whole-number setting with a range.
 #. js-lingui-explicit-id
@@ -9006,7 +9036,7 @@ msgstr "Couldn’t save the changes. {reason}"
 msgid "registry-common.edit.int-invalid"
 msgstr "Enter a whole number from {min} to {max}."
 
-#. Label of the field for a registry’s display name.
+#. Label of the field for a registry's display name.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.name-label"
@@ -9066,13 +9096,13 @@ msgstr "Tenant {tenant}"
 msgid "registry-common.edit.strict-help"
 msgstr "On, the registry accepts only packages whose names are reserved in it. Off, it accepts any name except one that a mirror in this tenant already serves."
 
-#. Label of the switch for a hosted registry’s strict mode.
+#. Label of the switch for a hosted registry's strict mode.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.strict-label"
 msgstr "Strict mode"
 
-#. Shown next to the strict mode switch when the organization’s plan has no hosted registries.
+#. Shown next to the strict mode switch when the organization's plan has no hosted registries.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.strict-locked"
@@ -9094,7 +9124,7 @@ msgstr "Edit {name}"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.upstream-url-help"
-msgstr "Where this mirror fetches from. Changing it changes what clients get for packages that aren’t cached yet."
+msgstr "Where this mirror fetches from. Changing it changes what clients get for packages that aren't cached yet."
 
 #. Label of the field for the address of the external registry a mirror fetches from.
 #. js-lingui-explicit-id
@@ -9108,7 +9138,7 @@ msgstr "Upstream URL"
 msgid "registry-common.purge-client-impact"
 msgstr "{url} no longer serves anything."
 
-#. Button that confirms permanently deleting a registry’s stored content. Verb and object.
+#. Button that confirms permanently deleting a registry's stored content. Verb and object.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purge-confirm"
@@ -9126,7 +9156,7 @@ msgstr "Every package published to it is deleted. Its names stay on the previous
 msgid "registry-common.purge-consequence-mirror"
 msgstr "Every package cached from the upstream is deleted."
 
-#. Consequence line in the purge dialog. A slug is the short name in a registry’s address.
+#. Consequence line in the purge dialog. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purge-consequence-slug"
@@ -9136,27 +9166,27 @@ msgstr "The registry stays listed as purged, and the slug {slug} stays taken."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/lifecycle-dialogs.tsx
 msgid "registry-common.purge-effect"
-msgstr "This permanently deletes everything stored for <0>{name}</0>. You can’t undo this."
+msgstr "This permanently deletes everything stored for <0>{name}</0>. You can't undo this."
 
 #. Error in the purge dialog. The first placeholder is the registry name, the second a sentence that says why.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purge-failed"
-msgstr "Couldn’t purge {name}. {reason}"
+msgstr "Couldn't purge {name}. {reason}"
 
 #. Reason a purge fails when the storage backend has no delete support.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purge-not-supported"
-msgstr "The storage behind this deployment can’t delete a registry’s content, so nothing was purged."
+msgstr "The storage behind this deployment can't delete a registry's content, so nothing was purged."
 
-#. Heading of the dialog that permanently deletes a registry’s stored content. The placeholder is the registry name.
+#. Heading of the dialog that permanently deletes a registry's stored content. The placeholder is the registry name.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purge-title"
 msgstr "Purge {name}?"
 
-#. Notification after a registry’s content is purged.
+#. Notification after a registry's content is purged.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purged"
@@ -9186,13 +9216,13 @@ msgstr "Remove hosted registry"
 msgid "registry-common.remove-confirm-mirror"
 msgstr "Remove mirror"
 
-#. Consequence line in the remove dialog. The number is the registry’s retention period in days.
+#. Consequence line in the remove dialog. The number is the registry's retention period in days.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.remove-consequence-restore"
 msgstr "{days, plural, one {You can restore it for # day. After that, kurra purges its stored content permanently.} other {You can restore it for # days. After that, kurra purges its stored content permanently.}}"
 
-#. Consequence line in the remove dialog. A slug is the short name in a registry’s address.
+#. Consequence line in the remove dialog. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.remove-consequence-slug"
@@ -9214,7 +9244,7 @@ msgstr "This removes the mirror <0>{name}</0>. It stops serving at once."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.remove-failed"
-msgstr "Couldn’t remove {name}. {reason}"
+msgstr "Couldn't remove {name}. {reason}"
 
 #. Heading of the dialog that removes a registry. The placeholder is the registry name.
 #. js-lingui-explicit-id
@@ -9228,7 +9258,7 @@ msgstr "Remove {name}?"
 msgid "registry-common.removed"
 msgstr "Removed {name}."
 
-#. Second sentence of the notification after a registry is removed. The number is the registry’s retention period in days.
+#. Second sentence of the notification after a registry is removed. The number is the registry's retention period in days.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.removed-restore-window"
@@ -9238,13 +9268,13 @@ msgstr "{days, plural, one {You can restore it for # day.} other {You can restor
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.restore-expired"
-msgstr "Retention has ended, so this registry can’t be restored."
+msgstr "Retention has ended, so this registry can't be restored."
 
 #. Notification when a restore fails. The first placeholder is the registry name, the second a sentence that says why.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.restore-failed"
-msgstr "Couldn’t restore {name}. {reason}"
+msgstr "Couldn't restore {name}. {reason}"
 
 #. Notification after a removed registry is restored.
 #. js-lingui-explicit-id
@@ -9268,7 +9298,7 @@ msgstr "Accept and verify (default)"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-help"
-msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn’t verify. It shows that a bundle verifies, not who published it."
+msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it."
 
 #. Option of the PyPI attestations setting: kurra drops them and verifies nothing.
 #. js-lingui-explicit-id
@@ -9328,7 +9358,7 @@ msgstr "Garbage collection grace period"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.keep-pruned-help"
-msgstr "Lists cached chart versions that the upstream’s index no longer includes. Changes to this setting are recorded in the audit log."
+msgstr "Lists cached chart versions that the upstream's index no longer includes. Changes to this setting are recorded in the audit log."
 
 #. Label of the switch on a Helm mirror. Pruned means the upstream removed the version from its index.
 #. js-lingui-explicit-id
@@ -9342,19 +9372,19 @@ msgstr "Keep versions the upstream pruned"
 msgid "registry-common.settings.module-sources-client"
 msgstr "Let the client fetch it (default)"
 
-#. Helper text of the setting for Terraform modules kurra can’t cache. git, hg, s3 and gcs are source types and stay as written.
+#. Helper text of the setting for Terraform modules kurra can't cache. git, hg, s3 and gcs are source types and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-help"
-msgstr "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can’t cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra."
+msgstr "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can't cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra."
 
 #. Label of the setting for Terraform modules whose source is not a plain archive, such as a git repository.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-label"
-msgstr "Module sources kurra can’t cache"
+msgstr "Module sources kurra can't cache"
 
-#. Option: kurra answers with an error for a module source it can’t cache.
+#. Option: kurra answers with an error for a module source it can't cache.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-refuse"
@@ -9408,7 +9438,7 @@ msgstr "Release file"
 msgid "registry-common.settings.signing-help"
 msgstr "With tenant signing, kurra holds back a new {file} until you upload a signature of it that verifies against a registered signing key. kurra never signs. With none, it serves the file unsigned at once."
 
-#. Label of the setting for how a repository’s index is signed.
+#. Label of the setting for how a repository's index is signed.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.signing-label"
@@ -9502,7 +9532,7 @@ msgstr "Active. {warning}"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/status-text.ts
 msgid "registry-common.status-purged"
-msgstr "Purged. The content is deleted and can’t be restored."
+msgstr "Purged. The content is deleted and can't be restored."
 
 #. Status of a removed registry. The number is the days left to restore it.
 #. js-lingui-explicit-id
@@ -9514,13 +9544,13 @@ msgstr "{days, plural, one {Removed. # day left to restore.} other {Removed. # d
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/status-text.ts
 msgid "registry-common.status-removed-ended"
-msgstr "Removed. Retention has ended, so it can’t be restored and kurra will purge its content."
+msgstr "Removed. Retention has ended, so it can't be restored and kurra will purge its content."
 
 #. Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.beyond-yours"
-msgstr "{n, plural, one {You don’t have this permission, and kurra refuses to save a role that grants it:} other {You don’t have these permissions, and kurra refuses to save a role that grants them:}}"
+msgstr "{n, plural, one {You don't have this permission, and kurra refuses to save a role that grants it:} other {You don't have these permissions, and kurra refuses to save a role that grants them:}}"
 
 #. Button that empties the role search box. Search is a noun here.
 #. js-lingui-explicit-id
@@ -9534,7 +9564,7 @@ msgstr "Clear search"
 msgid "roles.create-description"
 msgstr "Name the role and choose what it can do. It applies to this tenant only."
 
-#. Reason the Create role button isn’t available. roles:write is a permission key and stays untranslated.
+#. Reason the Create role button isn't available. roles:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.create-no-write"
@@ -9594,43 +9624,43 @@ msgstr "Delete role"
 msgid "roles.delete-consequence"
 msgstr "kurra refuses to delete a role while a member or token has it."
 
-#. Body of the delete confirmation. The bold element is the role name. Deleting a role can’t be undone.
+#. Body of the delete confirmation. The bold element is the role name. Deleting a role can't be undone.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.tsx
 msgid "roles.delete-effect"
-msgstr "This permanently deletes the role <0>{roleName}</0> from {tenantName}. You can’t undo this."
+msgstr "This permanently deletes the role <0>{roleName}</0> from {tenantName}. You can't undo this."
 
 #. Error in the delete confirmation. The first placeholder is the role name, the second a sentence saying why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-failed"
-msgstr "Couldn’t delete {name}. {reason}"
+msgstr "Couldn't delete {name}. {reason}"
 
 #. Error in the delete confirmation when the server refuses because the role is still in use.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-in-use-server"
-msgstr "A member or token still has this role, so it can’t be deleted. Give any members another role, then try again."
+msgstr "A member or token still has this role, so it can't be deleted. Give any members another role, then try again."
 
-#. Reason Delete role isn’t available. Both placeholders are counts with their noun.
+#. Reason Delete role isn't available. Both placeholders are counts with their noun.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-in-use.both"
-msgstr "{members, plural, one {# member} other {# members}} and {tokens, plural, one {# token} other {# tokens}} have this role, so it can’t be deleted. Give the members another role first."
+msgstr "{members, plural, one {# member} other {# members}} and {tokens, plural, one {# token} other {# tokens}} have this role, so it can't be deleted. Give the members another role first."
 
-#. Reason Delete role isn’t available when only members have the role.
+#. Reason Delete role isn't available when only members have the role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-in-use.members"
-msgstr "{members, plural, one {# member has this role, so it can’t be deleted. Give them another role first.} other {# members have this role, so it can’t be deleted. Give them another role first.}}"
+msgstr "{members, plural, one {# member has this role, so it can't be deleted. Give them another role first.} other {# members have this role, so it can't be deleted. Give them another role first.}}"
 
-#. Reason Delete role isn’t available when only tokens have the role.
+#. Reason Delete role isn't available when only tokens have the role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-in-use.tokens"
-msgstr "{tokens, plural, one {# token has this role, so it can’t be deleted.} other {# tokens have this role, so it can’t be deleted.}}"
+msgstr "{tokens, plural, one {# token has this role, so it can't be deleted.} other {# tokens have this role, so it can't be deleted.}}"
 
-#. Reason the Delete role item isn’t available. roles:write is a permission key and stays untranslated.
+#. Reason the Delete role item isn't available. roles:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-no-write"
@@ -9732,13 +9762,13 @@ msgstr "{removed} removed compared with {against}."
 msgid "roles.document-title"
 msgstr "{page} | kurra"
 
-#. Button that opens the create form filled with this role’s permissions.
+#. Button that opens the create form filled with this role's permissions.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.duplicate"
 msgstr "Duplicate role"
 
-#. Reason the Duplicate role button isn’t available. roles:write is a permission key and stays untranslated.
+#. Reason the Duplicate role button isn't available. roles:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.duplicate-no-write"
@@ -9754,9 +9784,9 @@ msgstr "Edit role"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.edit-description"
-msgstr "Saving replaces the role’s permissions. The change applies to every member and token that has this role."
+msgstr "Saving replaces the role's permissions. The change applies to every member and token that has this role."
 
-#. Reason the Edit role button isn’t available. roles:write is a permission key and stays untranslated.
+#. Reason the Edit role button isn't available. roles:write is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.edit-no-write"
@@ -9768,11 +9798,11 @@ msgstr "Editing a role needs the roles:write permission."
 msgid "roles.edit-title"
 msgstr "Edit {name}"
 
-#. Heading of the error shown when kurra can’t tell whether the plan includes custom roles.
+#. Heading of the error shown when kurra can't tell whether the plan includes custom roles.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.entitlement-error"
-msgstr "Couldn’t check your plan"
+msgstr "Couldn't check your plan"
 
 #. Body of the permission-escalation error. A list of the refused permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
@@ -9784,13 +9814,13 @@ msgstr "{n, plural, one {Deselect this permission, or ask someone who has it to 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.escalation-summary"
-msgstr "The role grants permissions you don’t have."
+msgstr "The role grants permissions you don't have."
 
 #. Heading of the error shown when the server refuses a role that grants permissions the person lacks.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.escalation-title"
-msgstr "You can’t grant permissions you don’t have"
+msgstr "You can't grant permissions you don't have"
 
 #. Next to the Permissions heading: how many of all permissions the role grants, for example Granted: 12 of 40.
 #. js-lingui-explicit-id
@@ -9822,7 +9852,7 @@ msgstr "Select all"
 msgid "roles.group-select-label"
 msgstr "Select all shown permissions in {label}"
 
-#. Next to a permission group’s name: chosen permissions out of all in the group.
+#. Next to a permission group's name: chosen permissions out of all in the group.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.group-summary"
@@ -9874,7 +9904,7 @@ msgstr "Roles"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.load-error"
-msgstr "Couldn’t load roles"
+msgstr "Couldn't load roles"
 
 #. Label of the spinner while roles load.
 #. js-lingui-explicit-id
@@ -9916,7 +9946,7 @@ msgstr "Enterprise"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.locked.title"
-msgstr "Custom roles aren’t in your plan"
+msgstr "Custom roles aren't in your plan"
 
 #. Number of members who have a role.
 #. js-lingui-explicit-id
@@ -9936,7 +9966,7 @@ msgstr "{n, plural, one {At least # member} other {At least # members}}"
 msgid "roles.members"
 msgstr "Members"
 
-#. Shown instead of the member count when the person can’t view members. The code element is a permission key and stays unchanged.
+#. Shown instead of the member count when the person can't view members. The code element is a permission key and stays unchanged.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/role-detail.tsx
 msgid "roles.members-unknown"
@@ -9952,7 +9982,7 @@ msgstr "More actions"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.name-description"
-msgstr "Must be unique in this tenant and different from every system role. Names aren’t case-sensitive."
+msgstr "Must be unique in this tenant and different from every system role. Names aren't case-sensitive."
 
 #. Label of the role name field.
 #. js-lingui-explicit-id
@@ -9970,7 +10000,7 @@ msgstr "Enter a name for the role."
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.name-taken"
-msgstr "Another role already has this name. Role names aren’t case-sensitive, and a system role’s name can’t be reused."
+msgstr "Another role already has this name. Role names aren't case-sensitive, and a system role's name can't be reused."
 
 #. Error under the name field. The placeholder is the limit.
 #. js-lingui-explicit-id
@@ -10026,17 +10056,17 @@ msgstr "This role grants no permissions."
 msgid "roles.not-found.description"
 msgstr "It may have been deleted, or it belongs to another tenant. Select a role from the list."
 
-#. Heading when the role in the address no longer exists or isn’t in this tenant.
+#. Heading when the role in the address no longer exists or isn't in this tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.not-found.title"
-msgstr "That role doesn’t exist"
+msgstr "That role doesn't exist"
 
-#. Description of a permission in the picker. The placeholder is the permission’s own sentence. The second sentence says the person choosing doesn’t hold it.
+#. Description of a permission in the picker. The placeholder is the permission's own sentence. The second sentence says the person choosing doesn't hold it.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.not-held-description"
-msgstr "{description} You don’t have this permission."
+msgstr "{description} You don't have this permission."
 
 #. Page heading and navigation name for the roles page.
 #. js-lingui-explicit-id
@@ -10068,7 +10098,7 @@ msgstr "No matches"
 msgid "roles.permissions-filter-placeholder"
 msgstr "Key or description"
 
-#. Shown above a role’s permissions when the page search narrows them.
+#. Shown above a role's permissions when the page search narrows them.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.permissions-filtered"
@@ -10252,7 +10282,7 @@ msgstr "Try again"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.save-failed"
-msgstr "Couldn’t save the role. {reason}"
+msgstr "Couldn't save the role. {reason}"
 
 #. Notification after a role is saved. The placeholder is the role name.
 #. js-lingui-explicit-id
@@ -10294,7 +10324,7 @@ msgstr "Custom roles"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.start-from-help"
-msgstr "Copies that role’s permissions into the list. Changing this replaces your current selection."
+msgstr "Copies that role's permissions into the list. Changing this replaces your current selection."
 
 #. Label of the field that picks an existing role to copy permissions from.
 #. js-lingui-explicit-id
@@ -10342,7 +10372,7 @@ msgstr "Everyday use of the tenant, and can create their own token."
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.read-only"
-msgstr "Can view most of the tenant and can’t change anything."
+msgstr "Can view most of the tenant and can't change anything."
 
 #. One-line summary of the Security manager system role. SBOM means software bill of materials.
 #. js-lingui-explicit-id
@@ -10360,7 +10390,7 @@ msgstr "System roles"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-note"
-msgstr "A system role can’t be edited. To grant different permissions, duplicate it as a custom role."
+msgstr "A system role can't be edited. To grant different permissions, duplicate it as a custom role."
 
 #. Name of the Admin system role.
 #. js-lingui-explicit-id
@@ -10416,17 +10446,17 @@ msgstr "{n, plural, one {# token} other {# tokens}}"
 msgid "roles.tokens"
 msgstr "Tokens"
 
-#. Shown when this server doesn’t report how many tokens have a role.
+#. Shown when this server doesn't report how many tokens have a role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.tokens-note"
-msgstr "Tokens with this role aren’t counted here."
+msgstr "Tokens with this role aren't counted here."
 
-#. Shown instead of a description for a permission this server doesn’t list.
+#. Shown instead of a description for a permission this server doesn't list.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.unknown-permission"
-msgstr "This permission isn’t in the permission list."
+msgstr "This permission isn't in the permission list."
 
 #. Label of the time a role was last changed.
 #. js-lingui-explicit-id
@@ -10438,7 +10468,7 @@ msgstr "Updated"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.write-without-read"
-msgstr "{n, plural, one {This role grants a write permission without the matching read permission, so it can change what it can’t see:} other {This role grants write permissions without the matching read permissions, so it can change what it can’t see:}}"
+msgstr "{n, plural, one {This role grants a write permission without the matching read permission, so it can change what it can't see:} other {This role grants write permissions without the matching read permissions, so it can change what it can't see:}}"
 
 #. Hint for the accessed filter in the package search box. A fragment shown next to the example accessed:<2026-01-01.
 #. js-lingui-explicit-id
@@ -10632,13 +10662,13 @@ msgstr "Version"
 msgid "security-advisories.adv-col-affected"
 msgstr "Affected versions"
 
-#. Column header: the advisory’s identifiers, for example GHSA and CVE ids.
+#. Column header: the advisory's identifiers, for example GHSA and CVE ids.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-col-id"
 msgstr "Identifiers"
 
-#. Column header: the advisory’s title as its source wrote it.
+#. Column header: the advisory's title as its source wrote it.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-col-name"
@@ -10650,7 +10680,7 @@ msgstr "Title"
 msgid "security-advisories.adv-col-severity"
 msgstr "Severity"
 
-#. Hidden column header over the buttons that open an advisory’s details.
+#. Hidden column header over the buttons that open an advisory's details.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-col-toggle"
@@ -10674,13 +10704,13 @@ msgstr "Not provided"
 msgid "security-advisories.adv-no-title"
 msgstr "No title"
 
-#. Accessible name of a button that closes an advisory’s details. The placeholder is an advisory identifier.
+#. Accessible name of a button that closes an advisory's details. The placeholder is an advisory identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-toggle-hide"
 msgstr "Hide details for {id}"
 
-#. Accessible name of a button that opens an advisory’s details. The placeholder is an advisory identifier.
+#. Accessible name of a button that opens an advisory's details. The placeholder is an advisory identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-toggle-show"
@@ -10996,13 +11026,13 @@ msgstr "Quarantined"
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.decisions-locked-body"
-msgstr "Automatic decisions by advisory aren’t part of this plan, so versions here have no decision. The advisories are still listed."
+msgstr "Automatic decisions by advisory aren't part of this plan, so versions here have no decision. The advisories are still listed."
 
 #. Title of a notice about the Decision column.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.decisions-locked-title"
-msgstr "Decisions aren’t shown"
+msgstr "Decisions aren't shown"
 
 #. Under the page heading. An advisory is a published security notice about a package version.
 #. js-lingui-explicit-id
@@ -11098,7 +11128,7 @@ msgstr "Reasons"
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-reasons-error"
-msgstr "Couldn’t load the reasons for this decision. Select Refresh list to try again."
+msgstr "Couldn't load the reasons for this decision. Select Refresh list to try again."
 
 #. Shown while the reasons for a decision load.
 #. js-lingui-explicit-id
@@ -11128,7 +11158,7 @@ msgstr "Security advisories | kurra"
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.empty-description"
-msgstr "No npm version in this tenant’s cache has an advisory on file. Versions from other ecosystems aren’t listed here."
+msgstr "No npm version in this tenant's cache has an advisory on file. Versions from other ecosystems aren't listed here."
 
 #. Title when no cached version has an advisory on file. Not a claim that any package is safe.
 #. js-lingui-explicit-id
@@ -11170,7 +11200,7 @@ msgstr "Advisory filters"
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.load-error-title"
-msgstr "Couldn’t load security advisories."
+msgstr "Couldn't load security advisories."
 
 #. How many cached package versions match the filters.
 #. js-lingui-explicit-id
@@ -11194,7 +11224,7 @@ msgstr "Viewing security advisories needs the governance:read permission in this
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.no-permission-title"
-msgstr "You don’t have access to security advisories"
+msgstr "You don't have access to security advisories"
 
 #. Severity shown when the advisory source gave none.
 #. js-lingui-explicit-id
@@ -11208,7 +11238,7 @@ msgstr "Unknown"
 msgid "security-advisories.not-evaluated"
 msgstr "Not evaluated"
 
-#. Label above a link to the package’s page.
+#. Label above a link to the package's page.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.open-package"

@@ -319,18 +319,18 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.adv-col-toggle",
         message: "Details",
         comment:
-          "Hidden column header over the buttons that open an advisory’s details.",
+          "Hidden column header over the buttons that open an advisory's details.",
       }),
       advColId: t({
         id: "security-advisories.adv-col-id",
         message: "Identifiers",
         comment:
-          "Column header: the advisory’s identifiers, for example GHSA and CVE ids.",
+          "Column header: the advisory's identifiers, for example GHSA and CVE ids.",
       }),
       advColName: t({
         id: "security-advisories.adv-col-name",
         message: "Title",
-        comment: "Column header: the advisory’s title as its source wrote it.",
+        comment: "Column header: the advisory's title as its source wrote it.",
       }),
       advColSeverity: t({
         id: "security-advisories.adv-col-severity",
@@ -347,14 +347,14 @@ export function useAdvisoriesMessages() {
           id: "security-advisories.adv-toggle-show",
           message: `Show details for ${{ id }}`,
           comment:
-            "Accessible name of a button that opens an advisory’s details. The placeholder is an advisory identifier.",
+            "Accessible name of a button that opens an advisory's details. The placeholder is an advisory identifier.",
         }),
       advToggleHide: (id: string) =>
         t({
           id: "security-advisories.adv-toggle-hide",
           message: `Hide details for ${{ id }}`,
           comment:
-            "Accessible name of a button that closes an advisory’s details. The placeholder is an advisory identifier.",
+            "Accessible name of a button that closes an advisory's details. The placeholder is an advisory identifier.",
         }),
       advFixedIn: (version: string) =>
         t({
@@ -461,16 +461,16 @@ export function useAdvisoriesMessages() {
       cvssNoBreakdown: (v: string | undefined) =>
         v
           ? t({
-              id: "security-advisories.cvss-no-breakdown-version",
-              message: `A breakdown is available only for CVSS 3.x vectors. This vector is CVSS ${{ v }}.`,
-              comment:
-                "The placeholder is a CVSS version such as 4.0. 3.x means 3.0 or 3.1.",
-            })
+            id: "security-advisories.cvss-no-breakdown-version",
+            message: `A breakdown is available only for CVSS 3.x vectors. This vector is CVSS ${{ v }}.`,
+            comment:
+              "The placeholder is a CVSS version such as 4.0. 3.x means 3.0 or 3.1.",
+          })
           : t({
-              id: "security-advisories.cvss-no-breakdown",
-              message: "A breakdown is available only for CVSS 3.x vectors.",
-              comment: "3.x means 3.0 or 3.1.",
-            }),
+            id: "security-advisories.cvss-no-breakdown",
+            message: "A breakdown is available only for CVSS 3.x vectors.",
+            comment: "3.x means 3.0 or 3.1.",
+          }),
       cvssNone: t({
         id: "security-advisories.cvss-none",
         message: "The advisory has no CVSS vector.",
@@ -531,7 +531,7 @@ export function useAdvisoriesMessages() {
         message: "Reasons",
         comment: "Label for why kurra reached the decision.",
       }),
-      /** Reasons or ids as one phrase, in the locale’s own list style. */
+      /** Reasons or ids as one phrase, in the locale's own list style. */
       reasonList: (items: readonly string[]) =>
         format.list(items, { type: "conjunction" }),
       detailNoVerdict: t({
@@ -548,7 +548,7 @@ export function useAdvisoriesMessages() {
       detailVerdictError: t({
         id: "security-advisories.detail-reasons-error",
         message:
-          "Couldn’t load the reasons for this decision. Select Refresh list to try again.",
+          "Couldn't load the reasons for this decision. Select Refresh list to try again.",
         comment: "Refresh list is the name of a button on the same page.",
       }),
       copyCoordinates: t({
@@ -560,7 +560,7 @@ export function useAdvisoriesMessages() {
       openPackage: t({
         id: "security-advisories.open-package",
         message: "Package page",
-        comment: "Label above a link to the package’s page.",
+        comment: "Label above a link to the package's page.",
       }),
       openPackageLabel: (pkg: string) =>
         t({
@@ -642,7 +642,7 @@ export function useAdvisoriesMessages() {
       // States.
       loadErrorTitle: t({
         id: "security-advisories.load-error-title",
-        message: "Couldn’t load security advisories.",
+        message: "Couldn't load security advisories.",
         comment: "Error shown in place of the table. A sentence on its own.",
       }),
       emptyTitle: t({
@@ -654,7 +654,7 @@ export function useAdvisoriesMessages() {
       emptyDescription: t({
         id: "security-advisories.empty-description",
         message:
-          "No npm version in this tenant’s cache has an advisory on file. Versions from other ecosystems aren’t listed here.",
+          "No npm version in this tenant's cache has an advisory on file. Versions from other ecosystems aren't listed here.",
         comment:
           "Body when the list is empty. A tenant is a team or business unit with its own registries.",
       }),
@@ -675,21 +675,21 @@ export function useAdvisoriesMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-              id: "security-advisories.result-announcement-more",
-              message: plural(count, {
-                one: "# version shown. More are available.",
-                other: "# versions shown. More are available.",
-              }),
-              comment: "Announced to screen readers after the list loads.",
-            })
-          : t({
-              id: "security-advisories.result-announcement",
-              message: plural(count, {
-                one: "# version shown.",
-                other: "# versions shown.",
-              }),
-              comment: "Announced to screen readers after the list loads.",
+            id: "security-advisories.result-announcement-more",
+            message: plural(count, {
+              one: "# version shown. More are available.",
+              other: "# versions shown. More are available.",
             }),
+            comment: "Announced to screen readers after the list loads.",
+          })
+          : t({
+            id: "security-advisories.result-announcement",
+            message: plural(count, {
+              one: "# version shown.",
+              other: "# versions shown.",
+            }),
+            comment: "Announced to screen readers after the list loads.",
+          }),
       rangeLabel: t({
         id: "security-advisories.range-label",
         message: "Advisory list pages",
@@ -697,13 +697,13 @@ export function useAdvisoriesMessages() {
       }),
       decisionsLockedTitle: t({
         id: "security-advisories.decisions-locked-title",
-        message: "Decisions aren’t shown",
+        message: "Decisions aren't shown",
         comment: "Title of a notice about the Decision column.",
       }),
       decisionsLockedBody: t({
         id: "security-advisories.decisions-locked-body",
         message:
-          "Automatic decisions by advisory aren’t part of this plan, so versions here have no decision. The advisories are still listed.",
+          "Automatic decisions by advisory aren't part of this plan, so versions here have no decision. The advisories are still listed.",
         comment:
           "Body of the notice. A plan is what an organization may use: Free, Team or Enterprise.",
       }),
@@ -711,7 +711,7 @@ export function useAdvisoriesMessages() {
       // Access.
       noPermissionTitle: t({
         id: "security-advisories.no-permission-title",
-        message: "You don’t have access to security advisories",
+        message: "You don't have access to security advisories",
         comment: "Title shown when the person lacks the permission.",
       }),
       noPermissionDescription: t({

@@ -112,7 +112,7 @@ export function useCodeInputMessages(): CodeInputMessages {
           case "unterminated":
             return t({
               id: "code-input.json-detail-unterminated",
-              message: "the string isn’t closed",
+              message: "the string isn't closed",
               comment:
                 "Lowercase phrase after the line and column of a JSON error: a string has no closing quote.",
             });

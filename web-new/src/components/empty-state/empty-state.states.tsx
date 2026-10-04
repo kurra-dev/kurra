@@ -10,7 +10,7 @@ const MASK = ['[data-slot="empty-state-icon"] > svg.lucide'];
 const WIDTHS = [360, 840, 1280];
 const common = { widths: WIDTHS, mask: MASK };
 
-const noop = () => {};
+const noop = () => { };
 
 // Scaffolding: the specimen grid stretches every cell to the tallest cell of its row, so the cell
 // heights (from the reference capture sidecars) are reproduced as a min-height on the cell per stage width.
@@ -144,7 +144,7 @@ export const states = defineStates([
         <EmptyState
           variant="locked"
           title="Custom roles require Enterprise"
-          description="Your plan doesn’t include custom roles. System roles stay available."
+          description="Your plan doesn't include custom roles. System roles stay available."
           feature="Custom roles"
           licenseNeed="Enterprise"
           action={{ label: "Compare plans", href: "/plans" }}

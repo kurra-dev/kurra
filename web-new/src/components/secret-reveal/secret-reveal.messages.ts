@@ -85,7 +85,7 @@ export function useSecretRevealMessages(): SecretRevealMessages {
         }),
       copyFailed: t({
         id: "secret-reveal.copy-failed",
-        message: "Couldn’t copy. Reveal the value and copy it manually.",
+        message: "Couldn't copy. Reveal the value and copy it manually.",
         comment:
           "Error shown when the clipboard can't be written. The value is the secret on this screen.",
       }),
@@ -105,20 +105,20 @@ export function useSecretRevealMessages(): SecretRevealMessages {
         byKind(kind, {
           token: t({
             id: "secret-reveal.acknowledge-label-token",
-            message: "I’ve copied this token and stored it securely",
+            message: "I've copied this token and stored it securely",
             comment:
               "Checkbox label the reader selects to confirm, written in the first person.",
           }),
           "upstream-credential": t({
             id: "secret-reveal.acknowledge-label-upstream-credential",
             message:
-              "I’ve copied this upstream credential and stored it securely",
+              "I've copied this upstream credential and stored it securely",
             comment:
               "Checkbox label the reader selects to confirm, written in the first person.",
           }),
           "signing-key": t({
             id: "secret-reveal.acknowledge-label-signing-key",
-            message: "I’ve copied this signing key and stored it securely",
+            message: "I've copied this signing key and stored it securely",
             comment:
               "Checkbox label the reader selects to confirm, written in the first person.",
           }),
@@ -141,21 +141,21 @@ export function useSecretRevealMessages(): SecretRevealMessages {
           token: t({
             id: "secret-reveal.dismiss-warning-token",
             message:
-              "This token can’t be shown again. Select the checkbox to confirm before closing.",
+              "This token can't be shown again. Select the checkbox to confirm before closing.",
             comment:
               "Warning shown when the reader tries to close the dialog without confirming.",
           }),
           "upstream-credential": t({
             id: "secret-reveal.dismiss-warning-upstream-credential",
             message:
-              "This upstream credential can’t be shown again. Select the checkbox to confirm before closing.",
+              "This upstream credential can't be shown again. Select the checkbox to confirm before closing.",
             comment:
               "Warning shown when the reader tries to close the dialog without confirming.",
           }),
           "signing-key": t({
             id: "secret-reveal.dismiss-warning-signing-key",
             message:
-              "This signing key can’t be shown again. Select the checkbox to confirm before closing.",
+              "This signing key can't be shown again. Select the checkbox to confirm before closing.",
             comment:
               "Warning shown when the reader tries to close the dialog without confirming.",
           }),
@@ -167,14 +167,14 @@ export function useSecretRevealMessages(): SecretRevealMessages {
       }),
       downloadedReason: t({
         id: "secret-reveal.downloaded-reason",
-        message: "Already downloaded. It can’t be downloaded again.",
+        message: "Already downloaded. It can't be downloaded again.",
         comment:
           "Why the Download button isn't available after the signing key was saved once.",
       }),
       storedConfirmation: t({
         id: "secret-reveal.stored-confirmation",
         message:
-          "kurra stored the upstream credential. It can’t be shown again. To change it, replace it.",
+          "kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
         comment:
           "Confirmation that replaces the one-time notice when the upstream credential was saved but is not shown.",
       }),

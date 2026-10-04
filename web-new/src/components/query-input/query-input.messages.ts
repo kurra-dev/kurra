@@ -67,21 +67,21 @@ export function useQueryInputMessages(): QueryInputMessages {
       unknownFilter: (chip) =>
         t({
           id: "query-input.unknown-filter",
-          message: `${chip} isn’t a filter, so it’s searched as text.`,
+          message: `${chip} isn't a filter, so it's searched as text.`,
           comment:
             "Warning under the search box. The placeholder is a word the person typed in the form key:value that isn't a known filter.",
         }),
       negationUnsupported: (chip, label) =>
         t({
           id: "query-input.negation-unsupported",
-          message: `${label} can’t be excluded, so ${chip} is searched as text.`,
+          message: `${label} can't be excluded, so ${chip} is searched as text.`,
           comment:
             "Warning under the search box when a filter is written with a leading minus but doesn't support exclusion. The first placeholder is the filter's name, for example Size. The second is what was typed, for example -size:1mb.",
         }),
       invalidValue: (chip, label) =>
         t({
           id: "query-input.invalid-value",
-          message: `${chip} isn’t valid for ${label}, so it’s searched as text.`,
+          message: `${chip} isn't valid for ${label}, so it's searched as text.`,
           comment:
             "Warning under the search box when a filter's value can't be used. The first placeholder is what was typed, for example size:abc. The second is the filter's name, for example Size.",
         }),

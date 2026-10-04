@@ -27,7 +27,7 @@ import { QueryInput, type QueryInputProps, type QueryQualifier } from "./index";
 const SLASH = { form: "key", key: { char: "/" } } as const;
 const registry: KbdRegistrySource = {
   resolve: (id) => (id === "focus-search" ? SLASH : null),
-  subscribe: () => () => {},
+  subscribe: () => () => { },
 };
 
 const QUALIFIERS: QueryQualifier[] = [
@@ -42,8 +42,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
   modalCount.value = 0;
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   // V15 [CC-45]: no console.error during any case.
@@ -327,7 +327,7 @@ describe("QueryInput", () => {
     expect(chip).toHaveAttribute("data-invalid");
     expect(chip.querySelector("svg")).not.toBeNull();
     expect(
-      screen.getByText("foo:bar isn’t a filter, so it’s searched as text."),
+      screen.getByText("foo:bar isn't a filter, so it's searched as text."),
     ).toBeInTheDocument();
     expect(box().getAttribute("aria-describedby")).toBeTruthy();
     expect(await axe(container)).toHaveNoViolations();
@@ -338,12 +338,12 @@ describe("QueryInput", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(
       screen.getByText(
-        "Size can’t be excluded, so -size:1mb is searched as text.",
+        "Size can't be excluded, so -size:1mb is searched as text.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "size:abc isn’t valid for Size, so it’s searched as text.",
+        "size:abc isn't valid for Size, so it's searched as text.",
       ),
     ).toBeInTheDocument();
     expect(box()).toHaveValue("https://example.com");

@@ -165,7 +165,7 @@ describe("AdvisoryTable", () => {
     expect(screen.getByLabelText(t.cvssScoreOutOf("6.1"))).toHaveTextContent(
       "6.1",
     );
-    // The rating beside the score says Moderate, never the CVSS standard’s word Medium.
+    // The rating beside the score says Moderate, never the CVSS standard's word Medium.
     const detail = document.querySelector<HTMLElement>(
       '[data-slot="advisory-detail"]',
     )!;

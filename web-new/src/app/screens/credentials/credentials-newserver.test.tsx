@@ -164,17 +164,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -393,7 +393,7 @@ describe("Credentials on a newer server: verify", () => {
       }),
     );
     expect(
-      await within(drawer).findByText("Couldn’t reach the upstream"),
+      await within(drawer).findByText("Couldn't reach the upstream"),
     ).toBeInTheDocument();
     expect(drawer).not.toHaveTextContent(/HTTP status \d/);
   });
@@ -579,7 +579,7 @@ describe("Credentials on a newer server: delete", () => {
       }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "Can’t delete hub-login",
+      name: "Can't delete hub-login",
     });
     expect(blocked).toHaveTextContent(
       "2 mirrors still use this upstream credential",
@@ -607,7 +607,7 @@ describe("Credentials on a newer server: delete", () => {
       }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "Can’t delete ghcr-token",
+      name: "Can't delete ghcr-token",
     });
     expect(blocked).toHaveTextContent(
       "(removed|Removed)".replace("|", "") ? "Removed" : "",

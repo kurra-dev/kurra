@@ -78,7 +78,7 @@ export function useComboboxMessages(): ComboboxMessages {
       revertedAnnouncement: t({
         id: "combobox.reverted-announcement",
         message:
-          "That text doesn’t match an option. Choose a value from the list.",
+          "That text doesn't match an option. Choose a value from the list.",
         comment:
           "Announced to screen readers when typed text that isn't an option is replaced by the previous value.",
       }),

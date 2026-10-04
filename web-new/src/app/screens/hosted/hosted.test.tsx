@@ -162,17 +162,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -367,7 +367,7 @@ describe("Hosted: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can’t view hosted registries"),
+      await screen.findByText("You can't view hosted registries"),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
   });
@@ -376,7 +376,7 @@ describe("Hosted: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 403 } }));
     renderPage();
     expect(
-      await screen.findByText("You can’t view hosted registries"),
+      await screen.findByText("You can't view hosted registries"),
     ).toBeInTheDocument();
   });
 
@@ -384,7 +384,7 @@ describe("Hosted: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 500 } }));
     const first = renderPage();
     expect(
-      await screen.findByText(/Couldn’t load hosted registries\./, undefined, {
+      await screen.findByText(/Couldn't load hosted registries\./, undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
@@ -397,7 +397,7 @@ describe("Hosted: states", () => {
     renderPage(admin, { state: "active,removed" });
     expect(
       await screen.findByText(
-        "Couldn’t load hosted registries in these statuses: Removed.",
+        "Couldn't load hosted registries in these statuses: Removed.",
         undefined,
         { timeout: 5000 },
       ),
@@ -442,7 +442,7 @@ describe("Hosted: create", () => {
     const dialog = await openCreate(user);
     expect(
       within(dialog).getByText(
-        /You can’t change the slug, and kurra never reuses it/,
+        /You can't change the slug, and kurra never reuses it/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -576,7 +576,7 @@ describe("Hosted: create", () => {
     await second.user.type(within(dialog).getByLabelText(/^Slug/), "fresh");
     await submit(second.user, dialog);
     expect(
-      await within(dialog).findByText(/Your plan doesn’t include this/),
+      await within(dialog).findByText(/Your plan doesn't include this/),
     ).toBeInTheDocument();
   });
 
@@ -656,7 +656,7 @@ describe("Hosted: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { registry: "nope" });
     expect(
-      await screen.findByText("Couldn’t find that hosted registry"),
+      await screen.findByText("Couldn't find that hosted registry"),
     ).toBeInTheDocument();
   });
 });
@@ -893,7 +893,7 @@ describe("Hosted: edit", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await within(dialog).findByText(/Your plan doesn’t include this/),
+      await within(dialog).findByText(/Your plan doesn't include this/),
     ).toBeInTheDocument();
   });
 });
@@ -964,7 +964,7 @@ describe("Hosted: remove, restore and purge", () => {
     expect(dialog).toHaveTextContent(
       "Its names stay on the previously published names",
     );
-    expect(dialog).toHaveTextContent("You can’t undo this");
+    expect(dialog).toHaveTextContent("You can't undo this");
     await user.type(within(dialog).getByRole("textbox"), "Old wheels");
     await user.click(
       within(dialog).getByRole("button", { name: "Purge content" }),
@@ -991,7 +991,7 @@ describe("Hosted: remove, restore and purge", () => {
       within(dialog).getByRole("button", { name: "Remove hosted registry" }),
     );
     expect(
-      await within(dialog).findByText(/Couldn’t remove Images/),
+      await within(dialog).findByText(/Couldn't remove Images/),
     ).toBeInTheDocument();
   });
 });
@@ -1059,7 +1059,7 @@ describe("Hosted: ever-hosted names", () => {
     stubRegistriesApi(world());
     const second = renderPage(viewer, { tab: "names" });
     expect(
-      await screen.findByText("You can’t view previously published names"),
+      await screen.findByText("You can't view previously published names"),
     ).toBeInTheDocument();
     second.unmount();
 
@@ -1067,7 +1067,7 @@ describe("Hosted: ever-hosted names", () => {
     renderPage(admin, { tab: "names" });
     expect(
       await screen.findByText(
-        /Couldn’t load previously published names\./,
+        /Couldn't load previously published names\./,
         undefined,
         { timeout: 5000 },
       ),

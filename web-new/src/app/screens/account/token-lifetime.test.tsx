@@ -64,7 +64,7 @@ describe("token lifetime field", () => {
     ).toEqual({ days: "Enter at most 1 day." });
   });
 
-  it("maps a server rejection to the field in kurra’s own words", () => {
+  it("maps a server rejection to the field in kurra's own words", () => {
     const rejected = new APIError(422, "validation_error", "too long", [
       { field: "expires_in_days", message: "must be at most 90" },
     ]);
@@ -115,7 +115,7 @@ describe("token lifetime field", () => {
     );
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(
-      "Optional. Leave blank for a token that doesn’t expire.",
+      "Optional. Leave blank for a token that doesn't expire.",
     );
   });
 });

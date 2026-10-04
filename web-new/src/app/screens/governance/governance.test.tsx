@@ -29,7 +29,7 @@ const t = {
   cleared: (name: string) => `Cleared the decision on ${name}`,
   blocked: (name: string) => `Blocked ${name}`,
   clearFailed: (name: string, reason: string) =>
-    `Couldn’t clear the decision on ${name}. ${reason}`,
+    `Couldn't clear the decision on ${name}. ${reason}`,
   searchLabel: "Search manual decisions",
   searchChip: (q: string) => `Search: ${q}`,
   chip: (label: string, value: string) => `${label}: ${value}`,
@@ -40,10 +40,10 @@ const t = {
   detailScopeOne: (v: string) => `Version ${v}`,
   bulkClear: "Clear",
   bulkBlock: "Block",
-  bulkFailed: (reason: string) => `Some decisions weren’t changed. ${reason}`,
+  bulkFailed: (reason: string) => `Some decisions weren't changed. ${reason}`,
   bulkBatchFailed: (reason: string) => `No decisions were changed. ${reason}`,
-  validation: "Some values aren’t valid. Correct them, then try again.",
-  lockedTitle: "Governance isn’t in your plan",
+  validation: "Some values aren't valid. Correct them, then try again.",
+  lockedTitle: "Governance isn't in your plan",
   lockedAction: "Contact sales",
   noPermissionTitle: "You need access to view governance",
 };
@@ -154,9 +154,9 @@ function stubApi(world: World = {}) {
         return json(
           world.batch
             ? {
-                data: list,
-                meta: { total: list.length, has_more: false, batch: true },
-              }
+              data: list,
+              meta: { total: list.length, has_more: false, batch: true },
+            }
             : { data: list },
         );
       }
@@ -803,7 +803,7 @@ describe("states", () => {
     stubApi({ failList: 2 });
     const { user } = renderPage();
     expect(
-      await screen.findByText(/^Couldn’t load manual decisions\./),
+      await screen.findByText(/^Couldn't load manual decisions\./),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("left-pad")).toBeInTheDocument();

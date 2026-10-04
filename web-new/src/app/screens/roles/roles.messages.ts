@@ -71,7 +71,7 @@ export function useRolesMessages() {
       }),
       read_only: t({
         id: "roles.system-blurb.read-only",
-        message: "Can view most of the tenant and can’t change anything.",
+        message: "Can view most of the tenant and can't change anything.",
         comment: "One-line summary of the Read only system role.",
       }),
       auditor: t({
@@ -112,7 +112,7 @@ export function useRolesMessages() {
         id: "roles.create-no-write",
         message: "Creating a role needs the roles:write permission.",
         comment:
-          "Reason the Create role button isn’t available. roles:write is a permission key and stays untranslated.",
+          "Reason the Create role button isn't available. roles:write is a permission key and stays untranslated.",
       }),
 
       // Gates and page states.
@@ -142,7 +142,7 @@ export function useRolesMessages() {
       }),
       lockedTitle: t({
         id: "roles.locked.title",
-        message: "Custom roles aren’t in your plan",
+        message: "Custom roles aren't in your plan",
         comment: "Heading of the state shown when the plan lacks custom roles.",
       }),
       lockedDescription: t({
@@ -165,14 +165,14 @@ export function useRolesMessages() {
       )}`,
       loadError: t({
         id: "roles.load-error",
-        message: "Couldn’t load roles",
+        message: "Couldn't load roles",
         comment: "Heading of the error shown when the role list fails to load.",
       }),
       entitlementError: t({
         id: "roles.entitlement-error",
-        message: "Couldn’t check your plan",
+        message: "Couldn't check your plan",
         comment:
-          "Heading of the error shown when kurra can’t tell whether the plan includes custom roles.",
+          "Heading of the error shown when kurra can't tell whether the plan includes custom roles.",
       }),
       retry: t({
         id: "roles.retry",
@@ -221,19 +221,19 @@ export function useRolesMessages() {
       memberCount: (n: number, atLeast: boolean) =>
         atLeast
           ? t({
-              id: "roles.member-count-at-least",
-              message: plural(n, {
-                one: "At least # member",
-                other: "At least # members",
-              }),
-              comment:
-                "Lower bound on how many members have a role, when the count stopped at a page limit.",
-            })
-          : t({
-              id: "roles.member-count",
-              message: plural(n, { one: "# member", other: "# members" }),
-              comment: "Number of members who have a role.",
+            id: "roles.member-count-at-least",
+            message: plural(n, {
+              one: "At least # member",
+              other: "At least # members",
             }),
+            comment:
+              "Lower bound on how many members have a role, when the count stopped at a page limit.",
+          })
+          : t({
+            id: "roles.member-count",
+            message: plural(n, { one: "# member", other: "# members" }),
+            comment: "Number of members who have a role.",
+          }),
       noRoleMatchTitle: t({
         id: "roles.no-match.title",
         message: "No matches",
@@ -278,7 +278,7 @@ export function useRolesMessages() {
       systemNote: t({
         id: "roles.system-note",
         message:
-          "A system role can’t be edited. To grant different permissions, duplicate it as a custom role.",
+          "A system role can't be edited. To grant different permissions, duplicate it as a custom role.",
         comment: "Note shown on the detail of a built-in role.",
       }),
       detailEmptyTitle: t({
@@ -293,9 +293,9 @@ export function useRolesMessages() {
       }),
       notFoundTitle: t({
         id: "roles.not-found.title",
-        message: "That role doesn’t exist",
+        message: "That role doesn't exist",
         comment:
-          "Heading when the role in the address no longer exists or isn’t in this tenant.",
+          "Heading when the role in the address no longer exists or isn't in this tenant.",
       }),
       notFoundDescription: t({
         id: "roles.not-found.description",
@@ -312,19 +312,19 @@ export function useRolesMessages() {
         id: "roles.edit-no-write",
         message: "Editing a role needs the roles:write permission.",
         comment:
-          "Reason the Edit role button isn’t available. roles:write is a permission key and stays untranslated.",
+          "Reason the Edit role button isn't available. roles:write is a permission key and stays untranslated.",
       }),
       duplicate: t({
         id: "roles.duplicate",
         message: "Duplicate role",
         comment:
-          "Button that opens the create form filled with this role’s permissions.",
+          "Button that opens the create form filled with this role's permissions.",
       }),
       duplicateNoWrite: t({
         id: "roles.duplicate-no-write",
         message: "Duplicating a role needs the roles:write permission.",
         comment:
-          "Reason the Duplicate role button isn’t available. roles:write is a permission key and stays untranslated.",
+          "Reason the Duplicate role button isn't available. roles:write is a permission key and stays untranslated.",
       }),
       delete: t({
         id: "roles.delete",
@@ -335,35 +335,35 @@ export function useRolesMessages() {
         id: "roles.delete-no-write",
         message: "Deleting a role needs the roles:write permission.",
         comment:
-          "Reason the Delete role item isn’t available. roles:write is a permission key and stays untranslated.",
+          "Reason the Delete role item isn't available. roles:write is a permission key and stays untranslated.",
       }),
       deleteInUse: (members: number, tokens: number) => {
         if (members > 0 && tokens > 0)
           return t({
             id: "roles.delete-in-use.both",
-            message: `${plural(members, { one: "# member", other: "# members" })} and ${plural(tokens, { one: "# token", other: "# tokens" })} have this role, so it can’t be deleted. Give the members another role first.`,
+            message: `${plural(members, { one: "# member", other: "# members" })} and ${plural(tokens, { one: "# token", other: "# tokens" })} have this role, so it can't be deleted. Give the members another role first.`,
             comment:
-              "Reason Delete role isn’t available. Both placeholders are counts with their noun.",
+              "Reason Delete role isn't available. Both placeholders are counts with their noun.",
           });
         if (tokens > 0)
           return t({
             id: "roles.delete-in-use.tokens",
             message: plural(tokens, {
-              one: "# token has this role, so it can’t be deleted.",
-              other: "# tokens have this role, so it can’t be deleted.",
+              one: "# token has this role, so it can't be deleted.",
+              other: "# tokens have this role, so it can't be deleted.",
             }),
             comment:
-              "Reason Delete role isn’t available when only tokens have the role.",
+              "Reason Delete role isn't available when only tokens have the role.",
           });
         return t({
           id: "roles.delete-in-use.members",
           message: plural(members, {
-            one: "# member has this role, so it can’t be deleted. Give them another role first.",
+            one: "# member has this role, so it can't be deleted. Give them another role first.",
             other:
-              "# members have this role, so it can’t be deleted. Give them another role first.",
+              "# members have this role, so it can't be deleted. Give them another role first.",
           }),
           comment:
-            "Reason Delete role isn’t available when only members have the role.",
+            "Reason Delete role isn't available when only members have the role.",
         });
       },
       moreActions: t({
@@ -400,9 +400,9 @@ export function useRolesMessages() {
         }),
       tokensNote: t({
         id: "roles.tokens-note",
-        message: "Tokens with this role aren’t counted here.",
+        message: "Tokens with this role aren't counted here.",
         comment:
-          "Shown when this server doesn’t report how many tokens have a role.",
+          "Shown when this server doesn't report how many tokens have a role.",
       }),
       noPermissions: t({
         id: "roles.no-permissions",
@@ -422,7 +422,7 @@ export function useRolesMessages() {
             other: "Showing # permissions that match your search.",
           }),
           comment:
-            "Shown above a role’s permissions when the page search narrows them.",
+            "Shown above a role's permissions when the page search narrows them.",
         }),
       permissionsFilterPlaceholder: t({
         id: "roles.permissions-filter-placeholder",
@@ -451,16 +451,16 @@ export function useRolesMessages() {
       }),
       unknownPermission: t({
         id: "roles.unknown-permission",
-        message: "This permission isn’t in the permission list.",
+        message: "This permission isn't in the permission list.",
         comment:
-          "Shown instead of a description for a permission this server doesn’t list.",
+          "Shown instead of a description for a permission this server doesn't list.",
       }),
       notHeldDescription: (description: string) =>
         t({
           id: "roles.not-held-description",
-          message: `${{ description }} You don’t have this permission.`,
+          message: `${{ description }} You don't have this permission.`,
           comment:
-            "Description of a permission in the picker. The placeholder is the permission’s own sentence. The second sentence says the person choosing doesn’t hold it.",
+            "Description of a permission in the picker. The placeholder is the permission's own sentence. The second sentence says the person choosing doesn't hold it.",
         }),
 
       // Form.
@@ -485,7 +485,7 @@ export function useRolesMessages() {
       editDescription: t({
         id: "roles.edit-description",
         message:
-          "Saving replaces the role’s permissions. The change applies to every member and token that has this role.",
+          "Saving replaces the role's permissions. The change applies to every member and token that has this role.",
         comment: "Description under the edit form heading.",
       }),
       tenantScope: (tenant: string) =>
@@ -513,7 +513,7 @@ export function useRolesMessages() {
       nameDescription: t({
         id: "roles.name-description",
         message:
-          "Must be unique in this tenant and different from every system role. Names aren’t case-sensitive.",
+          "Must be unique in this tenant and different from every system role. Names aren't case-sensitive.",
         comment: "Help text under the role name field.",
       }),
       descriptionLabel: t({
@@ -535,7 +535,7 @@ export function useRolesMessages() {
       startFromHelp: t({
         id: "roles.start-from-help",
         message:
-          "Copies that role’s permissions into the list. Changing this replaces your current selection.",
+          "Copies that role's permissions into the list. Changing this replaces your current selection.",
         comment: "Help text under the Start from field.",
       }),
       startFromBlank: t({
@@ -568,7 +568,7 @@ export function useRolesMessages() {
       nameTaken: t({
         id: "roles.name-taken",
         message:
-          "Another role already has this name. Role names aren’t case-sensitive, and a system role’s name can’t be reused.",
+          "Another role already has this name. Role names aren't case-sensitive, and a system role's name can't be reused.",
         comment: "Error under the name field when the name is in use.",
       }),
       pickerLegend: t({
@@ -620,21 +620,21 @@ export function useRolesMessages() {
           id: "roles.group-summary",
           message: `${{ selected: format.number(selected) }} of ${{ total: format.number(total) }}`,
           comment:
-            "Next to a permission group’s name: chosen permissions out of all in the group.",
+            "Next to a permission group's name: chosen permissions out of all in the group.",
         }),
       diffNone: (against: string | null) =>
         against === null
           ? t({
-              id: "roles.diff-none-saved",
-              message: "No differences from the saved role.",
-              comment: "Shown in the edit form when nothing has changed.",
-            })
+            id: "roles.diff-none-saved",
+            message: "No differences from the saved role.",
+            comment: "Shown in the edit form when nothing has changed.",
+          })
           : t({
-              id: "roles.diff-none-template",
-              message: `No differences from ${{ against }}.`,
-              comment:
-                "Shown in the create form. The placeholder is the name of the role the permissions started from.",
-            }),
+            id: "roles.diff-none-template",
+            message: `No differences from ${{ against }}.`,
+            comment:
+              "Shown in the create form. The placeholder is the name of the role the permissions started from.",
+          }),
       diffChanged: (against: string | null, added: number, removed: number) => {
         const a = format.number(added);
         const r = format.number(removed);
@@ -685,9 +685,9 @@ export function useRolesMessages() {
         t({
           id: "roles.write-without-read",
           message: plural(n, {
-            one: "This role grants a write permission without the matching read permission, so it can change what it can’t see:",
+            one: "This role grants a write permission without the matching read permission, so it can change what it can't see:",
             other:
-              "This role grants write permissions without the matching read permissions, so it can change what it can’t see:",
+              "This role grants write permissions without the matching read permissions, so it can change what it can't see:",
           }),
           comment:
             "Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.",
@@ -696,16 +696,16 @@ export function useRolesMessages() {
         t({
           id: "roles.beyond-yours",
           message: plural(n, {
-            one: "You don’t have this permission, and kurra refuses to save a role that grants it:",
+            one: "You don't have this permission, and kurra refuses to save a role that grants it:",
             other:
-              "You don’t have these permissions, and kurra refuses to save a role that grants them:",
+              "You don't have these permissions, and kurra refuses to save a role that grants them:",
           }),
           comment:
             "Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.",
         }),
       escalationTitle: t({
         id: "roles.escalation-title",
-        message: "You can’t grant permissions you don’t have",
+        message: "You can't grant permissions you don't have",
         comment:
           "Heading of the error shown when the server refuses a role that grants permissions the person lacks.",
       }),
@@ -722,14 +722,14 @@ export function useRolesMessages() {
         }),
       escalationSummary: t({
         id: "roles.escalation-summary",
-        message: "The role grants permissions you don’t have.",
+        message: "The role grants permissions you don't have.",
         comment:
           "Error summary at the top of the form when the server refuses a role for granting permissions the person lacks.",
       }),
       saveFailed: (reason: string) =>
         t({
           id: "roles.save-failed",
-          message: `Couldn’t save the role. ${{ reason }}`,
+          message: `Couldn't save the role. ${{ reason }}`,
           comment:
             "Error in the role form. The placeholder is a sentence saying why and what to do.",
         }),
@@ -775,14 +775,14 @@ export function useRolesMessages() {
       deleteFailed: (name: string, reason: string) =>
         t({
           id: "roles.delete-failed",
-          message: `Couldn’t delete ${{ name }}. ${{ reason }}`,
+          message: `Couldn't delete ${{ name }}. ${{ reason }}`,
           comment:
             "Error in the delete confirmation. The first placeholder is the role name, the second a sentence saying why and what to do.",
         }),
       deleteInUseServer: t({
         id: "roles.delete-in-use-server",
         message:
-          "A member or token still has this role, so it can’t be deleted. Give any members another role, then try again.",
+          "A member or token still has this role, so it can't be deleted. Give any members another role, then try again.",
         comment:
           "Error in the delete confirmation when the server refuses because the role is still in use.",
       }),

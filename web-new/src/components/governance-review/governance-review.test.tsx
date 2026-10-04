@@ -38,8 +38,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   toast.clear();
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(async () => {
   cleanup();
@@ -178,7 +178,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => {},
+      undo: async () => { },
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -294,7 +294,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => {},
+      undo: async () => { },
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -324,7 +324,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => {},
+      undo: async () => { },
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -518,7 +518,7 @@ describe("governance-review", () => {
     await user.click(approve());
     await waitFor(() => expect(inlineAlert()).not.toBeNull());
     expect(inlineAlert()).toHaveTextContent(
-      "Couldn’t save the decision. Try again.",
+      "Couldn't save the decision. Try again.",
     );
     expect(onError).toHaveBeenCalled();
   });
@@ -579,7 +579,7 @@ describe("governance-review", () => {
 
   it("V16 GVR-09 [unit] an outcome needs activityHref and undo; the Toast link uses activityHref", async () => {
     // @ts-expect-error activityHref is required
-    const noHref: GovernanceOutcome = { ok: true, undo: async () => {} };
+    const noHref: GovernanceOutcome = { ok: true, undo: async () => { } };
     // @ts-expect-error undo is required
     const noUndo: GovernanceOutcome = { ok: true, activityHref: "/x" };
     void noHref;
@@ -589,7 +589,7 @@ describe("governance-review", () => {
       onDecide: async () => ({
         ok: true,
         activityHref: "/organization/activity?entry=42",
-        undo: async () => {},
+        undo: async () => { },
       }),
     });
     await inputText(user);

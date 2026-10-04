@@ -72,8 +72,8 @@ function stubClipboard(reject = rejecting) {
 
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
   stubClipboard(false);
 });
 afterEach(() => {
@@ -125,8 +125,8 @@ function step(
         expiry: "Expires in 90 days",
       }}
       snippets={six}
-      onDone={() => {}}
-      onCleared={() => {}}
+      onDone={() => { }}
+      onCleared={() => { }}
       dismissGuard={guard}
       {...(over as object)}
     />
@@ -315,7 +315,7 @@ describe("secret-reveal", () => {
     await user.click(copy());
     expect(
       await screen.findByText(
-        "Couldn’t copy. Reveal the value and copy it manually.",
+        "Couldn't copy. Reveal the value and copy it manually.",
       ),
     ).toBeInTheDocument();
     expect(document.title).not.toContain(REST);
@@ -351,7 +351,7 @@ describe("secret-reveal", () => {
   it("V10 OSR-06 [keyboard][unit]: a dismiss attempt unacknowledged moves focus to the checkbox with a warning strip and no second dialog", async () => {
     const guard = makeGuard();
     const { user } = renderWithProviders(step({}, guard));
-    expect(screen.queryByText(/can’t be shown again/)).toBeNull();
+    expect(screen.queryByText(/can't be shown again/)).toBeNull();
     let blocked = false;
     act(() => {
       blocked = guard.ask();
@@ -359,7 +359,7 @@ describe("secret-reveal", () => {
     expect(blocked).toBe(true);
     expect(checkbox()).toHaveFocus();
     const warning = screen.getByText(
-      "This token can’t be shown again. Select the checkbox to confirm before closing.",
+      "This token can't be shown again. Select the checkbox to confirm before closing.",
     );
     expect(warning.closest("[data-slot=inline-alert]")).toHaveAttribute(
       "data-tone",
@@ -370,7 +370,7 @@ describe("secret-reveal", () => {
     );
     expect(screen.queryAllByRole("dialog")).toHaveLength(0);
     await user.click(checkbox());
-    expect(screen.queryByText(/can’t be shown again/)).toBeNull();
+    expect(screen.queryByText(/can't be shown again/)).toBeNull();
     let again = true;
     act(() => {
       again = guard.ask();
@@ -397,14 +397,14 @@ describe("secret-reveal", () => {
           expiry: "Expires in 90 days",
         }}
         snippets={six}
-        onCleared={() => {}}
+        onCleared={() => { }}
       />,
     );
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await waitFor(() => expect(copy()).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(checkbox()).toHaveFocus();
-    expect(screen.getByText(/can’t be shown again/)).toBeInTheDocument();
+    expect(screen.getByText(/can't be shown again/)).toBeInTheDocument();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(onOpenChange).not.toHaveBeenCalled();
 
@@ -592,7 +592,7 @@ describe("secret-reveal", () => {
     expect(line).not.toContain(REST);
     token.unmount();
     const key = renderWithProviders(
-      step({ kind: "signing-key", onDownload: () => {}, snippets: undefined }),
+      step({ kind: "signing-key", onDownload: () => { }, snippets: undefined }),
     );
     expect(screen.getAllByText(line)).toHaveLength(1);
     key.unmount();
@@ -628,7 +628,7 @@ describe("secret-reveal", () => {
     const meta = screen.getByText("ci-platform");
     expect(
       field.compareDocumentPosition(reminder) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       reminder.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -651,7 +651,7 @@ describe("secret-reveal", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
       screen.getByText(
-        "kurra stored the upstream credential. It can’t be shown again. To change it, replace it.",
+        "kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
       ),
     ).toBeInTheDocument();
     expect(done()).not.toHaveAttribute("aria-disabled");
@@ -675,7 +675,7 @@ describe("secret-reveal", () => {
   });
 
   it("OSR-06 [unit]: a signing key downloads once, then Download is unavailable with its reason; a rejection reaches onError", async () => {
-    const onDownload = vi.fn(async () => {});
+    const onDownload = vi.fn(async () => { });
     const first = renderWithProviders(
       step({ kind: "signing-key", onDownload, snippets: undefined }),
     );
@@ -722,8 +722,8 @@ describe("secret-reveal", () => {
     renderWithProviders(
       <SecretRevealDialog
         defaultOpen
-        onDone={() => {}}
-        onCleared={() => {}}
+        onDone={() => { }}
+        onCleared={() => { }}
         kind="token"
         title="Token created"
         secret={SECRET}

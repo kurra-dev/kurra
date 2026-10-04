@@ -102,7 +102,7 @@ export function usePaginationMessages(): PaginationMessages {
       }),
       loadError: t({
         id: "pagination.load-error",
-        message: "Couldn’t load the next page. Try again.",
+        message: "Couldn't load the next page. Try again.",
         comment: "Error shown when a page of results fails to load.",
       }),
     }),

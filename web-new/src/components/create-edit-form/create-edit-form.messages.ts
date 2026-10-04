@@ -34,7 +34,7 @@ export function useCreateEditMessages(): CreateEditMessages {
       guardDescription: t({
         id: "create-edit-form.guard-description",
         message:
-          "Your changes haven’t been saved. Discarding them can’t be undone.",
+          "Your changes haven't been saved. Discarding them can't be undone.",
         comment:
           "Body of the question shown when someone closes the form with unsaved changes.",
       }),

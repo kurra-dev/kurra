@@ -46,8 +46,8 @@ let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   // V16 [CC-45]: no console.error during any case.
@@ -610,7 +610,7 @@ describe("unsaved-changes guard", () => {
       container.querySelectorAll('[data-slot="form-layout-guard"]'),
     ).toHaveLength(1);
     expect(guard).toHaveTextContent(
-      "Your changes haven’t been saved. Discarding them can’t be undone.",
+      "Your changes haven't been saved. Discarding them can't be undone.",
     );
     expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Field a" })).toHaveValue(

@@ -41,7 +41,7 @@ export function useLayoutMessages(): LayoutMessages {
         id: "navigation.account-item",
         message: "Account",
         comment:
-          "Item in the account menu that opens the page with the person’s own tokens, sessions and activity.",
+          "Item in the account menu that opens the page with the person's own tokens, sessions and activity.",
       }),
       themeToLight: t({
         id: "navigation.theme-to-light",
@@ -71,14 +71,14 @@ export function useLayoutMessages(): LayoutMessages {
       noTenantInOrganization: t({
         id: "navigation.no-tenant-in-organization",
         message:
-          "Couldn’t switch organization. You don’t have access to a tenant in it.",
+          "Couldn't switch organization. You don't have access to a tenant in it.",
         comment:
           "Error shown when the person picks an organization in which they have no tenant.",
       }),
       switchTenantFailed: (reason) =>
         t({
           id: "navigation.switch-tenant-failed",
-          message: `Couldn’t switch tenant. ${{ reason }}`,
+          message: `Couldn't switch tenant. ${{ reason }}`,
           comment:
             "Error shown when switching tenant fails. The reason is a full sentence that says why and what to do.",
         }),

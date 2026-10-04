@@ -23,8 +23,8 @@ let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { });
+  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
   // V14 [CC-45]: no console.error during any case.
@@ -158,7 +158,7 @@ describe("SettingsRow", () => {
     expect(reset).toHaveFocus();
     const tip = await screen.findByRole("tooltip");
     expect(tip).toHaveTextContent(
-      "Resets to the organization’s value: 30 days",
+      "Resets to the organization's value: 30 days",
     );
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -173,7 +173,7 @@ describe("SettingsRow", () => {
           inheritance={
             state === "inherited"
               ? { state, onOverride: () => setState("overridden") }
-              : { state, inheritedValueLabel: "30", onReset: () => {} }
+              : { state, inheritedValueLabel: "30", onReset: () => { } }
           }
         />
       );
@@ -209,10 +209,10 @@ describe("SettingsRow", () => {
             state === "inherited"
               ? { state, onOverride: () => setState("overridden") }
               : {
-                  state,
-                  inheritedValueLabel: "On",
-                  onReset: () => setState("inherited"),
-                }
+                state,
+                inheritedValueLabel: "On",
+                onReset: () => setState("inherited"),
+              }
           }
         />
       );

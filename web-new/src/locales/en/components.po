@@ -115,7 +115,7 @@ msgstr "Back to {label}"
 msgid "breadcrumbs.show-more-label"
 msgstr "{hiddenCount, plural, one {Show # more level} other {Show # more levels}}"
 
-#. Bulk action button that shows how many rows it affects. The first placeholder is the action’s own label, a verb, for example Allow, so the result reads Allow (12).
+#. Bulk action button that shows how many rows it affects. The first placeholder is the action's own label, a verb, for example Allow, so the result reads Allow (12).
 #. js-lingui-explicit-id
 #: src/components/bulk-bar/bulk-bar.messages.ts
 msgid "bulk-bar.action-with-count"
@@ -473,7 +473,7 @@ msgstr "remove the trailing comma"
 #. js-lingui-explicit-id
 #: src/components/code-input/code-input.messages.ts
 msgid "code-input.json-detail-unterminated"
-msgstr "the string isn’t closed"
+msgstr "the string isn't closed"
 
 #. Lowercase phrase after the line and column of a JSON error: a value is missing.
 #. js-lingui-explicit-id
@@ -533,7 +533,7 @@ msgstr "{count, plural, one {# result} other {# results}}"
 #. js-lingui-explicit-id
 #: src/components/combobox/combobox.messages.ts
 msgid "combobox.reverted-announcement"
-msgstr "That text doesn’t match an option. Choose a value from the list."
+msgstr "That text doesn't match an option. Choose a value from the list."
 
 #. Shown in the list while more search results are being fetched.
 #. js-lingui-explicit-id
@@ -611,7 +611,7 @@ msgstr "Open"
 #. js-lingui-explicit-id
 #: src/components/command-palette/command-palette.messages.ts
 msgid "command-palette.package-search-unavailable"
-msgstr "Couldn’t search packages. You can still go to pages and run actions."
+msgstr "Couldn't search packages. You can still go to pages and run actions."
 
 #. Heading of the list of matching packages.
 #. js-lingui-explicit-id
@@ -703,17 +703,17 @@ msgstr "Copy {noun}"
 msgid "copy-control.copy-short"
 msgstr "Copy"
 
-#. Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn’t copy digest.
+#. Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn't copy digest.
 #. js-lingui-explicit-id
 #: src/components/copy-control/copy-control.messages.ts
 msgid "copy-control.failed-announcement"
-msgstr "Couldn’t copy {noun}"
+msgstr "Couldn't copy {noun}"
 
 #. Shown next to a copy button when copying failed. The placeholder is the keyboard shortcut for copy, for example Ctrl+C.
 #. js-lingui-explicit-id
 #: src/components/copy-control/copy-control.messages.ts
 msgid "copy-control.failed-text"
-msgstr "Couldn’t copy. Select the value and press {shortcut}."
+msgstr "Couldn't copy. Select the value and press {shortcut}."
 
 #. The keyboard shortcut for copy on Apple computers, written the way keys are labeled on the keyboard. Inserted into the message that tells the reader to copy by hand.
 #. js-lingui-explicit-id
@@ -761,7 +761,7 @@ msgstr "{count, plural, one {# field needs attention} other {# fields need atten
 #. js-lingui-explicit-id
 #: src/components/create-edit-form/create-edit-form.messages.ts
 msgid "create-edit-form.guard-description"
-msgstr "Your changes haven’t been saved. Discarding them can’t be undone."
+msgstr "Your changes haven't been saved. Discarding them can't be undone."
 
 #. Title of the question shown when someone closes the form with unsaved changes.
 #. js-lingui-explicit-id
@@ -799,7 +799,7 @@ msgstr "Unsaved changes"
 msgid "data-grid.actions-header"
 msgstr "Actions"
 
-#. Column chooser entry for a column that can’t be hidden. The placeholder is the column header.
+#. Column chooser entry for a column that can't be hidden. The placeholder is the column header.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.always-shown-label"
@@ -823,7 +823,7 @@ msgstr "Columns"
 msgid "data-grid.edit-row-label"
 msgstr "Edit {label}"
 
-#. Title of the sheet that edits one row on a narrow screen. The placeholder is the row’s name.
+#. Title of the sheet that edits one row on a narrow screen. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.editor-title"
@@ -847,7 +847,7 @@ msgstr "No rows to show"
 msgid "data-grid.hidden-columns"
 msgstr "{count, plural, one {# column hidden} other {# columns hidden}}"
 
-#. Screen reader text while the grid’s rows load.
+#. Screen reader text while the grid's rows load.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.loading-label"
@@ -889,7 +889,7 @@ msgstr "Read only"
 msgid "data-grid.reset-columns-label"
 msgstr "Reset columns"
 
-#. Accessible name of the drag handle that changes a column’s width. The placeholder is the column header.
+#. Accessible name of the drag handle that changes a column's width. The placeholder is the column header.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.resize-label"
@@ -919,7 +919,7 @@ msgstr "Save changes"
 msgid "data-grid.select-all-label"
 msgstr "Select all rows on this page"
 
-#. Accessible name of a row checkbox. The placeholder is the row’s name.
+#. Accessible name of a row checkbox. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.select-row-label"
@@ -959,7 +959,7 @@ msgstr "Choose a time after {min} {zone}."
 #. js-lingui-explicit-id
 #: src/components/datetime-picker/datetime-picker.messages.ts
 msgid "datetime-picker.beyond-retention"
-msgstr "{days, plural, one {The range can’t be longer than # day.} other {The range can’t be longer than # days.}}"
+msgstr "{days, plural, one {The range can't be longer than # day.} other {The range can't be longer than # days.}}"
 
 #. Button in the calendar popover that closes it and discards the draft.
 #. js-lingui-explicit-id
@@ -983,7 +983,7 @@ msgstr "The end must be after the start. For example, {example} {zone}."
 #. js-lingui-explicit-id
 #: src/components/datetime-picker/datetime-picker.messages.ts
 msgid "datetime-picker.end-in-future"
-msgstr "The end can’t be in the future. For example, {example} {zone}."
+msgstr "The end can't be in the future. For example, {example} {zone}."
 
 #. Label of the field for the last date of a range. A noun, not a verb.
 #. js-lingui-explicit-id
@@ -1139,7 +1139,7 @@ msgstr "{verb} {objectType}"
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
 msgid "destructive-confirm.generic-error"
-msgstr "Couldn’t complete this action. Try again."
+msgstr "Couldn't complete this action. Try again."
 
 #. Shown and announced to screen readers when the typed text matches the required text. The required text can be a name or a phrase.
 #. js-lingui-explicit-id
@@ -1147,7 +1147,7 @@ msgstr "Couldn’t complete this action. Try again."
 msgid "destructive-confirm.name-matches"
 msgstr "Name matches"
 
-#. Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object’s own name, which stays unchanged.
+#. Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object's own name, which stays unchanged.
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
 msgid "destructive-confirm.title"
@@ -1159,7 +1159,7 @@ msgstr "{verb} {objectType} {objectName}?"
 msgid "destructive-confirm.typed-hint"
 msgstr "Type {phrase} to enable"
 
-#. Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object’s name. Keep the placeholder text unchanged.
+#. Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object's name. Keep the placeholder text unchanged.
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
 msgid "destructive-confirm.typed-label"
@@ -1391,13 +1391,13 @@ msgstr "Drop files here"
 #. js-lingui-explicit-id
 #: src/components/file-upload/file-upload.messages.ts
 msgid "file-upload.failed-announcement"
-msgstr "Couldn’t upload {name}."
+msgstr "Couldn't upload {name}."
 
 #. Announced to screen readers when an upload fails. The first placeholder is the file name. The second is the reason, a full sentence.
 #. js-lingui-explicit-id
 #: src/components/file-upload/file-upload.messages.ts
 msgid "file-upload.failed-announcement-with-reason"
-msgstr "Couldn’t upload {name}. {reason}"
+msgstr "Couldn't upload {name}. {reason}"
 
 #. Error on a file that was not added because it is too big. Both placeholders are file sizes, for example 12 MB.
 #. js-lingui-explicit-id
@@ -1409,7 +1409,7 @@ msgstr "The file is {size}. The limit is {limit}."
 #. js-lingui-explicit-id
 #: src/components/file-upload/file-upload.messages.ts
 msgid "file-upload.file-wrong-type"
-msgstr "This file type isn’t accepted. Use {types}."
+msgstr "This file type isn't accepted. Use {types}."
 
 #. Accessible name of the list of files the person chose.
 #. js-lingui-explicit-id
@@ -1501,13 +1501,13 @@ msgstr "Clear filters"
 msgid "filter-bulk.clear-selection"
 msgstr "Clear selection"
 
-#. Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions.
+#. Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions.
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.confirm-label"
 msgstr "{verb} {count, number} {noun}"
 
-#. Title of the dialog that confirms a bulk action. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions?
+#. Title of the dialog that confirms a bulk action. The verb placeholder is the action's verb, for example Block, so the result reads Block 3 versions?
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.confirm-title"
@@ -1517,7 +1517,7 @@ msgstr "{verb} {count} {noun}?"
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.failed-alert"
-msgstr "Couldn’t update {failed} {noun}"
+msgstr "Couldn't update {failed} {noun}"
 
 #. Accessible name of the toolbar that holds the search, filters and sort. Filter is a verb here.
 #. js-lingui-explicit-id
@@ -1525,7 +1525,7 @@ msgstr "Couldn’t update {failed} {noun}"
 msgid "filter-bulk.filters-label"
 msgstr "Filter and sort"
 
-#. Title of the panel that holds the filters that don’t fit in the toolbar. Filter is a noun.
+#. Title of the panel that holds the filters that don't fit in the toolbar. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.more-filters-label"
@@ -1709,7 +1709,7 @@ msgstr "{count, plural, one {# field needs attention} other {# fields need atten
 #. js-lingui-explicit-id
 #: src/components/form-layout/form-layout.messages.ts
 msgid "form-layout.guard-description"
-msgstr "Your changes haven’t been saved. Discarding them can’t be undone."
+msgstr "Your changes haven't been saved. Discarding them can't be undone."
 
 #. Title of the question shown when someone tries to leave a form with unsaved changes.
 #. js-lingui-explicit-id
@@ -1811,7 +1811,7 @@ msgstr "{decidedBy} already set a decision for this version."
 #. js-lingui-explicit-id
 #: src/components/governance-review/governance-review.messages.ts
 msgid "governance-review.decide-failed"
-msgstr "Couldn’t save the decision. Try again."
+msgstr "Couldn't save the decision. Try again."
 
 #. Accessible name of the region that shows the selected package version.
 #. js-lingui-explicit-id
@@ -1877,13 +1877,13 @@ msgstr "{MIN_REASON_LENGTH, plural, one {Use at least # character.} other {Use a
 #. js-lingui-explicit-id
 #: src/components/governance-review/governance-review.messages.ts
 msgid "governance-review.reason-placeholder-allow"
-msgstr "Why you’re allowing this version"
+msgstr "Why you're allowing this version"
 
 #. Placeholder in the reason field while the Block decision is chosen.
 #. js-lingui-explicit-id
 #: src/components/governance-review/governance-review.messages.ts
 msgid "governance-review.reason-placeholder-block"
-msgstr "Why you’re blocking this version"
+msgstr "Why you're blocking this version"
 
 #. First sentence of the helper text under the reason field. The field must be filled in.
 #. js-lingui-explicit-id
@@ -2693,7 +2693,7 @@ msgstr "End of results"
 #. js-lingui-explicit-id
 #: src/components/pagination/pagination.messages.ts
 msgid "pagination.load-error"
-msgstr "Couldn’t load the next page. Try again."
+msgstr "Couldn't load the next page. Try again."
 
 #. Accessible name of the navigation that moves between pages of a list.
 #. js-lingui-explicit-id
@@ -2939,13 +2939,13 @@ msgstr "Filters"
 #. js-lingui-explicit-id
 #: src/components/query-input/query-input.messages.ts
 msgid "query-input.invalid-value"
-msgstr "{chip} isn’t valid for {label}, so it’s searched as text."
+msgstr "{chip} isn't valid for {label}, so it's searched as text."
 
 #. Warning under the search box when a filter is written with a leading minus but doesn't support exclusion. The first placeholder is the filter's name, for example Size. The second is what was typed, for example -size:1mb.
 #. js-lingui-explicit-id
 #: src/components/query-input/query-input.messages.ts
 msgid "query-input.negation-unsupported"
-msgstr "{label} can’t be excluded, so {chip} is searched as text."
+msgstr "{label} can't be excluded, so {chip} is searched as text."
 
 #. Accessible name of the button that removes one filter chip. The placeholder is the filter as typed, for example ecosystem:npm.
 #. js-lingui-explicit-id
@@ -2963,7 +2963,7 @@ msgstr "Removed {chip}. {count, plural, one {The search has # filter.} other {Th
 #. js-lingui-explicit-id
 #: src/components/query-input/query-input.messages.ts
 msgid "query-input.unknown-filter"
-msgstr "{chip} isn’t a filter, so it’s searched as text."
+msgstr "{chip} isn't a filter, so it's searched as text."
 
 #. Accessible name of the button that empties the search field.
 #. js-lingui-explicit-id
@@ -3029,7 +3029,7 @@ msgstr "just now"
 #. js-lingui-explicit-id
 #: src/components/secret-input/secret-input.messages.ts
 msgid "secret-input.once-only-notice"
-msgstr "Copy this token now. kurra won’t show it again."
+msgstr "Copy this token now. kurra won't show it again."
 
 #. Accessible name of the button that starts entering a new secret in place of the stored one. Must contain the visible text Replace.
 #. js-lingui-explicit-id
@@ -3071,19 +3071,19 @@ msgstr "Visible"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.acknowledge-label-signing-key"
-msgstr "I’ve copied this signing key and stored it securely"
+msgstr "I've copied this signing key and stored it securely"
 
 #. Checkbox label the reader selects to confirm, written in the first person.
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.acknowledge-label-token"
-msgstr "I’ve copied this token and stored it securely"
+msgstr "I've copied this token and stored it securely"
 
 #. Checkbox label the reader selects to confirm, written in the first person.
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.acknowledge-label-upstream-credential"
-msgstr "I’ve copied this upstream credential and stored it securely"
+msgstr "I've copied this upstream credential and stored it securely"
 
 #. Reminder under the secret field after it can be copied.
 #. js-lingui-explicit-id
@@ -3113,7 +3113,7 @@ msgstr "Upstream credential copied"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.copy-failed"
-msgstr "Couldn’t copy. Reveal the value and copy it manually."
+msgstr "Couldn't copy. Reveal the value and copy it manually."
 
 #. Visible text of the button that copies the secret. A verb.
 #. js-lingui-explicit-id
@@ -3149,19 +3149,19 @@ msgstr "Copy snippet"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.dismiss-warning-signing-key"
-msgstr "This signing key can’t be shown again. Select the checkbox to confirm before closing."
+msgstr "This signing key can't be shown again. Select the checkbox to confirm before closing."
 
 #. Warning shown when the reader tries to close the dialog without confirming.
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.dismiss-warning-token"
-msgstr "This token can’t be shown again. Select the checkbox to confirm before closing."
+msgstr "This token can't be shown again. Select the checkbox to confirm before closing."
 
 #. Warning shown when the reader tries to close the dialog without confirming.
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.dismiss-warning-upstream-credential"
-msgstr "This upstream credential can’t be shown again. Select the checkbox to confirm before closing."
+msgstr "This upstream credential can't be shown again. Select the checkbox to confirm before closing."
 
 #. Button that closes the dialog once the secret is copied. The secret can't be shown again afterward.
 #. js-lingui-explicit-id
@@ -3185,7 +3185,7 @@ msgstr "Download"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.downloaded-reason"
-msgstr "Already downloaded. It can’t be downloaded again."
+msgstr "Already downloaded. It can't be downloaded again."
 
 #. Label of the field that holds the signing key.
 #. js-lingui-explicit-id
@@ -3329,7 +3329,7 @@ msgstr "Client configuration"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.stored-confirmation"
-msgstr "kurra stored the upstream credential. It can’t be shown again. To change it, replace it."
+msgstr "kurra stored the upstream credential. It can't be shown again. To change it, replace it."
 
 #. Accessible name of a section's toggle when the section has no title text. The section is expanded.
 #. js-lingui-explicit-id
@@ -3425,7 +3425,7 @@ msgstr "Set by organization"
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
 msgid "settings-inheritance.locked-reason"
-msgstr "Set by the organization. Tenants can’t change it."
+msgstr "Set by the organization. Tenants can't change it."
 
 #. Chip on a tenant setting that has its own value stored instead of the organization's.
 #. js-lingui-explicit-id
@@ -3551,7 +3551,7 @@ msgstr "Reset to inherited value"
 #. js-lingui-explicit-id
 #: src/components/settings-row/settings-row.messages.ts
 msgid "settings-row.reset-tooltip"
-msgstr "Resets to the organization’s value: {value}"
+msgstr "Resets to the organization's value: {value}"
 
 #. Status on a setting that was edited and not yet saved.
 #. js-lingui-explicit-id
@@ -3803,7 +3803,7 @@ msgstr "Up {value} points {period}"
 #. js-lingui-explicit-id
 #: src/components/stat-tile/stat-tile.messages.ts
 msgid "stat-tile.error"
-msgstr "Couldn’t load this value"
+msgstr "Couldn't load this value"
 
 #. Completes Updated when a statistic was refreshed less than a minute ago. Lowercase because it follows Updated.
 #. js-lingui-explicit-id
@@ -3865,7 +3865,7 @@ msgstr "{count, plural, one {# filter is active.} other {# filters are active.}}
 msgid "table.clear-filters-label"
 msgstr "Clear filters"
 
-#. Accessible name of the button that collapses an expanded table row. The placeholder is the row’s name.
+#. Accessible name of the button that collapses an expanded table row. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.collapse-row-label"
@@ -3877,19 +3877,19 @@ msgstr "Hide details for {label}"
 msgid "table.column-chooser-label"
 msgstr "Columns"
 
-#. Reason shown next to a column in the column menu that can’t be hidden.
+#. Reason shown next to a column in the column menu that can't be hidden.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.column-required-reason"
 msgstr "This column is always shown."
 
-#. Screen reader only name of the column that holds each row’s expand button.
+#. Screen reader only name of the column that holds each row's expand button.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.details-header"
 msgstr "Details"
 
-#. Accessible name of the button that expands a table row. The placeholder is the row’s name.
+#. Accessible name of the button that expands a table row. The placeholder is the row's name.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.expand-row-label"
@@ -3925,7 +3925,7 @@ msgstr "Select all rows on this page"
 msgid "table.select-header"
 msgstr "Select"
 
-#. Accessible name of a row checkbox. The placeholder is the row’s name, for example a package and version.
+#. Accessible name of a row checkbox. The placeholder is the row's name, for example a package and version.
 #. js-lingui-explicit-id
 #: src/components/table/table.messages.ts
 msgid "table.select-row-label"
@@ -3961,19 +3961,19 @@ msgstr "Sort"
 msgid "tabs.attention-name"
 msgstr "{label}, {count, plural, one {# needs attention} other {# need attention}}"
 
-#. Accessible name of a tab the reader can’t use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.
+#. Accessible name of a tab the reader can't use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.locked-name"
 msgstr "{label}, locked"
 
-#. Visible label of the button that opens a menu with the tabs that don’t fit in the tab bar.
+#. Visible label of the button that opens a menu with the tabs that don't fit in the tab bar.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.more"
 msgstr "More"
 
-#. Accessible name of the button that opens the menu of tabs that don’t fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.
+#. Accessible name of the button that opens the menu of tabs that don't fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.
 #. js-lingui-explicit-id
 #: src/components/tabs/tabs.messages.ts
 msgid "tabs.more-label"
@@ -4157,7 +4157,7 @@ msgstr "Yesterday"
 #. js-lingui-explicit-id
 #: src/components/toast/toast.messages.ts
 msgid "toast.action-failed"
-msgstr "Couldn’t complete the action. Try again."
+msgstr "Couldn't complete the action. Try again."
 
 #. Accessible name of the button that closes a notification. The button shows only an icon.
 #. js-lingui-explicit-id
@@ -4195,7 +4195,7 @@ msgstr "Clear filters"
 msgid "toolbar.filters-drawer-title"
 msgstr "Filters"
 
-#. Button that opens the panel with the filters that don’t fit in the toolbar. Filter is a noun.
+#. Button that opens the panel with the filters that don't fit in the toolbar. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.filters-label"
@@ -4213,13 +4213,13 @@ msgstr "{count, plural, one {Show # more filter} other {Show # more filters}}"
 msgid "toolbar.more-applied-text"
 msgstr "{count, plural, one {# more} other {# more}}"
 
-#. Accessible name of the icon button that opens a menu with the sort and the actions that don’t fit in the toolbar.
+#. Accessible name of the icon button that opens a menu with the sort and the actions that don't fit in the toolbar.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.more-label"
 msgstr "More options"
 
-#. Accessible name of the button that removes one applied filter. The placeholder is the filter’s own label, for example Ecosystem: npm. Filter is a noun.
+#. Accessible name of the button that removes one applied filter. The placeholder is the filter's own label, for example Ecosystem: npm. Filter is a noun.
 #. js-lingui-explicit-id
 #: src/components/toolbar/toolbar.messages.ts
 msgid "toolbar.remove-filter-label"

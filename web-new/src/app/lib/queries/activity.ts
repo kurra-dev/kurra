@@ -128,7 +128,7 @@ async function fetchMerged(
         message:
           "Too many filter combinations are selected. Choose fewer values.",
         comment:
-          "Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can’t combine more than 24 combinations at once.",
+          "Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can't combine more than 24 combinations at once.",
       }),
     );
   const pages = await Promise.all(

@@ -50,19 +50,19 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
             return t({
               id: "api-error.forbidden",
               message:
-                "You don’t have permission to do this. Ask an administrator for access.",
+                "You don't have permission to do this. Ask an administrator for access.",
             });
           case "permission_escalation":
             return t({
               id: "api-error.permission-escalation",
               message:
-                "A role can’t grant a permission that you don’t have. Remove it from the role, or ask an administrator for it.",
+                "A role can't grant a permission that you don't have. Remove it from the role, or ask an administrator for it.",
             });
           case "quota_exceeded":
             return t({
               id: "api-error.quota-exceeded",
               message:
-                "Your plan doesn’t include this, or its limit is reached. Ask an organization owner about your plan.",
+                "Your plan doesn't include this, or its limit is reached. Ask an organization owner about your plan.",
               comment:
                 "The API uses one error code for a plan that lacks a feature and for a plan limit that is used up.",
             });
@@ -70,7 +70,7 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
             return t({
               id: "api-error.not-found",
               message:
-                "It doesn’t exist, or you don’t have access to it. Go back and try again.",
+                "It doesn't exist, or you don't have access to it. Go back and try again.",
             });
           case "conflict":
             return t({
@@ -82,13 +82,13 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
             return t({
               id: "api-error.validation",
               message:
-                "Some values aren’t valid. Correct them, then try again.",
+                "Some values aren't valid. Correct them, then try again.",
             });
           case "bad_request":
             return t({
               id: "api-error.bad-request",
               message:
-                "kurra couldn’t read the request. Reload the page, then try again.",
+                "kurra couldn't read the request. Reload the page, then try again.",
             });
           case "rate_limited":
             return t({
@@ -99,13 +99,13 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
           case "not_implemented":
             return t({
               id: "api-error.not-implemented",
-              message: "This kurra deployment can’t do that.",
+              message: "This kurra deployment can't do that.",
             });
           case "bad_gateway":
             return t({
               id: "api-error.bad-gateway",
               message:
-                "The upstream didn’t respond correctly. Try again in a few minutes.",
+                "The upstream didn't respond correctly. Try again in a few minutes.",
             });
           case "internal_error":
             return t({

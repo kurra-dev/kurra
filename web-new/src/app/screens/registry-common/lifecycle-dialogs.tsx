@@ -137,7 +137,7 @@ export function PurgeRegistryDialog({
           comment="Effect line in the dialog that purges a registry. The bold part is the registry name, which the person types to confirm."
         >
           This permanently deletes everything stored for{" "}
-          <ConfirmName className="font-semibold">{name}</ConfirmName>. You can’t
+          <ConfirmName className="font-semibold">{name}</ConfirmName>. You can't
           undo this.
         </Trans>
       }

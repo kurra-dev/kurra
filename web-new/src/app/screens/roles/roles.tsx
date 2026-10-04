@@ -303,11 +303,11 @@ export function Roles({
           effect={
             <Trans
               id="roles.delete-effect"
-              comment="Body of the delete confirmation. The bold element is the role name. Deleting a role can’t be undone."
+              comment="Body of the delete confirmation. The bold element is the role name. Deleting a role can't be undone."
             >
               This permanently deletes the role{" "}
               <ConfirmName className="font-semibold">{roleName}</ConfirmName>{" "}
-              from {tenantName}. You can’t undo this.
+              from {tenantName}. You can't undo this.
             </Trans>
           }
           consequences={[t.deleteConsequence]}

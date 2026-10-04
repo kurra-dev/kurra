@@ -23,4 +23,11 @@ export {
   type Direction,
 } from "./locales";
 export { selectableLocales, supportedLocales } from "./catalogs";
-export { fallbackChain, matchLocale, resolveLocale } from "./resolve";
+export {
+  detectedLocales,
+  fallbackChain,
+  matchLocale,
+  readStoredLocale,
+  resolveLocale,
+} from "./resolve";
+export { languageName } from "./language";

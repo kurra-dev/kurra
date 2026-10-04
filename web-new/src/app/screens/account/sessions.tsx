@@ -129,13 +129,13 @@ export function SessionsSection({ zone }: { zone: string }) {
       action={
         hasOthers
           ? {
-              id: "sign-out-others",
-              label: t.revokeOthers,
-              onSelect: () => {
-                setConfirmError(null);
-                setConfirming(true);
-              },
-            }
+            id: "sign-out-others",
+            label: t.revokeOthers,
+            onSelect: () => {
+              setConfirmError(null);
+              setConfirming(true);
+            },
+          }
           : undefined
       }
     >
@@ -156,17 +156,17 @@ export function SessionsSection({ zone }: { zone: string }) {
           getRowLabel={(r) => device(r)}
           {...(status === "error"
             ? {
-                status,
-                error: {
-                  message: (
-                    <>
-                      <b>{t.sessionsErrorTitle}</b>{" "}
-                      {errorCopy(sessions.error).reason}
-                    </>
-                  ),
-                  onRetry: () => void sessions.refetch(),
-                },
-              }
+              status,
+              error: {
+                message: (
+                  <>
+                    <b>{t.sessionsErrorTitle}</b>{" "}
+                    {errorCopy(sessions.error).reason}
+                  </>
+                ),
+                onRetry: () => void sessions.refetch(),
+              },
+            }
             : { status })}
           scroll="self"
           className={BOUNDED}
@@ -193,7 +193,7 @@ export function SessionsSection({ zone }: { zone: string }) {
             >
               Revoking{" "}
               <ConfirmName className="font-semibold">{otherCount}</ConfirmName>{" "}
-              ends them now and can’t be undone. Each browser has to sign in
+              ends them now and can't be undone. Each browser has to sign in
               again. This session stays signed in.
             </Trans>
           }

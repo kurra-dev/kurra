@@ -112,7 +112,7 @@ export const ACTIONS: readonly FilterBulkAction[] = [
     doneLabel: "Quarantined",
     alreadyLabel: "Quarantined",
     variant: "secondary",
-    effect: "Clients can’t install these versions until a person allows them.",
+    effect: "Clients can't install these versions until a person allows them.",
   },
   {
     id: "block",
@@ -280,9 +280,9 @@ function VersionsTable({
         {...t}
         {...(t.status === "error"
           ? {
-              status: "error" as const,
-              error: { message: "Couldn't load versions" },
-            }
+            status: "error" as const,
+            error: { message: "Couldn't load versions" },
+          }
           : { status: t.status })}
         variant="ledger"
         caption="Package versions"
@@ -307,7 +307,7 @@ function VersionsTable({
 const SLASH = { form: "key", key: { char: "/" } } as const;
 const registry: KbdRegistrySource = {
   resolve: (id) => (id === "focus-search" ? SLASH : null),
-  subscribe: () => () => {},
+  subscribe: () => () => { },
 };
 
 const pause = (ms: number) =>

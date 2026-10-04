@@ -40,13 +40,13 @@ export function useCreateMessages() {
       nameLabel: t({
         id: "registry-common.create.name-label",
         message: "Name",
-        comment: "Label of the field for a registry’s display name.",
+        comment: "Label of the field for a registry's display name.",
       }),
       nameDescription: t({
         id: "registry-common.create.name-description",
         message: "Shown in lists. Leave it empty to use the slug.",
         comment:
-          "Helper text of the name field. A slug is the short name in a registry’s address.",
+          "Helper text of the name field. A slug is the short name in a registry's address.",
       }),
       nameTooLong: t({
         id: "registry-common.create.name-too-long",
@@ -57,12 +57,12 @@ export function useCreateMessages() {
         id: "registry-common.create.slug-label",
         message: "Slug",
         comment:
-          "Label of the field for a registry’s slug, the short name in its address.",
+          "Label of the field for a registry's slug, the short name in its address.",
       }),
       slugDescription: (address: string) =>
         t({
           id: "registry-common.create.slug-description",
-          message: `Clients use ${address}. You can’t change the slug, and kurra never reuses it, even after you remove the registry.`,
+          message: `Clients use ${address}. You can't change the slug, and kurra never reuses it, even after you remove the registry.`,
           comment:
             "Helper text of the slug field. The placeholder is the address clients will use, with the slug filled in.",
         }),
@@ -78,14 +78,14 @@ export function useCreateMessages() {
             id: "registry-common.create.slug-placeholder",
             message: "<slug>",
             comment:
-              "Stand-in for a slug the person hasn’t typed yet, inside an address. Keep the angle brackets.",
+              "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
           });
         if (addressing === "hostname") {
           const domain = t({
             id: "registry-common.create.base-domain-placeholder",
             message: "<base domain>",
             comment:
-              "Stand-in for the deployment’s registry base domain inside an address. Keep the angle brackets.",
+              "Stand-in for the deployment's registry base domain inside an address. Keep the angle brackets.",
           });
           return `https://${label}.${domain}`;
         }
@@ -114,13 +114,13 @@ export function useCreateMessages() {
           case "hyphen-edge":
             return t({
               id: "registry-common.create.slug-hyphen-edge",
-              message: "A slug can’t start or end with a hyphen.",
+              message: "A slug can't start or end with a hyphen.",
               comment: "Validation error for a slug.",
             });
           case "punycode":
             return t({
               id: "registry-common.create.slug-punycode",
-              message: "A slug can’t start with xn--.",
+              message: "A slug can't start with xn--.",
               comment:
                 "Validation error for a slug. xn-- is the prefix of internationalized domain names and is shown as typed.",
             });
@@ -128,7 +128,7 @@ export function useCreateMessages() {
             return t({
               id: "registry-common.create.slug-hyphen-pair",
               message:
-                "A slug can’t have hyphens in its third and fourth positions.",
+                "A slug can't have hyphens in its third and fourth positions.",
               comment: "Validation error for a slug.",
             });
           case "reserved":
@@ -141,17 +141,17 @@ export function useCreateMessages() {
           default:
             return hostname
               ? t({
-                  id: "registry-common.create.slug-invalid-hostname",
-                  message:
-                    "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry’s hostname.",
-                  comment:
-                    "Validation error for a slug on a registry that is addressed by its own hostname.",
-                })
+                id: "registry-common.create.slug-invalid-hostname",
+                message:
+                  "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry's hostname.",
+                comment:
+                  "Validation error for a slug on a registry that is addressed by its own hostname.",
+              })
               : t({
-                  id: "registry-common.create.slug-invalid-path",
-                  message: "Use lowercase letters, digits and hyphens only.",
-                  comment: "Validation error for a slug.",
-                });
+                id: "registry-common.create.slug-invalid-path",
+                message: "Use lowercase letters, digits and hyphens only.",
+                comment: "Validation error for a slug.",
+              });
         }
       },
       retentionLabel: t({
@@ -204,7 +204,7 @@ export function useCreateMessages() {
         failed: (reason: string) =>
           t({
             id: "registry-common.create.mirror-failed",
-            message: `Couldn’t add the mirror. ${reason}`,
+            message: `Couldn't add the mirror. ${reason}`,
             comment:
               "Error in the Add mirror dialog. The placeholder is a sentence that says why and what to do.",
           }),
@@ -219,7 +219,7 @@ export function useCreateMessages() {
         description: t({
           id: "registry-common.create.hosted-description",
           message:
-            "kurra stores and serves the packages your teams publish to it, in this tenant’s storage bucket. Choose the ecosystem and a slug.",
+            "kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug.",
           comment:
             "Description of the Create hosted registry dialog. A tenant is a team or business unit with its own registries.",
         }),
@@ -238,7 +238,7 @@ export function useCreateMessages() {
         failed: (reason: string) =>
           t({
             id: "registry-common.create.hosted-failed",
-            message: `Couldn’t create the hosted registry. ${reason}`,
+            message: `Couldn't create the hosted registry. ${reason}`,
             comment:
               "Error in the Create hosted registry dialog. The placeholder is a sentence that says why and what to do.",
           }),
@@ -282,9 +282,9 @@ export function useCreateMessages() {
       privateNetwork: t({
         id: "registry-common.create.private-network",
         message:
-          "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they’re on the network allowlist, and the host must resolve.",
+          "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve.",
         comment:
-          "Validation error for the upstream URL. The network allowlist is the organization’s list of approved private network ranges that mirrors may reach.",
+          "Validation error for the upstream URL. The network allowlist is the organization's list of approved private network ranges that mirrors may reach.",
       }),
       privateNetworkLink: t({
         id: "registry-common.create.private-network-link",
@@ -297,7 +297,7 @@ export function useCreateMessages() {
         message:
           "An organization admin can add the range to the network allowlist, which requires the Enterprise plan.",
         comment:
-          "Shown with the private network error when the person can’t edit the network allowlist.",
+          "Shown with the private network error when the person can't edit the network allowlist.",
       }),
       credentialLabel: t({
         id: "registry-common.create.credential-label",
@@ -325,7 +325,7 @@ export function useCreateMessages() {
       credentialGone: t({
         id: "registry-common.create.credential-gone",
         message:
-          "That upstream credential doesn’t exist in this tenant. Choose another.",
+          "That upstream credential doesn't exist in this tenant. Choose another.",
         comment:
           "Validation error when the chosen upstream credential is gone.",
       }),

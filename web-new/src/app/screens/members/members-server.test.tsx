@@ -282,17 +282,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -449,7 +449,7 @@ describe("Members (newer server): drawer", () => {
     renderPage({ member: "u1" });
     const drawer = await screen.findByRole("dialog", { name: /ada@acme.test/ });
     expect(
-      await within(drawer).findByText(/doesn’t keep browser sessions/),
+      await within(drawer).findByText(/doesn't keep browser sessions/),
     ).toBeInTheDocument();
   });
 
@@ -537,7 +537,7 @@ describe("Members (newer server): add", () => {
     expect(await within(dialog).findByText("users:write")).toBeInTheDocument();
     expect(within(dialog).getByText("tokens:write")).toBeInTheDocument();
     expect(
-      within(dialog).getAllByText(/permissions you don’t have/).length,
+      within(dialog).getAllByText(/permissions you don't have/).length,
     ).toBeGreaterThan(0);
   });
 
@@ -629,7 +629,7 @@ describe("Members (newer server): change role and remove", () => {
     expect(
       (
         await within(dialog).findAllByText(
-          /You can’t change or remove a member whose role has a permission you don’t have/,
+          /You can't change or remove a member whose role has a permission you don't have/,
         )
       ).length,
     ).toBeGreaterThan(0);
