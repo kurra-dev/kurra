@@ -32,8 +32,15 @@
 #     is checked; a flat upstream is served under "./"; a name a hosted
 #     registry published is a 403 on download, which aborts the install unless
 #     the name is pinned to the hosted repository
-# Nothing in a hosted apt registry can be removed yet, so each run leaves
-# uniquely named packages on the stack; the isolated stack is removed afterwards.
+#   removal: an administrator removes a package, its file is a 404 at once, a
+#     pinned install fails (also from an index apt already holds), the same
+#     version cannot be uploaded again, restore brings it back after the tenant
+#     signs the new snapshot, purge deletes the file for good, and the same
+#     name in another registry is not touched
+#   public names: uploading a name a mirror already lists is refused until an
+#     administrator records an override
+# A removed package can never be uploaded again, so each run leaves uniquely
+# named packages on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 source tests/scripts/matrix/lib.sh
@@ -80,6 +87,8 @@ VUP="${NS}-valid"
 UNS="${NS}-unsigned"
 BIG="${NS}-big"
 DI="${NS}-di"
+RMP="${NS}-rem"  # removed, restored
+RMQ="${NS}-purge" # removed, purged
 SHADOW="mxshadow${RUNID}-pub"
 UPN="mxup${RUNID}-n"
 UPC="mxup${RUNID}-c"
@@ -111,6 +120,8 @@ build \$D ${SHADOW} 1.0-1
 build \$D ${PLAIN}b 2.0-1
 BIGBYTES=2097152 build \$D ${BIG} 1.0-1
 build \$D ${DI} 1.0-1
+build \$D ${RMP} 1.0-1
+build \$D ${RMQ} 1.0-1
 cp \$D/${DI}_1.0-1_all.deb \$D/${DI}_1.0-1_all.udeb
 printf 'Format: 1.0\nSource: ${NS}\nVersion: 1.0-1\n' >\$D/${NS}_1.0-1.dsc
 
@@ -583,6 +594,52 @@ mirror_upload_refused() { upload_expect 409 "$REG_M" "$(debfile "$PLAIN" 1.0-1)"
 mx_check "the admin upload route refuses a mirror (409)" mirror_upload_refused
 mx_check "an upload of a ~2 MiB package is rejected with 413 (the stack sets 1 MiB)" upload_expect 413 "$REG_B" "$(debfile "$BIG" 1.0-1)"
 
+# ------------------------------------------------- remove, restore, purge
+pkgs() { echo "${T}/registries/$1/apt-packages"; } # REGISTRY
+body_json() { jq -cn --arg n "$1" --arg v "$2" '{name: $n, version: $v, arch: "all", reason: "matrix"}'; } # NAME VERSION
+remove() { [ "$(admin POST "$(pkgs "$1")/remove" "$(body_json "$2" "$3")")" = 200 ]; }   # REGISTRY NAME VERSION
+restore() { [ "$(admin POST "$(pkgs "$1")/restore" "$(body_json "$2" "$3")")" = 200 ]; }
+purge() { [ "$(admin POST "$(pkgs "$1")/purge" "$(body_json "$2" "$3")")" = 200 ]; }
+POOL_RM="$(pool_url "$SA" "$RMP" 1.0-1)"
+mx_check "upload the package that will be removed and sign it" publish "$REG_A" "$RMP" 1.0-1
+mx_check "the same name in registry B is a separate package" upload_ok "$REG_B" "$(debfile "$RMP" 1.0-1)"
+both "apt installs the package that will be removed" installs "$(conf "$SA")" "${RMP}=1.0-1" "$RMP" "${RMP}@1.0-1"
+CLIENT=12
+mx_check "[debian 12] apt holds the index that lists it" client "$(conf "$SA")" "apt-get update -q >/dev/null"
+CLIENT=13
+mx_check "[debian 13] apt holds the index that lists it" client "$(conf "$SA")" "apt-get update -q >/dev/null"
+mx_check "admin removal answers 200" remove "$REG_A" "$RMP" 1.0-1
+removed_file_gone() { http 404 "$POOL_RM" && http 404 -I "$POOL_RM"; }
+mx_check "the removed package's file is a 404 at once, on GET and HEAD" removed_file_gone
+stale_index_install() { CK_KEEP=1 client "$(conf "$SA")" "apt-get install -y -q ${RMP}=1.0-1 2>&1"; }
+both_fails "an install from the index apt already holds fails on the download (404)" '404|Failed to fetch' stale_index_install
+mx_check "the removed version is never uploaded again (409)" upload_expect 409 "$REG_A" "$(debfile "$RMP" 1.0-1)"
+mx_check "the tenant signs the snapshot that leaves the package out" sign "$REG_A"
+removed_not_listed() {
+  ! authed "${BASE}/apt/${SA}/dists/stable/main/binary-amd64/Packages" | grep -q "^Package: ${RMP}\$"
+}
+mx_check "the new index no longer lists the removed package" removed_not_listed
+fresh_pinned_fails() { client "$(conf "$SA")" "apt-get update -q >/dev/null; apt-get install -y ${RMP}=1.0-1 2>&1"; }
+both_fails "a pinned install after a fresh update fails" "not found|Unable to (locate|find)" fresh_pinned_fails
+mx_check "the same name in registry B is still served" http 200 "$(pool_url "$SB" "$RMP" 1.0-1)"
+mx_check "another package of registry A still installs" installs "$(conf "$SA")" "$PLAIN" "$PLAIN" "${PLAIN}@1.1-1"
+mx_check "admin restore answers 200" restore "$REG_A" "$RMP" 1.0-1
+mx_check "the restored file is served again" http 200 "$POOL_RM"
+mx_check "the tenant signs the snapshot that lists it again" sign "$REG_A"
+both "after the restore a pinned install works again" installs "$(conf "$SA")" "${RMP}=1.0-1" "$RMP" "${RMP}@1.0-1"
+mx_check "restoring a package that is not removed is refused (409)" test "$(admin POST "$(pkgs "$REG_A")/restore" "$(body_json "$RMP" 1.0-1)")" = 409
+mx_check "removing a package that was never uploaded is a 404" test "$(admin POST "$(pkgs "$REG_A")/remove" "$(body_json "${RMP}-none" 1.0-1)")" = 404
+
+mx_check "upload the package that will be purged and sign it" publish "$REG_A" "$RMQ" 1.0-1
+POOL_RQ="$(pool_url "$SA" "$RMQ" 1.0-1)"
+mx_check "purging a package that is not removed is refused (409)" test "$(admin POST "$(pkgs "$REG_A")/purge" "$(body_json "$RMQ" 1.0-1)")" = 409
+mx_check "admin removal of it answers 200" remove "$REG_A" "$RMQ" 1.0-1
+mx_check "admin purge answers 200" purge "$REG_A" "$RMQ" 1.0-1
+mx_check "a purged package stays a 404" http 404 "$POOL_RQ"
+mx_check "a purged package cannot be restored (409)" test "$(admin POST "$(pkgs "$REG_A")/restore" "$(body_json "$RMQ" 1.0-1)")" = 409
+mx_check "a purged version is never uploaded again (409)" upload_expect 409 "$REG_A" "$(debfile "$RMQ" 1.0-1)"
+mx_check "the purge can be repeated" purge "$REG_A" "$RMQ" 1.0-1
+
 # ------------------------------------------------------------------- mirror
 both "apt installs through the mirror with the upstream's key in signed-by" \
   installs "$(conf "$SM" upstream.asc)" "$UPN" "$UPN" "${UPN}@1.0-1"
@@ -664,7 +721,19 @@ flat_clean() {
 mx_check "the flat upstream was asked for InRelease and the package without the ./ " flat_clean
 
 # ------------------------------------------------------- ever-hosted deny
-mx_check "upload the name the upstream also offers to the hosted registry (B)" upload_ok "$REG_B" "$(debfile "$SHADOW" 1.0-1)"
+SHADOW_DEB="${BASE}/apt/${SM}/pool/main/m/${SHADOW}/${SHADOW}_9.0-1_all.deb"
+mx_check "the mirror serves the public package and caches it" authed -o /dev/null "$SHADOW_DEB"
+mx_check "uploading that public name to hosted registry B is refused until an override is recorded (409)" \
+  upload_expect 409 "$REG_B" "$(debfile "$SHADOW" 1.0-1)" 'already|override|cache holds|lists'
+record_override() {
+  local got
+  got="$(admin PUT "${T}/shadow-overrides" "{\"ecosystem\":\"apt\",\"name\":\"${SHADOW}\"}")"
+  [ "$got" = 200 ] || { echo "override answered '${got}'"; return 1; }
+}
+mx_check "a registries:admin override for the name is recorded" record_override
+mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=apt&name=${SHADOW}'"
+mx_check "the upload to hosted registry B now succeeds" upload_ok "$REG_B" "$(debfile "$SHADOW" 1.0-1)"
+mx_check "the cached public package is now a 403 on the mirror" http 403 "$SHADOW_DEB"
 both_conf() { printf '%s\n%s\n' "$(conf "$SB" trusted)" "$(conf "$SM" upstream.asc)"; }
 shadow_unpinned() { client "$(both_conf)" "apt-get update -q >/dev/null; apt-get install -y ${SHADOW} 2>&1"; }
 both_fails "an unpinned install of that name picks the mirror's higher version and stops on the 403" '403' shadow_unpinned

@@ -84,5 +84,5 @@ test-clients-rpm: ## dnf5 (fedora) + dnf4/yum (rockylinux 9): hosted upload/inst
 	./tests/scripts/matrix/rpm.sh
 
 .PHONY: test-clients-apt
-test-clients-apt: ## apt of Debian 12 and 13: hosted upload/signed-by/by-hash/Valid-Until/pool Range, tenant signing, strict mode, mirrors (credential, flat, deny and pin), oversize 413
+test-clients-apt: ## apt of Debian 12 and 13: hosted upload/signed-by/by-hash/Valid-Until/pool Range, remove/restore/purge, tenant signing, strict mode, public-name override, mirrors (credential, flat, deny and pin), oversize 413
 	./tests/scripts/matrix/apt.sh
