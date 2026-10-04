@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1" //nolint:gosec // apk's embedded file checksums are SHA-1
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -62,7 +63,19 @@ func gzipTar(entries []entry, closeTar bool) []byte {
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	tw := tar.NewWriter(zw)
 	for _, e := range entries {
-		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: e.name, Mode: 0o644, Size: int64(len(e.body)), ModTime: time.Unix(0, 0)}); err != nil {
+		if strings.HasSuffix(e.name, "/") {
+			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: e.name, Mode: 0o755, ModTime: time.Unix(0, 0)}); err != nil {
+				panic(err)
+			}
+			continue
+		}
+		h := &tar.Header{Typeflag: tar.TypeReg, Name: e.name, Mode: 0o644, Size: int64(len(e.body)), ModTime: time.Unix(0, 0)}
+		if !strings.HasPrefix(e.name, ".") {
+			// apk refuses to extract a file without its embedded checksum.
+			sum := sha1.Sum([]byte(e.body))
+			h.PAXRecords = map[string]string{"APK-TOOLS.checksum.SHA1": hex.EncodeToString(sum[:])}
+		}
+		if err := tw.WriteHeader(h); err != nil {
 			panic(err)
 		}
 		if _, err := tw.Write([]byte(e.body)); err != nil {
@@ -111,9 +124,17 @@ func BuildSegments(o Options) Segments {
 	var seg Segments
 	var dataEntries []entry
 	size := 0
+	// apk needs a directory entry for every parent of a file.
+	dirs := map[string]bool{}
 	for name, body := range o.Files {
 		dataEntries = append(dataEntries, entry{name, body})
 		size += len(body)
+		for i := 0; i < len(name); i++ {
+			if name[i] == '/' && !dirs[name[:i+1]] {
+				dirs[name[:i+1]] = true
+				dataEntries = append(dataEntries, entry{name[:i+1], ""})
+			}
+		}
 	}
 	sortEntries(dataEntries)
 	if !o.OmitDataSeg {
