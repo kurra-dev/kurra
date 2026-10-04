@@ -2,6 +2,7 @@
 
 // The ecosystems the search filter accepts, as the server names them (docker, not oci).
 export const PACKAGE_SEARCH_ECOSYSTEMS = [
+  "apk",
   "cargo",
   "composer",
   "docker",

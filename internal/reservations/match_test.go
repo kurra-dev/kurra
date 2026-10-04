@@ -82,6 +82,13 @@ func TestCovers(t *testing.T) {
 		{registries.RPM, "acme-*", "acme-server", true},
 		{registries.RPM, "Acme", "acme", false}, // rpm names are case-sensitive
 
+		// apk: glob, lowercase
+		{registries.Apk, "acme-*", "acme-dev", true},
+		{registries.Apk, "acme-*", "acme", false},
+		{registries.Apk, "Acme", "acme", true},
+		{registries.Apk, "py3-*", "py3-acme_tools", true},
+		{registries.Apk, "libacme", "libacme-dev", false},
+
 		// PyPI: PEP 503 normalisation
 		{registries.PyPI, "Friendly_Bard", "friendly-bard", true},
 		{registries.PyPI, "friendly-bard", "Friendly.Bard", true},
@@ -252,6 +259,11 @@ func TestValidatePattern(t *testing.T) {
 		{registries.Apt, "lib**", false},
 		{registries.Apt, "lib_acme", false},
 		{registries.RPM, "Acme-*", true},
+		{registries.Apk, "acme-*", true},
+		{registries.Apk, "g++", true},
+		{registries.Apk, "*dev", false},
+		{registries.Apk, "lib**", false},
+		{registries.Apk, "lib/acme", false},
 		{registries.PyPI, "acme_tools", true},
 		{registries.PyPI, "acme/tools", false},
 		{registries.Cargo, "serde_json", true},

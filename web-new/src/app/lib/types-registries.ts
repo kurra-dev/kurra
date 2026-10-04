@@ -27,6 +27,7 @@ export const REGISTRY_ECOSYSTEMS = [
   "terraform",
   "apt",
   "rpm",
+  "apk",
   "docker",
   "helm",
 ] as const;
@@ -44,7 +45,7 @@ export interface Registry {
   display_name: string;
   /** The full public host of a hostname-addressed registry. */
   hostname?: string;
-  /** Kind- and ecosystem-specific (PyPI attestations, Maven policies, apt/RPM signing, Docker blob_fetch_mode, ...). */
+  /** Kind- and ecosystem-specific (PyPI attestations, Maven policies, apt/RPM/apk signing, Docker blob_fetch_mode, ...). */
   settings: Record<string, unknown>;
   /** Mirrors only. */
   upstream_url?: string;

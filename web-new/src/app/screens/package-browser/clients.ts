@@ -107,6 +107,15 @@ export function buildClients(endpoint: string): readonly FirstRunClient[] {
       ),
     },
     {
+      ecosystem: "apk",
+      label: "Alpine (apk)",
+      language: "shell",
+      command: cmd(
+        `echo "${endpoint}/apk/kurra/v3.20/main" | sudo tee -a /etc/apk/repositories`,
+        "sudo apk update && sudo apk add jq",
+      ),
+    },
+    {
       ecosystem: "rubygems",
       label: "RubyGems",
       language: "shell",

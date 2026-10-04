@@ -86,6 +86,10 @@ const (
 	// tenant's signature of a Release file. apt has no push protocol either,
 	// so it follows the same resource:action naming.
 	PermissionAptPackagesWrite Permission = "apt_packages:write"
+	// PermissionApkPackagesWrite gates the admin-API endpoints of a hosted
+	// apk registry that publish: uploading an .apk and activating the
+	// tenant's signature of an APKINDEX.
+	PermissionApkPackagesWrite Permission = "apk_packages:write"
 	// PermissionProvenanceRead/Write gate SLSA/in-toto build-provenance
 	// verification for a tenant's self-produced artifacts
 	// (enterprise/provenance) — read is granted broadly (informational,
@@ -267,6 +271,7 @@ func AllPermissions() []Permission {
 		PermissionComposerPackagesWrite,
 		PermissionRPMPackagesWrite,
 		PermissionAptPackagesWrite,
+		PermissionApkPackagesWrite,
 		PermissionProvenanceRead,
 		PermissionProvenanceWrite,
 		PermissionAuditRead,

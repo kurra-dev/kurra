@@ -1073,6 +1073,7 @@ describe("search", () => {
     "apt",
     "Composer",
     "RPM",
+    "Alpine (apk)",
     "RubyGems",
   ];
   function Searchable({
@@ -1105,7 +1106,7 @@ describe("search", () => {
     await waitOpen();
     const input = screen.getByRole("searchbox", { name: "Filter ecosystems" });
     await waitFor(() => expect(input).toHaveFocus());
-    expect(screen.getAllByRole("menuitem")).toHaveLength(13);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(14);
     await user.keyboard("PY");
     expect(onQueryChange).toHaveBeenLastCalledWith("PY");
     expect(screen.getAllByRole("menuitem")).toHaveLength(1);
@@ -1149,7 +1150,7 @@ describe("search", () => {
     expect(screen.getByText("No results")).toBeInTheDocument();
     expect(input).toHaveValue("zzz yy");
     await user.clear(input);
-    expect(screen.getAllByRole("menuitem")).toHaveLength(13);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(14);
     expect(screen.queryByText("No results")).toBeNull();
   });
 

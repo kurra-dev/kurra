@@ -1,6 +1,6 @@
-// Package signingkeys holds the public OpenPGP keys a tenant registers on a
-// hosted registry, and verifies detached signatures against them. kurra only
-// verifies: it never stores private keys and never signs.
+// Package signingkeys holds the public OpenPGP and RSA keys a tenant
+// registers on a hosted registry, and verifies signatures against them. kurra
+// only verifies: it never stores private keys and never signs.
 package signingkeys
 
 import (
@@ -9,8 +9,12 @@ import (
 	"time"
 )
 
-// KeyTypeOpenPGP is the only key type so far.
-const KeyTypeOpenPGP = "openpgp"
+// Key types. OpenPGP keys sign apt and Terraform metadata; RSA keys sign
+// Alpine apk indexes.
+const (
+	KeyTypeOpenPGP = "openpgp"
+	KeyTypeRSA     = "rsa"
+)
 
 // Key is a registered public key. PublicKey is the armored public key and
 // nothing else; a revoked key stays as a record with RevokedAt set.

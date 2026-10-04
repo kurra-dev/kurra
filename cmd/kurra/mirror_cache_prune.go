@@ -60,6 +60,15 @@ func newMirrorCachePruneExtension(
 	return client.Stop, nil
 }
 
+// apkCachePruneRules is the eviction policy of apk mirror caches: index files
+// go quickly, packages after a long idle period.
+func apkCachePruneRules(indexIdle, packagesIdle time.Duration) []cacheprune.Rule {
+	return []cacheprune.Rule{
+		{Name: "apk-index", Ecosystem: "apk", PathContains: "/APKINDEX.tar.gz", IdleAfter: indexIdle},
+		{Name: "apk-packages", Ecosystem: "apk", PathExcludes: "/APKINDEX.tar.gz", IdleAfter: packagesIdle},
+	}
+}
+
 // aptCachePruneRules is the eviction policy of apt mirror caches: by-hash
 // index files go quickly, packages and source files after a long idle period.
 func aptCachePruneRules(byHashIdle, filesIdle time.Duration) []cacheprune.Rule {

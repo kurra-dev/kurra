@@ -75,8 +75,12 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, label, addedBy st
 		}
 		out = out[:0]
 		for _, k := range keys {
+			keyType := k.KeyType
+			if keyType == "" {
+				keyType = signingkeys.KeyTypeOpenPGP
+			}
 			row := &dbKey{
-				TenantID: tenantID, RegistryID: registryID, KeyType: signingkeys.KeyTypeOpenPGP, Label: label,
+				TenantID: tenantID, RegistryID: registryID, KeyType: keyType, Label: label,
 				PublicKey: k.PublicKey, Fingerprint: k.Fingerprint, KeyID: k.KeyID, Algorithm: k.Algorithm,
 				Bits: k.Bits, CreatedAtKey: k.CreatedAt, ExpiresAtKey: k.ExpiresAt, AddedBy: addedBy,
 			}

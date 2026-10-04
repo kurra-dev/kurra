@@ -95,6 +95,13 @@ describe("snippetTabs", () => {
       "https://k.test/api/v1/tenants/t1/registries/a1/apt-packages",
     );
     expect(tab(apt, "publish")).toContain("-F deb=@<PACKAGE>.deb");
+    const apk = snippetTabs(
+      ctx({ id: "k1", kind: "hosted", ecosystem: "apk", slug: "corp" }),
+    );
+    expect(tab(apk, "publish")).toContain(
+      "https://k.test/api/v1/tenants/t1/registries/k1/apk-packages",
+    );
+    expect(tab(apk, "configure")).toContain("/etc/apk/keys/<KEY_NAME>.rsa.pub");
     const go = snippetTabs(
       ctx({ id: "g1", kind: "hosted", ecosystem: "go", slug: "corp" }),
     );

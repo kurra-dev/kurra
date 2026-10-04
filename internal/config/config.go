@@ -200,6 +200,12 @@ type Config struct {
 	AptCacheIdle  time.Duration
 	AptByHashIdle time.Duration
 
+	// ApkPackageCacheIdle is how long a cached apk package of a mirror may
+	// go unfetched before it is evicted, ApkIndexCacheIdle the same for a
+	// cached index. Zero keeps that kind of file forever.
+	ApkPackageCacheIdle time.Duration
+	ApkIndexCacheIdle   time.Duration
+
 	// NpmPendingGrace is how old a pending hosted-npm version row must be
 	// before the reaper removes it as the leftover of a crashed publish, and
 	// NpmReaperInterval how often the reaper runs
@@ -242,6 +248,11 @@ type Config struct {
 	// often it looks (internal/aptpackage/reaper).
 	AptPoolGrace      time.Duration
 	AptReaperInterval time.Duration
+
+	// ApkPoolGrace and ApkReaperInterval are the same for uploaded .apk files
+	// (internal/apkpackage/reaper).
+	ApkPoolGrace      time.Duration
+	ApkReaperInterval time.Duration
 
 	// RPMPendingGrace and RPMReaperInterval are the same for pending hosted
 	// RPM package rows (internal/rpmpackage/reaper).
@@ -469,6 +480,9 @@ type PublishLimits struct {
 	// Apt caps one .deb file uploaded to a hosted apt registry.
 	Apt int64
 
+	// Apk caps one .apk file uploaded to a hosted apk registry.
+	Apk int64
+
 	// OCIBlob caps one blob (a layer or config) pushed to a hosted Docker
 	// registry.
 	OCIBlob int64
@@ -521,6 +535,9 @@ const (
 	// DefaultAptMaxUploadBytes: Debian policy sets no package size limit and
 	// archives carry packages of several hundred megabytes; 1 GiB leaves room.
 	DefaultAptMaxUploadBytes int64 = 1 << 30
+	// DefaultApkMaxUploadBytes: Alpine sets no package size limit; 1 GiB leaves
+	// room for packages that bundle toolchains or data.
+	DefaultApkMaxUploadBytes int64 = 1 << 30
 	// DefaultOCIMaxBlobBytes: the distribution spec sets no blob limit, and
 	// layers of machine-learning images run to tens of gigabytes.
 	DefaultOCIMaxBlobBytes int64 = 50 << 30
@@ -582,6 +599,8 @@ func Load() Config {
 
 			Apt: getEnvBytes("KURRA_APT_MAX_UPLOAD_BYTES", DefaultAptMaxUploadBytes),
 
+			Apk: getEnvBytes("KURRA_APK_MAX_UPLOAD_BYTES", DefaultApkMaxUploadBytes),
+
 			OCIBlob: getEnvBytes("KURRA_OCI_MAX_BLOB_BYTES", DefaultOCIMaxBlobBytes),
 
 			HelmChart: getEnvBytes("KURRA_HELM_MAX_CHART_BYTES", DefaultHelmMaxChartBytes),
@@ -608,6 +627,8 @@ func Load() Config {
 		MirrorCachePruneInterval:   getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
 		AptCacheIdle:               getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),
 		AptByHashIdle:              getEnvDuration("KURRA_APT_BYHASH_IDLE", 3*24*time.Hour),
+		ApkPackageCacheIdle:        getEnvDuration("KURRA_APK_PACKAGE_CACHE_IDLE", 30*24*time.Hour),
+		ApkIndexCacheIdle:          getEnvDuration("KURRA_APK_INDEX_CACHE_IDLE", 3*24*time.Hour),
 		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
 		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
 		PyPIPendingGrace:           getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),
@@ -624,6 +645,8 @@ func Load() Config {
 		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
 		AptPoolGrace:               getEnvDuration("KURRA_APT_POOL_GRACE", time.Hour),
 		AptReaperInterval:          getEnvDuration("KURRA_APT_REAPER_INTERVAL", 15*time.Minute),
+		ApkPoolGrace:               getEnvDuration("KURRA_APK_POOL_GRACE", time.Hour),
+		ApkReaperInterval:          getEnvDuration("KURRA_APK_REAPER_INTERVAL", 15*time.Minute),
 		RPMPendingGrace:            getEnvDuration("KURRA_RPM_PENDING_GRACE", 15*time.Minute),
 		RPMReaperInterval:          getEnvDuration("KURRA_RPM_REAPER_INTERVAL", 5*time.Minute),
 		TerraformPendingGrace:      getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),

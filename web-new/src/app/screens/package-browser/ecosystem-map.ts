@@ -14,6 +14,7 @@ export const SERVER_TO_TILE: Record<string, Ecosystem> = {
   apt: "apt",
   composer: "composer",
   rpm: "rpm",
+  apk: "apk",
   rubygems: "rubygems",
 };
 

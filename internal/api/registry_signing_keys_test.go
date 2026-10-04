@@ -60,8 +60,12 @@ func (f *fakeSigningKeyStore) Add(ctx context.Context, tenantID, registryID, lab
 		}
 		seen[k.Fingerprint] = true
 		f.nextID++
+		keyType := k.KeyType
+		if keyType == "" {
+			keyType = signingkeys.KeyTypeOpenPGP
+		}
 		added = append(added, signingkeys.Key{
-			ID: fmt.Sprintf("sk-%d", f.nextID), TenantID: tenantID, RegistryID: registryID, KeyType: signingkeys.KeyTypeOpenPGP,
+			ID: fmt.Sprintf("sk-%d", f.nextID), TenantID: tenantID, RegistryID: registryID, KeyType: keyType,
 			Label: label, PublicKey: k.PublicKey, Fingerprint: k.Fingerprint, KeyID: k.KeyID, Algorithm: k.Algorithm,
 			Bits: k.Bits, CreatedAtKey: k.CreatedAt, ExpiresAtKey: k.ExpiresAt, AddedBy: addedBy, AddedAt: time.Now(),
 		})

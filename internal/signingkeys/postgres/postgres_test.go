@@ -3,6 +3,10 @@ package postgres_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"strconv"
@@ -143,6 +147,46 @@ func TestAddListRevoke(t *testing.T) {
 	// A revoked key keeps its fingerprint: it cannot be registered again.
 	if _, err := e.sk.Add(ctx, tenantID, reg.ID, "", "", []signingkeys.ParsedKey{a}); !errors.Is(err, signingkeys.ErrDuplicate) {
 		t.Fatalf("re-Add of a revoked key: %v", err)
+	}
+}
+
+func TestAddRSARoundTrip(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tenantID := e.tenant(t)
+	reg := e.registry(t, tenantID, registries.KindHosted)
+
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := signingkeys.ParseRSA(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := e.sk.Add(ctx, tenantID, reg.ID, "alpine-devel@example.org-4a6a0840", "user-1", []signingkeys.ParsedKey{pk})
+	if err != nil || len(added) != 1 {
+		t.Fatalf("Add: %v, %v", added, err)
+	}
+	k := added[0]
+	if k.KeyType != signingkeys.KeyTypeRSA || k.Fingerprint != pk.Fingerprint || k.KeyID != pk.KeyID ||
+		k.Algorithm != "rsa" || k.Bits != 2048 || k.Label != "alpine-devel@example.org-4a6a0840" || k.PublicKey != pk.PublicKey {
+		t.Fatalf("Add: unexpected row %+v", k)
+	}
+	got, err := e.sk.List(ctx, tenantID, reg.ID)
+	if err != nil || len(got) != 1 || got[0].KeyType != signingkeys.KeyTypeRSA {
+		t.Fatalf("List: %+v, %v", got, err)
+	}
+	if _, err := e.sk.Add(ctx, tenantID, reg.ID, "", "", []signingkeys.ParsedKey{pk}); !errors.Is(err, signingkeys.ErrDuplicate) {
+		t.Fatalf("re-Add: %v", err)
+	}
+	other := e.tenant(t)
+	if _, err := e.sk.List(ctx, other, reg.ID); !errors.Is(err, signingkeys.ErrNotFound) {
+		t.Fatalf("cross-tenant List: %v", err)
 	}
 }
 

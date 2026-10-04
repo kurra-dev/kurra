@@ -27,7 +27,7 @@ describe("addressing", () => {
   });
 
   it("offers helm twice, as a chart repository and as an OCI registry", () => {
-    expect(CHOICES).toHaveLength(14);
+    expect(CHOICES).toHaveLength(15);
     expect(choiceById("helm-oci")?.settings).toEqual({ oci: true });
     expect(choiceById("helm")?.settings).toBeUndefined();
     expect(choiceById("nope")).toBeUndefined();
@@ -161,6 +161,7 @@ describe("settings", () => {
     expect(keys("pypi", "hosted")).toEqual(["attestations"]);
     expect(keys("apt", "hosted")).toEqual(["signing", "valid_until_days"]);
     expect(keys("rpm", "hosted")).toEqual(["signing"]);
+    expect(keys("apk", "hosted")).toEqual(["signing"]);
     expect(keys("npm", "hosted")).toEqual([]);
   });
 

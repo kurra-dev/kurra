@@ -129,6 +129,15 @@ export const CLIENTS: readonly FirstRunClient[] = [
     ),
   },
   {
+    ecosystem: "apk",
+    label: "Alpine (apk)",
+    language: "shell",
+    command: cmd(
+      `echo "${HOST}/apk/kurra/v3.20/main" | sudo tee -a /etc/apk/repositories`,
+      "sudo apk update",
+    ),
+  },
+  {
     ecosystem: "rubygems",
     label: "RubyGems",
     language: "shell",
