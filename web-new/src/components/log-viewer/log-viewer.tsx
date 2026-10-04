@@ -43,7 +43,7 @@ import {
   type Display,
   type Item,
 } from "./log-viewer.logic";
-import { logViewerMessages } from "./log-viewer.messages";
+import { useLogViewerMessages } from "./log-viewer.messages";
 import type { LogViewerProps } from "./log-viewer.types";
 import {
   chipClass,
@@ -157,7 +157,7 @@ export function LogViewer(props: LogViewerProps) {
     "aria-labelledby": ariaLabelledby,
     ...rest
   } = props;
-  const msg = { ...logViewerMessages, ...messages };
+  const msg = { ...useLogViewerMessages(), ...messages };
   const live = variant === "live";
   const announce = useAnnounce();
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -169,6 +169,7 @@ export function LogViewer(props: LogViewerProps) {
     defaultValue: live ? defaultFollow : undefined,
     fallback: live,
     onChange: onFollowChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "LogViewer follow",
   });
   const following = live && follow;
@@ -183,6 +184,7 @@ export function LogViewer(props: LogViewerProps) {
     defaultValue: defaultWrap,
     fallback: narrow.current,
     onChange: onWrapChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "LogViewer wrap",
   });
   const [query, setQuery] = useControllableState<string>({
@@ -190,6 +192,7 @@ export function LogViewer(props: LogViewerProps) {
     defaultValue: defaultQuery,
     fallback: "",
     onChange: onQueryChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "LogViewer query",
   });
   const [selected, setSelected] = useControllableState<readonly string[]>({
@@ -197,6 +200,7 @@ export function LogViewer(props: LogViewerProps) {
     defaultValue: defaultSelected,
     fallback: [],
     onChange: onSelectedChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "LogViewer selected",
   });
   const [withTimes, setWithTimes] = useState(false);
