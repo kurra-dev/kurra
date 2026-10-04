@@ -24,7 +24,7 @@ const rows: { eco: Ecosystem; n: string; m: string }[] = [
 export const states = defineStates([
   {
     id: "all-13",
-    label: "all 13 ecosystems, 24px tile with name",
+    label: "all 14 ecosystems, 24px tile with name",
     widths: WIDTHS,
     render: () => (
       <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(min(100%,168px),1fr))] gap-x-4 gap-y-3">
@@ -157,7 +157,7 @@ export const states = defineStates([
   },
   {
     id: "matrix",
-    label: "13 glyphs, 3 sizes, default selected disabled",
+    label: "14 glyphs, 3 sizes, default selected disabled",
     visual: false,
     render: () => (
       <div data-slot="card-group" className="grid gap-2">

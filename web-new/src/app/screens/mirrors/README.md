@@ -12,7 +12,7 @@ Sources: `internal/api/registries.go`, `ever_hosted.go`, `upstream_credentials.g
 
 **What a mirror is now.** The old split (docker/helm `upstreams`, `apt-upstreams`, `composer-upstreams`, `rpm-upstreams`, the per-ecosystem
 credentials, the `npm_upstream_url` tenant setting, the one-fixed-public-registry-per-ecosystem rule) is gone. One resource, a **registry**
-(`/api/v1/tenants/{t}/registries`), covers all 13 ecosystems and has a `kind`: **mirror** (pull through and cache an upstream; what this page
+(`/api/v1/tenants/{t}/registries`), covers all 14 ecosystems and has a `kind`: **mirror** (pull through and cache an upstream; what this page
 manages) or **hosted** (kurra is the origin; see Registry > Hosted).
 
 - Fields: `id`, `tenant_id`, `ecosystem`, `kind`, `addressing`, `slug`, `display_name`, `hostname` (hostname-addressed only), `settings`,
@@ -24,13 +24,13 @@ manages) or **hosted** (kurra is the origin; see Registry > Hosted).
   `hostname`). A deployment without a registry base domain refuses a hostname-addressed registry with `422` on field `ecosystem`.
 - **Default mirrors.** Every tenant is given a mirror of each ecosystem's public upstream (`seed_key`: npm, PyPI, Maven Central, NuGet, Go proxy,
   crates.io, RubyGems, Packagist, Docker Hub, Terraform Registry). They are ordinary rows: they can be edited and removed, and a removed
-  default is never recreated. There is no default for apt, rpm or helm. This replaces the old "built-in registries" table.
+  default is never recreated. There is no default for apt, rpm, apk or helm. This replaces the old "built-in registries" table.
 - **Identity is immutable.** `slug`, `ecosystem`, `kind`, `addressing` and `hostname` cannot change (`422` if sent on PATCH) because lockfiles
   record the URL. The slug is **never reused**, not even after the registry is removed (`409` "slugs are never reused").
 
 Create (`POST`, `registries:admin`, audited as `registry.create`)
 
-- `ecosystem` (one of 13), `kind: "mirror"`, `slug` (required; a lowercase DNS label: a-z, 0-9, hyphen, 1 to 63, no leading or trailing hyphen;
+- `ecosystem` (one of 14), `kind: "mirror"`, `slug` (required; a lowercase DNS label: a-z, 0-9, hyphen, 1 to 63, no leading or trailing hyphen;
   a hostname-addressed slug also may not start with `xn--`, have hyphens at positions 3 and 4, or be a platform label such as `www`, `api`,
   `registry`), `display_name` (1 to 100, defaults to the slug), `upstream_url` (required for a mirror: absolute http(s), at most 2048, no userinfo,
   and not a loopback, link-local, private or unresolvable host unless the organization allowlisted it), `upstream_credential_id` (optional, must

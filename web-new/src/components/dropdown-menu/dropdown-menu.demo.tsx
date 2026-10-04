@@ -180,6 +180,7 @@ const ECOSYSTEMS = [
   "apt",
   "Composer",
   "RPM",
+  "Alpine (apk)",
   "RubyGems",
 ];
 

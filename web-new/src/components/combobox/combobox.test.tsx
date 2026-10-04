@@ -73,6 +73,7 @@ const ECOSYSTEMS = [
   "apt",
   "Composer",
   "RPM",
+  "Alpine (apk)",
   "RubyGems",
 ];
 
@@ -240,7 +241,7 @@ describe("Combobox", () => {
     expect(input().getAttribute("aria-activedescendant")).toBe(
       options().find((o) => o.getAttribute("aria-selected") === "true")!.id,
     );
-    expect(options()).toHaveLength(13);
+    expect(options()).toHaveLength(14);
     expect(await axe(document.body)).toHaveNoViolations();
   });
 

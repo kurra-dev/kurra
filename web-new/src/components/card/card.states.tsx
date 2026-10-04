@@ -45,6 +45,7 @@ const ALL: Ecosystem[] = [
   "apt",
   "composer",
   "rpm",
+  "apk",
   "rubygems",
 ];
 
@@ -86,7 +87,7 @@ export const states = defineStates([
   },
   {
     id: "picker-13",
-    label: "Ecosystem picker, all 13 ecosystems",
+    label: "Ecosystem picker, all 14 ecosystems",
     visual: false,
     widths: WIDTHS,
     render: () => <Picker all />,

@@ -94,7 +94,7 @@ describe("EcosystemTile", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("PyPI");
   });
 
-  it("V3 ECO-04 [axe]: no violations for all 13 in both variants", async () => {
+  it("V3 ECO-04 [axe]: no violations for all 14 in both variants", async () => {
     for (const id of ECOSYSTEM_IDS) {
       for (const variant of ["glyph", "named"] as const) {
         const { container, unmount } = renderWithProviders(
@@ -106,7 +106,7 @@ describe("EcosystemTile", () => {
     }
   });
 
-  it("V4 ECO-04: ECOSYSTEM_NAMES uses the product spelling for all 13", () => {
+  it("V4 ECO-04: ECOSYSTEM_NAMES uses the product spelling for all 14", () => {
     expect(ECOSYSTEM_NAMES).toEqual({
       npm: "npm",
       pypi: "PyPI",
@@ -120,9 +120,10 @@ describe("EcosystemTile", () => {
       apt: "apt",
       composer: "Composer",
       rpm: "RPM",
+      apk: "Alpine (apk)",
       rubygems: "RubyGems",
     });
-    expect(ECOSYSTEM_IDS).toHaveLength(13);
+    expect(ECOSYSTEM_IDS).toHaveLength(14);
   });
 
   it("V4 ECO-04: a known ecosystem cannot be renamed", () => {
@@ -154,7 +155,7 @@ describe("EcosystemTile", () => {
       seen.add(d);
       unmount();
     }
-    expect(seen.size).toBe(13);
+    expect(seen.size).toBe(14);
   });
 
   it("V6 entry 6: selected and an ancestor data-selected set the selected style hook", () => {
@@ -277,6 +278,7 @@ describe("EcosystemTile", () => {
     expect(GLYPH_SOURCES.apt.slug).toBe("debian");
     expect(GLYPH_SOURCES.composer.slug).toBe("php");
     expect(GLYPH_SOURCES.rpm.slug).toBe("redhat");
+    expect(GLYPH_SOURCES.apk.slug).toBe("alpinelinux");
     expect(GLYPH_SOURCES.maven.slug).toBe("apachemaven");
   });
 

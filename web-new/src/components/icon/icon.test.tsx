@@ -236,8 +236,8 @@ describe("EcosystemGlyph", () => {
     }
   });
 
-  it("V12 ICN-08 ECO-10 [unit]: all 13 simple-icons exports resolve to a path; isEcosystemId accepts exactly the 13", () => {
-    expect(ECOSYSTEM_IDS).toHaveLength(13);
+  it("V12 ICN-08 ECO-10 [unit]: all 14 simple-icons exports resolve to a path; isEcosystemId accepts exactly the 14", () => {
+    expect(ECOSYSTEM_IDS).toHaveLength(14);
     for (const id of ECOSYSTEM_IDS)
       expect(ECOSYSTEMS[id].path.length).toBeGreaterThan(20);
     for (const id of ECOSYSTEM_IDS) expect(isEcosystemId(id)).toBe(true);

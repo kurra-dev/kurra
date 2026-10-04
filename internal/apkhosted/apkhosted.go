@@ -262,7 +262,7 @@ func (h *Handler) serveKeys(c *gin.Context, reg registries.Registry, name string
 	if name == "" {
 		body = signingkeys.RSAPublicKeysPEM(keys)
 	} else {
-		body = signingkeys.RSAPublicKeysPEM(signingkeys.RSAKeysNamed(keys, name))
+		body = signingkeys.RSAPublicKeysPEM(signingkeys.RSAKeysNamed(keys, strings.TrimSuffix(name, ".rsa.pub")))
 	}
 	if body == "" {
 		c.String(http.StatusNotFound, "no such signing key is registered on this repository")

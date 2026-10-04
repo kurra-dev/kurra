@@ -3,6 +3,7 @@
 // simple-icons may drop a brand in a later major: the pinned version and the V12 test detect it;
 // then vendor the path here.
 import {
+  siAlpinelinux,
   siApachemaven,
   siDebian,
   siDocker,
@@ -31,6 +32,7 @@ export type EcosystemId =
   | "apt"
   | "composer"
   | "rpm"
+  | "apk"
   | "rubygems";
 
 export type EcosystemEntry = {
@@ -69,6 +71,11 @@ export const ECOSYSTEMS: Record<EcosystemId, EcosystemEntry> = {
     name: "RPM",
     path: siRedhat.path,
     note: "Red Hat mark identifies RPM",
+  },
+  apk: {
+    name: "Alpine (apk)",
+    path: siAlpinelinux.path,
+    note: "Alpine Linux mark identifies apk",
   },
   rubygems: { name: "RubyGems", path: siRubygems.path },
 };

@@ -31,7 +31,7 @@ const TOKEN = "$KURRA_TOKEN";
 
 const envName = (slug: string) => slug.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 
-/** The admin API route a hosted registry takes uploads on (go, composer, terraform, apt, rpm, helm). */
+/** The admin API route a hosted registry takes uploads on (go, composer, terraform, apt, rpm, apk, helm). */
 const adminPath = (c: SnippetContext, tail: string) =>
   `${c.origin}/api/v1/tenants/${c.tenantId}/registries/${c.registry.id}/${tail}`;
 
@@ -320,6 +320,36 @@ function plan(c: SnippetContext): Plan {
           : {}),
         install: { language: "shell", code: "sudo dnf install <PACKAGE>" },
       };
+    case "apk":
+      return {
+        configure: {
+          language: "shell",
+          code: lines(
+            ...(hosted
+              ? [
+                  `sudo curl -fsSL -H "Authorization: Bearer ${TOKEN}" ${bare}/keys/<KEY_NAME>.rsa.pub -o /etc/apk/keys/<KEY_NAME>.rsa.pub`,
+                ]
+              : []),
+            `echo "https://token:${TOKEN}@${shortUrl(url).replace(/\/$/, "")}/<BRANCH>/<REPOSITORY>" | sudo tee -a /etc/apk/repositories`,
+          ),
+        },
+        ...(hosted
+          ? {
+              publish: {
+                language: "shell" as const,
+                code: upload(c, "apk-packages", [
+                  "apk=@<PACKAGE>.apk",
+                  "branch=<BRANCH>",
+                  "repository=main",
+                ]),
+              },
+            }
+          : {}),
+        install: {
+          language: "shell",
+          code: "sudo apk update && sudo apk add <PACKAGE>",
+        },
+      };
     case "docker":
       return {
         configure: {
@@ -415,7 +445,7 @@ export const NATIVE_PUBLISH = new Set([
   "docker",
 ]);
 
-/** Ecosystems a person can host here: all 13. Kept as a list so a page can offer them in one order. */
+/** Ecosystems a person can host here: all 14. Kept as a list so a page can offer them in one order. */
 export const HOSTABLE = [
   "npm",
   "pypi",
@@ -428,6 +458,7 @@ export const HOSTABLE = [
   "terraform",
   "apt",
   "rpm",
+  "apk",
   "docker",
   "helm",
 ] as const;

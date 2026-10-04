@@ -12,6 +12,7 @@ export type Ecosystem =
   | "apt"
   | "composer"
   | "rpm"
+  | "apk"
   | "rubygems";
 
 export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
@@ -27,6 +28,7 @@ export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
   apt: "apt",
   composer: "Composer",
   rpm: "RPM",
+  apk: "Alpine (apk)",
   rubygems: "RubyGems",
 };
 
@@ -47,5 +49,6 @@ export const GLYPH_SOURCES: Readonly<Record<Ecosystem, GlyphSource>> = {
   apt: { source: "Simple Icons (CC0)", slug: "debian" },
   composer: { source: "Simple Icons (CC0)", slug: "php" },
   rpm: { source: "Simple Icons (CC0)", slug: "redhat" },
+  apk: { source: "Simple Icons (CC0)", slug: "alpinelinux" },
   rubygems: { source: "Simple Icons (CC0)", slug: "rubygems" },
 };
