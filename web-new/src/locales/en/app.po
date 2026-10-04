@@ -1686,23 +1686,11 @@ msgstr "{shown, plural, one {Showing the newest # event. This server can’t pag
 msgid "activity.no-match-title"
 msgstr "No events match your filters"
 
-#. Button label on the locked state. It can’t be used.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.no-permission-action"
-msgstr "Request access"
-
 #. Description of the locked state. The permission key is shown in code font.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.no-permission-description"
 msgstr "Organization activity needs the `audit:read` permission and the owner role in this organization. Your own activity is in your account."
-
-#. Why the Request access button can’t be used.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.no-permission-reason"
-msgstr "kurra has no access request step. Ask an organization owner to grant you access."
 
 #. Title shown to someone who lacks the permission to see organization activity.
 #. js-lingui-explicit-id
@@ -2526,23 +2514,11 @@ msgstr "Never used"
 msgid "credentials.no-match-title"
 msgstr "No matching upstream credentials"
 
-#. Label of a button that is not available. The reason beside it says who can grant access.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.no-permission-action"
-msgstr "Ask an administrator"
-
-#. Body of the no-permission state. credentials:read is a permission key shown as written and must not be translated.
+#. Body of the no-permission state. Admin is the name of a system role. credentials:read is a permission key shown as written and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.no-permission-description"
 msgstr "Viewing upstream credentials needs the credentials:read permission."
-
-#. Why the action is not available. Admin is the name of a system role. credentials:read is a permission key and must not be translated.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.no-permission-reason"
-msgstr "Ask a tenant Admin for a role that includes credentials:read."
 
 #. Title shown when the signed-in person lacks the permission to read upstream credentials.
 #. js-lingui-explicit-id
@@ -3396,23 +3372,11 @@ msgstr "Governance isn’t in your plan"
 msgid "governance.no-match-title"
 msgstr "No matches"
 
-#. Button shown next to the explanation that access is missing.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-permission-action"
-msgstr "Request access"
-
-#. Keep governance:read unchanged. It is a permission key shown as code.
+#. Keep governance:read unchanged. It is a permission key shown as code. Auditor is the name of a role.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.no-permission-description"
 msgstr "Viewing manual decisions needs the `governance:read` permission."
-
-#. Explains how to get the missing permission. Auditor is the name of a role.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-permission-reason"
-msgstr "Ask an administrator to give you a role that includes it, such as Auditor."
 
 #. Title shown when the person's role lacks the permission to read manual decisions.
 #. js-lingui-explicit-id
@@ -3978,23 +3942,11 @@ msgstr "Requires the registries:hard_delete permission."
 msgid "hosted.no-match-title"
 msgstr "No hosted registries match these filters"
 
-#. Button that cannot be used. The reason next to it says who to ask.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.no-permission-action"
-msgstr "Request access"
-
 #. upstreams:read is a permission key and stays in English. A tenant is a team or business unit.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.no-permission-description"
 msgstr "Viewing hosted registries in this tenant needs the upstreams:read permission."
-
-#. Reason a button is unavailable. upstreams:read is a permission key and stays in English.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.no-permission-reason"
-msgstr "Ask an administrator of this tenant for a role that includes upstreams:read."
 
 #. Title shown when the person lacks the permission to read.
 #. js-lingui-explicit-id
@@ -4986,23 +4938,11 @@ msgstr "Needs the registries:hard_delete permission."
 msgid "mirrors.no-match-title"
 msgstr "No mirrors match your filters"
 
-#. Button in the no-permission state.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.no-permission-action"
-msgstr "Request access"
-
 #. Shown when the person lacks the permission to read mirrors. The permission key is shown as written.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.no-permission-description"
 msgstr "Viewing mirrors requires the upstreams:read permission. Ask a tenant admin to give you a role that includes it."
-
-#. Explains why the Request access button isn’t available.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.no-permission-reason"
-msgstr "Ask a tenant admin to give you a role that includes the permission."
 
 #. Heading shown when the person lacks the permission to read mirrors.
 #. js-lingui-explicit-id
@@ -5676,7 +5616,7 @@ msgstr "None known"
 msgid "package-detail.advisories.none-as-of"
 msgstr "No known advisories as of <0/>."
 
-#. Shown when the package’s ecosystem has no advisory check.
+#. Shown when the server returns no advisory result for the package. It doesn’t say whether a check ran.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.not-available"
@@ -5892,7 +5832,7 @@ msgstr "Quarantine package"
 msgid "package-detail.decision.quarantine-action-version"
 msgstr "Quarantine version"
 
-#. Consequence shown in the quarantine dialog. The placeholder is the package name, with the version when one is selected.
+#. Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.quarantine-effect"
@@ -7146,13 +7086,13 @@ msgstr "The {source} block threshold can’t be lower than the organization’s 
 msgid "policies.below-floor-quarantine"
 msgstr "The {source} quarantine threshold can’t be lower than the organization’s minimum of {floor}. Choose {floor} or higher."
 
-#. Why a severity option can't be chosen: it is lower than the organization's minimum threshold.
+#. Why a severity option can't be chosen: it applies to less severe advisories than the organization's minimum threshold.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-minimum"
 msgstr "This is lower than the organization’s minimum."
 
-#. Error when the block threshold is lower than the quarantine threshold. The placeholder is the advisory source.
+#. Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.block-below-quarantine"
@@ -7386,23 +7326,11 @@ msgstr "Tenant {name}"
 msgid "policies.looser-title"
 msgstr "Save looser settings?"
 
-#. Label of an unavailable button in the no-permission state. It doesn't send a request.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.no-permission-action"
-msgstr "Access required"
-
 #. Body shown when the person lacks the read permission. settings:read is a permission key and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.no-permission-description"
 msgstr "Viewing advisory and ecosystem settings needs the settings:read permission on this tenant. Ask an organization owner to grant it."
-
-#. Why the access button isn't available. settings:read is a permission key and stays as written.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.no-permission-reason"
-msgstr "Ask an organization owner for the settings:read permission."
 
 #. Heading shown when the person lacks the read permission.
 #. js-lingui-explicit-id
@@ -8958,23 +8886,11 @@ msgstr "No role or permission matches your search. Try a different word, or clea
 msgid "roles.no-match.title"
 msgstr "No matches"
 
-#. Label of a button that isn’t available. The reason beside it says who can give access.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.no-permission.action"
-msgstr "Request access"
-
 #. Body of the no-access state. Text between backticks is a permission key shown in code font: keep the backticks and the key unchanged.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.no-permission.description"
 msgstr "Viewing roles needs the `roles:read` permission in this tenant."
-
-#. Reason shown for the Request access button. roles:read is a permission key and stays untranslated.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.no-permission.reason"
-msgstr "Ask a member with the Admin role to give you a role that includes roles:read."
 
 #. Heading when the person lacks the permission to read roles.
 #. js-lingui-explicit-id
@@ -10152,23 +10068,11 @@ msgstr "{n, plural, one {# matching version} other {# matching versions}}"
 msgid "security-advisories.no-match-title"
 msgstr "No cached version matches these filters"
 
-#. Label of a button that cannot be used. The reason beside it says who can grant access.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.no-permission-action"
-msgstr "Ask an administrator"
-
 #. governance:read is a permission key and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.no-permission-description"
 msgstr "Viewing security advisories needs the governance:read permission in this tenant."
-
-#. Explains why the button cannot be used.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.no-permission-reason"
-msgstr "An administrator of this tenant can grant the permission."
 
 #. Title shown when the person lacks the permission.
 #. js-lingui-explicit-id
