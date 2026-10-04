@@ -37,6 +37,16 @@ export const credentialsMessages = {
   filtersLabel: "Filter credentials",
   searchLabel: "Search credentials",
   searchPlaceholder: "Search name, username or mirror",
+  // With the server filtering a long list, it matches the name and description only.
+  searchPlaceholderServer: "Search name or description",
+  colRotated: "Secret rotated",
+  colLastUsed: "Last used",
+  neverUsed: "Never used",
+  loadMore: "Load more",
+  loadingMore: "Loading more credentials",
+  showingOf: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString()} of ${plural(total, "credential", "credentials")}`,
+  mirrorFallback: (id: string) => `Mirror ${id.slice(0, 8)}`,
   filterScheme: "Scheme",
   filterUse: "Use",
   useOptions: { used: "In use", unused: "Not used" },
@@ -88,7 +98,35 @@ export const credentialsMessages = {
   factUsedBy: "Used by",
   factCreated: "Created",
   factUpdated: "Updated",
+  factRotated: "Secret rotated",
+  factLastUsed: "Last used",
+  lastUsedNote:
+    "To the minute, from real fetches. Checking a credential does not count.",
+  factVerify: "Check",
   factId: "ID",
+
+  // Verify.
+  verifyHelp:
+    "Sends one request to a mirror's upstream with this credential and says whether it was accepted. Nothing is changed or shown of the secret.",
+  verifyMirrorLabel: "Mirror to check",
+  verifyAction: "Verify credential",
+  verifying: "Checking the upstream",
+  verifyOne: (mirror: string) => `Checks against ${mirror}.`,
+  verifyNoMirror:
+    "No active mirror to check against. Pick this credential on a mirror in Registry > Mirrors first.",
+  verifyNoMirrorList:
+    "Listing mirrors needs the `upstreams:read` permission, and no active mirror is known to use this credential.",
+  verifyOkTitle: "The upstream accepted the credential",
+  verifyRejectedTitle: "The upstream did not accept the credential",
+  verifyUnreachableTitle: "Couldn't reach the upstream",
+  verifyStatus: (status: number) => `HTTP ${status}`,
+  verifyChecked: "Checked",
+  verifyAnnounceOk: (name: string) => `${name}: the upstream accepted it`,
+  verifyAnnounceFail: (name: string, message: string) => `${name}: ${message}`,
+  verifyTooSoon: "Checked a moment ago. Try again in a few seconds.",
+  verifyGone: "That mirror or credential no longer exists. Refresh the list.",
+  verifyNotMirror: "That registry can't be checked: it has no upstream URL.",
+  verifyFailed: "Couldn't run the check. Try again.",
   usedByNone:
     "No mirror uses it. It is safe to delete, or pick it on a mirror from Registry > Mirrors.",
   usedByUnknown:

@@ -58,6 +58,15 @@ export interface RegistryWorld {
   /** Answer the list of a state with this status instead of its rows. */
   listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
   credsStatus?: number;
+  /**
+   * Behave as a newer server: each credential carries `secret_rotated_at`, `registries` (every state) and `used_by_count`, the
+   * list has `meta.total` and honours `q` and `scheme`, and `.../verify` exists. Absent: the older server.
+   */
+  credsNew?: boolean;
+  /** Newer server: serve the credential list in pages of this many (keyset on name), to prove paging. */
+  credsPageSize?: number;
+  /** Newer server: the answer of a verify call (default: the upstream accepted it). */
+  verifyAnswer?: (registryId: string) => Response;
   /** Answer the credential create, update or delete with this instead of applying it. */
   credPostError?: () => Response;
   credPatchError?: () => Response;
@@ -93,6 +102,19 @@ const idOf = (path: string, tail = "") => {
 export function stubRegistriesApi(world: RegistryWorld) {
   const find = (id: string | undefined) =>
     world.registries.find((r) => r.id === id);
+  /** A credential as the (newer or older) server returns it. */
+  const present = (c: UpstreamCredential): UpstreamCredential => {
+    if (!world.credsNew) return c;
+    const registries = world.registries
+      .filter((r) => r.upstream_credential_id === c.id)
+      .map((r) => ({ id: r.id, state: r.state }));
+    return {
+      ...c,
+      secret_rotated_at: c.secret_rotated_at ?? c.created_at,
+      registries,
+      used_by_count: registries.filter((r) => r.state === "active").length,
+    };
+  };
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
     const method = init?.method ?? "GET";
@@ -121,11 +143,60 @@ export function stubRegistriesApi(world: RegistryWorld) {
           updated_at: AT,
         };
         world.credentials = [...(world.credentials ?? []), created];
-        return json(created, 201);
+        return json(present(created), 201);
       }
-      return world.credsStatus
-        ? failure(world.credsStatus, "forbidden", "no")
-        : json({ data: world.credentials ?? [], meta: { has_more: false } });
+      if (world.credsStatus)
+        return failure(world.credsStatus, "forbidden", "no");
+      if (!world.credsNew)
+        return json({
+          data: world.credentials ?? [],
+          meta: { has_more: false },
+        });
+      // A newer server: filters, name order, keyset pages and the filtered total.
+      const q = url.searchParams.get("q")?.toLowerCase();
+      const schemes = url.searchParams
+        .getAll("scheme")
+        .flatMap((s) => s.split(","));
+      const matching = [...(world.credentials ?? [])]
+        .filter(
+          (c) =>
+            (!q ||
+              c.name.toLowerCase().includes(q) ||
+              (c.description ?? "").toLowerCase().includes(q)) &&
+            (schemes.length === 0 || schemes.includes(c.scheme)),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const cursor = url.searchParams.get("cursor");
+      const after = cursor
+        ? matching.filter((c) => c.name.localeCompare(cursor) > 0)
+        : matching;
+      const size = world.credsPageSize ?? Number(url.searchParams.get("limit"));
+      const page = after.slice(0, size);
+      const more = after.length > page.length;
+      return json({
+        data: page.map(present),
+        meta: {
+          has_more: more,
+          ...(more ? { next_cursor: page.at(-1)!.name } : {}),
+          total: matching.length,
+        },
+      });
+    }
+    const verifyId = p.match(
+      /^\/api\/v1\/tenants\/t1\/upstream-credentials\/([^/]+)\/verify$/,
+    )?.[1];
+    if (verifyId && method === "POST") {
+      const { registry_id } = body();
+      return (
+        world.verifyAnswer?.(registry_id) ??
+        json({
+          ok: true,
+          status: 200,
+          reachable: true,
+          message: "The upstream accepted the credential.",
+          checked_at: "2026-04-02T10:00:00Z",
+        })
+      );
     }
     const credId = p.match(
       /^\/api\/v1\/tenants\/t1\/upstream-credentials\/([^/]+)$/,
@@ -135,10 +206,12 @@ export function stubRegistriesApi(world: RegistryWorld) {
       if (!c) return failure(404, "not_found", "upstream credential not found");
       if (method === "PATCH") {
         if (world.credPatchError) return world.credPatchError();
-        const { secret: _secret, ...rest } = body();
-        void _secret;
+        const { secret, ...rest } = body();
         Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
-        return json(c);
+        // Only a secret moves the rotation time; a rename does not.
+        if (secret !== undefined && world.credsNew)
+          c.secret_rotated_at = "2026-04-01T10:00:00Z";
+        return json(present(c));
       }
       if (method === "DELETE") {
         if (world.credDeleteError) return world.credDeleteError();
@@ -157,7 +230,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
         );
         return new Response(null, { status: 204 });
       }
-      return json(c);
+      return json(present(c));
     }
     if (p === "/api/v1/tenants/t1/bucket")
       return world.bucket === null

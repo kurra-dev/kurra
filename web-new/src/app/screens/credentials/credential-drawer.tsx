@@ -19,20 +19,33 @@ import { Link } from "@/components/link";
 import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
-import type { Registry, UpstreamCredential } from "../../lib/types-registries";
+import type { UpstreamCredential } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
 import type { UsageReason } from "./columns";
-import { SCHEME_LABEL, mirrorLink } from "./credentials-model";
+import {
+  SCHEME_LABEL,
+  mirrorLink,
+  mirrorUseLabel,
+  type MirrorUse,
+} from "./credentials-model";
 import { credentialsMessages as t } from "./credentials.messages";
+import { VerifyPanel, type VerifyCandidate } from "./verify-panel";
 
 export interface CredentialDrawerProps {
   credential: UpstreamCredential;
+  tenantId: string;
   tenantName: string;
   zone: string;
   /** The mirrors using it; undefined when that is not known. */
-  usedBy: readonly Registry[] | undefined;
+  usedBy: readonly MirrorUse[] | undefined;
   usageReason: UsageReason;
   mirrorsPath: string;
+  /** This person can open a mirror (upstreams:read): names are links, else plain text. */
+  canOpenMirrors: boolean;
+  /** The active mirrors a check can run against (the ones using it, else every active mirror this person can list). */
+  verifyCandidates: readonly VerifyCandidate[];
+  /** Why there is nothing to check against when this person cannot list mirrors. */
+  canListMirrors: boolean;
   canWrite: boolean;
   onClose: () => void;
   onEdit: () => void;
@@ -47,11 +60,15 @@ export interface CredentialDrawerProps {
  */
 export function CredentialDrawer({
   credential,
+  tenantId,
   tenantName,
   zone,
   usedBy,
   usageReason,
   mirrorsPath,
+  canOpenMirrors,
+  verifyCandidates,
+  canListMirrors,
   canWrite,
   onClose,
   onEdit,
@@ -128,14 +145,20 @@ export function CredentialDrawer({
                       key={m.id}
                       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
                     >
-                      <Link href={mirrorLink(mirrorsPath, m)}>
-                        {m.display_name}
-                      </Link>
-                      <EcosystemTile
-                        {...tileProps(m.ecosystem)}
-                        variant="named"
-                        size="sm"
-                      />
+                      {canOpenMirrors ? (
+                        <Link href={mirrorLink(mirrorsPath, m)}>
+                          {mirrorUseLabel(m, t.mirrorFallback)}
+                        </Link>
+                      ) : (
+                        <span>{mirrorUseLabel(m, t.mirrorFallback)}</span>
+                      )}
+                      {m.ecosystem ? (
+                        <EcosystemTile
+                          {...tileProps(m.ecosystem)}
+                          variant="named"
+                          size="sm"
+                        />
+                      ) : null}
                       {m.state !== "active" ? (
                         <span className="text-small text-fg-muted">
                           {m.state === "removed"
@@ -154,6 +177,39 @@ export function CredentialDrawer({
             <DescriptionListItem term={t.factUpdated}>
               <Timestamp iso={credential.updated_at} timeZone={zone} />
             </DescriptionListItem>
+            {credential.secret_rotated_at ? (
+              // Newer servers only: the secret's own age, which a rename does not move.
+              <DescriptionListItem term={t.factRotated}>
+                <Timestamp iso={credential.secret_rotated_at} timeZone={zone} />
+              </DescriptionListItem>
+            ) : null}
+            {credential.secret_rotated_at ? (
+              <DescriptionListItem term={t.factLastUsed}>
+                <span className="grid gap-1">
+                  {credential.last_used_at ? (
+                    <Timestamp iso={credential.last_used_at} timeZone={zone} />
+                  ) : (
+                    <span className="text-fg-muted">{t.neverUsed}</span>
+                  )}
+                  <span className="text-small text-fg-muted">
+                    {t.lastUsedNote}
+                  </span>
+                </span>
+              </DescriptionListItem>
+            ) : null}
+            {credential.secret_rotated_at ? (
+              <DescriptionListItem term={t.factVerify}>
+                <VerifyPanel
+                  key={credential.id}
+                  tenantId={tenantId}
+                  credential={credential}
+                  candidates={verifyCandidates}
+                  canListMirrors={canListMirrors}
+                  canWrite={canWrite}
+                  zone={zone}
+                />
+              </DescriptionListItem>
+            ) : null}
             <DescriptionListItem
               term={t.factId}
               mono

@@ -352,3 +352,167 @@ test.describe("delete", () => {
     await expect(dialog).toHaveCount(0);
   });
 });
+
+// A newer server: usage, rotation and last use on the credential, filters and a total from the server, the verify call. The
+// tests above are the older server and must keep passing unchanged.
+test.describe("against a newer server", () => {
+  const newer = () => {
+    const world = newWorld({ newer: true });
+    world.credentials[0]!.secret_rotated_at = "2026-02-01T10:00:00Z";
+    world.credentials[0]!.last_used_at = "2026-03-20T10:00:00Z";
+    return world;
+  };
+
+  test("takes the usage from the credentials, with no request for removed or purged mirrors", async ({
+    page,
+  }) => {
+    const world = newer();
+    const mirrorLists: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/registries?")) mirrorLists.push(r.url());
+    });
+    await mockCredentials(page, world);
+    await page.goto(BASE);
+    await expect(ledger(page).getByRole("row")).toHaveCount(4);
+    const hub = rowFor(page, "hub-login");
+    await expect(hub).toContainText("Docker Hub");
+    await expect(hub).toContainText("+1 more");
+    await expect(rowFor(page, "cargo-key")).toContainText("Not used");
+    // The page's own read (the shell's menu count reads the list too, without a limit).
+    expect(world.listUrls.filter((u) => u.includes("limit="))).toEqual([
+      "/api/v1/tenants/t1/upstream-credentials?limit=200",
+    ]);
+    expect(mirrorLists.every((u) => u.includes("state=active"))).toBe(true);
+  });
+
+  test("a reader without upstreams:read still sees the usage", async ({
+    page,
+  }) => {
+    const me = {
+      ...readOnlyMe,
+      permissions: readOnlyMe.permissions.filter((p) => p !== "upstreams:read"),
+    };
+    await mockCredentials(page, newer(), { me });
+    await page.goto(BASE);
+    await expect(rowFor(page, "hub-login")).toBeVisible();
+    await expect(ledger(page)).not.toContainText("Requires upstreams:read");
+    // Ids only (no upstreams:read): "Mirror <id>", as plain text.
+    await expect(rowFor(page, "hub-login")).toContainText("Mirror corp");
+    await expect(
+      rowFor(page, "hub-login").getByRole("link", { name: /^Mirror / }),
+    ).toHaveCount(0);
+  });
+
+  test("the drawer shows when the secret was rotated and last used, or that it never was", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newer());
+    await page.goto(`${BASE}?credential=cr1`);
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    await expect(drawer).toContainText("Secret rotated");
+    await expect(drawer).toContainText("Last used");
+    await expect(drawer).not.toContainText("Never used");
+    await page.goto(`${BASE}?credential=cr3`);
+    await expect(
+      page.getByRole("complementary", { name: "cargo-key" }),
+    ).toContainText("Never used");
+  });
+
+  test("an older server shows neither field nor a Verify action", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newWorld());
+    await page.goto(`${BASE}?credential=cr1`);
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    await expect(drawer).toContainText("Docker Hub");
+    await expect(drawer).not.toContainText("Secret rotated");
+    await expect(
+      drawer.getByRole("button", { name: "Verify credential" }),
+    ).toHaveCount(0);
+  });
+
+  test("verifies against the chosen mirror and shows the result inline, never the secret", async ({
+    page,
+  }) => {
+    const world = newer();
+    await mockCredentials(page, world);
+    await page.goto(`${BASE}?credential=cr1`);
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    const group = drawer.getByRole("radiogroup", { name: "Mirror to check" });
+    await group.getByRole("radio", { name: "Corp npm" }).check();
+    await drawer.getByRole("button", { name: "Verify credential" }).click();
+    await expect(
+      drawer.getByText("The upstream accepted the credential", { exact: true }),
+    ).toBeVisible();
+    expect(world.verifies).toEqual([
+      { id: "cr1", body: { registry_id: "corp" } },
+    ]);
+    await expectNoSecret(page, SECRET);
+  });
+
+  test("says when the upstream rejected it", async ({ page }) => {
+    const world = newer();
+    world.verifyAnswer = {
+      ok: false,
+      status: 401,
+      reachable: true,
+      message: "The upstream rejected the credential.",
+      checked_at: "2026-04-02T10:00:00Z",
+    };
+    await mockCredentials(page, world);
+    await page.goto(`${BASE}?credential=cr1`);
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    await drawer.getByRole("button", { name: "Verify credential" }).click();
+    await expect(
+      drawer.getByText("The upstream did not accept the credential"),
+    ).toBeVisible();
+    await expect(drawer).toContainText("HTTP 401");
+  });
+
+  test("Verify is unavailable, with the permission named, for a reader", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newer(), { me: readOnlyMe });
+    await page.goto(`${BASE}?credential=cr1`);
+    await expect(
+      page
+        .getByRole("complementary", { name: "hub-login" })
+        .getByRole("button", { name: "Verify credential" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("refuses a delete from the usage it was sent, without a request", async ({
+    page,
+  }) => {
+    const world = newer();
+    await mockCredentials(page, world);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Actions for hub-login" }).click();
+    await page.getByRole("menuitem", { name: "Delete credential" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "hub-login is in use" }),
+    ).toContainText("3 mirrors use it");
+    expect(world.deletes).toEqual([]);
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`has no axe violations in ${mode}, with the drawer and the verify result open`, async ({
+      page,
+    }) => {
+      test.slow();
+      await theme(page, mode);
+      await mockCredentials(page, newer());
+      await page.goto(`${BASE}?credential=cr1`);
+      const drawer = page.getByRole("complementary", { name: "hub-login" });
+      await expect(drawer).toContainText("Secret rotated");
+      await expectNoAxeViolations(page);
+      await drawer.getByRole("button", { name: "Verify credential" }).click();
+      await expect(
+        drawer.getByText("The upstream accepted the credential", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+});
