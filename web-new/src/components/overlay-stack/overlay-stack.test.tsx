@@ -18,7 +18,8 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { axe } from "@/test/render";
+import { untranslatedText } from "@/test/pseudo";
+import { axe, renderWithProviders } from "@/test/render";
 
 import {
   createOverlayRegistry,
@@ -2126,5 +2127,18 @@ describe("ModalLayer parts", () => {
     expect(store.getSnapshot().isModalOpen).toBe(true);
     store.unregister("a");
     expect(store.getSnapshot().isModalOpen).toBe(false);
+  });
+});
+
+describe("pseudo-locale", () => {
+  it("a modal layer adds no text of its own", async () => {
+    renderWithProviders(
+      <Dlg open onOpenChange={() => {}} title="Fixture title" />,
+      { locale: "en-XA" },
+    );
+    const layer = await screen.findByRole("dialog");
+    expect(
+      untranslatedText(layer, { allow: [/^Fixture title$/, /^Close$/] }),
+    ).toEqual([]);
   });
 });

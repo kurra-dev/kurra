@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the only strings are component names and warning labels for developer errors; the component has no copy */
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
