@@ -19,7 +19,11 @@ import { Link } from "@/components/link";
 import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
-import type { MemberToken, TenantUser } from "../../lib/types-members";
+import type {
+  MemberSession,
+  MemberToken,
+  TenantUser,
+} from "../../lib/types-members";
 import { membersMessages as t } from "./members.messages";
 
 export type TokensState =
@@ -27,6 +31,13 @@ export type TokensState =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "ready"; tokens: readonly MemberToken[]; truncated: boolean };
+
+/** The member's live sessions (newer servers): unavailable when the deployment keeps none to list. */
+export type SessionsState =
+  | { kind: "unavailable" }
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; sessions: readonly MemberSession[] };
 
 export interface MemberDrawerProps {
   member: TenantUser;
@@ -37,6 +48,11 @@ export interface MemberDrawerProps {
   rolePath: string | undefined;
   tokens: TokensState;
   tokensPath: string;
+  /** Present on a newer server: the sessions section. */
+  sessions?: SessionsState;
+  /** The session being ended right now, to disable its button. */
+  endingSessionId?: string;
+  onEndSession?: (session: MemberSession) => void;
   canWrite: boolean;
   canRevoke: boolean;
   /** The only admin: changing their role or removing them is unavailable. */
@@ -59,6 +75,9 @@ export function MemberDrawer({
   rolePath,
   tokens,
   tokensPath,
+  sessions,
+  endingSessionId,
+  onEndSession,
   canWrite,
   canRevoke,
   soleAdmin,
@@ -97,6 +116,36 @@ export function MemberDrawer({
                 {isSelf ? <Badge>{t.you}</Badge> : null}
               </span>
             </DescriptionListItem>
+            {member.display_name || member.login ? (
+              <DescriptionListItem term={t.factName}>
+                <span className="grid gap-0.5">
+                  {member.display_name ? (
+                    <span>{member.display_name}</span>
+                  ) : null}
+                  {member.login ? (
+                    <span className="text-small text-fg-muted">
+                      {member.login}
+                    </span>
+                  ) : null}
+                </span>
+              </DescriptionListItem>
+            ) : null}
+            {member.status ? (
+              <DescriptionListItem term={t.factStatus}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge>
+                    {member.status === "active"
+                      ? t.statusActive
+                      : t.statusPending}
+                  </Badge>
+                  {(member.auth_providers ?? []).map((p) => (
+                    <Badge key={p} variant="outline">
+                      {t.providerLabel(p)}
+                    </Badge>
+                  ))}
+                </span>
+              </DescriptionListItem>
+            ) : null}
             <DescriptionListItem term={t.factRole}>
               <span className="grid gap-1">
                 <span>
@@ -125,10 +174,35 @@ export function MemberDrawer({
                 <span className="text-small text-fg-muted">{t.activeNote}</span>
               </span>
             </DescriptionListItem>
+            {member.status ? (
+              <DescriptionListItem term={t.factLastLogin}>
+                {member.last_login_at ? (
+                  <Timestamp iso={member.last_login_at} timeZone={zone} />
+                ) : (
+                  <span className="text-fg-muted">{t.neverSignedIn}</span>
+                )}
+              </DescriptionListItem>
+            ) : null}
             <DescriptionListItem term={t.factAdded}>
               <Timestamp iso={member.created_at} timeZone={zone} />
             </DescriptionListItem>
+            {sessions ? (
+              <DescriptionListItem term={t.sessionsHeading}>
+                <SessionsList
+                  state={sessions}
+                  zone={zone}
+                  canRevoke={canRevoke}
+                  endingId={endingSessionId}
+                  onEnd={onEndSession}
+                />
+              </DescriptionListItem>
+            ) : null}
             <DescriptionListItem term={t.tokensHeading}>
+              {typeof member.token_count === "number" ? (
+                <span className="mb-1 block text-small text-fg-muted">
+                  {t.tokenCount(member.token_count)}
+                </span>
+              ) : null}
               <TokensList state={tokens} tokensPath={tokensPath} zone={zone} />
             </DescriptionListItem>
             <DescriptionListItem
@@ -172,6 +246,70 @@ export function MemberDrawer({
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
+  );
+}
+
+function SessionsList({
+  state,
+  zone,
+  canRevoke,
+  endingId,
+  onEnd,
+}: {
+  state: SessionsState;
+  zone: string;
+  canRevoke: boolean;
+  endingId: string | undefined;
+  onEnd: ((session: MemberSession) => void) | undefined;
+}) {
+  if (state.kind === "unavailable")
+    return <span className="text-fg-muted">{t.sessionsUnavailable}</span>;
+  if (state.kind === "loading")
+    return <span className="text-fg-muted">{t.sessionsLoading}</span>;
+  if (state.kind === "error")
+    return <span className="text-fg-muted">{t.sessionsError}</span>;
+  if (state.sessions.length === 0)
+    return <span className="text-fg-muted">{t.sessionsNone}</span>;
+  return (
+    <ul aria-label={t.sessionsHeading} className="m-0 grid list-none gap-2 p-0">
+      {state.sessions.map((s) => {
+        const summary = t.sessionItem(s.user_agent_summary ?? "");
+        return (
+          <li
+            key={s.id}
+            className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+          >
+            <span className="grid min-w-0 gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="min-w-0 truncate">{summary}</span>
+                {s.is_current ? <Badge>{t.sessionCurrent}</Badge> : null}
+              </span>
+              <span className="text-small text-fg-muted">
+                {t.sessionSeen}{" "}
+                <Timestamp
+                  iso={s.last_seen_at}
+                  timeZone={zone}
+                  format="date-long"
+                />
+                {s.ip ? ` · ${s.ip}` : ""}
+              </span>
+            </span>
+            {onEnd ? (
+              <Button
+                aria-label={t.endSessionLabel(summary)}
+                loading={endingId === s.id}
+                onClick={() => onEnd(s)}
+                {...(canRevoke
+                  ? {}
+                  : { unavailable: { reason: t.needsRevoke } })}
+              >
+                {t.endSession}
+              </Button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

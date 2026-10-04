@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -24,6 +25,11 @@ import (
 type Store struct {
 	db   *bun.DB
 	rbac rbac.Store
+
+	// ssoOnce/hasSSO: whether the enterprise sso_identities table exists
+	// in this database, checked on first use by ListMembers.
+	ssoOnce sync.Once
+	hasSSO  bool
 }
 
 // New wraps an already-connected, already-migrated database. rbacStore
@@ -488,6 +494,12 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 // means pending_invites_tenant_login_pending_idx already has a live row
 // for this (tenant_id, lower(github_login)) pair.
 func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+	return s.insertInvite(ctx, s.db, tenantID, githubLogin, role, invitedBy)
+}
+
+// insertInvite is CreateInvite on any db handle, so
+// CreateInviteWithinLimit can run it inside its transaction.
+func (s *Store) insertInvite(ctx context.Context, idb bun.IDB, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
 	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
 	if err != nil {
 		return tenancy.Invite{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
@@ -502,7 +514,7 @@ func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, 
 	if invitedBy != "" {
 		row.InvitedBy = &invitedBy
 	}
-	_, err = s.db.NewInsert().Model(row).Returning("*").Exec(ctx)
+	_, err = idb.NewInsert().Model(row).Returning("*").Exec(ctx)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return tenancy.Invite{}, tenancy.ErrInviteAlreadyPending
@@ -518,8 +530,11 @@ func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, 
 func (s *Store) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
 	var rows []dbPendingInvite
 	err := s.db.NewSelect().Model(&rows).
-		Where("tenant_id = ? AND consumed_at IS NULL", tenantID).
-		OrderExpr("created_at DESC").
+		ColumnExpr("pi.*").
+		ColumnExpr("iu.email AS invited_by_email").
+		Join("LEFT JOIN users iu ON iu.id = pi.invited_by").
+		Where("pi.tenant_id = ? AND pi.consumed_at IS NULL", tenantID).
+		OrderExpr("pi.created_at DESC, pi.id ASC").
 		Scan(ctx)
 	if err != nil {
 		return nil, err

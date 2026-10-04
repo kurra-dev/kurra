@@ -48,6 +48,7 @@ type dbOrganizationRef struct {
 	ID         string         `bun:"id,pk"`
 	Name       string         `bun:"name"`
 	MaxTenants int            `bun:"max_tenants"`
+	MaxMembers int            `bun:"max_members"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt  time.Time      `bun:"created_at"`
 	DeletedAt  *time.Time     `bun:"deleted_at"`
@@ -58,6 +59,7 @@ func (o dbOrganizationRef) toDomain() org.Organization {
 		ID:         o.ID,
 		Name:       o.Name,
 		MaxTenants: o.MaxTenants,
+		MaxMembers: o.MaxMembers,
 		Settings:   o.Settings,
 		CreatedAt:  o.CreatedAt,
 	}
@@ -116,6 +118,8 @@ type dbPendingInvite struct {
 	ExpiresAt   time.Time  `bun:"expires_at,notnull"`
 	ConsumedAt  *time.Time `bun:"consumed_at"`
 	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+	// InvitedByEmail is joined in by ListInvites only.
+	InvitedByEmail string `bun:"invited_by_email,scanonly"`
 }
 
 // toDomain leaves Role (the display name) unset, same as
@@ -126,13 +130,15 @@ func (i dbPendingInvite) toDomain() tenancy.Invite {
 		invitedBy = *i.InvitedBy
 	}
 	return tenancy.Invite{
-		ID:          i.ID,
-		TenantID:    i.TenantID,
-		GitHubLogin: i.GitHubLogin,
-		RoleID:      i.RoleID,
-		InvitedBy:   invitedBy,
-		ExpiresAt:   i.ExpiresAt,
-		ConsumedAt:  i.ConsumedAt,
-		CreatedAt:   i.CreatedAt,
+		ID:             i.ID,
+		TenantID:       i.TenantID,
+		GitHubLogin:    i.GitHubLogin,
+		RoleID:         i.RoleID,
+		InvitedBy:      invitedBy,
+		InvitedByEmail: i.InvitedByEmail,
+		ExpiresAt:      i.ExpiresAt,
+		Expired:        !i.ExpiresAt.After(time.Now()),
+		ConsumedAt:     i.ConsumedAt,
+		CreatedAt:      i.CreatedAt,
 	}
 }

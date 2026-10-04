@@ -19,9 +19,13 @@ var ErrNotFound = errors.New("org: not found")
 // only serializes .Settings) — tagged defensively per
 // contributing/api.md §1 in case that changes.
 type Organization struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	MaxTenants int            `json:"max_tenants"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	MaxTenants int    `json:"max_tenants"`
+	// MaxMembers is the organization's seat limit: the most distinct
+	// people it may have as members (plus live invites). 0 means
+	// unlimited; a license limit overrides it.
+	MaxMembers int            `json:"max_members"`
 	Settings   map[string]any `json:"settings,omitempty"`
 	CreatedAt  time.Time      `json:"created_at"`
 } //@name Organization

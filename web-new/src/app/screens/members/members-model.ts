@@ -1,6 +1,7 @@
 // Pure rules for Access > Members: filtering, sorting, activity buckets, role options and input checks.
 import type {
   MemberInvite,
+  MembersQuery,
   MemberToken,
   TenantUser,
 } from "../../lib/types-members";
@@ -177,8 +178,64 @@ export const tokensFor = (
   userId: string,
 ): MemberToken[] => tokens.filter((t) => t.created_by === userId);
 
+/** The server's `expired` when it sends one; otherwise worked out from the expiry time. */
 export const inviteExpired = (invite: MemberInvite, now: number): boolean =>
-  Date.parse(invite.expires_at) <= now;
+  invite.expired ?? Date.parse(invite.expires_at) <= now;
+
+/** The server's activity vocabulary for each page bucket (`activity` on GET .../users). */
+export const SERVER_ACTIVITY: Record<ActivityBucket, string> = {
+  recent: "active_30d",
+  stale: "inactive",
+  never: "never",
+};
+
+/** The server's sort key for each column (`sort` on GET .../users). */
+export const SERVER_SORT: Record<SortKey, string> = {
+  member: "email",
+  role: "role",
+  active: "last_active_at",
+  added: "created_at",
+};
+
+/** The query a newer server filters, sorts and pages by. Always sent: an older server ignores it. */
+export function membersQuery(search: MembersSearch): MembersQuery {
+  const { key, direction } = effectiveSort(search);
+  return {
+    q: search.q?.trim() ?? "",
+    roles: splitList(search.role),
+    activity: splitList(search.activity)
+      .map((a) => SERVER_ACTIVITY[a as ActivityBucket])
+      .filter((a): a is string => a !== undefined),
+    sort: SERVER_SORT[key],
+    dir: direction,
+  };
+}
+
+/** The seat limit as the header and the Add action need it; null when no limit applies. */
+export interface SeatState {
+  used: number;
+  max: number;
+  full: boolean;
+}
+
+export function seatState(
+  entitlements: { max_members?: number; member_count?: number } | undefined,
+): SeatState | null {
+  const max = entitlements?.max_members;
+  const used = entitlements?.member_count;
+  if (typeof max !== "number" || max <= 0 || typeof used !== "number")
+    return null;
+  return { used, max, full: used >= max };
+}
+
+/** The permission keys an escalation refusal names (one `details` entry each). */
+export function detailKeys(
+  details: readonly { field: string; message: string }[] | undefined,
+): string[] {
+  return (details ?? [])
+    .filter((d) => d.field === "permissions")
+    .map((d) => d.message);
+}
 
 export const EMAIL_MAX = 254;
 export const LOGIN_MAX = 39;

@@ -68,6 +68,7 @@ export function InvitesSection({
         minWidth: 180,
         truncate: "end",
         cell: (i) =>
+          i.invited_by_email ??
           members.find((m) => m.id === i.invited_by)?.email ?? (
             <span className="text-fg-muted">{t.inviterUnknown}</span>
           ),
@@ -76,10 +77,18 @@ export function InvitesSection({
         id: "expires",
         header: t.colExpires,
         priority: 2,
-        width: 170,
+        width: 190,
         cell: (i) =>
           inviteExpired(i, now) ? (
-            <span className="text-fg-muted">{t.expired}</span>
+            <span className="flex flex-wrap items-center gap-2">
+              <Badge>{t.expired}</Badge>
+              <Timestamp
+                iso={i.expires_at}
+                timeZone={zone}
+                format="date-long"
+                className="text-small text-fg-muted"
+              />
+            </span>
           ) : (
             <Timestamp iso={i.expires_at} timeZone={zone} format="date-long" />
           ),

@@ -19,6 +19,7 @@ type dbOrganization struct {
 	ID         string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
 	Name       string         `bun:"name,notnull"`
 	MaxTenants int            `bun:"max_tenants,notnull"`
+	MaxMembers int            `bun:"max_members,notnull"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
 	DeletedAt  *time.Time     `bun:"deleted_at"`
@@ -40,6 +41,7 @@ func (o dbOrganization) toDomain() org.Organization {
 		ID:         o.ID,
 		Name:       o.Name,
 		MaxTenants: o.MaxTenants,
+		MaxMembers: o.MaxMembers,
 		Settings:   o.Settings,
 		CreatedAt:  o.CreatedAt,
 	}

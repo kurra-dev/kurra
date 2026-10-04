@@ -159,6 +159,13 @@ type Invite struct {
 	ExpiresAt  time.Time  `json:"expires_at"`
 	ConsumedAt *time.Time `json:"consumed_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
+	// InvitedByEmail is the inviter's email, absent when the inviter was
+	// later deleted or is unknown.
+	InvitedByEmail string `json:"invited_by_email,omitempty"`
+	// Expired reports whether ExpiresAt has passed, computed when the
+	// invite is read. An expired invite can no longer be used to sign in
+	// but is still listed so it can be revoked.
+	Expired bool `json:"expired"`
 } //@name Invite
 
 // TenantListFilter narrows ListTenantsForOrg/ListSwitchableTenants's
