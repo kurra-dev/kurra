@@ -9,7 +9,7 @@ Read, in this order, before you start: your component's block in `design-system/
 `spec/00-core.md` (G-nn), `spec/TAILWIND_TOKEN_MAP.md`. The spec branch is **upstream and read-only**:
 if the spec is wrong, say so in your the handoff notes; never edit it. No em dashes anywhere, sentence case,
 real kurra terms (Search, Registry, Access, Compliance, Organization; Allowed, Quarantined, Blocked). All copy
-follows [COPY.md](COPY.md): voice, grammar, the glossary and the patterns for errors, empty states and confirmations.
+follows the [content standard](COPY.md): voice, mechanics, and the patterns for errors, empty states and confirmations.
 
 ## Setup
 
