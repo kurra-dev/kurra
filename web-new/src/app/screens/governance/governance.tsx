@@ -10,11 +10,15 @@ import {
 import { Table } from "@/components/table";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { useGovernanceOverrides } from "../../lib/queries/governance";
 import { useEntitlements } from "../../lib/queries/shell";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
-import { governanceMessages as t } from "./governance.messages";
+import {
+  GOVERNANCE_ROUTE_KEY,
+  useGovernanceMessages,
+} from "./governance.messages";
 import type { GovernanceSearch } from "./governance-state";
 import { Queue } from "./queue";
 
@@ -31,11 +35,13 @@ export interface GovernanceProps {
 const statusOf = (e: unknown) => (e instanceof APIError ? e.status : 0);
 
 /**
- * Compliance > Governance: the tenant's manual overrides as a review queue. Two lenses (Isolated, the default, and
- * Denylisted), filters, a table with row detail, and Release/Escalate for one row or many. Plain props, not the
- * router, so it tests without one; routes/_authenticated.compliance.governance.tsx supplies them. See ./README.md.
+ * Compliance > Governance: the tenant's manual decisions. Two lenses (Quarantined, the default, and Blocked),
+ * filters, a table with row detail, and Clear/Block for one row or many. Plain props, not the router, so it tests
+ * without one; routes/_authenticated.compliance.governance.tsx supplies them. See ./README.md.
  */
 export function Governance({ search, onSearchChange }: GovernanceProps) {
+  const t = useGovernanceMessages();
+  const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
   const canRead = me.permissions.includes("governance:read");
   const canWrite = me.permissions.includes("governance:write");
@@ -51,7 +57,7 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const listStatus = statusOf(overrides.error);
   const forbidden = !canRead || listStatus === 403;
@@ -107,7 +113,9 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
           ? {
               status: "error" as const,
               error: {
-                message: t.entitlementError,
+                message: t.entitlementError(
+                  errorCopy(entitlements.error).reason,
+                ),
                 onRetry: () => void entitlements.refetch(),
               },
             }
@@ -127,6 +135,7 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
               ? "loading"
               : "ready"
         }
+        error={overrides.error}
         onRetry={() => void overrides.refetch()}
         refreshing={overrides.isFetching && !overrides.isPending}
         canWrite={canWrite}
@@ -139,7 +148,7 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
 
   return (
     <div data-slot="governance" className="flex min-w-0 flex-col gap-4">
-      <PageHeader variant="list" routeKey={t.routeKey}>
+      <PageHeader variant="list" routeKey={GOVERNANCE_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
           {t.description(me.tenant.name)}

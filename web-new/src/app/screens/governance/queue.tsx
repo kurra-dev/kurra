@@ -17,6 +17,7 @@ import { ToolbarFilter, ToolbarSearch } from "@/components/toolbar";
 import { useToast } from "@/components/toast";
 import { useAnnounce, useContainerWidth } from "@/hooks";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { APP_BASE } from "../../lib/paths";
 import {
   useGovernanceBatchSupport,
@@ -26,9 +27,9 @@ import type { GovernanceOverride } from "../../lib/types-shell";
 import { FilterMulti } from "../activity/filters";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { ecosystemName } from "../package-detail/ecosystem";
-import { RELEASE_ID, bulkActions, makePerform, reasonOf } from "./bulk";
+import { RELEASE_ID, bulkActions, makePerform } from "./bulk";
 import { governanceColumns } from "./columns";
-import { governanceMessages as t } from "./governance.messages";
+import { useGovernanceMessages } from "./governance.messages";
 import {
   AUTOMATED,
   appliedFilterCount,
@@ -54,6 +55,8 @@ export interface QueueProps {
   /** Every override of the tenant; undefined until it loads. */
   all: readonly GovernanceOverride[] | undefined;
   status: "ready" | "loading" | "error";
+  /** Why the list failed to load; read only when `status` is "error". */
+  error?: unknown;
   onRetry: () => void;
   refreshing: boolean;
   canWrite: boolean;
@@ -63,7 +66,7 @@ export interface QueueProps {
   zone: string;
 }
 
-/** The Release confirmation's reason: its text is handed to `onChange` (a fresh, empty field per confirmation). */
+/** The Clear confirmation's reason: its text is handed to `onChange` (a fresh, empty field per confirmation). */
 function BulkReason({ onChange }: { onChange: (v: string) => void }) {
   const [value, setValue] = useState("");
   useEffect(() => {
@@ -108,12 +111,13 @@ function useQueryText(
   return [text, setText] as const;
 }
 
-/** Lens, filters, the table with row detail, and the Release/Escalate actions (single and bulk). */
+/** Lens, filters, the table with row detail, and the Clear/Block actions (single and bulk). */
 export function Queue({
   search,
   onSearchChange,
   all,
   status,
+  error,
   onRetry,
   refreshing,
   canWrite,
@@ -121,6 +125,8 @@ export function Queue({
   tenantName,
   zone,
 }: QueueProps) {
+  const t = useGovernanceMessages();
+  const errorCopy = useApiErrorCopy();
   const toast = useToast();
   const announce = useAnnounce();
   const writes = useGovernanceWrites(tenantID);
@@ -148,7 +154,7 @@ export function Queue({
         key: "governance:count",
       });
     lastCount.current = key;
-  }, [status, lens, rows.length, applied, announce]);
+  }, [status, lens, rows.length, applied, announce, t]);
 
   const ecosystemOptions: FilterOption[] = useMemo(() => {
     const present = new Set((all ?? []).map((o) => o.ecosystem));
@@ -174,9 +180,9 @@ export function Queue({
       ...[...people]
         .map(([value, label]) => ({ value, label }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-      ...(automated ? [{ value: AUTOMATED, label: t.automatedOption }] : []),
+      ...(automated ? [{ value: AUTOMATED, label: t.notRecordedOption }] : []),
     ];
-  }, [all, search.by]);
+  }, [all, search.by, t]);
 
   const change = (patch: Partial<GovernanceSearch>) => onSearchChange(patch);
   const eco = splitList(search.eco);
@@ -214,21 +220,27 @@ export function Queue({
   const columns = useMemo(
     () =>
       governanceColumns({
+        t,
         zone,
         canWrite,
         onRelease: (row) => setActing({ kind: "release", row }),
         onEscalate: (row) => setActing({ kind: "escalate", row }),
       }),
-    [zone, canWrite],
+    [t, zone, canWrite],
   );
 
-  // The server advertises the batch route (and the release reason that came with it) in the list's meta.
+  // The server advertises the batch route (and the Clear reason that came with it) in the list's meta.
   const batch = useGovernanceBatchSupport(tenantID, status === "ready");
   const bulkReason = useRef("");
   const perform = useMemo(
     () =>
-      makePerform(rows, writes, { batch, reason: () => bulkReason.current }),
-    [rows, writes, batch],
+      makePerform(rows, writes, {
+        batch,
+        reason: () => bulkReason.current,
+        messages: t,
+        describeError: (e) => errorCopy(e).reason,
+      }),
+    [rows, writes, batch, t, errorCopy],
   );
 
   const { ref: widthRef, width } = useContainerWidth("x-table");
@@ -259,12 +271,12 @@ export function Queue({
         options={[
           {
             value: "quarantine",
-            label: t.lensIsolated,
+            label: t.lensQuarantine,
             ...(all ? { count: isolated } : {}),
           },
           {
             value: "block",
-            label: t.lensDenylisted,
+            label: t.lensBlock,
             ...(all ? { count: denylisted } : {}),
           },
         ]}
@@ -273,7 +285,7 @@ export function Queue({
         pageIds={rows.map((r) => r.id)}
         total={rows.length}
         resetKey={resetKey}
-        actions={bulkActions(lens, batch)}
+        actions={bulkActions(t, lens, batch)}
         perform={perform}
         status={status}
         itemNoun={noun}
@@ -285,7 +297,7 @@ export function Queue({
         }
         messages={{ skippedToast: t.bulkSkipped }}
         onUndone={() => undefined}
-        onError={(e) => toast.error(t.undoFailed(reasonOf(e)))}
+        onError={(e) => toast.error(t.undoFailed(errorCopy(e).reason))}
       >
         <FilterBulkToolbar
           showResultCount={false}
@@ -355,7 +367,10 @@ export function Queue({
                 {...(status === "error"
                   ? {
                       status: "error" as const,
-                      error: { message: t.loadError, onRetry },
+                      error: {
+                        message: t.loadError(errorCopy(error).reason),
+                        onRetry,
+                      },
                     }
                   : { status })}
                 variant="ledger"
@@ -396,12 +411,12 @@ export function Queue({
                         variant: "no-data",
                         title:
                           lens === "quarantine"
-                            ? t.emptyIsolatedTitle
-                            : t.emptyDenylistedTitle,
+                            ? t.emptyQuarantineTitle
+                            : t.emptyBlockTitle,
                         description:
                           lens === "quarantine"
-                            ? t.emptyIsolatedDescription
-                            : t.emptyDenylistedDescription,
+                            ? t.emptyQuarantineDescription
+                            : t.emptyBlockDescription,
                         action: {
                           label: t.emptyAction,
                           href: `${APP_BASE}/packages`,
