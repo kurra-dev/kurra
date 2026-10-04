@@ -190,7 +190,7 @@ describe("FilterBulk", () => {
       screen.getByRole("checkbox", { name: "Select all rows on this page" }),
     );
     expect(seen.at(-1)).toEqual({ mode: "ids", ids: page });
-    expect(button("Select all 1,284 matching")).toBeVisible();
+    expect(button("Select all 1,284 matching versions")).toBeVisible();
   });
 
   it("V5 FBA-03 [unit] the bar states the scope in words and the buttons name the verb only", async () => {
@@ -205,7 +205,7 @@ describe("FilterBulk", () => {
     await user.click(row("@acme/ui 8.1.0"));
     await user.click(row("tslib 2.8.1"));
     expect(region).toHaveTextContent("5 selected on this page");
-    await user.click(button("Select all 1,284 matching"));
+    await user.click(button("Select all 1,284 matching versions"));
     expect(region).toHaveTextContent("All 1,284 matching versions selected");
     expect(button("Clear selection")).toBeVisible();
   });
@@ -486,7 +486,7 @@ describe("FilterBulk", () => {
       { toast: true },
     );
     fireEvent.click(button("Approve"));
-    await screen.findByText("Couldn't update 2 versions");
+    await screen.findByText("Couldn’t update 2 versions");
     // Radix Toast announces from a timer; let it settle inside act.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -500,7 +500,7 @@ describe("FilterBulk", () => {
     expect(row("left-pad-ng 2.3.0")).toBeChecked();
     expect(row("lodash-es 4.17.22")).not.toBeChecked();
     expect(await axe(container)).toHaveNoViolations();
-    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(perform).toHaveBeenCalledTimes(2));
     expect(perform.mock.calls[1]?.[1]).toEqual({
       mode: "ids",

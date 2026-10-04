@@ -18,6 +18,7 @@ import { isShortViewport } from "@/components/sticky-regions";
 import { Toolbar } from "@/components/toolbar";
 import { useToast } from "@/components/toast";
 import { useContainerWidth, useControllableState, useMergedRef } from "@/hooks";
+import { listFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import {
@@ -25,11 +26,7 @@ import {
   useFilterBulkInternal,
   type FilterBulkInternal,
 } from "./filter-bulk.context";
-import {
-  filterBulkMessages,
-  formatCount,
-  nounFor,
-} from "./filter-bulk.messages";
+import { nounFor, useFilterBulkMessages } from "./filter-bulk.messages";
 import type {
   BulkSelection,
   FilterBulkAction,
@@ -101,9 +98,10 @@ export function FilterBulk(props: FilterBulkProps) {
     onKeyDown,
     ...rest
   } = props;
+  const defaultMessages = useFilterBulkMessages();
   const messages = useMemo(
-    () => ({ ...filterBulkMessages, ...messagesProp }),
-    [messagesProp],
+    () => ({ ...defaultMessages, ...messagesProp }),
+    [defaultMessages, messagesProp],
   );
   const toast = useToast();
   const threshold = Math.min(confirmThreshold, BULK_CONFIRM_THRESHOLD);
@@ -113,6 +111,7 @@ export function FilterBulk(props: FilterBulkProps) {
     defaultValue: defaultSelection,
     fallback: NONE,
     onChange: onSelectionChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing prop name used in warnings
     name: "FilterBulk selection",
   });
   const count = selection.mode === "ids" ? selection.ids.length : total;
@@ -223,7 +222,10 @@ export function FilterBulk(props: FilterBulkProps) {
         });
         const applied = (changed: number, skipped: number) =>
           skipped > 0
-            ? `${m.appliedToast(action.doneLabel, changed, noun)}, ${m.skippedToast(skipped, action.alreadyLabel)}`
+            ? listFormat({ type: "unit" }).format([
+                m.appliedToast(action.doneLabel, changed, noun),
+                m.skippedToast(skipped, action.alreadyLabel),
+              ])
             : m.appliedToast(action.doneLabel, changed, noun);
         if (result.status === "applied") {
           toast({
@@ -395,7 +397,7 @@ export function FilterBulk(props: FilterBulkProps) {
           confirmLabel={messages.confirmLabel(conf.label, count, itemNoun)}
           target={{
             kind: "single",
-            name: `${conf.label} ${formatCount(count)} ${nounFor(count, itemNoun)}`,
+            name: messages.confirmLabel(conf.label, count, itemNoun),
           }}
           impact={ONE_CLICK_IMPACT}
           fields={confirmFields?.(conf)}
@@ -434,6 +436,7 @@ export function FilterBulkToolbar({
   "aria-labelledby": labelledBy,
   ...rest
 }: FilterBulkToolbarProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useFilterBulkInternal("FilterBulkToolbar");
   const m = ctx.messages;
   const hidden = ctx.count > 0 && !ctx.docked && ctx.width !== null;
@@ -478,7 +481,7 @@ export function FilterBulkToolbar({
               className="text-small-tabular text-fg-muted"
             >
               {ctx.total === 0
-                ? m.noResults
+                ? m.noResults(nounFor(0, ctx.itemNoun))
                 : m.resultCount(ctx.total, ctx.itemNoun)}
             </span>
           ) : undefined
@@ -498,6 +501,7 @@ export function FilterBulkBar({
   className,
   ...rest
 }: Omit<React.ComponentProps<"div">, "children">) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useFilterBulkInternal("FilterBulkBar");
   const { messages: m, selection, count, total, pageIds } = ctx;
   const pageSet = new Set(pageIds);
@@ -547,7 +551,7 @@ export function FilterBulkBar({
       overflow={overflow.map(toBulk)}
       busyActionId={ctx.actionId}
       onClear={ctx.clear}
-      selectAllLabel={m.selectAllMatching}
+      selectAllLabel={(n) => m.selectAllMatching(n, nounFor(n, ctx.itemNoun))}
       onSelectAllMatching={ctx.selectAllMatching}
       allMatchingLabel={() => ""}
       messages={{
@@ -567,6 +571,7 @@ export function FilterBulkTable({
   className,
   ...rest
 }: FilterBulkTablePartProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useFilterBulkInternal("FilterBulkTable");
   const t = ctx.tableProps;
   const { failed, messages: m, itemNoun } = ctx;
