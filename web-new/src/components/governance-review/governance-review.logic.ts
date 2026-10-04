@@ -18,6 +18,7 @@ export const GOVERNANCE_SHORTCUTS: readonly GovernanceShortcut[] = [
   { id: "previous", keys: ["K"] },
   { id: "approve", keys: ["A"] },
   { id: "block", keys: ["B"] },
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- key names, not copy
   { id: "submit", keys: ["Mod", "Enter"] },
   { id: "undo", keys: ["Z"] },
   { id: "help", keys: ["?"] },
