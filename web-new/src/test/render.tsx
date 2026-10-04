@@ -26,6 +26,8 @@ export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
   providers?: boolean;
   /** Mount the app-level ToastProvider (off by default: its empty list and region would show up in other components' queries). */
   toast?: boolean;
+  /** Locale the tree renders in; defaults to the source locale, ignoring storage and the browser's languages. */
+  locale?: string;
   /** Written as `data-theme` / `data-density` on a wrapper element (CSS cascade only, CC-32). */
   theme?: "light" | "dark";
   density?: "comfortable" | "compact";
@@ -43,6 +45,7 @@ export function renderWithProviders(
   {
     providers = true,
     toast = false,
+    locale,
     theme,
     density,
     ...options
@@ -53,7 +56,9 @@ export function renderWithProviders(
     ...options,
     wrapper: ({ children }) => {
       const inner = providers ? (
-        <AppProviders toast={toast}>{children}</AppProviders>
+        <AppProviders toast={toast} locale={locale}>
+          {children}
+        </AppProviders>
       ) : (
         <>{children}</>
       );

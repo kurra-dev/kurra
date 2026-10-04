@@ -25,6 +25,14 @@ webnew-lint: webnew-install ## Lint + typecheck web-new/ (ESLint with the kurra/
 webnew-test: webnew-install ## Run web-new's Vitest suite (unit, ARIA, keyboard, axe)
 	cd web-new && npm run test
 
+.PHONY: webnew-i18n-extract
+webnew-i18n-extract: webnew-install ## Extract web-new's translatable messages into src/locales (commit the result)
+	cd web-new && npm run i18n:extract
+
+.PHONY: webnew-i18n-check
+webnew-i18n-check: webnew-install ## Fail if web-new's catalogs are stale or do not compile (CI gate for translations)
+	cd web-new && npm run i18n:check
+
 # `make webnew-visual` runs every component's visual suite; `make webnew-visual C=icon` runs one.
 # Needs the design-system spec checked out (KURRA_DS_DIR, default ../../kurra-design-system/design-system
 # relative to web-new/) and Chromium (`npx playwright install chromium`). Captures missing references first.
