@@ -10,9 +10,32 @@ import { resetMultiFilterDetection } from "../../lib/queries/activity";
 import type { Me } from "../../lib/types";
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { Activity, type ActivityProps } from "./activity";
-import { activityMessages as t } from "./activity.messages";
 import type { ActivitySearch } from "./activity-state";
 import { formatLocalTimestamp } from "../../lib/time";
+
+// The words the page shows, written out so the tests read what a person reads.
+const t = {
+  tableLabel: "Activity events",
+  organizationLevel: "Organization",
+  systemActor: "System",
+  errorTitle: "Couldn’t load activity",
+  emptyTitle: "No events in the last 24 hours",
+  emptyAction: "Show last 30 days",
+  noMatchTitle: "No events match your filters",
+  noPermissionTitle: "You need access to view activity",
+  exportAction: "Export activity",
+  exportTitle: "Export activity",
+  exportScopeFiltered: "Events matching the current filters",
+  exportScopeAll: "All events in this organization",
+  exportFormatCsv: "CSV",
+  exportDownload: "Download export",
+  exportDone: (filename: string) => `Downloaded ${filename}`,
+  exportFailedTitle: "Couldn’t export activity",
+  detailActorId: "Actor ID",
+  filtersLabel: "Activity filters",
+  rangeLabel: "Activity pages",
+  refreshAction: "Refresh",
+};
 
 const localTime = (iso: string) => formatLocalTimestamp(iso);
 
@@ -117,7 +140,7 @@ function stubApi(world: World = {}) {
     if (p.endsWith("/activity/export")) {
       if (world.exportStatus)
         return json(
-          { error: { code: "internal", message: "disk full" } },
+          { error: { code: "internal_error", message: "disk full" } },
           world.exportStatus,
         );
       return new Response("id\n", {
@@ -136,7 +159,10 @@ function stubApi(world: World = {}) {
         );
       if (failures > 0) {
         failures -= 1;
-        return json({ error: { code: "internal", message: "boom" } }, 500);
+        return json(
+          { error: { code: "internal_error", message: "boom" } },
+          500,
+        );
       }
       const limit = Number(url.searchParams.get("limit")) || 50;
       const from = Number(url.searchParams.get("cursor")?.slice(1)) || 0;
@@ -225,7 +251,7 @@ describe("table", () => {
     renderActivity();
     const table = await screen.findByRole("table", { name: t.tableLabel });
     await within(table).findByText(localTime("2026-09-29T10:01:00Z"));
-    expect(within(table).getByText("Upstream create")).toBeInTheDocument();
+    expect(within(table).getByText("Registry created")).toBeInTheDocument();
     expect(within(table).getAllByText("ada@acme.test").length).toBeGreaterThan(
       0,
     );
@@ -252,15 +278,19 @@ describe("table", () => {
     expect(table.closest("[data-slot=table]")).toHaveAttribute("data-loading");
   });
 
-  it("shows an error with Retry, and Retry fetches again", async () => {
+  it("shows an error with Try again, and Try again fetches again", async () => {
     const fn = stubApi({ fail: 2 });
     const { user } = renderActivity();
     expect(
-      await screen.findByText(t.errorMessage, {}, { timeout: 3000 }),
+      await screen.findByText(t.errorTitle, {}, { timeout: 3000 }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(
-      (await screen.findAllByText("Upstream create")).length,
+      screen.getByText("Something went wrong on the server. Try again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("boom")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      (await screen.findAllByText("Registry created")).length,
     ).toBeGreaterThan(0);
     expect(calls(fn, "/activity")).toHaveLength(3);
   });
@@ -324,10 +354,29 @@ describe("table", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows how long ago a recent event happened in its detail, and nothing for an old one", async () => {
+    stubApi({
+      events: [
+        event(0, {
+          created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        }),
+        event(1),
+      ],
+    });
+    const { user } = renderActivity();
+    const toggles = await screen.findAllByRole("button", {
+      name: /^Show details for/,
+    });
+    await user.click(toggles[0]!);
+    expect(await screen.findByText("5 minutes ago")).toBeInTheDocument();
+    await user.click(toggles[1]!);
+    expect(screen.getAllByText("5 minutes ago")).toHaveLength(1);
+  });
+
   it("has no axe violations", async () => {
     stubApi();
     const { container } = renderActivity();
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -351,7 +400,7 @@ describe("filters", () => {
     const fn = stubApi();
     const onChange = vi.fn();
     const { user } = renderActivity({ onChange });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await pick(user, "Tenant", "data-eng");
     expect(onChange).toHaveBeenCalledWith({
       tenant: "t2",
@@ -368,8 +417,8 @@ describe("filters", () => {
   it("offers the actions the API reports and sends the chosen one", async () => {
     const fn = stubApi();
     const { user } = renderActivity();
-    await screen.findAllByText("Upstream create");
-    await pick(user, "Action", "Tenant member grant");
+    await screen.findAllByText("Registry created");
+    await pick(user, "Action", "Member added with a role");
     await waitFor(() =>
       expect(calls(fn, "/activity").at(-1)?.searchParams.get("action")).toBe(
         "tenant.member.grant",
@@ -380,8 +429,8 @@ describe("filters", () => {
   it("lists people from the org members and sends the account id as actor", async () => {
     const fn = stubApi();
     const { user } = renderActivity();
-    await screen.findAllByText("Upstream create");
-    await pick(user, "User", "ada@acme.test");
+    await screen.findAllByText("Registry created");
+    await pick(user, "Member", "ada@acme.test");
     await waitFor(() =>
       expect(calls(fn, "/activity").at(-1)?.searchParams.get("actor")).toBe(
         "ua1",
@@ -395,7 +444,7 @@ describe("filters", () => {
     });
     const onChange = vi.fn();
     const { user } = renderActivity({ onChange });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await pick(user, "Tenant", "platform-team", "data-eng");
     expect(onChange).toHaveBeenLastCalledWith({
       tenant: "t1,t2",
@@ -449,7 +498,7 @@ describe("filters", () => {
       },
       onChange,
     });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     const q = calls(fn, "/activity")[0]!.searchParams;
     expect(q.getAll("tenant_id")).toEqual(["t1", "t2"]);
     expect(q.getAll("actor")).toEqual(["ua1", "ua2"]);
@@ -545,7 +594,7 @@ describe("pagination", () => {
     const fn = stubApi({ events: many });
     const onChange = vi.fn();
     const { user } = renderActivity({ initial: { limit: 25 }, onChange });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     expect(screen.getByText("Showing 1 to 25")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(onChange).toHaveBeenCalledWith({ after: "c25" });
@@ -565,7 +614,7 @@ describe("pagination", () => {
       initial: { limit: 25, after: "c25" },
       onChange,
     });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous page" }));
     expect(onChange).toHaveBeenCalledWith({ after: undefined });
@@ -578,7 +627,7 @@ describe("pagination", () => {
       initial: { limit: 25, after: "c25" },
       onChange,
     });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
     await user.click(
       await screen.findByRole("option", { name: "50 per page" }),
@@ -594,7 +643,7 @@ describe("pagination", () => {
   it("hides the footer when everything fits on one page", async () => {
     stubApi();
     renderActivity();
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     expect(
       screen.queryByRole("navigation", { name: t.rangeLabel }),
     ).not.toBeInTheDocument();
@@ -618,7 +667,7 @@ describe("export", () => {
       initial: { tenant: "t2", action: "upstream.create" },
       saveExport: save,
     });
-    await screen.findAllByText(/Upstream create|No activity/);
+    await screen.findAllByText(/Registry created|No events/);
     await openExport(user);
     const dialog = await screen.findByRole("dialog", { name: t.exportTitle });
     await user.click(
@@ -680,8 +729,14 @@ describe("export", () => {
       within(dialog).getByRole("button", { name: t.exportDownload }),
     );
     expect(
-      await within(dialog).findByText(t.exportFailed("disk full")),
+      await within(dialog).findByText(t.exportFailedTitle),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Something went wrong on the server. Try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("disk full")).not.toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
     expect(
       within(dialog).getByRole("button", { name: t.exportDownload }),
@@ -691,7 +746,7 @@ describe("export", () => {
   it("is unavailable, with the reason, when the plan lacks audit export", async () => {
     stubApi({ audit_export: false });
     const { user } = renderActivity();
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     const button = await screen.findByRole("button", { name: t.exportAction });
     await waitFor(() =>
       expect(button).toHaveAttribute("aria-disabled", "true"),
@@ -723,7 +778,7 @@ describe("period", () => {
     const fn = stubApi();
     const onChange = vi.fn();
     renderActivity({ onChange });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     const q = calls(fn, "/activity")[0]!.searchParams;
     const from = Date.parse(q.get("from")!);
     expect(Math.abs(Date.now() - 24 * HOUR - from)).toBeLessThan(2 * 60_000);
@@ -742,7 +797,7 @@ describe("period", () => {
     const fn = stubApi();
     const onChange = vi.fn();
     const { user } = renderActivity({ onChange });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await user.click(screen.getByRole("button", { name: /Period/ }));
     await user.click(
       await screen.findByRole("button", { name: "Last 7 days" }),
@@ -824,7 +879,7 @@ describe("period", () => {
       events: Array.from({ length: 30 }, (_, i) => event(i)),
     });
     const { user } = renderActivity({ initial: { limit: 25 } });
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByText("End of results");
     const froms = calls(fn, "/activity").map((u) => u.searchParams.get("from"));
@@ -841,7 +896,9 @@ describe("period", () => {
     const { user } = renderActivity({ saveExport: save });
     await openExport(user);
     const dialog = await screen.findByRole("dialog", { name: t.exportTitle });
-    expect(within(dialog).getByText("Last 24 hours.")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Period: Last 24 hours."),
+    ).toBeInTheDocument();
     await user.click(
       within(dialog).getByRole("button", { name: t.exportDownload }),
     );
@@ -855,7 +912,7 @@ describe("period", () => {
   it("the zone control lists Local and UTC, and the choice is remembered", async () => {
     stubApi();
     const { user } = renderActivity();
-    await screen.findAllByText("Upstream create");
+    await screen.findAllByText("Registry created");
     await user.click(screen.getByRole("button", { name: /Period/ }));
     const select = await screen.findByLabelText("Time zone");
     expect(select).toHaveValue("local");

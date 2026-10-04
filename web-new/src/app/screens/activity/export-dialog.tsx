@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 
 import { Button } from "@/components/button";
@@ -17,12 +18,13 @@ import { useToast } from "@/components/toast";
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { activityApi } from "../../lib/queries/activity";
 import type {
   ActivityRequestFilters,
   ExportFormat,
 } from "../../lib/types-activity";
-import { activityMessages as t } from "./activity.messages";
+import { useActivityMessages } from "./activity.messages";
 import { downloadFile } from "./download";
 
 type Scope = "filtered" | "all";
@@ -56,12 +58,17 @@ export function ExportDialog({
   /** Test seam: where the blob goes. */
   save?: (blob: Blob, filename: string) => void;
 }) {
+  const t = useActivityMessages();
+  const apiError = useApiErrorCopy();
   const announce = useAnnounce();
   const toast = useToast();
   const [format, setFormat] = useState<ExportFormat>("ndjson");
   const [scope, setScope] = useState<Scope>("filtered");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A refused export (403) is a permission or plan problem; anything else shows the reason for its error code.
+  const [error, setError] = useState<
+    { forbidden: true } | { forbidden: false; reason: string } | null
+  >(null);
 
   const run = async () => {
     setPending(true);
@@ -83,13 +90,11 @@ export function ExportDialog({
       toast.success(t.exportDone(filename));
       onOpenChange(false);
     } catch (err) {
-      const reason =
+      setError(
         err instanceof APIError && err.status === 403
-          ? t.exportForbidden
-          : err instanceof Error && err.message
-            ? err.message
-            : t.exportFailedFallback;
-      setError(t.exportFailed(reason));
+          ? { forbidden: true }
+          : { forbidden: false, reason: apiError(err).reason },
+      );
     } finally {
       setPending(false);
     }
@@ -111,8 +116,20 @@ export function ExportDialog({
         </DialogHeader>
         <DialogBody>
           {error ? (
-            <InlineAlert tone="error" insertion="dynamic">
-              {error}
+            <InlineAlert
+              tone="error"
+              insertion="dynamic"
+              title={t.exportFailedTitle}
+            >
+              {error.forbidden ? (
+                <Trans id="activity.export-forbidden">
+                  Exporting needs the Enterprise plan, the{" "}
+                  <code>audit:read</code> permission and the owner role in this
+                  organization.
+                </Trans>
+              ) : (
+                error.reason
+              )}
             </InlineAlert>
           ) : null}
           <RadioGroup

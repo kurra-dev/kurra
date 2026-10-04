@@ -24,6 +24,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useOrgActivity,
@@ -34,7 +35,7 @@ import { isMultiValue, multiOf } from "../../lib/queries/activity";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
-import { activityMessages as t } from "./activity.messages";
+import { useActivityMessages } from "./activity.messages";
 import {
   appliedFilterCount,
   isDefaultPeriod,
@@ -47,7 +48,7 @@ import {
   type ActivitySearch,
   type PeriodState,
 } from "./activity-state";
-import { activityColumns } from "./columns";
+import { useActivityColumns } from "./columns";
 import { toRows, rowLabel } from "./rows";
 import { ExportDialog } from "./export-dialog";
 import {
@@ -82,6 +83,9 @@ export function Activity({
   onSearchChange,
   saveExport,
 }: ActivityProps) {
+  const t = useActivityMessages();
+  const apiError = useApiErrorCopy();
+  const columns = useActivityColumns();
   const { me } = useAuth();
   const orgID = me.organization.id;
   const announce = useAnnounce();
@@ -94,7 +98,7 @@ export function Activity({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const canRead = me.permissions.includes("audit:read");
   const applied = appliedFilterCount(search);
@@ -227,10 +231,14 @@ export function Activity({
   };
   const iana = resolveZone(zone);
   const pickerMessages = useDatetimePickerMessages();
+  // The period in words: a preset's name, or a custom range's bounds in the chosen time zone.
   const periodText =
     period.kind === "preset"
       ? pickerMessages.presetLabel(`last-${period.id}`)
-      : "";
+      : t.periodRange(
+          period.from ? formatLocalTimestamp(period.from, iana) : null,
+          period.to ? formatLocalTimestamp(period.to, iana) : null,
+        );
 
   const chips: AppliedFilter[] = [];
   // One chip per selected value: each removes just that value.
@@ -257,13 +265,7 @@ export function Activity({
   if (!isDefaultPeriod(period))
     chips.push({
       id: "period",
-      label:
-        period.kind === "preset"
-          ? t.periodChipPreset(periodText)
-          : t.periodChip(
-              period.from ? formatLocalTimestamp(period.from, iana) : null,
-              period.to ? formatLocalTimestamp(period.to, iana) : null,
-            ),
+      label: t.periodChip(periodText),
       // Removing it returns to the default (the last 24 hours).
       onRemove: () => setPeriod({ kind: "preset", id: "24h" }),
     });
@@ -398,24 +400,31 @@ export function Activity({
           </Toolbar>
 
           {merged?.truncated ? (
-            <InlineAlert tone="info">
-              {t.mergedNotice(rows.length, merged.streams)}
-            </InlineAlert>
+            <InlineAlert tone="info">{t.mergedNotice(rows.length)}</InlineAlert>
           ) : null}
           <h2 className="sr-only">{t.resultsHeading}</h2>
           <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
             <Table
               variant="ledger"
               aria-label={t.tableLabel}
-              columns={activityColumns}
+              columns={columns}
               rows={rows}
-              getRowLabel={rowLabel}
+              getRowLabel={(row) => rowLabel(row, t.rowLabel)}
               renderDetail={(row) => <RowDetail row={row} />}
               {...(status === "error"
                 ? {
                     status,
                     error: {
-                      message: t.errorMessage,
+                      message: (
+                        <>
+                          <span className="block text-body-strong">
+                            {t.errorTitle}
+                          </span>
+                          <span className="block">
+                            {apiError(activity.error).reason}
+                          </span>
+                        </>
+                      ),
                       onRetry: () => void activity.refetch(),
                     },
                   }
@@ -482,18 +491,7 @@ export function Activity({
             getFilters={() => multiOf(resolveFilters(search, Date.now()))}
             // Only an older server (the page had to be merged client side) cannot export several values.
             filteredUnavailable={isMultiValue(filters) && merged !== undefined}
-            periodLabel={
-              period.kind === "preset"
-                ? periodText
-                : t
-                    .periodChip(
-                      period.from
-                        ? formatLocalTimestamp(period.from, iana)
-                        : null,
-                      period.to ? formatLocalTimestamp(period.to, iana) : null,
-                    )
-                    .replace(/^Period: /, "")
-            }
+            periodLabel={periodText}
             otherFilters={applied - (isDefaultPeriod(period) ? 0 : 1)}
             save={saveExport}
           />

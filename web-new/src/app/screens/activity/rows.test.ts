@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { actionOptions, actorNames, userOptions } from "./filter-options";
 import { formatAuditAction } from "./format";
 import { toRows } from "./rows";
+
+// Event names are resolved through the active language, so one has to be active.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 const ev = (extra: Partial<OrgActivityEvent> = {}): OrgActivityEvent => ({
   actor: "u1",
@@ -37,15 +43,22 @@ describe("toRows", () => {
 });
 
 describe("formatAuditAction", () => {
-  it("humanizes dot and underscore namespaces", () => {
+  it("names the actions kurra records in plain words", () => {
     expect(formatAuditAction("tenant.member.grant")).toBe(
-      "Tenant member grant",
+      "Member added with a role",
     );
-    expect(formatAuditAction("tenant.role.create")).toBe("Tenant role create");
-    expect(formatAuditAction("tenant.role.update")).toBe("Tenant role update");
-    expect(formatAuditAction("tenant.role.delete")).toBe("Tenant role delete");
+    expect(formatAuditAction("tenant.role.create")).toBe("Role created");
+    expect(formatAuditAction("registry.delete")).toBe("Registry removed");
+    expect(formatAuditAction("registry.purge")).toBe("Registry purged");
+    expect(formatAuditAction("token.revoke")).toBe("Token revoked");
+    expect(formatAuditAction("artifact.governance_clear")).toBe(
+      "Manual decision cleared",
+    );
+  });
+
+  it("shows an action it has no name for as the code", () => {
     expect(formatAuditAction("org_settings.update")).toBe(
-      "Org settings update",
+      "org_settings.update",
     );
   });
 });
@@ -88,9 +101,9 @@ describe("filter options", () => {
       "gone.x",
       "a.b",
     ]);
-    expect(actionOptions(["a.b"], [])[0]).toMatchObject({
-      label: "A b",
-      keywords: "a.b",
+    expect(actionOptions(["token.create"], [])[0]).toMatchObject({
+      label: "Token created",
+      keywords: "token.create",
     });
   });
 });

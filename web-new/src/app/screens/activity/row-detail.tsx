@@ -3,7 +3,7 @@ import {
   DescriptionListItem,
 } from "@/components/description-list";
 import { Timestamp } from "../../lib/timestamp";
-import { activityMessages as t } from "./activity.messages";
+import { useActivityMessages } from "./activity.messages";
 import { actorLabel, tenantLabel, type ActivityRow } from "./rows";
 
 /** A long raw value (a resource path, a detail line): the whole width, a height limit and its own scroll (keyboard reachable). */
@@ -22,11 +22,22 @@ export function Raw({ label, children }: { label: string; children: string }) {
 
 /** The expanded row: every field the API returns, whole, with the ids and the action code copyable. */
 export function RowDetail({ row }: { row: ActivityRow }) {
+  const t = useActivityMessages();
   const { event } = row;
+  const minutes = Math.floor(
+    (Date.now() - Date.parse(event.created_at)) / 60000,
+  );
+  // Recent events also read as "5 minutes ago"; older ones show the exact time only.
+  const recent = minutes >= 0 && minutes < 24 * 60;
   return (
     <DescriptionList variant="grid" density="compact">
       <DescriptionListItem term={t.detailTime}>
-        <Timestamp iso={event.created_at} />
+        <span className="flex min-w-0 items-baseline gap-2">
+          <Timestamp iso={event.created_at} />
+          {recent ? (
+            <span className="text-fg-muted">{t.relativeAgo(minutes)}</span>
+          ) : null}
+        </span>
       </DescriptionListItem>
       <DescriptionListItem term={t.detailAction} mono>
         {event.action}
@@ -51,7 +62,7 @@ export function RowDetail({ row }: { row: ActivityRow }) {
         </DescriptionListItem>
       ) : null}
       <DescriptionListItem term={t.detailTenant}>
-        {tenantLabel(row)}
+        {tenantLabel(row, t.organizationLevel)}
       </DescriptionListItem>
       {event.tenant_id ? (
         <DescriptionListItem
