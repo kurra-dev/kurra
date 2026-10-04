@@ -12,6 +12,7 @@ func TestAddressingFor(t *testing.T) {
 		{NPM, nil, AddressingPath, true},
 		{Maven, nil, AddressingPath, true},
 		{Apt, nil, AddressingPath, true},
+		{Apk, nil, AddressingPath, true},
 		{Docker, nil, AddressingHostname, true},
 		{Terraform, nil, AddressingHostname, true},
 		{Helm, nil, AddressingPath, true},

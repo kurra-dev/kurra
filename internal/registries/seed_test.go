@@ -98,7 +98,7 @@ func TestSeedMirrorTableIsValid(t *testing.T) {
 				t.Errorf("%s: %v", s.Key, err)
 			}
 		}
-		if s.Ecosystem == Apt || s.Ecosystem == RPM || s.Ecosystem == Helm {
+		if s.Ecosystem == Apt || s.Ecosystem == RPM || s.Ecosystem == Apk || s.Ecosystem == Helm {
 			t.Errorf("%s: %s has no default", s.Key, s.Ecosystem)
 		}
 	}

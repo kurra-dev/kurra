@@ -99,6 +99,8 @@
 // @tag.description			Cargo registry protocol: sparse index and downloads, publish, yank and unyank, and crate owner management.
 // @tag.name					apt
 // @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads, either proxied from a mirror registry's upstream or served from a hosted registry, which holds the `.deb` files a tenant uploaded and the indexes and Release files generated from them (signed by the tenant, never by kurra).
+// @tag.name					apk
+// @tag.description			Alpine Linux apk repository layout: `APKINDEX.tar.gz` and `.apk` downloads under `{branch}/{repository}/{architecture}/`, proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					composer
 // @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					rpm
@@ -111,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -748,7 +750,7 @@ func main() {
 	// while, so a mirror's cache does not grow without bound. A mirror
 	// fetches an evicted file again, so there is no entitlement check.
 	stopMirrorCachePrune, err := newMirrorCachePruneExtension(ctx, jobqueuePool, catalogStore, gateway.TenantStorage,
-		aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
+		append(aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), apkCachePruneRules(cfg.ApkIndexCacheIdle, cfg.ApkPackageCacheIdle)...), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire mirror cache prune: %v", err)
 	}

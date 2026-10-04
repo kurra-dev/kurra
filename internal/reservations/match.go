@@ -62,6 +62,7 @@ var (
 	reGlobCargo    = regexp.MustCompile(`^[a-z0-9*-]+$`)
 	reGlobRubyGems = regexp.MustCompile(`^[a-z0-9*._-]+$`)
 	reGlobApt      = regexp.MustCompile(`^[a-z0-9*+.-]+$`)
+	reGlobApk      = regexp.MustCompile(`^[a-z0-9*._+-]+$`)
 	reGlobRPM      = regexp.MustCompile(`^[A-Za-z0-9*._+-]+$`)
 	reGlobNPM      = regexp.MustCompile(`^[a-z0-9*._~-]+$`)
 	reNPMScope     = regexp.MustCompile(`^@[a-z0-9][a-z0-9._~-]*$`)
@@ -220,6 +221,7 @@ var rules = map[string]rule{
 	// Debian package names are lowercase; rpm names are case-sensitive.
 	registries.Apt: {norm: lower, key: identity, globs: globPattern(reGlobApt)},
 	registries.RPM: {norm: identity, key: identity, globs: globPattern(reGlobRPM)},
+	registries.Apk: {norm: lower, key: identity, globs: globPattern(reGlobApk)},
 }
 
 // ValidPatternEcosystem reports whether reservations exist for ecosystem.
