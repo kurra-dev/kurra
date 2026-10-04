@@ -9,6 +9,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 
+import { I18nProvider } from "@/lib/i18n";
+
 import { createQueryClient } from "./lib/query-client";
 import { QueryProviders } from "./providers";
 import { createAppRouter } from "./router";
@@ -21,8 +23,13 @@ if (!rootEl) throw new Error("#root element not found");
 
 createRoot(rootEl).render(
   <StrictMode>
-    <QueryProviders client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryProviders>
+    {/* `?locale=` forces a locale for QA and e2e (`en-XA` is the pseudo-locale); otherwise saved choice, then the browser's languages. */}
+    <I18nProvider
+      locale={new URLSearchParams(location.search).get("locale") ?? undefined}
+    >
+      <QueryProviders client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryProviders>
+    </I18nProvider>
   </StrictMode>,
 );

@@ -12,6 +12,8 @@ export type HarnessParams = {
   cw: number | null;
   /** Stage height; under 500 sets data-short on the stage like the specimen's viewport simulator. */
   h: number | null;
+  /** Locale to render in (`en-XA` for the pseudo-locale); null is the source locale. */
+  locale: string | null;
   /** Show the specimen `.lbl` text (hidden by default so screenshots match the reference). */
   lbl: boolean;
 };
@@ -38,6 +40,7 @@ export function readParams(
     pointer,
     cw: num(q.get("cw")),
     h: num(q.get("h")),
+    locale: q.get("locale") || null,
     lbl: q.get("lbl") === "1",
   };
 }
@@ -54,6 +57,7 @@ export function harnessUrl(
   if (p.pointer) q.set("pointer", p.pointer);
   if (p.cw) q.set("cw", String(p.cw));
   if (p.h) q.set("h", String(p.h));
+  if (p.locale) q.set("locale", p.locale);
   if (p.lbl) q.set("lbl", "1");
   return `/?${q.toString()}`;
 }

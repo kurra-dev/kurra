@@ -119,3 +119,10 @@ None at install. `npm ls --all` reports no invalid, missing or unmet peers. What
 `@tanstack/react-router` (^1.90.0), `@tanstack/react-query` (^5.60.0) and dev `@tanstack/router-plugin` (^1.90.0): the same
 ranges as `web/package.json`, needed by `src/app`. Nothing else was added. `scripts/gen-routes.mjs` imports
 `@tanstack/router-generator`, a transitive dependency of the router plugin, to generate `routeTree.gen.ts` for typecheck and lint.
+
+## i18n additions
+
+Lingui **5.9.x** (not 6): `@lingui/vite-plugin` 6 requires Vite 6+, and web-new is on Vite 5. Runtime `@lingui/core` and
+`@lingui/react`; dev `@lingui/cli`, `@lingui/vite-plugin`, `@lingui/babel-plugin-lingui-macro`, `@lingui/format-po` and
+`eslint-plugin-lingui`. Moving to Vite 6 later allows Lingui 6. Adding the lockfile entries also deduplicated a few
+transitive packages. See `src/lib/i18n/README.md`.

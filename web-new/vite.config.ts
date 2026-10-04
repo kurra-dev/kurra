@@ -4,8 +4,16 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+
+// The Lingui macros (`t`, `<Trans>`, ...) compile away in Babel. `stripMessageField: false` keeps the English source
+// in production bundles: with no catalog loaded, a message renders its own English instead of an opaque id.
+const linguiMacro: [string, { stripMessageField: boolean }] = [
+  "@lingui/babel-plugin-lingui-macro",
+  { stripMessageField: false },
+];
 
 // Components are router- and data-agnostic: no router plugin, no API proxy,
 // no dev TLS, no base path. This app is the component gallery and visual
@@ -46,7 +54,13 @@ function visualArtifacts(): Plugin {
 const port = Number(process.env.KURRA_WEBNEW_PORT ?? 5180);
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), tsconfigPaths(), visualArtifacts()],
+  plugins: [
+    react({ babel: { plugins: [linguiMacro] } }),
+    lingui(),
+    tailwindcss(),
+    tsconfigPaths(),
+    visualArtifacts(),
+  ],
   build: {
     outDir: "dist",
     emptyOutDir: true,
