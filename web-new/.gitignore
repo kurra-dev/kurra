@@ -15,5 +15,7 @@ dist-ssr
 dist-app/*
 !dist-app/index.html
 src/app/routeTree.gen.ts
+# `lingui compile` output (the Vite plugin compiles .po files itself; only the .po catalogs are committed).
+src/locales/**/*.js
 live-check/
 e2e/app/shots/

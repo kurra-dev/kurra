@@ -4,6 +4,7 @@ import {
 } from "@/components/description-list";
 import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
+import { formatNumber } from "@/lib/i18n";
 
 import type { AdvisoryQuarantineVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
@@ -62,7 +63,7 @@ export function RowDetail({
           <SeverityPill severity={r.worst_severity} />
         </DescriptionListItem>
         <DescriptionListItem term={t.detailCount}>
-          {r.advisory_count.toLocaleString()}
+          {formatNumber(r.advisory_count)}
         </DescriptionListItem>
         <DescriptionListItem term={t.detailChecked}>
           <Timestamp iso={r.checked_at} />

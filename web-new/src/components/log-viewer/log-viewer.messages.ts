@@ -1,7 +1,9 @@
+import { numberFormat, pluralRules } from "@/lib/i18n";
+
 import type { LogViewerMessages } from "./log-viewer.types";
 
-const numbers = new Intl.NumberFormat();
-const plural = new Intl.PluralRules();
+const numbers = numberFormat();
+const plural = pluralRules();
 const noun = (count: number, one: string, other: string) =>
   `${numbers.format(count)} ${plural.select(count) === "one" ? one : other}`;
 

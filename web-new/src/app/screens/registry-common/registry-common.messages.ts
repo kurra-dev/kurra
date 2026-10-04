@@ -1,9 +1,11 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy shared by Registry > Mirrors and Registry > Hosted. `noun` is "mirror" or "hosted registry". No literal text lives in
 // the components.
 export type Noun = "mirror" | "hosted registry";
 
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const registryCommonMessages = {
   reasonFallback: "Try again.",

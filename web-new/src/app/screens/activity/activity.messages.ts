@@ -1,6 +1,8 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for the Organization Activity page. No literal text lives in the components.
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const activityMessages = {
   pageTitle: "Activity",
@@ -70,7 +72,7 @@ export const activityMessages = {
   emptyAction: "Show the last 30 days",
   noMatchTitle: "No activity matches these filters",
   mergedNotice: (shown: number, streams: number) =>
-    `Showing the newest ${shown.toLocaleString()} events across ${streams} filter combinations. Older events and paging need one value per filter.`,
+    `Showing the newest ${formatNumber(shown)} events across ${streams} filter combinations. Older events and paging need one value per filter.`,
   resultAnnouncement: (count: number, more: boolean) =>
     `${plural(count, "event", "events")}${more ? ", more available" : ""}`,
   rangeLabel: "Activity pages",

@@ -1,3 +1,5 @@
+import { formatNumber } from "@/lib/i18n";
+
 export type ComboboxMessages = {
   clearLabel: (fieldName: string) => string;
   searchingRow: string;
@@ -11,7 +13,7 @@ export type ComboboxMessages = {
   recentLabel: string;
 };
 
-const count = (n: number) => new Intl.NumberFormat("en").format(n);
+const count = (n: number) => formatNumber(n);
 
 export const comboboxMessages: ComboboxMessages = {
   clearLabel: (fieldName) => `Clear ${fieldName}`,

@@ -1,7 +1,9 @@
+import { numberFormat, pluralRules } from "@/lib/i18n";
+
 import type { ShellMessages } from "./shell.types";
 
-const exact = new Intl.NumberFormat("en-US");
-const plural = new Intl.PluralRules("en-US");
+const exact = numberFormat();
+const plural = pluralRules();
 
 export const shellMessages: ShellMessages = {
   skipLinkLabel: "Skip to main content",

@@ -4,7 +4,10 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier";
 
+import lingui from "eslint-plugin-lingui";
+
 import kurra from "./eslint-rules/index.js";
+import { i18nMigrated } from "./eslint-rules/i18n-migrated.js";
 
 // Component source: everything the contracts' [lint] rows ask for.
 const componentSource = ["src/components/**/*.{ts,tsx}"];
@@ -26,6 +29,7 @@ export default tseslint.config(
       "test-results",
       "playwright-report",
       "src/styles/tokens.css",
+      "src/locales/**/*.js",
     ],
   },
   {
@@ -156,6 +160,57 @@ export default tseslint.config(
     ],
     rules: { "react-refresh/only-export-components": "off" },
   },
+  {
+    // Lingui macro hygiene applies everywhere it can (it only fires on code that uses the macros).
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { lingui },
+    rules: {
+      "lingui/t-call-in-function": "error",
+      "lingui/no-single-variables-to-translate": "error",
+      "lingui/no-expression-in-message": "error",
+      "lingui/no-trans-inside-trans": "error",
+      "lingui/consistent-plural-format": "error",
+    },
+  },
+  {
+    // Formatting follows the active locale (src/lib/i18n/README.md): `toLocale*String` uses the browser's locale,
+    // which disagrees with the app's.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "src/lib/i18n/**",
+      "**/*.test.{ts,tsx}",
+      "**/*.states.tsx",
+      "**/*.fixtures.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]",
+          message:
+            "Use useFormat() or formatNumber() from @/lib/i18n: toLocaleString uses the browser's locale, not the app's.",
+        },
+      ],
+    },
+  },
+  // The ratchet: user-visible text must go through the macros in migrated code. New paths are added to
+  // eslint-rules/i18n-migrated.js as their owner is converted; the list only grows (src/lib/i18n/README.md).
+  // (A flat-config block cannot have an empty `files`, so no block at all until there is something to ratchet.)
+  ...(i18nMigrated.length > 0
+    ? [
+        {
+          files: i18nMigrated,
+          ignores: [
+            "**/*.test.{ts,tsx}",
+            "**/*.states.tsx",
+            "**/*.fixtures.ts",
+          ],
+          plugins: { lingui },
+          rules: { "lingui/no-unlocalized-strings": "error" },
+        },
+      ]
+    : []),
   {
     // The plugin itself and Node scripts: plain JavaScript.
     files: ["eslint-rules/**/*.js", "scripts/**/*.mjs"],

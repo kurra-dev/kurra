@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Chip } from "@/components/chip-scoped-label";
 import { Table, type TableColumn } from "@/components/table";
 import { EMPTY_VALUE } from "@/hooks";
+import { formatNumber } from "@/lib/i18n";
 
 import type {
   ArtifactDetail,
@@ -86,7 +87,7 @@ const BASE_COLUMNS: Record<Kind, readonly TableColumn<FileRow>[]> = {
       header: t.colDownloads,
       priority: 3,
       kind: "numeric",
-      cell: (r) => r.row.download_count.toLocaleString(),
+      cell: (r) => formatNumber(r.row.download_count),
     },
     { id: "verified", header: t.colVerified, priority: 2, cell: verifiedCell },
   ],

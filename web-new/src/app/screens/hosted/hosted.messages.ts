@@ -1,6 +1,8 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for Registry > Hosted. No literal text lives in the components.
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const hostedMessages = {
   pageTitle: "Hosted",

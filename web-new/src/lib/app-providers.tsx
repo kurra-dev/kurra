@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 
+import { I18nProvider, SOURCE_LOCALE } from "@/lib/i18n";
+
 // Providers every component may assume at the app root (CC-63 item 3). The modules
 // below do not exist until their components land; the globs then resolve to nothing and
 // the provider is skipped. Used by the gallery harness and by `renderWithProviders`.
@@ -41,14 +43,17 @@ const OverlayStack = pick<Children & { pathname: string }>(
 
 const ToastProvider = pick<Children>(mods.toast, "ToastProvider");
 
-/** Wraps children in whichever shared providers exist yet: TooltipProvider > LiveRegionProvider > OverlayStack > ToastProvider. */
+/** Wraps children in I18nProvider and whichever shared providers exist yet: TooltipProvider > LiveRegionProvider > OverlayStack > ToastProvider. */
 export function AppProviders({
   children,
   toast = true,
+  locale = SOURCE_LOCALE,
 }: {
   children?: ReactNode;
   /** false: no app-level ToastProvider (a test or state that mounts its own with a private store). */
   toast?: boolean;
+  /** Locale the tree renders in (the gallery's `?locale=`, a test's pseudo-locale run). Never read from storage or the browser. */
+  locale?: string;
 }) {
   let tree = children;
   if (ToastProvider && toast) tree = <ToastProvider>{tree}</ToastProvider>;
@@ -56,5 +61,9 @@ export function AppProviders({
   if (LiveRegionProvider)
     tree = <LiveRegionProvider>{tree}</LiveRegionProvider>;
   if (TooltipProvider) tree = <TooltipProvider>{tree}</TooltipProvider>;
-  return <>{tree}</>;
+  return (
+    <I18nProvider locale={locale} syncDocument={false}>
+      {tree}
+    </I18nProvider>
+  );
 }

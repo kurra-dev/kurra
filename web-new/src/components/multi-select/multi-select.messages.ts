@@ -1,3 +1,5 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type MultiSelectMessages = {
   selectedCount: (count: number) => string;
@@ -12,7 +14,7 @@ export type MultiSelectMessages = {
   errorRetryLabel: string;
 };
 
-const count = (n: number) => new Intl.NumberFormat("en").format(n);
+const count = (n: number) => formatNumber(n);
 const options = (n: number) => (n === 1 ? "1 option" : `${count(n)} options`);
 
 export const multiSelectMessages: MultiSelectMessages = {

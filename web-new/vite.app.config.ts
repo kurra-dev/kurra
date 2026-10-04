@@ -4,9 +4,17 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+
+// The Lingui macros (`t`, `<Trans>`, ...) compile away in Babel. `stripMessageField: false` keeps the English source
+// in production bundles: with no catalog loaded, a message renders its own English instead of an opaque id.
+const linguiMacro: [string, { stripMessageField: boolean }] = [
+  "@lingui/babel-plugin-lingui-macro",
+  { stripMessageField: false },
+];
 
 // The application (src/app), served under /dashboard-new/. Separate from vite.config.ts, which is the
 // gallery and visual harness and must keep building unchanged. Build output: dist-app/ (the Go server embeds it).
@@ -36,7 +44,8 @@ export default defineConfig({
       routesDirectory: path.join(appRoot, "routes"),
       generatedRouteTree: path.join(appRoot, "routeTree.gen.ts"),
     }),
-    react(),
+    react({ babel: { plugins: [linguiMacro] } }),
+    lingui(),
     tailwindcss(),
     tsconfigPaths({ root, projects: [path.join(root, "tsconfig.json")] }),
   ],

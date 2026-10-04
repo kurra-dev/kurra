@@ -31,6 +31,7 @@ import {
   useMergedRef,
   warnOnce,
 } from "@/hooks";
+import { numberFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { ChooserPopover } from "./data-grid-chooser";
@@ -74,7 +75,7 @@ import "./data-grid.css";
 
 const VirtualRows = lazy(() => import("./data-grid-virtual"));
 
-const NUMBER = new Intl.NumberFormat("en-US");
+const NUMBER = numberFormat();
 const NONE: readonly string[] = [];
 const NO_SIZES: Readonly<Record<string, number>> = {};
 const MAX_MATRIX_COLUMNS = 12;

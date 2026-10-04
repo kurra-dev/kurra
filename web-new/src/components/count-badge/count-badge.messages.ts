@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type CountBadgeMessages = {
   needsReviewLabel: string;
@@ -5,7 +7,7 @@ export type CountBadgeMessages = {
   loadingLabel: string;
 };
 
-const exact = new Intl.NumberFormat("en-US");
+const exact = numberFormat();
 
 export const countBadgeMessages: CountBadgeMessages = {
   needsReviewLabel: "need review",

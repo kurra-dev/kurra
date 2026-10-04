@@ -1,13 +1,15 @@
+import { numberFormat } from "@/lib/i18n";
+
 import type { StatDeltaUnit } from "./stat-tile.messages";
 
 export type StatFormat = "count" | "percent" | "bytes";
 
-const exactCount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-const compactCount = new Intl.NumberFormat("en-US", {
+const exactCount = numberFormat({ maximumFractionDigits: 0 });
+const compactCount = numberFormat({
   notation: "compact",
   maximumFractionDigits: 1,
 });
-const oneDecimal = new Intl.NumberFormat("en-US", {
+const oneDecimal = numberFormat({
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
