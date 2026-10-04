@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -726,6 +727,44 @@ func TestAptMirrorDeny_AllowedPackageIsPeekedAtThenCached(t *testing.T) {
 	env.a.srv.Close()
 	if rec := env.get("/apt/mirror-a/" + aptBashDeb); rec.Code != http.StatusOK {
 		t.Fatalf("with the upstream down: status = %d", rec.Code)
+	}
+}
+
+// orgRecordingTransport notes the organization the context of each upstream
+// request carries, which the dial-time check reads to apply the organization's
+// private-network allowlist.
+type orgRecordingTransport struct {
+	mu   sync.Mutex
+	orgs map[string][]string // request path -> organization of each request's context
+}
+
+func (o *orgRecordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	o.mu.Lock()
+	o.orgs[req.URL.Path] = append(o.orgs[req.URL.Path], netguard.OrgIDFromContext(req.Context()))
+	o.mu.Unlock()
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// The request that reads a package's control file is made for the caller's
+// organization like the fetch that follows it: a mirror on a private address
+// the organization allows must not be refused at the peek.
+func TestAptMirrorDeny_PeekCarriesTheOrganization(t *testing.T) {
+	env, _ := aptDenyEnv(t, "acme-agent")
+	rt := &orgRecordingTransport{orgs: map[string][]string{}}
+	env.deps.UpstreamHTTPClient = &http.Client{Transport: rt}
+	if rec := env.get("/apt/mirror-a/" + aptBashDeb); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	got := rt.orgs["/"+aptBashDeb]
+	if len(got) != 2 {
+		t.Fatalf("upstream requests for the package = %v, want a peek and the fetch", got)
+	}
+	for i, org := range got {
+		if org != "o1" {
+			t.Fatalf("request %d carries organization %q, want o1", i, org)
+		}
 	}
 }
 
