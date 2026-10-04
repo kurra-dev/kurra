@@ -1,3 +1,5 @@
+import { Trans } from "@lingui/react/macro";
+
 import { Badge } from "@/components/badge";
 import {
   DescriptionList,
@@ -5,6 +7,7 @@ import {
 } from "@/components/description-list";
 import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
+import { EMPTY_VALUE } from "@/hooks";
 
 import type {
   ArtifactDetail,
@@ -14,7 +17,7 @@ import type {
 } from "../../lib/types-package-detail";
 import type { FileDetailsQuery } from "./files-tables";
 import { isSafeHttpUrl, lastPathSegment } from "./format";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import {
   DateOnly,
   HashItem,
@@ -27,35 +30,46 @@ import {
 /**
  * artifact.vulnerabilities: advisories (npm's own system; cargo, go, maven and nuget through the OSV engine once
  * synced; not_available or not_checked elsewhere, honestly). Each advisory carries an `advisory-<id>` anchor so the
- * advisory-quarantine row can point at it.
+ * advisory check row can point at it. The server's own reason text is English and internal, so the panel says what
+ * is known from the status instead.
  */
 export function VulnerabilitiesSection({
   vulnerabilities: v,
 }: {
   vulnerabilities: VulnerabilityStatus;
 }) {
+  const t = usePackageDetailMessages();
   if (v.status !== "checked") {
     return (
-      <Section title={t.vulnPanel}>
-        <Unavailable>{v.reason}</Unavailable>
+      <Section title={t.advisoriesPanel}>
+        <Unavailable>
+          {v.status === "not_checked"
+            ? t.advisoriesNotChecked
+            : t.advisoriesNotAvailable}
+        </Unavailable>
       </Section>
     );
   }
   const advisories = v.advisories ?? [];
   if (advisories.length === 0) {
     return (
-      <Section title={t.vulnPanel}>
+      <Section title={t.advisoriesPanel}>
         <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
-          <Badge>{t.vulnClean}</Badge>
+          <Badge>{t.advisoriesNone}</Badge>
           <span>
-            {t.vulnCheckedAsOf} <Time iso={v.checked_at} />.
+            <Trans
+              id="package-detail.advisories.none-as-of"
+              comment="Says no advisory is known for this version, and when that was last checked. The placeholder is a relative time, for example 5 minutes ago."
+            >
+              No known advisories as of <Time iso={v.checked_at} />.
+            </Trans>
           </span>
         </p>
       </Section>
     );
   }
   return (
-    <Section title={t.vulnPanel} count={advisories.length}>
+    <Section title={t.advisoriesPanel} count={advisories.length}>
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
         {advisories.map((a) => (
           <li
@@ -69,22 +83,28 @@ export function VulnerabilitiesSection({
               <Link
                 href={a.url}
                 external
-                aria-label={`${t.vulnDetails}: ${a.title}`}
+                aria-label={t.viewAdvisoryName(a.title)}
               >
-                {t.vulnDetails}
+                {t.viewAdvisory}
               </Link>
             ) : null}
           </li>
         ))}
       </ul>
       <p className="m-0 mt-3 text-small text-fg-muted">
-        {t.vulnLastUpdated} <Time iso={v.checked_at} />.
+        <Trans
+          id="package-detail.advisories.last-checked"
+          comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
+        >
+          Last checked <Time iso={v.checked_at} />.
+        </Trans>
       </p>
     </Section>
   );
 }
 
 function SigningKeyDetails({ signingKey: k }: { signingKey: SigningKey }) {
+  const t = usePackageDetailMessages();
   return (
     <DescriptionList>
       {k.name ? (
@@ -99,9 +119,9 @@ function SigningKeyDetails({ signingKey: k }: { signingKey: SigningKey }) {
         {k.key_id}
       </DescriptionListItem>
       <HashItem
-        term="Fingerprint"
+        term={t.sigKeyFingerprint}
         value={k.fingerprint}
-        noun="key fingerprint"
+        noun={t.sigKeyFingerprintNoun}
       />
       <DescriptionListItem term={t.sigKeyCreated}>
         <DateOnly iso={k.created_at} />
@@ -114,9 +134,9 @@ function SigningKeyDetails({ signingKey: k }: { signingKey: SigningKey }) {
 }
 
 /**
- * "Signature verification", not "Attestations": provenance-based. Proxied packages have no build provenance; only a
- * Terraform provider archive has a real check (SHASUMS plus GPG). The cached SHASUMS and signature files are listed
- * with their own checksums and a download.
+ * "Signature verification", not "Attestations". kurra never signs: it verifies. Only a Terraform provider archive
+ * has a real check (SHASUMS plus GPG). The cached SHASUMS and signature files are listed with their own checksums
+ * and a download.
  */
 export function SignatureSection({
   artifact: a,
@@ -129,6 +149,7 @@ export function SignatureSection({
   verificationRows?: { row: ArtifactSummary; detail: FileDetailsQuery }[];
   onDownloadRow?: (version: string, path: string) => void;
 }) {
+  const t = usePackageDetailMessages();
   const att = a.attestations;
   const real =
     ecosystem === "terraform" && att.kind === "terraform_gpg_signature";
@@ -141,7 +162,13 @@ export function SignatureSection({
           <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
             <Badge>{t.verified}</Badge>
             <span>
-              {att.reason} {t.sigVerifiedAt} <Time iso={att.verified_at} />.
+              <Trans
+                id="package-detail.signature.verified-at"
+                comment="Says the GPG signature of the SHA256SUMS file was verified, and when. SHA256SUMS is a file name. The placeholder is a relative time, for example 5 minutes ago."
+              >
+                The GPG signature of the SHA256SUMS file was verified{" "}
+                <Time iso={att.verified_at} />.
+              </Trans>
             </span>
           </p>
           {att.signing_key ? (
@@ -166,7 +193,7 @@ export function SignatureSection({
                 <div className="text-mono-small break-all">
                   {detail.isLoading
                     ? t.loadingCell
-                    : (detail.data?.checksums.sha256 ?? "–")}
+                    : (detail.data?.checksums.sha256 ?? EMPTY_VALUE)}
                 </div>
               </div>
               <RowDownloadButton

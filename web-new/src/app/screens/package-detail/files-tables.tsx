@@ -11,7 +11,6 @@ import type {
 } from "../../lib/types-package-detail";
 import {
   formatBytes,
-  goFileRole,
   lastPathSegment,
   mavenClassifier,
   platformLabel,
@@ -19,7 +18,10 @@ import {
   parseSelectionKey,
 } from "./format";
 import type { RowDownload } from "./branches";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import {
+  usePackageDetailMessages,
+  type PackageDetailMessages,
+} from "./package-detail.messages";
 import { HashCell, RowDownloadButton } from "./parts";
 import type { PyPIRow, Selection } from "./use-package-detail";
 
@@ -33,26 +35,21 @@ interface FileRow {
   pypi?: PyPIRow["parsed"];
 }
 
-const loading = (
-  <span className="text-small text-fg-muted">{t.loadingCell}</span>
-);
-
-function sha256Cell(r: FileRow): ReactNode {
-  if (r.detail.isLoading) return loading;
+function sha256Cell(r: FileRow, t: PackageDetailMessages): ReactNode {
+  if (r.detail.isLoading)
+    return <span className="text-small text-fg-muted">{t.loadingCell}</span>;
   const sha = r.detail.data?.checksums.sha256;
-  if (!sha) return <span aria-label="none">{EMPTY_VALUE}</span>;
+  if (!sha) return <span aria-label={t.noChecksum}>{EMPTY_VALUE}</span>;
   return (
-    <HashCell
-      value={sha}
-      noun={`${t.sha256} of ${lastPathSegment(r.row.path)}`}
-    />
+    <HashCell value={sha} noun={t.sha256Of(lastPathSegment(r.row.path))} />
   );
 }
 
 // Signature check per row, from the same per-row lookup as the checksum. Narrowed on kind so a failed
 // slsa_provenance row never renders as verified.
-function verifiedCell(r: FileRow): ReactNode {
-  if (r.detail.isLoading) return loading;
+function verifiedCell(r: FileRow, t: PackageDetailMessages): ReactNode {
+  if (r.detail.isLoading)
+    return <span className="text-small text-fg-muted">{t.loadingCell}</span>;
   const att = r.detail.data?.attestations;
   if (att?.kind === "terraform_gpg_signature" && att.status === "verified") {
     return <Chip>{t.verified}</Chip>;
@@ -62,103 +59,145 @@ function verifiedCell(r: FileRow): ReactNode {
 
 const size = (r: FileRow) => formatBytes(r.row.size_bytes);
 
-const BASE_COLUMNS: Record<Kind, readonly TableColumn<FileRow>[]> = {
-  terraform: [
-    {
-      id: "platform",
-      header: t.colOsArch,
-      identity: true,
-      priority: 1,
-      mono: true,
-      cell: (r) => platformLabel(r.row),
-    },
-    {
-      id: "filename",
-      header: t.colFilename,
-      priority: 3,
-      mono: true,
-      truncate: "middle",
-      cell: (r) => lastPathSegment(r.row.path),
-    },
-    { id: "size", header: t.colSize, priority: 1, kind: "numeric", cell: size },
-    { id: "sha", header: t.colSha256, priority: 2, cell: sha256Cell },
-    {
-      id: "downloads",
-      header: t.colDownloads,
-      priority: 3,
-      kind: "numeric",
-      cell: (r) => formatNumber(r.row.download_count),
-    },
-    { id: "verified", header: t.colVerified, priority: 2, cell: verifiedCell },
-  ],
-  maven: [
-    {
-      id: "file",
-      header: t.colFile,
-      identity: true,
-      priority: 1,
-      mono: true,
-      truncate: "middle",
-      cell: (r) => lastPathSegment(r.row.path),
-    },
-    {
-      id: "classifier",
-      header: t.colClassifier,
-      priority: 2,
-      cell: (r) => <Chip>{mavenClassifier(r.row.path)}</Chip>,
-    },
-    { id: "size", header: t.colSize, priority: 1, kind: "numeric", cell: size },
-    { id: "sha", header: t.colSha256, priority: 2, cell: sha256Cell },
-  ],
-  go: [
-    {
-      id: "file",
-      header: t.colFile,
-      identity: true,
-      priority: 1,
-      mono: true,
-      truncate: "middle",
-      cell: (r) => `${r.row.version}.${r.row.path}`,
-    },
-    {
-      id: "role",
-      header: t.colRole,
-      priority: 2,
-      cell: (r) => goFileRole(r.row.path),
-    },
-    { id: "size", header: t.colSize, priority: 1, kind: "numeric", cell: size },
-    { id: "sha", header: t.colSha256, priority: 2, cell: sha256Cell },
-  ],
-  pypi: [
-    {
-      id: "file",
-      header: t.colFile,
-      identity: true,
-      priority: 1,
-      mono: true,
-      truncate: "middle",
-      cell: (r) => lastPathSegment(r.row.path),
-    },
-    {
-      id: "type",
-      header: t.colType,
-      priority: 2,
-      cell: (r) => <Chip>{r.pypi?.type ?? "other"}</Chip>,
-    },
-    {
-      id: "tag",
-      header: t.colTag,
-      priority: 3,
-      mono: true,
-      cell: (r) => r.pypi?.tag || EMPTY_VALUE,
-    },
-    { id: "size", header: t.colSize, priority: 1, kind: "numeric", cell: size },
-    { id: "sha", header: t.colSha256, priority: 2, cell: sha256Cell },
-  ],
-};
+function baseColumns(
+  kind: Kind,
+  t: PackageDetailMessages,
+): readonly TableColumn<FileRow>[] {
+  const sha = (r: FileRow) => sha256Cell(r, t);
+  switch (kind) {
+    case "terraform":
+      return [
+        {
+          id: "platform",
+          header: t.colPlatform,
+          identity: true,
+          priority: 1,
+          mono: true,
+          cell: (r) => platformLabel(r.row, t.unspecifiedPlatform),
+        },
+        {
+          id: "filename",
+          header: t.colFilename,
+          priority: 3,
+          mono: true,
+          truncate: "middle",
+          cell: (r) => lastPathSegment(r.row.path),
+        },
+        {
+          id: "size",
+          header: t.colSize,
+          priority: 1,
+          kind: "numeric",
+          cell: size,
+        },
+        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+        {
+          id: "downloads",
+          header: t.colServed,
+          priority: 3,
+          kind: "numeric",
+          cell: (r) => formatNumber(r.row.download_count),
+        },
+        {
+          id: "verified",
+          header: t.colSignature,
+          priority: 2,
+          cell: (r) => verifiedCell(r, t),
+        },
+      ];
+    case "maven":
+      return [
+        {
+          id: "file",
+          header: t.colFile,
+          identity: true,
+          priority: 1,
+          mono: true,
+          truncate: "middle",
+          cell: (r) => lastPathSegment(r.row.path),
+        },
+        {
+          id: "classifier",
+          header: t.colClassifier,
+          priority: 2,
+          cell: (r) => <Chip>{t.classifier(mavenClassifier(r.row.path))}</Chip>,
+        },
+        {
+          id: "size",
+          header: t.colSize,
+          priority: 1,
+          kind: "numeric",
+          cell: size,
+        },
+        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+      ];
+    case "go":
+      return [
+        {
+          id: "file",
+          header: t.colFile,
+          identity: true,
+          priority: 1,
+          mono: true,
+          truncate: "middle",
+          cell: (r) => `${r.row.version}.${r.row.path}`,
+        },
+        {
+          id: "role",
+          header: t.colRole,
+          priority: 2,
+          cell: (r) => t.goRole(r.row.path),
+        },
+        {
+          id: "size",
+          header: t.colSize,
+          priority: 1,
+          kind: "numeric",
+          cell: size,
+        },
+        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+      ];
+    default:
+      return [
+        {
+          id: "file",
+          header: t.colFile,
+          identity: true,
+          priority: 1,
+          mono: true,
+          truncate: "middle",
+          cell: (r) => lastPathSegment(r.row.path),
+        },
+        {
+          id: "type",
+          header: t.colType,
+          priority: 2,
+          cell: (r) => <Chip>{t.pypiType(r.pypi?.type ?? "other")}</Chip>,
+        },
+        {
+          id: "tag",
+          header: t.colTag,
+          priority: 3,
+          mono: true,
+          cell: (r) => r.pypi?.tag || EMPTY_VALUE,
+        },
+        {
+          id: "size",
+          header: t.colSize,
+          priority: 1,
+          kind: "numeric",
+          cell: size,
+        },
+        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+      ];
+  }
+}
 
 // Every row downloads exactly its own file, whatever the row selection is.
-function downloadColumn(dl: RowDownload): TableColumn<FileRow> {
+function downloadColumn(
+  dl: RowDownload,
+  t: PackageDetailMessages,
+): TableColumn<FileRow> {
   return {
     id: "download",
     header: t.colDownload,
@@ -179,7 +218,7 @@ function downloadColumn(dl: RowDownload): TableColumn<FileRow> {
 
 /**
  * The cached files of the selected version, all at once. Selecting a row (checkbox, Space or Enter) targets it for
- * Download and Governance, as the Version and Platform pickers do.
+ * Download and manual decisions, as the Version and Platform pickers do.
  */
 export function FilesTable({
   kind,
@@ -200,7 +239,8 @@ export function FilesTable({
   caption: string;
   download: RowDownload;
 }) {
-  const columns = [...BASE_COLUMNS[kind], downloadColumn(download)];
+  const t = usePackageDetailMessages();
+  const columns = [...baseColumns(kind, t), downloadColumn(download, t)];
   const data: FileRow[] = rows.map((row, i) => ({
     id: selectionKey(row.version, row.path),
     row,

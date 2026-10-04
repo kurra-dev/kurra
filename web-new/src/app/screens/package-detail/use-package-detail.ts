@@ -44,7 +44,8 @@ export type PyPIRow = ArtifactSummary & {
   parsed: { version: string; type: "sdist" | "wheel" | "other"; tag: string };
 };
 
-const UNKNOWN_PYPI = "(unknown)";
+/** Group key for PyPI files whose version can't be read from the file name. Never shown: the label is a message. */
+export const UNKNOWN_PYPI = "(unknown)";
 
 export function usePackageDetail(input: PackageDetailInput) {
   const { ecosystem, name, onVersionChange } = input;

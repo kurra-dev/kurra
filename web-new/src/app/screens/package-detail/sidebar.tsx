@@ -13,7 +13,7 @@ import type {
   OCIImageTag,
 } from "../../lib/types-package-detail";
 import { displayPath, formatBytes } from "./format";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import { FactItem, HashItem, Section, Time } from "./parts";
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
 import { UpstreamFact } from "./upstream-links";
@@ -26,8 +26,6 @@ export interface UpstreamProps {
   version?: string;
 }
 
-const SIDEBAR_NAME = "Package details";
-
 /** The facts of the selected row: when it was cached, its size and identity, its checksums. */
 export function ArtifactFacts({
   artifact: a,
@@ -38,9 +36,10 @@ export function ArtifactFacts({
   ready?: boolean;
   source: UpstreamProps;
 }) {
+  const t = usePackageDetailMessages();
   const status = ready ? "ready" : "loading";
   return (
-    <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
+    <DetailLayoutSidebar aria-label={t.sidebarName}>
       <Section facts title={t.cachedPanel} status={status}>
         <DescriptionList>
           <DescriptionListItem term={t.cachedAt}>
@@ -49,7 +48,7 @@ export function ArtifactFacts({
           <DescriptionListItem term={t.lastAccessed}>
             <Time iso={a?.last_accessed_at} />
           </DescriptionListItem>
-          <DescriptionListItem term={t.pulls}>
+          <DescriptionListItem term={t.timesServed}>
             {a ? formatNumber(a.download_count) : undefined}
           </DescriptionListItem>
           <UpstreamFact {...source} ready={ready && !!a} />
@@ -61,7 +60,7 @@ export function ArtifactFacts({
             <FactItem
               term={t.path}
               value={displayPath(a.path)}
-              noun={t.path}
+              noun={t.copyPathNoun}
               copyValue={a.path}
               tail={24}
             />
@@ -85,10 +84,18 @@ export function ArtifactFacts({
           <HashItem
             term={t.sha256}
             value={a?.checksums.sha256}
-            noun={t.sha256}
+            noun={t.copySha256Noun}
           />
-          <HashItem term={t.sha1} value={a?.checksums.sha1} noun={t.sha1} />
-          <HashItem term={t.sri} value={a?.checksums.sri} noun={t.sri} />
+          <HashItem
+            term={t.sha1}
+            value={a?.checksums.sha1}
+            noun={t.copySha1Noun}
+          />
+          <HashItem
+            term={t.sri}
+            value={a?.checksums.sri}
+            noun={t.copySriNoun}
+          />
         </DescriptionList>
       </Section>
     </DetailLayoutSidebar>
@@ -109,8 +116,9 @@ export function ManifestFacts({
   tag?: OCIImageTag;
   source: UpstreamProps;
 }) {
+  const t = usePackageDetailMessages();
   return (
-    <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
+    <DetailLayoutSidebar aria-label={t.sidebarName}>
       <Section facts title={t.cachedPanel}>
         <DescriptionList>
           {a ? (
@@ -121,7 +129,7 @@ export function ManifestFacts({
               <DescriptionListItem term={t.lastAccessed}>
                 <Time iso={a.last_accessed_at} />
               </DescriptionListItem>
-              <DescriptionListItem term={t.pulls}>
+              <DescriptionListItem term={t.timesServed}>
                 {formatNumber(a.download_count)}
               </DescriptionListItem>
             </>
@@ -141,7 +149,7 @@ export function ManifestFacts({
           <FactItem
             term={t.manifestDigest}
             value={digest}
-            noun={t.manifestDigest}
+            noun={t.copyManifestDigestNoun}
           />
           {sizeBytes > 0 ? (
             <DescriptionListItem term={t.compressedSize}>
@@ -156,7 +164,7 @@ export function ManifestFacts({
             <HashItem
               term={t.sha256}
               value={a.checksums.sha256}
-              noun={t.sha256}
+              noun={t.copySha256Noun}
             />
           </DescriptionList>
         </Section>
@@ -177,6 +185,7 @@ export function VersionSummary({
   rows: ArtifactSummary[];
   source: UpstreamProps;
 }) {
+  const t = usePackageDetailMessages();
   const latest = useMemo(
     () => rows.reduce((l, r) => (r.cached_at > l ? r.cached_at : l), ""),
     [rows],
@@ -189,7 +198,7 @@ export function VersionSummary({
         ? t.module
         : t.groupArtifact;
   return (
-    <DetailLayoutSidebar aria-label={SIDEBAR_NAME}>
+    <DetailLayoutSidebar aria-label={t.sidebarName}>
       <Section facts title={t.summaryPanel}>
         <DescriptionList>
           {ecosystem === "terraform" ? (
@@ -207,7 +216,7 @@ export function VersionSummary({
           <DescriptionListItem term={t.mostRecent}>
             <Time iso={latest || undefined} />
           </DescriptionListItem>
-          <DescriptionListItem term={t.totalDownloads}>
+          <DescriptionListItem term={t.totalServed}>
             {formatNumber(total)}
           </DescriptionListItem>
           <UpstreamFact {...source} />

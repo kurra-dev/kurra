@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { ArtifactDetail } from "../../lib/types-package-detail";
 import { FilesTable, type FileDetailsQuery } from "./files-tables";
 import { rowVersion } from "./format";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import type { PackageDetailMessages } from "./package-detail.messages";
 import { Section } from "./parts";
 import { ArtifactFacts, ManifestFacts, VersionSummary } from "./sidebar";
 import type { PackageDetailModel } from "./use-package-detail";
@@ -44,6 +44,7 @@ export function genericBody(
   m: PackageDetailModel,
   a: ArtifactDetail | undefined,
   dl: RowDownload,
+  t: PackageDetailMessages,
 ): Body {
   return {
     sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
@@ -53,7 +54,7 @@ export function genericBody(
           <Section title={t.filesPanel} count={m.pypiGroupRows.length} flush>
             <FilesTable
               kind="pypi"
-              caption={t.filesTableName(t.filesPanel)}
+              caption={t.filesTableCaption}
               rows={m.pypiGroupRows}
               pypiRows={m.pypiGroupRows}
               details={m.multiFileDetails}
@@ -78,6 +79,7 @@ export function multiFileBody(
   m: PackageDetailModel,
   a: ArtifactDetail | undefined,
   dl: RowDownload,
+  t: PackageDetailMessages,
 ): Body {
   const isTerraform = m.ecosystem === "terraform";
   const indexed = m.platformRows.map((row, i) => ({
@@ -112,9 +114,9 @@ export function multiFileBody(
             kind={
               isTerraform ? "terraform" : m.ecosystem === "go" ? "go" : "maven"
             }
-            caption={t.filesTableName(
-              isTerraform ? t.platformsPanel : t.filesPanel,
-            )}
+            caption={
+              isTerraform ? t.platformsTableCaption : t.filesTableCaption
+            }
             rows={platforms.map((x) => x.row)}
             details={platforms.map((x) => x.detail)}
             selected={m.selected}
@@ -140,7 +142,11 @@ export function multiFileBody(
   };
 }
 
-export function ociBody(m: PackageDetailModel, a?: ArtifactDetail): Body {
+export function ociBody(
+  m: PackageDetailModel,
+  a: ArtifactDetail | undefined,
+  t: PackageDetailMessages,
+): Body {
   if (!m.manifestDigest) {
     // A blob row selected directly, with no manifest or tag above it: the generic metadata shape.
     return {

@@ -15,11 +15,13 @@ import {
   useDownloadSBOM,
   useRetrySBOM,
 } from "../../lib/queries/package-detail";
-import type {
-  OCIManifestEntry,
-} from "../../lib/types-package-detail";
-import { formatBytes, helmChartContentLabel } from "./format";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import { formatBytes } from "./format";
+import {
+  PRICING_HREF,
+  usePackageDetailMessages,
+  type PackageDetailMessages,
+} from "./package-detail.messages";
 import { HashCell, Section, Time, Unavailable } from "./parts";
 import type { PackageDetailModel } from "./use-package-detail";
 
@@ -31,21 +33,42 @@ interface LayerRow {
 
 const rowId = (e: OCIManifestEntry) => `${e.role}-${e.position}`;
 
-const roleLabel = (e: OCIManifestEntry, helm: boolean) =>
+const roleLabel = (
+  e: OCIManifestEntry,
+  helm: boolean,
+  t: PackageDetailMessages,
+) =>
   e.role === "manifest"
     ? e.platform || t.manifestFallback
     : helm
-      ? helmChartContentLabel(e.role)
-      : e.role;
+      ? t.chartRole(e.role)
+      : t.ociRole(e.role);
 
-function columns(helm: boolean): readonly TableColumn<LayerRow>[] {
+// The lowercase noun that names a row's digest on its copy button.
+const digestNoun = (
+  e: OCIManifestEntry,
+  helm: boolean,
+  t: PackageDetailMessages,
+) =>
+  e.role === "manifest"
+    ? t.digestOfManifest(e.platform || t.manifestFallback)
+    : helm
+      ? t.digestOfChartPart(t.chartRole(e.role))
+      : e.role === "config"
+        ? t.digestOfConfig
+        : t.digestOfLayer(e.position);
+
+function columns(
+  helm: boolean,
+  t: PackageDetailMessages,
+): readonly TableColumn<LayerRow>[] {
   return [
     {
       id: "role",
-      header: helm ? t.colLayerName : t.colLayerRole,
+      header: helm ? t.colChartPart : t.colLayerRole,
       identity: true,
       priority: 1,
-      cell: (r) => roleLabel(r.entry, helm),
+      cell: (r) => roleLabel(r.entry, helm, t),
     },
     helm
       ? {
@@ -60,7 +83,12 @@ function columns(helm: boolean): readonly TableColumn<LayerRow>[] {
           id: "digest",
           header: t.colDigest,
           priority: 2,
-          cell: (r) => <HashCell value={r.entry.digest} noun={`digest of ${roleLabel(r.entry, false)} ${r.entry.position}`} />,
+          cell: (r) => (
+            <HashCell
+              value={r.entry.digest}
+              noun={digestNoun(r.entry, false, t)}
+            />
+          ),
         },
     {
       id: "size",
@@ -82,10 +110,12 @@ function columns(helm: boolean): readonly TableColumn<LayerRow>[] {
           },
           {
             id: "vulns",
-            header: t.colVulns,
+            header: t.colAdvisories,
             priority: 3,
             cell: () => (
-              <span className="text-fg-muted">{t.notScanned}</span>
+              <span className="text-fg-muted">
+                {t.layerAdvisoriesNotChecked}
+              </span>
             ),
           },
         ] as const)),
@@ -105,8 +135,11 @@ function ChildEntries({
   helm: boolean;
   history: Map<number, string>;
 }) {
+  const t = usePackageDetailMessages();
   if (loading) {
-    return <p className="m-0 text-small text-fg-muted">{t.childLoading(platform)}</p>;
+    return (
+      <p className="m-0 text-small text-fg-muted">{t.childLoading(platform)}</p>
+    );
   }
   if (entries.length === 0) {
     return <p className="m-0 text-small text-fg-muted">{t.childNotRecorded}</p>;
@@ -118,8 +151,19 @@ function ChildEntries({
           key={rowId(e)}
           className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-small"
         >
-          <span className="w-16 text-fg-muted">{e.role}</span>
-          <HashCell value={e.digest} noun={`digest of ${platform} ${e.role} ${e.position}`} />
+          <span className="w-16 text-fg-muted">
+            {helm ? t.chartRole(e.role) : t.ociRole(e.role)}
+          </span>
+          <HashCell
+            value={e.digest}
+            noun={
+              e.role === "config"
+                ? t.childDigestOfConfig(platform)
+                : e.role === "layer"
+                  ? t.childDigestOfLayer(platform, e.position)
+                  : t.childDigestOfManifest(platform, e.position)
+            }
+          />
           <span>{formatBytes(e.size_bytes)}</span>
           {!helm && e.role === "layer" ? (
             <span className="min-w-0 flex-1 truncate text-mono-small text-fg-muted">
@@ -134,9 +178,11 @@ function ChildEntries({
 
 /** A manifest's config, layers (or a multi-arch index's child manifests, each expandable). */
 export function LayersSection({ m }: { m: PackageDetailModel }) {
+  const t = usePackageDetailMessages();
   const helm = m.isHelmChart;
   const entries = m.manifestEntries;
-  const isIndex = entries.length > 0 && entries.every((e) => e.role === "manifest");
+  const isIndex =
+    entries.length > 0 && entries.every((e) => e.role === "manifest");
   const rows: LayerRow[] = entries.map((e) => ({
     id: rowId(e),
     entry: e,
@@ -152,9 +198,9 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
       ) : (
         <Table<LayerRow>
           caption={title}
-          columns={columns(helm)}
+          columns={columns(helm, t)}
           rows={rows}
-          getRowLabel={(r) => roleLabel(r.entry, helm)}
+          getRowLabel={(r) => roleLabel(r.entry, helm, t)}
           {...(isIndex
             ? {
                 expanded: rows
@@ -171,7 +217,7 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
                   <ChildEntries
                     entries={m.childEntries}
                     loading={m.childManifest.isLoading}
-                    platform={roleLabel(r.entry, helm)}
+                    platform={roleLabel(r.entry, helm, t)}
                     helm={m.childIsHelmChart}
                     history={m.childLayerHistory}
                   />
@@ -184,12 +230,16 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
   );
 }
 
-/** Chart.yaml-derived fields, parsed off the config layer the first time kurra downloaded it. */
+/** Chart.yaml-derived fields, parsed off the config layer the first time kurra fetched it. */
 export function ChartMetadataSection({ m }: { m: PackageDetailModel }) {
+  const t = usePackageDetailMessages();
   const q = m.chartMetadata;
   const c = q.data?.found ? q.data.data : undefined;
   return (
-    <Section title={t.chartMetadataPanel} status={q.isLoading ? "loading" : "ready"}>
+    <Section
+      title={t.chartMetadataPanel}
+      status={q.isLoading ? "loading" : "ready"}
+    >
       {c ? (
         <DescriptionList>
           <DescriptionListItem term={t.chartVersion} mono>
@@ -225,6 +275,7 @@ export function ChartMetadataSection({ m }: { m: PackageDetailModel }) {
 
 /** Enterprise: an automatically generated CycloneDX SBOM for the manifest, downloadable when ready. */
 export function SbomSection({ m }: { m: PackageDetailModel }) {
+  const t = usePackageDetailMessages();
   const download = useDownloadSBOM(m.tenantID);
   const retry = useRetrySBOM(m.tenantID);
   const unlocked = m.entitlements.data?.sbom;
@@ -232,9 +283,9 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
   const locked =
     !m.entitlements.isLoading && !unlocked
       ? {
-          feature: t.lockedUpsell.sbom,
+          feature: t.sbomLocked,
           action: (
-            <Link href={t.pricingHref} external>
+            <Link href={PRICING_HREF} external>
               {t.viewPlans}
             </Link>
           ),
@@ -247,15 +298,15 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
         if (result.status === "ok") {
           window.open(result.url, "_blank", "noopener,noreferrer");
         } else {
-          toast.error(result.reason);
+          toast.error(t.downloadUnavailable);
         }
       },
-      onError: (err) => toast.error(t.downloadFailed((err as Error).message)),
+      onError: () => toast.error(t.downloadFailed),
     });
   const onRetry = () =>
     retry.mutate(m.sbomFilter, {
       onSuccess: () => toast.success(t.sbomRetried),
-      onError: (err) => toast.error(t.sbomRetryFailed((err as Error).message)),
+      onError: () => toast.error(t.sbomRetryFailed),
     });
 
   let body: ReactNode;
@@ -280,7 +331,7 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
       </div>
     );
   } else if (d?.status === "failed") {
-    // An ordinary member has no next step for a failed generation, so the panel says it hasn't completed.
+    // Only a person who can retry gets the button. Anyone else is told who can.
     body = m.canRetrySBOM ? (
       <div className="flex flex-wrap items-center gap-3">
         <Badge>{t.sbomFailed}</Badge>
@@ -292,12 +343,12 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
         </Button>
       </div>
     ) : (
-      <Unavailable>{t.sbomNotCompleted}</Unavailable>
+      <Unavailable>{t.sbomFailedNoRetry}</Unavailable>
     );
   } else if (d?.status === "pending") {
     body = <p className="m-0 text-body text-fg-muted">{t.sbomGenerating}</p>;
   } else {
-    body = <Unavailable>{t.sbomNotTriggered}</Unavailable>;
+    body = <Unavailable>{t.sbomNone}</Unavailable>;
   }
 
   return (
@@ -305,7 +356,11 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
       title={t.sbomPanel}
       description={t.sbomDescription}
       locked={locked}
-      status={m.entitlements.isLoading || (unlocked && s.isLoading) ? "loading" : "ready"}
+      status={
+        m.entitlements.isLoading || (unlocked && s.isLoading)
+          ? "loading"
+          : "ready"
+      }
     >
       {body}
     </Section>
