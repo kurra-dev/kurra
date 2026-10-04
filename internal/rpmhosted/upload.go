@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -217,7 +219,16 @@ const maxChangelogEntries = 64
 // @Description	request). A file that is not a valid rpm, or whose signature does not verify
 // @Description	against a key registered on the registry, is a 422; an unsigned package is
 // @Description	accepted. The same name, version, release and architecture cannot be uploaded
-// @Description	twice, whatever the epoch, nor again after it was removed. kurra regenerates the
+// @Description	twice, whatever the epoch, nor again after it was removed. With strict mode on
+// @Description	(the default) the package name must be covered by one of the registry's
+// @Description	reservations, or the upload is a 403. The first upload of a name no mirror of the
+// @Description	tenant has been told about is checked against the tenant's RPM mirrors: when the
+// @Description	package listing of one has a package of that name the upload is a 409, unless a
+// @Description	`registries:admin` user recorded an override for the name. Once the package is
+// @Description	stored its name is recorded as hosted, and the tenant's mirrors stop serving it.
+// @Description	A package that provides or obsoletes a name another hosted registry of the
+// @Description	organization reserves is still accepted: the response carries a `warnings` entry
+// @Description	for each such name and the match is audited. kurra regenerates the
 // @Description	registry's repodata: the registry serves it at once, or, with tenant signing, once
 // @Description	the signature of the pending repomd.xml is uploaded.
 // @Tags			publish
@@ -227,11 +238,11 @@ const maxChangelogEntries = 64
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			registry_id		path	string	true	"Hosted RPM registry ID"
 // @Param			rpm				formData	file	true	"The .rpm file"
-// @Success		201	{object}	object	"{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state}"
+// @Success		201	{object}	object	"{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state, warnings}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing rpm form field"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed, or strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: package already published or removed, upload in progress, or the registry is a mirror"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: package already published or removed, upload in progress, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"rpm file too large"
 // @Failure		422	{object}	api.ErrorEnvelope	"validation_error: invalid rpm file or signature"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages [post]
@@ -287,6 +298,10 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		pkg.SizeBytes = up.size
 		pkg.PublishedBy = principal.UserID
 
+		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) {
+			return
+		}
+
 		art := packageArtifact(reg, pkg)
 		// The pending row is the claim: the file is written only once it is
 		// held, so a duplicate is refused before touching storage. The write
@@ -305,6 +320,8 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		switch {
 		case err == nil:
 		case errors.Is(err, rpmpackage.ErrPackageExists):
+			// A re-run of an upload heals a name whose recording failed.
+			h.recordEverHosted(c, reg, pkg.Name)
 			api.WriteError(c, http.StatusConflict, api.CodeConflict, "cannot publish over the previously published package")
 			return
 		case errors.Is(err, rpmpackage.ErrPackagePending):
@@ -330,9 +347,17 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		// The package is published whatever happens next. A failed
 		// regeneration is retried by the next read or upload, which finds the
 		// snapshot behind the registry's change counter.
+		h.recordEverHosted(c, reg, published.Name)
+		h.report(ctx, reg, principal, hosted.Event{
+			Kind: hosted.EventPublish, Name: published.Name, Version: versionLabel(published), Outcome: hosted.OutcomeSuccess, Bytes: up.size,
+			Detail: "filename=" + strconv.Quote(published.FileName()) + " sha256=" + published.ContentDigest,
+		})
 		body := gin.H{
 			"ok": true, "name": published.Name, "epoch": published.Epoch, "version": published.Version,
 			"release": published.Release, "arch": published.Arch, "filename": published.FileName(), "sha256": published.ContentDigest,
+		}
+		if warnings := h.warnReservedCapabilities(c, regs, reg, pkg); len(warnings) > 0 {
+			body["warnings"] = warnings
 		}
 		if err := h.regenerate(ctx, reg); err != nil {
 			slog.WarnContext(ctx, "rpm repodata regeneration failed", "registry_id", reg.ID, "err", err)
