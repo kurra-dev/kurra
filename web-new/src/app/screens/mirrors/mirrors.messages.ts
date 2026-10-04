@@ -47,17 +47,6 @@ export function useMirrorsMessages() {
         comment:
           "Shown when the person lacks the permission to read mirrors. The permission key is shown as written.",
       }),
-      noPermissionAction: t({
-        id: "mirrors.no-permission-action",
-        message: "Request access",
-        comment: "Button in the no-permission state.",
-      }),
-      noPermissionReason: t({
-        id: "mirrors.no-permission-reason",
-        message:
-          "Ask a tenant admin to give you a role that includes the permission.",
-        comment: "Explains why the Request access button isn’t available.",
-      }),
       needsAdmin: t({
         id: "mirrors.needs-admin",
         message: "Needs the registries:admin permission.",

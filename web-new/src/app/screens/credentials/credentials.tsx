@@ -432,11 +432,6 @@ export function Credentials({
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else {

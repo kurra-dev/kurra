@@ -324,11 +324,6 @@ export function EverHostedTab({
         level={2}
         title={t.namesNoPermissionTitle}
         description={t.namesNoPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
 

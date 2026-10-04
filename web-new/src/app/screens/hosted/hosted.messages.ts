@@ -118,22 +118,9 @@ export function useHostedMessages() {
       noPermissionDescription: t({
         id: "hosted.no-permission-description",
         message:
-          "Viewing hosted registries in this tenant needs the upstreams:read permission.",
+          "Viewing hosted registries in this tenant needs the upstreams:read permission, which an administrator of this tenant can grant.",
         comment:
           "upstreams:read is a permission key and stays in English. A tenant is a team or business unit.",
-      }),
-      noPermissionAction: t({
-        id: "hosted.no-permission-action",
-        message: "Request access",
-        comment:
-          "Button that cannot be used. The reason next to it says who to ask.",
-      }),
-      noPermissionReason: t({
-        id: "hosted.no-permission-reason",
-        message:
-          "Ask an administrator of this tenant for a role that includes upstreams:read.",
-        comment:
-          "Reason a button is unavailable. upstreams:read is a permission key and stays in English.",
       }),
       needsAdmin: t({
         id: "hosted.needs-admin",
@@ -932,7 +919,7 @@ export function useHostedMessages() {
       namesNoPermissionDescription: t({
         id: "hosted.names-no-permission-description",
         message:
-          "Viewing previously published names needs the registries:admin permission.",
+          "Viewing previously published names needs the registries:admin permission, which an administrator of this tenant can grant.",
         comment: "registries:admin is a permission key and stays in English.",
       }),
       namesEmptyTitle: t({

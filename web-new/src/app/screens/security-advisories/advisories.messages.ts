@@ -717,19 +717,8 @@ export function useAdvisoriesMessages() {
       noPermissionDescription: t({
         id: "security-advisories.no-permission-description",
         message:
-          "Viewing security advisories needs the governance:read permission in this tenant.",
+          "Viewing security advisories needs the governance:read permission in this tenant, which an administrator of this tenant can grant.",
         comment: "governance:read is a permission key and stays untranslated.",
-      }),
-      noPermissionAction: t({
-        id: "security-advisories.no-permission-action",
-        message: "Ask an administrator",
-        comment:
-          "Label of a button that cannot be used. The reason beside it says who can grant access.",
-      }),
-      noPermissionReason: t({
-        id: "security-advisories.no-permission-reason",
-        message: "An administrator of this tenant can grant the permission.",
-        comment: "Explains why the button cannot be used.",
       }),
     };
   }, [t, format]);

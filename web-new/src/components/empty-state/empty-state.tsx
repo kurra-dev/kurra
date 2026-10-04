@@ -56,7 +56,7 @@ export type EmptyStateProps = EmptyStateBase &
       }
     | {
         variant: "no-permission";
-        action: EmptyStateAction & { unavailable: { reason: ReactNode } };
+        action?: EmptyStateAction & { unavailable: { reason: ReactNode } };
       }
   );
 
