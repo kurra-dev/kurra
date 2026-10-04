@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery scene with fixture text, not product copy */
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { Icon } from "../icon";
