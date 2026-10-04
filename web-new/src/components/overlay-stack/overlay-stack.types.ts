@@ -27,6 +27,7 @@ export class OverlayRefusalError extends Error {
   readonly refusal: OverlayRefusal;
   constructor(refusal: OverlayRefusal) {
     super(refusal.reason);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- error class name for developers, not shown to people
     this.name = "OverlayRefusalError";
     this.refusal = refusal;
   }
