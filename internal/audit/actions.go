@@ -66,6 +66,7 @@ const (
 	ActionHostedPurge                = "hosted.purge"
 	ActionHostedPendingReaped        = "hosted.pending_reaped"
 	ActionHostedCleanup              = "hosted.cleanup"
+	ActionHostedReservedCapability   = "hosted.reserved_capability"
 	ActionSigningKeyAdd              = "registry.signing_key_add"
 	ActionSigningKeyRevoke           = "registry.signing_key_revoke"
 	ActionEverHostedRelease          = "ever_hosted.release"

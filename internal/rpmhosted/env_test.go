@@ -38,6 +38,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
+	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/rpmhosted"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
@@ -146,6 +147,8 @@ type env struct {
 	gateway  *cache.Gateway
 	database *bun.DB
 	router   http.Handler
+	// namespace is set by enableNamespace.
+	namespace *namespaceWiring
 
 	tenant, org     string
 	hosted, signed  registries.Registry
@@ -253,7 +256,7 @@ func newEnv(t *testing.T) *env {
 	e.gateway.UpstreamCredentials = credentials
 	e.audits = &recordingAudit{}
 	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
-		Governance: hosted.NewDefault(e.audits, nil, nil)}
+		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database)}
 	e.deps = api.Deps{
 		Registry: manager,
 		Gateway:  e.gateway,

@@ -36,11 +36,11 @@ sha256 and size are computed server-side.
 
 | Status | When |
 |---|---|
-| `201` | stored. Body `{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state}`; `snapshot_state` is `active` (served), `pending` (tenant signing: waiting for a signature) or `stale` (the package is published but regenerating the repodata failed; the next read or upload retries) |
+| `201` | stored. Body `{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state, warnings}`; `snapshot_state` is `active` (served), `pending` (tenant signing: waiting for a signature) or `stale` (the package is published but regenerating the repodata failed; the next read or upload retries); `warnings` is present when the package provides or obsoletes a name another hosted registry of the organization reserves, one entry `{kind: "reserved_capability", relation, capability, registry, reservation, message}` per name (`registry` and `reservation` are left out for another tenant's reservation) |
 | `400` `bad_request` | missing or unreadable `rpm` field |
-| `403` `forbidden` | the organization's license lacks the hosted-registry feature, or the token lacks `rpm_packages:write` |
+| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `rpm_packages:write`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | no such registry of this tenant |
-| `409` `conflict` | the same name, version, release and architecture is published (whatever the epoch or bytes), was removed, or another upload of it is in progress (`Retry-After`); or the registry is a mirror |
+| `409` `conflict` | the same name, version, release and architecture is published (whatever the epoch or bytes), was removed, or another upload of it is in progress (`Retry-After`); or the registry is a mirror; or a mirror of the tenant already lists a package of that name and no override was recorded |
 | `413` | the file is over `KURRA_RPM_MAX_UPLOAD_BYTES` |
 | `422` `validation_error` | not a valid rpm (malformed or hostile header), a source package, a name or architecture that is not valid, or a signature that does not verify against the registry's keys |
 | `424` | the tenant has no storage bucket configured |

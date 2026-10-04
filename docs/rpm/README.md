@@ -147,6 +147,97 @@ Because the metadata is generated and signed as a whole, `createrepo`-style
 tenant-generated metadata is never accepted: tombstones and the deny list
 cannot be bypassed by a tenant's own repodata.
 
+### Reserved names, strict mode and the ever-hosted record
+
+- **Strict mode** (default on for a hosted registry) accepts a package only
+  if a reservation of the registry covers its name. The name is the one in
+  the package's own header, not the file name. The refusal is a `403` in the
+  admin API's error shape: "no reservation of this registry covers the
+  package name ..., and the registry is in strict mode: a user with the
+  `registries:admin` permission must reserve the name on the registry, or
+  turn strict mode off. Nothing was uploaded." It is checked once the file is
+  read and its header validated, before anything is stored, and audited as
+  `hosted.refused`. Reads, removal, restore and purge are never held to it.
+  Without a license for hosted registries an upload is refused first, with
+  "not licensed".
+- **Reservations** (`POST .../registries/{id}/reservations`, permission
+  `registries:admin`) are package-name patterns: letters, digits and `._+-`,
+  with `*` standing for any run of characters. Names are case-sensitive, as
+  rpm names are: `acme-*` covers `acme-tools` but neither `acme` nor
+  `Acme-tools`. Reservations are unique across the organization's hosted
+  registries: a pattern that covers, or is covered by, another registry's is a
+  409, and so is one that covers a package name another registry holds (live
+  or removed; a name whose packages are all purged holds nothing).
+- **Ever-hosted record.** Every package name uploaded to a hosted registry
+  is recorded for the tenant, once the package is stored (not inside the
+  upload, because it is another store and a failed upload must not leave a
+  name behind). Recording is retried three times and repeated by every later
+  upload of the name, a refused duplicate included; if it still fails the
+  upload stands and `ever_hosted.record_failed` is audited. Only the
+  package's own name is recorded, not what it provides. The record feeds the
+  tenant's mirror deny list: the mirrors answer `403` for the name, cached
+  copies included, as described under [Names a hosted registry
+  owns](#names-a-hosted-registry-owns). An administrator releases a name with
+  `DELETE .../ever-hosted?ecosystem=rpm&name=<name>`: it is a 409 while any
+  version of it is live or removed and not purged, unless `confirm=true`, and
+  it is audited (`ever_hosted.release`). Releasing works under a lapsed
+  license, like removal.
+- **Public-name check.** Uploading a name for the first time, or reserving
+  an exact name, asks the tenant's RPM mirrors whether their repository
+  already has a package of that name. A repository has no per-package
+  endpoint, so kurra reads each mirror's package listing: the live
+  `repomd.xml`, then the `primary` file it names, which is cached under the
+  mirror's own prefix after its checksum matched. Only a package whose own
+  name is the name asked for counts, compared exactly; a package that merely
+  provides it does not. Requests use the mirror's credential, the upstream
+  client and its rate limit, and mirrors that share an upstream and a
+  credential are asked once. A mirror that has the name makes the upload a
+  409 naming the mirror, unless a user with `registries:admin` recorded a
+  `shadow_public_override` for the name (`PUT .../shadow-overrides`), because
+  hosting the name would make every mirror of the tenant refuse it. When the
+  upstream cannot answer, the mirror's own records decide: while it still
+  holds the last `repomd.xml` it served it answers from the cached listing,
+  and with none, up to three package listings it cached earlier are searched;
+  a name found there is refused like a found one ("its cache holds a record"),
+  and with no record at all the upload goes ahead and
+  `guardrail.probe_unavailable` is audited. A name already in the ever-hosted
+  record or covered by an override is not asked again. Reserving a glob only
+  warns (`public_prefix`, audited as `guardrail.public_prefix`): the mirrors
+  refuse everything it covers from then on, and the listings were not checked.
+- **Provides and Obsoletes.** A package that provides or obsoletes a name
+  another registry of the organization reserves is **accepted**: the `201`
+  response carries a `warnings` entry for each such name (`kind`
+  `reserved_capability`, `relation` `provides` or `obsoletes`, `capability`,
+  `registry`, `reservation` and a `message` such as "vfy-virtual provided by
+  vfy-rich-2.5^git1-7.fc44.noarch matches reservation vfy-virtual of registry
+  corp"), and each is audited as `hosted.reserved_capability`. The registry's
+  own reservations do not warn, and a reservation of another tenant of the
+  organization is reported without its registry or pattern. At most twenty are
+  reported. What a reservation protects is the package's own name; the tenant's
+  mirrors still refuse any mirrored package that provides or obsoletes a
+  reserved name.
+- **What dnf prints.** The admin API refusals are seen by whoever uploads. A
+  client sees the effect on a mirror. dnf5 lists the package from the
+  mirror's untouched metadata, starts the transaction, and then fails on the
+  download; it does not print the body of the 403:
+
+  ```
+  [1/1] vfy-sup-0:1.0-1.noarch            100% |   8.5 KiB/s | 113.0   B |  00m00s
+  >>> Status code: 403 for http://kurra.example.com/rpm/public/Packages/vfy-sup-1.0-1.noarch.rpm (IP: ...) - ...
+  >>> No more mirrors to try - All mirrors were already tried without success
+  Failed to download packages
+   Librepo error: Cannot download Packages/vfy-sup-1.0-1.noarch.rpm: All mirrors were tried
+  ```
+
+  With the hosted repository ahead of the mirror (`priority=10` against the
+  mirror's `priority=99`) dnf5 resolves the name to the hosted repository and
+  never asks the mirror for the file. The reason for the refusal is in the
+  mirror's response body (`curl` shows it) and in the audit log.
+- **The license.** Reserving a name and uploading need the hosted-registry
+  license. Lifting a reservation, releasing a name, reading, removing,
+  restoring and purging work under a lapsed license. The reservation and
+  ever-hosted routes need `registries:admin`.
+
 ## Mirror registries
 
 A mirror registry proxies one upstream: `upstream_url` is the repository
@@ -246,9 +337,10 @@ registry's repository a lower `priority=` number than the mirror (lower
 wins), so a name both can satisfy resolves to the hosted one. A 403, 404 or
 502 on `repomd.xml` or `primary` fails the run under dnf's default
 `skip_if_unavailable=False`; a distribution that sets it to `True` drops the
-repository silently instead. The behaviour when the same package is in two
-repositories of different priority, and whether an obsoleting package in a
-lower-priority repository still applies, have not been verified.
+repository silently instead. With the same package in two repositories of
+different priority dnf5 takes it from the one with the lower number (verified
+with the hosted repository ahead of a mirror). Whether an obsoleting package in
+a lower-priority repository still applies has not been verified.
 
 The older per-tenant `rpm_upstreams` rows (`POST .../rpm-upstreams`) no
 longer answer requests: `/rpm` is served from registries only. A new
@@ -391,9 +483,6 @@ locally.
   unreadable repository and resuming a download. These run as Go tests
   in `internal/rpmhosted` when docker and the image are present locally.
   **Still unverified:** yum on non-Fedora distributions and zypper.
-- **The namespace controls** (reserved names, strict mode, the ever-hosted
-  record) are not in place for hosted RPM registries yet. The deny list on
-  mirrors is described above.
 - Removal is not time-driven: a removed package stays until an administrator
   purges it, and there is no job that purges after the retention period.
 - Removal takes a single package; there is no call that removes every

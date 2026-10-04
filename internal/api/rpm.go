@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	rpmregistry "github.com/kurra-dev/kurra/internal/registry/rpm"
 )
 
 // withRPMAuth requires a token as the HTTP Basic password — the
@@ -166,14 +167,5 @@ func rpmHandler(deps Deps) gin.HandlerFunc {
 // registry for the cache key, stored under the registry's prefix and carrying
 // the registry's own upstream credential.
 func rpmMirrorArtifact(reg registries.Registry, name, version, path string) registry.Artifact {
-	art := registry.Artifact{
-		Ecosystem:            "rpm",
-		Name:                 name,
-		Version:              version,
-		Path:                 path,
-		RegistryID:           reg.ID,
-		UpstreamCredentialID: reg.UpstreamCredentialID,
-	}
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
-	return art
+	return rpmregistry.MirrorArtifact(reg, name, version, path)
 }
