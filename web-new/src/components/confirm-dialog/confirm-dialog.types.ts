@@ -26,7 +26,7 @@ export type ConfirmDialogProps = {
   target: ConfirmTarget;
   impact: ConfirmImpact;
   typed?: "auto" | "always";
-  /** Default true: a typed match shows a "Name matches" line. False keeps the help text and only enables the button. */
+  /** Default true: a typed match shows a "Matches" line. False keeps the help text and only enables the button. */
   showMatchStatus?: boolean;
   consequences?: readonly ReactNode[];
   clientImpact?: ReactNode;

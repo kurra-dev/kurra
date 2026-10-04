@@ -979,8 +979,9 @@ export function usePackageDetailMessages() {
       advisoriesNotAvailable: t({
         id: "package-detail.advisories.not-available",
         message:
-          "kurra doesn’t check advisories for this package, so nothing is known about its advisories.",
-        comment: "Shown when the package’s ecosystem has no advisory check.",
+          "No advisory result is available for this package, so nothing is known about its advisories.",
+        comment:
+          "Shown when the server returns no advisory result for the package. It doesn’t say whether a check ran.",
       }),
       advisoriesNotChecked: t({
         id: "package-detail.advisories.not-checked",
@@ -1321,9 +1322,9 @@ export function usePackageDetailMessages() {
       quarantineEffect: (subject: string) =>
         t({
           id: "package-detail.decision.quarantine-effect",
-          message: `Clients can’t install ${{ subject }} while it’s quarantined. You can clear this decision later.`,
+          message: `Quarantined by an administrator: clients can’t install ${{ subject }}. You can clear this decision later.`,
           comment:
-            "Consequence shown in the quarantine dialog. The placeholder is the package name, with the version when one is selected.",
+            "Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.",
         }),
       quarantineAction: (scope: DecisionScope) =>
         scope === "package"

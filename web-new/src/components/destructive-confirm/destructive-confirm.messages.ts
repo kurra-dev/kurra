@@ -50,15 +50,15 @@ export function useDestructiveConfirmMessages(): DestructiveConfirmMessages {
       typedHint: (phrase) =>
         t({
           id: "destructive-confirm.typed-hint",
-          message: `Type ${{ phrase }} to enable`,
+          message: `Type ${{ phrase }} to confirm`,
           comment:
             "Help text under the confirmation field until the typed text matches. The placeholder is the exact text to type. Keep the placeholder text unchanged.",
         }),
       nameMatches: t({
         id: "destructive-confirm.name-matches",
-        message: "Name matches",
+        message: "Matches",
         comment:
-          "Shown and announced to screen readers when the typed text matches the required text.",
+          "Shown and announced to screen readers when the typed text matches the required text. The required text can be a name or a phrase.",
       }),
       viewInActivity: t({
         id: "destructive-confirm.view-in-activity",

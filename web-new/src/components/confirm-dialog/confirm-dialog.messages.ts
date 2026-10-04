@@ -36,15 +36,15 @@ export function useConfirmDialogMessages(): ConfirmDialogMessages {
       mismatchHelper: (expected) =>
         t({
           id: "confirm-dialog.mismatch-helper",
-          message: `Enter the name exactly as shown: ${{ expected }}.`,
+          message: `Enter ${{ expected }} exactly as shown.`,
           comment:
             "Help text under the confirmation field until the typed text matches. The placeholder is the exact text to type. Keep the placeholder text unchanged.",
         }),
       matchStatus: t({
         id: "confirm-dialog.match-status",
-        message: "Name matches",
+        message: "Matches",
         comment:
-          "Shown and announced to screen readers when the typed text matches the required text.",
+          "Shown and announced to screen readers when the typed text matches the required text. The required text can be a name or a phrase.",
       }),
     }),
     [t],

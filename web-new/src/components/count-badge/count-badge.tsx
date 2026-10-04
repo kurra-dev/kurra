@@ -47,7 +47,7 @@ export function CountBadgeSkeleton() {
 
 /**
  * An integer after a label. Real text in the parent's accessible name: no role, no live region.
- * Attention (items that need a person to look at them) carries the glyph, the number and "need attention".
+ * Attention (items that need a person to look at them) carries the glyph, the number and "quarantined".
  */
 export function CountBadge({
   count,

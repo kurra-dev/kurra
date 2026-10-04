@@ -1077,7 +1077,7 @@ describe("Mirrors: remove, restore and purge", () => {
     expect(dialog).toHaveTextContent("restore it for 30 days");
     expect(dialog).toHaveTextContent("slug hub stays taken");
     expect(dialog).toHaveTextContent("https://hub.registry.test");
-    expect(dialog).not.toHaveTextContent("Name matches");
+    expect(dialog).not.toHaveTextContent("Matches");
     const confirm = within(dialog).getByRole("button", {
       name: "Remove mirror",
     });

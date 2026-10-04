@@ -31,7 +31,7 @@ export function usePoliciesMessages() {
       description: t({
         id: "policies.description",
         message:
-          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks cover npm, Go, Cargo, Maven, NuGet and PyPI, not Docker, Helm, apt or Terraform.",
+          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren’t listed here.",
         comment:
           "Page description under the heading. Ecosystem names are product names and stay as written.",
       }),
@@ -134,7 +134,7 @@ export function usePoliciesMessages() {
           : t({
               id: "policies.enabled-help-osv",
               message:
-                "Quarantines or blocks Cargo, Go, Maven, NuGet and PyPI versions that have an OSV.dev advisory at or above a threshold. PyPI is checked on first pull only.",
+                "Quarantines or blocks Cargo, Go, Maven and NuGet versions that have an OSV.dev advisory at or above a threshold. When off, kurra doesn’t use OSV.dev advisories.",
               comment:
                 "Help text under the OSV.dev advisory check switch. Ecosystem names are product names.",
             }),
@@ -161,7 +161,7 @@ export function usePoliciesMessages() {
       blockHelp: t({
         id: "policies.block-help",
         message:
-          "A version with an advisory at this severity or higher is blocked. The block threshold can’t be lower than the quarantine threshold, or kurra ignores it.",
+          "A version with an advisory at this severity or higher is blocked. kurra ignores a block threshold that applies to less severe advisories than the quarantine threshold.",
         comment: "Help text under the block threshold.",
       }),
       floorQuarantineLabel: (source: string) =>
@@ -199,7 +199,7 @@ export function usePoliciesMessages() {
       floorHelp: t({
         id: "policies.floor-help",
         message:
-          "Tenants can’t set a threshold lower than this minimum. A lower tenant threshold is raised to it.",
+          "A tenant threshold that applies to less severe advisories than this minimum isn’t allowed. kurra uses the minimum instead.",
         comment: "Help text under an organization minimum.",
       }),
       firstPullLabel: (source: string) =>
@@ -360,9 +360,9 @@ export function usePoliciesMessages() {
       }),
       belowMinimum: t({
         id: "policies.below-minimum",
-        message: "This is lower than the organization’s minimum.",
+        message: "Less severe than the organization’s minimum.",
         comment:
-          "Why a severity option can't be chosen: it is lower than the organization's minimum threshold.",
+          "Why a severity option can't be chosen: it applies to less severe advisories than the organization's minimum threshold.",
       }),
       advisoryFeature: t({
         id: "policies.advisory-feature",
@@ -430,22 +430,22 @@ export function usePoliciesMessages() {
         field === "block"
           ? t({
               id: "policies.below-floor-block",
-              message: `The ${{ source }} block threshold can’t be lower than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or higher.`,
+              message: `The ${{ source }} block threshold can’t be less severe than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
               comment:
                 "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
             })
           : t({
               id: "policies.below-floor-quarantine",
-              message: `The ${{ source }} quarantine threshold can’t be lower than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or higher.`,
+              message: `The ${{ source }} quarantine threshold can’t be less severe than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
               comment:
                 "Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
             }),
       blockBelowQuarantine: (source: string) =>
         t({
           id: "policies.block-below-quarantine",
-          message: `The ${{ source }} block threshold can’t be lower than its quarantine threshold. Raise the block threshold, or lower the quarantine threshold.`,
+          message: `The ${{ source }} block threshold can’t be less severe than its quarantine threshold. Choose the same severity or a more severe one for blocking.`,
           comment:
-            "Error when the block threshold is lower than the quarantine threshold. The placeholder is the advisory source.",
+            "Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.",
         }),
       resetFailed: (reason: string) =>
         t({
@@ -498,7 +498,7 @@ export function usePoliciesMessages() {
       orgEffectRules: t({
         id: "policies.org-effect-rules",
         message:
-          "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant’s own list.",
+          "A minimum replaces any tenant threshold that applies to less severe advisories, and an ecosystem list replaces each tenant’s own list.",
         comment:
           "Second sentence of the organization confirmation. It explains how organization values affect tenant values.",
       }),
