@@ -134,6 +134,21 @@ type Store interface {
 	LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
 }
 
+// TableBacked is implemented by a Store whose sessions are rows of the
+// Postgres sessions table, so SQL over that table (the members list's
+// session figures) sees every session. A store keeping sessions elsewhere
+// (Valkey) does not implement it.
+type TableBacked interface {
+	SessionsInTable() bool
+}
+
+// InTable reports whether s keeps its sessions in the Postgres sessions
+// table.
+func InTable(s Store) bool {
+	tb, ok := s.(TableBacked)
+	return ok && tb.SessionsInTable()
+}
+
 // GenerateSessionID returns a new random plaintext session id and its
 // storage hash — the session-cookie analog of auth.GenerateToken.
 func GenerateSessionID() (plaintext string, hash []byte, err error) {

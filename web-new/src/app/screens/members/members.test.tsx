@@ -348,13 +348,13 @@ describe("Members: list", () => {
     expect(document.title).toBe("Members | kurra");
   });
 
-  it("reads members 200 a page and has one bounded, self-scrolling ledger", async () => {
+  it("reads members 100 a page and has one bounded, self-scrolling ledger", async () => {
     const fn = stub(world());
     renderPage();
     await table();
     await screen.findByText("bob@acme.test");
     expect(
-      fn.mock.calls.some(([u]) => String(u).includes("/users?limit=200")),
+      fn.mock.calls.some(([u]) => String(u).includes("/users?limit=100")),
     ).toBe(true);
     expect(
       document.querySelectorAll('[data-slot="table"][data-scroll=self]').length,
@@ -647,7 +647,7 @@ describe("Members: add", () => {
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await submit(u, dialog, "Add member");
     expect(
-      (await within(dialog).findAllByText(/no room for more members/)).length,
+      (await within(dialog).findAllByText(/reached its member limit/)).length,
     ).toBeGreaterThan(0);
   });
 

@@ -32,6 +32,9 @@ type instrumentedStore struct {
 
 var _ Store = (*instrumentedStore)(nil)
 
+// SessionsInTable forwards TableBacked to the wrapped store.
+func (s *instrumentedStore) SessionsInTable() bool { return InTable(s.next) }
+
 func (s *instrumentedStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, Session, error) {
 	ctx, span := s.tracer.Start(ctx, "session.create", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()

@@ -44,6 +44,7 @@ export const membersMessages = {
   filtersLabel: "Filter members",
   searchLabel: "Search members",
   searchPlaceholder: "Search email or role",
+  searchPlaceholderServer: "Search by email",
   filterRole: "Role",
   filterActivity: "Activity",
   activityOptions: {
@@ -61,12 +62,33 @@ export const membersMessages = {
   colActive: "Last active",
   colAdded: "Added",
   colActions: "Actions",
+  colStatus: "Status",
+  colSignIn: "Sign-in",
+  colSessions: "Sessions",
+  colTokens: "API tokens",
   neverActive: "Never",
   noRole: "No role",
+  statusActive: "Active",
+  statusPending: "Not signed in yet",
+  providerLabel: (provider: string) =>
+    provider === "github"
+      ? "GitHub"
+      : provider === "sso"
+        ? "SSO"
+        : provider.charAt(0).toUpperCase() + provider.slice(1),
+  noProviders: "None",
   loadMore: "Load more",
   loadingMore: "Loading more members",
   showingOf: (shown: number) =>
     `Showing ${plural(shown, "member", "members")}; more can be loaded`,
+  showingOfTotal: (shown: number, total: number) =>
+    `Showing ${formatNumber(shown)} of ${plural(total, "member", "members")}`,
+  // Seat limit.
+  seats: (used: number, max: number) =>
+    `${formatNumber(used)} of ${formatNumber(max)} members`,
+  seatsNote: "Pending invites hold a seat.",
+  atSeatLimit: (used: number, max: number) =>
+    `This organization is at its member limit (${formatNumber(used)} of ${formatNumber(max)}). Remove a member or revoke an invite, or ask for a larger plan.`,
   truncated: (n: number) =>
     `Only the first ${formatNumber(n)} members were read, so this search and these filters may miss some.`,
   resultAnnouncement: (n: number) =>
@@ -129,8 +151,30 @@ export const membersMessages = {
   tokensError: "Couldn't load tokens.",
   tokensNeedRead: "Requires tokens:read",
   tokenItem: (name: string, role: string) => `${name} (${role})`,
+  tokenCount: (n: number) => plural(n, "live token", "live tokens"),
   manageTokens: "Manage tokens",
   drawerFooterSession: "Sign out everywhere",
+  factName: "Name",
+  factStatus: "Status",
+  factSignIn: "Signs in with",
+  factLastLogin: "Last sign-in",
+  neverSignedIn: "Never",
+  sessionsHeading: "Active sessions",
+  sessionsNone: "No active sessions",
+  sessionsLoading: "Loading",
+  sessionsError: "Couldn't load sessions.",
+  sessionsUnavailable:
+    "This deployment doesn't keep browser sessions, so there is nothing to list.",
+  sessionCount: (n: number) => plural(n, "session", "sessions"),
+  sessionItem: (summary: string) => summary || "Unknown browser",
+  sessionSeen: "Last seen",
+  sessionStarted: "Signed in",
+  sessionCurrent: "This session",
+  endSession: "End session",
+  endSessionLabel: (summary: string) => `End session: ${summary}`,
+  endedSession: "Ended the session",
+  endSessionFailed: (reason: string) => `Couldn't end the session. ${reason}`,
+  endSessionGone: "It had already ended.",
 
   // Add dialog.
   addTitle: "Add a member",
@@ -163,11 +207,20 @@ export const membersMessages = {
   addedMember: (email: string) => `Added ${email}`,
   addFailed: (reason: string) => `Couldn't add the member. ${reason}`,
   quotaExceeded:
-    "This plan has no room for more members. See Usage & entitlements for the limit.",
+    "This organization has reached its member limit. Remove a member or revoke an invite first, or ask for a larger plan.",
   addForbidden: "You don't have permission to add members.",
   roleNotSet: (email: string) =>
     `${email} was added with read-only access, but their role couldn't be set. Change it from their details.`,
   roleInvalid: "That role isn't available in this tenant",
+  roleBeyondYou: "That role has permissions you don't hold yourself",
+  escalationGrant: (keys: readonly string[]) =>
+    keys.length
+      ? `You can't grant a role with permissions you don't hold: ${keys.slice(0, 5).join(", ")}${keys.length > 5 ? ", and more" : ""}.`
+      : "You can't grant a role with permissions you don't hold.",
+  escalationModify: (keys: readonly string[]) =>
+    keys.length
+      ? `Their role has permissions you don't hold (${keys.slice(0, 5).join(", ")}${keys.length > 5 ? ", and more" : ""}), so you can't change or remove them.`
+      : "Their role has permissions you don't hold, so you can't change or remove them.",
 
   // Change role dialog.
   changeRoleTitle: (email: string) => `Change role for ${email}`,
@@ -181,6 +234,8 @@ export const membersMessages = {
     "This is your own account. If the new role has less access you may lose this page.",
   signOutAdvice:
     "Sessions that are already open may keep the old role until they end. Use Sign out everywhere to end them now.",
+  roleChangeEffect:
+    "The new role applies to their open sessions on their next request. API tokens attributed to them here that carry permissions the new role lacks are revoked.",
   currentRole: (role: string) => `Currently ${role}`,
 
   // Sign out.
@@ -204,6 +259,12 @@ export const membersMessages = {
       ? "If this is their only tenant in the organization, their account is deleted for good."
       : "If this is their only tenant in the organization, their account is deleted for good; if they belong to another, that access is untouched.",
     "Their sessions and API tokens are not ended by removal. Sign them out first, and revoke their tokens on the Tokens page.",
+  ],
+  removeConsequencesRevoking: (own: boolean) => [
+    own
+      ? "If this is their only tenant in the organization, their account is deleted for good."
+      : "If this is their only tenant in the organization, their account is deleted for good; if they belong to another, that access is untouched.",
+    "Their browser sessions and the API tokens attributed to them in this tenant are revoked with the removal. Nothing in another tenant is touched.",
   ],
   removeAlsoSignOut: "Sign them out everywhere first",
   removeConfirm: "Remove member",
