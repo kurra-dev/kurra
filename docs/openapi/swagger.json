@@ -5812,6 +5812,273 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible:\nmarks the removed package purged and deletes its `.deb` from storage, unless\nanother package that is not purged has the same content. A permanent purged\ntombstone stays, so the same name, version and architecture can never be uploaded\nagain, and a purged package cannot be restored. The package must be removed first\n(a published package is a 409). Purging a purged package repeats the delete, so a\npurge that failed part-way can be retried. Allowed whatever the license state, and\non a removed registry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed apt package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to purge",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or removed package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the package is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the\npackage named by `name`, `version` (as written, with its epoch) and `arch`. The\npackage leaves every suite that listed it, so the next `Release` snapshot has\nan index without it, and its `.deb` answers 404 at once. A removed package never\nreaches a mirror, and the same name, version and architecture is tombstoned for\ngood, so it cannot be uploaded again. The file is kept until it is purged, so the\npackage can be restored within the registry's `retention_days`. A package that a\nnewer version superseded is not removed by that, and removing the newest version\ndoes not list the older ones again. Allowed whatever the license state. A client\nthat fetched the index before the removal gets a 404 for the file until it runs\n`apt update`. A registry with tenant signing keeps serving its last signed\n`Release`, which still lists the package, until the tenant signs the new snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove an apt package from a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to remove",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or published package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed\npackage back within the registry's `retention_days` of its removal: the `.deb`\nis served again, the suites that listed it list it again in a new snapshot whose\n`Date` is later than the one before, and its removal tombstone is cleared. If a\nsuite lists a newer version of the package by then, the restored version is\nserved but not listed there, and an older listed version is superseded by it. A\npackage past its retention, or purged, is a 409. Allowed whatever the license\nstate. With tenant signing the suite lists it again only once the tenant signs\nthe new snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed apt package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to restore",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AptAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites": {
             "get": {
                 "security": [
@@ -19735,6 +20002,60 @@
                 },
                 "tenant_id": {
                     "type": "string"
+                }
+            }
+        },
+        "AptAdminRequest": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the package name.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is recorded on the removal tombstone.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the Version field of the package as written, with its epoch\nif it has one; spelling variants of one version name the same package.",
+                    "type": "string"
+                }
+            }
+        },
+        "AptAdminResult": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "filename": {
+                    "description": "Filename is the name the package is served under.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the package is in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "version": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings say what the call did not change yet. A registry with tenant\nsigning keeps serving its signed Release files until the tenant signs\nthe new snapshot.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

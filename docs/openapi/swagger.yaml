@@ -124,6 +124,49 @@ definitions:
       tenant_id:
         type: string
     type: object
+  AptAdminRequest:
+    properties:
+      arch:
+        type: string
+      name:
+        description: Name is the package name.
+        type: string
+      reason:
+        description: Reason is recorded on the removal tombstone.
+        type: string
+      version:
+        description: |-
+          Version is the Version field of the package as written, with its epoch
+          if it has one; spelling variants of one version name the same package.
+        type: string
+    type: object
+  AptAdminResult:
+    properties:
+      arch:
+        type: string
+      filename:
+        description: Filename is the name the package is served under.
+        type: string
+      name:
+        type: string
+      state:
+        description: State is the state the package is in now.
+        enum:
+        - ready
+        - removed
+        - purged
+        type: string
+      version:
+        type: string
+      warnings:
+        description: |-
+          Warnings say what the call did not change yet. A registry with tenant
+          signing keeps serving its signed Release files until the tenant signs
+          the new snapshot.
+        items:
+          type: string
+        type: array
+    type: object
   AptUpstream:
     properties:
       created_at:
@@ -7044,6 +7087,211 @@ paths:
       summary: Upload a .deb package to a hosted apt registry
       tags:
       - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/purge:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible:
+        marks the removed package purged and deletes its `.deb` from storage, unless
+        another package that is not purged has the same content. A permanent purged
+        tombstone stays, so the same name, version and architecture can never be uploaded
+        again, and a purged package cannot be restored. The package must be removed first
+        (a published package is a 409). Purging a purged package repeats the delete, so a
+        purge that failed part-way can be retried. Allowed whatever the license state, and
+        on a removed registry.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package to purge
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AptAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AptAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or removed package'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the package is not removed, or the registry is a
+            mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package reference'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a removed apt package
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/remove:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the
+        package named by `name`, `version` (as written, with its epoch) and `arch`. The
+        package leaves every suite that listed it, so the next `Release` snapshot has
+        an index without it, and its `.deb` answers 404 at once. A removed package never
+        reaches a mirror, and the same name, version and architecture is tombstoned for
+        good, so it cannot be uploaded again. The file is kept until it is purged, so the
+        package can be restored within the registry's `retention_days`. A package that a
+        newer version superseded is not removed by that, and removing the newest version
+        does not list the older ones again. Allowed whatever the license state. A client
+        that fetched the index before the removal gets a 404 for the file until it runs
+        `apt update`. A registry with tenant signing keeps serving its last signed
+        `Release`, which still lists the package, until the tenant signs the new snapshot.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package to remove
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AptAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AptAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or published package'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package reference'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove an apt package from a hosted registry
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Brings a removed
+        package back within the registry's `retention_days` of its removal: the `.deb`
+        is served again, the suites that listed it list it again in a new snapshot whose
+        `Date` is later than the one before, and its removal tombstone is cleared. If a
+        suite lists a newer version of the package by then, the restored version is
+        served but not listed there, and an older listed version is superseded by it. A
+        package past its retention, or purged, is a 409. Allowed whatever the license
+        state. With tenant signing the suite lists it again only once the tenant signs
+        the new snapshot.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Package to restore
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AptAdminRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AptAdminResult'
+        "400":
+          description: 'bad_request: invalid body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry or package'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: not removed, retention ended, purged, or the registry
+            is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid package reference'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a removed apt package
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites:
     get:
       description: |-

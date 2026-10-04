@@ -134,6 +134,83 @@ multipart fields `deb`, `suite` and `component`, permission
   fetched from a mirror. A package whose row exists but whose file is missing
   is a 502, not a 404 that looks like a removal.
 
+### Removing, restoring and purging a package
+
+apt has no way to withdraw a package: a repository is a signed tree of files.
+An administrator removes one through the admin API
+(`POST .../apt-packages/remove`, `restore` and `purge`, see [api.md](api.md)),
+which names the package by name, version (as written, with its epoch) and
+architecture. Spelling variants of a version name the same package
+(`1.0` and `0:1.00`), and the epoch counts: `2.0` is not `1:2.0`.
+
+- **Remove** (`registries:admin`) takes the package out of every suite that
+  lists it. The next `Release` is a new snapshot whose indexes leave the package
+  out, and its `Date` is later than the one before, because apt keeps the lists
+  it has when it is shown an older `Release`. The `.deb` answers 404 at once, on
+  `GET` and `HEAD`, and never reaches a mirror. A permanent tombstone is written
+  for the name, version and architecture, so the same package is never uploaded
+  again (a `409`; publish a new version). The file stays in storage until it is
+  purged. A package a newer version superseded is removed like any other, and
+  removing the newest version does not list an older, superseded one again.
+- **Restore** (`registries:admin`) works within the registry's `retention_days`
+  (30 by default) of the removal. The file is served again, the suites list the
+  package again in a new snapshot with a later `Date`, and the tombstone is
+  cleared. If a suite lists a newer version of the package by then, the
+  restored version is served but stays superseded there; if it lists an older
+  one, the restored version supersedes it, so a suite never lists two versions
+  of a package and architecture.
+- **Purge** (`registries:hard_delete`) is irreversible: it marks a removed
+  package purged and deletes its `.deb` unless another package that is not
+  purged has the same content. The tombstone stays for good and a purged package
+  cannot be restored. A purge can be repeated, which retries a delete that
+  failed, and is allowed on a removed registry.
+
+None of the three checks the license: a lapsed organization can still remove,
+restore and purge what it uploaded. Each is recorded in the audit log
+(`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A name
+is released from the ever-hosted record only when every package of that name in
+the tenant's hosted apt registries is purged.
+
+What a client sees: a machine that fetched the index before the removal still
+lists the package and gets a 404 for the file until it runs `apt update`, after
+which the package is not offered. It does not fall back to an older version by
+itself. A machine that already installed the package keeps it.
+
+With tenant signing the removal cannot change the signed `Release`, so the last
+signed snapshot keeps listing the package, and apt fails on the missing file,
+until the tenant signs the new pending snapshot. The call's response says so in
+`warnings`. The same holds for a restore: the file is served at once and the
+suites list it again once the new snapshot is signed. Sign after every removal
+or restore.
+
+A package an administrator blocked after it was listed is still served, and the
+index that lists it is not changed: a 403 on one file would abort a whole
+install. The first download after the block, and one more for each hour it
+goes on, is recorded in the audit log as `hosted.blocked_served`. Removing the
+package is what makes the block effective.
+
+### Files nothing references
+
+An upload writes the `.deb` before it lists the package, so an upload that is
+refused (a duplicate, an older version) or interrupted leaves a file no package
+points at, and a purge whose delete failed leaves the file of a purged package.
+A periodic job (`internal/aptpackage/reaper`) lists each hosted registry's pool
+and deletes the files older than a grace period that no package that is not
+purged references. It checks no license and records each cleanup in the audit
+log (`hosted.cleanup`). `KURRA_APT_POOL_GRACE` (default `1h`) is the grace
+period and `KURRA_APT_REAPER_INTERVAL` (default `15m`) how often it runs. The
+check and the delete happen under a per-registry lock that an upload takes
+while it lists its package, and the upload verifies that its file is still
+stored at that point and writes it again if a cleanup removed it, so a cleanup
+never leaves a listed package without its file. Index files and snapshots are
+not collected yet.
+
+Real apt (Debian 12 and 13) is checked against this: a client holding the old
+index gets a 404 for the removed file, one that updates stops seeing the
+package, other packages still download, a restore makes it installable again, a
+purged package stays gone, and under tenant signing the install fails on the
+missing file until the new snapshot is signed.
+
 ## Signing: kurra never signs
 
 A registry's `signing` setting is `none` (the default) or `tenant`.
@@ -326,13 +403,15 @@ shadows a configured upstream of the same slug. Create mirrors as registries.
 
 ## Missing features / known gaps
 
-- **Removing a hosted package** (soft delete, restore, purge) is not
-  available yet. Nothing is removed from a hosted registry; a package is
-  superseded when a newer version is listed, and its file stays.
-- **Storage is not collected.** Index files and `.deb` files of snapshots
+- **Index files are not collected.** The generated index files of snapshots
   that are no longer served by hash stay in the registry's prefix until the
-  registry is purged. A refused upload (a duplicate, an older version) can
-  leave its `.deb` there too, unreferenced.
+  registry is purged. `.deb` files nothing references are collected (see
+  above).
+- **A block does not change a signed index.** A listed package that was blocked
+  is flagged in the audit log and served, not refused, until it is removed.
+- **A removal under tenant signing is visible only after the next signature.**
+  Until then the signed `Release` lists the removed package and its file is a
+  404.
 - **An upload is not checked against the packages an apt mirror lists.** A
   mirror refuses to serve a name the tenant hosts (above), but publishing a
   name that a mirror's upstream already offers is not warned about.

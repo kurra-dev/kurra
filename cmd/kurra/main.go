@@ -1251,6 +1251,20 @@ func main() {
 	}
 	everHostedPurgeCheck[registries.Apt] = aptHosted
 	hostedNameFinders[registries.Apt] = aptHosted
+
+	// Deletes the .deb files of hosted apt registries that no package
+	// references. No entitlement check.
+	stopAptReaper, err := newAptReaperExtension(ctx, jobqueuePool, aptPackages, gateway.TenantStorage, auditLogger, cfg.AptPoolGrace, cfg.AptReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire apt pool reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopAptReaper(stopCtx); err != nil {
+			slog.Error("apt pool reaper job queue client stop timed out", "err", err)
+		}
+	}()
 	extendAptRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		aptHosted.RegisterRoutes(admin, d.Registries)
 	}

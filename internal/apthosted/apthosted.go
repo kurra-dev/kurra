@@ -27,16 +27,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -90,6 +93,9 @@ type Handler struct {
 	MaxUploadBytes int64
 	// Now is the clock, for tests; nil means time.Now.
 	Now func() time.Time
+
+	// flagged remembers when a blocked package's download was last flagged.
+	flagged sync.Map
 }
 
 var _ api.AptHosted = (*Handler)(nil)
@@ -384,6 +390,10 @@ func (h *Handler) servePool(c *gin.Context, reg registries.Registry, path string
 		return
 	}
 
+	if c.Request.Method != http.MethodHead {
+		h.flagBlocked(c, reg, pkg)
+	}
+
 	// The digest of the bytes is a strong validator: HEAD and conditional
 	// requests are answered from the row without reading the object.
 	if api.WriteNotModified(c, `"`+pkg.SHA256+`"`, pkg.CreatedAt) {
@@ -433,6 +443,39 @@ func (h *Handler) servePool(c *gin.Context, reg registries.Registry, path string
 	if err := h.Usage.RecordRequest(ctx, reg.TenantID, aptPublishedEcosystem, n, true); err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)
 	}
+}
+
+// blockedFlagInterval is how long a flag in the audit log silences the next
+// one for the same package.
+const blockedFlagInterval = time.Hour
+
+// flagBlocked records in the audit log that a package an administrator has
+// blocked is still served. A listed package is not refused at download time: a
+// 403 on one file aborts the whole install, and the signed index that lists it
+// is not kurra's to edit. The block takes effect when the package is removed
+// from the registry. The flag is repeated at most once per interval per
+// package.
+func (h *Handler) flagBlocked(c *gin.Context, reg registries.Registry, pkg aptpackage.Package) {
+	if h.Gateway == nil || h.Gateway.Blocklist == nil {
+		return
+	}
+	ctx := c.Request.Context()
+	art := registry.Artifact{Ecosystem: registries.Apt, Name: pkg.Name, Version: pkg.Version}
+	verdict, err := h.Gateway.Blocklist.Check(ctx, api.PrincipalFrom(c), art)
+	if err != nil || verdict.Decision == policy.Allow {
+		return
+	}
+	key := reg.ID + "/" + pkg.ID
+	now := h.now()
+	if last, ok := h.flagged.Load(key); ok && now.Sub(last.(time.Time)) < blockedFlagInterval {
+		return
+	}
+	h.flagged.Store(key, now)
+	h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
+		Kind: hosted.EventChange, Action: audit.ActionHostedBlockedServed, Name: pkg.Name, Version: versionLabel(pkg),
+		Outcome: hosted.OutcomeRefused,
+		Detail:  "decision=" + verdict.Decision.String() + " served=true",
+	})
 }
 
 // packageUnavailable answers a failed read of a listed package's object: a

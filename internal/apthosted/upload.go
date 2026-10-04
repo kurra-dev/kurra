@@ -34,6 +34,10 @@ import (
 // file.
 const formAllowance int64 = 64 << 10
 
+// publishAttempts bounds how often an upload writes its file again because a
+// cleanup deleted it before the package was listed.
+const publishAttempts = 3
+
 // defaultComponent is the component a package is listed under when the upload
 // names none.
 const defaultComponent = "main"
@@ -41,6 +45,8 @@ const defaultComponent = "main"
 // RegistryLookup finds a registry of a tenant by id (registries.Store).
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	// GetAny also finds a removed registry, for a purge.
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
 // RegisterRoutes registers the admin-API endpoints of a hosted apt registry:
@@ -57,11 +63,13 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	g.GET("/apt/suites", write, h.suitesHandler(regs))
 	g.GET("/apt/suites/:suite/pending-release", write, h.pendingReleaseHandler(regs))
 	g.PUT("/apt/suites/:suite/pending-release/signature", write, h.signatureHandler(regs))
+	h.registerRemovalRoutes(g.Group("/apt-packages"), regs)
 }
 
 // hostedAptRegistry loads the hosted apt registry of the request, writing the
-// error and returning false when there is none.
-func hostedAptRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
+// error and returning false when there is none. includeRemoved also finds a
+// removed registry.
+func hostedAptRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -71,7 +79,11 @@ func hostedAptRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.Apt {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "apt registry lookup")
@@ -247,7 +259,7 @@ func readUpload(c *gin.Context, maxDeb int64, up *spooledDeb) bool {
 func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		maxDeb := h.maxUploadBytes()
-		reg, ok := hostedAptRegistry(c, regs)
+		reg, ok := hostedAptRegistry(c, regs, false)
 		if !ok {
 			return
 		}
@@ -325,17 +337,31 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		defer func() { _ = f.Close() }()
-		if err := h.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: up.size, SHA256: up.sha256}); err != nil {
-			if api.IsBucketNotConfigured(err) {
-				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+		present := func(ctx context.Context) (bool, error) { return h.Gateway.ExistsDirect(ctx, principal, art) }
+		var published aptpackage.Package
+		var superseded []string
+		// A cleanup of unreferenced files can delete the file between its write
+		// and the listing of the package; the listing notices and the file is
+		// written again.
+		for attempt := 0; attempt < publishAttempts; attempt++ {
+			if _, err := f.Seek(0, io.SeekStart); err != nil {
+				api.WriteInternalError(c, err, "read upload")
 				return
 			}
-			slog.WarnContext(ctx, "apt upload: storing the file failed", "package", pkg.FileName(), "err", err)
-			api.WriteInternalError(c, err, "store deb package")
-			return
+			if err := h.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: up.size, SHA256: up.sha256}); err != nil {
+				if api.IsBucketNotConfigured(err) {
+					api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+					return
+				}
+				slog.WarnContext(ctx, "apt upload: storing the file failed", "package", pkg.FileName(), "err", err)
+				api.WriteInternalError(c, err, "store deb package")
+				return
+			}
+			published, superseded, err = h.Store.PublishPackageChecked(ctx, reg.TenantID, reg.ID, up.suite, component, pkg, present)
+			if !errors.Is(err, aptpackage.ErrBlobMissing) {
+				break
+			}
 		}
-
-		published, superseded, err := h.Store.PublishPackage(ctx, reg.TenantID, reg.ID, up.suite, component, pkg)
 		var newer *aptpackage.NewerListedError
 		switch {
 		case err == nil:
@@ -425,7 +451,7 @@ func summarize(s aptpackage.Snapshot) *snapshotSummary {
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites [get]
 func (h *Handler) suitesHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		reg, ok := hostedAptRegistry(c, regs)
+		reg, ok := hostedAptRegistry(c, regs, false)
 		if !ok {
 			return
 		}

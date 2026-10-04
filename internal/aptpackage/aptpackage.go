@@ -50,6 +50,22 @@ var ErrNoPending = errors.New("aptpackage: no snapshot is waiting for a signatur
 // not the suite's latest pending one: a newer upload replaced it.
 var ErrStalePending = errors.New("aptpackage: the snapshot was replaced by a newer one")
 
+// ErrNotRemoved is returned by a restore or purge of a package that is still
+// published: only removed packages can be restored or purged.
+var ErrNotRemoved = errors.New("aptpackage: package is not removed")
+
+// ErrPurged is returned by a restore of a purged package: its file is deleted.
+var ErrPurged = errors.New("aptpackage: package was purged")
+
+// ErrRetentionEnded is returned by a restore of a package removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("aptpackage: the retention period of the removed package has ended")
+
+// ErrBlobMissing is returned by PublishPackageChecked when the package's file
+// was no longer stored by the time the package was to be listed, because a
+// cleanup deleted it. The caller stores it again and retries.
+var ErrBlobMissing = errors.New("aptpackage: the package file is not stored")
+
 // NewerListedError is the ErrNewerListed of one publish.
 type NewerListedError struct {
 	Suite   string
@@ -94,6 +110,48 @@ type Package struct {
 	SizeBytes           int64
 	PublishedBy         string
 	CreatedAt           time.Time
+
+	// RemovedAt and RemovedBy are set while the package is removed or purged;
+	// PurgedAt once its file was deleted.
+	RemovedAt *time.Time
+	RemovedBy string
+	PurgedAt  *time.Time
+}
+
+// Package states, as the admin API reports them.
+const (
+	StateReady   = "ready"
+	StateRemoved = "removed"
+	StatePurged  = "purged"
+)
+
+// State is the package's state: ready, removed or purged.
+func (p Package) State() string {
+	switch {
+	case p.PurgedAt != nil:
+		return StatePurged
+	case p.RemovedAt != nil:
+		return StateRemoved
+	}
+	return StateReady
+}
+
+// Ref names a package for an administrator's removal, restore or purge: the
+// name, the version as written (the epoch counts, spelling variants of one
+// version name the same package) and the architecture.
+type Ref struct {
+	Name    string
+	Version string
+	Arch    string
+}
+
+// VersionKey is the canonical key of the referenced version and architecture.
+func (r Ref) VersionKey() (string, error) { return VersionKey(r.Version, r.Arch) }
+
+// PoolRegistry is a hosted apt registry whose pool a cleanup looks at.
+type PoolRegistry struct {
+	TenantID   string
+	RegistryID string
 }
 
 // FileName is the name the package is served under, name_version_arch.deb, with
@@ -205,6 +263,16 @@ func PoolPrefix(registryID string) string {
 	return registries.StoragePrefix(registryID) + "apt/pool/sha256/"
 }
 
+// PoolDigest returns the sha256 (hex) a pool object key of the registry names,
+// or "" for any other key.
+func PoolDigest(registryID, key string) string {
+	d, ok := strings.CutPrefix(key, PoolPrefix(registryID))
+	if !ok || d == "" || strings.Contains(d, "/") {
+		return ""
+	}
+	return d
+}
+
 // PoolKey is the object key of a package file with the given sha256 (hex). A
 // key is never rewritten with different bytes.
 func PoolKey(registryID, sha256Hex string) string { return PoolPrefix(registryID) + sha256Hex }
@@ -244,6 +312,46 @@ type Store interface {
 	// grows the suite's change counter. It returns the package as stored and
 	// the versions it superseded.
 	PublishPackage(ctx context.Context, tenantID, registryID, suite, component string, p Package) (Package, []string, error)
+
+	// PublishPackageChecked is PublishPackage that first calls present, under
+	// the registry's content lock that a cleanup of unreferenced files takes
+	// exclusively, and refuses with ErrBlobMissing when the package's file is
+	// not stored. A file written before the package is listed therefore either
+	// is seen by that cleanup as referenced or is reported missing here. A nil
+	// present skips the check.
+	PublishPackageChecked(ctx context.Context, tenantID, registryID, suite, component string, p Package, present func(ctx context.Context) (bool, error)) (Package, []string, error)
+
+	// RemovePackage soft-removes the package: it is no longer listed in any
+	// suite or served, a permanent removed tombstone is written for its name,
+	// version and architecture, and the change counter of every suite that
+	// listed it grows, all in one transaction. ErrNotFound if there is no
+	// such published package.
+	RemovePackage(ctx context.Context, tenantID, registryID string, ref Ref, by, reason string) (Package, error)
+
+	// RestorePackage brings a removed package back if it was removed after
+	// notBefore: its removal tombstone is cleared and it is listed again where
+	// it was, unless the suite lists a newer version, in which case it is
+	// served but superseded. ErrNotFound, ErrNotRemoved, ErrPurged or
+	// ErrRetentionEnded.
+	RestorePackage(ctx context.Context, tenantID, registryID string, ref Ref, notBefore time.Time) (Package, error)
+
+	// PurgePackage marks a removed package purged, keeps a permanent purged
+	// tombstone and, with the registry's content lock held exclusively,
+	// passes the object key of its file to deleteBlobs unless another package
+	// that is not purged has the same content. Purging a purged package
+	// repeats the delete. ErrNotFound, or ErrNotRemoved for a published
+	// package.
+	PurgePackage(ctx context.Context, tenantID, registryID string, ref Ref, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, error)
+
+	// ListPoolRegistries returns up to limit active hosted apt registries
+	// whose id sorts after the cursor, in id order.
+	ListPoolRegistries(ctx context.Context, after string, limit int) ([]PoolRegistry, error)
+
+	// ReapPool passes to deleteBlobs the object keys of those pool files named
+	// by digests (sha256, hex) that no package of the registry that is not
+	// purged references, with the registry's content lock held exclusively.
+	// It returns the number of keys passed.
+	ReapPool(ctx context.Context, tenantID, registryID string, digests []string, deleteBlobs func(ctx context.Context, keys []string) error) (int, error)
 
 	// ListListed returns the packages the suite lists, superseded ones left
 	// out, in a fixed order (name, architecture, component, id).
@@ -285,9 +393,9 @@ type Store interface {
 	// ErrStalePending if the pending one has another revision.
 	ActivatePending(ctx context.Context, tenantID, registryID, suite string, revision int64, releaseGPG, inRelease []byte, signedBy string) (Snapshot, error)
 
-	// AllVersionsPurged reports whether no package named name is stored in any
-	// hosted apt registry of the tenant. Packages are not removed yet, so a
-	// name that has a package never reports true.
+	// AllVersionsPurged reports whether every package named name in the
+	// hosted apt registries of the tenant is purged. A removed package that
+	// can still be restored does not count as purged.
 	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
 
 	// FindHostedName returns a package whose name matches one of globs ("*"

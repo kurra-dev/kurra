@@ -9,6 +9,9 @@ is created like any other registry (`POST /registries`, `ecosystem: "apt"`,
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | `POST` | `/registries/{registryID}/apt-packages` | `apt_packages:write` | Upload a `.deb` to a hosted registry (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/apt-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apt-packages/restore` | `registries:admin` | Bring a removed package back within the retention; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apt-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good; see below. Not license-gated. |
 | `GET` | `/registries/{registryID}/apt/suites` | `apt_packages:write` | The registry's suites with, for each, the change counter and the snapshot it serves (`active`: revision, `date`, `valid_until`, `signed_by`) and the one waiting for a signature (`pending`). Looking also renews a `Release` that is due for it (see Valid-Until in [README.md](README.md)). |
 | `GET` | `/registries/{registryID}/apt/suites/{suite}/pending-release` | `apt_packages:write` | The `Release` file a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
 | `PUT` | `/registries/{registryID}/apt/suites/{suite}/pending-release/signature` | `apt_packages:write` | Upload the signatures of the pending `Release` (needs the hosted-registry license); see below. |
@@ -63,6 +66,32 @@ regenerated just now; the next read or upload regenerates them).
 | `409` `conflict` | the registry is a mirror; the name, version and architecture exists with other content or is listed in the suite already; the suite lists the same package and architecture at the same or a newer version; the name, version and architecture was removed earlier |
 | `413` | the file is larger than `KURRA_APT_MAX_UPLOAD_BYTES` |
 | `422` `validation_error` | not a valid `.deb`; a source, `.udeb` or `.ddeb` file; an invalid suite or component |
+
+### Remove, restore and purge a package
+
+`POST /registries/{registryID}/apt-packages/{remove|restore|purge}`, JSON:
+
+```
+{"name": "hello", "version": "1:2.10-3", "arch": "amd64", "reason": "bad build"}
+```
+
+`name`, `version` (as in the control file, epoch included; spelling variants
+name the same package) and `arch` are required; `reason` is optional and
+recorded on the removal tombstone. The answer is `{name, version, arch,
+filename, state, warnings}` with `state` `ready`, `removed` or `purged`.
+`warnings` says what the call did not change yet: with tenant signing the signed
+`Release` is the old one until the pending snapshot is signed, and the answer
+says so. Behaviour is described in [README.md](README.md).
+
+| Status | When |
+|---|---|
+| `200` | done |
+| `400` `bad_request` | the body is not JSON |
+| `401` | no token |
+| `403` `forbidden` | the token lacks `registries:admin` (remove, restore) or `registries:hard_delete` (purge), or is another tenant's |
+| `404` `not_found` | unknown registry, or no such package (remove: not published; restore, purge: not found) |
+| `409` `conflict` | the registry is a mirror; restore or purge of a package that is not removed; restore of a purged package or past the retention |
+| `422` `validation_error` | invalid name, version or architecture |
 
 ### Sign the pending Release
 
