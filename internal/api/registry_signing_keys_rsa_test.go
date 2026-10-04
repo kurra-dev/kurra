@@ -25,7 +25,7 @@ func rsaPublicPEM(t *testing.T, pub any) string {
 
 func TestSigningKeys_RSA(t *testing.T) {
 	e := newRegistryEnv(t)
-	reg := e.mustCreate(t, hostedBody("terraform", "acmetf"))
+	reg := e.mustCreate(t, hostedBody("apk", "acmeapk"))
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -61,5 +61,36 @@ func TestSigningKeys_RSA(t *testing.T) {
 		if rec := e.do(http.MethodPost, skPath("t1", reg.ID), "tok-admin", body); rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestSigningKeys_KeyTypeFollowsEcosystem(t *testing.T) {
+	e := newRegistryEnv(t)
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := rsaPublicPEM(t, &k.PublicKey)
+	pgp := armoredPublic(t, testEntity(t, edConfig))
+
+	apk := e.mustCreate(t, hostedBody("apk", "alpine-own"))
+	for name, body := range map[string]map[string]any{
+		"openpgp on apk":        {"key_type": "openpgp", "public_key": pgp},
+		"default type on apk":   {"public_key": pgp},
+		"default type rsa body": {"public_key": pub},
+		"openpgp type rsa body": {"key_type": "openpgp", "public_key": pub},
+	} {
+		if rec := e.do(http.MethodPost, skPath("t1", apk.ID), "tok-admin", body); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+
+	apt := e.mustCreate(t, hostedBody("apt", "debian-own"))
+	rec := e.do(http.MethodPost, skPath("t1", apt.ID), "tok-admin", map[string]any{"key_type": "rsa", "public_key": pub})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("rsa on apt: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(http.MethodPost, skPath("t1", apt.ID), "tok-admin", map[string]any{"public_key": pgp}); rec.Code != http.StatusCreated {
+		t.Fatalf("openpgp on apt: %d %s", rec.Code, rec.Body.String())
 	}
 }
