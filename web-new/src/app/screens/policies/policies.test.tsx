@@ -1,3 +1,4 @@
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -530,7 +531,12 @@ describe("Policies (pseudo-locale)", () => {
     );
     expect(toggle).not.toBeNull();
     await user.click(toggle!);
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    // The button name is pseudo-localized here, so read it from the active catalog.
+    await user.click(
+      screen.getByRole("button", {
+        name: i18n._("settings-inheritance.save-label"),
+      }),
+    );
     const dialog = await screen.findByRole("alertdialog");
     expect(untranslatedText(dialog, { allow })).toEqual([]);
   });

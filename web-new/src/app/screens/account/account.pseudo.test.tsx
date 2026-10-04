@@ -28,8 +28,8 @@ const allow = [
   /^(Chrome|Firefox) \S+ (macOS|Windows)$/,
   /^203\.0\.113\.7$/,
   /^Pacific\/Auckland$/,
-  // Event data: the action label is derived from the recorded action code, and the resource is recorded text.
-  /^(Upstream create|Token create|upstream\.create|resource-0)$/,
+  // Event data: the resource is recorded text, and a code with no label shows as the recorded code.
+  /^(upstream\.create|resource-0)$/,
   // Time zone names and UTC timestamps are formatted data.
   /^Browser time zone: .*$/,
   // The secret reveal step has its own catalog.
@@ -156,7 +156,7 @@ describe("Account under the pseudo-locale", () => {
     const slow = { timeout: 15_000 };
     await screen.findByText("token-1", {}, slow);
     await screen.findByText(/^Chrome .* macOS$/, {}, slow);
-    await screen.findByText("Upstream create", {}, slow);
+    await screen.findByText("resource-0", {}, slow);
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 

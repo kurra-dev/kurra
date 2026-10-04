@@ -317,7 +317,7 @@ describe("Account: identity and sections", () => {
     const { container } = renderAccount();
     await screen.findByText("token-1");
     await screen.findByText("Chrome on macOS");
-    await screen.findByText("Upstream create");
+    await screen.findByText("Registry created");
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -717,7 +717,7 @@ describe("Account: recent activity", () => {
     });
     await waitFor(() =>
       expect(
-        within(table).getAllByText("Upstream create").length,
+        within(table).getAllByText("Registry created").length,
       ).toBeGreaterThan(0),
     );
     await user.click(screen.getByRole("button", { name: t.loadMore }));
@@ -734,7 +734,7 @@ describe("Account: recent activity", () => {
 
     await user.click(screen.getByRole("button", { name: /^Action:/ }));
     await user.click(
-      await screen.findByRole("menuitemradio", { name: "Token create" }),
+      await screen.findByRole("menuitemradio", { name: "Token created" }),
     );
     await waitFor(() =>
       expect(
@@ -849,7 +849,7 @@ describe("Account: every table is bounded", () => {
     const table = await screen.findByRole("table", {
       name: t.activityTableLabel,
     });
-    await within(table).findAllByText("Upstream create");
+    await within(table).findAllByText("Registry created");
     const root = table.closest("[data-slot=table]") as HTMLElement;
     expect(root.className).toContain("max-h-");
     expect(
@@ -1072,7 +1072,7 @@ describe("Account: every time is in the chosen zone, with the UTC time as its de
     });
     renderAccount();
     await screen.findByText("token-1");
-    await screen.findByText("Upstream create");
+    await screen.findByText("Registry created");
     const expectTime = (iso: string, text: string, utc: string) => {
       const el = at(iso);
       expect(el, iso).not.toBeNull();
@@ -1122,7 +1122,7 @@ describe("Account: every time is in the chosen zone, with the UTC time as its de
     });
     const { user } = renderAccount();
     await screen.findByText("token-1");
-    await screen.findByText("Upstream create");
+    await screen.findByText("Registry created");
     expect(at("2026-09-01T10:00:00Z")!.textContent).toContain("GMT+12");
     await user.click(screen.getByRole("combobox", { name: t.zoneLabel }));
     await user.click(

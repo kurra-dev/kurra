@@ -143,7 +143,7 @@ describe("governance-review", () => {
     expect(inlineAlert()).toHaveTextContent("Queue did not load");
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Retry" }));
+      .click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalled();
     err.unmount();
     scene();
