@@ -41,6 +41,7 @@ var registryWritePermissions = map[string]rbac.Permission{
 	registries.Terraform: rbac.PermissionTerraformModulesWrite,
 	registries.Composer:  rbac.PermissionComposerPackagesWrite,
 	registries.RPM:       rbac.PermissionRPMPackagesWrite,
+	registries.Apt:       rbac.PermissionAptPackagesWrite,
 	registries.Docker:    rbac.PermissionOCIPush,
 	registries.Helm:      rbac.PermissionHelmPush,
 }

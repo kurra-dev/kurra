@@ -97,6 +97,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionTerraformModulesWrite,
 		rbac.PermissionComposerPackagesWrite,
 		rbac.PermissionRPMPackagesWrite,
+		rbac.PermissionAptPackagesWrite,
 		rbac.PermissionProvenanceRead,
 		rbac.PermissionOCIPull,
 		rbac.PermissionHelmRead,
