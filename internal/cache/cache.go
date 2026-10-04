@@ -74,14 +74,21 @@ func (e *ErrArtifactBlocked) Error() string {
 // storage; internal/api answers 502.
 var ErrIntegrity = errors.New("cache: upstream bytes failed integrity check")
 
-// ErrIntegrityMismatch carries the expected and computed digests.
+// ErrIntegrityMismatch carries the computed digest and the one expected.
 type ErrIntegrityMismatch struct {
 	Artifact registry.Artifact
-	Got      string
+	// Algorithm is "sha256", or "sha512" when Artifact.ExpectedSHA512 was
+	// the check that failed.
+	Algorithm string
+	Got       string
 }
 
 func (e *ErrIntegrityMismatch) Error() string {
-	return fmt.Sprintf("cache: artifact %s: sha256 %s does not match expected %s", e.Artifact.CacheKey(), e.Got, e.Artifact.ExpectedSHA256)
+	expected := e.Artifact.ExpectedSHA256
+	if e.Algorithm == "sha512" {
+		expected = e.Artifact.ExpectedSHA512
+	}
+	return fmt.Sprintf("cache: artifact %s: %s %s does not match expected %s", e.Artifact.CacheKey(), e.Algorithm, e.Got, expected)
 }
 
 func (e *ErrIntegrityMismatch) Is(target error) bool { return target == ErrIntegrity }
@@ -93,7 +100,19 @@ func checkSHA256(art registry.Artifact, got []byte) error {
 	}
 	gotHex := hex.EncodeToString(got)
 	if !strings.EqualFold(gotHex, art.ExpectedSHA256) {
-		return &ErrIntegrityMismatch{Artifact: art, Got: gotHex}
+		return &ErrIntegrityMismatch{Artifact: art, Algorithm: "sha256", Got: gotHex}
+	}
+	return nil
+}
+
+// checkSHA512 compares got (raw hash) with art.ExpectedSHA512; "" always passes.
+func checkSHA512(art registry.Artifact, got []byte) error {
+	if art.ExpectedSHA512 == "" {
+		return nil
+	}
+	gotHex := hex.EncodeToString(got)
+	if !strings.EqualFold(gotHex, art.ExpectedSHA512) {
+		return &ErrIntegrityMismatch{Artifact: art, Algorithm: "sha512", Got: gotHex}
 	}
 	return nil
 }
@@ -417,7 +436,19 @@ func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst 
 // defaultMetadataCacheSize.
 func WithMetadataCacheSize(capacity int) Option {
 	return func(g *Gateway) {
+		maxBytes := g.metaCache.maxBytes
 		g.metaCache = newMetadataCache(capacity)
+		g.metaCache.maxBytes = maxBytes
+	}
+}
+
+// WithMetadataCacheBytes bounds the total size of the bodies FetchMetadataLive
+// remembers at once. Overrides defaultMetadataCacheBytes; <= 0 keeps it.
+func WithMetadataCacheBytes(n int64) Option {
+	return func(g *Gateway) {
+		if n > 0 {
+			g.metaCache.maxBytes = n
+		}
 	}
 }
 
@@ -679,7 +710,11 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
 
-	if err := checkSHA256(art, h256.Sum(nil)); err != nil {
+	err = checkSHA256(art, h256.Sum(nil))
+	if err == nil {
+		err = checkSHA512(art, h512.Sum(nil))
+	}
+	if err != nil {
 		_ = store.Delete(ctx, key)
 		slog.ErrorContext(ctx, "upstream bytes failed integrity check, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 		return err
@@ -1033,15 +1068,20 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	}()
 
 	t := &teeReadCloser{upstream: upstream, pw: pw}
-	if art.ExpectedSHA256 == "" {
+	if art.ExpectedSHA256 == "" && art.ExpectedSHA512 == "" {
 		t.tee = io.TeeReader(upstream, pw)
 	} else {
 		// Verified at EOF: a mismatch surfaces as the final read's error, so
 		// the background Put aborts (Close passes it to the pipe) and
 		// nothing is cached.
-		h := sha256.New()
-		t.tee = io.TeeReader(upstream, io.MultiWriter(pw, h))
-		t.verify = func() error { return checkSHA256(art, h.Sum(nil)) }
+		h256, h512 := sha256.New(), sha512.New()
+		t.tee = io.TeeReader(upstream, io.MultiWriter(pw, h256, h512))
+		t.verify = func() error {
+			if err := checkSHA256(art, h256.Sum(nil)); err != nil {
+				return err
+			}
+			return checkSHA512(art, h512.Sum(nil))
+		}
 	}
 	return t, nil
 }
