@@ -36,7 +36,7 @@ import {
   type FormLayoutInternals,
 } from "./form-layout.context";
 import {
-  formLayoutMessages,
+  useFormLayoutMessages,
   type FormLayoutMessages,
 } from "./form-layout.messages";
 import {
@@ -148,7 +148,11 @@ export function FormLayout({
   const [ownSubmitting, setOwnSubmitting] = useState(false);
   const [guardOpen, setGuardOpen] = useState(false);
   const [, rethrow] = useState();
-  const m = useMemo(() => ({ ...formLayoutMessages, ...messages }), [messages]);
+  const defaultMessages = useFormLayoutMessages();
+  const m = useMemo(
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
+  );
   const submitting = submittingProp || ownSubmitting;
   const guarding = guardOpen && dirty;
 
@@ -430,7 +434,8 @@ export function FormLayoutErrorSummary({
   const ctx = useFormLayout();
   const internals = useContext(FormLayoutInternalsCtx);
   const errors = errorsProp ?? ctx.errors;
-  const m = internals?.messages ?? formLayoutMessages;
+  const defaultMessages = useFormLayoutMessages();
+  const m = internals?.messages ?? defaultMessages;
   if (errors.length < SUMMARY_MIN || ctx.submitAttempts === 0) return null;
   return (
     // Keyed by attempt: a new failed submit announces again (once per attempt).
@@ -617,7 +622,8 @@ export function FormLayoutGuard({
   useEffect(() => {
     keepRef.current?.focus();
   }, []);
-  const m = internals?.messages ?? formLayoutMessages;
+  const defaultMessages = useFormLayoutMessages();
+  const m = internals?.messages ?? defaultMessages;
   const guard = internals?.guard;
   const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);

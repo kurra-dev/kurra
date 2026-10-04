@@ -14,6 +14,7 @@ import { Radio, RadioGroup } from "@/components/radio";
 import { TextInput } from "@/components/text-input";
 import { Textarea } from "@/components/textarea";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -27,7 +28,6 @@ import {
   FormLayoutScope,
   FormLayoutSection,
   FormLayoutTitle,
-  formLayoutMessages,
   formLayoutVariants,
   useFormGuard,
   useFormLayout,
@@ -150,12 +150,6 @@ describe("FormLayout", () => {
     );
     await user.click(submitButton());
     expect(screen.getByText("3 fields need attention")).toBeInTheDocument();
-    expect(formLayoutMessages.errorSummaryTitle(1)).toBe(
-      "1 field needs attention",
-    );
-    expect(formLayoutMessages.errorSummaryTitle(3)).toBe(
-      "3 fields need attention",
-    );
     rerender(
       <Form
         errors={[err("a"), err("b"), err("c"), err("d")]}
@@ -615,7 +609,9 @@ describe("unsaved-changes guard", () => {
     expect(
       container.querySelectorAll('[data-slot="form-layout-guard"]'),
     ).toHaveLength(1);
-    expect(guard).toHaveTextContent("Your changes have not been saved.");
+    expect(guard).toHaveTextContent(
+      "Your changes haven’t been saved. Discarding them can’t be undone.",
+    );
     expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Field a" })).toHaveValue(
       "typed",
@@ -843,5 +839,52 @@ describe("parts", () => {
     expect(
       document.querySelectorAll('[data-slot="form-layout-footer"]').length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("catalog", () => {
+  it("every word and accessible name comes from the catalog", async () => {
+    function CancelButton() {
+      const { requestCancel } = useFormGuard();
+      return (
+        <Button type="button" onClick={requestCancel}>
+          Cancel
+        </Button>
+      );
+    }
+    const { container, user } = renderWithProviders(
+      <FormLayout
+        aria-label="Fixture form"
+        scoped={false}
+        dirty
+        onSubmit={prevent}
+        errors={[err("a"), err("b"), err("c")]}
+      >
+        <Fields />
+        <FormLayoutFooter>
+          <CancelButton />
+          <Button variant="primary" type="submit">
+            Save
+          </Button>
+        </FormLayoutFooter>
+      </FormLayout>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("form", { name: "Fixture form" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      untranslatedText(container, {
+        // Fixture labels and field messages; "Error:" is the alert component's own prefix.
+        allow: [
+          "Error:",
+          "Fixture form",
+          "Cancel",
+          "Save",
+          /^Field [abc]$/,
+          /^[abc] is invalid$/,
+        ],
+      }),
+    ).toEqual([]);
   });
 });
