@@ -78,7 +78,6 @@ export const mirrorsMessages = {
   copiedAddress: "Copied the address",
   copyFailed: "Couldn't copy. Select the address and copy it by hand.",
   editAction: "Edit mirror",
-  closeDrawer: "Close",
   manageCredential: "Manage credentials",
   drawerDescription: "Where this mirror pulls from and how clients reach it.",
   scope: (tenant: string) => `Tenant ${tenant}`,

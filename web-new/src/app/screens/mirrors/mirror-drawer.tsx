@@ -8,7 +8,6 @@ import {
 import {
   Drawer,
   DrawerBody,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -101,7 +100,7 @@ export function MirrorDrawer({
         if (!open) onClose();
       }}
     >
-      <DrawerContent data-slot="mirror-drawer">
+      <DrawerContent data-slot="mirror-drawer" dismissOnOutsidePress>
         <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
           <DrawerTitle>{registry.display_name}</DrawerTitle>
           <DrawerDescription>{t.drawerDescription}</DrawerDescription>
@@ -287,43 +286,42 @@ export function MirrorDrawer({
             ) : null}
           </div>
         </DrawerBody>
-        <DrawerFooter>
-          {registry.state === "active" ? (
-            <>
+        {registry.state === "active" || registry.state === "removed" ? (
+          <DrawerFooter>
+            {registry.state === "active" ? (
+              <>
+                <Button
+                  variant="danger"
+                  aria-haspopup="dialog"
+                  onClick={onRemove}
+                  {...adminGate}
+                >
+                  {t.removeAction}
+                </Button>
+                <Button aria-haspopup="dialog" onClick={onEdit} {...adminGate}>
+                  {t.editAction}
+                </Button>
+              </>
+            ) : null}
+            {registry.state === "removed" && restorable ? (
+              <Button onClick={onRestore} {...adminGate}>
+                {t.restoreLabel}
+              </Button>
+            ) : null}
+            {isPurgeable(registry) && registry.state === "removed" ? (
               <Button
                 variant="danger"
                 aria-haspopup="dialog"
-                onClick={onRemove}
-                {...adminGate}
+                onClick={onPurge}
+                {...(canHardDelete
+                  ? {}
+                  : { unavailable: { reason: t.needsHardDelete } })}
               >
-                {t.removeAction}
+                {t.purgeAction}
               </Button>
-              <Button aria-haspopup="dialog" onClick={onEdit} {...adminGate}>
-                {t.editAction}
-              </Button>
-            </>
-          ) : null}
-          {registry.state === "removed" && restorable ? (
-            <Button onClick={onRestore} {...adminGate}>
-              {t.restoreLabel}
-            </Button>
-          ) : null}
-          {isPurgeable(registry) && registry.state === "removed" ? (
-            <Button
-              variant="danger"
-              aria-haspopup="dialog"
-              onClick={onPurge}
-              {...(canHardDelete
-                ? {}
-                : { unavailable: { reason: t.needsHardDelete } })}
-            >
-              {t.purgeAction}
-            </Button>
-          ) : null}
-          <DrawerClose asChild>
-            <Button>{t.closeDrawer}</Button>
-          </DrawerClose>
-        </DrawerFooter>
+            ) : null}
+          </DrawerFooter>
+        ) : null}
       </DrawerContent>
     </Drawer>
   );

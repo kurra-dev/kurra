@@ -128,7 +128,7 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
 - **Inspector drawer** (non-modal at 1280 and wider, modal below; DRW-08): a removed or purged banner (with Restore), the server's warnings, facts
   (status, ecosystem, address with Copy, upstream with Copy, credential with a link, retention, slug "Fixed and never reused", settings, added,
   updated, removed with "restorable until", id with Copy), a tabbed code block (Configure, Install) that points a client at it, the **Allowed
-  networks** section (enterprise), and Edit, Remove, Restore, Purge, Close.
+  networks** section (enterprise), and Edit, Remove, Restore, Purge (no Close button: the header X, Escape and a press outside close it; the footer wraps).
 - **Allowed networks**: the mirror's IP allowlist, shown when the person has `upstream_access:write` (else a one-line "Requires
   upstream_access:write" and no request). No entries means unrestricted, so the form says the first range turns the restriction on and may lock out
   the person's own address, and the last entry says removing it lifts it. A `404` (no enterprise module) says the edition has none; without

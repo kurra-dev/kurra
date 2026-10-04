@@ -277,6 +277,7 @@ export function DrawerContent({
   loading = false,
   dirty = false,
   dismissible = true,
+  dismissOnOutsidePress = false,
   scoped = true,
   initialFocus,
   onEscapeKeyDown,
@@ -394,6 +395,7 @@ export function DrawerContent({
         <InspectorContent
           shared={shared}
           escape={escape}
+          pressDismisses={dismissOnOutsidePress && !guarded}
           onPointerDownOutside={onPointerDownOutside}
           onInteractOutside={onInteractOutside}
           onOpenAutoFocus={openAutoFocus}
@@ -424,9 +426,22 @@ export function DrawerContent({
   );
 }
 
+// An outside press that dismisses: on the page itself. Links (a row switching the subject), nested overlays (dialog, menu,
+// select popup, tooltip, toast), the page scrollbar and a press that ends a selection drag do not count.
+function isPagePress(event: Event): boolean {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return false;
+  if (target === document.documentElement) return false;
+  if (event instanceof MouseEvent && event.button !== 0) return false;
+  return !target.closest(
+    "a[href],[data-overlay-kind],[data-radix-focus-guard],[data-drawer-keep-open]",
+  );
+}
+
 function InspectorContent({
   shared,
   escape,
+  pressDismisses,
   onPointerDownOutside,
   onInteractOutside,
   onOpenAutoFocus,
@@ -436,6 +451,7 @@ function InspectorContent({
 }: {
   shared: Record<string, unknown>;
   escape: (event: KeyboardEvent) => void;
+  pressDismisses: boolean;
   onPointerDownOutside?: (event: Event) => void;
   onInteractOutside?: (event: Event) => void;
   onOpenAutoFocus: (event: Event) => void;
@@ -454,7 +470,7 @@ function InspectorContent({
     if (target.closest("[data-overlay-kind],[data-radix-focus-guard]")) return;
     lastOutside.current =
       target.closest<HTMLElement>(
-        "a[href],button,input,select,textarea,[tabindex]",
+        'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])',
       ) ?? null;
   };
   // A dialog opened over the inspector takes the interaction; the panel is not reachable meanwhile.
@@ -513,6 +529,9 @@ function InspectorContent({
         onPointerDownOutside={stay((event) => {
           track(event);
           onPointerDownOutside?.(event);
+          if (pressDismisses && !covered && isPagePress(event)) {
+            overlay.onOpenChange(false);
+          }
         })}
         onFocusOutside={stay(track)}
         onInteractOutside={stay(onInteractOutside)}

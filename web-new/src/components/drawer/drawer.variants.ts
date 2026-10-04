@@ -40,7 +40,7 @@ export const bodyClass =
   "@container/vp grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-(--drawer-px) pb-(--drawer-bpb) text-body";
 
 export const footerClass =
-  "flex min-h-16 items-center justify-end gap-2 border-t border-border-default px-(--drawer-px) pt-(--drawer-py) pb-[calc(var(--drawer-py)+var(--safe-b))] *:shrink-0";
+  "flex min-h-16 flex-wrap items-center justify-end gap-2 border-t border-border-default px-(--drawer-px) pt-(--drawer-py) pb-[calc(var(--drawer-py)+var(--safe-b))] *:shrink-0";
 
 export const titleClass = "m-0 text-sub text-fg-default wrap-anywhere";
 export const descriptionClass = "mt-1 text-small text-fg-muted";

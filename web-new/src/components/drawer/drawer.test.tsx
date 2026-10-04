@@ -535,6 +535,128 @@ describe("inspector", () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 
+  describe("dismissOnOutsidePress", () => {
+    it("a press on the page closes it; a press inside does not; Escape and the header close still do", async () => {
+      wide();
+      const onOpenChange = vi.fn();
+      const { user } = renderWithProviders(
+        <>
+          <p>Page text</p>
+          <Demo
+            variant="inspector"
+            open
+            dismissOnOutsidePress
+            onOpenChange={onOpenChange}
+            scope={false}
+          />
+        </>,
+      );
+      const el = await screen.findByRole("complementary");
+      await user.click(el);
+      await user.click(screen.getByText("Compliance, Governance."));
+      expect(onOpenChange).not.toHaveBeenCalled();
+      await user.click(screen.getByText("Page text"));
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      onOpenChange.mockClear();
+      await user.keyboard("{Escape}");
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      onOpenChange.mockClear();
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("a press on a link does not close it, so a row link can switch the subject", async () => {
+      wide();
+      const onOpenChange = vi.fn();
+      const { user } = renderWithProviders(
+        <>
+          <a href="#other" onClick={(event) => event.preventDefault()}>
+            Other row
+          </a>
+          <Demo
+            variant="inspector"
+            open
+            dismissOnOutsidePress
+            onOpenChange={onOpenChange}
+            scope={false}
+          />
+        </>,
+      );
+      await screen.findByRole("complementary");
+      await user.click(screen.getByRole("link", { name: "Other row" }));
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("a press inside a dialog opened over it is not outside", async () => {
+      wide();
+      const onOpenChange = vi.fn();
+      const { user } = renderWithProviders(
+        <>
+          <Demo
+            variant="inspector"
+            open
+            dismissOnOutsidePress
+            onOpenChange={onOpenChange}
+            scope={false}
+          />
+          <Dialog open>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Delete</DialogTitle>
+              </DialogHeader>
+              <DialogBody>Dialog body</DialogBody>
+            </DialogContent>
+          </Dialog>
+        </>,
+      );
+      await screen.findByRole("dialog", { name: "Delete" });
+      await user.click(screen.getByText("Dialog body"));
+      await user.click(screen.getByRole("heading", { name: "Delete" }));
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("a dirty or non-dismissible drawer stays open", async () => {
+      wide();
+      const onOpenChange = vi.fn();
+      const { user } = renderWithProviders(
+        <>
+          <p>Page text</p>
+          <Demo
+            variant="inspector"
+            open
+            dirty
+            dismissOnOutsidePress
+            onOpenChange={onOpenChange}
+            scope={false}
+          />
+        </>,
+      );
+      await screen.findByRole("complementary");
+      await user.click(screen.getByText("Page text"));
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("is off by default", async () => {
+      wide();
+      const onOpenChange = vi.fn();
+      const { user } = renderWithProviders(
+        <>
+          <p>Page text</p>
+          <Demo
+            variant="inspector"
+            open
+            onOpenChange={onOpenChange}
+            scope={false}
+          />
+        </>,
+      );
+      await screen.findByRole("complementary");
+      await user.click(screen.getByText("Page text"));
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+  });
+
   it("a dialog opened over the inspector makes the panel inert; the inspector still closes with the page", async () => {
     wide();
     const { rerender } = renderWithProviders(

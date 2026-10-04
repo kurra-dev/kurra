@@ -96,7 +96,6 @@ export const hostedMessages = {
   removeAction: "Remove hosted registry",
   restoreAction: "Restore hosted registry",
   purgeAction: "Purge content",
-  closeDrawer: "Close",
   scope: (tenant: string) => `Tenant ${tenant}`,
   drawerDescription:
     "Where clients publish to and install from, how names are guarded, and where it is stored.",

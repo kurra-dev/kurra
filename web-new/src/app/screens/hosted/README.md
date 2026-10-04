@@ -79,7 +79,7 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   Configure, Publish and Install for the registry's ecosystem (14 ecosystems, from `registry-common/snippets.ts`, unit tested; tokens are `$KURRA_TOKEN` or `<KURRA_TOKEN>`, never a
   literal), a note when the ecosystem uploads through the admin API instead of a native client, and a strict-mode note; then **Reserved names**: the list, an add form (name or prefix
   with an ecosystem-specific hint, an override checkbox for one exact name a mirror already serves, warnings from the server shown after adding), remove per row with a note that it
-  deletes nothing already published. An empty list with strict mode on says nothing can be published. Footer: Edit, Remove, Restore, Purge content, Close.
+  deletes nothing already published. An empty list with strict mode on says nothing can be published. Footer: Edit, Remove, Restore, Purge content (no Close button: the header X, Escape and a press outside close it; the footer wraps).
 - **Edit dialog** (shared with Mirrors, CEF-01): name, **strict mode** (a switch; fixed with the reason when the plan lacks hosted registries), retention, and the ecosystem's settings
   (PyPI attestations; Maven version and signature policy; apt, RPM and apk signing and apt Release validity; Docker and Helm garbage collection). Only changed fields are sent.
 - **Remove, Restore, Purge**: as for mirrors (`registry-common/lifecycle-dialogs.tsx`), with hosted copy: removal states the restore window and that the slug stays taken; purge says

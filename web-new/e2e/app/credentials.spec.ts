@@ -188,10 +188,92 @@ test.describe("a credential's drawer", () => {
     await expect(drawer).toContainText("Write-only");
     await expect(drawer.getByRole("link", { name: "Corp npm" })).toBeVisible();
     await expect(drawer.locator("input")).toHaveCount(0);
-    await drawer.getByRole("button", { name: "Close" }).first().click();
+    // The header X is the only close control: the footer carries actions only.
+    await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await drawer.getByRole("button", { name: "Close" }).click();
     await expect(page).not.toHaveURL(/credential=/);
     await expect(drawer).toHaveCount(0);
   });
+
+  test("closes on a press outside, not inside, and Escape returns focus to the row", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newWorld());
+    await page.goto(BASE);
+    const link = page.getByRole("link", { name: "hub-login", exact: true });
+    await link.click();
+    await expect(page).toHaveURL(/credential=cr1/);
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("heading", { name: "hub-login" }).click();
+    await expect(drawer).toBeVisible();
+    await page.getByRole("heading", { level: 1, name: "Credentials" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).not.toHaveURL(/credential=/);
+    await expect(link).toBeFocused();
+
+    await link.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(link).toBeFocused();
+  });
+
+  test("a nested dialog is not outside; another row's link switches the panel", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newWorld());
+    await page.goto(BASE);
+    await page.getByRole("link", { name: "hub-login", exact: true }).click();
+    const drawer = page.getByRole("complementary", { name: "hub-login" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "Edit credential" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit hub-login" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("heading", { name: "Edit hub-login" }).click();
+    await expect(dialog).toBeVisible();
+    // The press inside the dialog did not close the drawer: its URL state is intact and it is back once the dialog is.
+    await expect(page).toHaveURL(/credential=cr1/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await expect(page).toHaveURL(/credential=cr1/);
+
+    await page.getByRole("link", { name: "cargo-key", exact: true }).click();
+    await expect(page).toHaveURL(/credential=/);
+    await expect(
+      page.getByRole("complementary", { name: "cargo-key" }),
+    ).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+  });
+
+  for (const width of [1440, 1000, 390]) {
+    test(`every drawer button lies inside the panel at ${width} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockCredentials(page, newWorld());
+      await page.goto(`${BASE}?credential=cr1`);
+      const drawer = page
+        .getByRole("dialog", { name: "hub-login" })
+        .or(page.getByRole("complementary", { name: "hub-login" }));
+      await expect(drawer).toBeVisible();
+      // Measure after the slide-in has finished.
+      await drawer.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      const panel = (await drawer.boundingBox())!;
+      const buttons = drawer.getByRole("button");
+      const count = await buttons.count();
+      expect(count).toBeGreaterThanOrEqual(4);
+      for (let i = 0; i < count; i++) {
+        const b = await buttons.nth(i).boundingBox();
+        if (!b) continue;
+        expect(b.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      }
+    });
+  }
 
   test("a link to a credential that does not exist says so", async ({
     page,

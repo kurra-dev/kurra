@@ -203,9 +203,63 @@ test.describe("a registry's drawer", () => {
     await expect(drawer).toContainText("acme-kurra/h-npm/");
     await drawer.getByRole("tab", { name: "Publish" }).click();
     await expect(drawer.getByText("npm publish")).toBeVisible();
-    await drawer.getByRole("button", { name: "Close" }).first().click();
+    // The header X is the only close control: the footer carries actions only.
+    await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await drawer.getByRole("button", { name: "Close" }).click();
     await expect(page).not.toHaveURL(/registry=/);
   });
+
+  test("closes on a press outside, not inside, and Escape returns focus to the row", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    const link = page.getByRole("link", { name: "Internal npm", exact: true });
+    await link.click();
+    await expect(page).toHaveURL(/registry=h-npm/);
+    const drawer = page.getByRole("complementary", { name: "Internal npm" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("heading", { name: "Internal npm" }).click();
+    await expect(drawer).toBeVisible();
+    await page.getByRole("heading", { level: 1, name: "Hosted" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).not.toHaveURL(/registry=/);
+    await expect(link).toBeFocused();
+
+    await link.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(link).toBeFocused();
+  });
+
+  for (const width of [1440, 1000, 390]) {
+    test(`every drawer button lies inside the panel at ${width} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockRegistries(page, newWorld());
+      await page.goto(`${BASE}?registry=h-npm`);
+      const drawer = page
+        .getByRole("dialog", { name: "Internal npm" })
+        .or(page.getByRole("complementary", { name: "Internal npm" }));
+      await expect(drawer).toBeVisible();
+      // Measure after the slide-in has finished.
+      await drawer.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      const panel = (await drawer.boundingBox())!;
+      const buttons = drawer.getByRole("button");
+      const count = await buttons.count();
+      expect(count).toBeGreaterThan(2);
+      for (let i = 0; i < count; i++) {
+        const b = await buttons.nth(i).boundingBox();
+        if (!b) continue;
+        expect(b.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      }
+    });
+  }
 
   test("an ecosystem without a push protocol uploads through the admin API", async ({
     page,

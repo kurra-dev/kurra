@@ -25,6 +25,8 @@ export type DrawerContentProps = Omit<
   loading?: boolean;
   dirty?: boolean;
   dismissible?: boolean;
+  /** Inspector only: a press on the page outside the panel closes it (links and nested overlays do not count). */
+  dismissOnOutsidePress?: boolean;
   scoped?: boolean;
   initialFocus?: DrawerInitialFocus;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
