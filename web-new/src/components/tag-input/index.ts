@@ -5,5 +5,5 @@ export {
 } from "./tag-input";
 export type { EntryValidator, TagInputProps } from "./tag-input";
 export { tagInputVariants } from "./tag-input.variants";
-export { tagInputMessages } from "./tag-input.messages";
+export { useTagInputMessages } from "./tag-input.messages";
 export type { TagInputMessages } from "./tag-input.messages";
