@@ -1,7 +1,7 @@
 ##@ Client matrix (real clients in containers)
 
 # Regression checks driven by real clients (mvn, gradle, dotnet, go,
-# crane, skopeo, docker, terraform, npm, pip, twine, uv, cargo, gem, bundler, composer, dnf, yum, ...) in containers. Containers and networks are
+# crane, skopeo, docker, terraform, npm, pip, twine, uv, cargo, gem, bundler, composer, dnf, yum, apt, ...) in containers. Containers and networks are
 # named kurra-matrix-* and removed on exit. By default the matrix runs
 # against an isolated stack built from the committed tree
 # (tests/scripts/matrix/stack.sh); MX_STACK=dev runs it against the
@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-helm-mirror test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer test-clients-rpm
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-helm-mirror test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer test-clients-rpm test-clients-apt
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -82,3 +82,7 @@ test-clients-composer: ## composer 2: hosted upload/install/abandoned/remove/res
 .PHONY: test-clients-rpm
 test-clients-rpm: ## dnf5 (fedora) + dnf4/yum (rockylinux 9): hosted upload/install/upgrade/remove/restore, tenant signing, strict mode, mirror credential and deny, oversize 413
 	./tests/scripts/matrix/rpm.sh
+
+.PHONY: test-clients-apt
+test-clients-apt: ## apt of Debian 12 and 13: hosted upload/signed-by/by-hash/Valid-Until/pool Range, tenant signing, strict mode, mirrors (credential, flat, deny and pin), oversize 413
+	./tests/scripts/matrix/apt.sh
