@@ -1,12 +1,26 @@
-import { createRef } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Chip, ChipGroup, chipMessages, chipVariants } from "./index";
+import { Chip, ChipGroup, useChipMessages, chipVariants } from "./index";
+
+// The chips read their copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -148,7 +162,7 @@ describe("Chip", () => {
     const { container, rerender } = renderWithProviders(
       <Chip variant="inherited" />,
     );
-    expect(container.textContent).toBe("Inherited from Organization");
+    expect(container.textContent).toBe("Inherited from organization");
     rerender(
       <Chip variant="inherited" messages={{ inheritedLabel: "Von Org" }} />,
     );
@@ -169,7 +183,7 @@ describe("Chip", () => {
       container.querySelector("[data-slot=chip]") as HTMLElement;
     expect(chip().getAttribute("aria-busy")).toBe("true");
     expect(chip().hasAttribute("data-loading")).toBe(true);
-    expect(within(chip()).queryByText("Loading")).not.toBeNull();
+    expect(within(chip()).queryByText("Loading chip")).not.toBeNull();
     expect(container.querySelector("[data-slot=skeleton]")).toBeNull();
     act(() => void vi.advanceTimersByTime(299));
     expect(container.querySelector("[data-slot=skeleton]")).toBeNull();
@@ -233,7 +247,33 @@ describe("Chip", () => {
       </Chip>,
     );
     expect(document.body.textContent).toBe("tenant = x");
-    expect(chipMessages.overflowLabel(4)).toBe("Show 4 more");
+  });
+
+  it("CC-36: the default copy reads in English", () => {
+    const { result } = renderHook(() => useChipMessages(), { wrapper: i18n });
+    expect(result.current.overflowLabel(4)).toBe("Show 4 more");
+    expect(result.current.inheritedLabel).toBe("Inherited from organization");
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <ChipGroup aria-label="Fixture group">
+        <Chip variant="inherited" />
+        <Chip>Fixture a</Chip>
+        <Chip>Fixture b</Chip>
+        <Chip>Fixture c</Chip>
+        <Chip>Fixture d</Chip>
+        <Chip>Fixture e</Chip>
+        <Chip loading>Fixture f</Chip>
+      </ChipGroup>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("group");
+    expect(
+      untranslatedText(container, {
+        allow: [/^Fixture [a-f]$/, "Fixture group"],
+      }),
+    ).toEqual([]);
   });
 });
 

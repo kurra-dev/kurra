@@ -218,7 +218,7 @@ describe("DescriptionList", () => {
     expect(warns).toHaveBeenCalledWith(expect.stringContaining("DSC-06"));
   });
 
-  it("V7 G-51 [unit]: inherited adds the Inherited from Organization chip beside the value", () => {
+  it("V7 G-51 [unit]: inherited adds the Inherited from organization chip beside the value", () => {
     const { container } = renderWithProviders(
       <DescriptionList>
         <DescriptionListItem term="Proxy timeout" inherited>
@@ -229,7 +229,7 @@ describe("DescriptionList", () => {
     );
     const dds = container.querySelectorAll("dd");
     expect(
-      within(dds[0] as HTMLElement).getByText(/Inherited from Organization/),
+      within(dds[0] as HTMLElement).getByText(/Inherited from organization/),
     ).toBeInTheDocument();
     expect(within(dds[1] as HTMLElement).queryByText(/Inherited/)).toBeNull();
   });
