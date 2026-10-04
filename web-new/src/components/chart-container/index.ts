@@ -7,5 +7,5 @@ export type {
   ChartVerdictSeries,
   SparklineProps,
 } from "./chart-container.types";
-export { chartMessages } from "./chart-container.messages";
+export { useChartMessages } from "./chart-container.messages";
 export type { ChartMessages } from "./chart-container.messages";

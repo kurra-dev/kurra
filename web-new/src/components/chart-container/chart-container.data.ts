@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- fixture data for the gallery and the tests, not product copy */
 import type { ChartCategory } from "./chart-container.types";
 
 // Fixture data shared by the gallery states and the unit tests.
@@ -26,7 +27,7 @@ export const cacheMisses = requests.map((v, i) => v - cacheHits[i]!);
 export const ecosystems: readonly ChartCategory[] = [
   { id: "npm", label: "npm" },
   { id: "pypi", label: "PyPI" },
-  { id: "oci", label: "OCI (Docker)" },
+  { id: "oci", label: "Docker" },
 ];
 export const allowed = [912, 640, 488];
 export const quarantined = [61, 18, 31];
