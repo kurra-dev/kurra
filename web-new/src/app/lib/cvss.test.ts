@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   cvssRating,
@@ -7,6 +8,11 @@ import {
   roundUp31,
   type CvssV3,
 } from "./cvss";
+
+// The metric names resolve against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 const v3 = (vector: string) => {
   const p = parseCvss(vector);

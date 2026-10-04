@@ -2,6 +2,9 @@
 // appendix A; v3.0 differs only in its Roundup). The vector is the source of truth: a score the API gives is shown
 // as is, and this one is used when only the vector came. CVSS v2 and v4 are recognised but not scored.
 
+import { i18n, type MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
 export type CvssRating = "none" | "low" | "medium" | "high" | "critical";
 
 export type CvssMetricKey = "AV" | "AC" | "PR" | "UI" | "S" | "C" | "I" | "A";
@@ -36,21 +39,146 @@ export interface CvssOther {
 
 export type ParsedCvss = CvssV3 | CvssOther;
 
+// The CVSS metric names and values are the specification's own terms. They are descriptors, resolved with `i18n._`
+// when a vector is parsed, so they follow the active language.
+const NONE = msg({
+  id: "app-lib-rest.cvss-value-none",
+  message: "None",
+  comment:
+    "A level of a CVSS metric, meaning no effect or no requirement. Not a severity.",
+});
+const LOW = msg({
+  id: "app-lib-rest.cvss-value-low",
+  message: "Low",
+  comment: "A level of a CVSS metric. Not a severity.",
+});
+const HIGH = msg({
+  id: "app-lib-rest.cvss-value-high",
+  message: "High",
+  comment: "A level of a CVSS metric. Not a severity.",
+});
+
 const NAMES: Record<
   CvssMetricKey,
-  [label: string, values: Record<string, string>]
+  [label: MessageDescriptor, values: Record<string, MessageDescriptor>]
 > = {
   AV: [
-    "Attack vector",
-    { N: "Network", A: "Adjacent", L: "Local", P: "Physical" },
+    msg({
+      id: "app-lib-rest.cvss-attack-vector",
+      message: "Attack vector",
+      comment:
+        "Name of a CVSS metric: how an attacker reaches the vulnerable component. Shown with one of the values Network, Adjacent, Local or Physical.",
+    }),
+    {
+      N: msg({
+        id: "app-lib-rest.cvss-attack-vector-network",
+        message: "Network",
+        comment:
+          "Value of the CVSS attack vector metric: reachable over a network.",
+      }),
+      A: msg({
+        id: "app-lib-rest.cvss-attack-vector-adjacent",
+        message: "Adjacent",
+        comment:
+          "Value of the CVSS attack vector metric: reachable only from the same shared network.",
+      }),
+      L: msg({
+        id: "app-lib-rest.cvss-attack-vector-local",
+        message: "Local",
+        comment:
+          "Value of the CVSS attack vector metric: needs local access to the machine.",
+      }),
+      P: msg({
+        id: "app-lib-rest.cvss-attack-vector-physical",
+        message: "Physical",
+        comment:
+          "Value of the CVSS attack vector metric: needs physical access to the machine.",
+      }),
+    },
   ],
-  AC: ["Attack complexity", { L: "Low", H: "High" }],
-  PR: ["Privileges required", { N: "None", L: "Low", H: "High" }],
-  UI: ["User interaction", { N: "None", R: "Required" }],
-  S: ["Scope", { U: "Unchanged", C: "Changed" }],
-  C: ["Confidentiality", { N: "None", L: "Low", H: "High" }],
-  I: ["Integrity", { N: "None", L: "Low", H: "High" }],
-  A: ["Availability", { N: "None", L: "Low", H: "High" }],
+  AC: [
+    msg({
+      id: "app-lib-rest.cvss-attack-complexity",
+      message: "Attack complexity",
+      comment:
+        "Name of a CVSS metric: how hard the attack is to carry out. Shown with the value Low or High.",
+    }),
+    { L: LOW, H: HIGH },
+  ],
+  PR: [
+    msg({
+      id: "app-lib-rest.cvss-privileges-required",
+      message: "Privileges required",
+      comment:
+        "Name of a CVSS metric: the access an attacker needs before the attack. Shown with the value None, Low or High.",
+    }),
+    { N: NONE, L: LOW, H: HIGH },
+  ],
+  UI: [
+    msg({
+      id: "app-lib-rest.cvss-user-interaction",
+      message: "User interaction",
+      comment:
+        "Name of a CVSS metric: whether another person has to take part in the attack. Shown with the value None or Required.",
+    }),
+    {
+      N: NONE,
+      R: msg({
+        id: "app-lib-rest.cvss-user-interaction-required",
+        message: "Required",
+        comment: "Value of the CVSS user interaction metric.",
+      }),
+    },
+  ],
+  S: [
+    msg({
+      id: "app-lib-rest.cvss-scope",
+      message: "Scope",
+      comment:
+        "Name of a CVSS metric: whether the attack reaches beyond the vulnerable component. Shown with the value Unchanged or Changed.",
+    }),
+    {
+      U: msg({
+        id: "app-lib-rest.cvss-scope-unchanged",
+        message: "Unchanged",
+        comment:
+          "Value of the CVSS scope metric: the attack stays within the vulnerable component.",
+      }),
+      C: msg({
+        id: "app-lib-rest.cvss-scope-changed",
+        message: "Changed",
+        comment:
+          "Value of the CVSS scope metric: the attack reaches beyond the vulnerable component.",
+      }),
+    },
+  ],
+  C: [
+    msg({
+      id: "app-lib-rest.cvss-confidentiality",
+      message: "Confidentiality",
+      comment:
+        "Name of a CVSS metric: the effect on keeping data private. Shown with the value None, Low or High.",
+    }),
+    { N: NONE, L: LOW, H: HIGH },
+  ],
+  I: [
+    msg({
+      id: "app-lib-rest.cvss-integrity",
+      message: "Integrity",
+      comment:
+        "Name of a CVSS metric: the effect on keeping data unaltered. Shown with the value None, Low or High.",
+    }),
+    { N: NONE, L: LOW, H: HIGH },
+  ],
+  A: [
+    msg({
+      id: "app-lib-rest.cvss-availability",
+      message: "Availability",
+      comment:
+        "Name of a CVSS metric: the effect on keeping the system usable. Shown with the value None, Low or High.",
+    }),
+    { N: NONE, L: LOW, H: HIGH },
+  ],
 };
 
 export const CVSS_METRIC_ORDER: readonly CvssMetricKey[] = [
@@ -123,7 +251,7 @@ export function parseCvss(
     const [label, values] = NAMES[key];
     const value = code === undefined ? undefined : values[code];
     if (code === undefined || value === undefined) return null;
-    metrics.push({ key, code, label, value });
+    metrics.push({ key, code, label: i18n._(label), value: i18n._(value) });
   }
   const code = (k: CvssMetricKey) => given.get(k)!;
   const scopeChanged = code("S") === "C";
