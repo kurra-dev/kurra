@@ -1,16 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Entitlements } from "../lib/types-shell";
 import {
   NAV_ITEMS,
+  NAV_SECTIONS,
+  SEARCH_ITEM,
   buildSections,
   currentNavId,
   hrefFor,
   isLocked,
+  keywordsOf,
+  labelOf,
   lockedReason,
   searchHref,
   visibleItems,
 } from "./nav";
+
+// The menu resolves its labels against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 const ALL = [
   "governance:read",
@@ -52,14 +62,31 @@ const labels = (sections: ReturnType<typeof buildSections>) =>
 describe("nav table", () => {
   it("has the four sections and the console's own sub-links, in order", () => {
     expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
-      ["Registry", ["Mirrors", "Hosted", "Credentials", "Access"]],
+      [
+        "Registry",
+        ["Mirrors", "Hosted", "Upstream credentials", "Registry access"],
+      ],
       ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
-      [
-        "Organization",
-        ["Settings", "Tenants", "Activity", "Usage & entitlements"],
-      ],
+      ["Organization", ["Settings", "Tenants", "Activity", "Usage and plan"]],
     ]);
+  });
+
+  it("gives every item a label and keywords that name its own page, with no retired terms", () => {
+    const retired = /proxy|virtual|isolat|review|approve|entitlement|scan/i;
+    for (const item of [...NAV_ITEMS, SEARCH_ITEM]) {
+      expect(labelOf(item.label)).not.toMatch(retired);
+      expect(keywordsOf(item).join(" ")).not.toMatch(retired);
+    }
+    expect(NAV_SECTIONS.map((s) => labelOf(s.label))).toEqual([
+      "Registry",
+      "Access",
+      "Compliance",
+      "Organization",
+    ]);
+    expect(
+      keywordsOf(NAV_ITEMS.find((i) => i.id === "governance") ?? {}),
+    ).toEqual(["quarantine", "block", "allow", "manual decision"]);
   });
 
   it("links to the same path under /dashboard/ until an item is implemented (Activity is)", () => {
@@ -96,12 +123,12 @@ describe("permission gating (SHL-08)", () => {
     ).toEqual(["Registry", "Access", "Organization"]);
   });
 
-  it("hides Settings and Tenants without their permissions, keeps Usage & entitlements", () => {
+  it("hides Settings and Tenants without their permissions, keeps Usage and plan", () => {
     const sections = buildSections({ permissions: [] }, {});
     const org = visibleSections(sections).find((s) => s.id === "organization");
     expect(org?.items.map((i) => i.label)).toEqual([
       "Activity",
-      "Usage & entitlements",
+      "Usage and plan",
     ]);
   });
 
@@ -143,7 +170,7 @@ describe("entitlement locked state", () => {
     };
     expect(hosted && isLocked(hosted, access)).toBe(true);
     expect(hosted && lockedReason(hosted)).toBe(
-      "Hosted registry is not included in this plan.",
+      "Hosted registries require the Enterprise plan.",
     );
     expect(mirrors && isLocked(mirrors, access)).toBe(false);
   });
