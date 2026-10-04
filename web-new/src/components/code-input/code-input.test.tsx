@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Field, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { CodeInput } from "./index";
@@ -104,12 +105,12 @@ describe("code-input", () => {
       const input = screen.getByRole("textbox");
       await user.type(input, bad);
       expect(input).not.toHaveAttribute("aria-invalid");
-      expect(screen.queryByText(/Enter an https/)).toBeNull();
+      expect(screen.queryByText(/Enter a URL that starts with/)).toBeNull();
       await user.tab();
       expect(input).toHaveAttribute("aria-invalid", "true");
       expect(
         screen.getByText(
-          "Enter an https:// URL. Try https://registry.npmjs.org.",
+          "Enter a URL that starts with https://, for example https://registry.npmjs.org.",
         ),
       ).toBeInTheDocument();
     },
@@ -142,7 +143,9 @@ describe("code-input", () => {
     await user.type(input, "http://x");
     await user.tab();
     const id = input.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(id)).toHaveTextContent(/Enter an https/);
+    expect(document.getElementById(id)).toHaveTextContent(
+      /Enter a URL that starts with https/,
+    );
   });
 
   it("V4 COD-05 [unit] JSON error on blur matches Line N, column M, text kept", async () => {
@@ -159,7 +162,7 @@ describe("code-input", () => {
     await user.click(area);
     await user.tab();
     expect(
-      screen.getByText(/^Line 3, column 3: expected a comma$/),
+      screen.getByText(/^Line 3, column 3: expected a comma\.$/),
     ).toBeInTheDocument();
     expect(area.value).toBe('{\n  "a": 1\n  "b": 2\n}');
     expect(area).toHaveAttribute("aria-invalid", "true");
@@ -259,17 +262,17 @@ describe("code-input", () => {
     };
     expect(at("")).toBe("ok");
     expect(at("   ")).toBe("ok");
-    expect(at('{"a":1,}')).toBe("1:8 remove the trailing comma");
-    expect(at("[1 2]")).toBe("1:4 expected a comma");
-    expect(at('{"a" 1}')).toBe("1:6 expected a colon");
-    expect(at("{a:1}")).toBe("1:2 expected a property name in double quotes");
-    expect(at('{"a":1')).toBe("1:7 unexpected end of input");
-    expect(at('"abc')).toBe("1:1 unterminated string");
-    expect(at("01")).toBe("1:2 unexpected content after the value");
-    expect(at("tru")).toBe("1:1 unexpected character");
-    expect(at("1 2")).toBe("1:3 unexpected content after the value");
-    expect(at('"a\\x"')).toBe("1:3 invalid escape sequence");
-    expect(at("[".repeat(150))).toContain("nested too deeply");
+    expect(at('{"a":1,}')).toBe("1:8 trailingComma");
+    expect(at("[1 2]")).toBe("1:4 comma");
+    expect(at('{"a" 1}')).toBe("1:6 colon");
+    expect(at("{a:1}")).toBe("1:2 key");
+    expect(at('{"a":1')).toBe("1:7 endOfInput");
+    expect(at('"abc')).toBe("1:1 unterminated");
+    expect(at("01")).toBe("1:2 extra");
+    expect(at("tru")).toBe("1:1 literal");
+    expect(at("1 2")).toBe("1:3 extra");
+    expect(at('"a\\x"')).toBe("1:3 escape");
+    expect(at("[".repeat(150))).toContain("depth");
   });
 
   it("V6 COD-09 [unit] async validate success renders Reachable with a glyph", async () => {
@@ -331,7 +334,9 @@ describe("code-input", () => {
     await user.type(screen.getByRole("textbox"), "http://x");
     await user.tab();
     const region = document.querySelector('[aria-live="polite"]');
-    await waitFor(() => expect(region?.textContent).toMatch(/Enter an https/));
+    await waitFor(() =>
+      expect(region?.textContent).toMatch(/Enter a URL that starts with https/),
+    );
   });
 
   const DIGEST =
@@ -496,13 +501,15 @@ describe("code-input", () => {
     const area = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(area, { target: { value: `${existing}\nx\ny` } });
     expect(area.value).toBe(existing);
-    expect(screen.getByText("Too large for this field")).toBeInTheDocument();
+    expect(
+      screen.getByText("Too large for this field. Shorten the value."),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Upload a file" }),
     ).toBeInTheDocument();
     fireEvent.change(area, { target: { value: `${existing}\nx` } });
     expect(area.value).toBe(`${existing}\nx`);
-    expect(screen.queryByText("Too large for this field")).toBeNull();
+    expect(screen.queryByText(/^Too large for this field/)).toBeNull();
   });
 
   it("V10 COD-08 [unit] multi rejects an insertion past 100 KB", () => {
@@ -512,7 +519,9 @@ describe("code-input", () => {
     const area = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(area, { target: { value: "x".repeat(100 * 1024 + 1) } });
     expect(area.value).toBe("a");
-    expect(screen.getByText("Too large for this field")).toBeInTheDocument();
+    expect(
+      screen.getByText("Too large for this field. Shorten the value."),
+    ).toBeInTheDocument();
     fireEvent.change(area, { target: { value: "x".repeat(100 * 1024) } });
     expect(area.value).toHaveLength(100 * 1024);
   });
@@ -711,5 +720,37 @@ describe("code-input", () => {
     await user.click(screen.getByRole("textbox", { name: "Two" }));
     await user.tab();
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container, user } = renderWithProviders(
+      <>
+        <CodeInput aria-label="Fixture URL" syntax="https-url" />
+        <CodeInput
+          aria-label="Fixture JSON"
+          variant="multi"
+          defaultValue={'{\n  "a": 1\n  "b": 2\n}'}
+        />
+        <CodeInput aria-label="Fixture digest" readOnly defaultValue="abc" />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("textbox");
+    await user.type(screen.getByRole("textbox", { name: "Fixture URL" }), "x");
+    await user.click(screen.getByRole("textbox", { name: "Fixture JSON" }));
+    await user.tab();
+    expect(
+      untranslatedText(container, {
+        // "Copy" and "Copied" come from the copy control, which is localized with its own owner.
+        allow: [
+          "Fixture URL",
+          "Fixture JSON",
+          "Fixture digest",
+          "Copy fixture digest",
+          "Copy",
+          "Copied",
+        ],
+      }),
+    ).toEqual([]);
   });
 });

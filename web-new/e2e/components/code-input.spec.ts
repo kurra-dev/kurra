@@ -266,7 +266,7 @@ test.describe("code-input browser behavior", () => {
       const result = page.locator('[data-slot="code-input-result"]');
       await expect(result.locator("svg")).toBeVisible();
       await expect(result).toContainText(
-        "Enter an https:// URL. Try https://registry.npmjs.org.",
+        "Enter a URL that starts with https://, for example https://registry.npmjs.org.",
       );
       const b = await result.locator("svg").boundingBox();
       expect(b?.width).toBeGreaterThan(0);
@@ -305,7 +305,7 @@ test.describe("code-input browser behavior", () => {
     await area(page).fill('{\n  "a": 1\n  "b": 2\n}');
     await page.keyboard.press("Tab");
     await expect(page.locator('[data-slot="code-input-result"]')).toHaveText(
-      "Line 3, column 3: expected a comma",
+      "Line 3, column 3: expected a comma.",
     );
     await expect(area(page)).toHaveValue('{\n  "a": 1\n  "b": 2\n}');
   });
