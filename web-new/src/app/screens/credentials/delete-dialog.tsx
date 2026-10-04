@@ -17,16 +17,25 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Link } from "@/components/link";
 import { useToast } from "@/components/toast";
 
+import { useQueryClient } from "@tanstack/react-query";
+
 import { APIError } from "../../lib/api";
-import { useRemoveUpstreamCredential } from "../../lib/queries/registries";
-import type { Registry, UpstreamCredential } from "../../lib/types-registries";
-import { mirrorLink } from "./credentials-model";
+import {
+  registryKeys,
+  useRemoveUpstreamCredential,
+} from "../../lib/queries/registries";
+import type { UpstreamCredential } from "../../lib/types-registries";
+import {
+  mirrorLink,
+  mirrorUseLabel,
+  type MirrorUse,
+} from "./credentials-model";
 import { credentialsMessages as t } from "./credentials.messages";
 
-/** A mirror that blocks the delete: its row when this person can see it, else just the id the server named. */
+/** A mirror that blocks the delete: what is known of it (name when this person can see it, state when the credential says), else just the id the server named. */
 export interface Blocker {
   id: string;
-  mirror?: Registry;
+  mirror?: MirrorUse;
 }
 
 const reasonOf = (error: unknown) =>
@@ -45,9 +54,11 @@ export interface DeleteCredentialDialogProps {
   tenantId: string;
   tenantName: string;
   /** The mirrors known to use it (empty: none known); undefined when the usage is not known. */
-  usedBy: readonly Registry[] | undefined;
-  /** Every mirror in the list, to name the ids a 409 returns. */
-  mirrorsById: ReadonlyMap<string, Registry>;
+  usedBy: readonly MirrorUse[] | undefined;
+  /** Every mirror this person can list, to name the ids a 409 returns. */
+  mirrorsById: ReadonlyMap<string, MirrorUse>;
+  /** This person can open a mirror (upstreams:read): names are links. */
+  canOpenMirrors: boolean;
   mirrorsPath: string;
   onClose: () => void;
   onDone: () => void;
@@ -64,11 +75,13 @@ export function DeleteCredentialDialog({
   tenantName,
   usedBy,
   mirrorsById,
+  canOpenMirrors,
   mirrorsPath,
   onClose,
   onDone,
 }: DeleteCredentialDialogProps) {
   const toast = useToast();
+  const client = useQueryClient();
   const remove = useRemoveUpstreamCredential(tenantId);
   const [error, setError] = useState<ReactNode>(null);
   const [blockers, setBlockers] = useState<Blocker[] | null>(
@@ -84,6 +97,7 @@ export function DeleteCredentialDialog({
         credential={credential}
         tenantName={tenantName}
         blockers={blockers}
+        canOpenMirrors={canOpenMirrors}
         mirrorsPath={mirrorsPath}
         onClose={onClose}
       />
@@ -131,7 +145,24 @@ export function DeleteCredentialDialog({
       onError={(e) => {
         const ids = blockerIds(e);
         if (ids) {
-          setBlockers(ids.map((id) => ({ id, mirror: mirrorsById.get(id) })));
+          // The error carries ids only (the envelope has no states); the credential's own usage, when the server sends
+          // it, has them, and a fresh read corrects a stale list behind this dialog.
+          const states = new Map(
+            (credential.registries ?? []).map((r) => [r.id, r.state]),
+          );
+          setBlockers(
+            ids.map((id) => {
+              const known = mirrorsById.get(id);
+              const state = states.get(id) ?? known?.state;
+              return {
+                id,
+                mirror: state ? { ...known, id, state } : known,
+              };
+            }),
+          );
+          void client.invalidateQueries({
+            queryKey: registryKeys.credentials(tenantId),
+          });
           return;
         }
         setError(
@@ -156,12 +187,14 @@ function BlockedDialog({
   credential,
   tenantName,
   blockers,
+  canOpenMirrors,
   mirrorsPath,
   onClose,
 }: {
   credential: UpstreamCredential;
   tenantName: string;
   blockers: readonly Blocker[];
+  canOpenMirrors: boolean;
   mirrorsPath: string;
   onClose: () => void;
 }) {
@@ -192,11 +225,15 @@ function BlockedDialog({
                 key={b.id}
                 className="flex min-w-0 flex-wrap items-center gap-2"
               >
-                {b.mirror ? (
+                {b.mirror && (b.mirror.name || b.mirror.state !== "active") ? (
                   <>
-                    <Link href={mirrorLink(mirrorsPath, b.mirror)}>
-                      {b.mirror.display_name}
-                    </Link>
+                    {canOpenMirrors ? (
+                      <Link href={mirrorLink(mirrorsPath, b.mirror)}>
+                        {mirrorUseLabel(b.mirror, t.mirrorFallback)}
+                      </Link>
+                    ) : (
+                      <span>{mirrorUseLabel(b.mirror, t.mirrorFallback)}</span>
+                    )}
                     {b.mirror.state !== "active" ? (
                       <span className="text-small text-fg-muted">
                         {b.mirror.state === "removed"

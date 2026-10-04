@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -120,15 +121,23 @@ func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		List upstream credentials
 // @Description	Requires the `credentials:read` permission on `tenant_id`. Secrets are never included.
+// @Description	Each credential carries `registries` (every registry referencing it, any state) and
+// @Description	`used_by_count` (the active ones), computed with one query for the whole page.
+// @Description	Ordered by name, then id. With neither `limit` nor `cursor` the list is returned in one go
+// @Description	(up to 1000 credentials); sending either pages it (default 50, max 200). `meta.total`
+// @Description	counts every credential matching `q` and `scheme`, whatever the page.
 // @Tags			upstream-credentials
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			q			query	string	false	"Case-insensitive substring of the name or description (literal: % and _ carry no meaning), at most 200 characters"
+// @Param			scheme		query	[]string	false	"Only these schemes; repeat the parameter or comma-separate"	Enums(basic, bearer, raw)	collectionFormat(multi)
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]upstreamcred.Credential,meta=paginationMeta}
+// @Param			limit		query	int		false	"Page size (default 50, max 200); sending it selects paged mode"
+// @Success		200	{object}	object{data=[]upstreamcred.Credential,meta=upstreamCredentialListMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown scheme or an overlong q"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstream-credentials [get]
 func listUpstreamCredentialsHandler(deps Deps) gin.HandlerFunc {
@@ -138,8 +147,34 @@ func listUpstreamCredentialsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		limit, _ := strconv.Atoi(c.Query("limit"))
-		page, err := deps.UpstreamCredentials.List(c.Request.Context(), tenantID,
-			upstreamcred.ListFilter{Cursor: c.Query("cursor"), Limit: limit})
+		filter := upstreamcred.ListFilter{
+			Cursor: c.Query("cursor"), Limit: limit,
+			All: c.Query("limit") == "" && c.Query("cursor") == "",
+			Q:   strings.TrimSpace(c.Query("q")),
+		}
+		if len(filter.Q) > maxCredentialQueryLen {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "q is too long",
+				FieldError{Field: "q", Message: "must be at most " + strconv.Itoa(maxCredentialQueryLen) + " characters"})
+			return
+		}
+		for _, raw := range c.QueryArray("scheme") {
+			for _, s := range strings.Split(raw, ",") {
+				s = strings.TrimSpace(s)
+				if s == "" {
+					continue
+				}
+				if !upstreamcred.ValidScheme(s) {
+					WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "scheme must be basic, bearer, or raw",
+						FieldError{Field: "scheme", Message: "must be basic, bearer, or raw"})
+					return
+				}
+				if !slices.Contains(filter.Schemes, s) {
+					filter.Schemes = append(filter.Schemes, s)
+				}
+			}
+		}
+
+		page, err := deps.UpstreamCredentials.List(c.Request.Context(), tenantID, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return
@@ -148,12 +183,26 @@ func listUpstreamCredentialsHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "list upstream credentials")
 			return
 		}
+		if page.Records == nil {
+			page.Records = []upstreamcred.Credential{}
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": page.Records,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
+			"meta": upstreamCredentialListMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: page.Total},
 		})
 	}
 }
+
+// maxCredentialQueryLen bounds the list's q parameter.
+const maxCredentialQueryLen = 200
+
+// upstreamCredentialListMeta is paginationMeta plus the filtered total.
+type upstreamCredentialListMeta struct {
+	NextCursor string `json:"next_cursor,omitempty"`
+	HasMore    bool   `json:"has_more"`
+	// Total counts every credential matching the filters, whatever the page.
+	Total int `json:"total"`
+} //@name UpstreamCredentialListMeta
 
 // getUpstreamCredentialHandler returns one upstream credential's metadata.
 //
@@ -188,8 +237,9 @@ func getUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Update an upstream credential
 // @Description	Requires the `credentials:write` permission on `tenant_id`. Only the fields present
-// @Description	change; send `secret` to rotate it. Registries referencing the credential pick up the
-// @Description	new secret on their next upstream fetch.
+// @Description	change; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other
+// @Description	edit does not). Registries referencing the credential pick up the new secret on their
+// @Description	next upstream fetch.
 // @Tags			upstream-credentials
 // @Accept			json
 // @Produce		json
@@ -249,8 +299,10 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Delete an upstream credential
 // @Description	Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any
-// @Description	registry references the credential; the response lists their ids in `details`
-// @Description	(`field: "registry_id"`).
+// @Description	registry references the credential, removed and purged ones included; the response lists
+// @Description	their ids in `details` (`field: "registry_id"`, `message: <id>`). The error envelope has no
+// @Description	structured field beyond `details`, so the states are on the credential itself:
+// @Description	`registries` on GET returns `{id, state}` for each.
 // @Tags			upstream-credentials
 // @Produce		json
 // @Security		BearerAuth

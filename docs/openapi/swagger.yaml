@@ -2476,16 +2476,56 @@ definitions:
         type: string
       id:
         type: string
+      last_used_at:
+        description: |-
+          LastUsedAt is when a real upstream fetch last applied the credential,
+          to within a minute. Absent until the first use. Never set by Verify.
+        type: string
       name:
         type: string
+      registries:
+        description: |-
+          Registries lists every registry referencing the credential, in any
+          state (removed and purged ones still block deletion). Never nil in a
+          response.
+        items:
+          $ref: '#/definitions/UpstreamCredentialRegistryRef'
+        type: array
       scheme:
+        type: string
+      secret_rotated_at:
+        description: |-
+          SecretRotatedAt is when the secret was last set: creation, or the
+          last update that carried a secret. A rename or any other edit leaves
+          it alone. Credentials that predate the column carry their created_at.
         type: string
       tenant_id:
         type: string
       updated_at:
         type: string
+      used_by_count:
+        description: UsedByCount is how many of Registries are active.
+        type: integer
       username:
         description: basic only; not secret
+        type: string
+    type: object
+  UpstreamCredentialListMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+      total:
+        description: Total counts every credential matching the filters, whatever
+          the page.
+        type: integer
+    type: object
+  UpstreamCredentialRegistryRef:
+    properties:
+      id:
+        type: string
+      state:
         type: string
     type: object
   UpstreamTokenScope:
@@ -2516,6 +2556,35 @@ definitions:
         type: string
       organization_id:
         type: string
+    type: object
+  VerifyUpstreamCredentialRequest:
+    properties:
+      registry_id:
+        type: string
+    type: object
+  VerifyUpstreamCredentialResponse:
+    properties:
+      checked_at:
+        type: string
+      message:
+        description: |-
+          Message is a fixed, human-readable sentence. It never carries the
+          secret, the URL, or a raw network error.
+        type: string
+      ok:
+        description: |-
+          OK is true when the upstream answered 2xx or 3xx with the credential
+          applied.
+        type: boolean
+      reachable:
+        description: |-
+          Reachable is true when the upstream answered at all, whatever the
+          status.
+        type: boolean
+      status:
+        description: Status is the upstream's HTTP status; absent when it was not
+          reached.
+        type: integer
     type: object
   VulnerabilityStatus:
     properties:
@@ -6178,6 +6247,10 @@ paths:
         - purged
         in: query
         name: state
+        type: string
+      - description: Only mirrors referencing this upstream credential
+        in: query
+        name: upstream_credential_id
         type: string
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
@@ -12533,19 +12606,40 @@ paths:
       - tokens
   /api/v1/tenants/{tenant_id}/upstream-credentials:
     get:
-      description: Requires the `credentials:read` permission on `tenant_id`. Secrets
-        are never included.
+      description: |-
+        Requires the `credentials:read` permission on `tenant_id`. Secrets are never included.
+        Each credential carries `registries` (every registry referencing it, any state) and
+        `used_by_count` (the active ones), computed with one query for the whole page.
+        Ordered by name, then id. With neither `limit` nor `cursor` the list is returned in one go
+        (up to 1000 credentials); sending either pages it (default 50, max 200). `meta.total`
+        counts every credential matching `q` and `scheme`, whatever the page.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
+      - description: 'Case-insensitive substring of the name or description (literal:
+          % and _ carry no meaning), at most 200 characters'
+        in: query
+        name: q
+        type: string
+      - collectionFormat: multi
+        description: Only these schemes; repeat the parameter or comma-separate
+        in: query
+        items:
+          enum:
+          - basic
+          - bearer
+          - raw
+          type: string
+        name: scheme
+        type: array
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
         name: cursor
         type: string
-      - description: Page size (default 50, max 200)
+      - description: Page size (default 50, max 200); sending it selects paged mode
         in: query
         name: limit
         type: integer
@@ -12561,7 +12655,7 @@ paths:
                   $ref: '#/definitions/UpstreamCredential'
                 type: array
               meta:
-                $ref: '#/definitions/PaginationMeta'
+                $ref: '#/definitions/UpstreamCredentialListMeta'
             type: object
         "400":
           description: 'bad_request: invalid cursor'
@@ -12569,6 +12663,10 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown scheme or an overlong q'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -12634,8 +12732,10 @@ paths:
     delete:
       description: |-
         Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any
-        registry references the credential; the response lists their ids in `details`
-        (`field: "registry_id"`).
+        registry references the credential, removed and purged ones included; the response lists
+        their ids in `details` (`field: "registry_id"`, `message: <id>`). The error envelope has no
+        structured field beyond `details`, so the states are on the credential itself:
+        `registries` on GET returns `{id, state}` for each.
       parameters:
       - description: Tenant ID
         in: path
@@ -12716,8 +12816,9 @@ paths:
       - application/json
       description: |-
         Requires the `credentials:write` permission on `tenant_id`. Only the fields present
-        change; send `secret` to rotate it. Registries referencing the credential pick up the
-        new secret on their next upstream fetch.
+        change; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other
+        edit does not). Registries referencing the credential pick up the new secret on their
+        next upstream fetch.
       parameters:
       - description: Tenant ID
         in: path
@@ -12769,6 +12870,73 @@ paths:
       security:
       - BearerAuth: []
       summary: Update an upstream credential
+      tags:
+      - upstream-credentials
+  /api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id}/verify:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `credentials:write` permission on `tenant_id`. Sends one GET to the
+        `upstream_url` of the named mirror with the credential applied the way an upstream
+        fetch applies it, through the same SSRF-guarded transport (private addresses are refused
+        unless the organisation allowlists them), 5 second timeout, redirects not followed.
+        The secret is never returned or logged. The result is a 200 even when the probe fails:
+        `ok` is true for a 2xx or 3xx answer, `reachable` for any answer. Not a full test of an
+        upstream that needs a token exchange first (such as a container registry): it sends the
+        credential directly. One verification per credential per 5 seconds (429 otherwise).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Upstream credential ID
+        in: path
+        name: upstream_credential_id
+        required: true
+        type: string
+      - description: The mirror to probe
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VerifyUpstreamCredentialRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/VerifyUpstreamCredentialResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: credential or registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: registry_id missing, or not a mirror with
+            an http(s) upstream_url'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "429":
+          description: 'rate_limited: verified too recently; carries Retry-After'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Verify an upstream credential
       tags:
       - upstream-credentials
   /api/v1/tenants/{tenant_id}/usage:

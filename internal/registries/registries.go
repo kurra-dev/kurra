@@ -232,8 +232,11 @@ type ListFilter struct {
 	Ecosystem string
 	Kind      Kind
 	State     State
-	Cursor    string
-	Limit     int
+	// UpstreamCredentialID keeps only the mirrors referencing this
+	// credential.
+	UpstreamCredentialID string
+	Cursor               string
+	Limit                int
 }
 
 // Page is one page of List results.

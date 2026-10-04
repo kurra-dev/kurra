@@ -63,6 +63,11 @@ kept, just with tags added.
 - Resources are plural nouns: `/tenants`, `/tokens`,
   `/registries`, `/upstream-credentials`. No verbs in a path
   (`/tokens/revoke` is wrong; `DELETE /tokens/:token_id` is right).
+  **Exception:** a check that performs a probe and changes nothing in the
+  resource is a verb-shaped sub-path with `POST`, not a state change on
+  the resource: `POST /upstream-credentials/:id/verify` (always `200` with
+  an `ok` flag, `429` with `Retry-After` when repeated too fast). It is
+  the only one; a change of state still uses `PATCH`/`DELETE`.
 - Nest only to express real ownership, and stop at one level of nesting
   past the admin group's own `/tenants/:tenant_id` /
   `/organizations/:org_id`: `/tenants/:tenant_id/registries`, not
@@ -123,6 +128,12 @@ is a `403` with the dedicated `permission_escalation` code (one `details`
 entry per offending key: `field: "permissions"`, `message: "<key>"`), so a
 client can point at the permission picker rather than show a generic
 forbidden.
+
+A `409` for "still referenced" (deleting an upstream credential that
+registries use) carries one `details` entry per referencing registry
+(`field: "registry_id"`, `message: "<id>"`). The envelope has no other
+structured field (§4), so the states of those registries are not in the
+error: they are on the credential itself (`registries: [{id, state}]`).
 
 ## 4. Error response body
 
@@ -278,6 +289,11 @@ shape rather than inventing its own:
 - Filtering and sorting use plain query params named after the field
   they act on — `?ecosystem=npm`, `?sort=created_at`, `?order=desc` — not
   a single opaque `filter=` query DSL.
+- `GET /upstream-credentials` is the worked example: `q` (literal,
+  case-insensitive substring), `scheme` (repeatable or comma list, `422` on
+  an unknown value), keyset `(name, id)`; with neither `limit` nor `cursor`
+  it returns the whole list (capped at 1000) and `meta.total` (the filtered
+  count) is always present.
 
 ## 10. Documentation
 

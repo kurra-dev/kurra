@@ -4860,6 +4860,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "Only mirrors referencing this upstream credential",
+                        "name": "upstream_credential_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
                         "name": "cursor",
                         "in": "query"
@@ -13408,7 +13414,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:read` permission on `tenant_id`. Secrets are never included.",
+                "description": "Requires the `credentials:read` permission on `tenant_id`. Secrets are never included.\nEach credential carries `registries` (every registry referencing it, any state) and\n`used_by_count` (the active ones), computed with one query for the whole page.\nOrdered by name, then id. With neither `limit` nor `cursor` the list is returned in one go\n(up to 1000 credentials); sending either pages it (default 50, max 200). `meta.total`\ncounts every credential matching `q` and `scheme`, whatever the page.",
                 "produces": [
                     "application/json"
                 ],
@@ -13426,13 +13432,34 @@
                     },
                     {
                         "type": "string",
+                        "description": "Case-insensitive substring of the name or description (literal: % and _ carry no meaning), at most 200 characters",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "basic",
+                                "bearer",
+                                "raw"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only these schemes; repeat the parameter or comma-separate",
+                        "name": "scheme",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
                         "name": "cursor",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "Page size (default 50, max 200)",
+                        "description": "Page size (default 50, max 200); sending it selects paged mode",
                         "name": "limit",
                         "in": "query"
                     }
@@ -13450,7 +13477,7 @@
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
+                                    "$ref": "#/definitions/UpstreamCredentialListMeta"
                                 }
                             }
                         }
@@ -13463,6 +13490,12 @@
                     },
                     "403": {
                         "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown scheme or an overlong q",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13614,7 +13647,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any\nregistry references the credential; the response lists their ids in `details`\n(`field: \"registry_id\"`).",
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any\nregistry references the credential, removed and purged ones included; the response lists\ntheir ids in `details` (`field: \"registry_id\"`, `message: <id>`). The error envelope has no\nstructured field beyond `details`, so the states are on the credential itself:\n`registries` on GET returns `{id, state}` for each.",
                 "produces": [
                     "application/json"
                 ],
@@ -13674,7 +13707,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:write` permission on `tenant_id`. Only the fields present\nchange; send `secret` to rotate it. Registries referencing the credential pick up the\nnew secret on their next upstream fetch.",
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Only the fields present\nchange; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other\nedit does not). Registries referencing the credential pick up the new secret on their\nnext upstream fetch.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13743,6 +13776,95 @@
                     },
                     "422": {
                         "description": "validation_error: no fields given, or an invalid value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id}/verify": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Sends one GET to the\n`upstream_url` of the named mirror with the credential applied the way an upstream\nfetch applies it, through the same SSRF-guarded transport (private addresses are refused\nunless the organisation allowlists them), 5 second timeout, redirects not followed.\nThe secret is never returned or logged. The result is a 200 even when the probe fails:\n`ok` is true for a 2xx or 3xx answer, `reachable` for any answer. Not a full test of an\nupstream that needs a token exchange first (such as a container registry): it sends the\ncredential directly. One verification per credential per 5 seconds (429 otherwise).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "upstream-credentials"
+                ],
+                "summary": "Verify an upstream credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Upstream credential ID",
+                        "name": "upstream_credential_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The mirror to probe",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/VerifyUpstreamCredentialRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/VerifyUpstreamCredentialResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: credential or registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: registry_id missing, or not a mirror with an http(s) upstream_url",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "rate_limited: verified too recently; carries Retry-After",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -22310,10 +22432,25 @@
                 "id": {
                     "type": "string"
                 },
+                "last_used_at": {
+                    "description": "LastUsedAt is when a real upstream fetch last applied the credential,\nto within a minute. Absent until the first use. Never set by Verify.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
+                "registries": {
+                    "description": "Registries lists every registry referencing the credential, in any\nstate (removed and purged ones still block deletion). Never nil in a\nresponse.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/UpstreamCredentialRegistryRef"
+                    }
+                },
                 "scheme": {
+                    "type": "string"
+                },
+                "secret_rotated_at": {
+                    "description": "SecretRotatedAt is when the secret was last set: creation, or the\nlast update that carried a secret. A rename or any other edit leaves\nit alone. Credentials that predate the column carry their created_at.",
                     "type": "string"
                 },
                 "tenant_id": {
@@ -22322,8 +22459,38 @@
                 "updated_at": {
                     "type": "string"
                 },
+                "used_by_count": {
+                    "description": "UsedByCount is how many of Registries are active.",
+                    "type": "integer"
+                },
                 "username": {
                     "description": "basic only; not secret",
+                    "type": "string"
+                }
+            }
+        },
+        "UpstreamCredentialListMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "total": {
+                    "description": "Total counts every credential matching the filters, whatever the page.",
+                    "type": "integer"
+                }
+            }
+        },
+        "UpstreamCredentialRegistryRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
                     "type": "string"
                 }
             }
@@ -22370,6 +22537,38 @@
                 },
                 "organization_id": {
                     "type": "string"
+                }
+            }
+        },
+        "VerifyUpstreamCredentialRequest": {
+            "type": "object",
+            "properties": {
+                "registry_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "VerifyUpstreamCredentialResponse": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string"
+                },
+                "message": {
+                    "description": "Message is a fixed, human-readable sentence. It never carries the\nsecret, the URL, or a raw network error.",
+                    "type": "string"
+                },
+                "ok": {
+                    "description": "OK is true when the upstream answered 2xx or 3xx with the credential\napplied.",
+                    "type": "boolean"
+                },
+                "reachable": {
+                    "description": "Reachable is true when the upstream answered at all, whatever the\nstatus.",
+                    "type": "boolean"
+                },
+                "status": {
+                    "description": "Status is the upstream's HTTP status; absent when it was not reached.",
+                    "type": "integer"
                 }
             }
         },

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,8 @@ type fakeUpstreamCredStore struct {
 	nextID int
 	// failWith, if set, is returned by every method (to exercise 500s).
 	failWith error
+	// lastFilter is the filter of the latest List call.
+	lastFilter upstreamcred.ListFilter
 }
 
 func newFakeUpstreamCredStore() *fakeUpstreamCredStore {
@@ -67,6 +70,7 @@ func (f *fakeUpstreamCredStore) Create(_ context.Context, tenantID string, in up
 	c := upstreamcred.Credential{
 		ID: fmt.Sprintf("cred-%d", f.nextID), TenantID: tenantID, Name: in.Name, Description: in.Description,
 		Scheme: in.Scheme, Username: in.Username, CreatedAt: now, UpdatedAt: now,
+		SecretRotatedAt: now, Registries: []upstreamcred.RegistryRef{},
 	}
 	f.rows[c.ID] = upstreamcred.Resolved{Credential: c, Secret: in.Secret}
 	return c, nil
@@ -102,12 +106,43 @@ func (f *fakeUpstreamCredStore) List(_ context.Context, tenantID string, filter 
 	if filter.Cursor == "bad" {
 		return upstreamcred.Page{}, pagination.ErrInvalidCursor
 	}
+	f.lastFilter = filter
 	var page upstreamcred.Page
 	for i := 1; i <= f.nextID; i++ {
 		if r, ok := f.get(tenantID, fmt.Sprintf("cred-%d", i)); ok {
 			page.Records = append(page.Records, r.Credential)
 		}
 	}
+	// Plumbing check only: the real store's semantics are tested against
+	// Postgres. Here: q is a name substring, schemes filter, name keyset.
+	var kept []upstreamcred.Credential
+	for _, c := range page.Records {
+		if filter.Q != "" && !strings.Contains(strings.ToLower(c.Name), strings.ToLower(filter.Q)) {
+			continue
+		}
+		if len(filter.Schemes) > 0 && !slices.Contains(filter.Schemes, c.Scheme) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	slices.SortFunc(kept, func(a, b upstreamcred.Credential) int { return strings.Compare(a.Name, b.Name) })
+	page.Total = len(kept)
+	if filter.Cursor != "" {
+		kept = slices.DeleteFunc(kept, func(c upstreamcred.Credential) bool { return c.Name <= filter.Cursor })
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if filter.All {
+		limit = upstreamcred.AllCap
+	}
+	if len(kept) > limit {
+		kept = kept[:limit]
+		page.HasMore = true
+		page.NextCursor = kept[len(kept)-1].Name
+	}
+	page.Records = kept
 	return page, nil
 }
 
@@ -138,6 +173,7 @@ func (f *fakeUpstreamCredStore) Update(_ context.Context, tenantID, id string, u
 			return upstreamcred.Credential{}, err
 		}
 		r.Secret = *u.Secret
+		r.SecretRotatedAt = time.Now()
 	}
 	if err := upstreamcred.Validate(r.Name, r.Description, r.Scheme, r.Username); err != nil {
 		return upstreamcred.Credential{}, err
@@ -183,6 +219,7 @@ const testSecret = "tok-SUPER-SECRET-value-123"
 type upstreamCredEnv struct {
 	router http.Handler
 	store  *fakeUpstreamCredStore
+	regs   *fakeRegistryStore
 	audit  *recordingAuditStore
 	logs   *bytes.Buffer
 }
@@ -193,7 +230,7 @@ func newUpstreamCredEnv(t *testing.T) *upstreamCredEnv {
 	t.Helper()
 	tokens := newFakeTokenStore()
 	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
-		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
+		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
 
@@ -203,11 +240,13 @@ func newUpstreamCredEnv(t *testing.T) *upstreamCredEnv {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	store := newFakeUpstreamCredStore()
+	regs := newFakeRegistryStore()
 	auditLogger, auditStore := newRecordingAudit()
 	deps := Deps{
 		Tokens:              tokens,
 		PermissionResolver:  NewPermissionResolver(rbactest.NewStore(), nil),
 		UpstreamCredentials: store,
+		Registries:          regs,
 		Audit:               auditLogger,
 
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
@@ -216,7 +255,7 @@ func newUpstreamCredEnv(t *testing.T) *upstreamCredEnv {
 		RateLimitDefaultBurst:       1000,
 		RateLimitDefaultConcurrency: 100,
 	}
-	return &upstreamCredEnv{router: NewRouter(deps), store: store, audit: auditStore, logs: logs}
+	return &upstreamCredEnv{router: NewRouter(deps), store: store, regs: regs, audit: auditStore, logs: logs}
 }
 
 func (e *upstreamCredEnv) do(method, path, token string, body any) *httptest.ResponseRecorder {

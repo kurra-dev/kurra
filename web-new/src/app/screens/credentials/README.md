@@ -22,14 +22,27 @@ Fields (`upstreamcred.Credential`, the whole response; the secret is write-only 
 
 - `id`, `tenant_id`, `name` (unique per tenant among live credentials, 1 to 100 characters after trimming), `description` (optional, at most
   500), `scheme`, `username` (basic only, at most 255, not secret), `created_at`, `updated_at`.
+- Newer servers add (all additive, so the page **feature-detects by the field being present** and works unchanged against an older server):
+  `secret_rotated_at` (set on create and by a PATCH that carries a `secret`; a rename never moves it; existing rows were backfilled from
+  `created_at`), `last_used_at` (absent until a real upstream fetch applies the credential; debounced to a minute, never set by Verify),
+  `registries` (`[{id, state}]`: every registry referencing it in any state, because removed and purged ones still block a delete) and
+  `used_by_count` (how many are active).
 - Schemes (`upstreamcred.Scheme*`): `basic` (HTTP Basic: username and secret, the secret is the password or token), `bearer`
   (`Authorization: Bearer <secret>`), `raw` (`Authorization: <secret>`, unprefixed, the Cargo convention).
 - Secret: required on create, at most 8192 characters, no other rule (no complexity, no format check; credentials are issued by the upstream).
 
 ### Endpoints and gates
 
-- `GET /tenants/{t}/upstream-credentials` (`credentials:read`): cursor page, 50 by default, 200 at most. No server search, filter or sort.
-- `GET .../{id}` (`credentials:read`): one credential. Not needed by the page (the list has the same fields).
+- `GET /tenants/{t}/upstream-credentials` (`credentials:read`): the page sends `limit=200`. An older server pages by cursor (50 by default, 200 at
+  most) with no search, filter or sort. A newer one orders by name then id, accepts `q` (case-insensitive substring of name or description,
+  literal), `scheme` (repeatable or comma list, `422` on a bad value) and `limit`/`cursor` keyset paging, and always sends `meta.total` (the
+  filtered count). With neither `limit` nor `cursor` it returns everything (up to 1000).
+- `GET .../{id}` (`credentials:read`): one credential. Used only for a deep link to one a paged list has not reached yet.
+- `POST .../{id}/verify` (newer servers, `credentials:write`, audited `upstream_credential.verify`): body `{registry_id}` (an active mirror of the
+  tenant). The server sends one GET to the mirror's upstream with the credential applied, through the same SSRF-guarded transport as a fetch (private
+  addresses refused unless the organisation allowlists them), 5 seconds, redirects not followed; one check per credential per 5 seconds (`429`).
+  Answers `200 {ok, status?, reachable, message, checked_at}` even when the probe fails; `message` is a fixed sentence (never the secret, the URL or a
+  raw network error). `404` for an unknown credential or registry, `422` for a registry that is not a mirror with an http(s) upstream.
 - `POST` (`credentials:write`, audited `upstream_credential.create` with id, name and scheme, never the secret): `201` with the credential.
   `409` field `name` ("already in use"), `422` with `details[{field, message}]` for `name`, `description`, `scheme`, `username`, `secret`,
   `400` for a malformed body. The error message is `"<field> <message>"`, never the value.
@@ -39,28 +52,43 @@ Fields (`upstreamcred.Credential`, the whole response; the secret is write-only 
   the credential is gone.
 - `DELETE .../{id}` (`credentials:write`, audited `upstream_credential.delete`): `204`. A soft delete that discards the secret. **`409` while any
   registry references it**, including removed registries (restoring one must not find its credential gone); `details` carry
-  `{field: "registry_id", message: <id>}` for each. `404` when gone.
-- Not in the API (so not on the page): a test or verify call (no way to check that a secret works), last-used time, a rotation timestamp other than
-  `updated_at` (which also moves on a rename), a quota on credentials, search or sort, a usage count, bulk operations, an export, and a way to
-  list the registries that use a credential (derived client-side, below).
+  `{field: "registry_id", message: <id>}` for each (the error envelope has no structured field beyond `details`, so the states of those registries
+  are not in the error; the dialog takes them from the credential's own `registries`). `404` when gone.
+- Not in the API (so not on the page): a quota on credentials, a server sort other than name, bulk operations, an export. Against an **older
+  server** also: verify, last-used time, a rotation time other than `updated_at` (which a rename moves), usage on the credential (derived
+  client-side, below) and server-side `q`/`scheme`.
 - Permissions: read `credentials:read`, write `credentials:write` (separate, so a read-only role sees the list and every action is unavailable
-  with the permission named, G-48/G-49). A viewer needs `upstreams:read` as well to see which mirrors use each credential.
+  with the permission named, G-48/G-49). With a newer server `credentials:read` alone shows which mirrors use each credential (the usage is on the
+  credential: ids and states only); `upstreams:read` additionally names the active ones and makes the names links. Against an older server a viewer
+  needs `upstreams:read` for the usage.
 
 ### How mirrors reference credentials
 
 `POST/PATCH /registries` take `upstream_credential_id` (empty string on PATCH detaches); the id must be a credential of this tenant (`422` on
 that field otherwise). Hosted registries have none. The Mirrors page's Add and Edit dialogs offer the tenant's credentials and link here.
-The **Used by** relation is derived from the registries list (`GET /registries?kind=mirror&state=...`, `upstreams:read`): all three states are
-read because the server's delete check counts removed and purged registries too. Without `upstreams:read` the usage is unknown (shown as an en
-dash with "Requires upstreams:read"), and Delete falls back to the server's `409`.
+The **Used by** relation comes from the credential's `registries` when the server sends it (every state, because the server's delete check counts
+removed and purged registries too). The page then asks only for the active mirrors (one list, `upstreams:read`), to put names and ecosystems on the
+ids; a removed or purged one, or any mirror without `upstreams:read`, is shown as "Mirror <first 8 characters of the id>" (with its state), as plain
+text when the person cannot open mirrors. **Fallback for an older server** (the field is absent on the credentials): derived from the registries list
+(`GET /registries?kind=mirror&state=...`, `upstreams:read`) in all three states; without `upstreams:read` the usage is unknown (an en dash with
+"Requires upstreams:read") and Delete falls back to the server's `409`.
 
 ### Views and actions the page has
 
 1. **Ledger** of every credential: name, scheme, username, used by (mirror links), created, updated, row menu. Search (name, description,
    username, scheme, the names of the mirrors using it), a Scheme filter (basic, bearer, raw) and a Use filter (in use, unused; only when the usage
    is known), sort by name (default), scheme, used by, updated, created. All of it in the URL.
+   Newer servers: two optional columns, "Secret rotated" and "Last used" ("Never used"), hidden by default (priority 3, the column chooser shows them).
+   **Paged list** (a newer server whose list needs more than one page of 200): `q` and `scheme` go to the server (the search then covers name and
+   description only, said by the placeholder), "Showing N of M" and a Load more button follow the table, and a sort other than name ascending or
+   the Use filter reads every remaining page first so the order is true. Anything that fits in one page, and any older server, is filtered here as
+   before.
 2. **Inspector** (`?credential=<id>`): facts (scheme, username, description, the secret's state, used by with a link per mirror and its lifecycle
-   state, created, updated, id with a copy control) and the actions Rotate secret, Edit, Delete.
+   state, created, updated, id with a copy control) and the actions Rotate secret, Edit, Delete. Newer servers add "Secret rotated", "Last used"
+   (or "Never used"; checking does not count) and **Verify**: with several active mirrors using the credential the person picks which (radio
+   group), with none using it any active mirror they can list is offered; the result is inline (accepted, not accepted with the HTTP status,
+   unreachable) and announced politely, in the server's fixed sentence; our own wording for a refusal (`429`, `404`, `422`). Unavailable with
+   "Requires credentials:write". Never shows or sends anything of the secret.
 3. **Add credential** (`?new=add`, `credentials:write`): name, description, scheme, username (basic only), secret. Server errors land on the field
    they name (`409` name, `422` details by field).
 4. **Edit** (`?edit=<id>`): name, description, scheme, username. Only changed fields are sent. The secret is not part of Edit.
@@ -87,7 +115,8 @@ dash with "Requires upstreams:read"), and Delete falls back to the server's `409
 
 - Delete: typed name, states the effect and the count of mirrors (none, when it gets that far) and that the secret is discarded for good.
 - Rotate and Edit are not destructive: no confirmation, a toast on success. Rotation is irreversible (the old secret is gone) and the dialog says so.
-- Audit: the server records `upstream_credential.create|update|delete` (rotation is `update` with `secret_rotated=true`). The page links nothing to
+- Audit: the server records `upstream_credential.create|update|delete|verify` (rotation is `update` with `secret_rotated=true`; verify records ids and
+  the outcome, never the URL or the secret). The page links nothing to
   Activity today; the dialogs say "Recorded in the audit log".
 
 ### Kept, changed, dropped against the old page
@@ -118,5 +147,7 @@ on a pathname change, OVS-16): `?credential=<id>`, `?new=add`, `?edit=<id>`, `?r
 
 ## Tests
 
-`credentials.test.tsx` (mocked fetch, no router), `credentials-model.test.ts`, `e2e/app/credentials.spec.ts` with `e2e/app/fixtures/credentials.ts`
-(axe in light and dark), the shell spec and `nav.test.ts` for the nav item.
+`credentials.test.tsx` (mocked fetch, no router; the older server), `credentials-newserver.test.tsx` (usage, rotation, last use, verify, server
+filters and paging, the delete refusal; the stub's `credsNew`, `credsPageSize` and `verifyAnswer` options), `credentials-model.test.ts`,
+`e2e/app/credentials.spec.ts` with `e2e/app/fixtures/credentials.ts` (older server by default, `newer: true` for the newer one; axe in light and
+dark for both), the shell spec and `nav.test.ts` for the nav item.
