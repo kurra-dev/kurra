@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
@@ -6,6 +7,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   usePurgeRegistry,
   useRemoveRegistry,
@@ -13,12 +15,9 @@ import {
 import type { Registry } from "../../lib/types-registries";
 import { clientUrl } from "./registry-model";
 import {
-  registryCommonMessages as t,
+  useRegistryCommonMessages,
   type Noun,
 } from "./registry-common.messages";
-
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : t.reasonFallback;
 
 interface DialogProps {
   registry: Registry;
@@ -31,8 +30,8 @@ interface DialogProps {
 }
 
 /**
- * Removing is a soft delete: it cuts clients off at once (so a typed confirmation, G-57) but it can be undone for the
- * retention period, which the dialog states in days. Nothing is purged until the retention ends.
+ * Removing cuts clients off at once (so a typed confirmation) but it can be undone for the retention period, which the
+ * dialog states in days. Nothing is purged until the retention ends.
  */
 export function RemoveRegistryDialog({
   registry,
@@ -43,6 +42,8 @@ export function RemoveRegistryDialog({
   onClose,
   onDone,
 }: DialogProps) {
+  const t = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
   const toast = useToast();
   const remove = useRemoveRegistry(tenantId);
   const [error, setError] = useState<ReactNode>(null);
@@ -56,11 +57,25 @@ export function RemoveRegistryDialog({
       title={t.removeTitle(name)}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
       effect={
-        <>
-          {t.removeEffectBefore(noun)}
-          <ConfirmName className="font-semibold">{name}</ConfirmName>
-          {t.removeEffectAfter}
-        </>
+        noun === "mirror" ? (
+          <Trans
+            id="registry-common.remove-effect-mirror"
+            comment="Effect line in the dialog that removes a mirror. The bold part is the mirror name, which the person types to confirm."
+          >
+            This removes the mirror{" "}
+            <ConfirmName className="font-semibold">{name}</ConfirmName>. It
+            stops serving at once.
+          </Trans>
+        ) : (
+          <Trans
+            id="registry-common.remove-effect-hosted"
+            comment="Effect line in the dialog that removes a hosted registry. The bold part is the registry name, which the person types to confirm."
+          >
+            This removes the hosted registry{" "}
+            <ConfirmName className="font-semibold">{name}</ConfirmName>. It
+            stops serving at once.
+          </Trans>
+        )
       }
       consequences={[
         t.removeConsequenceRestore(registry.retention_days),
@@ -83,7 +98,7 @@ export function RemoveRegistryDialog({
           </InlineAlert>
         ) : null
       }
-      onError={(e) => setError(t.removeFailed(name, reasonOf(e)))}
+      onError={(e) => setError(t.removeFailed(name, describe(e).reason))}
       onConfirm={async () => {
         await remove.mutateAsync(registry.id);
         toast.success(t.removed(name, registry.retention_days));
@@ -102,6 +117,8 @@ export function PurgeRegistryDialog({
   onClose,
   onDone,
 }: DialogProps) {
+  const t = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
   const toast = useToast();
   const purge = usePurgeRegistry(tenantId);
   const [error, setError] = useState<ReactNode>(null);
@@ -115,11 +132,14 @@ export function PurgeRegistryDialog({
       title={t.purgeTitle(name)}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
       effect={
-        <>
-          {t.purgeEffectBefore}
-          <ConfirmName className="font-semibold">{name}</ConfirmName>
-          {t.purgeEffectAfter}
-        </>
+        <Trans
+          id="registry-common.purge-effect"
+          comment="Effect line in the dialog that purges a registry. The bold part is the registry name, which the person types to confirm."
+        >
+          This permanently deletes everything stored for{" "}
+          <ConfirmName className="font-semibold">{name}</ConfirmName>. You can’t
+          undo this.
+        </Trans>
       }
       consequences={[
         registry.kind === "hosted"
@@ -150,7 +170,7 @@ export function PurgeRegistryDialog({
             name,
             e instanceof APIError && e.status === 501
               ? t.purgeNotSupported
-              : reasonOf(e),
+              : describe(e).reason,
           ),
         )
       }

@@ -193,6 +193,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
           ok: true,
           status: 200,
           reachable: true,
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- fake server response in a test double
           message: "The upstream accepted the credential.",
           checked_at: "2026-04-02T10:00:00Z",
         })

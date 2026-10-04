@@ -1,5 +1,7 @@
 // Rules shared by Registry > Mirrors and Registry > Hosted: addressing, URLs, lifecycle and the validation the server
 // repeats (internal/registries: slug.go, registries.go; internal/api/registries.go). The server stays the authority.
+import { t } from "@lingui/core/macro";
+
 import type {
   CredentialScheme,
   Registry,
@@ -135,17 +137,49 @@ export const isPurgeable = (registry: Registry) =>
 
 export const isDefaultMirror = (registry: Registry) => !!registry.seed_key;
 
-const SCHEME: Record<CredentialScheme, string> = {
-  basic: "Basic",
-  bearer: "Bearer",
-  raw: "Raw header",
-};
+/** The type of an upstream credential, resolved when called so it follows the active locale. */
+export function schemeLabel(scheme: CredentialScheme): string {
+  switch (scheme) {
+    case "basic":
+      return t({
+        id: "registry-common.credential-type-basic",
+        message: "Basic",
+        comment:
+          "Type of an upstream credential: HTTP Basic authentication with a username and secret.",
+      });
+    case "bearer":
+      return t({
+        id: "registry-common.credential-type-bearer",
+        message: "Bearer",
+        comment:
+          "Type of an upstream credential: a bearer token sent in the Authorization header.",
+      });
+    default:
+      return t({
+        id: "registry-common.credential-type-raw",
+        message: "Raw",
+        comment:
+          "Type of an upstream credential: a value sent as the whole Authorization header.",
+      });
+  }
+}
 
-/** "ci-bot (Basic, ci)": the credential's name and how it signs in. Never a secret. */
+/** "ci-bot (Basic, ci)": the upstream credential's name and how it authenticates. Never a secret. */
 export function credentialLabel(c: UpstreamCredential): string {
+  const scheme = schemeLabel(c.scheme);
   return c.username
-    ? `${c.name} (${SCHEME[c.scheme]}, ${c.username})`
-    : `${c.name} (${SCHEME[c.scheme]})`;
+    ? t({
+        id: "registry-common.credential-label-user",
+        message: `${{ name: c.name }} (${{ scheme }}, ${{ username: c.username }})`,
+        comment:
+          "Name of an upstream credential in a list. Placeholders: the credential name, its type (Basic, Bearer or Raw) and the username it uses.",
+      })
+    : t({
+        id: "registry-common.credential-label",
+        message: `${{ name: c.name }} (${{ scheme }})`,
+        comment:
+          "Name of an upstream credential in a list. Placeholders: the credential name and its type (Basic, Bearer or Raw).",
+      });
 }
 
 export function credentialsById(
