@@ -1,4 +1,4 @@
-import { createRef, useState } from "react";
+import { createRef, useState, type ReactNode } from "react";
 import {
   act,
   fireEvent,
@@ -9,12 +9,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { mockResizeObserver } from "@/test/resize-observer";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   LensSwitcher,
-  lensSwitcherMessages,
+  useLensSwitcherMessages,
   useLens,
   type LensId,
   type LensOption,
@@ -236,16 +238,14 @@ describe("lens-switcher", () => {
     await user.click(radios()[2]!);
     expect(spy).toHaveBeenCalledWith("timeline");
     await waitFor(() =>
-      expect(polite()).toHaveTextContent(
-        "Timeline, selected. Selection cleared",
-      ),
+      expect(polite()).toHaveTextContent("Timeline view. Selection cleared"),
     );
   });
 
   it("V5 LNS-03 [unit] with no selection the clear is not announced", async () => {
     const { user } = renderWithProviders(<Host />);
     await user.click(radios()[1]!);
-    await waitFor(() => expect(polite()).toHaveTextContent("Table, selected"));
+    await waitFor(() => expect(polite()).toHaveTextContent("Table view"));
     expect(polite()).not.toHaveTextContent("Selection cleared");
   });
 
@@ -280,11 +280,20 @@ describe("lens-switcher", () => {
   });
 
   it("V5 LNS-03 [unit] the count message is plural aware", () => {
-    expect(lensSwitcherMessages.resultCountAnnouncement(12)).toBe("12 events");
-    expect(lensSwitcherMessages.resultCountAnnouncement(1)).toBe("1 event");
-    expect(lensSwitcherMessages.resultCountAnnouncement(1204)).toBe(
-      "1,204 events",
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AppProviders>{children}</AppProviders>
     );
+    const { result } = renderHook(() => useLensSwitcherMessages(), { wrapper });
+    const m = result.current;
+    expect(m.resultCountAnnouncement(12)).toBe("12 events");
+    expect(m.resultCountAnnouncement(1)).toBe("1 event");
+    expect(m.resultCountAnnouncement(1204)).toBe("1,204 events");
+  });
+
+  it("V5 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(<Host />, { locale: "en-XA" });
+    await screen.findAllByRole("radio");
+    expect(untranslatedText(container)).toEqual([]);
   });
 
   it("V6 CC-27 G-49 [unit][axe] an unavailable lens is focusable, aria-disabled, not selectable, with a reason tooltip", async () => {
