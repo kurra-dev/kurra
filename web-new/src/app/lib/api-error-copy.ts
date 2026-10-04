@@ -62,7 +62,9 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
             return t({
               id: "api-error.quota-exceeded",
               message:
-                "Your plan limit is reached. Remove something you no longer need, or ask an organization owner about your plan.",
+                "Your plan doesn’t include this, or its limit is reached. Ask an organization owner about your plan.",
+              comment:
+                "The API uses one error code for a plan that lacks a feature and for a plan limit that is used up.",
             });
           case "not_found":
             return t({
