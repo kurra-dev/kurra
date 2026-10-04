@@ -38,7 +38,7 @@ export const searchApi = {
   credentials: (tenantID: string) =>
     request<{ data: CredentialRow[] }>(
       "GET",
-      `/api/v1/tenants/${tenantID}/credentials`,
+      `/api/v1/tenants/${tenantID}/upstream-credentials`,
     ).then(unwrap),
   tokens: (tenantID: string) =>
     request<{ data: TokenRow[] }>(

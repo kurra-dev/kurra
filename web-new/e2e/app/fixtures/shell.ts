@@ -83,6 +83,7 @@ export const entitlementsAll = {
   private_network_allowlist: false,
   audit_export: true,
   workload_identity: true,
+  hosted_registry: true,
 };
 
 export const entitlementsCore = {
@@ -167,12 +168,15 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       if (/\/tenants\/[^/]+\/bucket$/.test(p)) {
         return json({ tenant_id: "t1", bucket: "kurra-cache" });
       }
-      if (/\/tenants\/[^/]+\/upstreams$/.test(p))
-        return json({ data: rows(3) });
-      if (/\/tenants\/[^/]+\/apt-upstreams$/.test(p)) {
-        return json({ data: rows(1) });
+      // The unified registries list: four mirrors and one hosted registry (the menu counts).
+      if (/\/tenants\/[^/]+\/registries$/.test(p)) {
+        const hosted = url.searchParams.get("kind") === "hosted";
+        return json({
+          data: rows(hosted ? 1 : 4),
+          meta: { has_more: false },
+        });
       }
-      if (/\/tenants\/[^/]+\/credentials$/.test(p))
+      if (/\/tenants\/[^/]+\/upstream-credentials$/.test(p))
         return json({ data: rows(2) });
       if (/\/tenants\/[^/]+\/users$/.test(p)) {
         return json({ data: rows(24), meta: { has_more: false } });

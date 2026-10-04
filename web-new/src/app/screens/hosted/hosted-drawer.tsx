@@ -1,0 +1,290 @@
+import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
+import { CodeBlock } from "@/components/code-block";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/drawer";
+import { EcosystemTile } from "@/components/ecosystem-tile";
+import { InlineAlert } from "@/components/inline-alert";
+
+import { Timestamp } from "../../lib/timestamp";
+import type { Registry } from "../../lib/types-registries";
+import { tileProps } from "../package-detail/ecosystem";
+import {
+  clientUrl,
+  daysToRestore,
+  isPurgeable,
+  isRestorable,
+  retentionEnd,
+  settingEntries,
+} from "../registry-common/registry-model";
+import { RegistryStatusIcon } from "../registry-common/registry-status";
+import { statusText } from "../registry-common/status-text";
+import { NATIVE_PUBLISH, snippetTabs } from "../registry-common/snippets";
+import { hostedMessages as t } from "./hosted.messages";
+import { ReservationsSection } from "./reservations-section";
+
+export interface HostedDrawerProps {
+  registry: Registry;
+  tenantId: string;
+  tenantName: string;
+  zone: string;
+  now: Date;
+  /** This origin: the gateway and admin API host. */
+  origin: string;
+  /** The tenant's bucket name when known. */
+  bucket: string | undefined;
+  /** undefined while the plan loads. */
+  licensed: boolean | undefined;
+  canAdmin: boolean;
+  canHardDelete: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  onRestore: () => void;
+  onPurge: () => void;
+}
+
+/**
+ * One hosted registry, inspected beside the list (DRW-08): where to publish and install (per-ecosystem snippets), the guard
+ * rules (strict mode and reserved names), where its content is stored, and its lifecycle. Edit, Remove, Restore and Purge are
+ * here and in the row menu.
+ */
+export function HostedDrawer({
+  registry,
+  tenantId,
+  tenantName,
+  zone,
+  now,
+  origin,
+  bucket,
+  licensed,
+  canAdmin,
+  canHardDelete,
+  onClose,
+  onEdit,
+  onRemove,
+  onRestore,
+  onPurge,
+}: HostedDrawerProps) {
+  const url = clientUrl(registry, origin);
+  const settings = settingEntries(registry);
+  const restorable = isRestorable(registry, now);
+  const end = retentionEnd(registry);
+  const strict = registry.strict_mode ?? true;
+  const adminGate = canAdmin ? {} : { unavailable: { reason: t.needsAdmin } };
+  const tabs = snippetTabs({ registry, origin, tenantId });
+  const nativePublish = NATIVE_PUBLISH.has(registry.ecosystem);
+  return (
+    <Drawer
+      variant="inspector"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DrawerContent data-slot="hosted-drawer">
+        <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
+          <DrawerTitle>{registry.display_name}</DrawerTitle>
+          <DrawerDescription>{t.drawerDescription}</DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody>
+          <div className="grid gap-6">
+            {registry.state === "removed" ? (
+              <InlineAlert
+                tone="warning"
+                insertion="static"
+                {...(restorable
+                  ? { action: { label: t.restoreLabel, onClick: onRestore } }
+                  : {})}
+              >
+                {restorable
+                  ? t.removedBanner(daysToRestore(registry, now))
+                  : t.removedExpiredBanner}
+              </InlineAlert>
+            ) : null}
+            {registry.state === "purged" ? (
+              <InlineAlert tone="info" insertion="static">
+                {t.purgedBanner}
+              </InlineAlert>
+            ) : null}
+            {registry.warnings?.length ? (
+              <InlineAlert
+                tone="warning"
+                insertion="static"
+                title={t.warningsTitle}
+              >
+                <ul className="m-0 grid list-none gap-1 p-0">
+                  {registry.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </InlineAlert>
+            ) : null}
+
+            <DescriptionList variant="stacked">
+              <DescriptionListItem term={t.factStatus}>
+                <span className="flex items-center gap-2">
+                  <RegistryStatusIcon registry={registry} now={now} />
+                  <span>{statusText(registry, now)}</span>
+                </span>
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factEcosystem}>
+                <EcosystemTile
+                  {...tileProps(registry.ecosystem)}
+                  variant="named"
+                  size="sm"
+                />
+              </DescriptionListItem>
+              <DescriptionListItem
+                term={t.factAddress}
+                mono
+                copy={{ value: url, label: t.copyAddress }}
+              >
+                {url}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factStrict}>
+                <span className="grid gap-1">
+                  <span>{strict ? t.strictOn : t.strictOff}</span>
+                  <span className="text-small text-fg-muted">
+                    {strict ? t.strictOnDetail : t.strictOffDetail}
+                  </span>
+                </span>
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factRetention}>
+                {t.retentionValue(registry.retention_days)}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factStorage} mono>
+                {t.storagePrefix(bucket, registry.id)}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factSlug} mono>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{registry.slug}</span>
+                  <span className="font-sans text-small text-fg-muted">
+                    {t.slugNote}
+                  </span>
+                </span>
+              </DescriptionListItem>
+              {settings.length > 0 ? (
+                <DescriptionListItem term={t.factSettings} mono>
+                  <span className="grid gap-0.5">
+                    {settings.map(([k, v]) => (
+                      <span key={k}>{t.settingValue(k, v)}</span>
+                    ))}
+                  </span>
+                </DescriptionListItem>
+              ) : null}
+              <DescriptionListItem term={t.factCreated}>
+                <Timestamp iso={registry.created_at} timeZone={zone} />
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factUpdated}>
+                <Timestamp iso={registry.updated_at} timeZone={zone} />
+              </DescriptionListItem>
+              {registry.deleted_at ? (
+                <DescriptionListItem term={t.factRemoved}>
+                  <Timestamp iso={registry.deleted_at} timeZone={zone} />
+                  {end && registry.state === "removed" ? (
+                    <span className="ml-2 text-small text-fg-muted">
+                      {t.restorableUntil}{" "}
+                      <Timestamp iso={end.toISOString()} timeZone={zone} />
+                    </span>
+                  ) : null}
+                </DescriptionListItem>
+              ) : null}
+              <DescriptionListItem
+                term={t.factId}
+                mono
+                copy={{ value: registry.id, label: t.copyId }}
+              >
+                {registry.id}
+              </DescriptionListItem>
+            </DescriptionList>
+
+            {registry.state === "active" ? (
+              <section className="grid gap-2" aria-labelledby="hosted-connect">
+                <h3
+                  id="hosted-connect"
+                  className="m-0 text-body-strong text-fg-default"
+                >
+                  {t.connectTitle}
+                </h3>
+                <CodeBlock
+                  variant="tabbed"
+                  tabs={tabs}
+                  tabsLabel={t.connectLabel}
+                  lineNumbers="off"
+                />
+                <p className="m-0 text-small text-fg-muted">{t.connectNote}</p>
+                {!nativePublish ? (
+                  <p className="m-0 text-small text-fg-muted">
+                    {t.connectUploadNote}
+                  </p>
+                ) : null}
+                {strict ? (
+                  <p className="m-0 text-small text-fg-muted">
+                    {t.connectStrictNote}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            <ReservationsSection
+              registry={registry}
+              tenantId={tenantId}
+              canAdmin={canAdmin}
+              licensed={licensed}
+            />
+          </div>
+        </DrawerBody>
+        <DrawerFooter>
+          {registry.state === "active" ? (
+            <>
+              <Button
+                variant="danger"
+                aria-haspopup="dialog"
+                onClick={onRemove}
+                {...adminGate}
+              >
+                {t.removeAction}
+              </Button>
+              <Button aria-haspopup="dialog" onClick={onEdit} {...adminGate}>
+                {t.editAction}
+              </Button>
+            </>
+          ) : null}
+          {registry.state === "removed" && restorable ? (
+            <Button onClick={onRestore} {...adminGate}>
+              {t.restoreLabel}
+            </Button>
+          ) : null}
+          {isPurgeable(registry) && registry.state === "removed" ? (
+            <Button
+              variant="danger"
+              aria-haspopup="dialog"
+              onClick={onPurge}
+              {...(canHardDelete
+                ? {}
+                : { unavailable: { reason: t.needsHardDelete } })}
+            >
+              {t.purgeAction}
+            </Button>
+          ) : null}
+          <DrawerClose asChild>
+            <Button>{t.closeDrawer}</Button>
+          </DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
+}

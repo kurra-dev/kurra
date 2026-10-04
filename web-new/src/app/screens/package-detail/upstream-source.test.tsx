@@ -109,15 +109,17 @@ describe("sourcePackageUrl", () => {
 });
 
 describe("upstream config and label", () => {
-  it("links a custom upstream to its configuration page, a well-known one to none", () => {
-    expect(upstreamConfigUrl(custom, "t1")).toBe(
-      `/dashboard-new/registry/upstreams?upstream=${custom.id}`,
+  it("links any upstream with a registry id to its mirror, a built-in public registry (no id) to none", () => {
+    expect(upstreamConfigUrl(custom)).toBe(
+      `/dashboard-new/registry/mirrors?mirror=${custom.id}`,
     );
-    expect(upstreamConfigUrl({ ...custom, id: undefined }, "t1")).toBe(
-      "/dashboard/organization/tenants/t1",
+    // A mirror pointing at a public host is well-known and keeps its id.
+    expect(upstreamConfigUrl({ ...wk("registry-1.docker.io"), id: "m9" })).toBe(
+      "/dashboard-new/registry/mirrors?mirror=m9",
     );
-    expect(upstreamConfigUrl(wk("x"), "t1")).toBeUndefined();
-    expect(upstreamConfigUrl(undefined, "t1")).toBeUndefined();
+    expect(upstreamConfigUrl({ ...custom, id: undefined })).toBeUndefined();
+    expect(upstreamConfigUrl(wk("x"))).toBeUndefined();
+    expect(upstreamConfigUrl(undefined)).toBeUndefined();
   });
   it("shows name and host", () => {
     expect(upstreamLabel(wk("pypi.org", "PyPI"))).toBe("PyPI (pypi.org)");
@@ -145,17 +147,25 @@ describe("UpstreamFact and SourceLink", () => {
     expect(a.getAttribute("rel")).toContain("noopener");
     expect(a).toHaveTextContent("npm Registry (registry.npmjs.org)");
   });
-  it("custom: configured name and host, linked to its configuration page", () => {
+  it("custom: configured name and host, linked to its mirror", () => {
     fact("npm", custom);
-    const a = screen.getByRole("link", {
-      name: /Configure upstream Corp mirror/,
-    });
+    const a = screen.getByRole("link", { name: /Open mirror Corp mirror/ });
     expect(a).toHaveAttribute(
       "href",
-      `/dashboard-new/registry/upstreams?upstream=${custom.id}`,
+      `/dashboard-new/registry/mirrors?mirror=${custom.id}`,
     );
     expect(a).not.toHaveAttribute("target");
     expect(a).toHaveTextContent("Corp mirror (npm.corp.example)");
+  });
+  it("a mirror of a public registry: the package page and an Open mirror link", () => {
+    fact("docker", { ...wk("registry-1.docker.io", "Docker Hub"), id: "m9" });
+    expect(
+      screen.getByRole("link", { name: /left-pad on Docker Hub/ }),
+    ).toHaveAttribute("href", "https://hub.docker.com/_/left-pad");
+    expect(screen.getByRole("link", { name: /Open mirror Docker Hub/ })).toHaveAttribute(
+      "href",
+      "/dashboard-new/registry/mirrors?mirror=m9",
+    );
   });
   it("missing: says so, no link", () => {
     fact("npm", undefined);

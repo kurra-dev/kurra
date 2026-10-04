@@ -47,8 +47,8 @@ describe("shellCountQueries", () => {
       sections: ["registry", "compliance", "organization"],
       attention: true,
     });
-    expect(q.upstreams.queryKey).toEqual(["upstreams", "t1"]);
-    expect(q.aptUpstreams.queryKey).toEqual(["apt-upstreams", "t1"]);
+    expect(q.mirrors.queryKey).toEqual(["registries", "t1", "mirror", "active"]);
+    expect(q.hosted.queryKey).toEqual(["registries", "t1", "hosted", "active"]);
     expect(q.credentials.queryKey).toEqual(["credentials", "t1"]);
     // Under ["governance-overrides", tenant], so any governance write invalidates it (the count asks for the total only).
     expect(q.governance.queryKey).toEqual([
@@ -86,7 +86,7 @@ describe("shellCountQueries", () => {
           attention: false,
         }),
       ),
-    ).toEqual(["upstreams", "aptUpstreams", "credentials"]);
+    ).toEqual(["mirrors", "hosted", "credentials"]);
   });
 
   it("fetches nothing while the menu is not showing (closed drawer)", () => {

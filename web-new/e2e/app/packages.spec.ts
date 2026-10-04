@@ -32,7 +32,7 @@ test.describe("cold start (empty tenant)", () => {
   }) => {
     await mockApi(page, {
       packages: [],
-      credentials: [],
+      mirrors: [],
       tokens: [],
       bucket: "missing",
     });
@@ -53,10 +53,10 @@ test.describe("cold start (empty tenant)", () => {
     ).toHaveCount(0);
   });
 
-  test("progress follows credentials and tokens", async ({ page }) => {
+  test("progress follows mirrors and tokens", async ({ page }) => {
     await mockApi(page, {
       packages: [],
-      credentials: [{ id: "c", ecosystem: "npm" }],
+      mirrors: [{ id: "m", ecosystem: "npm" }],
       tokens: [{ id: "k", name: "ci" }],
     });
     await page.goto(BASE);
@@ -85,7 +85,7 @@ test.describe("cold start (empty tenant)", () => {
       await theme(page, mode);
       await mockApi(page, {
         packages: [],
-        credentials: [],
+        mirrors: [],
         tokens: [],
         bucket: "missing",
       });
@@ -533,7 +533,7 @@ test.describe("shots", () => {
         await page.setViewportSize({ width, height: 1000 });
         await mockApi(page, {
           packages: [],
-          credentials: [],
+          mirrors: [],
           tokens: [],
           bucket: "missing",
         });

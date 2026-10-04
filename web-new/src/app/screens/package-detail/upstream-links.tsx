@@ -37,21 +37,22 @@ export function SourceLink({
 
 /**
  * The Cached section's upstream row. Always present: a well-known registry by name and host (linked to the package's
- * page there when the ecosystem has one), a custom upstream by its configured name and host (linked to its
- * configuration page), or an honest "not recorded".
+ * page there when the ecosystem has one), a custom upstream by its configured name and host (a mirror: linked to its
+ * page under Registry > Mirrors), or an honest "not recorded". A mirror that points at a public host is well-known and
+ * also gets an "Open mirror" link.
  */
 export function UpstreamFact({
   ecosystem,
   name,
   upstream,
-  tenantId,
   version,
   ready = true,
 }: {
   ecosystem: string;
   name: string;
   upstream?: ArtifactUpstream;
-  tenantId: string;
+  /** Not needed since a custom upstream is a mirror with an id (no tenant-setting fallback); callers still pass it. */
+  tenantId?: string;
   version?: string;
   ready?: boolean;
 }) {
@@ -67,7 +68,7 @@ export function UpstreamFact({
   }
   const label = upstreamLabel(upstream);
   const source = sourcePackageUrl(ecosystem, name, upstream, version);
-  const config = upstreamConfigUrl(upstream, tenantId);
+  const config = upstreamConfigUrl(upstream);
   return (
     <DescriptionListItem term={t.upstream}>
       <span data-slot="upstream-source" data-well-known={upstream.well_known}>
@@ -76,12 +77,20 @@ export function UpstreamFact({
             {label}
           </Link>
         ) : config ? (
-          <Link href={config} aria-label={t.configureUpstream(upstream.name)}>
+          <Link href={config} aria-label={t.openMirror(upstream.name)}>
             {label}
           </Link>
         ) : (
           label
         )}
+        {source && config ? (
+          <>
+            {" "}
+            <Link href={config} aria-label={t.openMirror(upstream.name)}>
+              {t.openMirrorShort}
+            </Link>
+          </>
+        ) : null}
       </span>
     </DescriptionListItem>
   );

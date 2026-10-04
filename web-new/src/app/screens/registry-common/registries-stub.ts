@@ -1,0 +1,292 @@
+// A mocked registries API for the Mirrors and Hosted page tests: the unified list, create, patch, remove, restore and purge, the
+// credentials list, the mirror allowlist, reservations, the ever-hosted record and the bucket. State changes are applied to the
+// world, as the server would, so a test can follow a flow through a refetch.
+import { vi } from "vitest";
+
+import type {
+  AllowlistEntry,
+  EverHostedName,
+  Registry,
+  Reservation,
+  UpstreamCredential,
+} from "../../lib/types-registries";
+
+export const AT = "2026-03-01T10:00:00Z";
+
+export const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+export const failure = (
+  status: number,
+  code: string,
+  message: string,
+  details?: { field: string; message: string }[],
+) => json({ error: { code, message, details } }, status);
+
+/** A registry as the server returns it; override what a test cares about. */
+export function reg(over: Partial<Registry> & { id: string }): Registry {
+  const ecosystem = over.ecosystem ?? "npm";
+  const slug = over.slug ?? over.id;
+  const hostname =
+    ecosystem === "docker" || ecosystem === "terraform"
+      ? `${slug}.registry.test`
+      : undefined;
+  return {
+    tenant_id: "t1",
+    ecosystem,
+    kind: "mirror",
+    addressing: hostname ? "hostname" : "path",
+    slug,
+    display_name: slug,
+    ...(hostname ? { hostname } : {}),
+    settings: {},
+    retention_days: 30,
+    state: "active",
+    created_at: AT,
+    updated_at: AT,
+    ...over,
+  };
+}
+
+export interface RegistryWorld {
+  registries: Registry[];
+  credentials?: UpstreamCredential[];
+  entitlements?: Record<string, boolean>;
+  /** Answer the list of a state with this status instead of its rows. */
+  listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
+  credsStatus?: number;
+  postError?: () => Response;
+  patchError?: () => Response;
+  removeStatus?: number;
+  restoreError?: () => Response;
+  purgeError?: () => Response;
+  /** The bucket the tenant keeps hosted content in; `null` answers 404. */
+  bucket?: string | null;
+  /** The mirror allowlist: rows, or a status to answer instead (404 = not in this edition). */
+  allowlist?: AllowlistEntry[];
+  allowlistStatus?: number;
+  reservations?: Reservation[];
+  reservationsStrict?: boolean;
+  reserveError?: () => Response;
+  everHosted?: EverHostedName[];
+  everHostedStatus?: number;
+  /** The release needs `confirm=true` until it is given. */
+  releaseNeedsConfirm?: boolean;
+  /** Serve each state's list in pages of one to prove every page is read. */
+  paged?: boolean;
+}
+
+const idOf = (path: string, tail = "") => {
+  const m = path.match(
+    new RegExp(`^/api/v1/tenants/t1/registries/([^/]+)${tail}$`),
+  );
+  return m?.[1];
+};
+
+export function stubRegistriesApi(world: RegistryWorld) {
+  const find = (id: string | undefined) =>
+    world.registries.find((r) => r.id === id);
+  const fn = vi.fn(async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "http://x");
+    const method = init?.method ?? "GET";
+    const p = url.pathname;
+    const body = () => JSON.parse(String(init?.body ?? "{}"));
+
+    if (p === "/api/v1/organizations/o1/entitlements")
+      return json({
+        hosted_registry: true,
+        advanced_rbac: true,
+        private_network_allowlist: false,
+        ...world.entitlements,
+      });
+    if (p === "/api/v1/tenants/t1/upstream-credentials")
+      return world.credsStatus
+        ? failure(world.credsStatus, "forbidden", "no")
+        : json({ data: world.credentials ?? [], meta: { has_more: false } });
+    if (p === "/api/v1/tenants/t1/bucket")
+      return world.bucket === null
+        ? failure(404, "not_found", "none")
+        : json({ bucket: world.bucket ?? "kurra-data" });
+
+    if (p === "/api/v1/tenants/t1/registries") {
+      if (method === "POST") {
+        if (world.postError) return world.postError();
+        const b = body();
+        const created = reg({
+          id: "new-1",
+          ecosystem: b.ecosystem,
+          kind: b.kind,
+          slug: b.slug,
+          display_name: b.display_name || b.slug,
+          settings: b.settings ?? {},
+          retention_days: b.retention_days ?? 30,
+          ...(b.upstream_url ? { upstream_url: b.upstream_url } : {}),
+          ...(b.upstream_credential_id
+            ? { upstream_credential_id: b.upstream_credential_id }
+            : {}),
+          ...(b.kind === "hosted" ? { strict_mode: true } : {}),
+        });
+        world.registries.push(created);
+        return json(created, 201);
+      }
+      const kind = url.searchParams.get("kind");
+      const state = (url.searchParams.get("state") || "active") as
+        "active" | "removed" | "purged";
+      const status = world.listStatus?.[state];
+      if (status) return failure(status, "forbidden", "no");
+      const rows = world.registries.filter(
+        (r) => (!kind || r.kind === kind) && r.state === state,
+      );
+      if (world.paged) {
+        const cursor = url.searchParams.get("cursor");
+        return cursor
+          ? json({ data: rows.slice(1), meta: { has_more: false } })
+          : json({
+              data: rows.slice(0, 1),
+              meta: { has_more: rows.length > 1, next_cursor: "c2" },
+            });
+      }
+      return json({ data: rows, meta: { has_more: false } });
+    }
+
+    const restoreId = idOf(p, "/restore");
+    if (restoreId && method === "POST") {
+      if (world.restoreError) return world.restoreError();
+      const r = find(restoreId)!;
+      r.state = "active";
+      delete r.deleted_at;
+      return json(r);
+    }
+    const purgeId = idOf(p, "/purge");
+    if (purgeId && method === "POST") {
+      if (world.purgeError) return world.purgeError();
+      const r = find(purgeId)!;
+      r.state = "purged";
+      return json(r);
+    }
+
+    const allowId = idOf(p, "/access/allowlist");
+    if (allowId) {
+      if (world.allowlistStatus)
+        return failure(world.allowlistStatus, "not_found", "no");
+      world.allowlist ??= [];
+      if (method === "POST") {
+        const { cidr } = body();
+        if (!/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(cidr))
+          return failure(422, "validation_error", "cidr must be a valid CIDR", [
+            { field: "cidr", message: "must be a valid CIDR" },
+          ]);
+        const entry = { cidr, upstream_id: allowId };
+        world.allowlist.push(entry);
+        return json(entry, 201);
+      }
+      if (method === "DELETE") {
+        const cidr = url.searchParams.get("cidr");
+        world.allowlist = world.allowlist.filter((e) => e.cidr !== cidr);
+        return new Response(null, { status: 204 });
+      }
+      return json({ data: world.allowlist });
+    }
+
+    const resId = idOf(p, "/reservations");
+    if (resId) {
+      world.reservations ??= [];
+      if (method === "POST") {
+        if (world.reserveError) return world.reserveError();
+        const b = body();
+        const r: Reservation = {
+          id: `r${world.reservations.length + 1}`,
+          tenant_id: "t1",
+          registry_id: resId,
+          ecosystem: find(resId)?.ecosystem ?? "npm",
+          pattern: b.pattern,
+          normalized_pattern: b.pattern,
+          created_at: AT,
+          created_by: "u1",
+        };
+        world.reservations.push(r);
+        return json({ ...r, warnings: [] }, 201);
+      }
+      return json({
+        data: world.reservations,
+        strict_mode: world.reservationsStrict ?? true,
+      });
+    }
+    const resDel = p.match(
+      /^\/api\/v1\/tenants\/t1\/registries\/[^/]+\/reservations\/([^/]+)$/,
+    );
+    if (resDel && method === "DELETE") {
+      world.reservations = (world.reservations ?? []).filter(
+        (r) => r.id !== resDel[1],
+      );
+      return new Response(null, { status: 204 });
+    }
+
+    const rid = idOf(p);
+    if (rid) {
+      const r = find(rid);
+      if (!r) return failure(404, "not_found", "registry not found");
+      if (method === "PATCH") {
+        if (world.patchError) return world.patchError();
+        Object.assign(r, body());
+        return json(r);
+      }
+      if (method === "DELETE") {
+        if (world.removeStatus)
+          return failure(world.removeStatus, "internal_error", "boom");
+        r.state = "removed";
+        r.deleted_at = new Date().toISOString();
+        return new Response(null, { status: 204 });
+      }
+      return json(r);
+    }
+
+    if (p === "/api/v1/tenants/t1/ever-hosted") {
+      if (world.everHostedStatus)
+        return failure(world.everHostedStatus, "forbidden", "no");
+      world.everHosted ??= [];
+      if (method === "DELETE") {
+        const name = url.searchParams.get("name");
+        const ecosystem = url.searchParams.get("ecosystem");
+        if (
+          world.releaseNeedsConfirm &&
+          url.searchParams.get("confirm") !== "true"
+        )
+          return failure(409, "conflict", "versions may still be hosted", [
+            { field: "confirm", message: "required while versions may remain" },
+          ]);
+        world.everHosted = world.everHosted.filter(
+          (n) => !(n.name === name && n.ecosystem === ecosystem),
+        );
+        return new Response(null, { status: 204 });
+      }
+      return json({ data: world.everHosted, meta: { has_more: false } });
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+/** The JSON bodies of the calls made with `method` to `path`. */
+export const calls = (
+  fn: ReturnType<typeof stubRegistriesApi>,
+  method: string,
+  path: string,
+) =>
+  fn.mock.calls
+    .filter(
+      ([url, init]) =>
+        new URL(String(url), "http://x").pathname === path &&
+        ((init as RequestInit | undefined)?.method ?? "GET") === method,
+    )
+    .map(([, init]) =>
+      JSON.parse(String((init as RequestInit | undefined)?.body ?? "null")),
+    );
+
+/** The full URLs (path and query) of every call, for asserting a query string. */
+export const urls = (fn: ReturnType<typeof stubRegistriesApi>) =>
+  fn.mock.calls.map(([u]) => String(u));

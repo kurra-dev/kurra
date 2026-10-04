@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+
+import type { FormErrors } from "@/components/create-edit-form";
+import { Link } from "@/components/link";
+
+import { APIError } from "../../lib/api";
+import { createMessages as m } from "./create-copy";
+import { isPrivateNetworkRefusal } from "./registry-model";
+
+/**
+ * A server refusal of a create or an update, on the field it names: a `409` is the slug, a `422`'s details are their fields (the
+ * private-network refusal of the upstream URL with the rule in words and, when the person may change it, a link to organization
+ * settings). A quota refusal and anything unnamed stay in the summary.
+ */
+export function serverError(
+  error: unknown,
+  failed: (reason: string) => string,
+  allowlistHref: string | undefined,
+): { message: ReactNode; fields?: FormErrors } {
+  if (!(error instanceof APIError))
+    return {
+      message: failed(
+        error instanceof Error && error.message
+          ? error.message
+          : m.reasonFallback,
+      ),
+    };
+  if (error.status === 409)
+    return { message: failed(error.message), fields: { slug: m.slugTaken } };
+  if (error.status === 403 && error.code === "quota_exceeded")
+    return { message: m.quota(error.message) };
+  if (error.status === 422 && error.details?.length) {
+    const fields: Record<string, ReactNode> = {};
+    for (const d of error.details) {
+      switch (d.field) {
+        case "upstream_url":
+          fields[d.field] = isPrivateNetworkRefusal(d.message) ? (
+            <>
+              {m.privateNetwork}{" "}
+              {allowlistHref ? (
+                <Link href={allowlistHref}>{m.privateNetworkLink}</Link>
+              ) : (
+                m.privateNetworkPlain
+              )}
+            </>
+          ) : (
+            m.upstreamUrlInvalid
+          );
+          break;
+        case "upstream_credential_id":
+          fields[d.field] = m.credentialGone;
+          break;
+        case "retention_days":
+          fields[d.field] = m.retentionInvalid;
+          break;
+        case "ecosystem":
+        case "slug":
+        case "display_name":
+          fields[d.field] = d.message;
+          break;
+      }
+    }
+    return {
+      message: failed(error.message),
+      ...(Object.keys(fields).length ? { fields } : {}),
+    };
+  }
+  return { message: failed(error.message || m.reasonFallback) };
+}

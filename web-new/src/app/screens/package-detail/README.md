@@ -23,18 +23,18 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   inherited value"). Verdict glyphs stay reserved to verdict components (ICN-07).
 - **Upstream provenance.** The API returns `upstream {id?, name, host, well_known}` on the artifact summary and detail.
   `well_known` is decided server-side (`internal/api/artifact_upstream.go`): an ecosystem with one built-in registry
-  (npm, PyPI, Maven Central, crates.io, NuGet, Go proxy, RubyGems, Terraform) reports that registry unless the tenant
-  overrides it (only npm can, via the `npm_upstream_url` setting); a tenant upstream row (docker, helm, apt, composer,
-  rpm) is well-known only when its host is a public registry the server recognises (Docker Hub, GHCR, Quay,
-  Packagist), otherwise it is a custom upstream shown by its configured name. No `upstream` field means unknown.
+  (npm, PyPI, Maven Central, crates.io, NuGet, Go proxy, RubyGems, Terraform) reports that registry when the cached row
+  names no mirror (no `id`); a cached row that names a **mirror registry** (the old tenant upstream rows and the
+  `npm_upstream_url` setting are gone: every upstream is a mirror) reports it with the registry id, well-known only when
+  its host is a public registry the server recognises (Docker Hub, GHCR, Quay, Packagist), otherwise a custom upstream
+  shown by its configured name. No `upstream` field means unknown.
   `upstream-source.ts` holds the tested per-ecosystem package-page URL builder (`sourcePackageUrl`; no link for
-  unknown ecosystems, custom upstreams or a missing upstream) and the configuration link (`upstreamConfigUrl`).
+  unknown ecosystems, custom upstreams or a missing upstream) and the mirror link (`upstreamConfigUrl`: any upstream with an id).
   The header link and the Cached (Summary for multi-file, Cached for the rest) section's "Upstream" row open the
   registry page in a new tab (`rel=noopener`, external-link icon). The row always states the source: registry name and
-  host, the custom upstream's name and host, or "Not recorded". A custom upstream links to its page in this app by a
-  plain anchor (`/dashboard-new/registry/upstreams?upstream=<id>`, the Upstreams page with that upstream's drawer open; a custom
-  npm upstream, a tenant setting, still links to the old `/dashboard/organization/tenants/<id>`). Repoint
-  `tenantSettingsUrl` at the new page once ported.
+  host, the custom upstream's name and host, or "Not recorded". A mirror links to its page in this app by a
+  plain anchor (`/dashboard-new/registry/mirrors?mirror=<id>`, the Mirrors page with that mirror's drawer open); a
+  well-known mirror (a Docker Hub mirror) keeps its package-page link and gets an extra "Mirror" link beside it.
 - **Per-file downloads.** Every row of the Platforms/Files tables (and the Terraform SHASUMS/signature list) has its own
   icon button "Download <filename>" (`RowDownloadButton`, the table's `actions` column). It mints a presigned URL for
   that row's version and path (`artifacts/download`) and opens it in a new tab, so nothing is buffered in memory; the

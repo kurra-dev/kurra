@@ -91,10 +91,11 @@ test.describe("signed in", () => {
       const res = await page.request.get(h);
       expect(res.status(), h).toBe(200);
     }
-    await page.getByRole("link", { name: /^Upstreams/ }).click();
-    await page.waitForURL(/\/dashboard\/registry\/upstreams/);
+    // Credentials is not ported yet: it opens the old page (Mirrors and Hosted are in the new app).
+    await page.getByRole("link", { name: /^Credentials/ }).click();
+    await page.waitForURL(/\/dashboard\/registry\/credentials/);
     await settle(page);
-    await expect(page.locator("body")).toContainText(/upstream/i);
+    await expect(page.locator("body")).toContainText(/credential/i);
   });
 
   test("sign out", async ({ page }) => {

@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
+import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
 import type {
@@ -42,19 +43,11 @@ export const shellApi = {
     ).then(unwrap),
   entitlements: (orgId: string) =>
     request<Entitlements>("GET", `/api/v1/organizations/${orgId}/entitlements`),
-  upstreams: (tenantId: string) =>
-    request<{ data: IdRow[] }>("GET", tenantPath(tenantId, "upstreams")).then(
-      unwrap,
-    ),
-  aptUpstreams: (tenantId: string) =>
+  credentials: (tenantId: string) =>
     request<{ data: IdRow[] }>(
       "GET",
-      tenantPath(tenantId, "apt-upstreams"),
+      tenantPath(tenantId, "upstream-credentials"),
     ).then(unwrap),
-  credentials: (tenantId: string) =>
-    request<{ data: IdRow[] }>("GET", tenantPath(tenantId, "credentials")).then(
-      unwrap,
-    ),
   // One cursor page (contributing/api.md section 9); the server clamps limit to 200.
   users: (tenantId: string, cursor?: string) =>
     request<{ data: IdRow[]; meta: ListMeta }>(
@@ -158,8 +151,8 @@ export async function firstPageCount(
 const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
 
 /**
- * The count queries the menu needs now. Lists that pages already load (upstreams, credentials, governance,
- * organization tenants) reuse web/'s query keys and fetchers, so a page load and a count share one request (Governance is the exception: its count asks the server for just the total);
+ * The count queries the menu needs now. Lists that pages already load (mirrors, hosted registries, credentials, governance,
+ * organization tenants) reuse the pages' query keys and fetchers, so a page load and a count share one request (Governance is the exception: its count asks the server for just the total);
  * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
  * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
  */
@@ -175,16 +168,17 @@ export function shellCountQueries(
     can(access, "governance:read") &&
     access.entitlements?.artifact_governance === true;
   return {
-    upstreams: {
+    // The active registries of each kind: the same key and fetcher as the Mirrors and Hosted pages, so one request serves both.
+    mirrors: {
       ...base,
-      queryKey: ["upstreams", tenantId] as const,
-      queryFn: () => shellApi.upstreams(tenantId),
+      queryKey: registryKeys.list(tenantId, "mirror", "active"),
+      queryFn: () => registriesApi.list(tenantId, "mirror", "active"),
       enabled: shown("registry") && can(access, "upstreams:read"),
     },
-    aptUpstreams: {
+    hosted: {
       ...base,
-      queryKey: ["apt-upstreams", tenantId] as const,
-      queryFn: () => shellApi.aptUpstreams(tenantId),
+      queryKey: registryKeys.list(tenantId, "hosted", "active"),
+      queryFn: () => registriesApi.list(tenantId, "hosted", "active"),
       enabled: shown("registry") && can(access, "upstreams:read"),
     },
     credentials: {
@@ -228,11 +222,11 @@ export function useShellCounts(
   visible: CountVisibility,
 ): ShellCounts {
   const q = shellCountQueries(scope, access, visible);
-  const [upstreams, apt, credentials, members, tokens, governance, tenants] =
+  const [mirrors, hosted, credentials, members, tokens, governance, tenants] =
     useQueries({
       queries: [
-        q.upstreams,
-        q.aptUpstreams,
+        q.mirrors,
+        q.hosted,
         q.credentials,
         q.members,
         q.tokens,
@@ -242,9 +236,12 @@ export function useShellCounts(
     });
   const known = (n: number | null | undefined) => n ?? undefined;
   return {
-    upstreams:
-      upstreams.data && apt.data
-        ? upstreams.data.length + apt.data.length
+    mirrors: mirrors.data?.length,
+    // A plan without hosted registries and none to show: no count (0 would only be noise).
+    hosted:
+      hosted.data &&
+      (hosted.data.length > 0 || access.entitlements?.hosted_registry)
+        ? hosted.data.length
         : undefined,
     credentials: credentials.data?.length,
     members: known(members.data),

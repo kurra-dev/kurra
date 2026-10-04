@@ -32,10 +32,10 @@ const me: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "credentials:read",
+    "upstreams:read",
     "tokens:read",
     "bucket:read",
-    "upstreams:write",
+    "registries:admin",
     "tokens:write",
   ],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
@@ -62,7 +62,8 @@ const row = (name: string, ecosystem = "npm") => ({
 
 interface World {
   packages?: ReturnType<typeof row>[];
-  credentials?: unknown[];
+  /** The tenant's active mirror registries (GET .../registries?kind=mirror). */
+  mirrors?: unknown[];
   tokens?: unknown[];
   bucket404?: boolean;
   fail?: boolean;
@@ -73,7 +74,7 @@ interface World {
 function stubApi(world: World = {}) {
   const {
     packages = [row("lodash"), row("requests", "pypi")],
-    credentials = [],
+    mirrors = [],
     tokens = [],
   } = world;
   const fn = vi.fn(async (input: string) => {
@@ -98,8 +99,8 @@ function stubApi(world: World = {}) {
         meta: { has_more: false },
       });
     }
-    if (url.pathname.endsWith("/credentials"))
-      return json({ data: credentials });
+    if (url.pathname.endsWith("/registries"))
+      return json({ data: mirrors, meta: { has_more: false } });
     if (url.pathname.endsWith("/tokens")) return json({ data: tokens });
     if (url.pathname.endsWith("/bucket")) {
       return world.bucket404
@@ -192,17 +193,17 @@ describe("unselected", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("counts real credentials and tokens as progress", async () => {
+  it("counts real mirrors and tokens as progress", async () => {
     stubApi({
       packages: [],
-      credentials: [{ id: "c" }],
+      mirrors: [{ id: "m" }],
       tokens: [{ id: "k" }],
     });
     renderBrowser();
     expect(await screen.findByText("2 of 3 done")).toBeInTheDocument();
   });
 
-  it("marks add-upstream unavailable when the user cannot write upstreams", async () => {
+  it("marks add-upstream unavailable when the user cannot administer registries", async () => {
     stubApi({ packages: [] });
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -215,7 +216,7 @@ describe("unselected", () => {
       </QueryClientProvider>,
     );
     expect(
-      (await screen.findAllByText("Requires upstreams:write")).length,
+      (await screen.findAllByText("Requires registries:admin")).length,
     ).toBeGreaterThan(0);
   });
 

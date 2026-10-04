@@ -1,0 +1,419 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { Chip } from "@/components/chip-scoped-label";
+import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRowActionsTrigger,
+} from "@/components/dropdown-menu";
+import { EcosystemTile } from "@/components/ecosystem-tile";
+import { EmptyState } from "@/components/empty-state";
+import { Icon } from "@/components/icon";
+import { InlineAlert } from "@/components/inline-alert";
+import { Table, type TableColumn } from "@/components/table";
+import { useToast } from "@/components/toast";
+import {
+  Toolbar,
+  ToolbarAction,
+  ToolbarFilter,
+  ToolbarSearch,
+  type AppliedFilter,
+} from "@/components/toolbar";
+import { useAnnounce } from "@/hooks";
+
+import { APIError } from "../../lib/api";
+import {
+  needsConfirm,
+  useEverHosted,
+  useReleaseEverHosted,
+} from "../../lib/queries/hosted";
+import { Timestamp } from "../../lib/timestamp";
+import type { EverHostedName, Registry } from "../../lib/types-registries";
+import { chosenLabel, type FilterOption } from "../activity/filter-options";
+import { FilterMulti } from "../activity/filters";
+import { ecosystemName, tileProps } from "../package-detail/ecosystem";
+import { asList, useQueryText } from "../registry-common/use-query-text";
+import {
+  appliedNameFilterCount,
+  applyNameFilters,
+  nameKey,
+} from "./hosted-model";
+import { joinList, splitList, type HostedSearch } from "./hosted-state";
+import { hostedMessages as t } from "./hosted.messages";
+
+/** A table row needs an id: the ecosystem and the normalised name are the identity. */
+type NameRow = EverHostedName & { id: string };
+
+const reasonOf = (error: unknown) =>
+  error instanceof Error && error.message ? error.message : t.reasonFallback;
+
+/**
+ * Releasing an ever-hosted name lets the tenant's mirrors serve it again, which is the dependency-confusion risk the list
+ * exists to prevent: always a typed confirmation. The first attempt asks the server without `confirm`; when versions may
+ * still be hosted (409) the dialog says so and the same typed confirmation then sends `confirm=true`. The server records who
+ * confirmed in the audit log.
+ */
+function ReleaseDialog({
+  row,
+  tenantId,
+  tenantName,
+  onClose,
+}: {
+  row: NameRow;
+  tenantId: string;
+  tenantName: string;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const release = useReleaseEverHosted(tenantId);
+  const [confirmNeeded, setConfirmNeeded] = useState(false);
+  const [error, setError] = useState<ReactNode>(null);
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.releaseTitle(row.name)}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      effect={
+        <>
+          {t.releaseEffectBefore}
+          <ConfirmName className="font-semibold">{row.name}</ConfirmName>
+          {t.releaseEffectAfter}
+        </>
+      }
+      consequences={[
+        t.releaseConsequenceRisk,
+        t.releaseConsequenceReservation,
+        t.releaseConsequenceAudit,
+      ]}
+      clientImpact={t.releaseClientImpact}
+      confirmLabel={confirmNeeded ? t.releaseConfirmAnyway : t.releaseConfirm}
+      target={{ kind: "single", name: row.name }}
+      typed="always"
+      showMatchStatus={false}
+      impact={{
+        tenantCount: 1,
+        cachedItemCount: 0,
+        credentialLastUsedAt: null,
+      }}
+      error={
+        confirmNeeded || error ? (
+          <InlineAlert
+            tone={confirmNeeded ? "warning" : "error"}
+            insertion="dynamic"
+            title={confirmNeeded ? t.releaseConfirmNeededTitle : undefined}
+          >
+            {confirmNeeded ? t.releaseConfirmNeeded : error}
+          </InlineAlert>
+        ) : null
+      }
+      onError={(e) => {
+        if (needsConfirm(e)) {
+          setConfirmNeeded(true);
+          setError(null);
+          return;
+        }
+        setConfirmNeeded(false);
+        setError(
+          t.releaseFailed(
+            row.name,
+            e instanceof APIError && e.status === 404
+              ? t.releaseNotFound
+              : reasonOf(e),
+          ),
+        );
+      }}
+      onConfirm={async () => {
+        await release.mutateAsync({
+          ecosystem: row.ecosystem,
+          name: row.name,
+          confirm: confirmNeeded,
+        });
+        toast.success(t.released(row.name));
+        onClose();
+      }}
+    />
+  );
+}
+
+export interface EverHostedTabProps {
+  search: HostedSearch;
+  onSearchChange: (
+    patch: Partial<HostedSearch>,
+    options?: { replace?: boolean },
+  ) => void;
+  tenantId: string;
+  tenantName: string;
+  zone: string;
+  canAdmin: boolean;
+  /** Registries already loaded, to name where a name was first published. */
+  registries: readonly Registry[];
+}
+
+/**
+ * The ever-hosted ledger: every name ever published to a hosted registry of the tenant, which the tenant's mirrors refuse
+ * to serve. Read and release need registries:admin. The ledger scrolls itself (scroll="self") so it does not stack a second
+ * sticky header on the page.
+ */
+export function EverHostedTab({
+  search,
+  onSearchChange,
+  tenantId,
+  tenantName,
+  zone,
+  canAdmin,
+  registries,
+}: EverHostedTabProps) {
+  const announce = useAnnounce();
+  const names = useEverHosted(tenantId, canAdmin);
+  const [releasing, setReleasing] = useState<NameRow | null>(null);
+  const rows: NameRow[] = useMemo(
+    () =>
+      applyNameFilters(names.data ?? [], search).map((n) => ({
+        ...n,
+        id: nameKey(n),
+      })),
+    [names.data, search],
+  );
+  const applied = appliedNameFilterCount(search);
+  const eco = splitList(search.eco);
+  const byId = useMemo(
+    () => new Map(registries.map((r) => [r.id, r.display_name])),
+    [registries],
+  );
+
+  const ecosystemOptions: FilterOption[] = useMemo(() => {
+    const present = new Set((names.data ?? []).map((n) => n.ecosystem));
+    for (const v of splitList(search.eco)) present.add(v);
+    return [...present]
+      .map((value) => ({ value, label: ecosystemName(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [names.data, search.eco]);
+
+  const [text, setText] = useQueryText(search.q, (q) =>
+    onSearchChange({ q }, { replace: true }),
+  );
+  const clearAll = () => {
+    setText("");
+    onSearchChange({ q: undefined, eco: undefined });
+  };
+  const chips: AppliedFilter[] = [
+    ...eco.map((v) => ({
+      id: `eco:${v}`,
+      label: t.chip(t.filterEcosystem, chosenLabel(ecosystemOptions, v, "")),
+      onRemove: () =>
+        onSearchChange({ eco: joinList(eco.filter((x) => x !== v)) }),
+    })),
+    ...(search.q?.trim()
+      ? [
+          {
+            id: "q",
+            label: t.searchChip(search.q.trim()),
+            onRemove: () => {
+              setText("");
+              onSearchChange({ q: undefined });
+            },
+          },
+        ]
+      : []),
+  ];
+
+  const status = !canAdmin
+    ? "ready"
+    : names.isError
+      ? "error"
+      : names.isPending
+        ? "loading"
+        : "ready";
+
+  const lastCount = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== "ready") return;
+    const key = `${rows.length}:${applied}`;
+    if (lastCount.current !== null && lastCount.current !== key)
+      announce(t.nameResultAnnouncement(rows.length), {
+        politeness: "polite",
+        key: "hosted:names:count",
+      });
+    lastCount.current = key;
+  }, [status, rows.length, applied, announce]);
+
+  const columns: readonly TableColumn<NameRow>[] = useMemo(
+    () => [
+      {
+        id: "ecosystem",
+        header: t.colEcosystem,
+        priority: 1,
+        width: 150,
+        cell: (r) => (
+          <EcosystemTile
+            {...tileProps(r.ecosystem)}
+            variant="named"
+            size="sm"
+          />
+        ),
+      },
+      {
+        id: "name",
+        header: t.colName2,
+        priority: 1,
+        identity: true,
+        mono: true,
+        minWidth: 220,
+        truncate: "end" as const,
+        cell: (r) => r.name,
+      },
+      {
+        id: "first",
+        header: t.colFirstPublished,
+        priority: 2,
+        width: 170,
+        cell: (r) => <Timestamp iso={r.first_published_at} timeZone={zone} />,
+      },
+      {
+        id: "registry",
+        header: t.colFirstRegistry,
+        priority: 2,
+        minWidth: 180,
+        truncate: "end" as const,
+        cell: (r) =>
+          byId.get(r.first_registry_id) ?? (
+            <span className="text-fg-muted">{t.unknownRegistry}</span>
+          ),
+      },
+      {
+        id: "actions",
+        header: t.colRelease,
+        kind: "actions" as const,
+        priority: 1,
+        width: 56,
+        cell: (r) => (
+          <DropdownMenu>
+            <DropdownMenuRowActionsTrigger rowName={r.name} />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="danger"
+                icon={<Icon name="undo" size={16} />}
+                onSelect={() => setReleasing(r)}
+              >
+                {t.releaseAction}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
+      },
+    ],
+    [zone, byId],
+  );
+
+  if (!canAdmin)
+    return (
+      <EmptyState
+        variant="no-permission"
+        level={2}
+        title={t.namesNoPermissionTitle}
+        description={t.namesNoPermissionDescription}
+        action={{
+          label: t.noPermissionAction,
+          onSelect: () => undefined,
+          unavailable: { reason: t.noPermissionReason },
+        }}
+      />
+    );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="m-0 max-w-prose text-small text-fg-muted">
+        {t.namesDescription}
+      </p>
+      <Toolbar
+        aria-label={t.namesFiltersLabel}
+        density="compact"
+        sticky
+        status={status === "loading" ? "loading" : "ready"}
+        applied={chips}
+        onClearAll={clearAll}
+      >
+        <ToolbarSearch
+          aria-label={t.namesSearchLabel}
+          placeholder={t.namesSearchPlaceholder}
+          query={text}
+          onQueryChange={setText}
+        />
+        <ToolbarFilter
+          id="ecosystem"
+          priority={1}
+          label={t.filterEcosystem}
+          value={eco}
+          onValueChange={(v) => onSearchChange({ eco: joinList(asList(v)) })}
+        >
+          {({ value, onValueChange }) => (
+            <FilterMulti
+              badge={false}
+              label={t.filterEcosystem}
+              options={ecosystemOptions}
+              value={asList(value)}
+              onValueChange={onValueChange}
+            />
+          )}
+        </ToolbarFilter>
+        <ToolbarAction
+          priority={1}
+          action={{
+            id: "refresh",
+            label: t.refreshAction,
+            variant: "ghost",
+            leading: <Icon name="retry" size={16} />,
+            onSelect: () => void names.refetch(),
+          }}
+        />
+      </Toolbar>
+      <h2 className="sr-only">{t.namesTitle}</h2>
+      <Table
+        variant="ledger"
+        aria-label={t.namesTableLabel}
+        columns={columns}
+        rows={rows}
+        getRowLabel={(r) => t.namesRowLabel(r.name, ecosystemName(r.ecosystem))}
+        {...(status === "error"
+          ? {
+              status: "error" as const,
+              error: {
+                message: t.namesLoadError,
+                onRetry: () => void names.refetch(),
+              },
+            }
+          : { status })}
+        refreshing={names.isFetching && !names.isPending}
+        scroll="self"
+        className="max-h-[36rem] isolate"
+        empty={
+          applied > 0
+            ? {
+                variant: "no-match" as const,
+                title: t.namesNoMatchTitle,
+                activeFilterCount: applied,
+                onClearFilters: clearAll,
+              }
+            : {
+                variant: "no-data" as const,
+                title: t.namesEmptyTitle,
+                description: t.namesEmptyDescription,
+              }
+        }
+      />
+      {releasing ? (
+        <ReleaseDialog
+          row={releasing}
+          tenantId={tenantId}
+          tenantName={tenantName}
+          onClose={() => setReleasing(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

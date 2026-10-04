@@ -1,0 +1,326 @@
+import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
+import { CodeBlock } from "@/components/code-block";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/drawer";
+import { EcosystemTile } from "@/components/ecosystem-tile";
+import { InlineAlert } from "@/components/inline-alert";
+import { Link } from "@/components/link";
+import { EMPTY_VALUE } from "@/hooks";
+
+import { Timestamp } from "../../lib/timestamp";
+import type { Registry, UpstreamCredential } from "../../lib/types-registries";
+import { tileProps } from "../package-detail/ecosystem";
+import {
+  clientUrl,
+  credentialLabel,
+  daysToRestore,
+  isDefaultMirror,
+  isPurgeable,
+  isRestorable,
+  retentionEnd,
+} from "../registry-common/registry-model";
+import { RegistryStatusIcon } from "../registry-common/registry-status";
+import { statusText } from "../registry-common/status-text";
+import { snippetTabs } from "../registry-common/snippets";
+import { AllowlistSection } from "./allowlist-section";
+import { settingEntries } from "./mirrors-model";
+import { mirrorsMessages as t } from "./mirrors.messages";
+
+export interface MirrorDrawerProps {
+  registry: Registry;
+  tenantId: string;
+  tenantName: string;
+  zone: string;
+  now: Date;
+  /** This origin: the gateway clients of a path-addressed mirror connect to. */
+  origin: string;
+  /** undefined: the person cannot read credentials. */
+  credential: UpstreamCredential | undefined;
+  credentialsReadable: boolean;
+  credentialsHref: string;
+  canAdmin: boolean;
+  canHardDelete: boolean;
+  canAccess: boolean;
+  advancedRbac: boolean | undefined;
+  onClose: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  onRestore: () => void;
+  onPurge: () => void;
+}
+
+/**
+ * One mirror, inspected beside the list (a non-modal inspector at 1280 and wider, DRW-08): what it is, how clients reach it,
+ * where it pulls from, the credential it uses, its lifecycle, the snippet that points a client at it and, for the
+ * enterprise edition, its IP allowlist. Edit, Remove, Restore and Purge are here and in the row menu.
+ */
+export function MirrorDrawer({
+  registry,
+  tenantId,
+  tenantName,
+  zone,
+  now,
+  origin,
+  credential,
+  credentialsReadable,
+  credentialsHref,
+  canAdmin,
+  canHardDelete,
+  canAccess,
+  advancedRbac,
+  onClose,
+  onEdit,
+  onRemove,
+  onRestore,
+  onPurge,
+}: MirrorDrawerProps) {
+  const url = clientUrl(registry, origin);
+  const settings = settingEntries(registry);
+  const restorable = isRestorable(registry, now);
+  const end = retentionEnd(registry);
+  const adminGate = canAdmin ? {} : { unavailable: { reason: t.needsAdmin } };
+  const tabs = snippetTabs({ registry, origin, tenantId });
+  return (
+    <Drawer
+      variant="inspector"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DrawerContent data-slot="mirror-drawer">
+        <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
+          <DrawerTitle>{registry.display_name}</DrawerTitle>
+          <DrawerDescription>{t.drawerDescription}</DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody>
+          <div className="grid gap-6">
+            {registry.state === "removed" ? (
+              <InlineAlert
+                tone="warning"
+                insertion="static"
+                {...(restorable
+                  ? {
+                      action: {
+                        label: t.restoreLabel,
+                        onClick: onRestore,
+                      },
+                    }
+                  : {})}
+              >
+                {restorable
+                  ? t.removedBanner(daysToRestore(registry, now))
+                  : t.removedExpiredBanner}
+              </InlineAlert>
+            ) : null}
+            {registry.state === "purged" ? (
+              <InlineAlert tone="info" insertion="static">
+                {t.purgedBanner}
+              </InlineAlert>
+            ) : null}
+            {registry.warnings?.length ? (
+              <InlineAlert
+                tone="warning"
+                insertion="static"
+                title={t.warningsTitle}
+              >
+                <ul className="m-0 grid list-none gap-1 p-0">
+                  {registry.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </InlineAlert>
+            ) : null}
+
+            <DescriptionList variant="stacked">
+              <DescriptionListItem term={t.factStatus}>
+                <span className="flex items-center gap-2">
+                  <RegistryStatusIcon registry={registry} now={now} />
+                  <span>{statusText(registry, now)}</span>
+                </span>
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factEcosystem}>
+                <EcosystemTile
+                  {...tileProps(registry.ecosystem)}
+                  variant="named"
+                  size="sm"
+                />
+              </DescriptionListItem>
+              <DescriptionListItem
+                term={t.factAddress}
+                mono
+                copy={{ value: url, label: t.copyAddress }}
+              >
+                {url}
+              </DescriptionListItem>
+              <DescriptionListItem
+                term={t.factUpstream}
+                mono
+                {...(registry.upstream_url
+                  ? {
+                      copy: {
+                        value: registry.upstream_url,
+                        label: t.copyUpstream,
+                      },
+                    }
+                  : {})}
+              >
+                {registry.upstream_url ?? EMPTY_VALUE}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factCredential}>
+                {!registry.upstream_credential_id ? (
+                  <span className="grid gap-1">
+                    <span className="text-fg-muted">{t.credentialNone}</span>
+                    <span className="text-small text-fg-muted">
+                      {t.credentialNoneDetail}
+                    </span>
+                  </span>
+                ) : credential ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span>{credentialLabel(credential)}</span>
+                    <Link href={credentialsHref}>{t.manageCredential}</Link>
+                  </span>
+                ) : (
+                  <span className="grid gap-1">
+                    <span className="text-fg-muted">
+                      {credentialsReadable ? t.credentialMissing : EMPTY_VALUE}
+                    </span>
+                    <span className="text-small text-fg-muted">
+                      {credentialsReadable
+                        ? t.credentialGoneDetail
+                        : t.credentialHidden}
+                    </span>
+                  </span>
+                )}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factRetention}>
+                {t.retentionValue(registry.retention_days)}
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factSlug} mono>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{registry.slug}</span>
+                  <span className="font-sans text-small text-fg-muted">
+                    {t.slugNote}
+                  </span>
+                </span>
+              </DescriptionListItem>
+              {settings.length > 0 ? (
+                <DescriptionListItem term={t.factSettings} mono>
+                  <span className="grid gap-0.5">
+                    {settings.map(([k, v]) => (
+                      <span key={k}>{t.settingValue(k, v)}</span>
+                    ))}
+                  </span>
+                </DescriptionListItem>
+              ) : null}
+              <DescriptionListItem term={t.factAdded}>
+                <Timestamp iso={registry.created_at} timeZone={zone} />
+              </DescriptionListItem>
+              <DescriptionListItem term={t.factUpdated}>
+                <Timestamp iso={registry.updated_at} timeZone={zone} />
+              </DescriptionListItem>
+              {registry.deleted_at ? (
+                <DescriptionListItem term={t.factRemoved}>
+                  <Timestamp iso={registry.deleted_at} timeZone={zone} />
+                  {end && registry.state === "removed" ? (
+                    <span className="ml-2 text-small text-fg-muted">
+                      {t.restorableUntil}{" "}
+                      <Timestamp iso={end.toISOString()} timeZone={zone} />
+                    </span>
+                  ) : null}
+                </DescriptionListItem>
+              ) : null}
+              <DescriptionListItem
+                term={t.factId}
+                mono
+                copy={{ value: registry.id, label: t.copyId }}
+              >
+                {registry.id}
+              </DescriptionListItem>
+            </DescriptionList>
+            {isDefaultMirror(registry) ? (
+              <p className="m-0 text-small text-fg-muted">{t.defaultNote}</p>
+            ) : null}
+
+            {registry.state === "active" ? (
+              <section className="grid gap-2" aria-labelledby="mirror-connect">
+                <h3
+                  id="mirror-connect"
+                  className="m-0 text-body-strong text-fg-default"
+                >
+                  {t.connectTitle}
+                </h3>
+                <CodeBlock
+                  variant="tabbed"
+                  tabs={tabs}
+                  tabsLabel={t.connectLabel}
+                  lineNumbers="off"
+                />
+                <p className="m-0 text-small text-fg-muted">{t.connectNote}</p>
+              </section>
+            ) : null}
+
+            {registry.state === "active" ? (
+              <AllowlistSection
+                registry={registry}
+                tenantId={tenantId}
+                canManage={canAccess}
+                advancedRbac={advancedRbac}
+              />
+            ) : null}
+          </div>
+        </DrawerBody>
+        <DrawerFooter>
+          {registry.state === "active" ? (
+            <>
+              <Button
+                variant="danger"
+                aria-haspopup="dialog"
+                onClick={onRemove}
+                {...adminGate}
+              >
+                {t.removeAction}
+              </Button>
+              <Button aria-haspopup="dialog" onClick={onEdit} {...adminGate}>
+                {t.editAction}
+              </Button>
+            </>
+          ) : null}
+          {registry.state === "removed" && restorable ? (
+            <Button onClick={onRestore} {...adminGate}>
+              {t.restoreLabel}
+            </Button>
+          ) : null}
+          {isPurgeable(registry) && registry.state === "removed" ? (
+            <Button
+              variant="danger"
+              aria-haspopup="dialog"
+              onClick={onPurge}
+              {...(canHardDelete
+                ? {}
+                : { unavailable: { reason: t.needsHardDelete } })}
+            >
+              {t.purgeAction}
+            </Button>
+          ) : null}
+          <DrawerClose asChild>
+            <Button>{t.closeDrawer}</Button>
+          </DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
+}

@@ -11,7 +11,8 @@ export const me = {
     "credentials:write",
     "tokens:read",
     "tokens:write",
-    "upstreams:write",
+    "upstreams:read",
+    "registries:admin",
     "bucket:read",
   ],
   tenant: { id: "t1", name: "Acme Tenant", slug: "acme", max_upstreams: 5 },
@@ -86,7 +87,8 @@ export const bigSet: Pkg[] = Array.from({ length: 60 }, (_, i) => ({
 
 export interface MockOptions {
   packages?: Pkg[];
-  credentials?: { id: string; ecosystem: string }[];
+  /** The tenant's active mirror registries (GET .../registries?kind=mirror); the cold start counts them. */
+  mirrors?: { id: string; ecosystem: string }[];
   tokens?: { id: string; name: string }[];
   bucket?: "connected" | "missing";
   /** Fail artifact searches with a 500 until this many failures have been served. */
@@ -105,7 +107,7 @@ export async function mockApi(
 ): Promise<Recorded> {
   const {
     packages = smallSet,
-    credentials = [{ id: "c1", ecosystem: "npm" }],
+    mirrors = [{ id: "m1", ecosystem: "npm" }],
     tokens = [{ id: "k1", name: "ci" }],
     bucket = "connected",
     pageSize = 25,
@@ -150,8 +152,10 @@ export async function mockApi(
           },
         });
       }
-      if (path.endsWith("/credentials"))
-        return route.fulfill({ json: { data: credentials } });
+      if (path.endsWith("/registries"))
+        return route.fulfill({
+          json: { data: mirrors, meta: { has_more: false } },
+        });
       if (path.endsWith("/tokens"))
         return route.fulfill({ json: { data: tokens } });
       if (path.endsWith("/bucket")) {

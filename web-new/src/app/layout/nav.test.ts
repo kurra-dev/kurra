@@ -7,6 +7,7 @@ import {
   currentNavId,
   hrefFor,
   isLocked,
+  lockedReason,
   searchHref,
   visibleItems,
 } from "./nav";
@@ -34,6 +35,7 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   private_network_allowlist: true,
   audit_export: true,
   workload_identity: true,
+  hosted_registry: true,
   ...over,
 });
 
@@ -50,7 +52,7 @@ const labels = (sections: ReturnType<typeof buildSections>) =>
 describe("nav table", () => {
   it("has the four sections and the console's own sub-links, in order", () => {
     expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
-      ["Registry", ["Upstreams", "Credentials", "Access"]],
+      ["Registry", ["Mirrors", "Hosted", "Credentials", "Access"]],
       ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
       [
@@ -65,13 +67,14 @@ describe("nav table", () => {
     expect(credentials && hrefFor(credentials)).toBe(
       "/dashboard/registry/credentials",
     );
-    expect(hrefFor({ path: "/registry/upstreams", implemented: true })).toBe(
-      "/dashboard-new/registry/upstreams",
+    expect(hrefFor({ path: "/registry/mirrors", implemented: true })).toBe(
+      "/dashboard-new/registry/mirrors",
     );
     // Search and Activity are the destinations in the new app today.
     expect(searchHref).toBe("/dashboard-new/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
-      "registry.upstreams",
+      "registry.mirrors",
+      "registry.hosted",
       "access.roles",
       "governance",
       "compliance.advisories",
@@ -130,6 +133,20 @@ describe("entitlement locked state", () => {
     };
     expect(governance && isLocked(governance, access)).toBe(true);
     expect(members && isLocked(members, access)).toBe(false);
+  });
+
+  it("marks Hosted locked on a plan without hosted registries, and Mirrors never", () => {
+    const hosted = NAV_ITEMS.find((i) => i.id === "registry.hosted");
+    const mirrors = NAV_ITEMS.find((i) => i.id === "registry.mirrors");
+    const access = {
+      permissions: ALL,
+      entitlements: licensed({ hosted_registry: false }),
+    };
+    expect(hosted && isLocked(hosted, access)).toBe(true);
+    expect(hosted && lockedReason(hosted)).toBe(
+      "Hosted registry is not included in this plan.",
+    );
+    expect(mirrors && isLocked(mirrors, access)).toBe(false);
   });
 
   it("does not hide a locked item", () => {

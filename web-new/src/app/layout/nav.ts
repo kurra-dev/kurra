@@ -59,12 +59,23 @@ export const NAV_SECTIONS: readonly NavSection[] = [
 
 export const NAV_ITEMS: readonly NavItem[] = [
   {
-    id: "registry.upstreams",
+    id: "registry.mirrors",
     section: "registry",
-    label: "Upstreams",
-    path: "/registry/upstreams",
+    label: "Mirrors",
+    path: "/registry/mirrors",
     implemented: true,
-    count: "upstreams",
+    count: "mirrors",
+    keywords: ["upstreams", "proxy", "cache"],
+  },
+  {
+    id: "registry.hosted",
+    section: "registry",
+    label: "Hosted",
+    path: "/registry/hosted",
+    implemented: true,
+    entitlement: "hosted_registry",
+    count: "hosted",
+    keywords: ["publish", "private", "internal packages"],
   },
   {
     id: "registry.credentials",
@@ -206,6 +217,7 @@ const FEATURE_NAMES: Partial<Record<keyof Entitlements, string>> = {
   advanced_rbac: "Advanced RBAC",
   artifact_governance: "Artifact governance",
   custom_roles: "Custom roles",
+  hosted_registry: "Hosted registry",
 };
 
 /** The tooltip reason for a locked item (G-52: names the feature). */

@@ -6,10 +6,10 @@ import { InlineAlert } from "@/components/inline-alert";
 import { APIError } from "../../lib/api";
 import {
   useBucket,
-  useCredentials,
   useHasCachedArtifacts,
   useTokens,
 } from "../../lib/queries/packages";
+import { useRegistries } from "../../lib/queries/registries";
 import { buildClients } from "./clients";
 import { coldStartLinks } from "./links";
 import { coldStartMessages } from "./package-browser.messages";
@@ -18,7 +18,7 @@ const go = (href: string) => () => window.location.assign(href);
 
 /**
  * The cold-start checklist (first-run-empty) shown while nothing is searched or picked and nothing is cached,
- * driven by the real credentials, tokens, bucket and cached-artifacts queries. (With cached packages the page
+ * driven by the real mirrors, tokens, bucket and cached-artifacts queries. (With cached packages the page
  * shows the centered search, pills and prompt instead; see package-browser.tsx.)
  */
 export function UnselectedPane({
@@ -32,7 +32,13 @@ export function UnselectedPane({
 }) {
   const can = (permission: string) => permissions.includes(permission);
   const cached = useHasCachedArtifacts(tenantID);
-  const credentials = useCredentials(tenantID, can("credentials:read"));
+  // Every tenant starts with default mirrors of the public registries, so this step is usually done already.
+  const mirrors = useRegistries(
+    tenantID,
+    "mirror",
+    ["active"],
+    can("upstreams:read"),
+  );
   const tokens = useTokens(tenantID, can("tokens:read"));
   const bucket = useBucket(tenantID, can("bucket:read"));
   const endpoint = window.location.origin;
@@ -40,10 +46,13 @@ export function UnselectedPane({
 
   const loading =
     cached.isLoading ||
-    (can("credentials:read") && credentials.isLoading) ||
+    mirrors.isPending ||
     (can("tokens:read") && tokens.isLoading) ||
     (can("bucket:read") && bucket.isLoading);
-  const failed = cached.isError || credentials.isError || tokens.isError;
+  const failed =
+    cached.isError ||
+    (mirrors.failed.length > 0 && !mirrors.forbidden) ||
+    tokens.isError;
   const noBucket =
     bucket.error instanceof APIError && bucket.error.status === 404;
 
@@ -54,7 +63,7 @@ export function UnselectedPane({
           message: coldStartMessages.loadError,
           onRetry: () => {
             void cached.refetch();
-            void credentials.refetch();
+            mirrors.refetch();
             void tokens.refetch();
           },
         },
@@ -81,14 +90,14 @@ export function UnselectedPane({
       <FirstRunEmpty
         {...status}
         progress={{
-          upstreams: credentials.data?.length ?? 0,
+          upstreams: mirrors.rows.length,
           tokens: tokens.data?.length ?? 0,
           cachedRequests: 0,
         }}
         denied={{
-          ...(can("upstreams:write")
+          ...(can("registries:admin")
             ? {}
-            : { "add-upstream": { requires: "upstreams:write" } }),
+            : { "add-upstream": { requires: "registries:admin" } }),
           ...(can("tokens:write")
             ? {}
             : { "create-token": { requires: "tokens:write" } }),

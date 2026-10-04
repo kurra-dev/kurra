@@ -1,39 +1,20 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { NAV_ITEMS, hrefFor } from "../layout/nav";
-import { useNavigateToHref } from "../layout/navigate";
-import { Upstreams, validateUpstreamsSearch } from "../screens/upstreams";
+import { validateMirrorsSearch } from "../screens/mirrors";
 
-// q, eco, sort and dir are the list's. `upstream` (an id) opens that upstream's drawer and `new` (an ecosystem) opens the Add
-// dialog: both are search state on this one path, because a pathname change closes every open overlay (OVS-16).
+// Upstreams became Mirrors. The old path (bookmarks, links from the old console and from package pages written before the
+// rename) lands on the Mirrors page; `upstream=<id>` becomes `mirror=<id>`, the other params are kept.
 export const Route = createFileRoute("/_authenticated/registry/upstreams")({
-  validateSearch: validateUpstreamsSearch,
-  component: RouteComponent,
+  validateSearch: (search: Record<string, unknown>) => search,
+  beforeLoad: ({ search }) => {
+    const { upstream, ...rest } = search;
+    throw redirect({
+      to: "/registry/mirrors",
+      search: validateMirrorsSearch({
+        ...rest,
+        mirror: rest.mirror ?? upstream,
+      }),
+      replace: true,
+    });
+  },
 });
-
-const hrefOf = (id: string) => {
-  const item = NAV_ITEMS.find((i) => i.id === id);
-  return item ? hrefFor(item) : "/dashboard";
-};
-
-// A thin wrapper handing plain props to Upstreams. Filters, opening an upstream or the dialog push a history entry (Back
-// undoes it); typing in the search box and closing an overlay replace it.
-function RouteComponent() {
-  const search = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const openHref = useNavigateToHref();
-  return (
-    <Upstreams
-      search={search}
-      openHref={openHref}
-      credentialsHref={hrefOf("registry.credentials")}
-      settingsHref={hrefOf("organization.settings")}
-      onSearchChange={(patch, options) =>
-        void navigate({
-          search: (prev) => ({ ...prev, ...patch }),
-          replace: options?.replace,
-        })
-      }
-    />
-  );
-}

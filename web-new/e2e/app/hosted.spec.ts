@@ -1,0 +1,501 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import {
+  mockRegistries,
+  newWorld,
+  noAccessMe,
+  readOnlyMe,
+  reg,
+} from "./fixtures/registries";
+import { entitlementsAll, mockOldApp } from "./fixtures/shell";
+
+const BASE = "/dashboard-new/registry/hosted";
+
+test.use({ viewport: { width: 1440, height: 1000 } });
+
+async function theme(page: Page, value: "light" | "dark") {
+  await page.addInitScript((v) => {
+    localStorage.setItem("kurra-theme", v);
+  }, value);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  // The shell owns the main landmark; this page renders inside it.
+  const results = await new AxeBuilder({ page })
+    .disableRules(["landmark-one-main", "region"])
+    .analyze();
+  expect(
+    results.violations.map(
+      (v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`,
+    ),
+  ).toEqual([]);
+}
+
+const ledger = (page: Page) =>
+  page.getByRole("table", { name: "Hosted registries", exact: true });
+const names = (page: Page) =>
+  page.getByRole("table", { name: "Ever-hosted names", exact: true });
+const rowFor = (page: Page, name: string) =>
+  ledger(page)
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name, exact: true }) });
+
+test.describe("page", () => {
+  test("is reached from the Registry menu and lists only the hosted registries", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await mockOldApp(page);
+    await page.goto("/dashboard-new/packages");
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: /^Hosted/ })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard-new\/registry\/hosted$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hosted" }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle("Hosted | kurra");
+    await expect(
+      page.getByText(/kept in the tenant's bucket acme-kurra/),
+    ).toBeVisible();
+    // Header row plus the two active hosted registries.
+    await expect(ledger(page).getByRole("row")).toHaveCount(3);
+    const npm = rowFor(page, "Internal npm");
+    await expect(npm).toContainText("/npm/internal");
+    await expect(npm).toContainText("On");
+    await expect(npm).toContainText("30 days");
+    await expect(rowFor(page, "Corp apt")).toContainText("Off");
+    await expect(rowFor(page, "Corp apt")).toContainText("90 days");
+    await expect(
+      npm.getByRole("button", { name: /Copy address of Internal npm/ }),
+    ).toBeVisible();
+  });
+
+  test("search, filters and the open registry live in the URL and survive a reload", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    await expect(ledger(page).getByRole("row")).toHaveCount(3);
+    await page
+      .getByRole("searchbox", { name: "Search hosted registries" })
+      .fill("corp");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/q=corp/);
+    await expect(ledger(page).getByRole("row")).toHaveCount(2);
+    await page.reload();
+    await expect(ledger(page).getByRole("row")).toHaveCount(2);
+    await page.goto(`${BASE}?state=removed`);
+    await expect(rowFor(page, "Old wheels")).toContainText("27 days left");
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`has no axe violations in ${mode}`, async ({ page }) => {
+      await theme(page, mode);
+      await mockRegistries(page, newWorld());
+      await page.goto(BASE);
+      await expect(rowFor(page, "Internal npm")).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      // The Create dialog.
+      await page
+        .getByRole("button", { name: "Create hosted registry" })
+        .click();
+      await expect(
+        page.getByRole("dialog", { name: "Create hosted registry" }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+      await page.keyboard.press("Escape");
+
+      // A registry's drawer (the non-modal inspector at this width), with snippets and reserved names.
+      await page.goto(`${BASE}?registry=h-npm`);
+      const drawer = page.getByRole("complementary", { name: "Internal npm" });
+      await expect(drawer).toBeVisible();
+      await expect(drawer.getByRole("tab", { name: "Publish" })).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      // The Edit dialog.
+      await page.goto(`${BASE}?edit=h-npm`);
+      await expect(
+        page.getByRole("dialog", { name: "Edit Internal npm" }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+      await page.keyboard.press("Escape");
+
+      // The ever-hosted ledger.
+      await page.goto(`${BASE}?tab=names`);
+      await expect(names(page).getByRole("row")).toHaveCount(3);
+      await expectNoAxeViolations(page);
+    });
+  }
+});
+
+test.describe("create", () => {
+  test("creates a hosted registry, with the slug rule said first, then shows its drawer", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Create hosted registry" }).click();
+    await expect(page).toHaveURL(/new=npm/);
+    const dialog = page.getByRole("dialog", { name: "Create hosted registry" });
+    await expect(dialog).toContainText("can't be changed and is never reused");
+    await dialog.getByLabel(/^Name/).fill("Web packages");
+    await dialog.getByLabel(/^Slug/).fill("web");
+    await dialog.getByRole("button", { name: "Create registry" }).click();
+    await expect(
+      page.getByText("Created hosted registry Web packages", { exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/registry=new-1/);
+    expect(world.posts).toEqual([
+      {
+        path: "/api/v1/tenants/t1/registries",
+        body: {
+          ecosystem: "npm",
+          kind: "hosted",
+          slug: "web",
+          display_name: "Web packages",
+          retention_days: 30,
+        },
+      },
+    ]);
+    const drawer = page.getByRole("complementary", { name: "Web packages" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText("reserve the name below");
+  });
+
+  test("a licence refusal from the server stays in the dialog", async ({
+    page,
+  }) => {
+    const world = newWorld({
+      postError: {
+        status: 403,
+        code: "quota_exceeded",
+        message:
+          "creating a hosted registry requires a license that includes hosted registries",
+      },
+    });
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?new=apt`);
+    const dialog = page.getByRole("dialog", { name: "Create hosted registry" });
+    await dialog.getByLabel(/^Slug/).fill("debs");
+    await dialog.getByRole("button", { name: "Create registry" }).click();
+    await expect(
+      dialog.getByText(/requires a license that includes hosted registries/),
+    ).toBeVisible();
+    await expect(dialog.getByLabel(/^Slug/)).toHaveValue("debs");
+  });
+});
+
+test.describe("a registry's drawer", () => {
+  test("shows where to publish and install, per ecosystem, and where it is stored", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    await page.getByRole("link", { name: "Internal npm", exact: true }).click();
+    await expect(page).toHaveURL(/registry=h-npm/);
+    const drawer = page.getByRole("complementary", { name: "Internal npm" });
+    await expect(drawer).toContainText("/npm/internal/");
+    await expect(drawer).toContainText("acme-kurra/h-npm/");
+    await drawer.getByRole("tab", { name: "Publish" }).click();
+    await expect(drawer.getByText("npm publish")).toBeVisible();
+    await drawer.getByRole("button", { name: "Close" }).first().click();
+    await expect(page).not.toHaveURL(/registry=/);
+  });
+
+  test("an ecosystem without a push protocol uploads through the admin API", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(`${BASE}?registry=h-apt`);
+    const drawer = page.getByRole("complementary", { name: "Corp apt" });
+    await expect(drawer).toContainText("no client push protocol");
+    await drawer.getByRole("tab", { name: "Publish" }).click();
+    await expect(
+      drawer.getByText(/registries\/h-apt\/apt-packages/),
+    ).toBeVisible();
+  });
+
+  test("reserves a name and removes the reservation", async ({ page }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?registry=h-npm`);
+    const drawer = page.getByRole("complementary", { name: "Internal npm" });
+    await expect(drawer).toContainText("nothing can be published");
+    await drawer.getByLabel(/^Name or prefix/).fill("@acme");
+    await drawer.getByRole("button", { name: "Reserve" }).click();
+    await expect(
+      page.getByText("Reserved @acme", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      drawer.getByRole("list", { name: "Reserved names" }),
+    ).toContainText("@acme");
+    expect(world.posts).toEqual([
+      {
+        path: "/api/v1/tenants/t1/registries/h-npm/reservations",
+        body: { pattern: "@acme" },
+      },
+    ]);
+    await drawer
+      .getByRole("button", { name: "Remove reservation @acme" })
+      .click();
+    await expect(
+      page.getByText("Removed reservation @acme", { exact: true }),
+    ).toBeVisible();
+  });
+});
+
+test.describe("edit", () => {
+  test("turns strict mode off and changes the retention, sending only those", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?edit=h-npm`);
+    const dialog = page.getByRole("dialog", { name: "Edit Internal npm" });
+    await dialog.getByRole("switch", { name: /Strict mode/ }).click();
+    await dialog.getByLabel(/^Retention/).fill("7");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(
+      page.getByText("Saved Internal npm", { exact: true }),
+    ).toBeVisible();
+    expect(world.patches).toEqual([
+      {
+        path: "/api/v1/tenants/t1/registries/h-npm",
+        body: { strict_mode: false, retention_days: 7 },
+      },
+    ]);
+  });
+});
+
+test.describe("remove, restore and purge", () => {
+  test("removing is soft and explains the retention window", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Actions for Corp apt" }).click();
+    await page
+      .getByRole("menuitem", { name: "Remove hosted registry" })
+      .click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("restore it for 90 days");
+    await expect(dialog).toContainText("slug corp stays taken");
+    await dialog.getByRole("textbox").fill("Corp apt");
+    await dialog
+      .getByRole("button", { name: "Remove hosted registry" })
+      .click();
+    await expect(
+      page.getByText("Removed Corp apt. Restorable for 90 days.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(world.actions).toEqual(["DELETE registry h-apt"]);
+  });
+
+  test("a removed registry is restored, or purged after a typed confirmation", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?state=removed`);
+    await page.getByRole("button", { name: "Actions for Old wheels" }).click();
+    await page.getByRole("menuitem", { name: "Purge content" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(
+      "Its names stay in the ever-hosted list",
+    );
+    await dialog.getByRole("textbox").fill("Old wheels");
+    await dialog.getByRole("button", { name: "Purge content" }).click();
+    await expect(
+      page.getByText("Purged Old wheels", { exact: true }),
+    ).toBeVisible();
+    expect(world.actions).toEqual(["POST purge h-old"]);
+  });
+});
+
+test.describe("ever-hosted names", () => {
+  test("lists every name with where it was first published, on its own tab", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(BASE);
+    await page.getByRole("tab", { name: "Ever-hosted names" }).click();
+    await expect(page).toHaveURL(/tab=names/);
+    await expect(names(page).getByRole("row")).toHaveCount(3);
+    await expect(names(page)).toContainText("@acme/ui");
+    await expect(names(page)).toContainText("Internal npm");
+    await expect(
+      names(page).locator('[data-slot="timestamp"]').first(),
+    ).toBeVisible();
+    // The registries ledger is not on screen: one self-scrolling table, not two stacked headers.
+    await expect(ledger(page)).toHaveCount(0);
+    await expect(
+      page.locator('[data-slot="table-scroll"][data-scroll="self"]'),
+    ).toHaveCount(1);
+  });
+
+  test("releases a name after a typed confirmation, and asks again when versions may remain", async ({
+    page,
+  }) => {
+    const world = newWorld({ releaseNeedsConfirm: true });
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?tab=names`);
+    await page.getByRole("button", { name: "Actions for @acme/ui" }).click();
+    await page.getByRole("menuitem", { name: "Release name" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("dependency confusion");
+    await expect(dialog).toContainText("recorded in the audit log");
+    await dialog.getByRole("textbox").fill("@acme/ui");
+    await dialog.getByRole("button", { name: "Release name" }).click();
+    await expect(
+      dialog.getByText("Versions may still be hosted"),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Release anyway" }).click();
+    await expect(
+      page.getByText("Released @acme/ui", { exact: true }),
+    ).toBeVisible();
+    expect(world.actions).toEqual(["DELETE ever-hosted npm:@acme/ui confirm"]);
+    await expect(names(page).getByRole("row")).toHaveCount(2);
+  });
+});
+
+test.describe("states", () => {
+  test("a plan without hosted registries is locked: the list stays readable, Create says why", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld(), {
+      entitlements: { ...entitlementsAll, hosted_registry: false },
+    });
+    await page.goto(BASE);
+    await expect(
+      page.getByText("Hosted registries aren't included in this plan"),
+    ).toBeVisible();
+    await expect(rowFor(page, "Internal npm")).toBeVisible();
+    const create = page.getByRole("button", { name: "Create hosted registry" });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await create.hover();
+    await expect(page.getByRole("tooltip")).toContainText(
+      "not included in this plan",
+    );
+  });
+
+  test("an empty tenant explains what hosted registries are", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    world.registries = world.registries.filter((r) => r.kind !== "hosted");
+    await mockRegistries(page, world);
+    await page.goto(BASE);
+    await expect(page.getByText("No hosted registries yet")).toBeVisible();
+    await expect(
+      page.getByText(/kurra is the origin, not a cache/),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Create hosted registry" })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/new=npm/);
+  });
+
+  test("no bucket is a warning with a way to fix it", async ({ page }) => {
+    await mockRegistries(page, newWorld({ bucket: null }));
+    await page.goto(BASE);
+    await expect(page.getByText("No bucket is configured")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Configure the bucket" }),
+    ).toHaveAttribute("href", "/dashboard/organization/tenants/t1");
+  });
+
+  test("a read-only person sees everything; Create is unavailable with the reason and the names tab too", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld(), { me: readOnlyMe });
+    await page.goto(BASE);
+    await expect(rowFor(page, "Internal npm")).toBeVisible();
+    const create = page.getByRole("button", { name: "Create hosted registry" });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await create.hover();
+    await expect(page.getByRole("tooltip")).toContainText(
+      "Requires registries:admin",
+    );
+    await expect(
+      page.getByRole("tab", { name: "Ever-hosted names" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("without upstreams:read the page says so", async ({ page }) => {
+    await mockRegistries(page, newWorld(), { me: noAccessMe });
+    await page.goto(BASE);
+    await expect(
+      page.getByText("You can't view hosted registries"),
+    ).toBeVisible();
+  });
+
+  test("a failing server shows an error with retry", async ({ page }) => {
+    await mockRegistries(page, newWorld({ listStatus: 500 }));
+    await page.goto(BASE);
+    await expect(
+      page.getByText("Couldn't load the hosted registries."),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+});
+
+const box = async (loc: Locator) => {
+  const b = await loc.boundingBox();
+  if (!b) throw new Error("not visible");
+  return b;
+};
+
+test.describe("layout", () => {
+  test("the ledger header stays at the top of its own region while the table scrolls", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    for (let i = 0; i < 80; i++)
+      world.registries.push(
+        reg({
+          id: `bulk-${i}`,
+          kind: "hosted",
+          slug: `bulk-${i}`,
+          display_name: `bulk-${String(i).padStart(2, "0")}`,
+          strict_mode: true,
+        }),
+      );
+    await mockRegistries(page, world);
+    await page.goto(BASE);
+    await expect(rowFor(page, "Internal npm")).toBeVisible();
+    const scroller = page
+      .locator('[data-slot="table-scroll"][data-scroll="self"]')
+      .first();
+    const header = ledger(page).locator("thead");
+    const check = async () => {
+      const s = await box(scroller);
+      const h = await box(header);
+      expect(Math.abs(h.y - s.y)).toBeLessThanOrEqual(1);
+      const covered = await header.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.x + r.width / 2,
+          r.y + r.height / 2,
+        );
+        return !!hit && el.contains(hit);
+      });
+      expect(covered).toBe(true);
+    };
+    await check();
+    await scroller.evaluate((el) => {
+      el.scrollTop = 600;
+    });
+    await page.waitForTimeout(200);
+    await check();
+  });
+});
