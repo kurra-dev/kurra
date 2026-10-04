@@ -55,7 +55,7 @@ export function Evidence() {
       </li>
       <li className="flex items-center gap-2">
         <Icon name="info" size={16} />
-        Scan finished 2h ago, 1 finding: new postinstall script
+        The version adds a postinstall script
       </li>
       <li className="flex items-center gap-2">
         <Icon name="clock" size={16} />
@@ -111,7 +111,7 @@ export function diffLines(count = 6): DiffLine[] {
 export function Diff({ lines = diffLines() }: { lines?: DiffLine[] }) {
   return (
     <DiffView
-      aria-label="Diff against 2.2.9 (approved)"
+      aria-label="Diff against 2.2.9"
       oldLabel="2.2.9"
       newLabel="2.3.0"
       comparison="version"
@@ -184,7 +184,7 @@ export function GovernanceScene({
             <Diff lines={longDiff ? diffLines(300) : diffLines()} />
           )
         }
-        lastReviewed="Last review 2h ago"
+        lastReviewed="Last decision 2h ago"
         {...(rest as object)}
       />
 
@@ -250,7 +250,7 @@ export const states = defineStates([
   },
   {
     id: "no-approved-version",
-    label: "No previously approved version",
+    label: "No earlier version to compare with",
     visual: false,
     widths: [1440],
     render: () => <GovernanceScene noDiff />,

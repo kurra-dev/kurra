@@ -21,7 +21,7 @@ import {
   type Internal,
 } from "./governance-review.context";
 import { REGISTRY_ID, isValidReason } from "./governance-review.logic";
-import { governanceReviewMessages } from "./governance-review.messages";
+import { useGovernanceReviewMessages } from "./governance-review.messages";
 import {
   MIN_REASON_LENGTH,
   UNDO_WINDOW_MS,
@@ -82,10 +82,8 @@ export function GovernanceReview<TItem extends GovernanceItem>(
     ref,
     ...rest
   } = props;
-  const m = useMemo(
-    () => ({ ...governanceReviewMessages, ...messages }),
-    [messages],
-  );
+  const defaults = useGovernanceReviewMessages();
+  const m = useMemo(() => ({ ...defaults, ...messages }), [defaults, messages]);
   const announce = useAnnounce();
   const toast = useToast();
   const { ref: widthRef, width } = useContainerWidth("x-governance-review");
@@ -113,6 +111,7 @@ export function GovernanceReview<TItem extends GovernanceItem>(
     defaultValue,
     fallback: null,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "GovernanceReview value",
   });
   const explicit = useRef((value ?? defaultValue ?? null) !== null).current;

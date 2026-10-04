@@ -20,6 +20,7 @@ export function GovernanceQueue({
   ref,
   ...rest
 }: ComponentProps<"div">) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const g = useInternal("GovernanceQueue");
   const m = g.messages;
   const { statusProps } = g;
