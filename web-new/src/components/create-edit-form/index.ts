@@ -24,5 +24,5 @@ export type {
 } from "./create-edit-form.logic";
 export { useCreateEditForm } from "./create-edit-form.context";
 export type { CreateEditFormContext } from "./create-edit-form.context";
-export { createEditMessages } from "./create-edit-form.messages";
+export { useCreateEditMessages } from "./create-edit-form.messages";
 export type { CreateEditMessages } from "./create-edit-form.messages";
