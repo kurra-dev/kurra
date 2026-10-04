@@ -50,6 +50,8 @@ export const i18nMigrated = [
   "src/components/{empty-state,first-run-empty,inline-alert,banner,toast,inline-validation,loading-indicator,skeleton,progress-meter,count-badge,verdict-pill,severity-pill,badge,tag,chip-scoped-label}/**/*.{ts,tsx}",
   // display and layout components
   "src/components/{page-header,section-header,card,avatar,description-list,stat-tile,ecosystem-tile,code-block,timeline,log-viewer,diff-view,chart-container,governance-review}/**/*.{ts,tsx}",
+  // composite form components
+  "src/components/{search-field,query-input,secret-input,secret-reveal,code-input,file-upload,datetime-picker,inline-edit,form-layout,create-edit-form,settings-row,settings-inheritance}/**/*.{ts,tsx}",
   // screens
   "src/app/screens/package-browser/**/*.{ts,tsx}",
   // basic form controls

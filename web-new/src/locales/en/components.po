@@ -367,6 +367,132 @@ msgstr "Wrap lines"
 msgid "code-block.wrap-short"
 msgstr "Wrap"
 
+#. Lowercase noun that completes the Copy button name when the field has no label, for example Copy value.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.copy-noun-fallback"
+msgstr "value"
+
+#. Validation message under a URL field when the URL contains a username or password.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.credentials-in-url"
+msgstr "Remove the username and password from the URL."
+
+#. Button under a JSON field that rewrites the text with standard indentation. Format is a verb.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.format-label"
+msgstr "Format JSON"
+
+#. Validation message under a URL field when the value isn't an https URL. The URLs are examples and stay as written.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.invalid-url"
+msgstr "Enter a URL that starts with https://, for example https://registry.npmjs.org."
+
+#. Lowercase phrase after the line and column of a JSON error: a colon is missing after an object key.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-colon"
+msgstr "expected a colon"
+
+#. Lowercase phrase after the line and column of a JSON error: a comma is missing between items.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-comma"
+msgstr "expected a comma"
+
+#. Lowercase phrase after the line and column of a JSON error: the object isn't closed. The brace is the curly bracket character.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-comma-or-brace"
+msgstr "expected a comma or a closing brace"
+
+#. Lowercase phrase after the line and column of a JSON error: the array isn't closed. The bracket is the square bracket character.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-comma-or-bracket"
+msgstr "expected a comma or a closing bracket"
+
+#. Lowercase phrase after the line and column of a JSON error: a raw control character such as a line break appears inside a string.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-control"
+msgstr "control characters in a string must be escaped"
+
+#. Lowercase phrase after the line and column of a JSON error: objects or arrays are nested more than 100 levels deep.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-depth"
+msgstr "nested too deeply"
+
+#. Lowercase phrase after the line and column of a JSON error: the text stops before the JSON is complete.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-end-of-input"
+msgstr "unexpected end of input"
+
+#. Lowercase phrase after the line and column of a JSON error: a backslash is followed by an unsupported character.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-escape"
+msgstr "invalid escape sequence"
+
+#. Lowercase phrase after the line and column of a JSON error: there is more text after the complete JSON value.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-extra"
+msgstr "unexpected content after the value"
+
+#. Lowercase phrase after the line and column of a JSON error: an object key must be a quoted string.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-key"
+msgstr "expected a property name in double quotes"
+
+#. Lowercase phrase after the line and column of a JSON error: a word that is not true, false or null.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-literal"
+msgstr "unexpected character"
+
+#. Lowercase phrase after the line and column of a JSON error: a number is malformed.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-number"
+msgstr "invalid number"
+
+#. Lowercase phrase after the line and column of a JSON error: a comma comes before a closing bracket or brace.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-trailing-comma"
+msgstr "remove the trailing comma"
+
+#. Lowercase phrase after the line and column of a JSON error: a string has no closing quote.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-unterminated"
+msgstr "the string isn’t closed"
+
+#. Lowercase phrase after the line and column of a JSON error: a value is missing.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-detail-value"
+msgstr "expected a value"
+
+#. Validation message for invalid JSON. The first two placeholders are the line and column numbers of the problem. The last is a short lowercase phrase that says what is wrong, for example expected a comma.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.json-error"
+msgstr "Line {line}, column {column}: {detail}."
+
+#. Error shown when pasted or typed text goes past the limit of 200 lines or 100 KB.
+#. js-lingui-explicit-id
+#: src/components/code-input/code-input.messages.ts
+msgid "code-input.too-large"
+msgstr "Too large for this field. Shorten the value."
+
 #. Accessible name of the button that empties a search field. Clear is a verb. The field name is the field label, for example Package.
 #. js-lingui-explicit-id
 #: src/components/combobox/combobox.messages.ts
@@ -613,6 +739,60 @@ msgstr "Loading count"
 msgid "count-badge.needs-attention"
 msgstr "need attention"
 
+#. Button that closes the create or edit form without saving. Asks to confirm first if there are unsaved changes.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.cancel-label"
+msgstr "Cancel"
+
+#. Button that closes the form and throws away the unsaved changes. Discard is a verb.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.discard-label"
+msgstr "Discard changes"
+
+#. Title of the summary shown after a form fails to submit. The number is how many fields have an error.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.error-summary-title"
+msgstr "{count, plural, one {# field needs attention} other {# fields need attention}}"
+
+#. Body of the question shown when someone closes the form with unsaved changes.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.guard-description"
+msgstr "Your changes haven’t been saved. Discarding them can’t be undone."
+
+#. Title of the question shown when someone closes the form with unsaved changes.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.guard-prompt"
+msgstr "Discard changes?"
+
+#. Button that closes the discard question and returns to the form.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.keep-editing-label"
+msgstr "Keep editing"
+
+#. Why the save button isn't available in an edit form: nothing has changed. A fragment, no period.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.no-changes-reason"
+msgstr "No changes to save"
+
+#. Text that marks a field as required. Declared for completeness; the form does not draw it.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.required-label"
+msgstr "Required"
+
+#. Status in the footer of a page form while it has changes that are not saved.
+#. js-lingui-explicit-id
+#: src/components/create-edit-form/create-edit-form.messages.ts
+msgid "create-edit-form.unsaved-changes"
+msgstr "Unsaved changes"
+
 #. Screen reader only name of the column that holds row actions.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
@@ -750,6 +930,192 @@ msgstr "Select {label}"
 #: src/components/data-grid/data-grid.messages.ts
 msgid "data-grid.selected-rows"
 msgstr "{count, plural, one {# selected} other {# selected}}"
+
+#. Validation message when the date is later than the latest allowed. The first placeholder is that latest date and time. The second is the time zone, for example UTC.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.after-max"
+msgstr "Choose a time before {max} {zone}."
+
+#. Announced to screen readers after Apply. The placeholder is the chosen date, time or range with its time zone.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.applied-announcement"
+msgstr "{summary} applied"
+
+#. Button in the calendar popover that keeps the chosen date or range. A verb.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.apply-label"
+msgstr "Apply"
+
+#. Validation message when the date is earlier than the earliest allowed. The first placeholder is that earliest date and time. The second is the time zone, for example UTC.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.before-min"
+msgstr "Choose a time after {min} {zone}."
+
+#. Validation message when a date range is longer than the allowed number of days.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.beyond-retention"
+msgstr "{days, plural, one {The range can’t be longer than # day.} other {The range can’t be longer than # days.}}"
+
+#. Button in the calendar popover that closes it and discards the draft.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.cancel-label"
+msgstr "Cancel"
+
+#. Accessible name of the calendar popover for one date and time, and of its group of preset buttons.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.dialog-label"
+msgstr "Choose date and time"
+
+#. Validation message when the end of a range is before its start. The first placeholder is an example date and time that would work. The second is the time zone, for example UTC.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.end-before-start"
+msgstr "The end must be after the start. For example, {example} {zone}."
+
+#. Validation message when the end of a range is later than now. The first placeholder is an example date and time that would work. The second is the time zone, for example UTC.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.end-in-future"
+msgstr "The end can’t be in the future. For example, {example} {zone}."
+
+#. Label of the field for the last date of a range. A noun, not a verb.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.end-label"
+msgstr "End"
+
+#. Validation message under a date field. The placeholder is the pattern the field accepts, for example YYYY-MM-DD HH:mm, and stays as written.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.invalid-format"
+msgstr "Enter a date in the format {expected}."
+
+#. Accessible name of the button that shows the month after.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.next-month-label"
+msgstr "Next month"
+
+#. Validation message when a date that must be in the future is in the past. The first placeholder is an example date and time that would work. The second is the time zone, for example UTC.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.not-in-future"
+msgstr "Choose a time after now. For example, {example} {zone}."
+
+#. Accessible name of the button that opens the calendar.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.open-calendar-label"
+msgstr "Open calendar"
+
+#. Preset that lets the person type or pick their own range. An adjective.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-custom"
+msgstr "Custom"
+
+#. Preset for an expiry 30 days from now.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-in-30d"
+msgstr "In 30 days"
+
+#. Preset for an expiry 7 days from now.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-in-7d"
+msgstr "In 7 days"
+
+#. Preset for an expiry 90 days from now.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-in-90d"
+msgstr "In 90 days"
+
+#. Preset that picks the range ending now and starting 1 hour earlier.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-last-1h"
+msgstr "Last hour"
+
+#. Preset that picks the range ending now and starting 24 hours earlier.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-last-24h"
+msgstr "Last 24 hours"
+
+#. Preset that picks the range ending now and starting 30 days earlier.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-last-30d"
+msgstr "Last 30 days"
+
+#. Preset that picks the range ending now and starting 7 days earlier.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.preset-last-7d"
+msgstr "Last 7 days"
+
+#. Accessible name of the button that shows the month before.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.previous-month-label"
+msgstr "Previous month"
+
+#. Accessible name of the calendar popover for a date range.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.range-dialog-label"
+msgstr "Choose date range"
+
+#. A range written out. Both placeholders are dates or times, for example 2026-09-29 00:00 to 2026-09-30 00:00.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.range-join"
+msgstr "{from} to {to}"
+
+#. Label of the field for the first date of a range. A noun, not a verb.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.start-label"
+msgstr "Start"
+
+#. Label of the field for the time of day.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.time-label"
+msgstr "Time"
+
+#. Announced to screen readers after a different time zone is picked. The placeholder is the zone name.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.zone-changed-announcement"
+msgstr "Time zone changed to {zone}"
+
+#. Label of the menu that picks the time zone times are shown in.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.zone-label"
+msgstr "Time zone"
+
+#. Time zone menu option for the browser's own time zone. The placeholder is the zone name, for example Pacific/Auckland.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.zone-local"
+msgstr "Local ({name})"
+
+#. Name of the UTC time zone in the time zone menu. UTC is the standard abbreviation for Coordinated Universal Time.
+#. js-lingui-explicit-id
+#: src/components/datetime-picker/datetime-picker.messages.ts
+msgid "datetime-picker.zone-utc"
+msgstr "UTC"
 
 #. Screen reader text for a detail that has no value. Sighted readers see a dash.
 #. js-lingui-explicit-id
@@ -978,6 +1344,120 @@ msgstr "0 results"
 #: src/components/field/field.messages.ts
 msgid "field.optional-marker"
 msgstr "Optional"
+
+#. Announced to screen readers when a file is added to the list. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.added-announcement"
+msgstr "Added {name}"
+
+#. Button that opens the system file chooser. Browse is a verb. Files is a noun.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.browse-label"
+msgstr "Browse files"
+
+#. Accessible name of the button that stops an upload in progress. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.cancel-label"
+msgstr "Cancel upload of {name}"
+
+#. Limits under the drop zone. The first placeholder is a list of file extensions or types, for example .zip and .tgz. The second is the largest allowed file size, for example 50 MB.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.constraint"
+msgstr "Accepts {types} files up to {size}."
+
+#. Status of a file that finished uploading, beside its size, for example Uploaded, 1.2 MB.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.done-label"
+msgstr "Uploaded, {size}"
+
+#. Replaces the drop zone instruction while files are dragged over it. Should be about as long as the instruction it replaces.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.drag-over-label"
+msgstr "Drop to add files"
+
+#. Instruction in the drop zone, shown next to the Browse files button.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.drop-label"
+msgstr "Drop files here"
+
+#. Announced to screen readers when an upload fails and no reason is known. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.failed-announcement"
+msgstr "Couldn’t upload {name}."
+
+#. Announced to screen readers when an upload fails. The first placeholder is the file name. The second is the reason, a full sentence.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.failed-announcement-with-reason"
+msgstr "Couldn’t upload {name}. {reason}"
+
+#. Error on a file that was not added because it is too big. Both placeholders are file sizes, for example 12 MB.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.file-too-large"
+msgstr "The file is {size}. The limit is {limit}."
+
+#. Error on a file that was not added because of its type. The placeholder is a list of allowed extensions or types joined with or, for example .zip or .tgz.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.file-wrong-type"
+msgstr "This file type isn’t accepted. Use {types}."
+
+#. Accessible name of the list of files the person chose.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.list-label"
+msgstr "Selected files"
+
+#. Accessible name of the button that takes a file out of the list before it is uploaded. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.remove-label"
+msgstr "Remove {name}"
+
+#. Accessible name of the button that tries a failed upload again. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.retry-label"
+msgstr "Retry upload of {name}"
+
+#. Error when more files are chosen than the field allows. The number is the most files allowed.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.too-many-files"
+msgstr "{max, plural, one {You can add only # file. Remove a file to add another.} other {You can add up to # files. Remove a file to add another.}}"
+
+#. Reason announced after Couldn't upload and a file name when the failure has no text of its own.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.upload-failed"
+msgstr "Try again."
+
+#. Announced to screen readers when an upload finishes. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.uploaded-announcement"
+msgstr "Uploaded {name}"
+
+#. Accessible name of a file's progress bar. The placeholder is the file name.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.uploading-label"
+msgstr "Uploading {name}"
+
+#. Accessible name of the file chooser when the page gives it no label. Upload is a verb.
+#. js-lingui-explicit-id
+#: src/components/file-upload/file-upload.messages.ts
+msgid "file-upload.zone-label"
+msgstr "Upload files"
 
 #. Accessible name of the icon button that opens the remaining actions for the selected rows.
 #. js-lingui-explicit-id
@@ -1212,6 +1692,36 @@ msgstr "View tokens"
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.view-upstreams"
 msgstr "View registries"
+
+#. Button that leaves the form and throws away the unsaved changes. Discard is a verb.
+#. js-lingui-explicit-id
+#: src/components/form-layout/form-layout.messages.ts
+msgid "form-layout.discard"
+msgstr "Discard changes"
+
+#. Title of the summary shown after a form fails to submit. The number is how many fields have an error.
+#. js-lingui-explicit-id
+#: src/components/form-layout/form-layout.messages.ts
+msgid "form-layout.error-summary-title"
+msgstr "{count, plural, one {# field needs attention} other {# fields need attention}}"
+
+#. Body of the question shown when someone tries to leave a form with unsaved changes.
+#. js-lingui-explicit-id
+#: src/components/form-layout/form-layout.messages.ts
+msgid "form-layout.guard-description"
+msgstr "Your changes haven’t been saved. Discarding them can’t be undone."
+
+#. Title of the question shown when someone tries to leave a form with unsaved changes.
+#. js-lingui-explicit-id
+#: src/components/form-layout/form-layout.messages.ts
+msgid "form-layout.guard-title"
+msgstr "Discard changes?"
+
+#. Button that closes the discard question and returns to the form.
+#. js-lingui-explicit-id
+#: src/components/form-layout/form-layout.messages.ts
+msgid "form-layout.keep-editing"
+msgstr "Keep editing"
 
 #. Link in a notification that opens the Activity page, where the decision was recorded. Activity is the name of the page.
 #. js-lingui-explicit-id
@@ -1464,6 +1974,48 @@ msgstr "Success"
 #: src/components/inline-alert/inline-alert.messages.ts
 msgid "inline-alert.warning-label"
 msgstr "Warning"
+
+#. Accessible name of the button that discards the edit and restores the previous value.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.cancel-label"
+msgstr "Cancel"
+
+#. Accessible name of the button that starts editing a value in place. The placeholder is a lowercase noun phrase for the value, for example tenant name. Edit is a verb.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.edit-label"
+msgstr "Edit {label}"
+
+#. Accessible name of the group that holds the field while a value is being edited in place. The placeholder is a lowercase noun phrase for the value, for example tenant name. Edit is a verb.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.group-label"
+msgstr "Edit {label}"
+
+#. Announced to screen readers when the person starts a second in-place edit before finishing the first.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.other-edit-pending-announcement"
+msgstr "Save or cancel your current edit first."
+
+#. Accessible name of the button that keeps the edited value. A verb.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.save-label"
+msgstr "Save"
+
+#. Announced to screen readers after an edit is saved. The placeholder is the new value.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.saved-announcement"
+msgstr "Saved as {value}"
+
+#. Why the Save button isn't available: the value is the same as before. A fragment, no period.
+#. js-lingui-explicit-id
+#: src/components/inline-edit/inline-edit.messages.ts
+msgid "inline-edit.unchanged-reason"
+msgstr "No changes to save"
 
 #. Screen reader name of the down arrow key, shown as an icon in a keyboard shortcut.
 #. js-lingui-explicit-id
@@ -2359,6 +2911,426 @@ msgstr "{used} of {limit}"
 msgid "progress-meter.value-text-unit"
 msgstr "{used} of {limit} {unit}"
 
+#. Announced to screen readers when typing completes a filter chip. The first placeholder is the filter as typed, for example ecosystem:npm. The number is how many filters the search now has.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.added-announcement"
+msgstr "Added {chip}. {count, plural, one {The search has # filter.} other {The search has # filters.}}"
+
+#. Accessible name of the button that empties the search box.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.clear-label"
+msgstr "Clear search"
+
+#. Announced to screen readers when a filter chip turns back into editable text. The placeholder is the filter as typed.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.editing-announcement"
+msgstr "Editing {chip}."
+
+#. Accessible name of the list of filter chips typed into the search box. Filters are nouns here.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.filters-label"
+msgstr "Filters"
+
+#. Warning under the search box when a filter's value can't be used. The first placeholder is what was typed, for example size:abc. The second is the filter's name, for example Size.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.invalid-value"
+msgstr "{chip} isn’t valid for {label}, so it’s searched as text."
+
+#. Warning under the search box when a filter is written with a leading minus but doesn't support exclusion. The first placeholder is the filter's name, for example Size. The second is what was typed, for example -size:1mb.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.negation-unsupported"
+msgstr "{label} can’t be excluded, so {chip} is searched as text."
+
+#. Accessible name of the button that removes one filter chip. The placeholder is the filter as typed, for example ecosystem:npm.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.remove-label"
+msgstr "Remove {chip}"
+
+#. Announced to screen readers after a filter chip is removed. The first placeholder is the filter as typed. The number is how many filters remain.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.removed-announcement"
+msgstr "Removed {chip}. {count, plural, one {The search has # filter.} other {The search has # filters.}}"
+
+#. Warning under the search box. The placeholder is a word the person typed in the form key:value that isn't a known filter.
+#. js-lingui-explicit-id
+#: src/components/query-input/query-input.messages.ts
+msgid "query-input.unknown-filter"
+msgstr "{chip} isn’t a filter, so it’s searched as text."
+
+#. Accessible name of the button that empties the search field.
+#. js-lingui-explicit-id
+#: src/components/search-field/search-field.messages.ts
+msgid "search-field.clear-label"
+msgstr "Clear search"
+
+#. Announced to screen readers after a search, for example 12 results.
+#. js-lingui-explicit-id
+#: src/components/search-field/search-field.messages.ts
+msgid "search-field.result-count"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. Label of the top bar button that opens the Search page. A verb.
+#. js-lingui-explicit-id
+#: src/components/search-field/search-field.messages.ts
+msgid "search-field.trigger-label"
+msgstr "Search"
+
+#. Button that stops replacing the stored secret and keeps the current one.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.cancel-label"
+msgstr "Cancel"
+
+#. Hint under the secret field while the Caps Lock key is active. Caps Lock is a keyboard key name.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.caps-lock-hint"
+msgstr "Caps Lock is on"
+
+#. Accessible name of the button that empties the secret field.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.clear-label"
+msgstr "Clear value"
+
+#. Announced to screen readers after the new token is copied. Never includes the token.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.copied-announcement"
+msgstr "Token copied"
+
+#. Lowercase noun that completes the Copy button name, for example Copy token.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.copy-noun"
+msgstr "token"
+
+#. Accessible name of the button that masks the secret being typed again.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.hide-label"
+msgstr "Hide value"
+
+#. Relative time for less than a minute ago, used after Updated.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.just-now"
+msgstr "just now"
+
+#. Notice beside a newly created token. The token is shown once and can't be retrieved later.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.once-only-notice"
+msgstr "Copy this token now. kurra won’t show it again."
+
+#. Accessible name of the button that starts entering a new secret in place of the stored one. Must contain the visible text Replace.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.replace-label"
+msgstr "Replace value"
+
+#. Visible text of the button that replaces the stored secret.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.replace-short"
+msgstr "Replace"
+
+#. Accessible name of the button that reveals the secret being typed. Pressed state is announced separately.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.show-label"
+msgstr "Show value"
+
+#. Status beside a masked secret that kurra has already stored. The value is never shown again.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.stored-label"
+msgstr "Stored"
+
+#. When the stored secret was last set. The placeholder is a relative time such as 3 days ago.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.updated-label"
+msgstr "Updated {relative}"
+
+#. Short status beside the field while the typed secret is shown in plain text.
+#. js-lingui-explicit-id
+#: src/components/secret-input/secret-input.messages.ts
+msgid "secret-input.visible-label"
+msgstr "Visible"
+
+#. Checkbox label the reader selects to confirm, written in the first person.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.acknowledge-label-signing-key"
+msgstr "I’ve copied this signing key and stored it securely"
+
+#. Checkbox label the reader selects to confirm, written in the first person.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.acknowledge-label-token"
+msgstr "I’ve copied this token and stored it securely"
+
+#. Checkbox label the reader selects to confirm, written in the first person.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.acknowledge-label-upstream-credential"
+msgstr "I’ve copied this upstream credential and stored it securely"
+
+#. Reminder under the secret field after it can be copied.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.clipboard-reminder"
+msgstr "A copied secret stays on your clipboard until you copy something else."
+
+#. Announced to screen readers after the signing key is copied. Never includes the key.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copied-announcement-signing-key"
+msgstr "Signing key copied"
+
+#. Announced to screen readers after the token is copied. Never includes the token.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copied-announcement-token"
+msgstr "Token copied"
+
+#. Announced to screen readers after the upstream credential is copied. Never includes the credential.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copied-announcement-upstream-credential"
+msgstr "Upstream credential copied"
+
+#. Error shown when the clipboard can't be written. The value is the secret on this screen.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-failed"
+msgstr "Couldn’t copy. Reveal the value and copy it manually."
+
+#. Visible text of the button that copies the secret. A verb.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-label"
+msgstr "Copy"
+
+#. Accessible name of the button that copies the signing key. Must start with the visible text Copy.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-name-signing-key"
+msgstr "Copy signing key"
+
+#. Accessible name of the button that copies the token. Must start with the visible text Copy.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-name-token"
+msgstr "Copy token"
+
+#. Accessible name of the button that copies the upstream credential. Must start with the visible text Copy.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-name-upstream-credential"
+msgstr "Copy upstream credential"
+
+#. Accessible name of the button that copies a client configuration snippet. A verb.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.copy-snippet-label"
+msgstr "Copy snippet"
+
+#. Warning shown when the reader tries to close the dialog without confirming.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.dismiss-warning-signing-key"
+msgstr "This signing key can’t be shown again. Select the checkbox to confirm before closing."
+
+#. Warning shown when the reader tries to close the dialog without confirming.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.dismiss-warning-token"
+msgstr "This token can’t be shown again. Select the checkbox to confirm before closing."
+
+#. Warning shown when the reader tries to close the dialog without confirming.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.dismiss-warning-upstream-credential"
+msgstr "This upstream credential can’t be shown again. Select the checkbox to confirm before closing."
+
+#. Button that closes the dialog once the secret is copied. The secret can't be shown again afterward.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.done-label"
+msgstr "Done"
+
+#. Shown beside the Done button while the confirmation checkbox is not selected.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.done-unavailable-reason"
+msgstr "Select the checkbox to confirm before closing."
+
+#. Button that saves the signing key as a file. A verb.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.download-label"
+msgstr "Download"
+
+#. Why the Download button isn't available after the signing key was saved once.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.downloaded-reason"
+msgstr "Already downloaded. It can’t be downloaded again."
+
+#. Label of the field that holds the signing key.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.field-label-signing-key"
+msgstr "Signing key"
+
+#. Label of the field that holds the new token.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.field-label-token"
+msgstr "Token"
+
+#. Label of the field that holds the upstream credential.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.field-label-upstream-credential"
+msgstr "Upstream credential"
+
+#. Visible text of the button that masks the secret again. A verb.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.hide-label"
+msgstr "Hide"
+
+#. Accessible name and tooltip of the button that masks the signing key. Must start with the visible text Hide.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.hide-name-signing-key"
+msgstr "Hide signing key"
+
+#. Accessible name and tooltip of the button that masks the token. Must start with the visible text Hide.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.hide-name-token"
+msgstr "Hide token"
+
+#. Accessible name and tooltip of the button that masks the upstream credential. Must start with the visible text Hide.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.hide-name-upstream-credential"
+msgstr "Hide upstream credential"
+
+#. Accessible name of the signing key field while its value is hidden.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.masked-name-signing-key"
+msgstr "Signing key, masked"
+
+#. Accessible name of the token field while its value is hidden.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.masked-name-token"
+msgstr "Token, masked"
+
+#. Accessible name of the upstream credential field while its value is hidden.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.masked-name-upstream-credential"
+msgstr "Upstream credential, masked"
+
+#. Tab that opens a menu with the remaining client configuration snippets, one per ecosystem.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.more-label"
+msgstr "More"
+
+#. Lowercase noun that completes the Copy button name, for example Copy signing key.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.noun-signing-key"
+msgstr "signing key"
+
+#. Lowercase noun that completes the Copy button name, for example Copy token.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.noun-token"
+msgstr "token"
+
+#. Lowercase noun that completes the Copy button name, for example Copy upstream credential.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.noun-upstream-credential"
+msgstr "upstream credential"
+
+#. Warning above a signing key that is shown one time. The first sentence is shown in bold, so keep a period after it.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.one-time-notice-signing-key"
+msgstr "This signing key is shown once. Copy or download it now."
+
+#. Warning above a newly created token. The first sentence is shown in bold, so keep a period after it.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.one-time-notice-token"
+msgstr "This token is shown once. Copy it now and store it securely."
+
+#. Warning above an upstream credential that is shown one time. The first sentence is shown in bold, so keep a period after it.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.one-time-notice-upstream-credential"
+msgstr "This upstream credential is shown once. Copy it now and store it securely."
+
+#. Visible text of the button that shows the secret in plain text. A verb.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.reveal-label"
+msgstr "Reveal"
+
+#. Accessible name and tooltip of the button that shows the signing key. Must start with the visible text Reveal.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.reveal-name-signing-key"
+msgstr "Reveal signing key"
+
+#. Accessible name and tooltip of the button that shows the token. Must start with the visible text Reveal.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.reveal-name-token"
+msgstr "Reveal token"
+
+#. Accessible name and tooltip of the button that shows the upstream credential. Must start with the visible text Reveal.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.reveal-name-upstream-credential"
+msgstr "Reveal upstream credential"
+
+#. Note above each client configuration snippet. $KURRA_TOKEN is an environment variable name and must not be translated.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.snippet-note"
+msgstr "These snippets read the token from the $KURRA_TOKEN environment variable and never contain it."
+
+#. Accessible name of the tab list of client configuration snippets, one tab per ecosystem.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.snippets-label"
+msgstr "Client configuration"
+
+#. Confirmation that replaces the one-time notice when the upstream credential was saved but is not shown.
+#. js-lingui-explicit-id
+#: src/components/secret-reveal/secret-reveal.messages.ts
+msgid "secret-reveal.stored-confirmation"
+msgstr "kurra stored the upstream credential. It can’t be shown again. To change it, replace it."
+
 #. Accessible name of a section's toggle when the section has no title text. The section is expanded.
 #. js-lingui-explicit-id
 #: src/components/section-header/section-header.messages.ts
@@ -2382,6 +3354,210 @@ msgstr "More actions"
 #: src/components/segmented-control/segmented-control.messages.ts
 msgid "segmented-control.label-with-count"
 msgstr "{label}, {count}"
+
+#. Line under an organization setting. The first number is how many tenants the setting applies to. The second is how many of them have set their own value instead. Override is a noun here.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.applies-to"
+msgstr "Applies to {total, plural, one {# tenant} other {# tenants}}, {overriding, plural, one {# override} other {# overrides}}"
+
+#. Table column header: the value the organization has set for the setting.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.column-organization"
+msgstr "Organization"
+
+#. Table column header: the name of the setting. A noun.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.column-setting"
+msgstr "Setting"
+
+#. Table column header: whether the value is inherited from the organization or overridden by the tenant.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.column-source"
+msgstr "Source"
+
+#. Table column header: the value that applies in the tenant after the organization's settings are taken into account.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.column-tenant"
+msgstr "Effective in tenant"
+
+#. Toggle button that shows a table of the organization's values next to the values in effect for the tenant. A verb.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.compare-label"
+msgstr "Compare with organization"
+
+#. Button in the footer bar that throws away the unsaved changes. Discard is a verb.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.discard-label"
+msgstr "Discard changes"
+
+#. Chip on a tenant setting that has no value of its own and follows the organization's value.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.inherited-chip"
+msgstr "Inherited from organization"
+
+#. Why an inherited setting is read-only. Override is the name of a button. The organization's settings win over a tenant's, so an override has to stay within what the organization allows.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.inherited-reason"
+msgstr "This value comes from the organization, and organization settings take precedence over tenant settings. Choose Override to set a value for this tenant."
+
+#. Line under a tenant setting that shows what the organization has set. The placeholder is the value, for example Moderate or 30 days.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.inherited-value-help"
+msgstr "Organization value: {formatted}"
+
+#. Chip on a tenant setting the organization controls. The tenant can't change it.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.locked-chip"
+msgstr "Set by organization"
+
+#. Why a setting the organization controls can't be edited in a tenant.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.locked-reason"
+msgstr "Set by the organization. Tenants can’t change it."
+
+#. Chip on a tenant setting that has its own value stored instead of the organization's.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.overridden-chip"
+msgstr "Overridden"
+
+#. Chip on a tenant setting that has been overridden in the form but not saved yet.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.overridden-unsaved-chip"
+msgstr "Overridden, unsaved"
+
+#. Button that lets a tenant set its own value for an inherited setting. A verb.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.override-action"
+msgstr "Override"
+
+#. Accessible name of the Override button. The placeholder is the setting name. Must start with the visible text Override.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.override-action-label"
+msgstr "Override {setting}"
+
+#. Button that removes a tenant's own value so the setting follows the organization again.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.reset-action"
+msgstr "Reset to inherited value"
+
+#. Accessible name of the reset button. The placeholder is the setting name.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.reset-action-label"
+msgstr "Reset {setting} to inherited value"
+
+#. Notification after a setting is reset. The placeholder is the setting name, which starts the sentence.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.reset-toast"
+msgstr "{setting} reset to inherited value"
+
+#. Button in the footer bar that saves the changed settings.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.save-label"
+msgstr "Save changes"
+
+#. Table cell: the value comes from the organization.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.source-organization"
+msgstr "Inherited"
+
+#. Table cell: the tenant has its own value.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.source-tenant"
+msgstr "Overridden"
+
+#. Button in the reset notification that puts the tenant's own value back. A verb.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.undo-label"
+msgstr "Undo"
+
+#. Status in the footer bar while the form has changes that are not saved.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.unsaved-changes"
+msgstr "Unsaved changes"
+
+#. Chip on a tenant setting whose value comes from the organization the tenant belongs to.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.inherited-chip-label"
+msgstr "Inherited from organization"
+
+#. Why an inherited setting can't be edited, and how to change that. Override is the name of a button.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.inherited-reason"
+msgstr "This value is inherited from the organization. Choose Override to set a value for this tenant."
+
+#. Shown on a setting the current plan doesn't include. The placeholder is the name of the plan that unlocks it, for example Enterprise.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.locked-label"
+msgstr "Requires {feature}"
+
+#. Chip on a tenant setting that has its own value instead of the organization's.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.overridden-chip-label"
+msgstr "Overridden"
+
+#. Button that gives a tenant setting its own value instead of the organization's. A verb.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.override-label"
+msgstr "Override"
+
+#. Accessible name of the Override button. The placeholder is the setting name. Must start with the visible text Override.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.override-name"
+msgstr "Override {setting}"
+
+#. Announced to screen readers after a setting is reset. The placeholder is the value the setting now has.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.reset-announcement"
+msgstr "Reset to inherited value: {value}"
+
+#. Button that removes a tenant's own value so the setting follows the organization again.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.reset-label"
+msgstr "Reset to inherited value"
+
+#. Tooltip on the reset button. The placeholder is the organization's current value, for example 30 days.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.reset-tooltip"
+msgstr "Resets to the organization’s value: {value}"
+
+#. Status on a setting that was edited and not yet saved.
+#. js-lingui-explicit-id
+#: src/components/settings-row/settings-row.messages.ts
+msgid "settings-row.unsaved-label"
+msgstr "Unsaved change"
 
 #. Severity of an advisory, the highest level.
 #. js-lingui-explicit-id
