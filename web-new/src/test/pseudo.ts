@@ -23,7 +23,7 @@ export type UntranslatedOptions = {
 // Pseudo-localized text always carries accented letters. Plain text that reads like a sentence or a label (a capital
 // followed by lowercase letters, or two or more lowercase words) is English that bypassed the catalog.
 const looksLikeEnglish = (text: string): boolean =>
-  !/[^\u0000-\u007f]/.test(text) &&
+  !/\P{ASCII}/u.test(text) &&
   (/^[A-Z][a-z]/.test(text) || /[a-z]{2,}\s+[a-z]{2,}/.test(text));
 
 export function untranslatedText(
