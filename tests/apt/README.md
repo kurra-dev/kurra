@@ -143,10 +143,15 @@ curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
 
 ## Publish flow
 
-Not implemented — pull-through only. kurra cannot GPG-sign a
-Release/InRelease file on a tenant's behalf without holding their
-private key, the same non-goal already scoped out of Terraform provider
-publish. See `docs/apt/README.md`.
+Hosted apt registries are published to through the admin API
+(`POST .../registries/{id}/apt-packages`), and kurra generates the
+indexes and the Release file but never signs: the tenant signs the
+pending Release outside kurra and uploads the signatures. See
+`docs/apt/README.md`. The real-client checks of that flow live with the
+code, in `internal/apthosted/apt_client_test.go`: Debian 12 and 13
+containers run `apt-get update`, `install` and an upgrade against a
+registry served on all interfaces, and skip when docker or the
+`debian:bookworm-slim`/`debian:trixie-slim` images are missing locally.
 
 ## Known simplifications
 

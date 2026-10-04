@@ -13,7 +13,8 @@ Phase 1's core platform (multi-tenant auth, RBAC, usage metering) and all
 nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
 modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
 (Debian/Ubuntu/PPAs/vendor repos), has since been added: pull-through
-only, no self-hosted publish; see [`docs/apt/README.md`](docs/apt/README.md).
+mirrors and hosted registries whose Release files the tenant signs; see
+[`docs/apt/README.md`](docs/apt/README.md).
 Composer/PHP, RPM/yum and RubyGems have since followed, each with
 pull-through and (enterprise) self-hosted publish; see
 [`docs/composer/README.md`](docs/composer/README.md),

@@ -1,54 +1,76 @@
 # apt: authentication and authorization
 
 `withAptAuth` requires HTTP Basic (password = kurra token): the
-`auth.conf(.d)`/embedded `user:pass@host sources.list` convention a real
-apt client sends for a private repository (see
+`auth.conf(.d)` / embedded `user:pass@host` convention a real apt client sends
+for a private repository (see
 [`apt_auth.conf(5)`](https://manpages.debian.org/bookworm/apt/apt_auth.conf.5.en.html)).
-Debian's own spec explicitly leaves the wire-level HTTP auth mechanism
-undefined; libcurl's actual behavior for embedded credentials is HTTP
-Basic: high confidence, not a directly confirmed guarantee, same
-unverified-but-well-established posture as Maven's own Basic-auth
-choice (see `docs/maven/auth.md`). **Not verified against a real
-`apt-get update`**: see `tests/apt/README.md`. No RBAC beyond token
-validity: the fetch path is read-only (no self-hosted publish; see
-`docs/apt/README.md`).
+Every 401 carries `WWW-Authenticate: Basic realm="kurra"`. Verified against real
+apt 2.6 and 3.0 clients.
 
-## Resolving which upstream a request means
+## auth.conf
 
-Unlike a fixed-upstream ecosystem (Maven, npm, ...), a request's
-`{upstream_slug}` path segment has to resolve against *this tenant's*
-own configured `apt_upstreams` rows before anything else happens:
-`aptupstream.Store.GetUpstreamBySlug(tenantID, slug)`, scoped by the
-already-authenticated principal's tenant. A slug that doesn't match one
-of that tenant's own upstreams 404s as "unknown apt upstream," even if
-the exact same slug is in use by a *different* tenant: slug uniqueness
-is per-tenant, not global (unlike OCI's globally-claimed hostname), so
-there's no cross-tenant leak here to guard against in the first place.
+```
+# /etc/apt/auth.conf.d/kurra.conf
+machine https://kurra.example.com/apt/corp/ login token password kurra_xxxxxxxx
+```
 
-## Outbound credential
+- **End the path with `/`.** apt matches an `auth.conf` entry by path prefix
+  (`apt_auth.conf(5)`: `machine example.org/deb/` does not match
+  `/debian`). Without the slash, `.../apt/corp` would also match a registry
+  named `corp-eu`, and the credentials meant for one registry would be sent to
+  the other. kurra does not reject a slug that is a prefix of another slug of
+  the tenant, because the trailing `/` is what keeps them apart; write it.
+- **Plain http needs `http://`.** For a repository served over plain http, apt
+  refuses to send credentials to an entry that does not say so: it warns
+  "Credentials ... match, but the protocol is not encrypted. Annotate with
+  http:// to use." and sends none, so the repository answers 401. Use
+  `machine http://host:port/apt/corp/ ...`. Use https wherever you can.
+- The login name is not checked; the password is the token.
+
+The matching `sources.list` entry, with the repository key in `Signed-By`:
+
+```
+deb [signed-by=/etc/apt/keyrings/corp.asc] https://kurra.example.com/apt/corp/ stable main
+```
+
+A token needs only to be valid to read: the fetch path has no ecosystem
+permission, so any token of the tenant reads the tenant's apt registries.
+Prefer a token of a read-only member for client machines.
+
+## Resolving which registry a request means
+
+A request's `{slug}` path segment is resolved among the authenticated
+principal's tenant's apt registries before anything else happens
+(`registries.Resolver.ResolvePath`, scoped by tenant): a slug that is not one
+of that tenant's registries is a 404 even if the same slug is another tenant's.
+A removed registry is a 404 as well, and its slug is never reused. Only when
+the tenant has no registry of that slug is it looked up among the tenant's
+configured mirror upstreams (`aptupstream.Store.GetUpstreamBySlug`).
+
+## Publishing
+
+Uploads and signature activation are admin API calls and need
+`apt_packages:write` (granted to the `admin` and `member` roles) and, for the
+organization, a license that includes the hosted-registry feature (a lapsed
+license refuses uploads and activations with a 403 but never stops reads).
+Registering signing keys needs `registries:admin`.
+
+## Outbound credential of a mirror
 
 A tenant can configure an outbound credential **per apt upstream**
 (`internal/credential`, `ecosystem:"apt"` + `upstream_id:<apt_upstreams
-row>`): the same per-upstream-row shape docker/helm already use,
-reused unchanged (`isMultiUpstreamEcosystem` groups all three). A public
-Debian/Ubuntu mirror needs none at all; a private vendor repo might need
-Basic, bearer, or a raw header: the tenant picks `Scheme` when
-configuring the credential, kurra doesn't assume "the" convention for
-apt the way it doesn't for any other ecosystem's tenant-configured
-upstream. Attached only on the cache-through path (pool files,
-by-hash index files); the live-proxied `InRelease`/`Release`/`Packages`
-path is credentialed too (`FetchMetadataLive` resolves the same
-`(tenantID, "apt", upstreamID)` credential), so (unlike Maven's fixed-
-upstream metadata gap noted in `docs/maven/auth.md`) there's no
-metadata-vs-content credential gap here.
+row>`), and a mirror registry references a shared upstream credential. A
+public Debian/Ubuntu mirror needs none; a private vendor repo might need Basic,
+bearer, or a raw header: the tenant picks `Scheme` when configuring the
+credential. The credential is attached on the cache-through path (pool files,
+by-hash index files) and on the live-proxied `InRelease`/`Release`/`Packages`
+path, so there is no metadata-versus-content credential gap.
 
 ## Deleting an upstream also deletes its credential
 
-`DELETE /api/v1/tenants/{tenantID}/apt-upstreams/{upstreamID}` best-
-effort deletes the credential configured for that upstream too
-(`deleteOrphanedUpstreamCredential`): `upstream_credentials.upstream_id`
-has no DB-level cascade (see [data-model.md](data-model.md)), so this is
-the application-layer replacement for it. A failure here is logged, not
-fatal: the upstream row is already gone by the time this runs, so a
-credential-store hiccup degrades to a harmless leftover row rather than
-leaving the upstream stuck undeletable over an unrelated failure.
+`DELETE /api/v1/tenants/{tenantID}/apt-upstreams/{upstreamID}` best-effort
+deletes the credential configured for that upstream too
+(`deleteOrphanedUpstreamCredential`): `upstream_credentials.upstream_id` has no
+DB-level cascade (see [data-model.md](data-model.md)), so this is the
+application-layer replacement for it. A failure here is logged, not fatal: the
+upstream row is already gone by the time this runs.
