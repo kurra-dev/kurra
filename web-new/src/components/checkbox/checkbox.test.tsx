@@ -1,8 +1,10 @@
 import { createRef, useState, type ReactElement } from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -49,7 +51,8 @@ const box = (name?: string | RegExp) =>
 const tip = () => document.querySelector('[data-slot="tooltip-content"]');
 const raw = (c: ReactElement) => renderWithProviders(c);
 // The shared LiveRegionProvider is single-instance and adds a live region of its own.
-const bare = (c: ReactElement) => renderWithProviders(c, { providers: false });
+const bare = (c: ReactElement) =>
+  renderWithProviders(<I18nProvider>{c}</I18nProvider>, { providers: false });
 
 describe("Checkbox", () => {
   it("V1 CC-12 [unit] ref reaches the button", () => {
@@ -406,6 +409,24 @@ describe("Checkbox", () => {
     );
     expect(box("Select all rows on this page")).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("V15 CC-36 [unit] selection box names come from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <Checkbox variant="selection" target={{ row: "lodash-es 4.17.22" }} />
+        <Checkbox variant="selection" target="page" />
+      </>,
+      { locale: "en-XA" },
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("checkbox")[1]).not.toHaveAccessibleName(
+        "Select all rows on this page",
+      ),
+    );
+    expect(
+      untranslatedText(container, { allow: ["lodash-es 4.17.22"] }),
+    ).toEqual([]);
   });
 
   it("V16 CHK-06 [lint] no transform, translate or rotate class on the box or its mark", () => {
