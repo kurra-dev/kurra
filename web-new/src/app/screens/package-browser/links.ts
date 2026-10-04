@@ -3,7 +3,8 @@
 export const OLD_APP_BASE = "/dashboard";
 
 export const coldStartLinks = {
-  upstreams: `${OLD_APP_BASE}/registry/upstreams`,
+  // Mirrors is ported: this app's own page (still a full navigation from here).
+  upstreams: "/dashboard-new/registry/mirrors",
   tokens: `${OLD_APP_BASE}/access/tokens`,
   tenant: (tenantID: string) =>
     `${OLD_APP_BASE}/organization/tenants/${tenantID}`,

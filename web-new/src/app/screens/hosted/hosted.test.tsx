@@ -1,0 +1,1141 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { toast } from "@/components/toast";
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import {
+  calls,
+  failure,
+  reg,
+  stubRegistriesApi,
+  urls,
+  type RegistryWorld,
+} from "../registry-common/registries-stub";
+import { Hosted } from "./hosted";
+import type { HostedSearch } from "./hosted-state";
+
+const admin: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: [
+    "upstreams:read",
+    "registries:admin",
+    "registries:hard_delete",
+    "bucket:read",
+  ],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+  login: "ada",
+  name: "Ada",
+};
+const viewer: Me = { ...admin, permissions: ["upstreams:read"] };
+const nobody: Me = { ...admin, permissions: ["artifacts:read"] };
+
+const hosted = (over: Partial<Parameters<typeof reg>[0]> & { id: string }) =>
+  reg({ kind: "hosted", strict_mode: true, ...over });
+
+const registries = () => [
+  hosted({
+    id: "h-npm",
+    ecosystem: "npm",
+    display_name: "Internal npm",
+    slug: "internal",
+  }),
+  hosted({
+    id: "h-apt",
+    ecosystem: "apt",
+    display_name: "Corp apt",
+    slug: "corp",
+    strict_mode: false,
+    retention_days: 90,
+  }),
+  hosted({
+    id: "h-docker",
+    ecosystem: "docker",
+    display_name: "Images",
+    slug: "images",
+  }),
+  hosted({
+    id: "h-old",
+    ecosystem: "pypi",
+    display_name: "Old wheels",
+    slug: "old-wheels",
+    state: "removed",
+    deleted_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+  }),
+  hosted({
+    id: "h-gone",
+    ecosystem: "cargo",
+    display_name: "Gone crates",
+    slug: "gone",
+    state: "purged",
+  }),
+  // A mirror: never listed here.
+  reg({
+    id: "m1",
+    display_name: "Public npm",
+    slug: "npmjs",
+    upstream_url: "https://registry.npmjs.org",
+  }),
+];
+
+const names = () => [
+  {
+    tenant_id: "t1",
+    ecosystem: "npm",
+    name: "@acme/ui",
+    first_published_at: "2026-02-01T09:00:00Z",
+    first_registry_id: "h-npm",
+  },
+  {
+    tenant_id: "t1",
+    ecosystem: "maven",
+    name: "com.acme:billing",
+    first_published_at: "2026-02-03T09:00:00Z",
+    first_registry_id: "h-gone",
+  },
+  {
+    tenant_id: "t1",
+    ecosystem: "pypi",
+    name: "acme-tools",
+    first_published_at: "2026-02-05T09:00:00Z",
+    first_registry_id: "unknown-registry",
+  },
+];
+
+function world(over: Partial<RegistryWorld> = {}): RegistryWorld {
+  return { registries: registries(), everHosted: names(), ...over };
+}
+
+interface Spies {
+  search?: (s: HostedSearch) => void;
+}
+
+function Harness({
+  me,
+  start,
+  spies,
+}: {
+  me: Me;
+  start: HostedSearch;
+  spies: Spies;
+}) {
+  const [search, setSearch] = useState<HostedSearch>(start);
+  return (
+    <AuthProvider me={me}>
+      <Hosted
+        search={search}
+        onSearchChange={(patch) =>
+          setSearch((prev) => {
+            const next = { ...prev, ...patch };
+            spies.search?.(next);
+            return next;
+          })
+        }
+      />
+    </AuthProvider>
+  );
+}
+
+function renderPage(
+  me: Me = admin,
+  start: HostedSearch = {},
+  spies: Spies = {},
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <Harness me={me} start={start} spies={spies} />
+    </QueryClientProvider>,
+    { toast: true },
+  );
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // The default toast store outlives a test: an earlier test's toasts would fill the visible slots.
+  toast.clear();
+});
+
+const table = (name = "Hosted registries") =>
+  screen.findByRole("table", { name });
+const rowOf = (t: HTMLElement, name: string) =>
+  within(t)
+    .getByText(name, { selector: "a" })
+    .closest("[role=row]") as HTMLElement;
+const rowNames = async (name = "Hosted registries") => {
+  const t = await table(name);
+  return within(t)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getByRole("rowheader").textContent ?? "");
+};
+type User = ReturnType<typeof renderPage>["user"];
+
+describe("Hosted: list", () => {
+  it("lists only hosted registries with the URL to publish and install at, strict mode and retention", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expect(await rowNames()).toEqual(["Corp apt", "Images", "Internal npm"]);
+    const npm = rowOf(t, "Internal npm");
+    expect(npm).toHaveTextContent("localhost:3000/npm/internal");
+    expect(npm).toHaveTextContent("On");
+    expect(npm).toHaveTextContent("30 days");
+    const apt = rowOf(t, "Corp apt");
+    expect(apt).toHaveTextContent("Off");
+    expect(apt).toHaveTextContent("90 days");
+    // Hostname-addressed: its own host.
+    expect(rowOf(t, "Images")).toHaveTextContent("images.registry.test");
+    // A copy control per address.
+    expect(
+      within(npm).getByRole("button", { name: /Copy address of Internal npm/ }),
+    ).toBeInTheDocument();
+    expect(within(t).queryByText("Public npm")).toBeNull();
+    expect(within(t).queryByText("Old wheels")).toBeNull();
+    expect(document.title).toBe("Hosted | kurra");
+  });
+
+  it("asks the unified endpoint for hosted registries only", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage();
+    await table();
+    await screen.findByText("Corp apt");
+    expect(urls(fn).filter((u) => u.includes("/registries"))).toEqual([
+      "/api/v1/tenants/t1/registries?kind=hosted&state=active&limit=200",
+    ]);
+  });
+
+  it("says where the content is kept: the tenant's bucket", async () => {
+    stubRegistriesApi(world({ bucket: "acme-kurra" }));
+    renderPage();
+    expect(
+      await screen.findByText(/kept in the tenant's bucket acme-kurra/),
+    ).toBeInTheDocument();
+  });
+
+  it("warns, with a way to fix it, when no bucket is configured", async () => {
+    stubRegistriesApi(world({ bucket: null }));
+    renderPage();
+    expect(
+      await screen.findByText("No bucket is configured"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Configure the bucket" }),
+    ).toHaveAttribute("href", "/dashboard/organization/tenants/t1");
+  });
+
+  it("has one bounded, self-scrolling ledger on the registries tab", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    await table();
+    expect(
+      document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
+    ).toHaveLength(1);
+  });
+
+  it("has no axe violations", async () => {
+    stubRegistriesApi(world());
+    const { container } = renderPage();
+    await table();
+    await waitFor(() =>
+      expect(screen.getByText("Corp apt")).toBeInTheDocument(),
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Hosted: search and filters", () => {
+  it("searches name, slug and address; the URL state follows and clears", async () => {
+    stubRegistriesApi(world());
+    const spy = vi.fn();
+    const { user } = renderPage(admin, {}, { search: spy });
+    await table();
+    await screen.findByText("Corp apt");
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search hosted registries" }),
+      "corp",
+    );
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: "corp" }),
+      ),
+    );
+    await waitFor(async () => expect(await rowNames()).toEqual(["Corp apt"]));
+    await user.click(screen.getByRole("button", { name: /Search: corp/ }));
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+  });
+
+  it("filters by ecosystem from the URL, and shows removed ones with their time left", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage(admin, { eco: "docker" });
+    await waitFor(async () => expect(await rowNames()).toEqual(["Images"]));
+    first.unmount();
+
+    stubRegistriesApi(world());
+    renderPage(admin, { state: "removed" });
+    const t = await table();
+    await waitFor(async () => expect(await rowNames()).toEqual(["Old wheels"]));
+    expect(
+      within(rowOf(t, "Old wheels")).getAllByText(/27 days left to restore/)
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says nothing matches when the search finds nothing", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { q: "zzz" });
+    expect(
+      await screen.findByText("No hosted registries match these filters"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: states", () => {
+  it("explains what hosted registries are on the first-use empty state, with a Create action", async () => {
+    stubRegistriesApi(world({ registries: [] }));
+    renderPage();
+    expect(
+      await screen.findByText("No hosted registries yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/kurra is the origin, not a cache/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Create hosted registry" }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("is licence-locked: says so, keeps the list readable and makes Create unavailable with the reason", async () => {
+    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
+    const { user } = renderPage();
+    expect(
+      await screen.findByText("Hosted registries aren't included in this plan"),
+    ).toBeInTheDocument();
+    await screen.findByText("Corp apt");
+    const create = screen.getByRole("button", {
+      name: "Create hosted registry",
+    });
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    await user.click(create);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says a plan without hosted registries and none created cannot create the first", async () => {
+    stubRegistriesApi(
+      world({ registries: [], entitlements: { hosted_registry: false } }),
+    );
+    renderPage();
+    expect(
+      await screen.findByText(/plan doesn't include hosted registries/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Create hosted registry" })[0],
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("says no permission without upstreams:read and fetches nothing", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(nobody);
+    expect(
+      await screen.findByText("You can't view hosted registries"),
+    ).toBeInTheDocument();
+    expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
+  });
+
+  it("says no permission when the server answers 403", async () => {
+    stubRegistriesApi(world({ listStatus: { active: 403 } }));
+    renderPage();
+    expect(
+      await screen.findByText("You can't view hosted registries"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error with retry when the list fails, and keeps what loaded when one state does", async () => {
+    stubRegistriesApi(world({ listStatus: { active: 500 } }));
+    const first = renderPage();
+    expect(
+      await screen.findByText(
+        "Couldn't load the hosted registries.",
+        undefined,
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    first.unmount();
+
+    stubRegistriesApi(world({ listStatus: { removed: 500 } }));
+    renderPage(admin, { state: "active,removed" });
+    expect(
+      await screen.findByText(
+        "Couldn't load the Removed hosted registries.",
+        undefined,
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Corp apt")).toBeInTheDocument();
+  });
+
+  it("makes Create, Edit and Remove unavailable without registries:admin, and the names tab with it", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(viewer);
+    await screen.findByText("Corp apt");
+    expect(
+      screen.getByRole("button", { name: "Create hosted registry" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("tab", { name: "Ever-hosted names" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await user.click(
+      screen.getByRole("button", { name: "Actions for Corp apt" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Remove hosted registry" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Hosted: create", () => {
+  const openCreate = async (user: User) => {
+    await screen.findByText("Corp apt");
+    await user.click(
+      screen.getByRole("button", { name: "Create hosted registry" }),
+    );
+    return screen.findByRole("dialog", { name: "Create hosted registry" });
+  };
+  const submit = (user: User, dialog: HTMLElement) =>
+    user.click(within(dialog).getByRole("button", { name: "Create registry" }));
+
+  it("creates a hosted npm registry, with the slug rule said before submit, and opens its drawer", async () => {
+    const fn = stubRegistriesApi(world());
+    const spy = vi.fn();
+    const { user } = renderPage(admin, {}, { search: spy });
+    const dialog = await openCreate(user);
+    expect(
+      within(dialog).getByText(/can't be changed and is never reused/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/start in strict mode/),
+    ).toBeInTheDocument();
+    // A hosted registry has no upstream and no credential.
+    expect(within(dialog).queryByLabelText(/^Upstream URL/)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Credential/)).toBeNull();
+    await user.type(within(dialog).getByLabelText(/^Name/), "Web packages");
+    await user.type(within(dialog).getByLabelText(/^Slug/), "web");
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([
+        {
+          ecosystem: "npm",
+          kind: "hosted",
+          slug: "web",
+          display_name: "Web packages",
+          retention_days: 30,
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ registry: "new-1", new: undefined }),
+      ),
+    );
+    expect(
+      await screen.findByText("Created hosted registry Web packages"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Web packages" }),
+    ).toBeInTheDocument();
+  });
+
+  it("creates for any ecosystem and sends the retention chosen", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openCreate(user);
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    await user.click(await screen.findByRole("option", { name: "apt" }));
+    await user.type(within(dialog).getByLabelText(/^Slug/), "debs");
+    const days = within(dialog).getByLabelText(/^Retention/);
+    await user.clear(days);
+    await user.type(days, "90");
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "apt",
+        kind: "hosted",
+        slug: "debs",
+        retention_days: 90,
+      }),
+    );
+  });
+
+  it("explains hostname addressing for an OCI Helm registry and sends settings.oci", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "helm-oci" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Create hosted registry",
+    });
+    expect(within(dialog).getByText(/own hostname/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/^Slug/), "charts");
+    expect(
+      within(dialog).getByText(/https:\/\/charts\.<registry base domain>/),
+    ).toBeInTheDocument();
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "helm",
+        settings: { oci: true },
+      }),
+    );
+  });
+
+  it("validates the slug and the retention before anything is sent", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/^Slug/), "Bad Slug");
+    const days = within(dialog).getByLabelText(/^Retention/);
+    await user.clear(days);
+    await user.type(days, "5000");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(/lowercase letters, digits and hyphens/),
+    ).toBeInTheDocument();
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+  });
+
+  it("puts a taken slug on its field and a licence refusal in the summary", async () => {
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(
+            409,
+            "conflict",
+            "a registry with this slug already exists or was removed; slugs are never reused",
+            [{ field: "slug", message: "already in use" }],
+          ),
+      }),
+    );
+    const first = renderPage();
+    let dialog = await openCreate(first.user);
+    await first.user.type(within(dialog).getByLabelText(/^Slug/), "internal");
+    await submit(first.user, dialog);
+    expect(
+      await within(dialog).findByText(/Slugs are never reused/),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(
+            403,
+            "quota_exceeded",
+            "creating a hosted registry requires a license that includes hosted registries",
+          ),
+      }),
+    );
+    const second = renderPage();
+    dialog = await openCreate(second.user);
+    await second.user.type(within(dialog).getByLabelText(/^Slug/), "fresh");
+    await submit(second.user, dialog);
+    expect(
+      await within(dialog).findByText(
+        /requires a license that includes hosted registries/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("makes the primary unavailable on a plan without hosted registries", async () => {
+    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
+    renderPage(admin, { new: "npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Create hosted registry",
+    });
+    // The plan loads after the dialog opens: nothing is locked until it is known.
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Create registry" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+  });
+});
+
+describe("Hosted: detail drawer", () => {
+  it("shows where to publish and install, the guard rules and where the content is stored", async () => {
+    stubRegistriesApi(world({ bucket: "acme-kurra" }));
+    const { user } = renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    await user.click(within(t).getByText("Internal npm"));
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    expect(drawer).toHaveTextContent("http://localhost:3000/npm/internal/");
+    expect(drawer).toHaveTextContent(
+      "Only names a reservation below covers can be published",
+    );
+    expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
+    expect(drawer).toHaveTextContent("acme-kurra/h-npm/");
+    expect(drawer).toHaveTextContent("Fixed and never reused");
+    expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
+    // Tabs: configure, publish, install.
+    expect(
+      within(drawer).getByRole("tab", { name: "Configure" }),
+    ).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("tab", { name: "Publish" }));
+    expect(drawer.textContent).toMatch(/npm publish/);
+    expect(drawer).toHaveTextContent(
+      "reserve the name below before the first publish",
+    );
+  });
+
+  it("says an ecosystem without a client push protocol uploads through the admin API", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { registry: "h-apt" });
+    const drawer = await screen.findByRole("dialog", { name: "Corp apt" });
+    expect(drawer).toHaveTextContent("no client push protocol");
+    await user.click(within(drawer).getByRole("tab", { name: "Publish" }));
+    expect(drawer.textContent).toContain("registries/h-apt/apt-packages");
+    expect(drawer).toHaveTextContent("Any name can be published");
+  });
+
+  it("explains a removed registry, offers Restore, and a purged one only says it is gone", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage(admin, { registry: "h-old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old wheels" });
+    expect(drawer).toHaveTextContent("removed and doesn't serve");
+    expect(
+      within(drawer).getAllByRole("button", { name: "Restore registry" })
+        .length,
+    ).toBeGreaterThan(0);
+    first.unmount();
+
+    stubRegistriesApi(world());
+    renderPage(admin, { registry: "h-gone", state: "purged" });
+    const purged = await screen.findByRole("dialog", { name: "Gone crates" });
+    expect(purged).toHaveTextContent("was purged");
+    expect(
+      within(purged).queryByRole("button", { name: "Restore registry" }),
+    ).toBeNull();
+  });
+
+  it("tells a stale link its registry no longer exists", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { registry: "nope" });
+    expect(
+      await screen.findByText("That hosted registry doesn't exist"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: reserved names", () => {
+  it("calls out that strict mode with no reservation publishes nothing, adds a reservation and removes it", async () => {
+    const fn = stubRegistriesApi(world({ reservations: [] }));
+    const { user } = renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    expect(
+      await within(drawer).findByText(
+        /strict mode is on, so nothing can be published/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(/npm scope such as @acme/),
+    ).toBeInTheDocument();
+    await user.type(within(drawer).getByLabelText(/^Name or prefix/), "@acme");
+    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries/h-npm/reservations"),
+      ).toEqual([{ pattern: "@acme" }]),
+    );
+    expect(await screen.findByText("Reserved @acme")).toBeInTheDocument();
+    const list = await within(drawer).findByRole("list", {
+      name: "Reserved names",
+    });
+    expect(list).toHaveTextContent("@acme");
+    await user.click(
+      within(list).getByRole("button", { name: "Remove reservation @acme" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(drawer).queryByRole("list", { name: "Reserved names" }),
+      ).toBeNull(),
+    );
+    expect(
+      await screen.findByText("Removed reservation @acme"),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the override for an exact name that a mirror already serves", async () => {
+    const fn = stubRegistriesApi(world({ reservations: [] }));
+    const { user } = renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await user.type(
+      await within(drawer).findByLabelText(/^Name or prefix/),
+      "left-pad",
+    );
+    await user.click(
+      within(drawer).getByRole("checkbox", {
+        name: /Reserve even if a mirror already serves/,
+      }),
+    );
+    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries/h-npm/reservations"),
+      ).toEqual([{ pattern: "left-pad", shadow_public_override: true }]),
+    );
+  });
+
+  it("shows an overlap refusal on the pattern field", async () => {
+    stubRegistriesApi(
+      world({
+        reservations: [],
+        reserveError: () =>
+          failure(409, "conflict", "pattern overlaps reservation r9", [
+            { field: "pattern", message: "overlaps reservation r9" },
+          ]),
+      }),
+    );
+    const { user } = renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await user.type(
+      await within(drawer).findByLabelText(/^Name or prefix/),
+      "@acme/foo",
+    );
+    await user.click(within(drawer).getByRole("button", { name: "Reserve" }));
+    expect(
+      await within(drawer).findByText(/pattern overlaps reservation r9/),
+    ).toBeInTheDocument();
+  });
+
+  it("needs registries:admin to see them and a plan with hosted registries to add", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(viewer, { registry: "h-npm" });
+    const plain = await screen.findByRole("dialog", { name: "Internal npm" });
+    expect(
+      within(plain).getByText("Listing reservations needs registries:admin."),
+    ).toBeInTheDocument();
+    expect(urls(fn).some((u) => u.includes("/reservations"))).toBe(false);
+  });
+
+  it("makes Reserve unavailable on a plan without hosted registries", async () => {
+    stubRegistriesApi(
+      world({ reservations: [], entitlements: { hosted_registry: false } }),
+    );
+    renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await within(drawer).findByLabelText(/^Name or prefix/);
+    await waitFor(() =>
+      expect(
+        within(drawer).getByRole("button", { name: "Reserve" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+  });
+});
+
+describe("Hosted: edit", () => {
+  it("turns strict mode off and changes the retention, sending only those fields", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Internal npm",
+    });
+    await user.click(
+      within(dialog).getByRole("switch", { name: /Strict mode/ }),
+    );
+    const days = within(dialog).getByLabelText(/^Retention/);
+    await user.clear(days);
+    await user.type(days, "7");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-npm")).toEqual(
+        [{ strict_mode: false, retention_days: 7 }],
+      ),
+    );
+    expect(await screen.findByText("Saved Internal npm")).toBeInTheDocument();
+  });
+
+  it("edits the ecosystem's own settings, keeping the keys it does not edit", async () => {
+    const fn = stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-apt",
+            ecosystem: "apt",
+            display_name: "Corp apt",
+            slug: "corp",
+            settings: { signing: "none", origin: "Acme" },
+          }),
+        ],
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "h-apt" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit Corp apt" });
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Repository signing/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Tenant signs" }),
+    );
+    await user.type(within(dialog).getByLabelText(/^Release validity/), "30");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-apt")).toEqual(
+        [
+          {
+            settings: {
+              signing: "tenant",
+              origin: "Acme",
+              valid_until_days: 30,
+            },
+          },
+        ],
+      ),
+    );
+  });
+
+  it("offers no identity fields, no upstream and starts with Save unavailable", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { edit: "h-npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Internal npm",
+    });
+    expect(within(dialog).queryByLabelText(/^Slug/)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Upstream URL/)).toBeNull();
+    expect(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("fixes strict mode, with the reason, on a plan without hosted registries", async () => {
+    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
+    renderPage(admin, { edit: "h-npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Internal npm",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("switch", { name: /Strict mode/ }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+  });
+
+  it("shows a server refusal in the summary", async () => {
+    stubRegistriesApi(
+      world({
+        patchError: () =>
+          failure(
+            403,
+            "quota_exceeded",
+            "strict_mode needs a license that includes hosted registries",
+          ),
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Internal npm",
+    });
+    await user.click(
+      within(dialog).getByRole("switch", { name: /Strict mode/ }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        /needs a license that includes hosted registries/,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: remove, restore and purge", () => {
+  const openMenu = async (user: User, name: string, item: string) => {
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    await user.click(
+      within(rowOf(t, name)).getByRole("button", {
+        name: `Actions for ${name}`,
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+
+  it("removes softly with the restore window and the slug stated, after a typed confirmation", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    await openMenu(user, "Corp apt", "Remove hosted registry");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("removes the hosted registry");
+    expect(dialog).toHaveTextContent("restore it for 90 days");
+    expect(dialog).toHaveTextContent("slug corp stays taken");
+    await user.type(within(dialog).getByRole("textbox"), "Corp apt");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove hosted registry" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).endsWith("/registries/h-apt") &&
+            (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByText("Removed Corp apt. Restorable for 90 days."),
+    ).toBeInTheDocument();
+  });
+
+  it("restores from the removed list", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { state: "removed" });
+    await openMenu(user, "Old wheels", "Restore hosted registry");
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).endsWith("/registries/h-old/restore") &&
+            (i as RequestInit).method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Restored Old wheels")).toBeInTheDocument();
+  });
+
+  it("purges after a typed confirmation that says the names stay in the ever-hosted list", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { state: "removed" });
+    await openMenu(user, "Old wheels", "Purge content");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Its names stay in the ever-hosted list");
+    expect(dialog).toHaveTextContent("cannot be undone");
+    await user.type(within(dialog).getByRole("textbox"), "Old wheels");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Purge content" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).endsWith("/registries/h-old/purge") &&
+            (i as RequestInit).method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Purged Old wheels")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open and shows the server's failure on remove", async () => {
+    stubRegistriesApi(world({ removeStatus: 500 }));
+    const { user } = renderPage();
+    await openMenu(user, "Images", "Remove hosted registry");
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Images");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove hosted registry" }),
+    );
+    expect(
+      await within(dialog).findByText(/Couldn't remove Images/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: ever-hosted names", () => {
+  const ledger = () => table("Ever-hosted names");
+
+  it("lists every name ever published with where it was first published, on its own tab", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(admin, { tab: "names" });
+    const t = await ledger();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    // Ordered by the ecosystem's name (Maven, npm, PyPI), then the name.
+    expect(await rowNames("Ever-hosted names")).toEqual([
+      "com.acme:billing",
+      "@acme/ui",
+      "acme-tools",
+    ]);
+    expect(t).toHaveTextContent("Internal npm");
+    expect(t).toHaveTextContent("A registry that no longer exists");
+    expect(t.querySelector('[data-slot="timestamp"]')).not.toBeNull();
+    expect(urls(fn).some((u) => u.includes("/ever-hosted"))).toBe(true);
+    // One self-scrolling ledger on this tab, not two stacked.
+    expect(
+      document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
+    ).toHaveLength(1);
+  });
+
+  it("opens the tab from the tab bar and keeps it in the URL", async () => {
+    stubRegistriesApi(world());
+    const spy = vi.fn();
+    const { user } = renderPage(admin, {}, { search: spy });
+    await screen.findByText("Corp apt");
+    await user.click(screen.getByRole("tab", { name: "Ever-hosted names" }));
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tab: "names" }),
+      ),
+    );
+    expect(await ledger()).toBeInTheDocument();
+  });
+
+  it("searches names and filters by ecosystem", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { tab: "names", q: "acme", eco: "npm,pypi" });
+    await waitFor(async () =>
+      expect(await rowNames("Ever-hosted names")).toEqual([
+        "@acme/ui",
+        "acme-tools",
+      ]),
+    );
+    expect(screen.getAllByText("Search: acme").length).toBeGreaterThan(0);
+  });
+
+  it("shows the empty, forbidden and error states", async () => {
+    stubRegistriesApi(world({ everHosted: [] }));
+    const first = renderPage(admin, { tab: "names" });
+    expect(
+      await screen.findByText("No names have been published yet"),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    stubRegistriesApi(world());
+    const second = renderPage(viewer, { tab: "names" });
+    expect(
+      await screen.findByText("You can't view the ever-hosted names"),
+    ).toBeInTheDocument();
+    second.unmount();
+
+    stubRegistriesApi(world({ everHostedStatus: 500 }));
+    renderPage(admin, { tab: "names" });
+    expect(
+      await screen.findByText(
+        "Couldn't load the ever-hosted names.",
+        undefined,
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+  });
+
+  const openRelease = async (user: User, name: string) => {
+    const t = await ledger();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    const row = within(t).getByText(name).closest("[role=row]") as HTMLElement;
+    await user.click(
+      within(row).getByRole("button", { name: `Actions for ${name}` }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Release name" }),
+    );
+    return screen.findByRole("alertdialog");
+  };
+
+  it("releases a name after a typed confirmation, saying the risk and the audit record", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { tab: "names" });
+    const dialog = await openRelease(user, "@acme/ui");
+    expect(dialog).toHaveTextContent(
+      "Mirrors of this tenant can serve a package of that name again",
+    );
+    expect(dialog).toHaveTextContent("dependency confusion");
+    expect(dialog).toHaveTextContent("recorded in the audit log");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Release name",
+    });
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    await user.type(within(dialog).getByRole("textbox"), "@acme/ui");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Release name" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).includes(
+              "/ever-hosted?ecosystem=npm&name=%40acme%2Fui",
+            ) &&
+            !String(u).includes("confirm") &&
+            (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Released @acme/ui")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("asks again with confirm=true when versions may still be hosted", async () => {
+    const fn = stubRegistriesApi(world({ releaseNeedsConfirm: true }));
+    const { user } = renderPage(admin, { tab: "names" });
+    const dialog = await openRelease(user, "com.acme:billing");
+    await user.type(within(dialog).getByRole("textbox"), "com.acme:billing");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Release name" }),
+    );
+    // The first attempt is refused: the dialog stays and warns, and the same typed name now sends confirm.
+    expect(
+      await within(dialog).findByText("Versions may still be hosted"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Release anyway" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Released com.acme/)).toBeNull();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Release anyway" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).includes(
+              "ecosystem=maven&name=com.acme%3Abilling&confirm=true",
+            ) && (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByText("Released com.acme:billing"),
+    ).toBeInTheDocument();
+  });
+});

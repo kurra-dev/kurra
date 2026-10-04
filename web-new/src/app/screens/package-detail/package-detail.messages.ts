@@ -64,7 +64,8 @@ export const packageDetailMessages = {
   viewOn: (source: string) => `View on ${source}`,
   viewOnSource: (pkg: string, source: string) =>
     `View ${pkg} on ${source} (opens in a new tab)`,
-  configureUpstream: (name: string) => `Configure upstream ${name}`,
+  openMirror: (name: string) => `Open mirror ${name}`,
+  openMirrorShort: "Mirror",
   lastAccessed: "Last accessed",
   pulls: "Pulls",
   downloads: "Downloads",

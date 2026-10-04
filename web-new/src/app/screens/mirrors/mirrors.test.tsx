@@ -1,0 +1,1224 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { toast } from "@/components/toast";
+import { axe, renderWithProviders } from "@/test/render";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import {
+  calls,
+  failure,
+  reg,
+  stubRegistriesApi,
+  urls,
+  type RegistryWorld,
+} from "../registry-common/registries-stub";
+import { Mirrors } from "./mirrors";
+import type { MirrorsSearch } from "./mirrors-state";
+
+const admin: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: [
+    "upstreams:read",
+    "registries:admin",
+    "registries:hard_delete",
+    "credentials:read",
+    "network_allowlist:write",
+    "upstream_access:write",
+  ],
+  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  organization: { id: "o1", name: "Acme" },
+  login: "ada",
+  name: "Ada",
+};
+const viewer: Me = { ...admin, permissions: ["upstreams:read"] };
+const nobody: Me = { ...admin, permissions: ["artifacts:read"] };
+
+const CREDS = [
+  {
+    id: "cr1",
+    tenant_id: "t1",
+    name: "hub-login",
+    scheme: "basic" as const,
+    username: "ci-bot",
+    created_at: "2026-03-01T10:00:00Z",
+    updated_at: "2026-03-01T10:00:00Z",
+  },
+  {
+    id: "cr2",
+    tenant_id: "t1",
+    name: "ghcr-token",
+    scheme: "bearer" as const,
+    created_at: "2026-03-01T10:00:00Z",
+    updated_at: "2026-03-01T10:00:00Z",
+  },
+];
+
+const registries = () => [
+  reg({
+    id: "npmjs",
+    display_name: "Public npm",
+    slug: "npmjs",
+    upstream_url: "https://registry.npmjs.org",
+    seed_key: "npmjs",
+  }),
+  reg({
+    id: "hub",
+    ecosystem: "docker",
+    display_name: "Docker Hub",
+    slug: "hub",
+    upstream_url: "https://registry-1.docker.io",
+    upstream_credential_id: "cr1",
+  }),
+  reg({
+    id: "deb",
+    ecosystem: "apt",
+    display_name: "Debian",
+    slug: "debian",
+    upstream_url: "https://deb.debian.org/debian",
+  }),
+  reg({
+    id: "old",
+    ecosystem: "pypi",
+    display_name: "Old index",
+    slug: "old-index",
+    upstream_url: "https://pypi.example.com",
+    state: "removed",
+    deleted_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    retention_days: 30,
+  }),
+  reg({
+    id: "gone",
+    ecosystem: "cargo",
+    display_name: "Gone crates",
+    slug: "gone",
+    upstream_url: "https://crates.example.com",
+    state: "purged",
+  }),
+  // A hosted registry: never listed here.
+  reg({ id: "own", kind: "hosted", display_name: "Own npm", slug: "own" }),
+];
+
+function world(over: Partial<RegistryWorld> = {}): RegistryWorld {
+  return { registries: registries(), credentials: CREDS, ...over };
+}
+
+interface Spies {
+  search?: (s: MirrorsSearch) => void;
+}
+
+/** The URL state lives in a wrapper, as the route's does. */
+function Harness({
+  me,
+  start,
+  spies,
+}: {
+  me: Me;
+  start: MirrorsSearch;
+  spies: Spies;
+}) {
+  const [search, setSearch] = useState<MirrorsSearch>(start);
+  return (
+    <AuthProvider me={me}>
+      <Mirrors
+        search={search}
+        onSearchChange={(patch) =>
+          setSearch((prev) => {
+            const next = { ...prev, ...patch };
+            spies.search?.(next);
+            return next;
+          })
+        }
+        credentialsHref="/dashboard/registry/credentials"
+        settingsHref="/dashboard/organization/settings"
+      />
+    </AuthProvider>
+  );
+}
+
+function renderPage(
+  me: Me = admin,
+  start: MirrorsSearch = {},
+  spies: Spies = {},
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <Harness me={me} start={start} spies={spies} />
+    </QueryClientProvider>,
+    { toast: true },
+  );
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // The default toast store outlives a test: an earlier test's toasts would fill the visible slots.
+  toast.clear();
+});
+
+const table = () => screen.findByRole("table", { name: "Mirrors" });
+const rowOf = (t: HTMLElement, name: string) =>
+  within(t)
+    .getByText(name, { selector: "a" })
+    .closest("[role=row]") as HTMLElement;
+const rowNames = async () => {
+  const t = await table();
+  return within(t)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getByRole("rowheader").textContent ?? "");
+};
+type User = ReturnType<typeof renderPage>["user"];
+
+describe("Mirrors: list", () => {
+  it("lists the active mirrors of every ecosystem as one ledger with address, upstream and credential", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expect(await rowNames()).toEqual([
+      "Debian",
+      "Docker Hub",
+      "Public npmDefault",
+    ]);
+    const hub = rowOf(t, "Docker Hub");
+    // Hostname-addressed: its own host, not a path.
+    expect(hub).toHaveTextContent("hub.registry.test");
+    expect(hub).toHaveTextContent("registry-1.docker.io");
+    await waitFor(() =>
+      expect(hub).toHaveTextContent("hub-login (Basic, ci-bot)"),
+    );
+    const deb = rowOf(t, "Debian");
+    expect(deb).toHaveTextContent("/apt/debian/");
+    expect(deb).toHaveTextContent("deb.debian.org/debian");
+    expect(deb).toHaveTextContent("None");
+    // The default mirror is tagged; a hosted registry and removed or purged ones are not listed.
+    expect(rowOf(t, "Public npm")).toHaveTextContent("Default");
+    expect(within(t).queryByText("Own npm")).toBeNull();
+    expect(within(t).queryByText("Old index")).toBeNull();
+    expect(document.title).toBe("Mirrors | kurra");
+  });
+
+  it("asks the unified endpoint for mirrors only, not four stores", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage();
+    await table();
+    await screen.findByText("Debian");
+    const listed = urls(fn).filter((u) => u.includes("/registries"));
+    expect(listed).toEqual([
+      "/api/v1/tenants/t1/registries?kind=mirror&state=active&limit=200",
+    ]);
+    expect(
+      urls(fn).some((u) => /\/(apt-|rpm-|composer-)?upstreams/.test(u)),
+    ).toBe(false);
+  });
+
+  it("reads every page, not just the first", async () => {
+    const fn = stubRegistriesApi(world({ paged: true }));
+    renderPage();
+    await table();
+    await waitFor(() =>
+      expect(screen.getByText("Public npm")).toBeInTheDocument(),
+    );
+    expect(urls(fn).some((u) => u.includes("cursor=c2"))).toBe(true);
+  });
+
+  it("has one bounded, self-scrolling ledger", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    await table();
+    expect(
+      document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
+    ).toHaveLength(1);
+  });
+
+  it("hides the credential column's values without credentials:read, and does not ask for them", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage({ ...admin, permissions: ["upstreams:read"] });
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expect(urls(fn).some((u) => u.includes("upstream-credentials"))).toBe(
+      false,
+    );
+    expect(
+      within(t).getAllByText("Requires credentials:read").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("marks a mirror that needs attention with its warning in the status", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+            warnings: ["Pulls from Docker Hub are anonymous"],
+            credential_recommended: true,
+          }),
+        ],
+      }),
+    );
+    renderPage();
+    const t = await table();
+    await waitFor(() =>
+      expect(
+        within(t).getAllByText(/Pulls from Docker Hub are anonymous/).length,
+      ).toBeGreaterThan(0),
+    );
+  });
+
+  it("has no axe violations", async () => {
+    stubRegistriesApi(world());
+    const { container } = renderPage();
+    await table();
+    await waitFor(() => expect(screen.getByText("Debian")).toBeInTheDocument());
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Mirrors: search and filters", () => {
+  it("searches name, address and upstream; the URL state follows and clears", async () => {
+    stubRegistriesApi(world());
+    const spy = vi.fn();
+    const { user } = renderPage(admin, {}, { search: spy });
+    await table();
+    await screen.findByText("Debian");
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search mirrors" }),
+      "debian",
+    );
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: "debian" }),
+      ),
+    );
+    await waitFor(async () => expect(await rowNames()).toEqual(["Debian"]));
+    await user.click(screen.getByRole("button", { name: /Search: debian/ }));
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+  });
+
+  it("filters by ecosystem from the URL", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { eco: "docker" });
+    await waitFor(async () => expect(await rowNames()).toEqual(["Docker Hub"]));
+    expect(
+      screen.getAllByText("Ecosystem: OCI (Docker)").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows removed mirrors, with their retention, when asked, and fetches that state only", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(admin, { state: "removed" });
+    const t = await table();
+    await waitFor(async () => expect(await rowNames()).toEqual(["Old index"]));
+    expect(
+      within(rowOf(t, "Old index")).getAllByText(/28 days left to restore/)
+        .length,
+    ).toBeGreaterThan(0);
+    expect(urls(fn).some((u) => u.includes("state=removed"))).toBe(true);
+    expect(urls(fn).some((u) => u.includes("state=active"))).toBe(false);
+    expect(screen.getAllByText("Show: Removed").length).toBeGreaterThan(0);
+  });
+
+  it("merges several states and marks a purged mirror as gone", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { state: "active,purged" });
+    const t = await table();
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual([
+        "Debian",
+        "Docker Hub",
+        "Gone crates",
+        "Public npmDefault",
+      ]),
+    );
+    expect(
+      within(rowOf(t, "Gone crates")).getAllByText(/cannot be restored/).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says nothing matches when the search finds nothing", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { q: "zzz" });
+    expect(
+      await screen.findByText("No mirrors match these filters"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: states", () => {
+  it("shows the first-use empty state with an Add action", async () => {
+    stubRegistriesApi(world({ registries: [] }));
+    renderPage();
+    expect(await screen.findByText("No mirrors yet")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Add mirror" }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says no permission without upstreams:read and fetches nothing", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(nobody);
+    expect(
+      await screen.findByText("You can't view mirrors"),
+    ).toBeInTheDocument();
+    expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
+  });
+
+  it("says no permission when the server answers 403", async () => {
+    stubRegistriesApi(world({ listStatus: { active: 403 } }));
+    renderPage();
+    expect(
+      await screen.findByText("You can't view mirrors"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error with retry when the list fails, and keeps what loaded when only one state does", async () => {
+    stubRegistriesApi(world({ listStatus: { active: 500 } }));
+    const first = renderPage();
+    expect(
+      await screen.findByText("Couldn't load the mirrors.", undefined, {
+        timeout: 5000,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    first.unmount();
+
+    stubRegistriesApi(world({ listStatus: { removed: 500 } }));
+    renderPage(admin, { state: "active,removed" });
+    expect(
+      await screen.findByText("Couldn't load the Removed mirrors.", undefined, {
+        timeout: 5000,
+      }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Docker Hub")).toBeInTheDocument();
+  });
+
+  it("makes Add, Edit and Remove unavailable, with the reason, without registries:admin", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(viewer);
+    await screen.findByText("Docker Hub");
+    const add = screen.getByRole("button", { name: "Add mirror" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    await user.click(add);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Actions for Debian" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Remove mirror" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Mirrors: add", () => {
+  const openAdd = async (user: User) => {
+    await screen.findByText("Docker Hub");
+    await user.click(screen.getByRole("button", { name: "Add mirror" }));
+    return screen.findByRole("dialog", { name: "Add mirror" });
+  };
+  const fill = async (
+    user: User,
+    dialog: HTMLElement,
+    slug: string,
+    url: string,
+    name?: string,
+  ) => {
+    if (name) await user.type(within(dialog).getByLabelText(/^Name/), name);
+    await user.type(within(dialog).getByLabelText(/^Slug/), slug);
+    await user.type(within(dialog).getByLabelText(/^Upstream URL/), url);
+  };
+  const submit = (user: User, dialog: HTMLElement) =>
+    user.click(within(dialog).getByRole("button", { name: "Add mirror" }));
+
+  it("creates an npm mirror on the unified endpoint and opens its drawer", async () => {
+    const fn = stubRegistriesApi(world());
+    const spy = vi.fn();
+    const { user } = renderPage(admin, {}, { search: spy });
+    const dialog = await openAdd(user);
+    expect(
+      within(dialog).getByText(/Clients will use \/npm\/<slug>\//),
+    ).toBeInTheDocument();
+    await fill(
+      user,
+      dialog,
+      "corp-npm",
+      "https://npm.corp.example",
+      "Corp npm",
+    );
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([
+        {
+          ecosystem: "npm",
+          kind: "mirror",
+          slug: "corp-npm",
+          display_name: "Corp npm",
+          upstream_url: "https://npm.corp.example",
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mirror: "new-1", new: undefined }),
+      ),
+    );
+    expect(
+      await screen.findByText("Added mirror Corp npm"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Corp npm" }),
+    ).toBeInTheDocument();
+  });
+
+  it("defaults the name to the slug and links an existing credential", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await fill(user, dialog, "mine", "https://npm.corp.example");
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "ghcr-token (Bearer)" }),
+    );
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([
+        {
+          ecosystem: "npm",
+          kind: "mirror",
+          slug: "mine",
+          upstream_url: "https://npm.corp.example",
+          upstream_credential_id: "cr2",
+        },
+      ]),
+    );
+  });
+
+  it("explains hostname addressing for Docker and sends the ecosystem the person chose", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Docker / OCI" }),
+    );
+    await fill(user, dialog, "quay", "https://quay.io");
+    expect(
+      within(dialog).getByText(/https:\/\/quay\.<registry base domain>/),
+    ).toBeInTheDocument();
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "docker",
+        slug: "quay",
+      }),
+    );
+  });
+
+  it("starts on the ecosystem in the URL, and sends settings.oci for an OCI Helm mirror", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "helm-oci" });
+    const dialog = await screen.findByRole("dialog", { name: "Add mirror" });
+    await fill(user, dialog, "charts", "https://ghcr.io");
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "helm",
+        settings: { oci: true },
+      }),
+    );
+  });
+
+  it("validates the slug and the URL on their fields before anything is sent", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await fill(user, dialog, "Bad_Slug", "https://user:pw@host.example/");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(/lowercase letters, digits and hyphens/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/no username or password/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Slug/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+  });
+
+  it("holds a hostname slug to the host rules", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const dialog = await screen.findByRole("dialog", { name: "Add mirror" });
+    await fill(user, dialog, "registry", "https://quay.io");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(/reserved by the platform/),
+    ).toBeInTheDocument();
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+  });
+
+  it("shows the server's private-network refusal on the URL field, with the allowlist link when allowed", async () => {
+    stubRegistriesApi(
+      world({
+        entitlements: { private_network_allowlist: true },
+        postError: () =>
+          failure(
+            422,
+            "validation_error",
+            "upstream_url must be a public, resolvable host",
+            [
+              {
+                field: "upstream_url",
+                message:
+                  "must be a public, resolvable host: not loopback, link-local, or a private address",
+              },
+            ],
+          ),
+      }),
+    );
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await fill(user, dialog, "internal", "http://10.0.0.5:4873");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(/only fetches from public addresses/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Upstream URL/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      within(dialog).getByRole("link", {
+        name: /Allow a private network in organization settings/,
+      }),
+    ).toHaveAttribute("href", "/dashboard/organization/settings");
+    // The dialog stays open with what was typed.
+    expect(within(dialog).getByLabelText(/^Slug/)).toHaveValue("internal");
+  });
+
+  it("explains the allowlist without a link when the plan lacks it", async () => {
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(422, "validation_error", "bad", [
+            {
+              field: "upstream_url",
+              message:
+                "must be a public, resolvable host: not loopback, link-local, or a private address",
+            },
+          ]),
+      }),
+    );
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await fill(user, dialog, "local", "http://192.168.1.4/");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(
+        /private-network allowlist \(Enterprise\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("link", { name: /Allow a private network/ }),
+    ).toBeNull();
+  });
+
+  it("puts a taken slug on its field, a missing base domain on the ecosystem and an unknown credential on its field", async () => {
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(
+            409,
+            "conflict",
+            "a registry with this slug already exists or was removed; slugs are never reused",
+            [{ field: "slug", message: "already in use" }],
+          ),
+      }),
+    );
+    const first = renderPage();
+    let dialog = await openAdd(first.user);
+    await fill(first.user, dialog, "debian", "https://deb.example.com");
+    await submit(first.user, dialog);
+    expect(
+      await within(dialog).findByText(/Slugs are never reused/),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(
+            422,
+            "validation_error",
+            "ecosystem needs hostname addressing",
+            [
+              {
+                field: "ecosystem",
+                message:
+                  "needs hostname addressing, but this deployment has no registry base domain configured",
+              },
+              {
+                field: "upstream_credential_id",
+                message: "does not name an upstream credential of this tenant",
+              },
+            ],
+          ),
+      }),
+    );
+    const second = renderPage();
+    dialog = await openAdd(second.user);
+    await fill(second.user, dialog, "quay", "https://quay.io");
+    await submit(second.user, dialog);
+    expect(
+      await within(dialog).findByText(/no registry base domain configured/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/That credential no longer exists/),
+    ).toBeInTheDocument();
+  });
+
+  it("disables the credential choice, with the reason, without credentials:read", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage({
+      ...admin,
+      permissions: ["upstreams:read", "registries:admin"],
+    });
+    const dialog = await openAdd(user);
+    expect(
+      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByText(/needs credentials:read/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: detail drawer", () => {
+  it("opens from a row and shows how clients reach it, where it pulls from and the credential", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    await user.click(within(t).getByText("Docker Hub"));
+    const drawer = await screen.findByRole("dialog", { name: "Docker Hub" });
+    expect(drawer).toHaveTextContent("https://hub.registry.test");
+    expect(drawer).toHaveTextContent("registry-1.docker.io");
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent("hub-login (Basic, ci-bot)"),
+    );
+    expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
+    expect(drawer).toHaveTextContent("Fixed and never reused");
+    expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
+    expect(
+      within(drawer).getByRole("link", { name: "Manage credentials" }),
+    ).toHaveAttribute("href", "/dashboard/registry/credentials");
+    // The snippet points a client at the mirror, with a placeholder, never a token.
+    expect(
+      within(drawer).getByRole("tab", { name: "Configure" }),
+    ).toBeInTheDocument();
+    expect(drawer.textContent).toMatch(/docker login hub\.registry\.test/);
+    // The registry is read once, from the list: no per-id fetch.
+    expect(urls(fn).some((u) => u.endsWith("/registries/hub"))).toBe(false);
+  });
+
+  it("says a mirror has no credential and that kurra then asks anonymously", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    expect(drawer).toHaveTextContent("No credential is set");
+    expect(drawer).toHaveTextContent("https://deb.debian.org/debian");
+    expect(drawer).toHaveTextContent("/apt/debian/");
+  });
+
+  it("shows the warnings the server computed", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+            warnings: ["Pulls from Docker Hub are anonymous"],
+          }),
+        ],
+      }),
+    );
+    renderPage(admin, { mirror: "hub" });
+    const drawer = await screen.findByRole("dialog", { name: "Docker Hub" });
+    expect(
+      await within(drawer).findByText("Needs attention"),
+    ).toBeInTheDocument();
+  });
+
+  it("explains a removed mirror, offers Restore, and a purged one only says it is gone", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old index" });
+    expect(drawer).toHaveTextContent("removed and doesn't serve");
+    expect(drawer).toHaveTextContent("28 more days");
+    expect(
+      within(drawer).getAllByRole("button", { name: "Restore mirror" }).length,
+    ).toBeGreaterThan(0);
+    first.unmount();
+
+    stubRegistriesApi(world());
+    renderPage(admin, { mirror: "gone", state: "purged" });
+    const purged = await screen.findByRole("dialog", { name: "Gone crates" });
+    expect(purged).toHaveTextContent("was purged");
+    expect(
+      within(purged).queryByRole("button", { name: "Restore mirror" }),
+    ).toBeNull();
+  });
+
+  it("tells a stale link its mirror no longer exists", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { mirror: "gone-for-good" });
+    expect(
+      await screen.findByText("That mirror doesn't exist"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: allowlist in the drawer", () => {
+  it("lists the ranges, adds one and removes one", async () => {
+    const fn = stubRegistriesApi(
+      world({ allowlist: [{ cidr: "10.0.0.0/8", upstream_id: "deb" }] }),
+    );
+    const { user } = renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    const list = await within(drawer).findByRole("list", {
+      name: "Allowed ranges",
+    });
+    expect(list).toHaveTextContent("10.0.0.0/8");
+    await user.type(
+      within(drawer).getByLabelText(/^CIDR range/),
+      "192.168.0.0/16",
+    );
+    await user.click(within(drawer).getByRole("button", { name: "Add range" }));
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
+      ).toEqual([{ cidr: "192.168.0.0/16" }]),
+    );
+    expect(
+      await screen.findByText("Allowed 192.168.0.0/16"),
+    ).toBeInTheDocument();
+    await user.click(
+      await within(drawer).findByRole("button", { name: "Remove 10.0.0.0/8" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).includes("/access/allowlist?cidr=10.0.0.0%2F8") &&
+            (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("warns that the first range turns the restriction on, and rejects a malformed range", async () => {
+    const fn = stubRegistriesApi(world({ allowlist: [] }));
+    const { user } = renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    expect(
+      await within(drawer).findByText(/No ranges: every address/),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(/lock out your own address/),
+    ).toBeInTheDocument();
+    await user.type(within(drawer).getByLabelText(/^CIDR range/), "not-a-cidr");
+    await user.click(within(drawer).getByRole("button", { name: "Add range" }));
+    expect(
+      await within(drawer).findByText("Enter a CIDR range such as 10.0.0.0/8."),
+    ).toBeInTheDocument();
+    expect(
+      calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
+    ).toEqual([]);
+  });
+
+  it("says the edition has no allowlist on a 404, and does not ask without upstream_access:write", async () => {
+    stubRegistriesApi(world({ allowlistStatus: 404 }));
+    const first = renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    expect(
+      await within(drawer).findByText(/part of the enterprise edition/),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    const fn = stubRegistriesApi(world());
+    renderPage(
+      { ...admin, permissions: ["upstreams:read", "credentials:read"] },
+      { mirror: "deb" },
+    );
+    const plain = await screen.findByRole("dialog", { name: "Debian" });
+    expect(
+      within(plain).getByText("Requires upstream_access:write"),
+    ).toBeInTheDocument();
+    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
+  });
+
+  it("notes that entries are not enforced without advanced RBAC", async () => {
+    stubRegistriesApi(
+      world({ entitlements: { advanced_rbac: false }, allowlist: [] }),
+    );
+    renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    expect(
+      await within(drawer).findByText(/stored but not enforced/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: edit", () => {
+  it("changes only what changed: the name and detaching the credential", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "hub" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Docker Hub",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("combobox", { name: /^Credential/ }),
+      ).not.toHaveAttribute("aria-disabled", "true"),
+    );
+    const name = within(dialog).getByLabelText(/^Name/);
+    await user.clear(name);
+    await user.type(name, "Hub (prod)");
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "None (anonymous)" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/hub")).toEqual([
+        { display_name: "Hub (prod)", upstream_credential_id: "" },
+      ]),
+    );
+    expect(await screen.findByText("Saved Hub (prod)")).toBeInTheDocument();
+  });
+
+  it("edits the retention and an ecosystem setting, replacing the settings object whole", async () => {
+    const fn = stubRegistriesApi(
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+            settings: { blob_fetch_mode: "cache_first", keep: "me" },
+          }),
+        ],
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "hub" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit Docker Hub",
+    });
+    const days = within(dialog).getByLabelText(/^Retention/);
+    await user.clear(days);
+    await user.type(days, "90");
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Layer fetch mode/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Direct stream" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/hub")).toEqual([
+        {
+          retention_days: 90,
+          settings: { blob_fetch_mode: "direct", keep: "me" },
+        },
+      ]),
+    );
+  });
+
+  it("offers no identity fields and starts with Save unavailable", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { edit: "deb" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    expect(within(dialog).queryByLabelText(/^Slug/)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Ecosystem/)).toBeNull();
+    expect(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("puts the server's refusal of the new upstream on its field", async () => {
+    stubRegistriesApi(
+      world({
+        patchError: () =>
+          failure(422, "validation_error", "upstream_url", [
+            {
+              field: "upstream_url",
+              message:
+                "must be a public, resolvable host: not loopback, link-local, or a private address",
+            },
+          ]),
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "deb" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    const url = within(dialog).getByLabelText(/^Upstream URL/);
+    await user.clear(url);
+    await user.type(url, "http://10.1.1.1/debian");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(
+      await within(dialog).findByText(/only fetches from public addresses/),
+    ).toBeInTheDocument();
+  });
+
+  it("validates before sending", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "deb" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    const name = within(dialog).getByLabelText(/^Name/);
+    await user.clear(name);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(
+      await within(dialog).findByText("Enter a name."),
+    ).toBeInTheDocument();
+    expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/deb")).toEqual([]);
+  });
+});
+
+describe("Mirrors: remove, restore and purge", () => {
+  const openMenu = async (user: User, name: string, item: string) => {
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    await user.click(
+      within(rowOf(t, name)).getByRole("button", {
+        name: `Actions for ${name}`,
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+
+  it("removes softly: asks for the name, states the restore window and the slug, and removes", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    await openMenu(user, "Docker Hub", "Remove mirror");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Docker Hub");
+    expect(dialog).toHaveTextContent("restore it for 30 days");
+    expect(dialog).toHaveTextContent("slug hub stays taken");
+    expect(dialog).toHaveTextContent("https://hub.registry.test");
+    expect(dialog).not.toHaveTextContent("Name matches");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Remove mirror",
+    });
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    await user.type(within(dialog).getByRole("textbox"), "Docker Hub");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove mirror" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            new URL(String(u), "http://x").pathname ===
+              "/api/v1/tenants/t1/registries/hub" &&
+            (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByText("Removed Docker Hub. Restorable for 30 days."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Docker Hub")).toBeNull());
+  });
+
+  it("keeps the dialog open and shows the server's failure", async () => {
+    stubRegistriesApi(world({ removeStatus: 500 }));
+    const { user } = renderPage();
+    await openMenu(user, "Debian", "Remove mirror");
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Debian");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove mirror" }),
+    );
+    expect(
+      await within(dialog).findByText(/Couldn't remove Debian/),
+    ).toBeInTheDocument();
+  });
+
+  it("closes the drawer after removing the open mirror", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    await user.click(
+      within(drawer).getByRole("button", { name: "Remove mirror" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Debian");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove mirror" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(
+      await screen.findByText("Removed Debian. Restorable for 30 days."),
+    ).toBeInTheDocument();
+  });
+
+  it("restores a removed mirror from its row", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { state: "removed" });
+    await openMenu(user, "Old index", "Restore mirror");
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).endsWith("/registries/old/restore") &&
+            (i as RequestInit).method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Restored Old index")).toBeInTheDocument();
+  });
+
+  it("says so when the retention ended before the restore", async () => {
+    stubRegistriesApi(
+      world({
+        restoreError: () =>
+          failure(
+            409,
+            "conflict",
+            "the retention period for this registry has ended; it can no longer be restored",
+          ),
+      }),
+    );
+    const { user } = renderPage(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old index" });
+    await user.click(
+      within(drawer).getAllByRole("button", { name: "Restore mirror" })[0]!,
+    );
+    expect(
+      await screen.findByText(
+        /retention period has ended, so it can't be restored/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("purges a removed mirror after a typed confirmation, and needs registries:hard_delete", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { state: "removed" });
+    await openMenu(user, "Old index", "Purge content");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("cannot be undone");
+    expect(dialog).toHaveTextContent("slug old-index stays taken");
+    await user.type(within(dialog).getByRole("textbox"), "Old index");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Purge content" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).endsWith("/registries/old/purge") &&
+            (i as RequestInit).method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Purged Old index")).toBeInTheDocument();
+  });
+
+  it("makes purge unavailable without registries:hard_delete", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(
+      { ...admin, permissions: ["upstreams:read", "registries:admin"] },
+      { state: "removed" },
+    );
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    await user.click(
+      within(rowOf(t, "Old index")).getByRole("button", {
+        name: "Actions for Old index",
+      }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Purge content" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("explains a storage that cannot purge by prefix", async () => {
+    stubRegistriesApi(
+      world({
+        purgeError: () =>
+          failure(501, "not_implemented", "storage cannot delete by prefix"),
+      }),
+    );
+    const { user } = renderPage(admin, { state: "removed" });
+    await openMenu(user, "Old index", "Purge content");
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Old index");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Purge content" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        /can't delete a registry's content by prefix/,
+      ),
+    ).toBeInTheDocument();
+  });
+});

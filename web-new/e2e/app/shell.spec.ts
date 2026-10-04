@@ -54,7 +54,8 @@ test.describe("signed-in render", () => {
       ).toBeVisible();
     }
     const expected: Record<string, string> = {
-      Upstreams: "/dashboard-new/registry/upstreams",
+      Mirrors: "/dashboard-new/registry/mirrors",
+      Hosted: "/dashboard-new/registry/hosted",
       Credentials: "/dashboard/registry/credentials",
       Members: "/dashboard/access/users",
       Tokens: "/dashboard/access/tokens",
@@ -89,10 +90,11 @@ test.describe("signed-in render", () => {
   }) => {
     await open(page);
     const nav = menu(page);
-    // Upstreams: 3 OCI + 1 apt. Members 24. Credentials 2. Tenants 3.
-    await expect(nav.getByRole("link", { name: /^Upstreams/ })).toContainText(
+    // Mirrors 4 and Hosted 1 (active registries by kind). Members 24. Credentials 2. Tenants 3.
+    await expect(nav.getByRole("link", { name: /^Mirrors/ })).toContainText(
       "4",
     );
+    await expect(nav.getByRole("link", { name: /^Hosted/ })).toContainText("1");
     await expect(nav.getByRole("link", { name: /^Credentials/ })).toContainText(
       "2",
     );
@@ -227,7 +229,7 @@ test.describe("network", () => {
     for (const tail of ["/credentials", "/users", "/tokens", "/governance"]) {
       expect(paths.some((p) => p.endsWith(tail))).toBe(false);
     }
-    expect(paths.some((p) => p.endsWith("/upstreams"))).toBe(true);
+    expect(paths.some((p) => p.endsWith("/registries"))).toBe(true);
   });
 });
 
@@ -265,7 +267,7 @@ test.describe("navigation", () => {
     await open(page);
     await page.keyboard.press("g");
     await page.keyboard.press("r");
-    await page.waitForURL("**/dashboard-new/registry/upstreams");
+    await page.waitForURL("**/dashboard-new/registry/mirrors");
   });
 });
 
@@ -485,10 +487,10 @@ test.describe("collapsed rail and drawer", () => {
     const item = page.getByRole("button", { name: "Registry" });
     await expect(item).toBeVisible();
     await expect(
-      menu(page).getByRole("link", { name: /^Upstreams/ }),
+      menu(page).getByRole("link", { name: /^Mirrors/ }),
     ).toHaveCount(0);
     await item.hover();
-    await expect(page.getByRole("link", { name: /^Upstreams/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Mirrors/ })).toBeVisible();
     await page.keyboard.press("Escape");
   });
 

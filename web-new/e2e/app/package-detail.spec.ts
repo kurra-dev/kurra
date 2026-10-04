@@ -636,7 +636,7 @@ test.describe("upstream provenance", () => {
     await expect(pane(page).getByText("npm Registry (registry.npmjs.org)")).toBeVisible();
   });
 
-  test("custom upstream: its configured name and host, linking to the configuration page", async ({
+  test("custom upstream (a mirror): its configured name and host, linking to its mirror", async ({
     page,
   }) => {
     await open(page, "ecosystem=npm&name=lodash", {
@@ -650,12 +650,12 @@ test.describe("upstream provenance", () => {
       },
     });
     const link = pane(page).getByRole("link", {
-      name: "Configure upstream Corp mirror",
+      name: "Open mirror Corp mirror",
     });
     await expect(link).toHaveText("Corp mirror (npm.corp.example)");
     await expect(link).toHaveAttribute(
       "href",
-      "/dashboard-new/registry/upstreams?upstream=up-corp",
+      "/dashboard-new/registry/mirrors?mirror=up-corp",
     );
     await expect(link).not.toHaveAttribute("target", "_blank");
     // No public package page to link back to.

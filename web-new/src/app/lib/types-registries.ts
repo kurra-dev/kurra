@@ -1,0 +1,149 @@
+// Response shapes of the unified registries API (internal/api/registries.go, ever_hosted.go,
+// upstream_credentials.go, registry_reservations.go and enterprise/upstreamaccess). One resource covers
+// every ecosystem: a registry is a mirror of an upstream or a hosted origin kurra stores and serves itself.
+
+export type RegistryKind = "mirror" | "hosted";
+/** `removed` is a soft delete (restorable until its retention ends); `purged` means the content is gone. */
+export type RegistryState = "active" | "removed" | "purged";
+/** `path`: served at <base>/<ecosystem>/<slug>/. `hostname`: served on its own host, <slug>.<base domain>. */
+export type RegistryAddressing = "path" | "hostname";
+
+export const REGISTRY_STATES: readonly RegistryState[] = [
+  "active",
+  "removed",
+  "purged",
+];
+
+/** Every ecosystem a registry can have, in the order the pages offer them (registries.Ecosystems). */
+export const REGISTRY_ECOSYSTEMS = [
+  "npm",
+  "pypi",
+  "maven",
+  "nuget",
+  "go",
+  "cargo",
+  "rubygems",
+  "composer",
+  "terraform",
+  "apt",
+  "rpm",
+  "docker",
+  "helm",
+] as const;
+export type RegistryEcosystem = (typeof REGISTRY_ECOSYSTEMS)[number];
+
+/** registries.Registry. Optional fields are omitted by the server when empty. */
+export interface Registry {
+  id: string;
+  tenant_id: string;
+  ecosystem: string;
+  kind: RegistryKind;
+  addressing: RegistryAddressing;
+  /** Immutable and never reused, even after the registry is removed. */
+  slug: string;
+  display_name: string;
+  /** The full public host of a hostname-addressed registry. */
+  hostname?: string;
+  /** Kind- and ecosystem-specific (PyPI attestations, Maven policies, apt/RPM signing, Docker blob_fetch_mode, ...). */
+  settings: Record<string, unknown>;
+  /** Mirrors only. */
+  upstream_url?: string;
+  /** Mirrors only: an upstream credential of this tenant. */
+  upstream_credential_id?: string;
+  /** How many days a removed registry stays restorable. */
+  retention_days: number;
+  /** Set on the default mirrors kurra creates for every tenant. */
+  seed_key?: string;
+  /** Hosted only. */
+  strict_mode?: boolean;
+  state: RegistryState;
+  created_at: string;
+  updated_at: string;
+  /** Set while removed or purged. */
+  deleted_at?: string;
+  purged_at?: string;
+  content_deleted_at?: string;
+  /** A Docker Hub mirror with no credential (anonymous pull limit). */
+  credential_recommended?: boolean;
+  warnings?: string[];
+}
+
+export type CredentialScheme = "basic" | "bearer" | "raw";
+
+/** upstreamcred.Credential: metadata only, the secret is write-only and never returned. */
+export interface UpstreamCredential {
+  id: string;
+  tenant_id: string;
+  name: string;
+  description?: string;
+  scheme: CredentialScheme;
+  username?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The body of POST .../registries. */
+export interface CreateRegistryInput {
+  ecosystem: string;
+  kind: RegistryKind;
+  slug: string;
+  display_name?: string;
+  settings?: Record<string, unknown>;
+  upstream_url?: string;
+  upstream_credential_id?: string;
+  retention_days?: number;
+}
+
+/** The body of PATCH .../registries/{id}: only the fields present change. */
+export interface UpdateRegistryInput {
+  display_name?: string;
+  /** Replaces the whole settings object. */
+  settings?: Record<string, unknown>;
+  upstream_url?: string;
+  /** An empty string detaches the credential. */
+  upstream_credential_id?: string;
+  retention_days?: number;
+  strict_mode?: boolean;
+}
+
+/** enterprise/upstreamaccess: GET .../registries/{id}/access/allowlist. */
+export interface AllowlistEntry {
+  cidr: string;
+  upstream_id: string;
+}
+
+/** reservations.EverHosted: a name once published to a hosted registry of the tenant. Mirrors refuse to serve it. */
+export interface EverHostedName {
+  tenant_id: string;
+  ecosystem: string;
+  /** Normalised; a Maven name is groupId:artifactId. */
+  name: string;
+  first_published_at: string;
+  first_registry_id: string;
+}
+
+/** reservations.Reservation: a name pattern only this hosted registry may publish. */
+export interface Reservation {
+  id: string;
+  tenant_id: string;
+  registry_id: string;
+  ecosystem: string;
+  pattern: string;
+  normalized_pattern: string;
+  created_at: string;
+  created_by: string;
+}
+
+/** reservations.Warning: what the guardrail reports when it lets an action through. */
+export interface GuardrailWarning {
+  kind: "probe_unavailable" | "public_name" | "public_prefix";
+  ecosystem: string;
+  name: string;
+  mirror_registry_ids?: string[];
+  message: string;
+}
+
+/** The 201 of POST .../reservations: the reservation plus advisory warnings. */
+export interface ReservationResult extends Reservation {
+  warnings?: GuardrailWarning[];
+}

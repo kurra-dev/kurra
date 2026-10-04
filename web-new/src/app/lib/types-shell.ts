@@ -36,6 +36,8 @@ export interface Entitlements {
   private_network_allowlist: boolean;
   audit_export: boolean;
   workload_identity: boolean;
+  /** Creating a hosted registry (kurra as the origin of the tenant's own packages). */
+  hosted_registry: boolean;
 }
 
 // Cursor-list envelope meta (contributing/api.md section 9).
@@ -83,7 +85,10 @@ export interface TenantSession {
 
 // The shell's counts. `undefined` means unknown (not loaded, not permitted, or not countable): the menu omits it.
 export interface ShellCounts {
-  upstreams?: number;
+  /** Active mirrors. */
+  mirrors?: number;
+  /** Active hosted registries. */
+  hosted?: number;
   credentials?: number;
   members?: number;
   tokens?: number;

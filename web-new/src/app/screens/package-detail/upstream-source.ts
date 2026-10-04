@@ -1,11 +1,11 @@
 import { APP_BASE } from "../../lib/paths";
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
 
-/** This app's Registry > Upstreams page; an upstream's own link opens its drawer over the list (`?upstream=<id>`). */
-export const UPSTREAMS_CONFIG_URL = `${APP_BASE}/registry/upstreams`;
-/** Where a custom npm upstream (a tenant setting, no upstream row) is configured: the old dashboard's tenant page. */
-export const tenantSettingsUrl = (tenantId: string) =>
-  `/dashboard/organization/tenants/${encodeURIComponent(tenantId)}`;
+/**
+ * This app's Registry > Mirrors page; a mirror's own link opens its drawer over the list (`?mirror=<id>`). A custom upstream is
+ * a mirror registry: the artifact's `upstream.id` is its registry id (internal/api/artifact_upstream.go).
+ */
+export const MIRRORS_URL = `${APP_BASE}/registry/mirrors`;
 
 const DOCKER_HUB_HOST = "registry-1.docker.io";
 const PACKAGIST_HOST = "repo.packagist.org";
@@ -82,15 +82,16 @@ export function sourcePackageUrl(
   }
 }
 
-/** The page where a custom upstream is configured; a well-known registry has none. */
+/**
+ * The mirror's page: any upstream that carries a registry id (a custom mirror, and a mirror that points at a public host the
+ * server recognises, which is reported as well-known but keeps its id). The built-in public registries of the fixed ecosystems
+ * have no id and no mirror to open.
+ */
 export function upstreamConfigUrl(
   upstream: ArtifactUpstream | undefined,
-  tenantId: string,
 ): string | undefined {
-  if (!upstream || upstream.well_known) return undefined;
-  return upstream.id
-    ? `${UPSTREAMS_CONFIG_URL}?upstream=${encodeURIComponent(upstream.id)}`
-    : tenantSettingsUrl(tenantId);
+  if (!upstream?.id) return undefined;
+  return `${MIRRORS_URL}?mirror=${encodeURIComponent(upstream.id)}`;
 }
 
 /** "npm Registry (registry.npmjs.org)"; the host is dropped when it just repeats the name. */

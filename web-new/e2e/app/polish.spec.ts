@@ -3,9 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockApi, mockOldApp } from "./fixtures/shell";
 
 const COUNT_PATHS = [
-  /\/tenants\/t1\/upstreams$/,
-  /\/tenants\/t1\/apt-upstreams$/,
-  /\/tenants\/t1\/credentials$/,
+  /\/tenants\/t1\/registries\?kind=mirror&state=active&limit=200$/,
+  /\/tenants\/t1\/registries\?kind=hosted&state=active&limit=200$/,
+  /\/tenants\/t1\/upstream-credentials$/,
   /\/tenants\/t1\/users\?limit=200$/,
   /\/tenants\/t1\/tokens\?limit=200$/,
   /\/tenants\/t1\/artifacts\/governance$/,
@@ -70,9 +70,10 @@ test.describe("menu counts", () => {
     await page.goto("/dashboard-new/packages");
     await expect(page.locator('[data-slot="shell"]')).toBeVisible();
     await page.waitForLoadState("networkidle");
-    // The credentials list is the Search page's own (cold-start checklist), so it is not a menu request.
+    // The mirrors list is the Search page's own (cold-start checklist), so it is not a menu request.
     const menuOnly = COUNT_PATHS.filter(
-      (re) => !re.test("/tenants/t1/credentials"),
+      (re) =>
+        !re.test("/tenants/t1/registries?kind=mirror&state=active&limit=200"),
     );
     for (const re of menuOnly) {
       expect(
