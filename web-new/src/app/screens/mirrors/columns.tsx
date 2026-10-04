@@ -24,9 +24,11 @@ import {
 import { RegistryStatusIcon } from "../registry-common/registry-status";
 import { statusText } from "../registry-common/status-text";
 import { addressOf, mirrorHref, upstreamCell } from "./mirrors-model";
-import { mirrorsMessages as t } from "./mirrors.messages";
+import type { MirrorsMessages } from "./mirrors.messages";
 
 export interface ColumnOptions {
+  /** The page’s copy: columns are built outside a component, so the page passes it in. */
+  messages: MirrorsMessages;
   zone: string;
   now: Date;
   canAdmin: boolean;
@@ -43,6 +45,7 @@ export interface ColumnOptions {
 
 /** Status first (leading edge), then what the mirror is, how clients reach it, where it pulls from, and who it signs in as. */
 export function mirrorColumns({
+  messages: t,
   zone,
   now,
   canAdmin,
