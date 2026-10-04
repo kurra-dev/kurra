@@ -21,22 +21,25 @@ import (
 type dbPackage struct {
 	bun.BaseModel `bun:"table:apt_packages,alias:p"`
 
-	ID          string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID    string    `bun:"tenant_id,notnull"`
-	RegistryID  string    `bun:"registry_id,notnull"`
-	Name        string    `bun:"name,notnull"`
-	Version     string    `bun:"version,notnull"`
-	FileVersion string    `bun:"file_version,notnull"`
-	Arch        string    `bun:"arch,notnull"`
-	VersionKey  string    `bun:"version_key,notnull"`
-	Source      string    `bun:"source,notnull"`
-	Control     string    `bun:"control,notnull"`
-	SHA256      string    `bun:"sha256,notnull"`
-	SHA512      string    `bun:"sha512,notnull"`
-	MD5         string    `bun:"md5,notnull"`
-	SizeBytes   int64     `bun:"size_bytes,notnull"`
-	PublishedBy string    `bun:"published_by,notnull"`
-	CreatedAt   time.Time `bun:"created_at,notnull,default:now()"`
+	ID          string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID    string     `bun:"tenant_id,notnull"`
+	RegistryID  string     `bun:"registry_id,notnull"`
+	Name        string     `bun:"name,notnull"`
+	Version     string     `bun:"version,notnull"`
+	FileVersion string     `bun:"file_version,notnull"`
+	Arch        string     `bun:"arch,notnull"`
+	VersionKey  string     `bun:"version_key,notnull"`
+	Source      string     `bun:"source,notnull"`
+	Control     string     `bun:"control,notnull"`
+	SHA256      string     `bun:"sha256,notnull"`
+	SHA512      string     `bun:"sha512,notnull"`
+	MD5         string     `bun:"md5,notnull"`
+	SizeBytes   int64      `bun:"size_bytes,notnull"`
+	PublishedBy string     `bun:"published_by,notnull"`
+	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+	RemovedAt   *time.Time `bun:"removed_at"`
+	RemovedBy   string     `bun:"removed_by,notnull"`
+	PurgedAt    *time.Time `bun:"purged_at"`
 	// Component is read by ListListed's join and is not a column of the table.
 	Component string `bun:"component,scanonly"`
 }
@@ -47,6 +50,7 @@ func (p dbPackage) toDomain() aptpackage.Package {
 		Name: p.Name, Version: p.Version, FileVersion: p.FileVersion, Arch: p.Arch, VersionKey: p.VersionKey,
 		Source: p.Source, Control: p.Control, SHA256: p.SHA256, SHA512: p.SHA512, MD5: p.MD5,
 		SizeBytes: p.SizeBytes, PublishedBy: p.PublishedBy, CreatedAt: p.CreatedAt,
+		RemovedAt: p.RemovedAt, RemovedBy: p.RemovedBy, PurgedAt: p.PurgedAt,
 	}
 }
 
@@ -123,6 +127,7 @@ func (s *Store) GetPackage(ctx context.Context, tenantID, registryID, name, file
 		Where("name = ?", name).
 		Where("file_version = ?", fileVersion).
 		Where("arch = ?", arch).
+		Where("removed_at IS NULL").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return aptpackage.Package{}, aptpackage.ErrNotFound
@@ -146,10 +151,26 @@ func lockSuite(ctx context.Context, tx bun.Tx, tenantID, registryID, suite strin
 }
 
 func (s *Store) PublishPackage(ctx context.Context, tenantID, registryID, suite, component string, p aptpackage.Package) (aptpackage.Package, []string, error) {
+	return s.PublishPackageChecked(ctx, tenantID, registryID, suite, component, p, nil)
+}
+
+func (s *Store) PublishPackageChecked(ctx context.Context, tenantID, registryID, suite, component string, p aptpackage.Package, present func(ctx context.Context) (bool, error)) (aptpackage.Package, []string, error) {
 	var stored dbPackage
 	var superseded []string
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		superseded = nil
+		if present != nil {
+			if err := lockContent(ctx, tx, registryID, false); err != nil {
+				return err
+			}
+			ok, err := present(ctx)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return aptpackage.ErrBlobMissing
+			}
+		}
 		if err := lockSuite(ctx, tx, tenantID, registryID, suite); err != nil {
 			return err
 		}
@@ -195,6 +216,7 @@ func (s *Store) PublishPackage(ctx context.Context, tenantID, registryID, suite,
 			Where("m.registry_id = ?", registryID).Where("m.suite = ?", suite).
 			Where("p.name = ?", p.Name).Where("p.arch = ?", p.Arch).
 			Where("m.superseded_at IS NULL").
+			Where("p.removed_at IS NULL").
 			Scan(ctx, &listed); err != nil {
 			return err
 		}
@@ -257,6 +279,7 @@ func (s *Store) ListListed(ctx context.Context, tenantID, registryID, suite stri
 		Where("m.registry_id = ?", registryID).
 		Where("m.suite = ?", suite).
 		Where("m.superseded_at IS NULL").
+		Where("p.removed_at IS NULL").
 		Order("p.name", "p.arch", "m.component", "p.id").
 		Scan(ctx); err != nil {
 		return nil, err

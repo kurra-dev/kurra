@@ -15,8 +15,8 @@ sequenceDiagram
     CG->>CG: debfile.Parse (ar, control archive, control file), validate
     CG->>CG: strict mode: a reservation covers the name
     CG->>S3: PutBlob {r}/apt/pool/sha256/{sha256} (no change if already there)
-    CG->>ST: PublishPackage(suite, component, package)
-    Note over ST: one transaction under the suite's lock:<br/>tombstone check, insert or find the package,<br/>refuse same name+version with other content,<br/>refuse a version not newer than the suite lists,<br/>list it, supersede older listings, generation + 1
+    CG->>ST: PublishPackageChecked(suite, component, package, file is stored?)
+    Note over ST: one transaction, the registry's content lock shared,<br/>then under the suite's lock: the file is still stored,<br/>tombstone check, insert or find the package,<br/>refuse same name+version with other content,<br/>refuse a version not newer than the suite lists,<br/>list it, supersede older listings, generation + 1
     ST-->>CG: package, superseded versions
     CG->>CG: record the name as ever hosted, audit the publish
     CG->>CG: regenerate the suite
@@ -24,7 +24,54 @@ sequenceDiagram
 ```
 
 The file is written before the package is listed, so a listed package always has
-its file. A refused upload can leave the file behind, unreferenced.
+its file. A refused upload can leave the file behind, unreferenced, until the
+pool reaper deletes it. If the reaper deleted the file between the write and the
+listing, the listing reports it missing and the upload writes the file again.
+
+## Hosted: remove, restore, purge
+
+```mermaid
+sequenceDiagram
+    participant Admin as administrator
+    participant CG as kurra admin API
+    participant ST as aptpackage.Store
+    participant S3 as tenant bucket
+
+    Admin->>CG: POST .../apt-packages/remove (name, version, arch)
+    CG->>CG: registries:admin, same tenant, registry is hosted apt
+    CG->>ST: RemovePackage
+    Note over ST: one transaction: lock the package, lock the suites<br/>that list it, removed_at, removed tombstone,<br/>generation + 1 on those suites
+    CG->>CG: audit hosted.delete, regenerate each suite
+    CG-->>Admin: 200 {state: removed, warnings}
+    Admin->>CG: POST .../apt-packages/restore
+    CG->>ST: RestorePackage(retention cutoff)
+    Note over ST: clear removed_at and the tombstone, settle the listing<br/>against versions published meanwhile, generation + 1
+    Admin->>CG: POST .../apt-packages/purge
+    CG->>ST: PurgePackage
+    Note over ST: purged_at and a purged tombstone, then with the<br/>content lock exclusive: delete the file unless<br/>another package that is not purged has it
+    ST->>S3: Delete {r}/apt/pool/sha256/{sha256}
+```
+
+A removed package is neither listed (`ListListed`) nor served (`GetPackage`), so
+the next snapshot leaves it out and its file is a 404 at once.
+
+## Hosted: the pool reaper
+
+```mermaid
+sequenceDiagram
+    participant J as reaper job
+    participant ST as aptpackage.Store
+    participant S3 as tenant bucket
+
+    J->>ST: ListPoolRegistries
+    loop each hosted apt registry
+        J->>S3: ListPrefix {r}/apt/pool/sha256/
+        J->>J: keep the files older than the grace period
+        J->>ST: ReapPool(digests)
+        Note over ST: content lock exclusive: the digests no package<br/>that is not purged references
+        ST->>S3: Delete each unreferenced file
+    end
+```
 
 ## Hosted: regenerate a suite
 

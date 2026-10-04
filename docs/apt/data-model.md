@@ -24,6 +24,9 @@ erDiagram
         text sha512
         text md5
         bigint size_bytes
+        timestamptz removed_at "set by a removal, cleared by a restore"
+        text removed_by
+        timestamptz purged_at "set by a purge; the file is deleted"
     }
     APT_SUITES {
         uuid registry_id PK
@@ -62,6 +65,11 @@ package in two hosted registries is two independent packages.
 - **`apt_packages`** is one row per `.deb`. Two uniqueness rules per registry:
   `(name, file_version, arch)`, because the pool file name carries no epoch, and
   `(name, version_key)`, so `1.0` and `0:1.00` are one package.
+  A removal sets `removed_at` and `removed_by` (and writes a removed
+  tombstone); a purge sets `purged_at` and writes a purged tombstone. A removed
+  or purged package is neither listed nor served, and the row stays so that the
+  name and version are never reused. `(registry_id, sha256)` is indexed to find
+  the rows that still reference a stored file.
 - **`apt_suites`** exists once something is listed in the suite. Its row is the
   lock that orders changes and snapshots of one suite, and its `generation` is
   how a snapshot knows whether it covers the latest change.
@@ -89,7 +97,13 @@ purging the registry deletes them (a purge hook also deletes the rows):
 
 A package name, version and architecture that was removed has a permanent
 tombstone (`internal/tombstones`, canonical form `epoch:version-revision/arch`),
-which a publish checks.
+which a publish checks. A restore clears a removed tombstone; a purged one is
+never cleared.
+
+A per-registry advisory lock orders the deletion of `.deb` files against
+uploads: an upload takes it shared while it lists its package and checks that
+its file is stored, a purge and the cleanup of unreferenced files take it
+exclusively while they decide which files nothing references and delete them.
 
 ## Mirrors
 

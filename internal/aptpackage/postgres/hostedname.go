@@ -46,6 +46,7 @@ func (s *Store) AllVersionsPurged(ctx context.Context, tenantID, name string) (b
 	left, err := s.db.NewSelect().Model((*dbPackage)(nil)).
 		Where("tenant_id = ?", tenantID).
 		Where("name = ?", name).
+		Where("purged_at IS NULL").
 		Exists(ctx)
 	return !left, err
 }

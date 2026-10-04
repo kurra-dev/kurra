@@ -250,6 +250,12 @@ type Config struct {
 	NuGetPendingGrace   time.Duration
 	NuGetReaperInterval time.Duration
 
+	// AptPoolGrace is how old an uploaded .deb that no package row references
+	// must be before the apt reaper deletes it, and AptReaperInterval how
+	// often it looks (internal/aptpackage/reaper).
+	AptPoolGrace      time.Duration
+	AptReaperInterval time.Duration
+
 	// RPMPendingGrace and RPMReaperInterval are the same for pending hosted
 	// RPM package rows (internal/rpmpackage/reaper).
 	RPMPendingGrace   time.Duration
@@ -632,6 +638,8 @@ func Load() Config {
 		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
 		NuGetPendingGrace:          getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
 		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
+		AptPoolGrace:               getEnvDuration("KURRA_APT_POOL_GRACE", time.Hour),
+		AptReaperInterval:          getEnvDuration("KURRA_APT_REAPER_INTERVAL", 15*time.Minute),
 		RPMPendingGrace:            getEnvDuration("KURRA_RPM_PENDING_GRACE", 15*time.Minute),
 		RPMReaperInterval:          getEnvDuration("KURRA_RPM_REAPER_INTERVAL", 5*time.Minute),
 		TerraformPendingGrace:      getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),

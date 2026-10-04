@@ -31,7 +31,7 @@ const armoredSignatureHeader = "-----BEGIN PGP SIGNATURE-----"
 // signingRegistry loads the hosted apt registry of the request and requires it
 // to use tenant signing.
 func signingRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, string, bool) {
-	reg, ok := hostedAptRegistry(c, regs)
+	reg, ok := hostedAptRegistry(c, regs, false)
 	if !ok {
 		return reg, "", false
 	}
