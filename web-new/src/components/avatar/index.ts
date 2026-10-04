@@ -8,5 +8,5 @@ export type {
 } from "./avatar";
 export { avatarVariants } from "./avatar.variants";
 export type { AvatarSize, AvatarVariants } from "./avatar.variants";
-export { avatarMessages } from "./avatar.messages";
+export { useAvatarMessages } from "./avatar.messages";
 export type { AvatarMessages } from "./avatar.messages";
