@@ -184,7 +184,7 @@ describe("unselected", () => {
     stubApi({ packages: [], bucket404: true });
     renderBrowser();
     expect(await screen.findByText("Get started")).toBeInTheDocument();
-    expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
+    expect(screen.getByText("0 of 3 steps done")).toBeInTheDocument();
     expect(
       await screen.findByText("No object storage connected"),
     ).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe("unselected", () => {
       tokens: [{ id: "k" }],
     });
     renderBrowser();
-    expect(await screen.findByText("2 of 3 done")).toBeInTheDocument();
+    expect(await screen.findByText("2 of 3 steps done")).toBeInTheDocument();
   });
 
   it("marks add-upstream unavailable when the user cannot administer registries", async () => {
@@ -216,7 +216,8 @@ describe("unselected", () => {
       </QueryClientProvider>,
     );
     expect(
-      (await screen.findAllByText("Requires registries:admin")).length,
+      (await screen.findAllByText("Needs the registries:admin permission."))
+        .length,
     ).toBeGreaterThan(0);
   });
 
