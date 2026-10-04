@@ -18,7 +18,7 @@ import type {
   InlineAlertTone,
 } from "./inline-alert.role";
 import {
-  inlineAlertMessages,
+  useInlineAlertMessages,
   type InlineAlertMessages,
 } from "./inline-alert.messages";
 import {
@@ -118,7 +118,7 @@ export function InlineAlert({
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
   useAlertChecks(own);
-  const m = { ...inlineAlertMessages, ...messages };
+  const m = { ...useInlineAlertMessages(), ...messages };
   const role = inlineAlertRole(tone, insertion);
   const summary = insertion === "after-action" && tone === "error";
   const dismissible = onDismiss !== undefined && tone !== "error";

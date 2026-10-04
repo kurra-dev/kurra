@@ -1,13 +1,16 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, screen } from "@testing-library/react";
 
 import { Link } from "@/components/link";
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   InlineAlert,
-  inlineAlertMessages,
+  useInlineAlertMessages,
   inlineAlertRole,
   type InlineAlertInsertion,
   type InlineAlertTone,
@@ -230,7 +233,7 @@ describe("InlineAlert", () => {
     const err = renderWithProviders(
       <InlineAlert tone="error">Body</InlineAlert>,
     );
-    expect(err.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(err.queryByRole("button", { name: "Dismiss message" })).toBeNull();
     err.unmount();
     for (const tone of ["info", "success", "warning"] as const) {
       const { user, getByRole, unmount } = renderWithProviders(
@@ -238,7 +241,7 @@ describe("InlineAlert", () => {
           Body
         </InlineAlert>,
       );
-      await user.click(getByRole("button", { name: "Dismiss" }));
+      await user.click(getByRole("button", { name: "Dismiss message" }));
       unmount();
     }
     expect(onDismiss).toHaveBeenCalledTimes(3);
@@ -268,7 +271,7 @@ describe("InlineAlert", () => {
     );
     await user.tab();
     expect(document.activeElement).toBe(
-      getByRole("button", { name: "Dismiss" }),
+      getByRole("button", { name: "Dismiss message" }),
     );
     await user.keyboard("{Enter}");
     expect(onDismiss).toHaveBeenCalledTimes(1);
@@ -382,7 +385,31 @@ describe("InlineAlert", () => {
       container.querySelector('[data-slot="inline-alert-label"]')!.textContent,
     ).toBe("Fertig: ");
     expect(getByRole("button", { name: "Schliessen" })).toBeInTheDocument();
-    expect(inlineAlertMessages.dismissLabel).toBe("Dismiss");
+  });
+
+  it("CC-36: the default copy reads in English", () => {
+    const { result } = renderHook(() => useInlineAlertMessages(), {
+      wrapper: AppProviders,
+    });
+    expect(result.current.dismissLabel).toBe("Dismiss message");
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        {(["info", "success", "warning"] as const).map((tone) => (
+          <InlineAlert key={tone} tone={tone} onDismiss={() => {}}>
+            {`Fixture ${tone} text`}
+          </InlineAlert>
+        ))}
+        <InlineAlert tone="error">Fixture error text</InlineAlert>
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(
+      untranslatedText(container, { allow: [/^Fixture \w+ text$/] }),
+    ).toEqual([]);
   });
 
   it("V11 CC-45 [axe] every tone with title, action and dismiss is axe clean", async () => {
