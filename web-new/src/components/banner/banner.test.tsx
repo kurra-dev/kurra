@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -220,7 +221,7 @@ describe("Banner", () => {
     // DOM order is the visual order in the wide layout: message (more link), action, dismiss.
     await user.tab();
     expect(document.activeElement).toBe(
-      screen.getByRole("link", { name: "+1 more" }),
+      screen.getByRole("link", { name: "1 more" }),
     );
     await user.tab();
     expect(document.activeElement).toBe(
@@ -239,7 +240,7 @@ describe("Banner", () => {
         Text.
       </Banner>,
     );
-    expect(screen.getByRole("link", { name: "+1 more" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "1 more" })).toHaveAttribute(
       "href",
       "/u",
     );
@@ -248,7 +249,7 @@ describe("Banner", () => {
         Text.
       </Banner>,
     );
-    await user.click(screen.getByRole("button", { name: "+3 more" }));
+    await user.click(screen.getByRole("button", { name: "3 more" }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
@@ -343,6 +344,27 @@ describe("Banner", () => {
     expect(
       screen.getByRole("button", { name: "Close notice" }),
     ).toBeInTheDocument();
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Banner
+        tone="warning"
+        scope="Fixture scope"
+        more={{ count: 2, onClick: noop }}
+        onDismiss={noop}
+        dismissName="Fixture name"
+      >
+        Fixture body.
+      </Banner>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(
+      untranslatedText(container, {
+        allow: ["Fixture body.", "Fixture scope", /Fixture name$/],
+      }),
+    ).toEqual([]);
   });
 
   it("V13: a title replaces the visible lead; the tone label stays for screen readers", () => {

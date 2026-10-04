@@ -14,7 +14,7 @@ import { Link } from "@/components/link";
 import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { bannerMessages, type BannerMessages } from "./banner.messages";
+import { useBannerMessages, type BannerMessages } from "./banner.messages";
 import type { BannerInsertion, BannerTone } from "./banner.helpers";
 import { bannerRole } from "./banner.helpers";
 import {
@@ -85,7 +85,7 @@ export function Banner({
   const own = useRef<HTMLElement | null>(null);
   const merged = useMergedRef<HTMLElement>(own, ref);
   const messageId = useId();
-  const copy = { ...bannerMessages, ...messages };
+  const copy = { ...useBannerMessages(), ...messages };
   const role = bannerRole(tone, insertion);
   const label =
     tone === "info"

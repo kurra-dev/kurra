@@ -9,5 +9,5 @@ export type {
 } from "./banner.helpers";
 export { bannerVariants } from "./banner.variants";
 export type { BannerVariants } from "./banner.variants";
-export { bannerMessages } from "./banner.messages";
+export { useBannerMessages } from "./banner.messages";
 export type { BannerMessages } from "./banner.messages";
