@@ -1,4 +1,5 @@
-// Names and Simple Icons provenance per ecosystem (ECO-04, ECO-10). Path data lives in `icon`.
+/* eslint-disable lingui/no-unlocalized-strings -- ecosystem display names are product names, kept as written in every language */
+// Display names and Simple Icons provenance per ecosystem (ECO-04, ECO-10). Path data lives in `icon`.
 export type Ecosystem =
   | "npm"
   | "pypi"
@@ -22,7 +23,7 @@ export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
   go: "Go",
   cargo: "Cargo",
   nuget: "NuGet",
-  oci: "OCI (Docker)",
+  oci: "Docker",
   helm: "Helm",
   terraform: "Terraform",
   apt: "apt",
