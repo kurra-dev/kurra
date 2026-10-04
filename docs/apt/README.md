@@ -530,7 +530,10 @@ shadows a configured upstream of the same slug. Create mirrors as registries.
   still finds the superseded file), the refusals of a duplicate, an older
   version, a `.udeb` and a `.dsc`, strict mode, mirrors with and without a
   credential (a package redirected to a second host gets none), a flat
-  upstream, and the 403 and pinning for a name a hosted registry published.
+  upstream, the 403 and pinning for a name a hosted registry published,
+  removal (a 404 at once, a failing install from a held index and from a fresh
+  one), restore, purge, and the public-name refusal, the override and the 403
+  that follows, which also covers a package the mirror had cached.
   The Go tests also drive real apt through a mirror of a signed registry for
   the public-name refusal, the override and the 403 that follows.
   **Still unverified:** apt on Ubuntu releases, and `apt-get source` against a
