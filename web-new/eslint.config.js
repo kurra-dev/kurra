@@ -207,7 +207,34 @@ export default tseslint.config(
             "**/*.fixtures.ts",
           ],
           plugins: { lingui },
-          rules: { "lingui/no-unlocalized-strings": "error" },
+          rules: {
+            "lingui/no-unlocalized-strings": [
+              "error",
+              {
+                // Code is full of identifiers, class lists and keys. Only text that reads as a sentence or a
+                // label (a capital followed by a lowercase letter) is treated as copy that must be translated.
+                ignore: ["^(?![A-Z][a-z])"],
+                ignoreNames: [
+                  "className",
+                  "key",
+                  "id",
+                  "type",
+                  "role",
+                  "variant",
+                  "size",
+                  "data-*",
+                ],
+                ignoreFunctions: [
+                  "warnOnce",
+                  "console.*",
+                  "Error",
+                  "RegExp",
+                  "cva",
+                  "cn",
+                ],
+              },
+            ],
+          },
         },
       ]
     : []),
