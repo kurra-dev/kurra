@@ -235,6 +235,42 @@ type PrefixChecker interface {
 	HasPrefix(ctx context.Context, tenantID, prefix string) (bool, error)
 }
 
+// IdleFilter selects cached files of mirror registries that nobody has fetched
+// since IdleBefore, for the job that evicts them.
+type IdleFilter struct {
+	// TenantID, when set, limits the selection to one tenant.
+	TenantID string
+	// Ecosystem is required.
+	Ecosystem string
+	// IdleBefore selects files last accessed before this time.
+	IdleBefore time.Time
+	// PathContains and PathExcludes narrow by the file's repository path:
+	// when set, the path must (not) contain the text.
+	PathContains, PathExcludes string
+	// AfterKey is where a page starts: files whose storage key sorts after
+	// it. Pass the last key of the previous page.
+	AfterKey string
+	// Limit bounds the page; the implementation's default when <= 0.
+	Limit int
+}
+
+// IdleEntry is one cached file selected by IdleFilter.
+type IdleEntry struct {
+	TenantID   string
+	StorageKey string
+}
+
+// Pruner lists and forgets cached files that have gone unused. Only files of
+// mirror registries are listed: a hosted registry's files are its content, not
+// a cache.
+type Pruner interface {
+	// ListIdle returns a page of files matching f, ordered by storage key.
+	ListIdle(ctx context.Context, f IdleFilter) ([]IdleEntry, error)
+	// ForgetIdle removes the catalog row of storageKey unless the file was
+	// accessed at or after idleBefore in the meantime.
+	ForgetIdle(ctx context.Context, storageKey string, idleBefore time.Time) error
+}
+
 // Store combines Recorder and Reader.
 type Store interface {
 	Recorder

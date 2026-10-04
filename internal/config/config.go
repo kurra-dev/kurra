@@ -202,6 +202,17 @@ type Config struct {
 	// (internal/registries/retention).
 	RegistryRetentionInterval time.Duration
 
+	// MirrorCachePruneInterval is how often the job that evicts unused
+	// cached files of mirror registries runs (internal/registries/cacheprune).
+	MirrorCachePruneInterval time.Duration
+	// AptCacheIdle is how long a cached apt package or source file of a
+	// mirror may go unfetched before it is evicted, AptByHashIdle the same
+	// for the by-hash index files, which are replaced with every change to
+	// the repository and are not asked for again once the next one is out.
+	// Zero keeps that kind of file forever.
+	AptCacheIdle  time.Duration
+	AptByHashIdle time.Duration
+
 	// NpmPendingGrace is how old a pending hosted-npm version row must be
 	// before the reaper removes it as the leftover of a crashed publish, and
 	// NpmReaperInterval how often the reaper runs
@@ -604,6 +615,9 @@ func Load() Config {
 		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
 		RegistryRetentionInterval:  getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
+		MirrorCachePruneInterval:   getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
+		AptCacheIdle:               getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),
+		AptByHashIdle:              getEnvDuration("KURRA_APT_BYHASH_IDLE", 3*24*time.Hour),
 		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
 		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
 		PyPIPendingGrace:           getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),

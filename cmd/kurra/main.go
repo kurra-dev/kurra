@@ -756,6 +756,22 @@ func main() {
 		}
 	}()
 
+	// Evicts cached files of mirror registries nobody has fetched for a
+	// while, so a mirror's cache does not grow without bound. A mirror
+	// fetches an evicted file again, so there is no entitlement check.
+	stopMirrorCachePrune, err := newMirrorCachePruneExtension(ctx, jobqueuePool, catalogStore, gateway.TenantStorage,
+		aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire mirror cache prune: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopMirrorCachePrune(stopCtx); err != nil {
+			slog.Error("mirror cache prune job queue client stop timed out", "err", err)
+		}
+	}()
+
 	// Removes pending hosted-npm versions that crashed publishes left
 	// behind. No entitlement check.
 	stopNpmReaper, err := newNpmReaperExtension(ctx, jobqueuePool, npmPackages, gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
