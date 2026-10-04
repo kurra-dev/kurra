@@ -94,6 +94,10 @@ type Artifact struct {
 	// references. Used only when RegistryID is set; empty fetches
 	// anonymously.
 	UpstreamCredentialID string
+	// UpstreamURL is the base URL of the mirror's upstream, set where a
+	// policy check needs to tell a mirror of a public registry from a
+	// private one. Not part of CacheKey.
+	UpstreamURL string
 }
 
 // CacheKey returns the storage key an Artifact should be cached under. A

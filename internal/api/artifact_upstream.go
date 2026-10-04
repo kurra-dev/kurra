@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // artifactUpstream is where a cached artifact was fetched from, on the
@@ -27,8 +26,7 @@ type artifactUpstream struct {
 type knownRegistry struct{ name, host string }
 
 // fixedUpstreams: the ecosystems whose adapter fetches from one built-in
-// public registry (internal/registry/*/defaultUpstream). Only npm can be
-// overridden per tenant (tenancy.NpmUpstreamSettingsKey).
+// public registry (internal/registry/*/defaultUpstream).
 var fixedUpstreams = map[string]knownRegistry{
 	"npm":       {"npm Registry", "registry.npmjs.org"},
 	"pypi":      {"PyPI", "pypi.org"},
@@ -130,15 +128,6 @@ func (r *artifactUpstreamResolver) lookup(ctx context.Context, rec catalog.Recor
 	k, ok := fixedUpstreams[rec.Ecosystem]
 	if !ok {
 		return nil
-	}
-	if rec.Ecosystem == "npm" && d.Gateway != nil && d.Gateway.Settings != nil {
-		if s, err := d.Gateway.Settings.EffectiveSettings(ctx, t); err == nil {
-			if raw, _ := s[tenancy.NpmUpstreamSettingsKey].(string); raw != "" {
-				if h := hostOf(raw); !strings.EqualFold(h, k.host) {
-					return &artifactUpstream{Name: h, Host: h}
-				}
-			}
-		}
 	}
 	return &artifactUpstream{Name: k.name, Host: k.host, WellKnown: true}
 }

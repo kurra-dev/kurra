@@ -727,45 +727,6 @@ func TestListUpstreamsHandler_NilHealthTracker_OmitsHealthField(t *testing.T) {
 	}
 }
 
-// TestPutTenantSettingsHandler_RejectsUnsafeNpmUpstreamURL and its org-
-// level sibling below are regression tests for the SSRF fix (Finding 5,
-// the 2026-09-22 security audit): npm_upstream_url is otherwise an
-// unvalidated key in a generic settings map, so this is the one
-// deliberate exception — everything else in the map still passes
-// through untouched.
-func TestPutTenantSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
-	cases := []struct {
-		name       string
-		settings   map[string]any
-		wantStatus int
-	}{
-		{"loopback npm_upstream_url", map[string]any{"npm_upstream_url": "http://127.0.0.1:8899"}, http.StatusUnprocessableEntity},
-		{"cloud metadata npm_upstream_url", map[string]any{"npm_upstream_url": "http://169.254.169.254/latest/meta-data/"}, http.StatusUnprocessableEntity},
-		{"real public npm_upstream_url still works", map[string]any{"npm_upstream_url": "https://registry.npmjs.org"}, http.StatusNoContent},
-		{"clearing npm_upstream_url still works", map[string]any{"npm_upstream_url": ""}, http.StatusNoContent},
-		{"unrelated settings key untouched", map[string]any{"fetch_mode": "direct"}, http.StatusNoContent},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
-			deps := Deps{Tenancy: tenancyStore}
-
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: tc.settings}))
-			c.Request.Header.Set("Content-Type", "application/json")
-			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-			c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-
-			putTenantSettingsHandler(deps)(c)
-
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-		})
-	}
-}
-
 // TestPutTenantSettingsHandler_RejectsBelowFloorSeverity is the API-side
 // counterpart to internal/tenancy's floorMergeSeverity tests: a value
 // EffectiveSettings would just silently pull back up to the floor on
@@ -812,8 +773,7 @@ func TestPutTenantSettingsHandler_RejectsBelowFloorSeverity(t *testing.T) {
 // TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep
 // covers the deliberate fail-open path: an unresolvable org dependency
 // must never block an otherwise-valid settings write over an unrelated
-// lookup hiccup — same posture as IsDefaultNpmUpstream's own
-// settings-lookup error handling.
+// lookup hiccup.
 func TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep(t *testing.T) {
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
 		"t1": {ID: "t1", OrganizationID: "org1"},
@@ -832,35 +792,6 @@ func TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d (body: %s) — validation should fail open when deps.Org is unset", rec.Code, http.StatusNoContent, rec.Body.String())
-	}
-}
-
-func TestPutOrgSettingsHandler_RejectsUnsafeNpmUpstreamURL(t *testing.T) {
-	cases := []struct {
-		name       string
-		settings   map[string]any
-		wantStatus int
-	}{
-		{"loopback npm_upstream_url", map[string]any{"npm_upstream_url": "http://127.0.0.1:8899"}, http.StatusUnprocessableEntity},
-		{"real public npm_upstream_url still works", map[string]any{"npm_upstream_url": "https://registry.npmjs.org"}, http.StatusNoContent},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			deps := Deps{Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}}
-
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/organizations/org1/settings", adminJSONBody(settingsRequest{Settings: tc.settings}))
-			c.Request.Header.Set("Content-Type", "application/json")
-			c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
-
-			putOrgSettingsHandler(deps)(c)
-
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-		})
 	}
 }
 

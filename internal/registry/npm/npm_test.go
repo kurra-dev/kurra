@@ -11,6 +11,21 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
+func TestIsPublicUpstream(t *testing.T) {
+	for upstream, want := range map[string]bool{
+		"":                                true,
+		"https://registry.npmjs.org":      true,
+		"https://registry.npmjs.org/":     true,
+		"https://REGISTRY.npmjs.org":      true,
+		"https://npm.mycompany.com":       false,
+		"https://registry.npmjs.org.evil": false,
+	} {
+		if got := IsPublicUpstream(upstream); got != want {
+			t.Errorf("IsPublicUpstream(%q) = %v, want %v", upstream, got, want)
+		}
+	}
+}
+
 func TestAdapterFetch_OK(t *testing.T) {
 	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

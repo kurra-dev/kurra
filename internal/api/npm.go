@@ -285,6 +285,7 @@ func npmMirrorArtifact(reg registries.Registry, name string) registry.Artifact {
 		Name:                 name,
 		RegistryID:           reg.ID,
 		UpstreamCredentialID: reg.UpstreamCredentialID,
+		UpstreamURL:          reg.UpstreamURL,
 	}
 }
 
@@ -481,13 +482,12 @@ func isNpmUnsupportedPost(pkgPath string) bool {
 
 // proxyNpmSecurity dispatches one security-advisory POST to the cache-
 // aware path (proxyNpmSecurityCached) when deps.Advisory is configured
-// and resolveNpmAdapter resolved this tenant to the shared default npm
-// upstream (isDefault) — otherwise (deps.Advisory is nil, or this tenant
-// has their own npm_upstream_url configured) it live-proxies straight to
-// adapter, uncached, exactly as before the shared advisory cache
-// existed. A private upstream's advisory data isn't safe to fold into
-// the shared cache, so isDefault is a real correctness boundary here,
-// not a fallback of convenience — see Deps.Advisory's doc.
+// and the registry is a mirror of the public npm registry — otherwise
+// (deps.Advisory is nil, or the mirror's upstream is another registry) it
+// live-proxies straight to the adapter, uncached. A private upstream's
+// advisory data isn't safe to fold into the shared cache, so this is a real
+// correctness boundary, not a fallback of convenience — see Deps.Advisory's
+// doc.
 func proxyNpmSecurity(c *gin.Context, deps Deps, subpath string) {
 	principal := PrincipalFrom(c)
 
