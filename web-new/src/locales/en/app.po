@@ -793,6 +793,1007 @@ msgstr "Search time zones"
 msgid "account.zone-utc-label"
 msgstr "UTC"
 
+#. Name of an event in the activity feed: a person set a manual Allow decision on a package.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-allow"
+msgstr "Manual allow set"
+
+#. Name of an event in the activity feed: a person set a manual Block decision on a package.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-block"
+msgstr "Manual block set"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-governance-clear"
+msgstr "Manual decision cleared"
+
+#. Name of an event in the activity feed: a person set a manual Quarantine decision on a package.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-quarantine"
+msgstr "Manual quarantine set"
+
+#. Name of an event in the activity feed: a check of the audit log’s integrity found a mismatch.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.audit-chain-tamper-detected"
+msgstr "Audit log tampering detected"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.audit-export"
+msgstr "Audit log exported"
+
+#. Name of an event in the activity feed: a token, session or sign-in attempt was rejected.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.auth-failure"
+msgstr "Authentication failed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.bucket-delete"
+msgstr "Storage bucket setting deleted"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.bucket-set"
+msgstr "Storage bucket set"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.credential-delete"
+msgstr "Upstream credential deleted"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.credential-set"
+msgstr "Upstream credential saved"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.ever-hosted-record-failed"
+msgstr "Previously published name not recorded"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.ever-hosted-release"
+msgstr "Previously published name released"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.guardrail-probe-unavailable"
+msgstr "Public name check unavailable"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.guardrail-public-name"
+msgstr "Reserved name matches a public package"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.guardrail-public-prefix"
+msgstr "Reserved prefix matches public packages"
+
+#. Name of an event in the activity feed: a package with a Blocked decision is still served from a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-blocked-served"
+msgstr "Blocked package still served"
+
+#. Name of an event in the activity feed: kurra cleaned up content in a hosted registry that nothing refers to.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-cleanup"
+msgstr "Unused content cleaned up"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-delete"
+msgstr "Package removed"
+
+#. Name of an event in the activity feed. Deploy is Maven’s word.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-deploy-file"
+msgstr "Maven file deployed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-deprecate"
+msgstr "Package deprecated"
+
+#. Name of an event in the activity feed: an npm dist-tag was added or removed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-dist-tag"
+msgstr "Dist-tag changed"
+
+#. Name of an event in the activity feed: kurra cleaned up a publish that never finished.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-pending-reaped"
+msgstr "Unfinished publish cleaned up"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-publish"
+msgstr "Package published"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-purge"
+msgstr "Package purged"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-refused"
+msgstr "Publish refused"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-relist"
+msgstr "Version listed again"
+
+#. Name of an event in the activity feed: a published RPM provides or obsoletes a name that is reserved.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-reserved-capability"
+msgstr "Package provides a reserved name"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-restore"
+msgstr "Package restored"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-unlist"
+msgstr "Version unlisted"
+
+#. Name of an event in the activity feed: an npm unpublish request was accepted without removing anything.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-unpublish-ack"
+msgstr "Unpublish request acknowledged"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-unyank"
+msgstr "Version yank undone"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.hosted-yank"
+msgstr "Version yanked"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-policy-delete"
+msgstr "License policy deleted"
+
+#. Name of an event in the activity feed. The policy is about package licenses.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-policy-set"
+msgstr "License policy set"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-reject"
+msgstr "kurra license rejected"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-state-reject"
+msgstr "kurra license state rejected"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-state-verify"
+msgstr "kurra license state verified"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.license-verify"
+msgstr "kurra license verified"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.network-allowlist-create"
+msgstr "Network allowlist entry added"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.network-allowlist-delete"
+msgstr "Network allowlist entry removed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-delete"
+msgstr "Organization deleted"
+
+#. Name of an event in the activity feed: a person signed up and kurra created their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-self-signup"
+msgstr "Organization created by sign-up"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-settings-update"
+msgstr "Organization settings updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-update"
+msgstr "Organization updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-blob-fetch-mode"
+msgstr "Fetch mode changed"
+
+#. Name of an event in the activity feed: the list of hosts a Helm registry may fetch charts from.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-chart-hosts"
+msgstr "Chart hosts changed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-create"
+msgstr "Registry created"
+
+#. Name of an event in the activity feed. The registry is kept until its retention ends and can be restored.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-delete"
+msgstr "Registry removed"
+
+#. Name of an event in the activity feed: a Helm registry setting about merging versions that were pruned.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-merge-pruned-versions"
+msgstr "Pruned version merging changed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-purge"
+msgstr "Registry purged"
+
+#. Name of an event in the activity feed: a package name or scope was reserved in a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-reservation-add"
+msgstr "Name reserved"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-reservation-remove"
+msgstr "Reserved name removed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-restore"
+msgstr "Registry restored"
+
+#. Name of an event in the activity feed: kurra purged a removed registry when its retention ended.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-retention-purge"
+msgstr "Registry purged after retention"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-signing-key-add"
+msgstr "Signing key added"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-signing-key-revoke"
+msgstr "Signing key revoked"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-strict-mode"
+msgstr "Strict mode changed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-update"
+msgstr "Registry updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.saas-billing-checkout-created"
+msgstr "Billing checkout started"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.saas-subscription-updated"
+msgstr "Subscription updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.saas-webhook-reject"
+msgstr "Billing notification rejected"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.session-create"
+msgstr "Signed in"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.session-revoke"
+msgstr "Session revoked"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.session-revoke-all"
+msgstr "All sessions revoked"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.session-switch-tenant"
+msgstr "Switched tenant"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.shadow-override-remove"
+msgstr "Guardrail override removed"
+
+#. Name of an event in the activity feed: a person allowed a reserved name despite a guardrail warning.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.shadow-override-set"
+msgstr "Guardrail override set"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-create"
+msgstr "Tenant created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-delete"
+msgstr "Tenant deleted"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-invite-create"
+msgstr "Invite created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-invite-revoke"
+msgstr "Invite revoked"
+
+#. Name of an event in the activity feed: a person was added to a tenant and given a role.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-member-grant"
+msgstr "Member added with a role"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-role-create"
+msgstr "Role created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-role-delete"
+msgstr "Role deleted"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-role-update"
+msgstr "Role updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-settings-update"
+msgstr "Tenant settings updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-update"
+msgstr "Tenant updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-user-create"
+msgstr "Member created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-user-remove"
+msgstr "Member removed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-user-role-update"
+msgstr "Member role changed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.token-create"
+msgstr "Token created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.token-revoke"
+msgstr "Token revoked"
+
+#. Name of an older event in the activity feed, from when registries were called upstreams.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-create"
+msgstr "Registry created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-credential-create"
+msgstr "Upstream credential created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-credential-delete"
+msgstr "Upstream credential deleted"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-credential-update"
+msgstr "Upstream credential updated"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-credential-verify"
+msgstr "Upstream credential verified"
+
+#. Name of an older event in the activity feed, from when registries were called upstreams.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.upstream-delete"
+msgstr "Registry removed"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-exchange-failure"
+msgstr "Workload identity exchange failed"
+
+#. Name of an event in the activity feed: a CI job exchanged its own identity token for a kurra token.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-exchange-success"
+msgstr "Workload identity token exchanged"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-trust-policy-create"
+msgstr "Workload identity trust policy created"
+
+#. Name of an event in the activity feed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-trust-policy-delete"
+msgstr "Workload identity trust policy deleted"
+
+#. Placeholder of a filter with nothing chosen. Means every value is included.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.any-value"
+msgstr "Any"
+
+#. Label of a chip that shows one chosen filter value and removes it. The label is the filter name, such as Tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.chip"
+msgstr "{label}: {value}"
+
+#. Table column: what happened, such as Token created.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-action"
+msgstr "Action"
+
+#. Table column: who or what caused the event.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-actor"
+msgstr "Actor"
+
+#. Table column: extra information recorded with the event.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-details"
+msgstr "Details"
+
+#. Table column: the thing the event is about, such as a registry or package. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-resource"
+msgstr "Resource"
+
+#. Table column: the tenant the event belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-tenant"
+msgstr "Tenant"
+
+#. Table column: when the event happened.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.col-time"
+msgstr "Time"
+
+#. Accessible name of a button that copies the actor. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.copy-actor"
+msgstr "Copy actor"
+
+#. Accessible name of a button that copies the actor’s identifier. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.copy-actor-id"
+msgstr "Copy actor ID"
+
+#. Accessible name of a button that copies the organization’s identifier. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.copy-organization-id"
+msgstr "Copy organization ID"
+
+#. Accessible name of a button that copies the tenant’s identifier. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.copy-tenant-id"
+msgstr "Copy tenant ID"
+
+#. Description under the heading of the organization activity page.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.description"
+msgstr "What happened in this organization and its tenants, newest first. Events come from the audit log, a tamper-evident record."
+
+#. Label in the event detail for the raw action value, as the API and exports show it.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-action"
+msgstr "Action code"
+
+#. Label in the event detail: who or what caused the event.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-actor"
+msgstr "Actor"
+
+#. Label in the event detail. ID means identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-actor-id"
+msgstr "Actor ID"
+
+#. Label in the event detail: extra recorded information.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-details"
+msgstr "Details"
+
+#. Label in the event detail. ID means identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-organization-id"
+msgstr "Organization ID"
+
+#. Label in the event detail: the thing the event is about. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-resource"
+msgstr "Resource"
+
+#. Label in the event detail.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-tenant"
+msgstr "Tenant"
+
+#. Label in the event detail. ID means identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-tenant-id"
+msgstr "Tenant ID"
+
+#. Label in the event detail: when the event happened.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-time"
+msgstr "Time"
+
+#. Browser tab title of the organization activity page.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.document-title"
+msgstr "Activity | kurra"
+
+#. Button that sets the period to the last 30 days.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.empty-action"
+msgstr "Show last 30 days"
+
+#. Description under the title when the period has no events.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.empty-description"
+msgstr "Choose a longer period to see older events."
+
+#. Title shown when the default period, the last 24 hours, has no events.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.empty-title"
+msgstr "No events in the last 24 hours"
+
+#. Title of the message shown when the events fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.error-title"
+msgstr "Couldn’t load activity"
+
+#. Toolbar button that opens the export dialog. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-action"
+msgstr "Export activity"
+
+#. Button that closes the export dialog without exporting.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-cancel"
+msgstr "Cancel"
+
+#. Description in the export dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-description"
+msgstr "Download events from the audit log as a file, for evidence or a log pipeline. The export is recorded as an event."
+
+#. Notification after an export finishes. The file name is shown as it is.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-done"
+msgstr "Downloaded {filename}"
+
+#. Button that starts the export and downloads the file.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-download"
+msgstr "Download export"
+
+#. Title of the message shown in the export dialog on failure.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-failed-title"
+msgstr "Couldn’t export activity"
+
+#. js-lingui-explicit-id
+#: src/app/screens/activity/export-dialog.tsx
+msgid "activity.export-forbidden"
+msgstr "Exporting needs the Enterprise plan, the <0>audit:read</0> permission and the owner role in this organization."
+
+#. File format name: comma-separated values. Do not translate.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-format-csv"
+msgstr "CSV"
+
+#. Help text for the CSV file format.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-format-csv-help"
+msgstr "Opens in a spreadsheet."
+
+#. Label of the choice of file format in the export dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-format-label"
+msgstr "Format"
+
+#. File format name: newline-delimited JSON. Do not translate.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-format-ndjson"
+msgstr "NDJSON"
+
+#. Help text for the NDJSON file format.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-format-ndjson-help"
+msgstr "One JSON object per line, for scripts and log pipelines."
+
+#. Why the export button can’t be used when the plan doesn’t include the audit log export.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-locked-reason"
+msgstr "Exporting activity needs the Enterprise plan."
+
+#. Why the filtered export choice can’t be used when a filter has several values.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-multi-reason"
+msgstr "This server can export only one value per filter. Narrow each filter to one value, or export all events."
+
+#. Announced to screen readers when the export starts.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-preparing"
+msgstr "Preparing the export. The file downloads when it’s ready."
+
+#. Export choice: every event, with no filters.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-all"
+msgstr "All events in this organization"
+
+#. Help text under the all events export choice.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-all-help"
+msgstr "Ignores the period and the other filters."
+
+#. Export choice: every event that matches the filters, not only the rows on the current page.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-filtered"
+msgstr "Events matching the current filters"
+
+#. Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-filtered-help"
+msgstr "Period: {period}."
+
+#. Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-filtered-help-others"
+msgstr "Period: {period}, plus {others, plural, one {# other filter} other {# other filters}}."
+
+#. Label of the choice of which events the export holds.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-scope-label"
+msgstr "Events to include"
+
+#. Title of the export dialog. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.export-title"
+msgstr "Export activity"
+
+#. Name of the filter that limits events to chosen kinds of event.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.filter-action"
+msgstr "Action"
+
+#. Name of the filter that limits events to a span of time.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.filter-period"
+msgstr "Period"
+
+#. Name of the filter that limits events to chosen tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.filter-tenant"
+msgstr "Tenant"
+
+#. Name of the filter that limits events to chosen members of the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.filter-user"
+msgstr "Member"
+
+#. Accessible name of the group of filters above the table.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.filters-label"
+msgstr "Activity filters"
+
+#. Notice shown when an older server forces kurra to merge several result sets. The number is how many events are shown.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.merged-notice"
+msgstr "{shown, plural, one {Showing the newest # event. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.} other {Showing the newest # events. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.}}"
+
+#. Title shown when the chosen filters match no events.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.no-match-title"
+msgstr "No events match your filters"
+
+#. Button label on the locked state. It can’t be used.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.no-permission-action"
+msgstr "Request access"
+
+#. Description of the locked state. The permission key is shown in code font.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.no-permission-description"
+msgstr "Organization activity needs the `audit:read` permission and the owner role in this organization. Your own activity is in your account."
+
+#. Why the Request access button can’t be used.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.no-permission-reason"
+msgstr "kurra has no access request step. Ask an organization owner to grant you access."
+
+#. Title shown to someone who lacks the permission to see organization activity.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.no-permission-title"
+msgstr "You need access to view activity"
+
+#. Shown in the Tenant column for an event that belongs to the organization, not to one tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.organization-level"
+msgstr "Organization"
+
+#. Heading of the organization activity page.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.page-title"
+msgstr "Activity"
+
+#. Label of the chip that shows the chosen period and removes it. The period is a name such as Last 7 days, or a range.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.period-chip"
+msgstr "Period: {period}"
+
+#. A custom period, with its start and end already formatted with a time zone.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.period-range"
+msgstr "{start} to {end}"
+
+#. A custom period with a start and no end. The start is already formatted.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.period-since"
+msgstr "Since {start}"
+
+#. A custom period with an end and no start. The end is already formatted.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.period-until"
+msgstr "Until {end}"
+
+#. Accessible name of the paging controls under the table.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.range-label"
+msgstr "Activity pages"
+
+#. Button that loads the newest events again and goes back to the first page. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.refresh-action"
+msgstr "Refresh"
+
+#. Announced to screen readers after the events load.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.result-announcement"
+msgstr "{count, plural, one {# event} other {# events}}"
+
+#. Announced to screen readers after the events load, when more events can be loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.result-announcement-more"
+msgstr "{count, plural, one {# event, more available} other {# events, more available}}"
+
+#. Heading, visible only to screen readers, above the table of events.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.results-heading"
+msgstr "Events"
+
+#. Accessible name of an event row: the event name, then its time.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.row-label"
+msgstr "{action}, {when}"
+
+#. Shown as the actor of an event that kurra caused itself, with no person.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.system-actor"
+msgstr "System"
+
+#. Accessible name of the table of events.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.table-label"
+msgstr "Activity events"
+
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-gateway"
@@ -996,6 +1997,972 @@ msgstr "Go to Search"
 #: src/app/app-shell-chrome.messages.ts
 msgid "app-shell-chrome.not-found-title"
 msgstr "Page not found"
+
+#. Button that opens the dialog to add an upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.add-action"
+msgstr "Add upstream credential"
+
+#. Description in the add dialog. kurra is the product name. It refers to the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.add-description"
+msgstr "Store a secret that kurra uses to authenticate to an upstream. After you add it, choose it on any mirror."
+
+#. First sentence of the error in the add dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.add-failed"
+msgstr "Couldn’t add the upstream credential."
+
+#. Button that saves the new upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.add-submit"
+msgstr "Add upstream credential"
+
+#. Title of the dialog that adds an upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.add-title"
+msgstr "Add upstream credential"
+
+#. Notification after adding. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.added"
+msgstr "Upstream credential {name} added"
+
+#. Note in the rotate dialog. The audit log is the record of events behind Activity.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.audit-note"
+msgstr "The rotation is recorded in the audit log, without the secret."
+
+#. Button that dismisses the blocked dialog. Nothing else happens.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-close"
+msgstr "Got it"
+
+#. Body of the dialog shown when mirrors still use the upstream credential. The number is how many mirrors.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-description"
+msgstr "{n, plural, one {# mirror still uses this upstream credential. Open it, switch it to another upstream credential or to none, then delete this one.} other {# mirrors still use this upstream credential. Open each, switch it to another upstream credential or to none, then delete this one.}}"
+
+#. Accessible name of the list of mirrors in the blocked dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-mirrors-list"
+msgstr "Mirrors that use this upstream credential"
+
+#. Note in the blocked dialog when a removed mirror is in the list.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-removed-note"
+msgstr "Removed mirrors count too, because restoring a mirror needs its upstream credential."
+
+#. Title of the dialog shown when mirrors still use the upstream credential. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-title"
+msgstr "Can’t delete {name}"
+
+#. Shown before the identifier of a mirror that the person has no permission to see.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.blocked-unknown-mirror"
+msgstr "A mirror you can’t see"
+
+#. Applied filter chip. The first placeholder is the filter name, the second is the chosen value.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.chip"
+msgstr "{label}: {value}"
+
+#. Column header of the row menu.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-actions"
+msgstr "Actions"
+
+#. Column header: when the upstream credential was created.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-created"
+msgstr "Created"
+
+#. Column header: when kurra last applied the upstream credential to a real fetch from an upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-last-used"
+msgstr "Last used"
+
+#. Column header: the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-name"
+msgstr "Name"
+
+#. Column header: when the secret was created or last replaced by a rotation. A rename doesn’t change it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-rotated"
+msgstr "Secret last set"
+
+#. Column header: Basic, Bearer or Raw.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-scheme"
+msgstr "Type"
+
+#. Column header: when the upstream credential was last changed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-updated"
+msgstr "Updated"
+
+#. Column header: the mirrors that use the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-used-by"
+msgstr "Used by"
+
+#. Column header: the username of a Basic upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-username"
+msgstr "Username"
+
+#. Notification after the name of an upstream credential was copied.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.copied-name"
+msgstr "Name copied"
+
+#. Notification when copying to the clipboard failed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.copy-failed"
+msgstr "Couldn’t copy the name. Select the name and copy it yourself."
+
+#. Accessible name of the button that copies an upstream credential’s identifier. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.copy-id"
+msgstr "Copy ID"
+
+#. Row menu item that copies the name of an upstream credential to the clipboard.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.copy-name"
+msgstr "Copy name"
+
+#. Accessible name of the button that copies the username.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.copy-username"
+msgstr "Copy username"
+
+#. Button and menu item that starts deleting an upstream credential for good.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-action"
+msgstr "Delete upstream credential"
+
+#. Impact on package clients, shown in the delete confirmation. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-client-impact"
+msgstr "Clients that install through kurra aren’t affected."
+
+#. Button that deletes the upstream credential for good.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-confirm"
+msgstr "Delete upstream credential"
+
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-consequence-secret"
+msgstr "This can’t be undone. The secret is discarded, so adding the upstream credential again needs the secret from the upstream."
+
+#. Consequence listed in the delete confirmation when it isn’t known which mirrors use it. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-consequence-unknown"
+msgstr "If a mirror still uses this upstream credential, kurra refuses the delete and lists the mirrors, so no fetch is cut off."
+
+#. Consequence listed in the delete confirmation when no mirror uses it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-consequence-unused"
+msgstr "No mirror uses this upstream credential, so no fetch changes."
+
+#. Effect line of the delete confirmation. The placeholder is the name of the upstream credential, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/delete-dialog.tsx
+msgid "credentials.delete-effect"
+msgstr "This permanently deletes the upstream credential <0>{name}</0> and discards its secret."
+
+#. First sentence of the error in the delete confirmation. The reason follows it. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-failed"
+msgstr "Couldn’t delete {name}."
+
+#. Reason shown when deleting finds the upstream credential already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-gone"
+msgstr "That upstream credential was already deleted."
+
+#. Title of the delete confirmation. The placeholder is the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.delete-title"
+msgstr "Delete {name}?"
+
+#. Notification after deleting. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.deleted"
+msgstr "{name} deleted"
+
+#. Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.description"
+msgstr "An upstream credential is a stored secret that kurra uses to authenticate to an upstream. Many mirrors in {tenant} can use the same one. The secret is write-only: once saved, kurra never shows it again."
+
+#. Helper text under the description field. It refers to the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.description-help"
+msgstr "Optional. What it’s for, or who owns it."
+
+#. Form label for the optional description.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.description-label"
+msgstr "Description"
+
+#. Validation message for a description that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.description-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Browser tab title of the upstream credentials page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.document-title"
+msgstr "Upstream credentials | kurra"
+
+#. Description under the name in the details panel. kurra is the product name. It refers to the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.drawer-description"
+msgstr "How kurra authenticates to an upstream, and which mirrors use it."
+
+#. Button and menu item that opens the dialog to edit an upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-action"
+msgstr "Edit upstream credential"
+
+#. Description in the edit dialog. Rotate secret is the label of another button.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-description"
+msgstr "Change the name, description, type or username. To replace the secret, use Rotate secret."
+
+#. First sentence of the error in the edit dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-failed"
+msgstr "Couldn’t save the upstream credential."
+
+#. Reason shown when the upstream credential was deleted while it was open.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-gone"
+msgstr "That upstream credential no longer exists. Refresh the list."
+
+#. Shown when saving in the edit dialog with no changes.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-nothing"
+msgstr "You haven’t changed anything."
+
+#. Button that saves the edited upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-submit"
+msgstr "Save changes"
+
+#. Title of the edit dialog. The placeholder is the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edit-title"
+msgstr "Edit {name}"
+
+#. Notification after saving changes. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.edited"
+msgstr "{name} saved"
+
+#. Body of the first-use empty state, at most 140 characters in English. A mirror is a registry that fetches packages from an upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.empty-description"
+msgstr "A mirror without an upstream credential fetches anonymously, which private upstreams refuse. Add one, then choose it on a mirror."
+
+#. Title of the empty state before any upstream credential exists.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.empty-title"
+msgstr "No upstream credentials yet"
+
+#. Details label: when the upstream credential was created.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-created"
+msgstr "Created"
+
+#. Details label for the optional description.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-description"
+msgstr "Description"
+
+#. Details label for the identifier. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-id"
+msgstr "ID"
+
+#. Details label: when kurra last applied the upstream credential to a real fetch.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-last-used"
+msgstr "Last used"
+
+#. Details label: when the secret was created or last replaced by a rotation. A rename doesn’t change it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-rotated"
+msgstr "Secret last set"
+
+#. Details label: Basic, Bearer or Raw.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-scheme"
+msgstr "Type"
+
+#. Details label for the secret, which is never shown.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-secret"
+msgstr "Secret"
+
+#. Details label: when the upstream credential was last changed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-updated"
+msgstr "Updated"
+
+#. Details label for the list of mirrors that use the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-used-by"
+msgstr "Used by"
+
+#. Details label for the username of a Basic upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-username"
+msgstr "Username"
+
+#. Details label for the section that tests the upstream credential against an upstream. Verify is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-verify"
+msgstr "Verify"
+
+#. Filter label and chip prefix for the type of an upstream credential: Basic, Bearer or Raw. Type is a noun.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.filter-scheme"
+msgstr "Type"
+
+#. Filter label and chip prefix for whether any mirror uses the upstream credential. Use is a noun here.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.filter-use"
+msgstr "Mirror use"
+
+#. Accessible name of the toolbar that narrows the list. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.filters-label"
+msgstr "Filter upstream credentials"
+
+#. Explains how the last used time is recorded. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.last-used-note"
+msgstr "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn’t count."
+
+#. Bold title of the error above the table. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.load-error-title"
+msgstr "Couldn’t load upstream credentials"
+
+#. Button that loads the next page of upstream credentials. Load is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.load-more"
+msgstr "Load more"
+
+#. Label of the load more button while the next page loads.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.loading-more"
+msgstr "Loading more upstream credentials"
+
+#. Name shown for a mirror whose name is not known. The placeholder is the first characters of its identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.mirror-fallback"
+msgstr "Mirror {id}"
+
+#. A mirror’s name followed by its state, in the Used by cell. Purged mirrors can’t be restored.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.mirror-name-purged"
+msgstr "{name}, purged"
+
+#. A mirror’s name followed by its state, in the Used by cell. Removed mirrors can be restored.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.mirror-name-removed"
+msgstr "{name}, removed"
+
+#. State label beside a mirror that was purged. Its stored content is permanently deleted.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.mirror-purged"
+msgstr "Purged"
+
+#. State label beside a mirror that was removed. A removed mirror is kept and can be restored.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.mirror-removed"
+msgstr "Removed"
+
+#. Link in the Used by cell after the first mirrors, for example +3 more. It opens the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.more-mirrors"
+msgstr "+{n} more"
+
+#. Accessible name of the +N more link. It starts with the visible text, for example +3 more. The placeholder is the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.more-mirrors-label"
+msgstr "{more, plural, one {+# more mirror} other {+# more mirrors}} using {name}"
+
+#. Helper text under the name field.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.name-help"
+msgstr "Shown when you choose this upstream credential on a mirror. It must be unique in the tenant."
+
+#. Form label for the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.name-label"
+msgstr "Name"
+
+#. Validation message for an empty name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.name-required"
+msgstr "Enter a name."
+
+#. Validation message when the name is already used in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.name-taken"
+msgstr "An upstream credential with this name already exists. Choose another name."
+
+#. Validation message for a name that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.name-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Reason an action is not available. credentials:write is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.needs-write"
+msgstr "Needs the credentials:write permission."
+
+#. Cell text when an upstream credential has not been applied to a fetch yet.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.never-used"
+msgstr "Never used"
+
+#. Title when the search or filters match nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.no-match-title"
+msgstr "No matching upstream credentials"
+
+#. Label of a button that is not available. The reason beside it says who can grant access.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.no-permission-action"
+msgstr "Ask an administrator"
+
+#. Body of the no-permission state. credentials:read is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.no-permission-description"
+msgstr "Viewing upstream credentials needs the credentials:read permission."
+
+#. Why the action is not available. Admin is the name of a system role. credentials:read is a permission key and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.no-permission-reason"
+msgstr "Ask a tenant Admin for a role that includes credentials:read."
+
+#. Title shown when the signed-in person lacks the permission to read upstream credentials.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.no-permission-title"
+msgstr "You can’t view upstream credentials"
+
+#. Button that closes the not found warning and returns to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.not-found-action"
+msgstr "Back to upstream credentials"
+
+#. Body of the not found warning. It refers to the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.not-found-description"
+msgstr "It was deleted, or it belongs to another tenant."
+
+#. Title of the warning when the requested upstream credential doesn’t exist.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.not-found-title"
+msgstr "Upstream credential not found"
+
+#. Cell text when no mirror uses the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.not-used"
+msgstr "Not used"
+
+#. Row menu item that opens the details panel of an upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.open-details"
+msgstr "Open details"
+
+#. Heading of the page that lists a tenant’s upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.page-title"
+msgstr "Upstream credentials"
+
+#. Button that reloads the list of upstream credentials. Refresh is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.refresh-action"
+msgstr "Refresh"
+
+#. Announced to screen readers after the search or filters change the list.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.result-announcement"
+msgstr "{n, plural, =0 {No upstream credentials match} one {# upstream credential matches} other {# upstream credentials match}}"
+
+#. Hidden heading above the table of upstream credentials.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.results-heading"
+msgstr "Upstream credentials"
+
+#. Button that repeats a request that failed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.retry"
+msgstr "Try again"
+
+#. Button and menu item that opens the dialog to replace the secret of an upstream credential with a new one.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-action"
+msgstr "Rotate secret"
+
+#. Description in the rotate dialog when no mirror uses the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-description-none"
+msgstr "No mirror uses this upstream credential yet. The old secret is discarded and can’t be recovered."
+
+#. Description in the rotate dialog when it isn’t known which mirrors use the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-description-unknown"
+msgstr "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror’s next fetch from its upstream. The old secret is discarded and can’t be recovered."
+
+#. Description in the rotate dialog. The number is how many mirrors use the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-description-used"
+msgstr "{n, plural, one {The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can’t be recovered.} other {The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can’t be recovered.}}"
+
+#. First sentence of the error in the rotate dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-failed"
+msgstr "Couldn’t rotate the secret."
+
+#. Form label for the replacement secret.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-secret-label"
+msgstr "New secret"
+
+#. Button that replaces the secret.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-submit"
+msgstr "Rotate secret"
+
+#. Title of the rotate dialog. The placeholder is the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotate-title"
+msgstr "Rotate secret for {name}"
+
+#. Notification after rotating. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rotated"
+msgstr "Secret rotated for {name}"
+
+#. Accessible name of a table row. The first placeholder is the name of the upstream credential, the second is its type.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.row-label"
+msgstr "{name}, {scheme}"
+
+#. Explains the Basic type. HTTP Basic is a standard authentication scheme.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scheme-help-basic"
+msgstr "Sends the username with the secret as the password, using HTTP Basic authentication."
+
+#. Explains the Bearer type. Authorization and Bearer are header text shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scheme-help-bearer"
+msgstr "Sends the header Authorization: Bearer followed by the secret."
+
+#. Explains the Raw type. Authorization is a header name and Cargo is an ecosystem name; neither is translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scheme-help-raw"
+msgstr "Sends the secret as the entire Authorization header value, with no prefix. Cargo registries expect this."
+
+#. Validation message when the type isn’t Basic, Bearer or Raw.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scheme-invalid"
+msgstr "Choose one of the types."
+
+#. Form label for the choice of Basic, Bearer or Raw.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scheme-label"
+msgstr "Type"
+
+#. Chip naming the tenant that the upstream credentials belong to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.scope"
+msgstr "Tenant {tenant}"
+
+#. Applied filter chip for the search text. The placeholder is what was typed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.search-chip"
+msgstr "Search: {q}"
+
+#. Accessible name of the search field above the list.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.search-label"
+msgstr "Search upstream credentials"
+
+#. Placeholder of the search field when the whole list is loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.search-placeholder"
+msgstr "Search name, username or mirror"
+
+#. Placeholder of the search field when a long list is searched on the server, which matches only these two fields.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.search-placeholder-server"
+msgstr "Search name or description"
+
+#. Helper text under a secret field. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-help"
+msgstr "Paste the value exactly as the upstream issued it. It’s stored encrypted, and kurra never shows it again."
+
+#. Form label for the secret of a Basic upstream credential. Issued by the upstream, not a kurra token.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-label-basic"
+msgstr "Password or access token"
+
+#. Form label for the secret of a Bearer upstream credential. Issued by the upstream, not a kurra token.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-label-bearer"
+msgstr "Access token"
+
+#. Form label for the secret of a Raw upstream credential, which is a whole header value.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-label-raw"
+msgstr "Header value"
+
+#. Shown in place of the secret value. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-note"
+msgstr "The secret is write-only, so kurra never shows it again. To replace it, rotate the secret."
+
+#. Validation message for an empty secret.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-required"
+msgstr "Enter the secret."
+
+#. Validation message for a secret that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.secret-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Count under a paged list. The first number is how many are loaded, the second is the total.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.showing-of"
+msgstr "Showing {shown} of {total, plural, one {# upstream credential} other {# upstream credentials}}"
+
+#. Accessible name of the table of upstream credentials.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.table-label"
+msgstr "Upstream credentials"
+
+#. Warning shown with a button to try again, when the list of mirrors failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.usage-error"
+msgstr "Couldn’t load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused."
+
+#. Hidden text for an empty Used by cell when loading the mirrors failed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.usage-failed"
+msgstr "Couldn’t load mirror use"
+
+#. Hidden text for an empty Used by cell, and status text in the details panel, while the mirrors load.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.usage-loading"
+msgstr "Loading mirror use"
+
+#. Hidden text for an empty Used by cell. upstreams:read is a permission key and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.usage-unknown"
+msgstr "Needs the upstreams:read permission."
+
+#. Filter choice: upstream credentials that no mirror uses.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.use-unused"
+msgstr "Not used"
+
+#. Filter choice: upstream credentials that at least one mirror uses.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.use-used"
+msgstr "In use"
+
+#. Shown in the details panel when no mirror uses the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.used-by-none"
+msgstr "No mirror uses this upstream credential. Choose it on a mirror under Registry, then Mirrors, or delete it."
+
+#. Shown in the details panel when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.used-by-unknown"
+msgstr "Which mirrors use this upstream credential isn’t shown without the upstreams:read permission."
+
+#. Helper text under the username field. Basic is the name of a type.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.username-help"
+msgstr "Not secret. Needed for the Basic type only."
+
+#. Form label for the username.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.username-label"
+msgstr "Username"
+
+#. Validation message for an empty username. Basic is the name of a type.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.username-required"
+msgstr "Enter a username. The Basic type needs one."
+
+#. Validation message for a username that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.username-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Button that sends the verification request.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-action"
+msgstr "Verify upstream credential"
+
+#. Announced to screen readers after a verification that did not succeed. The first placeholder is the name of the upstream credential, the second is the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-announce-fail"
+msgstr "{name}: {message}"
+
+#. Announced to screen readers after a successful verification. The placeholder is the name of the upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-announce-ok"
+msgstr "{name}: upstream accepted the request"
+
+#. Precedes the time the verification ran, for example Checked January 5, 2027, 14:32 UTC.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-checked"
+msgstr "Checked"
+
+#. Title of the error when the verification request itself failed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-failed-title"
+msgstr "Couldn’t verify the upstream credential"
+
+#. Shown when the verification request finds the mirror or upstream credential missing.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-gone"
+msgstr "That mirror or upstream credential no longer exists. Refresh the list."
+
+#. Explains the verify section. A mirror is a registry that fetches packages from an upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-help"
+msgstr "Sends one request to a mirror’s upstream URL with this upstream credential applied, and reports how the upstream answered. Upstreams that need a token exchange first, such as container registries, can’t be confirmed this way."
+
+#. Label of the choice of mirror whose upstream receives the request.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-mirror-label"
+msgstr "Mirror to verify against"
+
+#. Shown instead of a mirror choice when there is no active mirror.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-no-mirror"
+msgstr "No active mirror is available to verify against. First choose this upstream credential on a mirror, under Registry, then Mirrors."
+
+#. Shown instead of a mirror choice when the person can’t list mirrors. upstreams:read is a permission key and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-no-mirror-list"
+msgstr "Finding a mirror to verify against needs the upstreams:read permission, and no active mirror is known to use this upstream credential."
+
+#. Shown when the chosen registry has no usable upstream URL. http and https are URL schemes.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-not-mirror"
+msgstr "That registry can’t be used for verification. Choose a mirror with an http or https upstream URL."
+
+#. Title of the result when the upstream answered with a success or redirect status.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-ok-title"
+msgstr "Upstream accepted the request"
+
+#. Says which mirror’s upstream receives the request when only one is available. The placeholder is the mirror name.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-one"
+msgstr "Uses the upstream URL of {mirror}."
+
+#. Title of the result when the upstream answered but not with success: for example it rejected the upstream credential, or answered not found.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-rejected-title"
+msgstr "Upstream credential not confirmed"
+
+#. The HTTP status code the upstream answered with, for example HTTP status 401.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-status"
+msgstr "HTTP status {status}"
+
+#. Shown when verification is repeated within 5 seconds.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-too-soon"
+msgstr "This upstream credential was verified a moment ago. Try again in a few seconds."
+
+#. Title of the result when the upstream didn’t answer.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verify-unreachable-title"
+msgstr "Couldn’t reach the upstream"
+
+#. Label of the verify button while the request is running.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.verifying"
+msgstr "Verifying upstream credential"
 
 #. Shown in the version column when the decision covers every version of the package.
 #. js-lingui-explicit-id
@@ -7626,3 +9593,693 @@ msgstr "Upstream"
 #: src/app/lib/search-query.ts
 msgid "search-query.label-version"
 msgstr "Version"
+
+#. Column header: the versions an advisory applies to.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-col-affected"
+msgstr "Affected versions"
+
+#. Column header: the advisory’s identifiers, for example GHSA and CVE ids.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-col-id"
+msgstr "Identifiers"
+
+#. Column header: the advisory’s title as its source wrote it.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-col-name"
+msgstr "Title"
+
+#. Column header.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-col-severity"
+msgstr "Severity"
+
+#. Hidden column header over the buttons that open an advisory’s details.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-col-toggle"
+msgstr "Details"
+
+#. The version that fixes an advisory. The placeholder is a version or a version range.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-fixed-in"
+msgstr "Fixed in {version}"
+
+#. Shown when the advisory source gave no version range.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-no-range"
+msgstr "Not provided"
+
+#. Shown when an advisory has no title.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-no-title"
+msgstr "No title"
+
+#. Accessible name of a button that closes an advisory’s details. The placeholder is an advisory identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-toggle-hide"
+msgstr "Hide details for {id}"
+
+#. Accessible name of a button that opens an advisory’s details. The placeholder is an advisory identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-toggle-show"
+msgstr "Show details for {id}"
+
+#. Accessible name of the table of advisories. The placeholder is a package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.advisory-table-label"
+msgstr "Advisories for {pkg}"
+
+#. Says the list is cut short. The number is how many advisories are shown, worst first.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.advisory-truncated"
+msgstr "{shown, plural, one {Showing the most severe advisory. The package page lists all of them.} other {Showing the # most severe advisories. The package page lists all of them.}}"
+
+#. Filter value that applies no severity limit.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.any-severity"
+msgstr "Any"
+
+#. An applied filter, for example Ecosystem: npm. The first placeholder is the filter name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.chip"
+msgstr "{label}: {value}"
+
+#. Table column header: how many advisories a version has.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-advisories"
+msgstr "Advisories"
+
+#. Table column header: when kurra last looked up advisories for the version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-checked"
+msgstr "Last checked"
+
+#. Table column header: Allowed, Quarantined or Blocked for a package version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-decision"
+msgstr "Decision"
+
+#. Table column header, for example npm.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-ecosystem"
+msgstr "Ecosystem"
+
+#. Table column header.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-package"
+msgstr "Package"
+
+#. Table column header: the most serious advisory on a package version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-severity"
+msgstr "Highest severity"
+
+#. Accessible name of a button that copies a package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.copy-coordinates"
+msgstr "Copy package name and version"
+
+#. Accessible name of a button that copies the CVSS vector.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.copy-vector"
+msgstr "Copy CVSS vector"
+
+#. Heading for the Common Vulnerability Scoring System details of an advisory. Keep the acronym.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-heading"
+msgstr "CVSS"
+
+#. CVSS base metric name: the impact on availability.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-a"
+msgstr "Availability"
+
+#. CVSS base metric name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-ac"
+msgstr "Attack complexity"
+
+#. CVSS base metric name: how the vulnerability is reached.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-av"
+msgstr "Attack vector"
+
+#. CVSS base metric name: the impact on confidentiality.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-c"
+msgstr "Confidentiality"
+
+#. CVSS base metric name: the impact on integrity.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-i"
+msgstr "Integrity"
+
+#. CVSS base metric name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-pr"
+msgstr "Privileges required"
+
+#. CVSS base metric name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-s"
+msgstr "Scope"
+
+#. CVSS base metric name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metric-ui"
+msgstr "User interaction"
+
+#. Accessible name of the list of CVSS base metrics.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-metrics"
+msgstr "Metrics"
+
+#. 3.x means 3.0 or 3.1.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-no-breakdown"
+msgstr "A breakdown is available only for CVSS 3.x vectors."
+
+#. The placeholder is a CVSS version such as 4.0. 3.x means 3.0 or 3.1.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-no-breakdown-version"
+msgstr "A breakdown is available only for CVSS 3.x vectors. This vector is CVSS {v}."
+
+#. Shown when an advisory has neither a CVSS vector nor a severity.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-none"
+msgstr "The advisory has no CVSS vector."
+
+#. Rating of a CVSS score from 9.0 to 10.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-rating-critical"
+msgstr "Critical"
+
+#. Rating of a CVSS score from 7.0 to 8.9.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-rating-high"
+msgstr "High"
+
+#. Rating of a CVSS score from 0.1 to 3.9.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-rating-low"
+msgstr "Low"
+
+#. Rating of a CVSS score from 4.0 to 6.9. The CVSS standard calls it medium; kurra says moderate.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-rating-moderate"
+msgstr "Moderate"
+
+#. Rating of a CVSS score of 0.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-rating-none"
+msgstr "None"
+
+#. Says a CVSS score was worked out from the vector string, not given by the advisory source.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-score-calculated"
+msgstr "Calculated from the vector"
+
+#. Says where a CVSS score came from.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-score-from-source"
+msgstr "Score given by the advisory source"
+
+#. Label beside a CVSS base score.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-score-label"
+msgstr "Base score"
+
+#. Accessible name of a CVSS score. The placeholder is a number such as 6.1.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-score-out-of"
+msgstr "{score} out of 10"
+
+#. The placeholder is a severity such as High. Shown when an advisory has a severity but no CVSS data.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-severity-only"
+msgstr "The advisory source gives severity {level} and no score."
+
+#. CVSS metric value for Attack vector.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-adjacent"
+msgstr "Adjacent"
+
+#. CVSS metric value for Scope.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-changed"
+msgstr "Changed"
+
+#. CVSS metric value: high complexity, high privileges or high impact.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-high"
+msgstr "High"
+
+#. CVSS metric value for Attack vector.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-local"
+msgstr "Local"
+
+#. CVSS metric value: low complexity, low privileges or low impact.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-low"
+msgstr "Low"
+
+#. CVSS metric value for Attack vector.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-network"
+msgstr "Network"
+
+#. CVSS metric value: no privileges required, no user interaction or no impact.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-none"
+msgstr "None"
+
+#. CVSS metric value for Attack vector.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-physical"
+msgstr "Physical"
+
+#. CVSS metric value for User interaction.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-required"
+msgstr "Required"
+
+#. CVSS metric value for Scope.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-value-unchanged"
+msgstr "Unchanged"
+
+#. Label for the CVSS vector string.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-vector"
+msgstr "Vector"
+
+#. The CVSS version of a vector, for example CVSS 3.1.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.cvss-version"
+msgstr "CVSS {v}"
+
+#. Filter value: versions kurra allows.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decision-allowed"
+msgstr "Allowed"
+
+#. Filter value: versions kurra blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decision-blocked"
+msgstr "Blocked"
+
+#. Filter value: versions that have no decision to show.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decision-not-evaluated"
+msgstr "Not evaluated"
+
+#. Filter value: versions kurra quarantines.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decision-quarantined"
+msgstr "Quarantined"
+
+#. Body of the notice. A plan is what an organization may use: Free, Team or Enterprise.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decisions-locked-body"
+msgstr "Automatic decisions by advisory aren’t part of this plan, so versions here have no decision. The advisories are still listed."
+
+#. Title of a notice about the Decision column.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.decisions-locked-title"
+msgstr "Decisions aren’t shown"
+
+#. Under the page heading. An advisory is a published security notice about a package version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.description"
+msgstr "Cached package versions with an advisory on file. Only npm versions are listed."
+
+#. Heading of the list of advisories in the row detail.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-advisories"
+msgstr "Advisories"
+
+#. Label for the versions an advisory applies to.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-affected"
+msgstr "Affected versions"
+
+#. Label in the row detail.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-checked"
+msgstr "Last checked"
+
+#. Label in the row detail: how many advisories the version has.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-count"
+msgstr "Advisories"
+
+#. Label for the CWE (Common Weakness Enumeration) ids of an advisory.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-cwes"
+msgstr "Weaknesses"
+
+#. Label in the row detail.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-decision"
+msgstr "Decision"
+
+#. Label in the row detail.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-ecosystem"
+msgstr "Ecosystem"
+
+#. Label for the version that fixes an advisory.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-fixed"
+msgstr "Fixed in"
+
+#. Label for the advisories that led to the automatic decision.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-matched"
+msgstr "Matched advisories"
+
+#. Label for the date an advisory was last updated.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-modified"
+msgstr "Updated"
+
+#. Shown in the row detail when kurra has no automatic decision for the version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-no-decision"
+msgstr "No automatic decision is recorded for this version."
+
+#. Label in the row detail, above the package name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-package"
+msgstr "Package"
+
+#. Label for the date an advisory was published.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-published"
+msgstr "Published"
+
+#. Label for why kurra reached the decision.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-reasons"
+msgstr "Reasons"
+
+#. Refresh list is the name of a button on the same page.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-reasons-error"
+msgstr "Couldn’t load the reasons for this decision. Select Refresh list to try again."
+
+#. Shown while the reasons for a decision load.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-reasons-loading"
+msgstr "Loading reasons"
+
+#. Label in the row detail.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-severity"
+msgstr "Highest severity"
+
+#. Label in the row detail, for the package version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-version"
+msgstr "Version"
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.document-title"
+msgstr "Security advisories | kurra"
+
+#. Body when the list is empty. A tenant is a team or business unit with its own registries.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.empty-description"
+msgstr "No npm version in this tenant’s cache has an advisory on file. Versions from other ecosystems aren’t listed here."
+
+#. Title when no cached version has an advisory on file. Not a claim that any package is safe.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.empty-title"
+msgstr "No cached versions with advisories"
+
+#. Reason shown beside Quarantined or Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.fallback-reason"
+msgstr "Advisory severity: {level}"
+
+#. Name of a filter: Allowed, Quarantined, Blocked.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.filter-decision"
+msgstr "Decision"
+
+#. Name of a filter, for example npm or PyPI.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.filter-ecosystem"
+msgstr "Ecosystem"
+
+#. Name of a filter that keeps advisories at or above a severity. A value such as High follows it, so it reads Severity from High.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.filter-severity"
+msgstr "Severity from"
+
+#. Accessible name of the filter bar.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.filters-label"
+msgstr "Advisory filters"
+
+#. Error shown in place of the table. A sentence on its own.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.load-error-title"
+msgstr "Couldn’t load security advisories."
+
+#. How many cached package versions match the filters.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.matching-count"
+msgstr "{n, plural, one {# matching version} other {# matching versions}}"
+
+#. Title when filters leave no results.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-match-title"
+msgstr "No cached version matches these filters"
+
+#. Label of a button that cannot be used. The reason beside it says who can grant access.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-permission-action"
+msgstr "Ask an administrator"
+
+#. governance:read is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-permission-description"
+msgstr "Viewing security advisories needs the governance:read permission in this tenant."
+
+#. Explains why the button cannot be used.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-permission-reason"
+msgstr "An administrator of this tenant can grant the permission."
+
+#. Title shown when the person lacks the permission.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-permission-title"
+msgstr "You don’t have access to security advisories"
+
+#. Severity shown when the advisory source gave none.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.no-severity"
+msgstr "Unknown"
+
+#. Shown in the Decision column when kurra has no decision to show for the version. It does not mean allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.not-evaluated"
+msgstr "Not evaluated"
+
+#. Label above a link to the package’s page.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.open-package"
+msgstr "Package page"
+
+#. Accessible name of a link. It starts with the visible text, a package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.open-package-label"
+msgstr "{pkg}, package page"
+
+#. Page heading.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.page-title"
+msgstr "Security advisories"
+
+#. Accessible name of the page navigation under the table.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.range-label"
+msgstr "Advisory list pages"
+
+#. Button that loads the list again.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.refresh-action"
+msgstr "Refresh list"
+
+#. Announced to screen readers after the list loads.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.result-announcement"
+msgstr "{count, plural, one {# version shown.} other {# versions shown.}}"
+
+#. Announced to screen readers after the list loads.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.result-announcement-more"
+msgstr "{count, plural, one {# version shown. More are available.} other {# versions shown. More are available.}}"
+
+#. Heading read by screen readers before the results.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.results-heading"
+msgstr "Versions with advisories"
+
+#. Accessible name of a table row. The first placeholder is a package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.row-label"
+msgstr "{pkg}, highest severity {level}, {count, plural, one {# advisory} other {# advisories}}"
+
+#. Advisory severity, the highest level.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.severity-critical"
+msgstr "Critical"
+
+#. Advisory severity, the second highest level.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.severity-high"
+msgstr "High"
+
+#. Advisory severity, the lowest level.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.severity-info"
+msgstr "Info"
+
+#. Advisory severity, the second lowest level.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.severity-low"
+msgstr "Low"
+
+#. Advisory severity, the middle level.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.severity-moderate"
+msgstr "Moderate"
+
+#. Shown only when the server is older than the console. The placeholder is a list of filter names.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.single-value-notice"
+msgstr "This server accepts one value for each of these filters: {filters}. Only the first value of each applies, so the list may include more than you chose."
+
+#. Accessible name of the main table.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.table-label"
+msgstr "Cached versions with advisories"
