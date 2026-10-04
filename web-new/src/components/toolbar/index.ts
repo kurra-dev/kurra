@@ -7,7 +7,7 @@ export {
   ToolbarAction,
 } from "./toolbar.parts";
 export { TOOLBAR_TIERS, resolveToolbarTier } from "./toolbar.tiers";
-export { toolbarMessages } from "./toolbar.messages";
+export { useToolbarMessages } from "./toolbar.messages";
 export type { ToolbarMessages } from "./toolbar.messages";
 export type {
   AppliedFilter,

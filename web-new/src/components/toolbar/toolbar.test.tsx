@@ -22,8 +22,8 @@ import {
   ToolbarSort,
   ToolbarView,
   resolveToolbarTier,
-  toolbarMessages,
   type AppliedFilter,
+  type ToolbarMessages,
   type FilterValue,
   type ToolbarActionItem,
   type ToolbarTier,
@@ -92,7 +92,7 @@ type PageProps = {
   count?: number;
   order?: "natural" | "reversed";
   tiers?: readonly ToolbarTier[];
-  messages?: Partial<typeof toolbarMessages>;
+  messages?: Partial<ToolbarMessages>;
   sticky?: boolean;
   density?: "comfortable" | "compact";
   values?: Record<string, FilterValue>;
@@ -224,7 +224,7 @@ const setWidth = (width: number) => ro.fire(root(), { width });
 const filterSelects = () =>
   screen.queryAllByRole("combobox", { name: /filter$/ });
 const filtersButton = () => screen.queryByRole("button", { name: /^Filters/ });
-const moreButton = () => screen.queryByRole("button", { name: "More" });
+const moreButton = () => screen.queryByRole("button", { name: "More options" });
 const exportButton = () => screen.queryByRole("button", { name: "Export" });
 const sortButton = () => screen.queryByRole("button", { name: /^Sort/ });
 const searchbox = () => screen.getByRole("searchbox");
@@ -395,14 +395,14 @@ describe("Toolbar", () => {
     expect(
       screen.getByRole("button", { name: "Remove filter Verdict: Blocked" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
     expect(filtersButton()).toHaveTextContent("1");
     rerender(
       <Page applied={[...one, chip("Ecosystem: npm"), chip("Age: 7d")]} />,
     );
     await settle();
     expect(
-      screen.getByRole("button", { name: "Clear all" }),
+      screen.getByRole("button", { name: "Clear filters" }),
     ).toBeInTheDocument();
     expect(filtersButton()).toHaveTextContent("3");
     expect(
@@ -420,7 +420,9 @@ describe("Toolbar", () => {
     expect(
       screen.getAllByRole("button", { name: /^Remove filter/ }),
     ).toHaveLength(6);
-    await user.click(screen.getByRole("button", { name: "2 more filters" }));
+    await user.click(
+      screen.getByRole("button", { name: "Show 2 more filters" }),
+    );
     expect(
       screen.getAllByRole("button", { name: /^Remove filter/ }),
     ).toHaveLength(8);
@@ -579,7 +581,9 @@ describe("Toolbar", () => {
     setWidth(719);
     await user.click(filtersButton()!);
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Clear all" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Clear filters" }),
+    );
     expect(spies.clearAll).toHaveBeenCalledTimes(1);
     expect(spies.criteria).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -638,7 +642,7 @@ describe("Toolbar", () => {
       screen.getByRole("button", { name: "Remove filter Tag: c" }),
       { key: "Backspace" },
     );
-    expect(screen.getByRole("button", { name: "Clear all" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toHaveFocus();
     fireEvent.keyDown(
       screen.getByRole("button", { name: "Remove filter Tag: b" }),
       { key: "Backspace" },
@@ -698,7 +702,7 @@ describe("Toolbar", () => {
       screen.getByRole("button", { name: "Remove filter Age: 7d" }),
     );
     expect(spies.criteria).toHaveBeenCalledTimes(4);
-    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(spies.criteria).toHaveBeenCalledTimes(5);
     expect(spies.clearAll).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("radio", { name: "List view" }));

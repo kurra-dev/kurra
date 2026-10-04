@@ -100,7 +100,7 @@ export function ToolbarApplied({
                 aria-label={messages.moreAppliedLabel(hidden)}
                 onClick={() => setExpanded(true)}
               >
-                {`+${hidden}`}
+                {messages.moreAppliedText(hidden)}
               </Button>
             ) : null}
             {applied.length >= 2 ? (
