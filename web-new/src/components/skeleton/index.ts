@@ -23,5 +23,5 @@ export type {
 export { useSkeleton } from "./use-skeleton";
 export { skeletonVariants } from "./skeleton.variants";
 export type { SkeletonVariants } from "./skeleton.variants";
-export { skeletonMessages } from "./skeleton.messages";
+export { useSkeletonMessages } from "./skeleton.messages";
 export type { SkeletonMessages } from "./skeleton.messages";
