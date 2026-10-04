@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
@@ -24,6 +25,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   needsConfirm,
   useEverHosted,
@@ -41,13 +43,10 @@ import {
   nameKey,
 } from "./hosted-model";
 import { joinList, splitList, type HostedSearch } from "./hosted-state";
-import { hostedMessages as t } from "./hosted.messages";
+import { useHostedMessages } from "./hosted.messages";
 
 /** A table row needs an id: the ecosystem and the normalised name are the identity. */
 type NameRow = EverHostedName & { id: string };
-
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : t.reasonFallback;
 
 /**
  * Releasing an ever-hosted name lets the tenant's mirrors serve it again, which is the dependency-confusion risk the list
@@ -66,24 +65,31 @@ function ReleaseDialog({
   tenantName: string;
   onClose: () => void;
 }) {
+  const t = useHostedMessages();
+  const apiError = useApiErrorCopy();
   const toast = useToast();
   const release = useReleaseEverHosted(tenantId);
   const [confirmNeeded, setConfirmNeeded] = useState(false);
-  const [error, setError] = useState<ReactNode>(null);
+  const [error, setError] = useState<string | null>(null);
+  const name = row.name;
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={t.releaseTitle(row.name)}
+      title={t.releaseTitle}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
       effect={
-        <>
-          {t.releaseEffectBefore}
-          <ConfirmName className="font-semibold">{row.name}</ConfirmName>
-          {t.releaseEffectAfter}
-        </>
+        <Trans
+          id="hosted.release-effect"
+          comment="Effect line of the release dialog. The bold part is a package name. A mirror is a registry that caches packages from an upstream."
+        >
+          This removes{" "}
+          <ConfirmName className="font-semibold">{name}</ConfirmName> from the
+          previously published names, so mirrors in this tenant can serve a
+          package with that name again.
+        </Trans>
       }
       consequences={[
         t.releaseConsequenceRisk,
@@ -105,7 +111,9 @@ function ReleaseDialog({
           <InlineAlert
             tone={confirmNeeded ? "warning" : "error"}
             insertion="dynamic"
-            title={confirmNeeded ? t.releaseConfirmNeededTitle : undefined}
+            title={
+              confirmNeeded ? t.releaseConfirmNeededTitle : t.releaseFailedTitle
+            }
           >
             {confirmNeeded ? t.releaseConfirmNeeded : error}
           </InlineAlert>
@@ -119,12 +127,9 @@ function ReleaseDialog({
         }
         setConfirmNeeded(false);
         setError(
-          t.releaseFailed(
-            row.name,
-            e instanceof APIError && e.status === 404
-              ? t.releaseNotFound
-              : reasonOf(e),
-          ),
+          e instanceof APIError && e.status === 404
+            ? t.releaseNotFound
+            : apiError(e).reason,
         );
       }}
       onConfirm={async () => {
@@ -168,6 +173,8 @@ export function EverHostedTab({
   canAdmin,
   registries,
 }: EverHostedTabProps) {
+  const t = useHostedMessages();
+  const apiError = useApiErrorCopy();
   const announce = useAnnounce();
   const names = useEverHosted(tenantId, canAdmin);
   const [releasing, setReleasing] = useState<NameRow | null>(null);
@@ -240,7 +247,7 @@ export function EverHostedTab({
         key: "hosted:names:count",
       });
     lastCount.current = key;
-  }, [status, rows.length, applied, announce]);
+  }, [status, rows.length, applied, announce, t]);
 
   const columns: readonly TableColumn<NameRow>[] = useMemo(
     () => [
@@ -307,7 +314,7 @@ export function EverHostedTab({
         ),
       },
     ],
-    [zone, byId],
+    [t, zone, byId],
   );
 
   if (!canAdmin)
@@ -383,7 +390,7 @@ export function EverHostedTab({
           ? {
               status: "error" as const,
               error: {
-                message: t.namesLoadError,
+                message: t.namesLoadError(apiError(names.error).reason),
                 onRetry: () => void names.refetch(),
               },
             }
