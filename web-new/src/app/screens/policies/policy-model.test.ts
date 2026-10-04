@@ -13,8 +13,9 @@ import {
 } from "./policy-model";
 
 const m = {
-  belowFloor: (label: string, floor: string) => `${label} < ${floor}`,
-  blockBelowQuarantine: (s: string) => `${s} block below quarantine`,
+  belowFloor: (source: string, field: string, floor: string) =>
+    `${source} ${field} < ${floor}`,
+  blockBelowQuarantine: (source: string) => `${source} block below quarantine`,
 };
 
 describe("floorMerge", () => {
@@ -110,8 +111,15 @@ describe("applyTenantChanges", () => {
     ]);
     expect(r).toEqual({
       ok: false,
-      message: "npm advisories block below quarantine",
+      message: "npm block below quarantine",
     });
+  });
+
+  it("names the source, field and minimum when a value is below the organization's floor", () => {
+    const r = apply({}, { osv_block_severity: "high" }, [
+      { id: settingId("osv", "block"), value: "moderate" },
+    ]);
+    expect(r).toEqual({ ok: false, message: "osv block < high" });
   });
 
   it("adds and removes ecosystems from the tenant's list, deleting the key when empty", () => {
