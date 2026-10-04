@@ -1044,6 +1044,9 @@ func NewRouter(deps Deps) http.Handler {
 	// revoke otherwise.
 	if deps.Sessions != nil {
 		tenants.DELETE("/users/:user_id/sessions", RequireAdminPermission(rbac.PermissionSessionsRevoke), revokeUserSessionsHandler(deps))
+		// Per-session view and revoke, same registration condition.
+		tenants.GET("/users/:user_id/sessions", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUserSessionsHandler(deps))
+		tenants.DELETE("/users/:user_id/sessions/:session_id", RequireAdminPermission(rbac.PermissionSessionsRevoke), revokeTenantUserSessionHandler(deps))
 	}
 	tenants.POST("/tokens", RequireAdminPermission(rbac.PermissionTokensWrite), createTokenHandler(deps))
 	tenants.GET("/tokens", RequireAdminPermission(rbac.PermissionTokensRead), listTokensHandler(deps))

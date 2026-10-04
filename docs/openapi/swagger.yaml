@@ -741,6 +741,11 @@ definitions:
     properties:
       email:
         type: string
+      role:
+        description: |-
+          Role is the role to grant in the tenant: a system role or one of the
+          tenant's own custom roles. Defaults to read_only.
+        type: string
     type: object
   CreateTokenRequest:
     properties:
@@ -906,9 +911,19 @@ definitions:
         type: boolean
       hosted_registry:
         type: boolean
+      max_members:
+        description: |-
+          MaxMembers is the organization's effective seat limit: a license
+          limit when one is offered, else the organization's own setting. Unlike
+          the two limits above, 0 means unlimited. MemberCount is the seats in
+          use (distinct members across the organization's tenants plus live
+          invites). Both are absent on a server without member limits.
+        type: integer
       max_tenants:
         type: integer
       max_upstreams:
+        type: integer
+      member_count:
         type: integer
       osv_proactive_sync:
         type: boolean
@@ -1098,6 +1113,12 @@ definitions:
         type: string
       created_at:
         type: string
+      expired:
+        description: |-
+          Expired reports whether ExpiresAt has passed, computed when the
+          invite is read. An expired invite can no longer be used to sign in
+          but is still listed so it can be revoked.
+        type: boolean
       expires_at:
         type: string
       github_login:
@@ -1106,6 +1127,11 @@ definitions:
         type: string
       invited_by:
         description: user id; "" if the inviter was later deleted
+        type: string
+      invited_by_email:
+        description: |-
+          InvitedByEmail is the inviter's email, absent when the inviter was
+          later deleted or is unknown.
         type: string
       role:
         $ref: '#/definitions/TenantRole'
@@ -1210,6 +1236,23 @@ definitions:
         type: number
       max_days:
         type: number
+    type: object
+  MemberSession:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      is_current:
+        type: boolean
+      last_seen_at:
+        type: string
+      user_agent:
+        type: string
+      user_agent_summary:
+        type: string
     type: object
   MyActivityEvent:
     properties:
@@ -1555,6 +1598,12 @@ definitions:
         type: string
       id:
         type: string
+      max_members:
+        description: |-
+          MaxMembers is the organization's seat limit: the most distinct
+          people it may have as members (plus live invites). 0 means
+          unlimited; a license limit overrides it.
+        type: integer
       max_tenants:
         type: integer
       name:
@@ -2302,7 +2351,15 @@ definitions:
     - RoleAuditor
   TenantUser:
     properties:
+      auth_providers:
+        description: AuthProviders names the linked sign-in providers (github, sso).
+        items:
+          type: string
+        type: array
       created_at:
+        type: string
+      display_name:
+        description: DisplayName and Login come from a linked sign-in identity.
         type: string
       email:
         type: string
@@ -2310,10 +2367,29 @@ definitions:
         type: string
       last_active_at:
         type: string
+      last_login_at:
+        description: LastLoginAt is when the member's latest session in this tenant
+          began.
+        type: string
+      login:
+        type: string
       organization_id:
         type: string
       role:
         type: string
+      session_count:
+        description: |-
+          SessionCount is the member's live sessions in this tenant; absent
+          when sessions are not kept in Postgres.
+        type: integer
+      status:
+        description: |-
+          Status is active (the member has signed in or used a credential) or
+          pending (neither yet). There is no disabled state.
+        type: string
+      token_count:
+        description: TokenCount is the member's live API tokens in this tenant.
+        type: integer
     type: object
   TerraformAdminResult:
     properties:
@@ -2556,6 +2632,17 @@ definitions:
         type: string
       organization_id:
         type: string
+    type: object
+  UserListMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+      total:
+        description: Total counts every member matching the filters, whatever the
+          page.
+        type: integer
     type: object
   VerifyUpstreamCredentialRequest:
     properties:
@@ -3704,7 +3791,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/entitlements:
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: |-
+        Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
+        limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
       parameters:
       - description: Organization ID
         in: path
@@ -5793,7 +5882,9 @@ paths:
     get:
       description: |-
         Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
-        only: an invite stops appearing here as soon as it's accepted.
+        only: an invite stops appearing here as soon as it's accepted. Expired invites are
+        still listed (`expired: true`) so they can be revoked; `invited_by_email` names the
+        inviter when they still exist.
       parameters:
       - description: Tenant ID
         in: path
@@ -5820,10 +5911,15 @@ paths:
       - users
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`. Pre-authorizes github_login
+        Requires the `users:write` permission on `tenant_id`. Pre-authorizes github_login
         (case-insensitive) to sign in to this tenant under role, the first time that
         login signs in with GitHub, bypassing the ordinary sign-up flow, which is
         otherwise closed. Expires automatically after 14 days if never accepted.
+        Behaviour changes: the role may not include permissions the caller does not hold
+        (403 `permission_escalation`, system admin exempt). A live invite holds a seat:
+        403 `quota_exceeded` once members plus live invites reach the organization's member
+        limit (`max_members`, unlimited when unset); consuming the invite then needs no
+        further check. The response carries `invited_by_email` and `expired`.
       parameters:
       - description: Tenant ID
         in: path
@@ -5845,6 +5941,11 @@ paths:
             $ref: '#/definitions/Invite'
         "400":
           description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'permission_escalation: the role holds permissions the caller
+            does not (keys in details); quota_exceeded: member limit reached'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -12499,6 +12600,10 @@ paths:
         name: tenant_id
         required: true
         type: string
+      - description: Only tokens attributed to this user id
+        in: query
+        name: created_by
+        type: string
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
         name: cursor
@@ -12523,6 +12628,10 @@ paths:
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: created_by is not a user id'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -12972,19 +13081,52 @@ paths:
   /api/v1/tenants/{tenant_id}/users:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Every user has a role from the moment
-        they're created; PUT .../users/{user_id}/role changes it.
+        Requires the `users:read` permission on `tenant_id`. Every user has a role from the
+        moment they're created; PUT .../users/{user_id}/role changes it. Filter with `q`
+        (literal, case-insensitive substring of the email), `role` and `activity`
+        (repeatable or comma list; `active_30d` = active within 30 days, `inactive` = active
+        earlier, `never` = no session or token activity), and order with `sort` (`email`, `role`,
+        `created_at`, `last_active_at`) and `dir` (`asc`, `desc`). Default order is
+        `created_at` ascending; `last_active_at` defaults to descending, never-active members
+        last. Keyset paging: with neither `limit` nor `cursor` the whole list is returned
+        (capped at 1000); once either is sent the page size is `limit` (default 50, max 200). A
+        cursor is only valid with the `sort` and `dir` it was issued for. `meta.total` is the
+        filtered count. Each member carries `status` (`active`: signed in or used a credential;
+        `pending`: neither yet), `auth_providers` (`github`, `sso`), `display_name`/`login` from a
+        linked identity, `last_login_at`, `session_count` (live sessions in this tenant, only when
+        sessions are kept in Postgres) and `token_count` (live API tokens in this tenant).
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
+      - description: Case-insensitive substring of the email
+        in: query
+        name: q
+        type: string
+      - description: Role name; repeatable or comma list
+        in: query
+        name: role
+        type: string
+      - description: active_30d, inactive or never; repeatable or comma list
+        in: query
+        name: activity
+        type: string
+      - description: email, role, created_at or last_active_at (default created_at)
+        in: query
+        name: sort
+        type: string
+      - description: asc or desc (default asc; desc for last_active_at)
+        in: query
+        name: dir
+        type: string
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
         name: cursor
         type: string
-      - description: Page size (default 50, max 200)
+      - description: Page size (default 50, max 200); with neither limit nor cursor
+          the whole list (max 1000)
         in: query
         name: limit
         type: integer
@@ -13000,10 +13142,14 @@ paths:
                   $ref: '#/definitions/TenantUser'
                 type: array
               meta:
-                $ref: '#/definitions/PaginationMeta'
+                $ref: '#/definitions/UserListMeta'
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown role, activity, sort or dir'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13017,17 +13163,23 @@ paths:
       - users
     post:
       description: |-
-        Requires the `admin` role on `tenant_id`. Grants a baseline read_only role under
-        `tenant_id` immediately; use PUT .../role to change it. Does not itself
-        create a token or send an invitation: pair with POST .../tokens' `user_id`
-        to mint one for them.
+        Requires the `users:write` permission on `tenant_id`. Grants `role` (default
+        `read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+        not itself create a token or send an invitation: pair with POST .../tokens'
+        `user_id` to mint one for them.
+        Behaviour change: an email that is already a member of the tenant is now a 409
+        conflict (it used to answer 201 and keep the existing role). The role may not
+        include permissions the caller does not hold (403 `permission_escalation`; holders
+        of the system admin role may grant any role). A person who is not yet a member of
+        any tenant of the organization takes a seat: 403 `quota_exceeded` once the
+        organization's member limit (`max_members`, unlimited when unset) is reached.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: User email
+      - description: User email and optional role
         in: body
         name: body
         required: true
@@ -13039,13 +13191,22 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/User'
+            $ref: '#/definitions/TenantUser'
         "400":
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'permission_escalation: the role holds permissions the caller
+            does not (keys in details); quota_exceeded: member limit reached'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the email is already a member of this tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: missing email'
+          description: 'validation_error: missing email, or bad role'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13060,11 +13221,16 @@ paths:
   /api/v1/tenants/{tenant_id}/users/{user_id}:
     delete:
       description: |-
-        Requires the `admin` role on `tenant_id`. Removes the user's membership in
-        `tenant_id` only. If they also belong to another tenant of the same
+        Requires the `users:write` permission on `tenant_id`. Removes the user's
+        membership in `tenant_id` only. If they also belong to another tenant of the same
         organization, that access is untouched. Only works for a `user_id` that
         has a membership under `tenant_id`. A caller can't remove their own
         account this way, to prevent accidentally locking themselves out.
+        Behaviour changes: removing the tenant's only admin is a 409 conflict; a member whose
+        role has permissions the caller lacks cannot be removed (403 `permission_escalation`,
+        system admin exempt). The removal now also revokes, in the same transaction, the
+        member's browser sessions and API tokens in this tenant (never another tenant's);
+        the audit event records how many of each.
       parameters:
       - description: Tenant ID
         in: path
@@ -13082,11 +13248,16 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: can''t remove your own account'
+          description: 'forbidden: can''t remove your own account; permission_escalation:
+            the member''s role has permissions the caller lacks'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would leave the tenant without an admin'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13101,8 +13272,16 @@ paths:
   /api/v1/tenants/{tenant_id}/users/{user_id}/role:
     put:
       description: |-
-        Requires the `admin` role on `tenant_id`. Upserts the membership: works whether
-        `user_id` already has a role or not.
+        Requires the `users:write` permission on `tenant_id`. Changes the role of an
+        existing member.
+        Behaviour changes: a change that would leave the tenant with no admin (demoting the
+        only admin, including the caller) is a 409 conflict. The new role may not include
+        permissions the caller does not hold, and a member whose current role has
+        permissions the caller lacks cannot be changed: 403 `permission_escalation`, offending
+        keys in details (holders of the system admin role are exempt). A role change takes
+        effect immediately: sessions resolve the role from the membership on every request,
+        and the member's API tokens in this tenant that carry permissions the new role does
+        not grant are revoked in the same transaction (the count is in the audit event).
       parameters:
       - description: Tenant ID
         in: path
@@ -13131,8 +13310,17 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'permission_escalation: grants or modifies beyond the caller''s
+            own permissions (keys in details)'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `user_id` not found, or not in this tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would leave the tenant without an admin'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -13149,6 +13337,49 @@ paths:
       tags:
       - users
   /api/v1/tenants/{tenant_id}/users/{user_id}/sessions:
+    get:
+      description: |-
+        Requires the `users:read` permission on `tenant_id`. Live browser sessions the
+        member holds in this tenant, most recently active first. `ip` is only included
+        for callers holding `sessions:revoke` or `users:write`. Registered only when the
+        deployment keeps browser sessions. 404 for a user who is not a member of this
+        tenant.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/MemberSession'
+                type: array
+            type: object
+        "404":
+          description: 'not_found: `user_id` not found, or not in this tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a member's active sessions
+      tags:
+      - users
     delete:
       description: |-
         Requires the `admin` role on `tenant_id`. Force-logs-out every browser session
@@ -13181,6 +13412,47 @@ paths:
       security:
       - BearerAuth: []
       summary: Revoke all of a user's sessions
+      tags:
+      - users
+  /api/v1/tenants/{tenant_id}/users/{user_id}/sessions/{session_id}:
+    delete:
+      description: |-
+        Requires the `sessions:revoke` permission on `tenant_id`. Ends one live browser
+        session of the member in this tenant; API tokens are untouched. Registered only
+        when the deployment keeps browser sessions. 404 for an unknown session, a user
+        who is not a member of this tenant, or a session belonging to another tenant.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: Session ID
+        in: path
+        name: session_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Revoke one of a user's sessions
       tags:
       - users
   /apt/{path}:

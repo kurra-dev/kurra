@@ -25,10 +25,15 @@ type createInviteRequest struct {
 // the GitHub invite design.
 //
 // @Summary		Invite a GitHub login
-// @Description	Requires the `admin` role on `tenant_id`. Pre-authorizes github_login
+// @Description	Requires the `users:write` permission on `tenant_id`. Pre-authorizes github_login
 // @Description	(case-insensitive) to sign in to this tenant under role, the first time that
 // @Description	login signs in with GitHub, bypassing the ordinary sign-up flow, which is
 // @Description	otherwise closed. Expires automatically after 14 days if never accepted.
+// @Description	Behaviour changes: the role may not include permissions the caller does not hold
+// @Description	(403 `permission_escalation`, system admin exempt). A live invite holds a seat:
+// @Description	403 `quota_exceeded` once members plus live invites reach the organization's member
+// @Description	limit (`max_members`, unlimited when unset); consuming the invite then needs no
+// @Description	further check. The response carries `invited_by_email` and `expired`.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
@@ -36,6 +41,7 @@ type createInviteRequest struct {
 // @Param			body		body	createInviteRequest	true	"GitHub login + role"
 // @Success		201	{object}	tenancy.Invite
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: this tenant already has a live pending invite for this login"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing github_login, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -55,6 +61,10 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 		if req.GitHubLogin == "" {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "github_login is required",
 				FieldError{Field: "github_login", Message: "is required"})
+			return
+		}
+		if ms := memberStoreOf(deps); ms != nil {
+			createInviteWithMembers(c, deps, ms, tenantID, req.GitHubLogin, req.Role)
 			return
 		}
 		ctx := c.Request.Context()
@@ -93,7 +103,9 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		List pending GitHub invites
 // @Description	Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
-// @Description	only: an invite stops appearing here as soon as it's accepted.
+// @Description	only: an invite stops appearing here as soon as it's accepted. Expired invites are
+// @Description	still listed (`expired: true`) so they can be revoked; `invited_by_email` names the
+// @Description	inviter when they still exist.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth

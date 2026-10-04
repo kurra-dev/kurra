@@ -129,6 +129,34 @@ entry per offending key: `field: "permissions"`, `message: "<key>"`), so a
 client can point at the permission picker rather than show a generic
 forbidden.
 
+Member management (`/tenants/:tenant_id/users`, `/invites`) follows these
+rules, all enforced by the server rather than the client:
+
+- **Last admin.** A role change or removal that would leave the tenant with
+  no holder of the system `admin` role is a `409 conflict` with one `details`
+  entry (`field: "user_id"`). It is checked under a row lock on the tenant's
+  admin memberships, so two concurrent demotions cannot both succeed.
+- **Escalation.** A caller may not grant a role (invite, create-user with a
+  `role`, role change) whose permissions include any the caller does not hold,
+  and may not change or remove a member whose _current_ role has permissions
+  the caller lacks: `403 permission_escalation`, one `details` entry per
+  offending key. Holders of the system `admin` role are exempt.
+- **Seat limit.** `max_members` (the organization's setting, overridden by a
+  license limit; unset or `0` means unlimited) caps distinct members across
+  the organization's tenants plus live invites. Adding a person who is not yet
+  in any tenant of the organization, or creating an invite, past the cap is
+  `403 quota_exceeded`. A live invite holds its seat, so consuming it needs
+  no further check. `GET .../entitlements` reports `max_members` and
+  `member_count`.
+- **Existing member.** `POST .../users` for an email that is already a member
+  of the tenant is `409 conflict` (field `email`), not a silent `201`.
+- **Live access.** Removing a member revokes their browser sessions and API
+  tokens in that tenant in the same transaction (never another tenant's).
+  Sessions resolve the role from the membership on every request, so a role
+  change needs no session action; API tokens snapshot a role at creation, so a
+  role change revokes the member's tokens in the tenant that carry permissions
+  the new role lacks. The audit events record the revoked counts.
+
 A `409` for "still referenced" (deleting an upstream credential that
 registries use) carries one `details` entry per referencing registry
 (`field: "registry_id"`, `message: "<id>"`). The envelope has no other
@@ -294,6 +322,11 @@ shape rather than inventing its own:
   an unknown value), keyset `(name, id)`; with neither `limit` nor `cursor`
   it returns the whole list (capped at 1000) and `meta.total` (the filtered
   count) is always present.
+- `GET /tenants/:tenant_id/users` is the second: `q` (substring of the email),
+  `role` and `activity` (repeatable or comma list, `422` on an unknown value),
+  `sort` (`email`, `role`, `created_at`, `last_active_at`) and `dir`, keyset
+  paging on `(sort key, id)` with NULLs last for `last_active_at`. A cursor is
+  bound to the `sort` and `dir` it was issued for.
 
 ## 10. Documentation
 
