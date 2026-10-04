@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -283,6 +284,18 @@ type Store interface {
 	// the active one. ErrNoPending if there is no pending snapshot,
 	// ErrStalePending if the pending one has another revision.
 	ActivatePending(ctx context.Context, tenantID, registryID, suite string, revision int64, releaseGPG, inRelease []byte, signedBy string) (Snapshot, error)
+
+	// AllVersionsPurged reports whether no package named name is stored in any
+	// hosted apt registry of the tenant. Packages are not removed yet, so a
+	// name that has a package never reports true.
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
+
+	// FindHostedName returns a package whose name matches one of globs ("*"
+	// is any run of characters) in a hosted apt registry of the tenant's
+	// organisation other than excludeRegistryID, which may be another
+	// tenant's. It backs the rule that a reservation cannot cover a name
+	// another hosted registry already holds.
+	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every package, suite and snapshot row of the
 	// registry, for a purged registry. It is idempotent.

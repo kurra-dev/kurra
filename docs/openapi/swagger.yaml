@@ -6957,6 +6957,263 @@ paths:
       summary: Update a registry
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "deb" (the .deb file itself:
+        every field is read from its own control file), "suite" (required, for example
+        `stable` or `bookworm`) and "component" (default `main`). A file that is not a
+        binary .deb is a 422: source packages, `.udeb` and `.ddeb` files are not hosted.
+        The package is listed in the suite under the component. A newer version of the
+        same package and architecture in the suite supersedes the older listing: the
+        index stops listing the old version, but its file stays and is still served, so
+        a client that holds the older index can finish its install, and nothing is
+        removed or tombstoned. A version that is not newer than the one the suite lists
+        is a 409. The same package with the same content can be listed in another suite
+        (a promotion); other content under the same name, version and architecture
+        is a 409. With strict mode on (the default) the package name must be covered by
+        one of the registry's reservations, or the upload is a 403. kurra regenerates
+        the suite's indexes and Release file: the registry serves them at once, or,
+        with tenant signing, once the signatures of the pending Release file are
+        uploaded.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted apt registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: The .deb file
+        in: formData
+        name: deb
+        required: true
+        type: file
+      - description: Suite to list the package in
+        in: formData
+        name: suite
+        required: true
+        type: string
+      - description: Component to list it under (default main)
+        in: formData
+        name: component
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: '{ok, name, version, arch, suite, component, filename, pool_path,
+            sha256, superseded, snapshot_revision, snapshot_state}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: missing deb or suite form field'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed, or strict mode is on and no reservation
+            covers the name'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the package exists with other content or is listed
+            already, the suite lists a newer version, the package was removed, or
+            the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: deb file too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid .deb, suite or component'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a .deb package to a hosted apt registry
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites:
+    get:
+      description: |-
+        Requires the `admin` role on `tenant_id`. Each suite reports the Release file
+        it serves (`active`) and, with tenant signing, the one waiting for a signature
+        (`pending`). A registry whose Release files expire (`valid_until_days`) renews
+        them: the pending Release file carries a fresh Date and must be signed before
+        the active one's `valid_until` passes.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted apt registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{suites: [{suite, generation, active, pending}]}'
+          schema:
+            type: object
+        "404":
+          description: 'not_found: unknown registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the suites of a hosted apt registry
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites/{suite}/pending-release:
+    get:
+      description: |-
+        Requires the `admin` role on `tenant_id`. With tenant signing, every change to a
+        suite generates a Release file that is not served until its signatures are
+        uploaded. The body is that Release file, exactly the bytes to sign; the
+        X-Kurra-Snapshot-Revision header names its revision. Sign it with
+        `gpg --armor --detach-sign` (Release.gpg) and `gpg --clearsign` (InRelease). A
+        newer change replaces the pending Release file, so sign the latest one. kurra
+        never signs.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted apt registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Suite
+        in: path
+        name: suite
+        required: true
+        type: string
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: the Release file
+          schema:
+            type: string
+        "404":
+          description: 'not_found: unknown registry or suite, or nothing is waiting
+            for a signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry does not use tenant signing'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Fetch the Release file a suite of a hosted apt registry is waiting
+        to have signed
+      tags:
+      - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt/suites/{suite}/pending-release/signature:
+    put:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        registries for the organization. Multipart form: "release_gpg" (the armored
+        detached signature of the pending Release file, which apt reads as
+        Release.gpg) and/or "in_release" (the cleartext signed InRelease, which must
+        contain exactly the pending Release file). kurra verifies every document it is
+        given against the public keys registered on the registry, with the strict
+        policy (no SHA-1, DSA or RSA below 2048 bits), never signs, and on success serves
+        the Release file with the documents, byte for byte, as Release.gpg and
+        InRelease. The optional `revision` query parameter names the revision that was
+        signed: a different pending revision, or a signature that verifies an older
+        Release file, is a 409 (a newer change replaced the one that was signed). A
+        signature that does not verify against any registered key is a 422.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Hosted apt registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Suite
+        in: path
+        name: suite
+        required: true
+        type: string
+      - description: Revision of the Release file that was signed
+        in: query
+        name: revision
+        type: integer
+      - description: Armored detached signature of the Release file
+        in: formData
+        name: release_gpg
+        type: file
+      - description: Cleartext signed Release file
+        in: formData
+        name: in_release
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{ok, suite, revision, state, signed_by}'
+          schema:
+            type: object
+        "400":
+          description: 'bad_request: no signature given'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not licensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: unknown registry or suite, or nothing is waiting
+            for a signature'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: stale_pending, or the registry does not use tenant
+            signing'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: signature too large
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: a signature does not verify'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload the signatures of a suite's pending Release file
+      tags:
+      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}:
     delete:
       description: |-
@@ -13309,14 +13566,21 @@ paths:
   /apt/{path}:
     get:
       description: |-
-        path is "{upstream_slug}/{rest}", where rest is an ordinary apt
-        repository-relative path (dists/... or pool/...): see
-        https://wiki.debian.org/DebianRepository/Format. Release/InRelease/
-        Release.gpg and the logical Packages[.gz|.xz] path are live-proxied,
-        mutable, and never cached; pool/ files and by-hash/ index files are
+        path is "{slug}/{rest}", where rest is an ordinary apt repository-relative
+        path (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.
+        A hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with
+        tenant signing, the signed copies the tenant uploaded, byte for byte; nothing is
+        served for a suite until its first signature is accepted),
+        dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies
+        of those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a
+        suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
+        conditional requests and Range are answered. Hosted registries are binary-only:
+        there are no Sources indexes and no source files, so apt-get source finds
+        nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
+        Packages path, never cached, and serves pool/ files and by-hash/ index files
         cache-through, immutable once published.
       parameters:
-      - description: '{upstream_slug}/{apt repository-relative path}'
+      - description: '{slug}/{apt repository-relative path}'
         in: path
         name: path
         required: true
@@ -13331,11 +13595,54 @@ paths:
           schema:
             type: string
         "404":
-          description: unknown apt upstream, or unrecognized route
+          description: unknown registry, unrecognized route, or no such file
           schema:
             type: string
         "502":
-          description: upstream unavailable
+          description: upstream or storage unavailable
+          schema:
+            type: string
+      security:
+      - BasicAuth: []
+      summary: apt repository protocol
+      tags:
+      - apt
+    head:
+      description: |-
+        path is "{slug}/{rest}", where rest is an ordinary apt repository-relative
+        path (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.
+        A hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with
+        tenant signing, the signed copies the tenant uploaded, byte for byte; nothing is
+        served for a suite until its first signature is accepted),
+        dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies
+        of those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a
+        suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
+        conditional requests and Range are answered. Hosted registries are binary-only:
+        there are no Sources indexes and no source files, so apt-get source finds
+        nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
+        Packages path, never cached, and serves pool/ files and by-hash/ index files
+        cache-through, immutable once published.
+      parameters:
+      - description: '{slug}/{apt repository-relative path}'
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Release/Packages bytes, or the requested .deb
+          schema:
+            type: object
+        "400":
+          description: invalid apt path
+          schema:
+            type: string
+        "404":
+          description: unknown registry, unrecognized route, or no such file
+          schema:
+            type: string
+        "502":
+          description: upstream or storage unavailable
           schema:
             type: string
       security:
@@ -17224,7 +17531,10 @@ tags:
     and unyank, and crate owner management.'
   name: cargo
 - description: 'Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes
-    and `.deb` downloads proxied from a configured, tenant-specific APT upstream.'
+    and `.deb` downloads, either proxied from a mirror registry''s upstream or served
+    from a hosted registry, which holds the `.deb` files a tenant uploaded and the
+    indexes and Release files generated from them (signed by the tenant, never by
+    kurra).'
   name: apt
 - description: 'Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json`
     provider index, and dist downloads (often third-party, e.g. GitHub) proxied from

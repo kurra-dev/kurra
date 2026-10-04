@@ -246,6 +246,19 @@ type RPMHosted interface {
 	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
 }
 
+// AptHosted serves the apt registries of kind hosted — see Deps.AptHosted's
+// doc. aptHandler dispatches every request for one to ServePath, which answers
+// the registry's dists/ documents (Release, InRelease and Release.gpg, the
+// Packages indexes and their by-hash copies), its pool/ files and its key from
+// what was uploaded to it, a miss being a 404 and never a fall-through to a
+// mirror. served is false for a path that is none of those, which the caller
+// answers with a 404. The implementation (internal/apthosted) imports this
+// package, so the router reaches it through this interface rather than
+// importing it.
+type AptHosted interface {
+	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
+}
+
 // RubyGemsHosted serves the RubyGems registries of kind hosted — see
 // Deps.RubyGemsHosted's doc. ServeVersions, ServeNames, ServeInfo and
 // ServeGemFile answer a GET for the resolved registry reg from what was pushed
@@ -621,6 +634,11 @@ type Deps struct {
 	// don't exercise hosted registries) a hosted registry answers 404.
 	RPMHosted RPMHosted
 
+	// AptHosted serves the apt registries of kind hosted under
+	// /apt/<slug>/. cmd/kurra always sets it; when nil (router tests that
+	// don't exercise hosted registries) a hosted registry answers 404.
+	AptHosted AptHosted
+
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
@@ -891,13 +909,14 @@ func NewRouter(deps Deps) http.Handler {
 
 	// apt — see apt.go's aptHandler doc. Unlike docker/helm below, apt's
 	// sources.list URI has no forced-addressing constraint, so a tenant's
-	// (possibly several, simultaneous) configured upstreams are
-	// dispatched by a path segment on this engine — {upstream_slug} —
-	// rather than by Host. One wildcard route, dispatched internally by
-	// sub-path, same gin-routing reason cargoHandler's own single route
-	// is (see its doc). Pull-through only for now — no PUT/DELETE; see
-	// the apt ecosystem design's non-goals.
-	engine.GET("/apt/*path", withAptAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), aptHandler(deps))
+	// registries (and, until they are replaced, its configured upstreams)
+	// are dispatched by a path segment on this engine — {slug} — rather
+	// than by Host. One wildcard route, dispatched internally by sub-path,
+	// same gin-routing reason cargoHandler's own single route is (see its
+	// doc). Reads only: apt has no push protocol.
+	aptRoute := []gin.HandlerFunc{withAptAuth(deps.Tokens, deps.PermissionResolver), TenantRateLimit(deps), aptHandler(deps)}
+	engine.GET("/apt/*path", aptRoute...)
+	engine.HEAD("/apt/*path", aptRoute...)
 
 	// Composer — registry-addressed under /composer/<slug>/; see
 	// registerComposerRoutes.

@@ -462,6 +462,9 @@ type PublishLimits struct {
 	// RPM caps one .rpm file uploaded to a hosted RPM registry.
 	RPM int64
 
+	// Apt caps one .deb file uploaded to a hosted apt registry.
+	Apt int64
+
 	// OCIBlob caps one blob (a layer or config) pushed to a hosted Docker
 	// registry.
 	OCIBlob int64
@@ -511,6 +514,9 @@ const (
 	// distribution packages with debug symbols or bundled data run to
 	// hundreds of megabytes; 1 GiB leaves room.
 	DefaultRPMMaxUploadBytes int64 = 1 << 30
+	// DefaultAptMaxUploadBytes: Debian policy sets no package size limit and
+	// archives carry packages of several hundred megabytes; 1 GiB leaves room.
+	DefaultAptMaxUploadBytes int64 = 1 << 30
 	// DefaultOCIMaxBlobBytes: the distribution spec sets no blob limit, and
 	// layers of machine-learning images run to tens of gigabytes.
 	DefaultOCIMaxBlobBytes int64 = 50 << 30
@@ -572,6 +578,8 @@ func Load() Config {
 			Composer: getEnvBytes("KURRA_COMPOSER_MAX_UPLOAD_BYTES", DefaultComposerMaxUploadBytes),
 
 			RPM: getEnvBytes("KURRA_RPM_MAX_UPLOAD_BYTES", DefaultRPMMaxUploadBytes),
+
+			Apt: getEnvBytes("KURRA_APT_MAX_UPLOAD_BYTES", DefaultAptMaxUploadBytes),
 
 			OCIBlob: getEnvBytes("KURRA_OCI_MAX_BLOB_BYTES", DefaultOCIMaxBlobBytes),
 

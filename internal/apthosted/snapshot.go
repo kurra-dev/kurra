@@ -1,0 +1,147 @@
+package apthosted
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/aptpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// maxRegenerationPasses bounds how often one regeneration starts over because
+// more packages were listed while it ran.
+const maxRegenerationPasses = 5
+
+func (h *Handler) now() time.Time {
+	if h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
+}
+
+// validity is the Valid-Until period of the registry's Release files, 0 when
+// they do not expire.
+func validity(reg registries.Registry) time.Duration {
+	return time.Duration(registries.AptValidUntilDays(reg.Settings)) * 24 * time.Hour
+}
+
+// regenerate brings the suite's snapshots up to its listed packages: while the
+// newest snapshot was built at an older change counter than the suite's, it
+// generates the indexes of the listed packages, writes them under their
+// checksums and records a snapshot with a Release file listing them. A
+// registry with tenant signing records it as pending, anything else as the
+// active one.
+//
+// A registry whose Release files expire also renews: once half the period has
+// passed since the newest snapshot's Date, it records a fresh snapshot of the
+// same packages with a later Date, which with tenant signing is pending until
+// the tenant signs it. That is what makes the tenant keep signing.
+//
+// It holds no lock across storage writes. Concurrent callers each build, and
+// the store records one snapshot per counter value (or renewal), so a caller
+// that loses finds its change covered. Index files are content-addressed, so a
+// loser's writes are harmless.
+func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, suite string) error {
+	pending := registries.AptSigning(reg.Settings) == registries.SigningTenant
+	period := validity(reg)
+	for range maxRegenerationPasses {
+		state, err := h.Store.GetSuite(ctx, reg.TenantID, reg.ID, suite)
+		if errors.Is(err, aptpackage.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		latest, err := h.Store.LatestSnapshot(ctx, reg.TenantID, reg.ID, suite)
+		hasLatest := err == nil
+		if err != nil && !errors.Is(err, aptpackage.ErrNotFound) {
+			return err
+		}
+		covered := int64(-1)
+		if hasLatest {
+			covered = latest.BuiltGeneration
+		}
+		refresh := false
+		if covered >= state.Generation {
+			if !hasLatest || period == 0 || !h.now().After(latest.Date.Add(period/2)) {
+				return nil
+			}
+			refresh = true
+		}
+
+		listed, err := h.Store.ListListed(ctx, reg.TenantID, reg.ID, suite)
+		if err != nil {
+			return err
+		}
+		archs := suiteArchitectures(listed, registries.AptArchitectures(reg.Settings))
+		comps := suiteComponents(listed)
+		files, err := indexFiles(listed, archs)
+		if err != nil {
+			return err
+		}
+		if err := h.writeIndexFiles(ctx, reg, files); err != nil {
+			return err
+		}
+
+		origin, label := registries.AptOriginLabel(reg)
+		stored := make([]aptpackage.IndexFile, len(files))
+		for i, f := range files {
+			stored[i] = aptpackage.IndexFile{Path: f.path, SHA256: f.sha256, SHA512: f.sha512, Size: int64(len(f.data))}
+		}
+		ns := aptpackage.NewSnapshot{
+			BuiltGeneration: state.Generation,
+			Refresh:         refresh,
+			Pending:         pending,
+			Build: func(revision int64, notBefore time.Time) (aptpackage.Built, error) {
+				// Each Date is later than the one before: apt keeps its cached
+				// lists when it is shown an older Release.
+				date := h.now().UTC().Truncate(time.Second)
+				if !notBefore.IsZero() && !date.After(notBefore) {
+					date = notBefore.UTC().Add(time.Second)
+				}
+				var validUntil *time.Time
+				if period > 0 {
+					t := date.Add(period)
+					validUntil = &t
+				}
+				return aptpackage.Built{
+					Release: releaseFile(origin, label, suite, archs, comps, date, validUntil, files),
+					Date:    date, ValidUntil: validUntil, Files: stored,
+				}, nil
+			},
+		}
+		if hasLatest {
+			ns.AfterRevision = latest.Revision
+		}
+		if _, _, err := h.Store.SaveSnapshot(ctx, reg.TenantID, reg.ID, suite, ns); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("apt indexes of suite %s still changing after %d passes", suite, maxRegenerationPasses)
+}
+
+// writeIndexFiles stores the generated files under the registry's prefix
+// unless they are already there; their keys carry their checksums.
+func (h *Handler) writeIndexFiles(ctx context.Context, reg registries.Registry, files []indexFile) error {
+	store, err := h.Gateway.TenantStorage(ctx, reg.TenantID)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		key := aptpackage.IndexKey(reg.ID, f.sha256)
+		exists, err := store.Exists(ctx, key)
+		if err != nil {
+			return fmt.Errorf("check %s: %w", f.path, err)
+		}
+		if exists {
+			continue
+		}
+		if _, err := store.Put(ctx, key, bytes.NewReader(f.data)); err != nil {
+			return fmt.Errorf("write %s: %w", f.path, err)
+		}
+	}
+	return nil
+}
