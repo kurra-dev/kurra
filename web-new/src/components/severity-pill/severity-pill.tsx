@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import { severityLevel } from "./severity-pill.level";
 import {
-  defaultSeverityMessages,
+  useSeverityMessages,
   type SeverityPillMessages,
 } from "./severity-pill.messages";
 import { severityPillVariants } from "./severity-pill.variants";
@@ -15,7 +15,7 @@ export type SeverityPillProps = Omit<
 > & {
   /** Any source's severity word: low, moderate or medium, high, critical, info or none, any case. Unknown is drawn neutral. */
   severity: string | null | undefined;
-  /** The word to show when the source's own differs (CVSS says Medium where npm says moderate). The colour follows `severity`. */
+  /** The word to show when the source's own differs from the default. The colour follows `severity`. */
   label?: string;
   messages?: Partial<Omit<SeverityPillMessages, "labels">> & {
     labels?: Partial<SeverityPillMessages["labels"]>;
@@ -35,7 +35,7 @@ export function SeverityPill({
   ...rest
 }: SeverityPillProps) {
   const level = severityLevel(severity);
-  const labels = { ...defaultSeverityMessages.labels, ...messages?.labels };
+  const labels = { ...useSeverityMessages().labels, ...messages?.labels };
   // An unknown severity keeps the source's own word when there is one.
   const text =
     label ?? (level === "unknown" && severity ? severity : labels[level]);
