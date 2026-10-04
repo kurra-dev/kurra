@@ -46,7 +46,7 @@ If you read nothing else:
 5. **Titles, labels, buttons and tooltip fragments have no end punctuation. Full sentences always do.** [PR, AT, MS, CS]
 6. **No exclamation marks, ellipses, em dashes, ampersands, emoji or humor.** [all five, with the exceptions recorded
    under [where the sources disagree](#where-the-sources-disagree)]
-7. **Buttons are a verb plus the object: "Delete registry".** Never "OK", "Yes", "Submit". [PR, AT, CS, MD]
+7. **Buttons are a verb plus the object: "Purge registry".** Never "OK", "Yes", "Submit". [PR, AT, CS, MD]
 8. **An error says what happened and what to do, in that order, without blame.** If you don't know the cause, don't
    invent one. [AT, CS, PR, MD, MS]
 9. **Every empty, error and unavailable state has a way forward.** [PR, CS, AT, MD]
@@ -282,6 +282,9 @@ An error has up to three parts, in order: **what happened**, **why** (only if kn
 - **Don't make false promises**, such as "the team has been notified", unless it's true and tracked. [CS]
 - **Never show a raw machine-generated error as the message.** Put codes, counts and exception details in an expandable
   section for the reader who needs them. [CS]
+- **The REST API's `message` field follows the API standard** (`contributing/api.md`): a short fragment with no trailing
+  period, with the stable `code` beside it. This standard governs console text, client-facing refusals and
+  documentation. Don't change one to match the other.
 - **No blame, no apology, no humor.** Use "we" never; use the passive where it avoids accusation. [PR, CS, AT, MS]
 - **Keep what the reader typed**, and say so when it matters: "Your changes are still here." [MD1]
 - **Repeated errors** can reveal more gradually: start short and kind, add context only if it happens again. [AT]
@@ -500,8 +503,8 @@ The sources agree on a short list of principles and give no ready-made vocabular
 - **Use one source of truth.** A term's name, definition, and the words it replaces live in one place that engineering,
   design and translators all read. [MS, AT]
 
-The product vocabulary is not decided in this document. The [decisions needed](#gaps-and-decisions-still-needed) include a
-glossary owner and a list of the terms to settle first.
+kurra's own vocabulary, its owner, and the order in which terms are settled are in the [glossary](../contributing/glossary.md).
+A message that needs a term the glossary doesn't have adds it in the same pull request.
 
 ## Length budgets
 
@@ -566,14 +569,15 @@ shapes.
 
 **Unavailable action, next to the control** [CS]
 
-> `Delete registry` isn't available. It needs the `registries:admin` permission.
+> `Purge registry` isn't available. It needs the `registries:hard_delete` permission.
 
 **Destructive confirmation** [PR, CS, MD]
 
-> **Delete registry?**
-> This permanently deletes example-npm and its 1,204 cached packages. You can't undo this.
+> **Purge registry?**
+> This permanently deletes the stored content of example-npm, including 1,204 cached packages. The slug stays taken.
+> You can't undo this.
 > Type `example-npm` to confirm.
-> `Delete registry` `Cancel`
+> `Purge registry` `Cancel`
 
 **Success, inline** [AT, PR]
 
@@ -585,7 +589,8 @@ shapes.
 
 **Blocked, returned to a client** (an application, see [above](#applying-this-to-kurra)) [CS, MS, AT]
 
-> `Access is denied: lodash 4.17.20 is blocked by policy because of advisory GHSA-xxxx-xxxx-xxxx. Use 4.17.21 or later, or ask an administrator to review the decision.`
+> `Access is denied: example 4.17.20 is blocked by kurra policy because of advisory GHSA-xxxx-xxxx-xxxx (critical). Use 4.17.21 or later, or ask an administrator to review this decision.`
+> The template and its quarantine variants are in the [glossary](../contributing/glossary.md#the-refusal-returned-to-a-package-client).
 
 ## Review checklist
 
@@ -610,18 +615,18 @@ shapes.
 
 **The sources are silent on these.** Decisions are needed, and shouldn't be invented in review.
 
-| Gap                                        | Why it matters                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Product vocabulary**                     | The sources say how to choose terms, not which ones. A named owner needs to decide the names of kurra's core concepts and the decision outcomes a package can have, and record the words each one replaces. Candidate questions: whether the term for a caching registry should imply a full copy, what to call a security decision, and which internal words should never reach the screen |
-| **Byte and size units**                    | None of the sources say whether to write KB or KiB, or how to round                                                                                                                                                                                                                                                                                                                         |
-| **Typed confirmation wording**             | Cloudscape types the resource name or "confirm"; Primer and Microsoft are silent                                                                                                                                                                                                                                                                                                            |
-| **Toast versus inline**                    | The sources discourage or constrain transient messages, but none settles which of kurra's confirmations are inline                                                                                                                                                                                                                                                                          |
-| **Optional versus required marking**       | A per-form call, since the sources split                                                                                                                                                                                                                                                                                                                                                    |
-| **Client-facing and API message format**   | The sources cover interface text. A decision is needed on how a message, a stable code and a link are laid out in a terminal or an API response                                                                                                                                                                                                                                             |
-| **Email and outbound message voice**       | Only Material gives numeric limits, and only for push and SMS                                                                                                                                                                                                                                                                                                                               |
-| **Anything the five sources didn't cover** | Quotas and limits, onboarding, tables' counts and truncation, permission wording beyond the patterns above                                                                                                                                                                                                                                                                                  |
-| **Ownership and change process**           | Who decides, how a rule is added, and how this document is versioned                                                                                                                                                                                                                                                                                                                        |
-| **Enforcement**                            | Which rules can be linted (banned words, punctuation, "OK" buttons, hand-built plurals, "click", directional words) and which need review                                                                                                                                                                                                                                                   |
+| Gap                                        | Why it matters                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Glossary confirmation and mismatches**   | The glossary is decided but awaits the owner's confirmation, and 14 mismatches between the code and the right copy need engineering decisions before some screens can be final |
+| **Byte and size units**                    | None of the sources say whether to write KB or KiB, or how to round                                                                                                            |
+| **Typed confirmation wording**             | Cloudscape types the resource name or "confirm"; Primer and Microsoft are silent                                                                                               |
+| **Toast versus inline**                    | The sources discourage or constrain transient messages, but none settles which of kurra's confirmations are inline                                                             |
+| **Optional versus required marking**       | A per-form call, since the sources split                                                                                                                                       |
+| **Client-facing and API message format**   | The sources cover interface text. A decision is needed on how a message, a stable code and a link are laid out in a terminal or an API response                                |
+| **Email and outbound message voice**       | Only Material gives numeric limits, and only for push and SMS                                                                                                                  |
+| **Anything the five sources didn't cover** | Quotas and limits, onboarding, tables' counts and truncation, permission wording beyond the patterns above                                                                     |
+| **Change process for this document**       | The glossary defines who owns terms and how they change. This document still needs a named owner and a version history                                                         |
+| **Enforcement**                            | Which rules can be linted (banned words, punctuation, "OK" buttons, hand-built plurals, "click", directional words) and which need review                                      |
 
 **Limits of this document.** It was assembled from page summaries, not from copies of the sources, and Material 1 supplied a
 few points. It should be re-verified against the live pages before it is treated as final.
