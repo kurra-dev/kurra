@@ -4,6 +4,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Chip } from "../chip-scoped-label";
@@ -18,7 +19,6 @@ import {
   PageHeaderLeading,
   PageHeaderTabs,
   PageHeaderTitle,
-  pageHeaderMessages,
   type PageHeaderAction,
   type PageHeaderActionsProps,
   type PageHeaderProps,
@@ -316,7 +316,7 @@ describe("PageHeader", () => {
       document.querySelector("header") as HTMLElement,
     ).getByRole("alert");
     expect(alert).toHaveTextContent("Could not load this upstream.");
-    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
@@ -373,7 +373,6 @@ describe("PageHeader", () => {
     expect(within(badges).queryByText("d")).toBeNull();
     expect(within(badges).getByText("+1")).toBeInTheDocument();
     expect(within(badges).getByText("1 more")).toBeInTheDocument();
-    expect(pageHeaderMessages.overflowChipLabel(3)).toBe("3 more");
   });
 
   it("V11 PGH-07 [unit]: the primary needs a string label and a verb-plus-object name is shown as text", () => {
@@ -798,6 +797,36 @@ describe("PageHeader", () => {
     );
     expect(warned(/document title/)).toBe(true);
     document.title = "";
+  });
+
+  it("V29 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {
+    const fixtures = [
+      "Registry",
+      "Upstreams",
+      "Pull-through cache.",
+      "Add credential",
+      "Test connection",
+      "Edit upstream",
+      "Export list",
+      "Delete upstream",
+      "Could not load this upstream.",
+      // Owned by the breadcrumbs and inline alert components.
+      "Breadcrumb",
+      "Error:",
+    ];
+    const { container } = renderWithProviders(
+      page({
+        status: "error",
+        error: { message: "Could not load this upstream.", onRetry: noop },
+      }),
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("heading", { level: 1 });
+    expect(untranslatedText(container, { allow: fixtures })).toEqual([]);
+    cleanup();
+    const ready = renderWithProviders(page(), { locale: "en-XA" });
+    await screen.findByRole("heading", { level: 1 });
+    expect(untranslatedText(ready.container, { allow: fixtures })).toEqual([]);
   });
 
   it("V28 CC-45 [unit]: rendering outside PageHeader throws a clear error", () => {

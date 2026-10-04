@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { ActionButton, PageHeaderActions } from "./page-header-actions";
 import { PageHeaderContext, usePageHeader } from "./page-header.context";
 import {
-  pageHeaderMessages,
+  usePageHeaderMessages,
   type PageHeaderMessages,
 } from "./page-header.messages";
 import type {
@@ -106,6 +106,7 @@ export function PageHeaderTitle({
   ...rest
 }: PageHeaderTitleProps) {
   void _level;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { status, titleRef } = usePageHeader("PageHeaderTitle");
   const merged = useMergedRef<HTMLHeadingElement>(titleRef, ref);
 
@@ -158,6 +159,7 @@ export function PageHeaderBadges({
   className,
   ...rest
 }: PageHeaderBadgesProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { messages } = usePageHeader("PageHeaderBadges");
   const shown = chips.slice(0, MAX_CHIPS);
   const more = chips.length - shown.length;
@@ -186,6 +188,7 @@ export function PageHeaderDescription({
   children,
   ...rest
 }: PageHeaderDescriptionProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { status, messages } = usePageHeader("PageHeaderDescription");
   const [expanded, setExpanded] = useState(false);
   const { ref: cutRef, truncated } = useIsTruncated<HTMLParagraphElement>();
@@ -402,7 +405,10 @@ export function PageHeader({
   children,
   ...rest
 }: PageHeaderProps) {
-  const text: PageHeaderMessages = { ...pageHeaderMessages, ...messages };
+  const text: PageHeaderMessages = {
+    ...usePageHeaderMessages(),
+    ...messages,
+  };
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const [node, setNode] = useState<HTMLElement | null>(null);
   const merged = useMergedRef<HTMLElement>(setNode, ref);
