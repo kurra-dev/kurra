@@ -1,6 +1,7 @@
 import { SeverityPill } from "@/components/severity-pill";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
+import { formatNumber } from "@/lib/i18n";
 
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
@@ -84,7 +85,7 @@ export function advisoryColumns(
       priority: 1,
       kind: "numeric",
       width: 120,
-      cell: (r) => r.row.advisory_count.toLocaleString(),
+      cell: (r) => formatNumber(r.row.advisory_count),
     },
     {
       id: "decision",

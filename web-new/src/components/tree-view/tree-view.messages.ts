@@ -1,8 +1,9 @@
 import { defaultVerdictMessages } from "@/components/verdict-pill";
+import { pluralRules } from "@/lib/i18n";
 
 import type { TreeMessages, TreeTrailing, TreeUnit } from "./tree-view.types";
 
-const rules = new Intl.PluralRules("en");
+const rules = pluralRules();
 
 /** The unit word for a count: "tenant" for 1, "tenants" otherwise (G-45). */
 export const pluralUnit = (count: number, unit: TreeUnit) =>

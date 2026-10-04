@@ -1,6 +1,8 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for the Security advisories page. No literal text lives in the components.
 const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const advisoriesMessages = {
   pageTitle: "Security advisories",
@@ -84,7 +86,7 @@ export const advisoriesMessages = {
   detailFixed: "Fixed in",
   detailAdvisoryPage: "Advisory page",
   advisoryTruncated: (shown: number, total: number) =>
-    `Showing ${shown.toLocaleString()} of ${total.toLocaleString()} advisories. The package page lists them all.`,
+    `Showing ${formatNumber(shown)} of ${formatNumber(total)} advisories. The package page lists them all.`,
   detailMatched: "Matched advisories",
   detailReasons: "Why",
   detailNoVerdict: "No automatic verdict is recorded for this version.",

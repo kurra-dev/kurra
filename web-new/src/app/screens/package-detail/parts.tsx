@@ -14,6 +14,7 @@ import {
 } from "@/components/panel";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { EMPTY_VALUE, truncateMiddle } from "@/hooks";
+import { useFormat } from "@/lib/i18n";
 
 import { RelativeTime } from "../package-browser/relative-time";
 import { packageDetailMessages as t } from "./package-detail.messages";
@@ -26,14 +27,12 @@ export function Time({ iso }: { iso?: string }) {
 
 /** A calendar date in UTC (key created and expiry: relative time would misread a future date). */
 export function DateOnly({ iso }: { iso: string }) {
+  const format = useFormat();
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return <span>{EMPTY_VALUE}</span>;
   return (
     <time dateTime={iso}>
-      {d.toLocaleDateString(undefined, {
-        dateStyle: "medium",
-        timeZone: "UTC",
-      })}
+      {format.dateTime(d, { dateStyle: "medium", timeZone: "UTC" })}
     </time>
   );
 }

@@ -1,3 +1,5 @@
+import { numberFormat, pluralRules } from "@/lib/i18n";
+
 // Default English copy (CC-36). Counts use Intl.NumberFormat and Intl.PluralRules (G-42, G-45).
 export type FilterBulkNoun = { one: string; other: string };
 
@@ -25,8 +27,8 @@ export type FilterBulkMessages = {
   filtersLabel: string;
 };
 
-const format = new Intl.NumberFormat("en-US");
-const plural = new Intl.PluralRules("en-US");
+const format = numberFormat();
+const plural = pluralRules();
 
 export const formatCount = (count: number) => format.format(count);
 export const nounFor = (count: number, noun: FilterBulkNoun) =>
