@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
 
-import { defaultVerdictMessages } from "@/components/verdict-pill";
+import { verdictLabel } from "@/components/verdict-pill";
 import { pluralRules, useFormat } from "@/lib/i18n";
 
 import type { TreeMessages, TreeTrailing, TreeUnit } from "./tree-view.types";
@@ -58,7 +58,7 @@ export function trailingText(
 ): string | undefined {
   if (!trailing) return undefined;
   if (trailing.kind === "verdict") {
-    return defaultVerdictMessages.labels[trailing.verdict];
+    return verdictLabel(trailing.verdict);
   }
   return m.countText(trailing.count, trailing.unit);
 }

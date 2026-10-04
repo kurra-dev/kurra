@@ -54,13 +54,6 @@ export const states = defineStates([
     render: () => <VerdictPill verdict="blocked" reason={ghsa} />,
   },
   {
-    id: "scanning",
-    label: "scanning (slow rotation, static under reduced motion)",
-    mask: MASK,
-    widths: WIDTHS,
-    render: () => <VerdictPill verdict="scanning" reason="queued" />,
-  },
-  {
     id: "glyph-only",
     label: "glyph only, with hidden label",
     mask: MASK,
@@ -70,7 +63,6 @@ export const states = defineStates([
         <VerdictPill variant="glyph" verdict="allowed" />
         <VerdictPill variant="glyph" verdict="quarantined" />
         <VerdictPill variant="glyph" verdict="blocked" />
-        <VerdictPill variant="glyph" verdict="scanning" />
       </span>
     ),
   },
@@ -149,25 +141,23 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <div className="grid gap-2">
-        {(["allowed", "quarantined", "blocked", "scanning"] as const).map(
-          (verdict) => (
-            <div
-              key={verdict}
-              data-row={verdict}
-              className="flex items-center gap-4"
-            >
-              <VerdictPill variant="standard" verdict={verdict} reason="r" />
-              <VerdictPill variant="header" verdict={verdict} reason="r" />
-              <VerdictPill variant="glyph" verdict={verdict} />
-              <VerdictPill
-                variant="attention"
-                verdict={verdict}
-                label="Expires in 3 days"
-                glyph={<Icon name="clock" size={12} />}
-              />
-            </div>
-          ),
-        )}
+        {(["allowed", "quarantined", "blocked"] as const).map((verdict) => (
+          <div
+            key={verdict}
+            data-row={verdict}
+            className="flex items-center gap-4"
+          >
+            <VerdictPill variant="standard" verdict={verdict} reason="r" />
+            <VerdictPill variant="header" verdict={verdict} reason="r" />
+            <VerdictPill variant="glyph" verdict={verdict} />
+            <VerdictPill
+              variant="attention"
+              verdict={verdict}
+              label="Expires in 3 days"
+              glyph={<Icon name="clock" size={12} />}
+            />
+          </div>
+        ))}
       </div>
     ),
   },

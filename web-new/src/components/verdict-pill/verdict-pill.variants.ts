@@ -15,7 +15,6 @@ export const verdictPillVariants = cva("inline-flex shrink-0 items-center", {
       allowed: "text-verdict-allow",
       quarantined: "text-verdict-quarantine",
       blocked: "text-verdict-block",
-      scanning: "text-verdict-scan",
     },
   },
   compoundVariants: [
@@ -27,7 +26,6 @@ export const verdictPillVariants = cva("inline-flex shrink-0 items-center", {
         class: "bg-verdict-quarantine-bg",
       },
       { variant, verdict: "blocked" as const, class: "bg-verdict-block-bg" },
-      { variant, verdict: "scanning" as const, class: "bg-verdict-scan-bg" },
     ]),
   ],
   defaultVariants: { variant: "standard", verdict: "allowed" },
