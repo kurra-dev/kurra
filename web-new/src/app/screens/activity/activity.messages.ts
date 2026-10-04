@@ -819,20 +819,9 @@ export function useActivityMessages() {
       noPermissionDescription: t({
         id: "activity.no-permission-description",
         message:
-          "Organization activity needs the `audit:read` permission and the owner role in this organization. Your own activity is in your account.",
+          "Organization activity needs the `audit:read` permission and the owner role in this organization, which an organization owner can grant. Your own activity is in your account.",
         comment:
           "Description of the locked state. The permission key is shown in code font.",
-      }),
-      noPermissionAction: t({
-        id: "activity.no-permission-action",
-        message: "Request access",
-        comment: "Button label on the locked state. It can’t be used.",
-      }),
-      noPermissionReason: t({
-        id: "activity.no-permission-reason",
-        message:
-          "kurra has no access request step. Ask an organization owner to grant you access.",
-        comment: "Why the Request access button can’t be used.",
       }),
 
       exportAction: t({

@@ -42,21 +42,9 @@ export function useGovernanceMessages() {
       noPermissionDescription: t({
         id: "governance.no-permission-description",
         message:
-          "Viewing manual decisions needs the `governance:read` permission.",
+          "Viewing manual decisions needs the `governance:read` permission, which an administrator can grant through a role such as Auditor.",
         comment:
-          "Keep governance:read unchanged. It is a permission key shown as code.",
-      }),
-      noPermissionAction: t({
-        id: "governance.no-permission-action",
-        message: "Request access",
-        comment: "Button shown next to the explanation that access is missing.",
-      }),
-      noPermissionReason: t({
-        id: "governance.no-permission-reason",
-        message:
-          "Ask an administrator to give you a role that includes it, such as Auditor.",
-        comment:
-          "Explains how to get the missing permission. Auditor is the name of a role.",
+          "Keep governance:read unchanged. It is a permission key shown as code. Auditor is the name of a role.",
       }),
       lockedFeature: t({
         id: "governance.locked-feature",

@@ -468,11 +468,6 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else {

@@ -387,18 +387,6 @@ export function usePoliciesMessages() {
         comment:
           "Body shown when the person lacks the read permission. settings:read is a permission key and stays as written.",
       }),
-      noPermissionAction: t({
-        id: "policies.no-permission-action",
-        message: "Access required",
-        comment:
-          "Label of an unavailable button in the no-permission state. It doesn't send a request.",
-      }),
-      noPermissionReason: t({
-        id: "policies.no-permission-reason",
-        message: "Ask an organization owner for the settings:read permission.",
-        comment:
-          "Why the access button isn't available. settings:read is a permission key and stays as written.",
-      }),
       loadFailedTitle: t({
         id: "policies.load-failed-title",
         message: "Couldn’t load settings.",

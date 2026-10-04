@@ -237,11 +237,6 @@ export function Policies({
           level={2}
           title={t.noPermissionTitle}
           description={t.noPermissionDescription}
-          action={{
-            label: t.noPermissionAction,
-            onSelect: () => undefined,
-            unavailable: { reason: t.noPermissionReason },
-          }}
         />
       ) : failed ? (
         <InlineAlert tone="error" insertion="dynamic">

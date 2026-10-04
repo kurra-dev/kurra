@@ -312,6 +312,15 @@ describe("EmptyState", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("V9 EMP-07: the no-permission variant renders without an action", () => {
+    renderWithProviders(<EmptyState variant="no-permission" {...base} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: base.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(base.description)).toBeInTheDocument();
+  });
+
   it("V9 EMP-07: the no-permission action is a secondary button", () => {
     renderWithProviders(
       <EmptyState

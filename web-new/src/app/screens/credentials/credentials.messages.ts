@@ -50,22 +50,9 @@ export function useCredentialsMessages() {
       noPermissionDescription: t({
         id: "credentials.no-permission-description",
         message:
-          "Viewing upstream credentials needs the credentials:read permission.",
+          "Viewing upstream credentials needs the credentials:read permission, which a tenant Admin can grant.",
         comment:
-          "Body of the no-permission state. credentials:read is a permission key shown as written and must not be translated.",
-      }),
-      noPermissionAction: t({
-        id: "credentials.no-permission-action",
-        message: "Ask an administrator",
-        comment:
-          "Label of a button that is not available. The reason beside it says who can grant access.",
-      }),
-      noPermissionReason: t({
-        id: "credentials.no-permission-reason",
-        message:
-          "Ask a tenant Admin for a role that includes credentials:read.",
-        comment:
-          "Why the action is not available. Admin is the name of a system role. credentials:read is a permission key and must not be translated.",
+          "Body of the no-permission state. Admin is the name of a system role. credentials:read is a permission key shown as written and must not be translated.",
       }),
       needsWrite: t({
         id: "credentials.needs-write",

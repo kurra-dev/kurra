@@ -124,22 +124,9 @@ export function useRolesMessages() {
       noPermissionDescription: t({
         id: "roles.no-permission.description",
         message:
-          "Viewing roles needs the `roles:read` permission in this tenant.",
+          "Viewing roles needs the `roles:read` permission in this tenant, which a member with the Admin role can grant.",
         comment:
           "Body of the no-access state. Text between backticks is a permission key shown in code font: keep the backticks and the key unchanged.",
-      }),
-      noPermissionAction: t({
-        id: "roles.no-permission.action",
-        message: "Request access",
-        comment:
-          "Label of a button that isn’t available. The reason beside it says who can give access.",
-      }),
-      noPermissionReason: t({
-        id: "roles.no-permission.reason",
-        message:
-          "Ask a member with the Admin role to give you a role that includes roles:read.",
-        comment:
-          "Reason shown for the Request access button. roles:read is a permission key and stays untranslated.",
       }),
       lockedFeature: t({
         id: "roles.locked.feature",
