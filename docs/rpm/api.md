@@ -21,10 +21,6 @@ credentials through `/upstream-credentials`.
 Registry `settings` for an RPM registry: `signing` (`none`, the default, or
 `tenant`), hosted registries only.
 
-The older `/rpm-upstreams` routes still manage per-tenant upstream rows
-(`kind` `mirror` only; `published` is a 422), but those rows no longer
-answer requests: `/rpm` is served from registries.
-
 ### Upload a package
 
 `POST /api/v1/tenants/{tenantID}/registries/{registryID}/rpm-packages`,

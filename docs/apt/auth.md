@@ -43,9 +43,7 @@ A request's `{slug}` path segment is resolved among the authenticated
 principal's tenant's apt registries before anything else happens
 (`registries.Resolver.ResolvePath`, scoped by tenant): a slug that is not one
 of that tenant's registries is a 404 even if the same slug is another tenant's.
-A removed registry is a 404 as well, and its slug is never reused. Only when
-the tenant has no registry of that slug is it looked up among the tenant's
-configured mirror upstreams (`aptupstream.Store.GetUpstreamBySlug`).
+A removed registry is a 404 as well, and its slug is never reused.
 
 ## Publishing
 
@@ -81,9 +79,8 @@ mirrors of one distribution apart by `Origin` (each carries its upstream's).
 
 ## Outbound credential of a mirror
 
-A tenant can configure an outbound credential **per apt upstream**
-(`internal/credential`, `ecosystem:"apt"` + `upstream_id:<apt_upstreams
-row>`), and a mirror registry references a shared upstream credential. A
+A mirror registry references a shared upstream credential
+(`internal/upstreamcred`, `upstream_credential_id` on the registry). A
 public Debian/Ubuntu mirror needs none; a private vendor repo might need Basic,
 bearer, or a raw header: the tenant picks `Scheme` when configuring the
 credential. The credential is attached on the cache-through path (pool files,
@@ -94,11 +91,9 @@ is not sent when the upstream redirects to another origin. A mirror with no
 credential fetches anonymously, and not even the client's own token is passed
 on.
 
-## Deleting an upstream also deletes its credential
+## Removing a mirror keeps its credential
 
-`DELETE /api/v1/tenants/{tenantID}/apt-upstreams/{upstreamID}` best-effort
-deletes the credential configured for that upstream too
-(`deleteOrphanedUpstreamCredential`): `upstream_credentials.upstream_id` has no
-DB-level cascade (see [data-model.md](data-model.md)), so this is the
-application-layer replacement for it. A failure here is logged, not fatal: the
-upstream row is already gone by the time this runs.
+A credential is a standalone object that several mirrors may reference, so
+removing a mirror registry leaves it in place; delete it with
+`DELETE /api/v1/tenants/{tenantID}/upstream-credentials/{id}` once nothing
+references it.

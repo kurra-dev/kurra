@@ -8,90 +8,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
-
-func TestCreateCredentialHandler_AcceptsAptEcosystem(t *testing.T) {
-	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
-	credentials := newFakeCredentialStore()
-	aptUpstreams := newFakeAptUpstreamStore()
-	aptUpstreams.set("t1", "vendor", aptupstream.Upstream{ID: "up1", UpstreamBase: "https://vendor.example.com/apt"})
-	deps := Deps{Tenancy: tenancyStore, Credentials: credentials, AptUpstreams: aptUpstreams}
-
-	req := createCredentialRequest{Ecosystem: "apt", UpstreamID: "up1", Scheme: "basic", Username: "deploy", Secret: "vendor-token"}
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-
-	createCredentialHandler(deps)(c)
-
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
-	}
-	resolved, err := credentials.GetCredential(t.Context(), "t1", "apt", "up1")
-	if err != nil {
-		t.Fatalf("GetCredential: %v", err)
-	}
-	if resolved.Secret != "vendor-token" || resolved.Username != "deploy" {
-		t.Fatalf("unexpected stored credential: %+v", resolved)
-	}
-}
-
-// TestCreateCredentialHandler_RejectsForeignTenantUpstreamID is a
-// regression test for the cross-tenant credential-hijack fix
-// (the 2026-09-22 security audit Finding 2): upstream_id must
-// belong to the calling tenant, not just exist somewhere.
-func TestCreateCredentialHandler_RejectsForeignTenantUpstreamID(t *testing.T) {
-	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}, "t2": {ID: "t2"}}}
-	credentials := newFakeCredentialStore()
-	aptUpstreams := newFakeAptUpstreamStore()
-	aptUpstreams.set("t2", "vendor", aptupstream.Upstream{ID: "up1", UpstreamBase: "https://vendor.example.com/apt"})
-	deps := Deps{Tenancy: tenancyStore, Credentials: credentials, AptUpstreams: aptUpstreams}
-
-	// t1 attempts to set a credential against t2's upstream_id.
-	req := createCredentialRequest{Ecosystem: "apt", UpstreamID: "up1", Scheme: "basic", Username: "attacker", Secret: "attacker-secret"}
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-
-	createCredentialHandler(deps)(c)
-
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
-	}
-	if _, err := credentials.GetCredential(t.Context(), "t1", "apt", "up1"); err == nil {
-		t.Fatal("expected no credential to be stored for t1 against t2's upstream")
-	}
-}
-
-func TestCreateCredentialHandler_AptRequiresUpstreamID(t *testing.T) {
-	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
-	deps := Deps{Tenancy: tenancyStore, Credentials: newFakeCredentialStore()}
-
-	req := createCredentialRequest{Ecosystem: "apt", UpstreamID: "", Scheme: "basic", Username: "deploy", Secret: "vendor-token"}
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/credentials", adminJSONBody(req))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-
-	createCredentialHandler(deps)(c)
-
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
-	}
-}
 
 // TestCredentialHandlers_RecordAudit confirms create (an upsert — also
 // covers rotate) and delete both write an audit.Event, previously
@@ -285,39 +206,5 @@ func TestDeleteUpstreamHandler_NoCredentialConfigured_StillSucceeds(t *testing.T
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
-	}
-}
-
-// TestDeleteAptUpstreamHandler_DeletesOrphanedCredential is apt's
-// equivalent of TestDeleteUpstreamHandler_DeletesOrphanedCredential —
-// same underlying fix, simpler here since an apt_upstreams row's
-// ecosystem is always "apt" (no docker/helm ambiguity to resolve first).
-func TestDeleteAptUpstreamHandler_DeletesOrphanedCredential(t *testing.T) {
-	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
-	upstreams := newFakeAptUpstreamStore()
-	credentials := newFakeCredentialStore()
-	deps := Deps{Tenancy: tenancyStore, AptUpstreams: upstreams, Credentials: credentials}
-
-	up, err := upstreams.CreateUpstream(t.Context(), "t1", "Debian main", "debian", "https://deb.debian.org/debian")
-	if err != nil {
-		t.Fatalf("CreateUpstream: %v", err)
-	}
-	if _, err := credentials.SetCredential(t.Context(), "t1", "apt", up.ID, "basic", "deploy", "vendor-token"); err != nil {
-		t.Fatalf("SetCredential: %v", err)
-	}
-
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/apt-upstreams/"+up.ID, nil)
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "upstream_id", Value: up.ID}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-
-	deleteAptUpstreamHandler(deps)(c)
-
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
-	}
-	if _, err := credentials.GetCredential(t.Context(), "t1", "apt", up.ID); !errors.Is(err, credential.ErrNotFound) {
-		t.Fatalf("GetCredential after upstream delete: got %v, want credential.ErrNotFound (credential should have been cleaned up)", err)
 	}
 }

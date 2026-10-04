@@ -104,24 +104,6 @@ func (r *artifactUpstreamResolver) lookup(ctx context.Context, rec catalog.Recor
 					return upstreamFor(u.ID, u.Name, u.UpstreamHost)
 				}
 			}
-		case "apt":
-			if d.AptUpstreams != nil {
-				if u, err := d.AptUpstreams.GetUpstream(ctx, t, rec.UpstreamID); err == nil {
-					return upstreamFor(u.ID, u.Name, u.UpstreamBase)
-				}
-			}
-		case "composer":
-			if d.ComposerUpstreams != nil {
-				if u, err := d.ComposerUpstreams.GetUpstream(ctx, t, rec.UpstreamID); err == nil {
-					return upstreamFor(u.ID, u.Name, u.UpstreamBase)
-				}
-			}
-		case "rpm":
-			if d.RPMUpstreams != nil {
-				if u, err := d.RPMUpstreams.GetUpstream(ctx, t, rec.UpstreamID); err == nil {
-					return upstreamFor(u.ID, u.Name, u.UpstreamBase)
-				}
-			}
 		}
 		return nil
 	}

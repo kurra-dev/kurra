@@ -6,24 +6,20 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/composerupstream"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/health"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstream"
 	_ "github.com/kurra-dev/kurra/internal/usage" // for swag's @Success usage.Counters annotation only
@@ -91,10 +87,9 @@ type createCredentialRequest struct {
 	Ecosystem string `json:"ecosystem"`
 	// UpstreamID scopes this credential to one tenant-configured
 	// upstream: an upstream created via POST .../upstreams for
-	// "docker"/"helm", or via POST .../apt-upstreams for "apt".
-	// Required for those three ecosystems, and must be left empty for
-	// every other ecosystem, which has a single fixed upstream per
-	// tenant.
+	// "docker"/"helm". Required for those ecosystems, and must be left
+	// empty for every other ecosystem, which has a single fixed upstream
+	// per tenant.
 	UpstreamID string `json:"upstream_id"`
 	Scheme     string `json:"scheme"` // "bearer" | "basic" | "raw"
 	Username   string `json:"username"`
@@ -112,30 +107,22 @@ type createCredentialRequest struct {
 // carries it.
 var credentialedEcosystems = map[string]bool{
 	"npm": true, "pypi": true, "nuget": true, "go": true,
-	"cargo": true, "maven": true, "docker": true, "helm": true, "apt": true,
-	"composer": true, "rpm": true, "rubygems": true,
+	"cargo": true, "maven": true, "docker": true, "helm": true, "rubygems": true,
 }
 
 // isMultiUpstreamEcosystem reports whether ecosystem is one where a
-// tenant can configure more than one upstream (docker/helm via
-// internal/upstream, apt via internal/aptupstream, composer via
-// internal/composerupstream) — the ecosystems createCredentialHandler
-// requires a non-empty upstream_id for, since Ecosystem alone doesn't
-// uniquely identify which of a tenant's upstreams a credential belongs
-// to. Every other credentialed ecosystem has exactly one fixed upstream
-// per tenant, so upstream_id must be empty for those instead.
+// tenant can configure more than one upstream — the ecosystems
+// createCredentialHandler requires a non-empty upstream_id for, since
+// Ecosystem alone doesn't uniquely identify which of a tenant's upstreams a
+// credential belongs to. Every other credentialed ecosystem has exactly one
+// fixed upstream per tenant, so upstream_id must be empty for those instead.
 func isMultiUpstreamEcosystem(ecosystem string) bool {
-	return ecosystem == "docker" || ecosystem == "helm" || ecosystem == "apt" || ecosystem == "composer" || ecosystem == "rpm"
+	return ecosystem == "docker" || ecosystem == "helm"
 }
 
 // errUpstreamStoreUnavailable is createCredentialHandler's ownership-check
-// fallback when the ecosystem-appropriate store (deps.Upstreams/
-// deps.AptUpstreams/deps.ComposerUpstreams/deps.RPMUpstreams) is nil —
-// real deployments always wire all four (see Deps.AptUpstreams's doc:
-// "unconditionally wired... a base-tier capability"), so this only
-// happens in a test/fixture that doesn't need the multi-upstream path.
-// Failing closed here (reject) rather than panicking on a nil-pointer
-// call keeps the ownership check's security
+// fallback when deps.Upstreams is nil. Failing closed here (reject) rather
+// than panicking on a nil-pointer call keeps the ownership check's security
 // property intact regardless of what's wired.
 var errUpstreamStoreUnavailable = errors.New("upstream store not configured")
 
@@ -884,56 +871,15 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
-		seedDefaultUpstreams(ctx, deps, tenant.ID)
 		seedDefaultRegistries(ctx, deps, tenant.ID)
 
 		c.JSON(http.StatusCreated, tenant)
 	}
 }
 
-// seedDefaultUpstreams gives a brand-new tenant one ready-to-use upstream
-// per convenience, the same idea cmd/devseed applies to the bootstrap
-// tenant — deliberately best-effort (logged, not surfaced to the caller
-// or allowed to fail tenant creation): a missing convenience upstream is
-// nowhere near as bad as an admin staring at a 500 after the tenant row
-// itself was already committed.
-//
-// Only apt/composer/rpm are seeded here, not devseed's docker-hub/ghcr/
-// quay/registry-k8s-io OCI upstreams — those are keyed by a literal,
-// globally unique hostname (upstream.Store.CreateUpstream's
-// ErrHostnameTaken; a real docker/helm client only ever addresses a
-// registry by bare hostname, no tenant path segment to disambiguate).
-// devseed gets away with hardcoded hostnames like
-// "dockerhub.local.kurra.dev" because it only ever runs once, against an
-// empty database. Auto-seeding those same fixed hostnames here would
-// make every tenant after the first fail outright (ErrHostnameTaken) the
-// moment this ran a second time — there's no per-tenant
-// hostname-namespacing scheme in this codebase to generate a
-// collision-free one instead. apt/composer/rpm have no such constraint:
-// their Slug is unique only per-tenant (aptupstream.Store's/
-// composerupstream.Store's/rpmupstream.Store's doc), so the same slug
-// can be seeded for every tenant with no risk.
-func seedDefaultUpstreams(ctx context.Context, deps Deps, tenantID string) {
-	if deps.AptUpstreams != nil {
-		if _, err := deps.AptUpstreams.CreateUpstream(ctx, tenantID, "Debian bookworm", "debian", "https://deb.debian.org/debian"); err != nil {
-			slog.ErrorContext(ctx, "seed default apt upstream for new tenant", "tenant_id", tenantID, "error", err)
-		}
-	}
-	if deps.ComposerUpstreams != nil {
-		if _, err := deps.ComposerUpstreams.CreateUpstream(ctx, tenantID, "Packagist", "packagist", "https://repo.packagist.org", composerupstream.KindMirror); err != nil {
-			slog.ErrorContext(ctx, "seed default composer upstream for new tenant", "tenant_id", tenantID, "error", err)
-		}
-	}
-	if deps.RPMUpstreams != nil {
-		if _, err := deps.RPMUpstreams.CreateUpstream(ctx, tenantID, "EPEL 9", "epel", "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64", rpmupstream.KindMirror); err != nil {
-			slog.ErrorContext(ctx, "seed default rpm upstream for new tenant", "tenant_id", tenantID, "error", err)
-		}
-	}
-}
-
 // seedDefaultRegistries gives a new tenant its default mirror registries.
-// Best-effort like seedDefaultUpstreams: a failure is logged, and the
-// startup backfill retries it.
+// Best-effort: a failure is logged rather than failing the tenant's creation,
+// and the startup backfill retries it.
 func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 	if deps.Registries == nil {
 		return
@@ -1606,771 +1552,6 @@ func HostnameQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
 	return true
 }
 
-type createAptUpstreamRequest struct {
-	Name string `json:"name"`
-	// Slug is the URL path segment identifying this upstream:
-	// GET /apt/{slug}/... . Unique per tenant, not global.
-	Slug         string `json:"slug"`
-	UpstreamBase string `json:"upstream_base"`
-} //@name CreateAptUpstreamRequest
-
-// IsValidAptUpstreamSlug reports whether slug is safe to use as a single
-// URL path segment: non-empty, bounded, and restricted to the same
-// unreserved character set a real apt client's sources.list URI would
-// carry without needing escaping (letters, digits, "-", "_", ".") — no
-// "/", no whitespace, no "..".
-func IsValidAptUpstreamSlug(slug string) bool {
-	if slug == "" || len(slug) > 200 || slug == "." || slug == ".." {
-		return false
-	}
-	for _, r := range slug {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// IsValidAptUpstreamBase reports whether raw looks like a safe apt
-// repository base URL: an absolute http(s) URL with a host and no
-// embedded userinfo (a tenant configures a separate credential via
-// POST .../credentials instead — see internal/credential — so a
-// user:pass@host value here would only ever be silently ignored,
-// confusing rather than useful). Unlike IsValidHostname's coarse "not
-// obviously wrong" check, UpstreamBase is interpolated directly into
-// every outbound fetch URL (internal/registry/apt.Adapter), so a
-// malformed value is worth rejecting at creation with a 422 rather than
-// failing every subsequent fetch with an opaque 502. Also rejects a
-// host that resolves to a loopback/link-local/private/unspecified
-// address — see IsSafeUpstreamHost's doc for why a tenant-configured
-// fetch target can't be trusted just because it parses cleanly.
-func IsValidAptUpstreamBase(ctx context.Context, orgID, raw string) bool {
-	if raw == "" || len(raw) > 2000 {
-		return false
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return false
-	}
-	if u.Host == "" || u.User != nil {
-		return false
-	}
-	if !IsSafeUpstreamHost(ctx, orgID, u.Hostname()) {
-		return false
-	}
-	return true
-}
-
-// AptUpstreamQuotaOK reports whether tenantID may configure one more apt
-// upstream without exceeding tenant.MaxUpstreams — the same cap
-// HostnameQuotaOK enforces for OCI mirrors, reused here since it's the same
-// underlying concept ("how many upstream connections may this tenant
-// configure"), but counted independently: apt upstreams don't share a
-// hostname-claim ledger with anything (see registry_hostname_claims), so
-// there's no reason a tenant's apt-upstream budget should compete with
-// their OCI-mirror budget. Writes a 403 quota_exceeded and returns false if
-// the tenant is already at its limit.
-func AptUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
-	ctx := c.Request.Context()
-	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "tenant lookup")
-		return false
-	}
-	limit := tenant.MaxUpstreams
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, tenant.OrganizationID)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-		if limits.MaxUpstreams > 0 {
-			limit = limits.MaxUpstreams
-		}
-	}
-	if limit <= 0 {
-		return true
-	}
-
-	count, err := deps.AptUpstreams.CountUpstreams(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "apt upstream count")
-		return false
-	}
-	if count >= limit {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its apt-upstream limit (%d)", limit))
-		return false
-	}
-	return true
-}
-
-// createAptUpstreamHandler creates a tenant-configured apt repository
-// upstream — see internal/aptupstream and the apt ecosystem design.
-//
-// @Summary		Create an apt upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string						true	"Tenant ID"
-// @Param			body		body	createAptUpstreamRequest	true	"Apt upstream"
-// @Success		201	{object}	aptupstream.Upstream
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use for this tenant"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/slug/upstream_base"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [post]
-func createAptUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		var req createAptUpstreamRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "required"})
-			return
-		}
-		if !IsValidAptUpstreamSlug(req.Slug) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is required and must be a single URL path segment (letters, digits, -, _, ., no whitespace or /)",
-				FieldError{Field: "slug", Message: "required, single URL path segment"})
-			return
-		}
-		if !IsValidAptUpstreamBase(c.Request.Context(), PrincipalFrom(c).OrganizationID, req.UpstreamBase) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_base must be an absolute http(s) URL with no embedded credentials",
-				FieldError{Field: "upstream_base", Message: "must be an absolute http(s) URL, no embedded credentials"})
-			return
-		}
-		if !AptUpstreamQuotaOK(c, deps, tenantID) {
-			return
-		}
-
-		up, err := deps.AptUpstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Slug, req.UpstreamBase)
-		if errors.Is(err, aptupstream.ErrSlugTaken) {
-			WriteError(c, http.StatusConflict, CodeConflict, "slug already in use")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create apt upstream")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionAptUpstreamCreate)
-			event.Detail = fmt.Sprintf("slug=%s upstream_base=%s", req.Slug, req.UpstreamBase)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.JSON(http.StatusCreated, up)
-	}
-}
-
-// listAptUpstreamsHandler lists a tenant's configured apt upstreams.
-//
-// @Summary		List apt upstreams
-// @Description	Requires the `read_only` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]aptupstream.Upstream,meta=paginationMeta}
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams [get]
-func listAptUpstreamsHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		limit, _ := strconv.Atoi(c.Query("limit"))
-		filter := aptupstream.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
-		page, err := deps.AptUpstreams.ListUpstreams(c.Request.Context(), tenantID, filter)
-		if errors.Is(err, pagination.ErrInvalidCursor) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "list apt upstreams")
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
-		})
-	}
-}
-
-// deleteAptUpstreamHandler removes a tenant's configured apt upstream,
-// and any credential configured for it (see
-// deleteOrphanedUpstreamCredential). Unlike deleteUpstreamHandler (OCI),
-// there's no need to read the row back first to learn its ecosystem —
-// every apt_upstreams row's ecosystem is "apt", never ambiguous the way
-// docker/helm share one table.
-//
-// @Summary		Delete an apt upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id		path	string	true	"Tenant ID"
-// @Param			upstream_id	path	string	true	"Apt upstream ID"
-// @Success		204	"no body"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id} [delete]
-func deleteAptUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-		upstreamID := c.Param("upstream_id")
-
-		if err := deps.AptUpstreams.DeleteUpstream(c.Request.Context(), tenantID, upstreamID); err != nil {
-			WriteInternalError(c, err, "delete apt upstream")
-			return
-		}
-		deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, "apt", upstreamID)
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionAptUpstreamDelete)
-			event.Detail = "upstream_id=" + upstreamID
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
-	}
-}
-
-type createComposerUpstreamRequest struct {
-	Name string `json:"name"`
-	// Slug is the URL path segment identifying this upstream:
-	// GET /composer/{slug}/... . Unique per tenant, not global.
-	Slug         string `json:"slug"`
-	UpstreamBase string `json:"upstream_base"`
-	// Kind is "mirror" (the default, when omitted). "published" is refused:
-	// hosted packages belong to a hosted registry.
-	Kind string `json:"kind"`
-} //@name CreateComposerUpstreamRequest
-
-// IsValidComposerUpstreamSlug reports whether slug is safe to use as a
-// single URL path segment — same rule as IsValidAptUpstreamSlug
-// (deliberately duplicated, not shared: see internal/composerupstream's
-// package doc on why this is a sample-size-of-two, not yet the point to
-// extract a shared helper).
-func IsValidComposerUpstreamSlug(slug string) bool {
-	if slug == "" || len(slug) > 200 || slug == "." || slug == ".." {
-		return false
-	}
-	for _, r := range slug {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// IsValidComposerUpstreamBase reports whether raw looks like a safe
-// Composer repository base URL — same rule, and the same rationale, as
-// IsValidAptUpstreamBase.
-func IsValidComposerUpstreamBase(ctx context.Context, orgID, raw string) bool {
-	if raw == "" || len(raw) > 2000 {
-		return false
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return false
-	}
-	if u.Host == "" || u.User != nil {
-		return false
-	}
-	if !IsSafeUpstreamHost(ctx, orgID, u.Hostname()) {
-		return false
-	}
-	return true
-}
-
-// ComposerUpstreamQuotaOK reports whether tenantID may configure one
-// more Composer upstream without exceeding tenant.MaxUpstreams — counted
-// independently of apt's/OCI's own upstream budgets, same reasoning as
-// AptUpstreamQuotaOK's doc. Writes a 403 quota_exceeded and returns false
-// if the tenant is already at its limit.
-func ComposerUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
-	ctx := c.Request.Context()
-	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "tenant lookup")
-		return false
-	}
-	limit := tenant.MaxUpstreams
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, tenant.OrganizationID)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-		if limits.MaxUpstreams > 0 {
-			limit = limits.MaxUpstreams
-		}
-	}
-	if limit <= 0 {
-		return true
-	}
-
-	count, err := deps.ComposerUpstreams.CountUpstreams(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "composer upstream count")
-		return false
-	}
-	if count >= limit {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its composer-upstream limit (%d)", limit))
-		return false
-	}
-	return true
-}
-
-// createComposerUpstreamHandler creates a tenant-configured Composer
-// repository upstream — see internal/composerupstream and
-// docs/composer/README.md.
-//
-// @Summary		Create a composer upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string							true	"Tenant ID"
-// @Param			body		body	createComposerUpstreamRequest	true	"Composer upstream"
-// @Success		201	{object}	composerupstream.Upstream
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use for this tenant"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/slug/upstream_base"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/composer-upstreams [post]
-func createComposerUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		var req createComposerUpstreamRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "required"})
-			return
-		}
-		if !IsValidComposerUpstreamSlug(req.Slug) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is required and must be a single URL path segment (letters, digits, -, _, ., no whitespace or /)",
-				FieldError{Field: "slug", Message: "required, single URL path segment"})
-			return
-		}
-		if !IsValidComposerUpstreamBase(c.Request.Context(), PrincipalFrom(c).OrganizationID, req.UpstreamBase) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_base must be an absolute http(s) URL with no embedded credentials",
-				FieldError{Field: "upstream_base", Message: "must be an absolute http(s) URL, no embedded credentials"})
-			return
-		}
-		kind := req.Kind
-		if kind == "" {
-			kind = composerupstream.KindMirror
-		}
-		if kind == composerupstream.KindPublished {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "packages are hosted in a hosted Composer registry, not in an upstream; create a registry of kind hosted instead",
-				FieldError{Field: "kind", Message: "\"published\" is no longer accepted; use a hosted registry"})
-			return
-		}
-		if kind != composerupstream.KindMirror {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\"",
-				FieldError{Field: "kind", Message: "must be \"mirror\""})
-			return
-		}
-		if !ComposerUpstreamQuotaOK(c, deps, tenantID) {
-			return
-		}
-
-		up, err := deps.ComposerUpstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Slug, req.UpstreamBase, kind)
-		if errors.Is(err, composerupstream.ErrSlugTaken) {
-			WriteError(c, http.StatusConflict, CodeConflict, "slug already in use")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create composer upstream")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionComposerUpstreamCreate)
-			event.Detail = fmt.Sprintf("slug=%s upstream_base=%s", req.Slug, req.UpstreamBase)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.JSON(http.StatusCreated, up)
-	}
-}
-
-// listComposerUpstreamsHandler lists a tenant's configured Composer
-// upstreams.
-//
-// @Summary		List composer upstreams
-// @Description	Requires the `read_only` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]composerupstream.Upstream,meta=paginationMeta}
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/composer-upstreams [get]
-func listComposerUpstreamsHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		limit, _ := strconv.Atoi(c.Query("limit"))
-		filter := composerupstream.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
-		page, err := deps.ComposerUpstreams.ListUpstreams(c.Request.Context(), tenantID, filter)
-		if errors.Is(err, pagination.ErrInvalidCursor) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "list composer upstreams")
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
-		})
-	}
-}
-
-// deleteComposerUpstreamHandler removes a tenant's configured Composer
-// upstream, and any credential configured for it — same shape as
-// deleteAptUpstreamHandler.
-//
-// @Summary		Delete a composer upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id		path	string	true	"Tenant ID"
-// @Param			upstream_id	path	string	true	"Composer upstream ID"
-// @Success		204	"no body"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id} [delete]
-func deleteComposerUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-		upstreamID := c.Param("upstream_id")
-
-		if err := deps.ComposerUpstreams.DeleteUpstream(c.Request.Context(), tenantID, upstreamID); err != nil {
-			WriteInternalError(c, err, "delete composer upstream")
-			return
-		}
-		deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, "composer", upstreamID)
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionComposerUpstreamDelete)
-			event.Detail = "upstream_id=" + upstreamID
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
-	}
-}
-
-type createRPMUpstreamRequest struct {
-	Name string `json:"name"`
-	// Slug is the URL path segment identifying this upstream:
-	// GET /rpm/{slug}/... . Unique per tenant, not global.
-	Slug         string `json:"slug"`
-	UpstreamBase string `json:"upstream_base"`
-	// Kind is "mirror" (the default, when omitted). "published" is refused:
-	// hosted packages belong to a hosted registry.
-	Kind string `json:"kind"`
-} //@name CreateRPMUpstreamRequest
-
-// IsValidRPMUpstreamSlug reports whether slug is safe to use as a
-// single URL path segment — same rule as IsValidAptUpstreamSlug/
-// IsValidComposerUpstreamSlug (deliberately duplicated a third time, not
-// shared: see internal/rpmupstream's package doc on the "extract a
-// shared package" follow-up this is now the named trigger for).
-func IsValidRPMUpstreamSlug(slug string) bool {
-	if slug == "" || len(slug) > 200 || slug == "." || slug == ".." {
-		return false
-	}
-	for _, r := range slug {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// IsValidRPMUpstreamBase reports whether raw looks like a safe RPM
-// repository base URL — same rule, and the same rationale, as
-// IsValidAptUpstreamBase.
-func IsValidRPMUpstreamBase(ctx context.Context, orgID, raw string) bool {
-	if raw == "" || len(raw) > 2000 {
-		return false
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return false
-	}
-	if u.Host == "" || u.User != nil {
-		return false
-	}
-	if !IsSafeUpstreamHost(ctx, orgID, u.Hostname()) {
-		return false
-	}
-	return true
-}
-
-// RPMUpstreamQuotaOK reports whether tenantID may configure one more RPM
-// upstream without exceeding tenant.MaxUpstreams — counted independently
-// of apt's/composer's/OCI's own upstream budgets, same reasoning as
-// AptUpstreamQuotaOK's doc. Writes a 403 quota_exceeded and returns false
-// if the tenant is already at its limit.
-func RPMUpstreamQuotaOK(c *gin.Context, deps Deps, tenantID string) bool {
-	ctx := c.Request.Context()
-	tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "tenant lookup")
-		return false
-	}
-	limit := tenant.MaxUpstreams
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, tenant.OrganizationID)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-		if limits.MaxUpstreams > 0 {
-			limit = limits.MaxUpstreams
-		}
-	}
-	if limit <= 0 {
-		return true
-	}
-
-	count, err := deps.RPMUpstreams.CountUpstreams(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "rpm upstream count")
-		return false
-	}
-	if count >= limit {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its rpm-upstream limit (%d)", limit))
-		return false
-	}
-	return true
-}
-
-// createRPMUpstreamHandler creates a tenant-configured yum/dnf
-// repository upstream — see internal/rpmupstream and
-// docs/rpm/README.md.
-//
-// @Summary		Create an rpm upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string					true	"Tenant ID"
-// @Param			body		body	createRPMUpstreamRequest	true	"RPM upstream"
-// @Success		201	{object}	rpmupstream.Upstream
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use for this tenant"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/slug/upstream_base"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/rpm-upstreams [post]
-func createRPMUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		var req createRPMUpstreamRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "required"})
-			return
-		}
-		if !IsValidRPMUpstreamSlug(req.Slug) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is required and must be a single URL path segment (letters, digits, -, _, ., no whitespace or /)",
-				FieldError{Field: "slug", Message: "required, single URL path segment"})
-			return
-		}
-		if !IsValidRPMUpstreamBase(c.Request.Context(), PrincipalFrom(c).OrganizationID, req.UpstreamBase) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_base must be an absolute http(s) URL with no embedded credentials",
-				FieldError{Field: "upstream_base", Message: "must be an absolute http(s) URL, no embedded credentials"})
-			return
-		}
-		kind := req.Kind
-		if kind == "" {
-			kind = rpmupstream.KindMirror
-		}
-		if kind == rpmupstream.KindPublished {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "packages are hosted in a hosted RPM registry, not in an upstream; create a registry of kind hosted instead",
-				FieldError{Field: "kind", Message: "\"published\" is no longer accepted; use a hosted registry"})
-			return
-		}
-		if kind != rpmupstream.KindMirror {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "kind must be \"mirror\"",
-				FieldError{Field: "kind", Message: "must be \"mirror\""})
-			return
-		}
-		if !RPMUpstreamQuotaOK(c, deps, tenantID) {
-			return
-		}
-
-		up, err := deps.RPMUpstreams.CreateUpstream(c.Request.Context(), tenantID, req.Name, req.Slug, req.UpstreamBase, kind)
-		if errors.Is(err, rpmupstream.ErrSlugTaken) {
-			WriteError(c, http.StatusConflict, CodeConflict, "slug already in use")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create rpm upstream")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionRPMUpstreamCreate)
-			event.Detail = fmt.Sprintf("slug=%s upstream_base=%s", req.Slug, req.UpstreamBase)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.JSON(http.StatusCreated, up)
-	}
-}
-
-// listRPMUpstreamsHandler lists a tenant's configured RPM upstreams.
-//
-// @Summary		List rpm upstreams
-// @Description	Requires the `read_only` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]rpmupstream.Upstream,meta=paginationMeta}
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/rpm-upstreams [get]
-func listRPMUpstreamsHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		limit, _ := strconv.Atoi(c.Query("limit"))
-		filter := rpmupstream.ListFilter{Cursor: c.Query("cursor"), Limit: limit}
-		page, err := deps.RPMUpstreams.ListUpstreams(c.Request.Context(), tenantID, filter)
-		if errors.Is(err, pagination.ErrInvalidCursor) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "list rpm upstreams")
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
-		})
-	}
-}
-
-// deleteRPMUpstreamHandler removes a tenant's configured RPM upstream,
-// and any credential configured for it — same shape as
-// deleteAptUpstreamHandler/deleteComposerUpstreamHandler.
-//
-// @Summary		Delete an rpm upstream
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			upstreams
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id		path	string	true	"Tenant ID"
-// @Param			upstream_id	path	string	true	"RPM upstream ID"
-// @Success		204	"no body"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id} [delete]
-func deleteRPMUpstreamHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-		upstreamID := c.Param("upstream_id")
-
-		if err := deps.RPMUpstreams.DeleteUpstream(c.Request.Context(), tenantID, upstreamID); err != nil {
-			WriteInternalError(c, err, "delete rpm upstream")
-			return
-		}
-		deleteOrphanedUpstreamCredential(c.Request.Context(), deps, tenantID, "rpm", upstreamID)
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionRPMUpstreamDelete)
-			event.Detail = "upstream_id=" + upstreamID
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
-				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
-	}
-}
-
 // createCredentialHandler upserts the tenant's credential for one
 // ecosystem (or, for docker/helm/apt/composer/rpm, one specific
 // tenant-configured upstream — see isMultiUpstreamEcosystem) — see
@@ -2402,13 +1583,13 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !credentialedEcosystems[req.Ecosystem] {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, apt, composer, rpm",
-				FieldError{Field: "ecosystem", Message: "must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, apt, composer, rpm"})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "ecosystem must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, rubygems",
+				FieldError{Field: "ecosystem", Message: "must be one of: npm, pypi, nuget, go, cargo, maven, docker, helm, rubygems"})
 			return
 		}
 		if isMultiUpstreamEcosystem(req.Ecosystem) == (req.UpstreamID == "") {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id is required for docker/helm/apt/composer/rpm and must be empty for every other ecosystem",
-				FieldError{Field: "upstream_id", Message: "required for docker/helm/apt/composer/rpm, must be empty otherwise"})
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id is required for docker/helm and must be empty for every other ecosystem",
+				FieldError{Field: "upstream_id", Message: "required for docker/helm, must be empty otherwise"})
 			return
 		}
 		if req.Scheme != "bearer" && req.Scheme != "basic" && req.Scheme != "raw" {
@@ -2432,23 +1613,8 @@ func createCredentialHandler(deps Deps) gin.HandlerFunc {
 		// shape every other ownership check in this file follows.
 		if isMultiUpstreamEcosystem(req.Ecosystem) {
 			ownErr := errUpstreamStoreUnavailable
-			switch req.Ecosystem {
-			case "apt":
-				if deps.AptUpstreams != nil {
-					_, ownErr = deps.AptUpstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
-				}
-			case "composer":
-				if deps.ComposerUpstreams != nil {
-					_, ownErr = deps.ComposerUpstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
-				}
-			case "rpm":
-				if deps.RPMUpstreams != nil {
-					_, ownErr = deps.RPMUpstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
-				}
-			default:
-				if deps.Upstreams != nil {
-					_, ownErr = deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
-				}
+			if deps.Upstreams != nil {
+				_, ownErr = deps.Upstreams.GetUpstream(c.Request.Context(), tenantID, req.UpstreamID)
 			}
 			if ownErr != nil {
 				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "upstream_id does not reference an existing upstream for this tenant",

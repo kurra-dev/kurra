@@ -21,14 +21,6 @@ Registries themselves (create, list, remove) are the shared registries API
 (`/registries`), with `"ecosystem":"composer"` and a `kind` of `mirror` or
 `hosted`.
 
-The earlier tenant upstream routes remain, but nothing serves them:
-
-| Method | Path | Permission | Notes |
-|---|---|---|---|
-| `POST` | `/composer-upstreams` | `upstreams:write` | `{"name","slug","upstream_base","kind"}`. `kind` is `"mirror"` (default); `"published"` is refused with 422, hosted packages belong to a hosted registry. |
-| `GET` | `/composer-upstreams` | `upstreams:read` | Lists the tenant's rows. |
-| `DELETE` | `/composer-upstreams/{upstreamID}` | `upstreams:write` | Drops the row. |
-
 ## Namespace admin API
 
 Under `/api/v1/tenants/{tenant_id}`, all needing `registries:admin` (shared with

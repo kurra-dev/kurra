@@ -16,11 +16,10 @@ is created like any other registry (`POST /registries`, `ecosystem: "apt"`,
 | `GET` | `/registries/{registryID}/apt/suites/{suite}/pending-release` | `apt_packages:write` | The `Release` file a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
 | `PUT` | `/registries/{registryID}/apt/suites/{suite}/pending-release/signature` | `apt_packages:write` | Upload the signatures of the pending `Release` (needs the hosted-registry license); see below. |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys the signatures are verified against. `POST /signing-keys/{keyID}/revoke` revokes one. Shared with every ecosystem. |
-| `POST` | `/apt-upstreams` | `member` | `{"name","slug","upstream_base"}`. A mirror upstream, served at `/apt/{slug}/`. `slug` must be a single URL path segment (letters, digits, `-`/`_`/`.`, no `/` or whitespace); 409 if already used by this tenant. `upstream_base` must be an absolute http(s) URL with no embedded userinfo (422 otherwise: configure a credential separately instead, see below). Counts against `Tenant.MaxUpstreams`. |
-| `GET` | `/apt-upstreams` | `read_only` | Lists the tenant's own apt upstreams. |
-| `DELETE` | `/apt-upstreams/{upstreamID}` | `admin` | Drops the row, then best-effort deletes any credential configured for it (`ecosystem:"apt"` + this `upstream_id`): logged, not fatal. Does not collect any cached content: a mirror's cache is just a cache. |
-| `POST` | `/credentials` | `admin` | `{"ecosystem":"apt","upstream_id":"<apt_upstreams.id>","scheme","secret"}`: see `internal/credential`. `upstream_id` is required, since a tenant can have more than one apt upstream. |
-| `GET`/`DELETE` | `/credentials[/{id}]` | `read_only`/`admin` | Shared with every ecosystem. |
+| `POST` | `/registries` | `registries:admin` | `{"ecosystem":"apt","kind":"mirror","slug","upstream_url","upstream_credential_id"}`. A mirror, served at `/apt/{slug}/`. `slug` must be a lowercase DNS label; 409 if already used by this tenant's apt registries. `upstream_url` must be an absolute http(s) URL with no embedded userinfo (422 otherwise: reference a credential instead, see below). |
+| `GET`/`PATCH`/`DELETE` | `/registries[/{registryID}]` | `upstreams:read`/`registries:admin` | Shared with every ecosystem. Removing a registry stops serving it at once; a mirror's cache is just a cache. |
+| `POST` | `/upstream-credentials` | `credentials:write` | `{"name","scheme","username","secret"}`: a shared credential that mirrors reference by `upstream_credential_id`. The secret is never returned. |
+| `GET`/`PATCH`/`DELETE` | `/upstream-credentials[/{id}]` | `credentials:read`/`credentials:write` | Shared with every ecosystem. |
 
 ### Registry settings
 
@@ -163,6 +162,5 @@ upstream throttles, and 502 when the upstream or the storage is unavailable,
 the registry's credential cannot be resolved (no request is made without it),
 the upstream refused kurra's credential, or by-hash bytes failed the check.
 
-A 404 ("registry not found" or "unknown apt upstream") is returned if `{slug}`
-matches neither one of the authenticated tenant's own apt registries nor one of
-its configured upstream rows.
+A 404 ("registry not found") is returned if `{slug}` does not match one of the
+authenticated tenant's own apt registries.

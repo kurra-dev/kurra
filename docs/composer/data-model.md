@@ -136,9 +136,3 @@ guardrail's cache fallback.
   token-addressed dist is keyed by its own host, a reference-addressed one by the
   registry's upstream host.
 
-## Leftover tenant upstream rows
-
-`composer_upstreams` (`internal/composerupstream`) predates registries and is no
-longer read by any route: a mirror is its registry row. Its admin routes remain,
-but `kind: "published"` rows can no longer be created and no row answers a
-request.

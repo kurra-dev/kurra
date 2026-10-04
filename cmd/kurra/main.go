@@ -100,9 +100,9 @@
 // @tag.name					apt
 // @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads, either proxied from a mirror registry's upstream or served from a hosted registry, which holds the `.deb` files a tenant uploaded and the indexes and Release files generated from them (signed by the tenant, never by kurra).
 // @tag.name					composer
-// @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a configured, tenant-specific Composer upstream.
+// @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					rpm
-// @tag.description			yum/dnf repository layout: `repodata/repomd.xml` and its indexed files, plus `.rpm` downloads, proxied from a configured, tenant-specific RPM upstream.
+// @tag.description			yum/dnf repository layout: `repodata/repomd.xml` and its indexed files, plus `.rpm` downloads, proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					rubygems
 // @tag.description			RubyGems compact-index protocol under `/rubygems/{slug}/`: `versions`, `names`, per-gem `info/{name}` and `.gem` downloads, served by a mirror of rubygems.org or a hosted registry, plus `gem push`, yank and un-yank on hosted registries.
 // @tag.name					helm-classic
@@ -152,7 +152,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/apthosted"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	aptpackagepg "github.com/kurra-dev/kurra/internal/aptpackage/postgres"
-	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/audit"
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -167,7 +166,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/composerhosted"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
-	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
@@ -220,7 +218,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rpmhosted"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
-	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
@@ -548,9 +545,6 @@ func main() {
 	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
 	upstreamStore := upstreampg.New(database)
-	aptUpstreamStore := aptupstreampg.New(database)
-	composerUpstreamStore := composerupstreampg.New(database)
-	rpmUpstreamStore := rpmupstreampg.New(database)
 	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
 	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
@@ -1546,9 +1540,6 @@ func main() {
 		Tenancy:               tenancyStore,
 		Org:                   orgStore,
 		Upstreams:             upstreamStore,
-		AptUpstreams:          aptUpstreamStore,
-		ComposerUpstreams:     composerUpstreamStore,
-		RPMUpstreams:          rpmUpstreamStore,
 		Credentials:           credentialStore,
 		UpstreamCredentials:   upstreamCredStore,
 		Registries:            registryStore,
