@@ -15587,8 +15587,15 @@ paths:
         repodata/{sha256}-{primary,filelists,other}.xml.gz files and
         Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
         with tenant signing nothing is served until the first signature is accepted.
-        A mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every
-        other repodata/ file and package file cache-through.
+        A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
+        file without a sha256 in its name (never cached for good, served stale when the
+        upstream is down), and serves repodata/{sha256}-* files (verified against the
+        name) and package files cache-through, stored under the registry's own prefix.
+        A package that a hosted registry of the organisation reserves, or the tenant has
+        ever hosted, is a 403, also when it is cached; the repository metadata is
+        passed through untouched, so a client that lists the package still gets the 403
+        when it downloads it. That covers the package's own name and any name it
+        provides or obsoletes.
       parameters:
       - description: Registry slug
         in: path
@@ -15609,16 +15616,27 @@ paths:
           description: invalid rpm path
           schema:
             type: string
+        "403":
+          description: package reserved by a hosted registry, or rpm disabled for
+            the tenant
+          schema:
+            type: string
         "404":
-          description: unknown registry or unrecognized route
+          description: unknown registry, unrecognized route, or the upstream has no
+            such file
           schema:
             type: string
         "405":
           description: HEAD on a mirror
           schema:
             type: string
+        "429":
+          description: the upstream is rate limiting kurra
+          schema:
+            type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, or its credential could not
+            be resolved
           schema:
             type: string
       security:
@@ -15634,8 +15652,15 @@ paths:
         repodata/{sha256}-{primary,filelists,other}.xml.gz files and
         Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
         with tenant signing nothing is served until the first signature is accepted.
-        A mirror live-proxies repodata/repomd.xml[.asc], never cached, and serves every
-        other repodata/ file and package file cache-through.
+        A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
+        file without a sha256 in its name (never cached for good, served stale when the
+        upstream is down), and serves repodata/{sha256}-* files (verified against the
+        name) and package files cache-through, stored under the registry's own prefix.
+        A package that a hosted registry of the organisation reserves, or the tenant has
+        ever hosted, is a 403, also when it is cached; the repository metadata is
+        passed through untouched, so a client that lists the package still gets the 403
+        when it downloads it. That covers the package's own name and any name it
+        provides or obsoletes.
       parameters:
       - description: Registry slug
         in: path
@@ -15656,16 +15681,27 @@ paths:
           description: invalid rpm path
           schema:
             type: string
+        "403":
+          description: package reserved by a hosted registry, or rpm disabled for
+            the tenant
+          schema:
+            type: string
         "404":
-          description: unknown registry or unrecognized route
+          description: unknown registry, unrecognized route, or the upstream has no
+            such file
           schema:
             type: string
         "405":
           description: HEAD on a mirror
           schema:
             type: string
+        "429":
+          description: the upstream is rate limiting kurra
+          schema:
+            type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, or its credential could not
+            be resolved
           schema:
             type: string
       security:
