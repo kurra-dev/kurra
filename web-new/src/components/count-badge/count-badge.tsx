@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 
 import {
-  countBadgeMessages,
+  useCountBadgeMessages,
   type CountBadgeMessages,
 } from "./count-badge.messages";
 import { countBadgeVariants, dotClasses } from "./count-badge.variants";
@@ -47,7 +47,7 @@ export function CountBadgeSkeleton() {
 
 /**
  * An integer after a label. Real text in the parent's accessible name: no role, no live region.
- * Attention (work waiting for review) carries the glyph, the number and "need review".
+ * Attention (items that need a person to look at them) carries the glyph, the number and "need attention".
  */
 export function CountBadge({
   count,
@@ -66,7 +66,7 @@ export function CountBadge({
       `CountBadge count must be a non-negative integer, got ${count}.`,
     );
   }
-  const msg = { ...countBadgeMessages, ...messages };
+  const msg = { ...useCountBadgeMessages(), ...messages };
   const own = useRef<HTMLSpanElement>(null);
   const mergedRef = useMergedRef(own, ref);
   const shown = useDelayedFlag(loading);
@@ -158,7 +158,7 @@ export function CountBadge({
             <TooltipContent>{exact}</TooltipContent>
           </Tooltip>
         ) : (
-          <span>{count}</span>
+          <span>{exact}</span>
         ))}
       {srText && (
         <>
