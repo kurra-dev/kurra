@@ -404,6 +404,127 @@ func validateRPMSettings(kind Kind, settings map[string]any) error {
 	return nil
 }
 
+// Settings of a hosted apt registry. signing is SettingSigning, as for RPM:
+// with tenant signing a generated Release file is served only once the tenant
+// uploads a signature of it.
+const (
+	// SettingAptArchitectures lists architectures every suite of the registry
+	// declares and gets an index for, even before a package of that
+	// architecture is listed in it. Without it a suite declares the
+	// architectures of the packages it lists, and architecture-independent
+	// ("all") packages have nowhere to be found by a client of another one.
+	SettingAptArchitectures = "architectures"
+	// SettingAptOrigin and SettingAptLabel are the Origin and Label fields of
+	// every Release file. They default to the registry's slug. apt asks for
+	// confirmation when they change, so they should stay the same.
+	SettingAptOrigin = "origin"
+	SettingAptLabel  = "label"
+	// SettingAptValidUntilDays gives every Release file a Valid-Until field
+	// that many days after its Date, so a repository that stops being
+	// re-signed stops being trusted by its clients. Unset, a Release file
+	// does not expire.
+	SettingAptValidUntilDays = "valid_until_days"
+)
+
+// Bounds of the apt settings.
+const (
+	MaxAptArchitectures     = 32
+	MaxAptValidUntilDays    = 365
+	maxAptOriginLabelLength = 100
+)
+
+var aptArchitecture = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// AptSigning is the signing mode in settings, none when unset.
+func AptSigning(settings map[string]any) string { return RPMSigning(settings) }
+
+// AptArchitectures is the declared architectures in settings, nil when unset.
+func AptArchitectures(settings map[string]any) []string {
+	var out []string
+	switch v := settings[SettingAptArchitectures].(type) {
+	case []string:
+		out = append(out, v...)
+	case []any:
+		for _, a := range v {
+			if s, ok := a.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// AptValidUntilDays is the Valid-Until period in settings, 0 when unset.
+func AptValidUntilDays(settings map[string]any) int {
+	n, _ := settingInt(settings[SettingAptValidUntilDays])
+	return n
+}
+
+// AptOriginLabel returns the Origin and Label of a hosted apt registry's
+// Release files.
+func AptOriginLabel(reg Registry) (origin, label string) {
+	origin, label = reg.Slug, reg.Slug
+	if s, _ := reg.Settings[SettingAptOrigin].(string); s != "" {
+		origin = s
+	}
+	if s, _ := reg.Settings[SettingAptLabel].(string); s != "" {
+		label = s
+	}
+	return origin, label
+}
+
+func validateAptSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		if kind != KindHosted {
+			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+		}
+		switch key {
+		case SettingSigning:
+			if m, ok := value.(string); !ok || (m != SigningNone && m != SigningTenant) {
+				return &SettingsError{Key: key, Message: "must be one of " + SigningNone + ", " + SigningTenant}
+			}
+		case SettingAptOrigin, SettingAptLabel:
+			s, ok := value.(string)
+			if !ok || s == "" || len(s) > maxAptOriginLabelLength || strings.ContainsAny(s, "\r\n") {
+				return &SettingsError{Key: key, Message: fmt.Sprintf("must be text of 1 to %d characters on one line", maxAptOriginLabelLength)}
+			}
+		case SettingAptValidUntilDays:
+			n, ok := settingInt(value)
+			if !ok || n < 1 || n > MaxAptValidUntilDays {
+				return &SettingsError{Key: key, Message: fmt.Sprintf("must be a whole number of days from 1 to %d", MaxAptValidUntilDays)}
+			}
+		case SettingAptArchitectures:
+			var list []string
+			switch v := value.(type) {
+			case []string:
+				list = v
+			case []any:
+				for _, a := range v {
+					s, ok := a.(string)
+					if !ok {
+						return &SettingsError{Key: key, Message: "must be a list of architecture names"}
+					}
+					list = append(list, s)
+				}
+			default:
+				return &SettingsError{Key: key, Message: "must be a list of architecture names"}
+			}
+			if len(list) > MaxAptArchitectures {
+				return &SettingsError{Key: key, Message: fmt.Sprintf("lists more than %d architectures", MaxAptArchitectures)}
+			}
+			for _, a := range list {
+				if !aptArchitecture.MatchString(a) || a == "all" || a == "source" || a == "any" {
+					return &SettingsError{Key: key, Message: "must be concrete architecture names such as amd64 or arm64"}
+				}
+			}
+		default:
+			return &SettingsError{Key: key, Message: "is not a setting of an apt registry; they are " + SettingSigning + ", " +
+				SettingAptArchitectures + ", " + SettingAptOrigin + ", " + SettingAptLabel + " and " + SettingAptValidUntilDays + " (hosted)"}
+		}
+	}
+	return nil
+}
+
 // SettingsError is a settings object the registry's ecosystem and kind do not
 // accept.
 type SettingsError struct {
@@ -427,6 +548,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 		return validateHelmSettings(kind, settings)
 	case RPM:
 		return validateRPMSettings(kind, settings)
+	case Apt:
+		return validateAptSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

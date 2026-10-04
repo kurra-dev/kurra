@@ -81,6 +81,11 @@ const (
 	// client-initiated push protocol either, and only some of a tenant's
 	// RPM upstreams may be Kind=="published".
 	PermissionRPMPackagesWrite Permission = "rpm_packages:write"
+	// PermissionAptPackagesWrite gates the admin-API endpoints of a hosted
+	// apt registry that publish: uploading a .deb and activating the
+	// tenant's signature of a Release file. apt has no push protocol either,
+	// so it follows the same resource:action naming.
+	PermissionAptPackagesWrite Permission = "apt_packages:write"
 	// PermissionProvenanceRead/Write gate SLSA/in-toto build-provenance
 	// verification for a tenant's self-produced artifacts
 	// (enterprise/provenance) — read is granted broadly (informational,
@@ -261,6 +266,7 @@ func AllPermissions() []Permission {
 		PermissionTerraformModulesWrite,
 		PermissionComposerPackagesWrite,
 		PermissionRPMPackagesWrite,
+		PermissionAptPackagesWrite,
 		PermissionProvenanceRead,
 		PermissionProvenanceWrite,
 		PermissionAuditRead,
