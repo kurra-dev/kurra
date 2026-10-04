@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -22,8 +23,10 @@ import {
 } from "@/components/settings-inheritance";
 import { StickyScope } from "@/components/sticky-regions";
 import { useToast } from "@/components/toast";
+import { useFormat } from "@/lib/i18n";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useOrgPolicySettings,
@@ -34,7 +37,7 @@ import {
 } from "../../lib/queries/policies";
 import { useEntitlements } from "../../lib/queries/shell";
 import type { SettingsMap } from "../../lib/types-policies";
-import { policiesMessages as t } from "./policies.messages";
+import { usePoliciesMessages } from "./policies.messages";
 import type { PoliciesSearch } from "./policies-state";
 import { organizationGroups, tenantGroups } from "./policy-groups";
 import {
@@ -62,15 +65,6 @@ type Pending = {
   resolve: (r: SettingsSaveResult) => void;
 };
 
-const reasonOf = (error: unknown) =>
-  error instanceof APIError
-    ? error.details?.length
-      ? error.details.map((d) => d.message).join(" ")
-      : error.message
-    : error instanceof Error && error.message
-      ? error.message
-      : "Try again.";
-
 const forbidden = (e: unknown) => e instanceof APIError && e.status === 403;
 
 /**
@@ -84,7 +78,17 @@ export function Policies({
   navigationBlocker,
 }: PoliciesProps) {
   const { me } = useAuth();
+  const t = usePoliciesMessages();
+  const format = useFormat();
+  const apiErrorCopy = useApiErrorCopy();
   const toast = useToast();
+  // Why a request failed, then the server's own field messages when it names them.
+  const reasonOf = (error: unknown) => {
+    const { reason, fields } = apiErrorCopy(error);
+    return fields?.length
+      ? `${reason} ${fields.map((f) => f.message).join(" ")}`
+      : reason;
+  };
   const orgID = me.organization.id;
   const tenantID = me.tenant.id;
   const has = (p: string) => me.permissions.includes(p);
@@ -106,7 +110,7 @@ export function Policies({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const orgSettings = useOrgPolicySettings(orgID, canReadOrg);
   const tenants = useOrgPolicyTenants(orgID, canReadTenants);
@@ -138,10 +142,10 @@ export function Policies({
   const groups: SettingGroup[] = useMemo(
     () =>
       level === "organization"
-        ? organizationGroups(states, withSources)
-        : tenantGroups(states, org, withSources),
+        ? organizationGroups(states, withSources, t)
+        : tenantGroups(states, org, withSources, t),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, states, withSources],
+    [level, states, withSources, t],
   );
 
   const labelOf = (id: string) =>
@@ -188,8 +192,10 @@ export function Policies({
       );
     }
     const result = applyTenantChanges(own, org, states, changes, {
-      belowFloor: t.belowFloor,
-      blockBelowQuarantine: t.blockBelowQuarantine,
+      belowFloor: (source, field, floor) =>
+        t.belowFloor(t.sourceName(source), field, t.severityLabel(floor)),
+      blockBelowQuarantine: (source) =>
+        t.blockBelowQuarantine(t.sourceName(source)),
     });
     if (!result.ok) return { ok: false, error: result.message };
     const run = persist(putTenant.mutateAsync, result.value);
@@ -216,6 +222,7 @@ export function Policies({
   else if (!rawKnown) unavailable = { reason: t.readOnlyNoRaw };
 
   const tenantCount = tenants.data?.length ?? 1;
+  const changedList = format.list(pending?.labels ?? []);
 
   return (
     <div data-slot="policies" className="flex min-w-0 flex-col gap-4 pb-24">
@@ -238,7 +245,9 @@ export function Policies({
         />
       ) : failed ? (
         <InlineAlert tone="error" insertion="dynamic">
-          <span>{t.loadFailed(reasonOf(failed.error))}</span>{" "}
+          <span>
+            {t.loadFailedTitle} {reasonOf(failed.error)}
+          </span>{" "}
           <Button onClick={() => void failed.refetch()}>{t.retry}</Button>
         </InlineAlert>
       ) : loading ? (
@@ -309,28 +318,38 @@ export function Policies({
             pending.resolve({ ok: false, error: t.notSaved });
             setPending(null);
           }}
-          title={pending.kind === "weaken" ? t.weakenTitle : t.orgTitle}
+          title={pending.kind === "weaken" ? t.looserTitle : t.orgTitle}
           scope={
             <Chip>
               {pending.kind === "weaken"
-                ? t.weakenScope(me.tenant.name)
+                ? t.looserScope(me.tenant.name)
                 : t.orgScope(me.organization.name)}
             </Chip>
           }
           effect={
             <>
-              {pending.kind === "weaken"
-                ? t.weakenEffect
-                : t.orgEffect(tenantCount)}{" "}
-              {t.changedHeading}{" "}
-              <ConfirmName className="font-semibold">
-                {t.changedList(pending.labels)}
-              </ConfirmName>
-              .
+              {pending.kind === "weaken" ? (
+                t.looserEffect
+              ) : (
+                <>
+                  {t.orgEffectApplies(tenantCount)} {t.orgEffectRules}{" "}
+                  {t.orgEffectAudit}
+                </>
+              )}{" "}
+              <Trans
+                id="policies.changed-settings"
+                comment="Lists the settings the person changed, in the confirmation. The placeholder is a list of setting names."
+              >
+                Settings you changed:{" "}
+                <ConfirmName className="font-semibold">
+                  {changedList}
+                </ConfirmName>
+                .
+              </Trans>
             </>
           }
           confirmLabel={
-            pending.kind === "weaken" ? t.weakenConfirm : t.orgConfirm
+            pending.kind === "weaken" ? t.looserConfirm : t.orgConfirm
           }
           target={{
             kind: "single",

@@ -1,112 +1,537 @@
-import { formatNumber } from "@/lib/i18n";
+import { useMemo } from "react";
+import { plural } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 
-// Copy for the Policies page. No literal text lives in the components.
-const plural = (n: number, one: string, many: string) =>
-  `${formatNumber(n)} ${n === 1 ? one : many}`;
+import {
+  ECOSYSTEM_NAMES,
+  type Ecosystem,
+} from "@/components/ecosystem-tile/ecosystem-tile.registry";
 
-export const policiesMessages = {
-  pageTitle: "Policies",
-  documentTitle: "Policies | kurra",
-  routeKey: "compliance/policies",
-  description:
-    "How this tenant decides what to let through: automatic quarantine and blocking from known vulnerabilities, and which ecosystems are reachable at all. The organization can set a minimum for every tenant.",
+import { NO_FLOOR, type SourceId } from "./policy-model";
 
-  levelLabel: "Policy scope",
-  levelTenant: "This tenant",
-  levelOrganization: "Organization",
+export type PoliciesMessages = ReturnType<typeof usePoliciesMessages>;
 
-  formTitle: "Enforcement policy",
-  tenantChip: (name: string) => `Tenant ${name}`,
-  organizationChip: (name: string) => `Organization ${name}`,
-  comparisonCaption: (name: string) => `Effective policy for ${name}`,
+/** All copy for the Policies page, in the active locale. */
+export function usePoliciesMessages() {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      pageTitle: t({
+        id: "policies.page-title",
+        message: "Policies",
+        comment:
+          "Heading of the page where a tenant or organization sets its advisory severity thresholds and which ecosystems can be used. Matches the navigation item.",
+      }),
+      documentTitle: t({
+        id: "policies.document-title",
+        message: "Policies | kurra",
+        comment: "Browser tab title. kurra is the product name.",
+      }),
+      routeKey: "compliance/policies",
+      description: t({
+        id: "policies.description",
+        message:
+          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks cover npm, Go, Cargo, Maven, NuGet and PyPI, not Docker, Helm, apt or Terraform.",
+        comment:
+          "Page description under the heading. Ecosystem names are product names and stay as written.",
+      }),
 
-  // Groups.
-  groupEcosystems: "Ecosystem access",
-  sourceGroup: (name: string, scope: string) => `${name} (${scope})`,
+      levelLabel: t({
+        id: "policies.level-label",
+        message: "Settings level",
+        comment:
+          "Accessible name of the switch that chooses between this tenant's settings and the organization's settings.",
+      }),
+      levelTenant: t({
+        id: "policies.level-tenant",
+        message: "This tenant",
+        comment:
+          "Option that shows the settings of the tenant the person is working in.",
+      }),
+      levelOrganization: t({
+        id: "policies.level-organization",
+        message: "Organization",
+        comment: "Option that shows the organization's settings.",
+      }),
 
-  // Rows.
-  enabledLabel: (source: string) => `${source}: auto-quarantine`,
-  enabledHelp:
-    "Check each pulled version against known advisories and quarantine or block it. Off means this source is not consulted.",
-  quarantineLabel: (source: string) => `${source}: Quarantine at`,
-  quarantineHelp:
-    "Versions with an advisory at this severity or worse are quarantined for review. Applies only while auto-quarantine is on.",
-  blockLabel: (source: string) => `${source}: Block at`,
-  blockHelp:
-    "Versions with an advisory at this severity or worse are blocked outright. Must be the same as or worse than Quarantine at.",
-  floorQuarantineLabel: (source: string) =>
-    `${source}: Quarantine at: lowest allowed`,
-  floorBlockLabel: (source: string) => `${source}: Block at: lowest allowed`,
-  inheritedReason: "Inherited from the organization. Choose Override to edit.",
-  lockedReason: "Set by the organization. It cannot be changed here.",
-  floorNote: (value: string) => `The organization sets a minimum of ${value}.`,
-  floorHelp:
-    "Tenants cannot choose a lower severity than this. A tenant's own lower value is raised to it. No minimum leaves tenants free.",
-  firstPullLabel: (source: string) => `${source}: block the first pull`,
-  firstPullHelp:
-    "A version with no stored verdict yet is held back until it has been checked, instead of being served first.",
-  failClosedLabel: (source: string) => `${source}: fail closed on check error`,
-  failClosedHelp:
-    "When the advisory check itself fails, refuse the pull instead of letting it through.",
-  ecosystemLabel: (eco: string) => `Allow ${eco}`,
-  ecosystemHelp: (eco: string) =>
-    `Off stops every pull of ${eco} through this tenant.`,
-  ecosystemOrgHelp: (eco: string) =>
-    `Off stops every pull of ${eco} in every tenant of the organization, and replaces each tenant's own list.`,
-  ecosystemAllowed: "Allowed",
-  ecosystemBlocked: "Blocked",
-  on: "On",
-  off: "Off",
+      formTitle: t({
+        id: "policies.form-title",
+        message: "Advisory checks and ecosystem access",
+        comment: "Heading of the settings form.",
+      }),
+      tenantChip: (name: string) =>
+        t({
+          id: "policies.tenant-chip",
+          message: `Tenant ${{ name }}`,
+          comment:
+            "Chip that says whose settings the form edits. The placeholder is a tenant name.",
+        }),
+      organizationChip: (name: string) =>
+        t({
+          id: "policies.organization-chip",
+          message: `Organization ${{ name }}`,
+          comment:
+            "Chip that says whose settings the form edits. The placeholder is an organization name.",
+        }),
+      comparisonCaption: (name: string) =>
+        t({
+          id: "policies.comparison-caption",
+          message: `Effective settings for ${{ name }}`,
+          comment:
+            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name.",
+        }),
 
-  // Reasons and states.
-  readOnlyNoWrite:
-    "Your role cannot change tenant policy. It needs the settings:write permission.",
-  readOnlyOrgNoWrite:
-    "Your role cannot change organization policy. It needs the org_settings:write permission.",
-  readOnlyNoRaw:
-    "This tenant's own values could not be read, so editing is off to avoid copying inherited values into the tenant.",
-  readOnlyViewing: "Read only: switch to this tenant to change its policy.",
-  orgUnreadable:
-    "Organization values are not visible to your role, so inherited minimums are not shown. The server still enforces them when you save.",
-  advisoryLockedTitle: "Vulnerability enforcement is not in your plan",
-  advisoryLockedDescription:
-    "Auto-quarantine from npm advisories and OSV.dev needs the advisory quarantine entitlement. Ecosystem access still applies.",
-  belowMinimum: "Below the organization's minimum.",
-  advisoryFeature: "Vulnerability enforcement",
-  advisoryLicenseNeed: "the advisory quarantine entitlement",
-  advisoryLockedAction: "See plans",
-  noPermissionTitle: "You cannot view policy",
-  noPermissionDescription:
-    "Viewing policy needs the settings:read permission on this tenant. Ask an organization owner to grant it.",
-  noPermissionAction: "Request access",
-  noPermissionReason:
-    "Ask an organization owner for the settings:read permission.",
-  loadFailedTitle: "Could not load policy",
-  loadFailed: (reason: string) => `Policy could not be loaded. ${reason}`,
-  retry: "Try again",
-  loading: "Loading policy",
+      groupEcosystems: t({
+        id: "policies.group-ecosystems",
+        message: "Ecosystem access",
+        comment:
+          "Heading of the group of switches that allow or turn off each ecosystem.",
+      }),
+      sourceGroup: (source: SourceId) =>
+        source === "npm"
+          ? t({
+              id: "policies.group-npm",
+              message: "npm advisories",
+              comment:
+                "Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.",
+            })
+          : t({
+              id: "policies.group-osv",
+              message: "OSV.dev advisories",
+              comment:
+                "Heading of the group of settings for the advisory check that uses OSV.dev advisories. OSV.dev is a product name.",
+            }),
+      sourceName: (source: SourceId) =>
+        source === "npm"
+          ? t({
+              id: "policies.source-npm",
+              message: "npm",
+              comment:
+                "Short name of the npm advisory source, used at the start of a setting label. Product name, keep as written.",
+            })
+          : t({
+              id: "policies.source-osv",
+              message: "OSV.dev",
+              comment:
+                "Short name of the OSV.dev advisory source, used at the start of a setting label. Product name, keep as written.",
+            }),
 
-  // Save, confirmation, errors.
-  saved: "Policy saved",
-  notSaved: "Not saved. Your changes are still here.",
-  saveFailed: (reason: string) => `The policy could not be saved. ${reason}`,
-  belowFloor: (label: string, floor: string) =>
-    `${label} cannot be lower than ${floor}: your organization requires it.`,
-  blockBelowQuarantine: (source: string) =>
-    `${source}: Block at must be the same as or worse than Quarantine at, otherwise it never applies.`,
-  resetFailed: (reason: string) => `Could not reset. ${reason}`,
+      enabledLabel: (source: string) =>
+        t({
+          id: "policies.enabled-label",
+          message: `${{ source }}: advisory check`,
+          comment:
+            "Label of the switch that turns an advisory check on or off. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      enabledHelp: (source: SourceId) =>
+        source === "npm"
+          ? t({
+              id: "policies.enabled-help-npm",
+              message:
+                "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn’t use npm advisories.",
+              comment: "Help text under the npm advisory check switch.",
+            })
+          : t({
+              id: "policies.enabled-help-osv",
+              message:
+                "Quarantines or blocks Cargo, Go, Maven, NuGet and PyPI versions that have an OSV.dev advisory at or above a threshold. PyPI is checked on first pull only.",
+              comment:
+                "Help text under the OSV.dev advisory check switch. Ecosystem names are product names.",
+            }),
+      quarantineLabel: (source: string) =>
+        t({
+          id: "policies.quarantine-label",
+          message: `${{ source }}: quarantine threshold`,
+          comment:
+            "Label of the severity threshold from which versions are quarantined. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      quarantineHelp: t({
+        id: "policies.quarantine-help",
+        message:
+          "A version with an advisory at this severity or higher is quarantined, and clients can’t install it. Applies only while the advisory check is on.",
+        comment: "Help text under the quarantine threshold.",
+      }),
+      blockLabel: (source: string) =>
+        t({
+          id: "policies.block-label",
+          message: `${{ source }}: block threshold`,
+          comment:
+            "Label of the severity threshold from which versions are blocked. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      blockHelp: t({
+        id: "policies.block-help",
+        message:
+          "A version with an advisory at this severity or higher is blocked. The block threshold can’t be lower than the quarantine threshold, or kurra ignores it.",
+        comment: "Help text under the block threshold.",
+      }),
+      floorQuarantineLabel: (source: string) =>
+        t({
+          id: "policies.floor-quarantine-label",
+          message: `${{ source }}: minimum quarantine threshold`,
+          comment:
+            "Label of the organization's lowest allowed quarantine threshold. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      floorBlockLabel: (source: string) =>
+        t({
+          id: "policies.floor-block-label",
+          message: `${{ source }}: minimum block threshold`,
+          comment:
+            "Label of the organization's lowest allowed block threshold. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      inheritedReason: t({
+        id: "policies.inherited-reason",
+        message: "Inherited from the organization. Choose Override to edit.",
+        comment:
+          "Why a value can't be edited yet. Override is the name of a button on the same row.",
+      }),
+      lockedReason: t({
+        id: "policies.locked-reason",
+        message: "The organization sets this value. A tenant can’t change it.",
+        comment: "Why a value can't be edited at all.",
+      }),
+      floorNote: (value: string) =>
+        t({
+          id: "policies.floor-note",
+          message: `The organization sets a minimum of ${{ value }}.`,
+          comment:
+            "Added to the help text of a threshold. The placeholder is a severity level, for example Moderate.",
+        }),
+      floorHelp: t({
+        id: "policies.floor-help",
+        message:
+          "Tenants can’t set a threshold lower than this minimum. A lower tenant threshold is raised to it.",
+        comment: "Help text under an organization minimum.",
+      }),
+      firstPullLabel: (source: string) =>
+        t({
+          id: "policies.first-pull-label",
+          message: `${{ source }}: check on first pull`,
+          comment:
+            "Label of the switch that checks advisories when a version is first requested. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      firstPullHelp: (source: SourceId) =>
+        source === "npm"
+          ? t({
+              id: "policies.first-pull-help-npm",
+              message:
+                "Checks a version’s npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on.",
+              comment: "Help text under the npm check on first pull switch.",
+            })
+          : t({
+              id: "policies.first-pull-help-osv",
+              message:
+                "Checks a version’s OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on.",
+              comment:
+                "Help text under the OSV.dev check on first pull switch.",
+            }),
+      failClosedLabel: (source: string) =>
+        t({
+          id: "policies.fail-closed-label",
+          message: `${{ source }}: fail closed on errors`,
+          comment:
+            "Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish. The placeholder is the advisory source, npm or OSV.dev.",
+        }),
+      failClosedHelp: t({
+        id: "policies.fail-closed-help",
+        message:
+          "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
+        comment: "Help text under the fail closed switch.",
+      }),
+      ecosystemName: (eco: string) => ECOSYSTEM_NAMES[eco as Ecosystem] ?? eco,
+      ecosystemLabel: (eco: string) =>
+        t({
+          id: "policies.ecosystem-label",
+          message: `${{ eco }} access`,
+          comment:
+            "Label of the switch that allows or turns off an ecosystem. The placeholder is an ecosystem name such as npm or PyPI.",
+        }),
+      ecosystemHelp: (eco: string) =>
+        t({
+          id: "policies.ecosystem-help",
+          message: `When off, kurra refuses every ${{ eco }} request through this tenant.`,
+          comment:
+            "Help text under an ecosystem switch at tenant level. The placeholder is an ecosystem name.",
+        }),
+      ecosystemOrgHelp: (eco: string) =>
+        t({
+          id: "policies.ecosystem-org-help",
+          message: `When off, kurra refuses every ${{ eco }} request in every tenant of the organization. This list replaces each tenant’s own list.`,
+          comment:
+            "Help text under an ecosystem switch at organization level. The placeholder is an ecosystem name.",
+        }),
+      ecosystemAllowed: t({
+        id: "policies.ecosystem-allowed",
+        message: "Allowed",
+        comment: "Value of an ecosystem that tenants can use.",
+      }),
+      ecosystemOff: t({
+        id: "policies.ecosystem-off",
+        message: "Turned off",
+        comment:
+          "Value of an ecosystem that is turned off, so requests for it are refused.",
+      }),
+      on: t({
+        id: "policies.on",
+        message: "On",
+        comment: "Value of a setting that is turned on.",
+      }),
+      off: t({
+        id: "policies.off",
+        message: "Off",
+        comment: "Value of a setting that is turned off.",
+      }),
 
-  weakenTitle: "Weaken enforcement?",
-  weakenEffect:
-    "These changes let more through or check less. They apply to this tenant as soon as they are saved, and are recorded in the audit log.",
-  weakenConfirm: "Save weaker policy",
-  weakenScope: (name: string) => `Tenant ${name}`,
-  weakenName: (name: string) => name,
-  orgTitle: "Change organization policy?",
-  orgEffect: (tenants: number) =>
-    `These values apply to ${plural(tenants, "tenant", "tenants")} as soon as they are saved, and override any tenant that set its own. The change is recorded in the audit log.`,
-  orgConfirm: "Save for all tenants",
-  orgScope: (name: string) => `Organization ${name}`,
-  changedList: (labels: readonly string[]) => labels.join(", "),
-  changedHeading: "Changing",
-} as const;
+      severityLabel: (value: string) => {
+        switch (value) {
+          case NO_FLOOR:
+            return t({
+              id: "policies.severity-none",
+              message: "No minimum",
+              comment:
+                "Option for an organization that sets no minimum threshold, so tenants can choose any.",
+            });
+          case "low":
+            return t({
+              id: "policies.severity-low",
+              message: "Low",
+              comment: "Advisory severity level.",
+            });
+          case "moderate":
+            return t({
+              id: "policies.severity-moderate",
+              message: "Moderate",
+              comment: "Advisory severity level.",
+            });
+          case "high":
+            return t({
+              id: "policies.severity-high",
+              message: "High",
+              comment: "Advisory severity level.",
+            });
+          case "critical":
+            return t({
+              id: "policies.severity-critical",
+              message: "Critical",
+              comment: "Advisory severity level.",
+            });
+          default:
+            return value;
+        }
+      },
+
+      readOnlyNoWrite: t({
+        id: "policies.read-only-no-write",
+        message:
+          "Changing tenant settings needs the settings:write permission.",
+        comment:
+          "Why the form can't be edited. settings:write is a permission key and stays as written.",
+      }),
+      readOnlyOrgNoWrite: t({
+        id: "policies.read-only-org-no-write",
+        message:
+          "Changing organization settings needs the org_settings:write permission.",
+        comment:
+          "Why the form can't be edited. org_settings:write is a permission key and stays as written.",
+      }),
+      readOnlyNoRaw: t({
+        id: "policies.read-only-no-raw",
+        message:
+          "This tenant’s own values can’t be read, so editing isn’t available. Saving could copy organization values into the tenant.",
+        comment: "Why the form can't be edited.",
+      }),
+      orgUnreadable: t({
+        id: "policies.org-unreadable",
+        message:
+          "Your role can’t view organization settings, so minimums aren’t shown. They still apply when you save.",
+        comment:
+          "Information shown above the form when the person can't read the organization's settings.",
+      }),
+      advisoryLockedTitle: t({
+        id: "policies.advisory-locked-title",
+        message: "Advisory checks aren’t in your plan",
+        comment:
+          "Heading of the locked state that replaces the advisory settings.",
+      }),
+      advisoryLockedDescription: t({
+        id: "policies.advisory-locked-description",
+        message:
+          "Without them, kurra doesn’t quarantine or block packages for advisories. Ecosystem access still applies.",
+        comment: "Body of the locked state for advisory checks.",
+      }),
+      belowMinimum: t({
+        id: "policies.below-minimum",
+        message: "This is lower than the organization’s minimum.",
+        comment:
+          "Why a severity option can't be chosen: it is lower than the organization's minimum threshold.",
+      }),
+      advisoryFeature: t({
+        id: "policies.advisory-feature",
+        message: "Advisory checks",
+        comment:
+          "Name of the locked feature, followed by the plan that includes it.",
+      }),
+      advisoryLicenseNeed: t({
+        id: "policies.advisory-license-need",
+        message: "Enterprise",
+        comment: "Name of the plan that includes advisory checks.",
+      }),
+      noPermissionTitle: t({
+        id: "policies.no-permission-title",
+        message: "You can’t view these settings",
+        comment: "Heading shown when the person lacks the read permission.",
+      }),
+      noPermissionDescription: t({
+        id: "policies.no-permission-description",
+        message:
+          "Viewing advisory and ecosystem settings needs the settings:read permission on this tenant. Ask an organization owner to grant it.",
+        comment:
+          "Body shown when the person lacks the read permission. settings:read is a permission key and stays as written.",
+      }),
+      noPermissionAction: t({
+        id: "policies.no-permission-action",
+        message: "Access required",
+        comment:
+          "Label of an unavailable button in the no-permission state. It doesn't send a request.",
+      }),
+      noPermissionReason: t({
+        id: "policies.no-permission-reason",
+        message: "Ask an organization owner for the settings:read permission.",
+        comment:
+          "Why the access button isn't available. settings:read is a permission key and stays as written.",
+      }),
+      loadFailedTitle: t({
+        id: "policies.load-failed-title",
+        message: "Couldn’t load settings.",
+        comment:
+          "First sentence of the error shown when the settings can't be loaded. The reason follows it.",
+      }),
+      retry: t({
+        id: "policies.retry",
+        message: "Try again",
+        comment: "Button that loads the settings again after an error.",
+      }),
+      loading: t({
+        id: "policies.loading",
+        message: "Loading settings",
+        comment: "Accessible name of the loading indicator.",
+      }),
+
+      saved: t({
+        id: "policies.saved",
+        message: "Settings saved",
+        comment: "Notification after the settings are saved.",
+      }),
+      notSaved: t({
+        id: "policies.not-saved",
+        message: "Not saved. Your changes are still here.",
+        comment:
+          "Shown when the person cancels the confirmation, so nothing was saved and the edits remain.",
+      }),
+      saveFailed: (reason: string) =>
+        t({
+          id: "policies.save-failed",
+          message: `Couldn’t save the settings. ${{ reason }}`,
+          comment:
+            "Error when saving fails. The placeholder is a sentence that explains why and what to do.",
+        }),
+      belowFloor: (
+        source: string,
+        field: "quarantine" | "block",
+        floor: string,
+      ) =>
+        field === "block"
+          ? t({
+              id: "policies.below-floor-block",
+              message: `The ${{ source }} block threshold can’t be lower than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or higher.`,
+              comment:
+                "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
+            })
+          : t({
+              id: "policies.below-floor-quarantine",
+              message: `The ${{ source }} quarantine threshold can’t be lower than the organization’s minimum of ${{ floor }}. Choose ${{ floor }} or higher.`,
+              comment:
+                "Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
+            }),
+      blockBelowQuarantine: (source: string) =>
+        t({
+          id: "policies.block-below-quarantine",
+          message: `The ${{ source }} block threshold can’t be lower than its quarantine threshold. Raise the block threshold, or lower the quarantine threshold.`,
+          comment:
+            "Error when the block threshold is lower than the quarantine threshold. The placeholder is the advisory source.",
+        }),
+      resetFailed: (reason: string) =>
+        t({
+          id: "policies.reset-failed",
+          message: `Couldn’t reset the setting. ${{ reason }}`,
+          comment:
+            "Error when a setting can't be reset to its inherited value. The placeholder is a sentence that explains why and what to do.",
+        }),
+
+      looserTitle: t({
+        id: "policies.looser-title",
+        message: "Save looser settings?",
+        comment:
+          "Title of the confirmation shown when a change lets more packages through or runs fewer checks.",
+      }),
+      looserEffect: t({
+        id: "policies.looser-effect",
+        message:
+          "These changes let more packages through or run fewer checks. They apply to this tenant as soon as you save, and the audit log records them. You can change them back later.",
+        comment: "Body of the looser settings confirmation.",
+      }),
+      looserConfirm: t({
+        id: "policies.looser-confirm",
+        message: "Save looser settings",
+        comment: "Confirm button of the looser settings confirmation.",
+      }),
+      looserScope: (name: string) =>
+        t({
+          id: "policies.looser-scope",
+          message: `Tenant ${{ name }}`,
+          comment:
+            "Chip in the confirmation that says which tenant is affected. The placeholder is a tenant name.",
+        }),
+      orgTitle: t({
+        id: "policies.org-title",
+        message: "Save organization settings?",
+        comment:
+          "Title of the confirmation shown before organization settings are saved.",
+      }),
+      orgEffectApplies: (tenants: number) =>
+        t({
+          id: "policies.org-effect-applies",
+          message: plural(tenants, {
+            one: "These settings apply to # tenant as soon as you save.",
+            other: "These settings apply to # tenants as soon as you save.",
+          }),
+          comment:
+            "First sentence of the organization confirmation. # is the number of tenants in the organization.",
+        }),
+      orgEffectRules: t({
+        id: "policies.org-effect-rules",
+        message:
+          "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant’s own list.",
+        comment:
+          "Second sentence of the organization confirmation. It explains how organization values affect tenant values.",
+      }),
+      orgEffectAudit: t({
+        id: "policies.org-effect-audit",
+        message: "The audit log records the change.",
+        comment: "Third sentence of the organization confirmation.",
+      }),
+      orgConfirm: t({
+        id: "policies.org-confirm",
+        message: "Save for all tenants",
+        comment: "Confirm button of the organization settings confirmation.",
+      }),
+      orgScope: (name: string) =>
+        t({
+          id: "policies.org-scope",
+          message: `Organization ${{ name }}`,
+          comment:
+            "Chip in the confirmation that says which organization is affected. The placeholder is an organization name.",
+        }),
+    }),
+    [t],
+  );
+}

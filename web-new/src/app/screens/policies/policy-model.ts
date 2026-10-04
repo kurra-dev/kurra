@@ -39,10 +39,10 @@ export const DEFAULT_BLOCK: Severity = "critical";
 /** The org-level value that means "no floor": the key is removed. */
 export const NO_FLOOR = "none";
 
+export type SourceId = "npm" | "osv";
+
 export interface SourceDef {
-  id: "npm" | "osv";
-  name: string;
-  scope: string;
+  id: SourceId;
   enabledKey: string;
   quarantineKey: string;
   blockKey: string;
@@ -53,8 +53,6 @@ export interface SourceDef {
 export const SOURCES: readonly SourceDef[] = [
   {
     id: "npm",
-    name: "npm advisories",
-    scope: "registry.npmjs.org's own advisory feed",
     enabledKey: "npm_advisory_quarantine_enabled",
     quarantineKey: "npm_advisory_quarantine_severity",
     blockKey: "npm_advisory_block_severity",
@@ -63,8 +61,6 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "osv",
-    name: "OSV.dev",
-    scope: "Cargo, Go, Maven and NuGet",
     enabledKey: "osv_quarantine_enabled",
     quarantineKey: "osv_quarantine_severity",
     blockKey: "osv_block_severity",
@@ -212,13 +208,13 @@ const savedValue = (s: SettingState): SettingValue =>
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface PolicyMessages {
-  belowFloor: (label: string, floor: string) => string;
-  blockBelowQuarantine: (source: string) => string;
+  belowFloor: (
+    source: SourceId,
+    field: "quarantine" | "block",
+    floor: Severity,
+  ) => string;
+  blockBelowQuarantine: (source: SourceId) => string;
 }
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const severityLabel = (v: SettingValue) =>
-  v === NO_FLOOR ? "No minimum" : cap(String(v));
 
 /**
  * The tenant's next own map. Turning a source on also writes both thresholds when the tenant has none, so what the
@@ -262,7 +258,8 @@ export function applyTenantChanges(
         return {
           ok: false,
           message: m.belowFloor(
-            `${s.name}: ${f === "block" ? "Block at" : "Quarantine at"}`,
+            s.id,
+            f === "block" ? "block" : "quarantine",
             floor,
           ),
         };
@@ -279,7 +276,7 @@ export function applyTenantChanges(
         shown("quarantine");
       const b = floorMerge(org[s.blockKey], next[s.blockKey]) ?? shown("block");
       if (q && b && RANK[b] < RANK[q]) {
-        return { ok: false, message: m.blockBelowQuarantine(s.name) };
+        return { ok: false, message: m.blockBelowQuarantine(s.id) };
       }
     }
   }
