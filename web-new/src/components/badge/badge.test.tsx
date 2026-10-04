@@ -1,14 +1,27 @@
-import { createRef } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 // eslint-disable-next-line kurra/verdict-glyph-scope -- V7 feeds a verdict glyph to prove the warning
 import { Icon, VerdictIcon } from "@/components/icon";
 import { resetWarnOnce } from "@/hooks/dev";
-import { axe } from "@/test/render";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
+import { axe, renderWithProviders } from "@/test/render";
 
-import { Badge, BadgeGroup, badgeMessages, badgeVariants } from "./index";
+import { Badge, BadgeGroup, badgeVariants } from "./index";
+
+// The badge reads its copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -141,7 +154,7 @@ describe("Badge", () => {
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(badge(container).className).toMatch(/\bw-12\b/);
     expect(badge(container).className).toMatch(/\bh-5\b/);
-    expect(screen.getByText(badgeMessages.loadingLabel)).toHaveClass("sr-only");
+    expect(screen.getByText("Loading badge")).toHaveClass("sr-only");
     rerender(<Badge>Mirror</Badge>);
     advance(499);
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
@@ -221,5 +234,17 @@ describe("Badge", () => {
 
   it("V11 G-07: high contrast draws the border through pill-border on neutral", () => {
     expect(badgeVariants({ variant: "neutral" })).toContain("pill-border");
+  });
+
+  it("CC-36: the loading text comes from the catalog", async () => {
+    vi.useRealTimers();
+    const { container } = renderWithProviders(<Badge loading>Fixture</Badge>, {
+      locale: "en-XA",
+    });
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull(),
+    );
+    expect(untranslatedText(container)).toEqual([]);
+    expect(container.querySelector(".sr-only")).not.toBeNull();
   });
 });
