@@ -5,13 +5,9 @@ Validates kurra's apt (Debian repository format) pull-through cache
 upstream admin API (`internal/aptupstream`). See
 [docs/apt/README.md](../../docs/apt/README.md) for the full design.
 
-**Caveat**: no real `apt-get`/`apt` client is installed in this
-environment — this fixture has *never* been run against a real one. The
-Basic-auth scheme (`withAptAuth`) is a high-confidence inference from
-Debian's own `apt_auth.conf(5)` docs, same unverified-but-well-established
-posture as `tests/maven/README.md`'s own caveat. Everything below has
-been verified with curl, against a real running kurra and directly
-against `deb.debian.org` to confirm the wire format matches.
+The curl walkthrough below is a manual check against a configured upstream.
+The checks with a real `apt-get` (Debian 12 and 13 containers) live with the
+code, see "Real-client checks" below.
 
 Unlike every fixed-upstream ecosystem's own test folder, apt has no
 single default upstream to mirror — a tenant must configure at least one
@@ -153,13 +149,32 @@ containers run `apt-get update`, `install` and an upgrade against a
 registry served on all interfaces, and skip when docker or the
 `debian:bookworm-slim`/`debian:trixie-slim` images are missing locally.
 
+## Real-client checks of mirrors
+
+`internal/apthosted/apt_mirror_client_test.go` and `apt_mirror_pin_test.go`
+run real apt (Debian 12 and 13 containers) against a mirror of a tenant-signed
+registry and against a flat repository, and skip when docker or the
+`debian:bookworm-slim`/`debian:trixie-slim` images are missing locally:
+
+- `update`, `install` and the by-hash fetch through the mirror, with the
+  tenant's signature verifying on the relayed `InRelease`, the files cached
+  under the mirror's prefix, and a second client updating and installing
+  while the upstream is down (stale `InRelease`, cached index and package);
+- a package the deny list covers: `update` works, `install` aborts with exit
+  status 100 on the 403 (apt's own words are in the test log), another package
+  installs on its own, and the denied package is never stored;
+- a flat repository (`deb [trusted=yes] http://.../apt/flat/ ./`): apt asks for
+  `./InRelease`, `./Release`, `./Packages` and `./{package}.deb`, and installs;
+- pinning: unpinned, apt picks the mirror's higher version of a reserved name
+  and aborts on the 403; with `Pin: release o=<hosted origin>` at priority 1001
+  it installs the hosted package and never asks the mirror.
+
 ## Known simplifications
 
-- **Binary packages only** — `Sources` (source-package indices) isn't
-  served.
-- No `Contents-*`, `Translation-*`, or `*.pdiff` incremental-patch
-  support — a request for one of these gets a live 404 relay; real apt
-  clients correctly fall back to the full `Packages` file, so this is a
+- **Binary packages only for hosted registries** — `Sources` (source-package
+  indices) isn't generated. A mirror relays its upstream's.
+- A hosted registry serves no `Contents-*`, `Translation-*` or `*.pdiff` files;
+  real apt clients fall back to the full `Packages` file, so this is a
   performance gap, not a correctness one.
 - Slug uniqueness is per-tenant, not global — two different tenants can
   both use the slug `"debian"` without colliding (unlike Docker/OCI's

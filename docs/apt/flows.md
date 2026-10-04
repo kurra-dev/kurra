@@ -92,28 +92,36 @@ sequenceDiagram
     participant CG as kurra
     participant TS as auth.TokenStore
     participant GW as cache.Gateway
-    participant Up as deb.debian.org (or any configured upstream)
+    participant Up as deb.debian.org (or any upstream)
 
     Apt->>CG: GET /apt/debian/dists/bookworm/InRelease (Basic x:<token>)
     CG->>TS: VerifyToken(password)
     TS-->>CG: Principal
-    CG->>CG: resolve the slug: a registry of the tenant, else a configured upstream
-    CG->>CG: apt.New(upstream base) — adapter built fresh, per request
-    CG->>GW: FetchMetadataLive(artifact, adapter)
-    GW->>Up: GET /dists/bookworm/InRelease
-    Up-->>GW: InRelease bytes (PGP clearsigned)
+    CG->>CG: resolve the slug to the tenant's mirror registry
+    CG->>CG: apt.NewForUpstream(registry's upstream_url) — adapter built per request
+    CG->>GW: FetchMetadataLiveThrottled(artifact, adapter)
+    alt the upstream is backing off (429 / 503 seen)
+        GW-->>CG: the last copy, marked stale, or the throttle error
+    else
+        GW->>Up: GET /dists/bookworm/InRelease (registry's credential)
+        alt answers
+            Up-->>GW: InRelease bytes (PGP clearsigned)
+        else fails or throttles
+            GW-->>CG: the last copy, marked stale, else 502 / 429 with Retry-After
+        end
+    end
     GW-->>CG: bytes, relayed verbatim — no cache write
-    CG-->>Apt: 200
+    CG-->>Apt: 200 (ETag of the bytes; HEAD, If-None-Match and Range answered)
 ```
 
-`dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz]` follows the
-identical shape: same `FetchMetadataLive` call, ETag-conditional against
-upstream on a second request. Neither this nor `InRelease`/`Release`/
-`Release.gpg` ever reach `storage.Store`: `FetchMetadataLive`'s own in-memory
-ETag-revalidation cache only saves bandwidth to upstream, it isn't a durable
-cache the way a pool file's is.
+`dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz]` and every other
+file of `dists/` that is not by-hash follow the identical shape. None of them
+reach `storage.Store`: the gateway's in-memory copy (bounded in bytes) only
+saves bandwidth to the upstream and gives the stale copy, it isn't a durable
+cache the way a pool file's is. A credential that is configured but cannot be
+resolved is a 502 before any request is made.
 
-## Mirror: by-hash / pool, cache-through and immutable once published
+## Mirror: by-hash, cache-through and verified
 
 ```mermaid
 sequenceDiagram
@@ -122,23 +130,59 @@ sequenceDiagram
     participant GW as cache.Gateway
     participant Up as deb.debian.org
 
-    Apt->>CG: GET /apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
-    CG->>CG: resolve the slug, aptParsePoolFilename -> name "hello", version "2.10-3"
-    CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+    Apt->>CG: GET /apt/debian/dists/bookworm/main/binary-amd64/by-hash/SHA256/{hash}
+    CG->>CG: resolve the slug; the digest in the path becomes the expected checksum
+    CG->>GW: FetchWithAdapterAndMode(artifact with ExpectedSHA256, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
-        opt a credential is configured for the upstream or mirror registry
-            GW->>GW: attach credential.Resolved
+        GW->>Up: GET /dists/bookworm/main/binary-amd64/by-hash/SHA256/{hash}
+        Up-->>GW: bytes
+        alt bytes hash to {hash}
+            GW->>GW: write to the registry's prefix
+        else
+            GW->>GW: delete what was written, answer 502
         end
-        GW->>Up: GET /pool/main/h/hello/hello_2.10-3_amd64.deb
-        Up-->>GW: .deb bytes
-        GW->>GW: write to storage
     end
+    CG-->>Apt: 200 bytes
+```
+
+## Mirror: pool, cache-through after the deny check
+
+```mermaid
+sequenceDiagram
+    participant Apt as apt / curl
+    participant CG as kurra
+    participant DN as reservations.Denier
+    participant GW as cache.Gateway
+    participant Up as deb.debian.org
+
+    Apt->>CG: GET /apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
+    CG->>CG: resolve the slug, PackageFilename -> name "hello", version "2.10-3"
+    CG->>DN: is "hello" denied for this tenant?
+    DN-->>CG: no (denied: 403, nothing fetched)
+    CG->>DN: any name denied at all?
+    alt nothing is denied
+        CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+    else something is denied and the package is cached
+        CG->>GW: fetch (a hit); read the control file from the first bytes
+        CG->>CG: Package or Provides denied? 403 : serve
+    else something is denied and the package is not cached
+        CG->>Up: GET the package, read the control file, drop the connection
+        CG->>CG: Package or Provides denied? 403, nothing stored : fetch and cache
+    end
+    GW-->>CG: bytes (from storage, or fetched and written to the registry's prefix)
     CG-->>Apt: 200 .deb bytes
     CG->>CG: record usage
 ```
 
-`dists/.../by-hash/{algo}/{hash}` follows this exact same cache-through shape:
-the only difference from a pool file is that `Name`/`Version` stay empty (an
-index file has no package name).
+A flat repository's `./` is cleaned off the path before any of this, and a
+file that is not one of the shapes above is a 404 without touching the
+upstream.
+
+## Mirror: eviction
+
+A periodic job (`internal/registries/cacheprune`) lists the catalog rows of
+cached apt files under mirror registries that nobody has fetched since the
+cutoff (by-hash files sooner than packages), deletes each stored object, and
+then forgets its row. Hosted registries are never listed.

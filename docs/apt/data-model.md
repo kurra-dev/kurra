@@ -135,6 +135,10 @@ generalization of it. The two structural differences from `oci_upstreams`:
 
 A mirror *registry* (`registries` row of kind `mirror`) has no table of its
 own: its upstream URL and credential reference are columns of `registries`.
+What a mirror caches is tracked in `cached_artifacts` (one row per stored file,
+with its last access), which the eviction job reads through the index on
+`(ecosystem, last_accessed_at)`; only rows whose storage key lies under a
+mirror registry's prefix are ever evicted.
 
 Cached bytes live in `storage.Store`, keyed by
 `registry.Artifact{Ecosystem:"apt", UpstreamID or RegistryID, Name:<pkg, if
