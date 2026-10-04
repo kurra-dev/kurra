@@ -5,4 +5,4 @@ export type {
   EmptyStateMessages,
 } from "./empty-state";
 export { emptyStateVariants } from "./empty-state.variants";
-export { emptyStateMessages } from "./empty-state.messages";
+export { useEmptyStateMessages } from "./empty-state.messages";
