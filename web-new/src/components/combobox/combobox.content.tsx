@@ -97,6 +97,7 @@ export function ComboboxStatus({
 tag(ComboboxStatus, "status");
 
 function Rows({ children }: { children: ReactNode }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxContent");
   const { messages } = ctx;
   const sheet = useAnchoredOverlay().presentation === "sheet";
@@ -205,6 +206,7 @@ export function ComboboxContent({
 }: ComboboxContentProps & {
   onOpenAutoFocus?: (event: Event) => void;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxContent");
   const overlay = useAnchoredOverlay();
   const sheet = overlay.presentation === "sheet";

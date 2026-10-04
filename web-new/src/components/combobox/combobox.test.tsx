@@ -22,6 +22,7 @@ import {
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -288,11 +289,11 @@ describe("Combobox", () => {
     const { rerender, container } = renderWithProviders(ui("loading"));
     const field = container.querySelector('[data-slot="combobox-field"]')!;
     act(() => vi.advanceTimersByTime(299));
-    expect(screen.queryByText("Searching")).toBeNull();
+    expect(screen.queryByText("Loading results")).toBeNull();
     expect(field).not.toHaveAttribute("data-loading");
     expect(optionNames()).toContain("npm");
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText("Searching")).toBeInTheDocument();
+    expect(screen.getByText("Loading results")).toBeInTheDocument();
     expect(field).toHaveAttribute("data-loading");
     expect(listbox()).toHaveAttribute("aria-busy", "true");
     expect(optionNames()).toContain("npm");
@@ -300,10 +301,10 @@ describe("Combobox", () => {
     act(() => vi.advanceTimersByTime(100));
     rerender(ui("ready"));
     act(() => vi.advanceTimersByTime(399));
-    expect(screen.getByText("Searching")).toBeInTheDocument();
+    expect(screen.getByText("Loading results")).toBeInTheDocument();
     expect(optionNames()).toContain("npm");
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByText("Searching")).toBeNull();
+    expect(screen.queryByText("Loading results")).toBeNull();
     expect(field).not.toHaveAttribute("data-loading");
   });
 
@@ -322,7 +323,7 @@ describe("Combobox", () => {
     act(() => vi.advanceTimersByTime(200));
     rerender(ui("ready"));
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.queryByText("Searching")).toBeNull();
+    expect(screen.queryByText("Loading results")).toBeNull();
   });
 
   it("V6 [CMB-04] an initial remote load shows skeleton rows after 300 ms", () => {
@@ -343,7 +344,7 @@ describe("Combobox", () => {
     expect(
       document.querySelector('[data-slot="skeleton-list-rows"]'),
     ).toBeInTheDocument();
-    expect(screen.getByText("Searching")).toBeInTheDocument();
+    expect(screen.getByText("Loading results")).toBeInTheDocument();
     expect(container).toBeInTheDocument();
   });
 
@@ -440,6 +441,22 @@ describe("Combobox", () => {
     expect(options()).toHaveLength(0);
   });
 
+  it("V9 [CC-36] the clear button and the empty row come from the catalog", async () => {
+    const { user } = renderWithProviders(<Ecosystems />, { locale: "en-XA" });
+    await user.click(await screen.findByRole("combobox"));
+    await user.keyboard("zzz");
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="combobox-empty"]')).not.toBe(
+        null,
+      ),
+    );
+    expect(
+      untranslatedText(document.body, {
+        allow: ["Ecosystem", "Search ecosystems"],
+      }),
+    ).toEqual([]);
+  });
+
   it("V9 [CMB-06] a ready remote list with no items still renders the empty row", async () => {
     const { user } = renderWithProviders(
       <Ecosystems
@@ -464,7 +481,7 @@ describe("Combobox", () => {
     );
     expect(screen.getByText("Could not load tenants.")).toBeInTheDocument();
     expect(options()).toHaveLength(0);
-    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(
       document.querySelector('[data-slot="combobox-error"] svg'),
@@ -750,7 +767,9 @@ describe("Combobox", () => {
     await openWithArrow(user);
     expect(options()).toHaveLength(MAX_ITEMS);
     expect(
-      screen.getByText("Showing 50 of 1,240. Keep typing to narrow."),
+      screen.getByText(
+        "Showing 50 of 1,240. Keep typing to narrow the results.",
+      ),
     ).toBeInTheDocument();
     expect(warned("at most 50 options")).toBe(true);
   });
@@ -836,10 +855,13 @@ describe("Combobox", () => {
     fireEvent.change(input(), { target: { value: "nonsense" } });
     act(() => input().focus());
     act(() => screen.getByRole("button", { name: "After" }).focus());
-    expect(spy).toHaveBeenLastCalledWith("Choose a value from the list", {
-      politeness: "polite",
-      key: "combobox:revert",
-    });
+    expect(spy).toHaveBeenLastCalledWith(
+      "That text doesn’t match an option. Choose a value from the list.",
+      {
+        politeness: "polite",
+        key: "combobox:revert",
+      },
+    );
     expect(onRevert).toHaveBeenCalledWith("nonsense");
   });
 

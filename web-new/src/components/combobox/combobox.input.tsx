@@ -29,6 +29,7 @@ function InputElement({
   "aria-describedby": describedByProp,
   ...native
 }: ComboboxInputProps & { mode: Mode }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxInput");
   const field = useFieldContext();
   const overlay = useAnchoredOverlay();
@@ -223,6 +224,7 @@ export function ComboboxInput(props: ComboboxInputProps) {
 
 /** The search input inside the sheet (narrow containers and touch). */
 export function SheetSearch() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("SheetSearch");
   return (
     <div

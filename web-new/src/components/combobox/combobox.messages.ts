@@ -1,4 +1,8 @@
-import { formatNumber } from "@/lib/i18n";
+import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
+import { plural } from "@lingui/core/macro";
+
+import { useFormat } from "@/lib/i18n";
 
 export type ComboboxMessages = {
   clearLabel: (fieldName: string) => string;
@@ -13,18 +17,78 @@ export type ComboboxMessages = {
   recentLabel: string;
 };
 
-const count = (n: number) => formatNumber(n);
-
-export const comboboxMessages: ComboboxMessages = {
-  clearLabel: (fieldName) => `Clear ${fieldName}`,
-  searchingRow: "Searching",
-  noResults: (query) => `No results for “${query}”`,
-  errorRetryLabel: "Retry",
-  showingCount: (shown, total) =>
-    `Showing ${count(shown)} of ${count(total)}. Keep typing to narrow.`,
-  resultsAnnouncement: (n) => (n === 1 ? "1 result" : `${count(n)} results`),
-  noResultsAnnouncement: "No results",
-  selectedAnnouncement: (label) => `${label} selected`,
-  revertedAnnouncement: "Choose a value from the list",
-  recentLabel: "Recent",
-};
+/** Default copy in the active locale. Callers override single entries through the `messages` prop. */
+export function useComboboxMessages(): ComboboxMessages {
+  const { t } = useLingui();
+  const format = useFormat();
+  return useMemo(
+    () => ({
+      clearLabel: (fieldName) =>
+        t({
+          id: "combobox.clear-label",
+          message: `Clear ${{ fieldName }}`,
+          comment:
+            "Accessible name of the button that empties a search field. Clear is a verb. The field name is the field label, for example Package.",
+        }),
+      searchingRow: t({
+        id: "combobox.searching-row",
+        message: "Loading results",
+        comment:
+          "Shown in the list while more search results are being fetched.",
+      }),
+      noResults: (query) =>
+        t({
+          id: "combobox.no-results",
+          message: `No results for “${{ query }}”`,
+          comment:
+            "Shown in the list when nothing matches what was typed. The query is the typed text.",
+        }),
+      errorRetryLabel: t({
+        id: "combobox.error-retry-label",
+        message: "Try again",
+        comment:
+          "Button next to the message shown when the search results couldn't be loaded.",
+      }),
+      showingCount: (shown, total) =>
+        t({
+          id: "combobox.showing-count",
+          message: `Showing ${{ shown: format.number(shown) }} of ${{ total: format.number(total) }}. Keep typing to narrow the results.`,
+          comment:
+            "Shown at the end of the list when only part of the matches is listed. Shown is how many are listed, total is how many match.",
+        }),
+      resultsAnnouncement: (count) =>
+        t({
+          id: "combobox.results-announcement",
+          message: plural(count, { one: "# result", other: "# results" }),
+          comment:
+            "Announced to screen readers after a search: how many results are listed.",
+        }),
+      noResultsAnnouncement: t({
+        id: "combobox.no-results-announcement",
+        message: "No results",
+        comment: "Announced to screen readers when a search finds nothing.",
+      }),
+      selectedAnnouncement: (label) =>
+        t({
+          id: "combobox.selected-announcement",
+          message: `${{ label }} selected`,
+          comment:
+            "Announced to screen readers after an option is chosen. The label is the option name.",
+        }),
+      revertedAnnouncement: t({
+        id: "combobox.reverted-announcement",
+        message:
+          "That text doesn’t match an option. Choose a value from the list.",
+        comment:
+          "Announced to screen readers when typed text that isn't an option is replaced by the previous value.",
+      }),
+      recentLabel: t({
+        id: "combobox.recent-label",
+        message: "Recent",
+        comment:
+          "Heading of the group of recently chosen options at the start of the list.",
+      }),
+    }),
+    [t, format],
+  );
+}

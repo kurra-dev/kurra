@@ -17,7 +17,6 @@ import {
   ComboboxError,
   ComboboxEmpty,
   ComboboxStatus,
-  comboboxMessages,
 } from "./index";
 import { EcosystemScene, LongScene, RemoteScene } from "./combobox.demo";
 import { ItemBody } from "./combobox.item";
@@ -186,7 +185,7 @@ export const states = defineStates([
         <Wrap label="Tenant">
           <Box {...tenant} query="plat" value="platform-security" />
           <Pop>
-            <div className={headingClass}>{comboboxMessages.recentLabel}</div>
+            <div className={headingClass}>Recent</div>
             <Row
               highlighted
               mono
@@ -225,7 +224,7 @@ export const states = defineStates([
               secondary="npm"
             />
             <Row mono query="lodash" label="lodash.merge" secondary="npm" />
-            <ComboboxLoading>{comboboxMessages.searchingRow}</ComboboxLoading>
+            <ComboboxLoading>Loading results</ComboboxLoading>
           </Pop>
         </Wrap>
       </HoldReady>
@@ -245,7 +244,7 @@ export const states = defineStates([
             <Row mono query="re" label="requests" secondary="PyPI" />
             <Row mono query="re" label="regex" secondary="Go" />
             <ComboboxStatus>
-              {comboboxMessages.showingCount(50, 1240)}
+              Showing 50 of 1,240. Keep typing to narrow the results.
             </ComboboxStatus>
           </Pop>
         </Wrap>
@@ -283,7 +282,7 @@ export const states = defineStates([
             <ComboboxError>
               <span>Could not load tenants.</span>
               <button type="button" className={retryClass}>
-                {comboboxMessages.errorRetryLabel}
+                Try again
               </button>
             </ComboboxError>
           </Pop>
