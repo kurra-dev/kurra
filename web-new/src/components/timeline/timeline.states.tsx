@@ -17,7 +17,7 @@ export const specimenEvents: TimelineEvent[] = [
     id: "1",
     time: "2026-09-29T11:02:00Z",
     actor: { kind: "person", name: "Ana Ruiz" },
-    verb: "approved",
+    verb: "allowed",
     object: "lodash-es 4.17.22",
     verdict: "allowed",
   },
@@ -83,7 +83,7 @@ function SpecimenFrames({ children }: { children: ReactNode }) {
   );
 }
 
-const ARIA = "Verdict changes for lodash-es";
+const ARIA = "Decision changes for lodash-es";
 
 // A full page of 25 events for the browser cases (widths, focus, touch, forced colors).
 export const pageOf25: TimelineEvent[] = Array.from({ length: 25 }, (_, i) => {
@@ -94,7 +94,7 @@ export const pageOf25: TimelineEvent[] = Array.from({ length: 25 }, (_, i) => {
         id: `e${i}`,
         time,
         actor: { kind: "person", name: "Ana Ruiz" },
-        verb: verdict === "blocked" ? "blocked" : "approved",
+        verb: verdict === "blocked" ? "blocked" : "allowed",
         object: `lodash-es 4.17.${i}`,
         verdict,
         ...(i % 4 === 0 ? { details: "Held by a Policies rule" } : {}),
