@@ -11,6 +11,7 @@ import {
 import { IconButton } from "@/components/icon-button";
 import { Icon } from "@/components/icon";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -21,7 +22,6 @@ import {
   PanelFooter,
   PanelHeader,
   PanelTitle,
-  panelMessages,
 } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -273,12 +273,10 @@ describe("panel", () => {
     expect(region).toHaveAttribute("data-variant", "locked");
     expect(
       within(region).getByText(
-        `SAML group mapping ${panelMessages.lockedNotice}`,
+        "SAML group mapping requires the Enterprise plan.",
       ),
     ).toBeInTheDocument();
-    expect(
-      within(region).getByText(panelMessages.lockedLabel),
-    ).toBeInTheDocument();
+    expect(within(region).getByText("Requires Enterprise")).toBeInTheDocument();
     expect(region.querySelector('svg[data-slot="icon"]')).not.toBeNull();
     expect(within(region).queryByText("ignored")).toBeNull();
     expect(
@@ -546,6 +544,67 @@ describe("panel", () => {
     renderWithProviders(<Basic variant="flush" />);
     const body = document.querySelector('[data-slot="panel-body"]')!;
     expect(body.className).not.toMatch(/\bp-\d/);
+  });
+
+  it("pseudo-locale: the locked, error, loading and icon-only states have no untranslated text", async () => {
+    const allow = [
+      "Needs review",
+      "Oldest first",
+      "Filters",
+      "Review all",
+      "Body text",
+      "Showing 2 of 5",
+      "SAML group mapping",
+      "Learn about Enterprise",
+      "Failed",
+      // Hidden tone prefix of the inline alert, which has its own catalog entry in another component.
+      "Error:",
+    ];
+    const locked = renderWithProviders(
+      <Panel
+        variant="locked"
+        locked={{
+          feature: "SAML group mapping",
+          action: <Button>Learn about Enterprise</Button>,
+        }}
+      >
+        <PanelHeader>
+          <PanelTitle>SAML group mapping</PanelTitle>
+        </PanelHeader>
+        <PanelBody>ignored</PanelBody>
+      </Panel>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("region");
+    expect(untranslatedText(locked.container, { allow })).toEqual([]);
+    locked.unmount();
+
+    const failed = renderWithProviders(
+      <Basic status="error" error={{ message: "Failed", onRetry: noop }} />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("region");
+    expect(untranslatedText(failed.container, { allow })).toEqual([]);
+    failed.unmount();
+
+    const loading = renderWithProviders(<Basic status="loading" />, {
+      locale: "en-XA",
+    });
+    await screen.findByRole("region");
+    expect(untranslatedText(loading.container, { allow })).toEqual([]);
+    loading.unmount();
+
+    const iconOnly = renderWithProviders(
+      <Panel collapsible>
+        <PanelHeader>
+          <PanelTitle>{""}</PanelTitle>
+        </PanelHeader>
+        <PanelBody>x</PanelBody>
+      </Panel>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("region");
+    expect(untranslatedText(iconOnly.container, { allow })).toEqual([]);
   });
 
   it("no console.error from any state", () => {

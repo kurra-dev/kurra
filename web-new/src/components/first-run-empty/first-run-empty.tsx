@@ -25,7 +25,7 @@ import {
   PanelBody,
   PanelHeader,
   PanelTitle,
-  panelMessages,
+  usePanelMessages,
 } from "@/components/panel";
 import { Skeleton } from "@/components/skeleton";
 import {
@@ -159,6 +159,7 @@ export function FirstRunEmpty({
   ...rest
 }: FirstRunEmptyProps) {
   void _onError;
+  const panelMessages = usePanelMessages();
   const text: FirstRunEmptyMessages = { ...firstRunEmptyMessages, ...messages };
   const progressText = useRef(text.progress);
   progressText.current = text.progress;
