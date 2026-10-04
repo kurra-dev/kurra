@@ -1,6 +1,7 @@
 // Time display shared by every page that shows an instant: the person's own zone in the text, UTC on demand.
 // Values stay UTC instants everywhere (the API's `created_at`, a URL's `from`); only what is drawn changes.
 import { EMPTY_VALUE, formatUtcTimestamp } from "@/hooks";
+import { activeLocale } from "@/lib/i18n";
 
 /** The browser's IANA zone ("Pacific/Auckland"), or "UTC" when it cannot say. */
 export function browserTimeZone(): string {
@@ -11,11 +12,13 @@ export function browserTimeZone(): string {
   }
 }
 
+// Formatters follow the active locale: the numbers, the zone name, the month name and the day period.
 const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatter(timeZone: string): Intl.DateTimeFormat {
-  let f = formatters.get(timeZone);
+function formatter(timeZone: string, locale: string): Intl.DateTimeFormat {
+  const key = `${locale}|${timeZone}`;
+  let f = formatters.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat("en-US", {
+    f = new Intl.DateTimeFormat(locale, {
       timeZone,
       hourCycle: "h23",
       year: "numeric",
@@ -26,7 +29,24 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
       second: "2-digit",
       timeZoneName: "short",
     });
-    formatters.set(timeZone, f);
+    formatters.set(key, f);
+  }
+  return f;
+}
+
+// The words of a time: the short month name and AM or PM, in the locale's own language.
+const worded = new Map<string, Intl.DateTimeFormat>();
+function wordedFormatter(timeZone: string, locale: string) {
+  const key = `${locale}|${timeZone}`;
+  let f = worded.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      month: "short",
+      hour: "numeric",
+      hour12: true,
+    });
+    worded.set(key, f);
   }
   return f;
 }
@@ -51,20 +71,6 @@ export type TimeFormatPreset = keyof typeof TIME_FORMATS;
 /** A preset name, or a pattern: yyyy yy MMM MM dd HH hh mm ss a z; wrap literal text in [brackets]. */
 export type TimeFormat = TimeFormatPreset | (string & {});
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
 const TOKEN = /\[([^\]]*)\]|yyyy|yy|MMM|MM|dd|HH|hh|mm|ss|a|z/g;
 
 /**
@@ -82,15 +88,23 @@ export function formatInstant(
 ): string {
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return EMPTY_VALUE;
+  const locale = activeLocale();
+  let zone = timeZone;
   let f: Intl.DateTimeFormat;
   try {
-    f = formatter(timeZone);
+    f = formatter(zone, locale);
   } catch {
-    f = formatter("UTC");
+    zone = "UTC";
+    f = formatter(zone, locale);
   }
   const p: Record<string, string> = {};
   for (const part of f.formatToParts(d)) p[part.type] = part.value;
   const hour = Number(p.hour);
+  // The month name and the day period are looked up only when the pattern asks for them.
+  const words = (type: "month" | "dayPeriod") =>
+    wordedFormatter(zone, locale)
+      .formatToParts(d)
+      .find((part) => part.type === type)?.value ?? "";
   const pattern =
     format in TIME_FORMATS ? TIME_FORMATS[format as TimeFormatPreset] : format;
   return pattern.replace(TOKEN, (m, literal?: string) => {
@@ -101,7 +115,7 @@ export function formatInstant(
       case "yy":
         return (p.year ?? "").slice(-2);
       case "MMM":
-        return MONTHS[Number(p.month) - 1] ?? "";
+        return words("month");
       case "MM":
         return p.month ?? "";
       case "dd":
@@ -115,7 +129,7 @@ export function formatInstant(
       case "ss":
         return p.second ?? "";
       case "a":
-        return hour < 12 ? "AM" : "PM";
+        return words("dayPeriod");
       default:
         return p.timeZoneName ?? "";
     }
