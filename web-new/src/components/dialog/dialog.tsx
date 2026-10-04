@@ -27,7 +27,7 @@ import {
   DialogRootContext,
   type ContentCtx,
 } from "./dialog.context";
-import { dialogMessages } from "./dialog.messages";
+import { useDialogMessages } from "./dialog.messages";
 import type {
   DialogBodyProps,
   DialogCloseProps,
@@ -67,6 +67,7 @@ export function Dialog({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer warning label, not shown to people
     name: "Dialog open",
   });
   const value = useMemo(() => ({ open: isOpen }), [isOpen]);
@@ -198,7 +199,7 @@ export function DialogContent({
   ...rest
 }: DialogContentProps) {
   const size = sizeProp ?? "md";
-  const m = { ...dialogMessages, ...messages };
+  const m = { ...useDialogMessages(), ...messages };
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const [titleId, setTitleId] = useState("");
   const [descriptionId, setDescriptionId] = useState("");
@@ -335,9 +336,10 @@ export function DialogHeader({
   ...rest
 }: DialogHeaderProps) {
   const ctx = useContext(DialogContentContext);
+  const fallback = useDialogMessages();
   const close = (
     <IconButton
-      aria-label={ctx.closeLabel}
+      aria-label={ctx.live ? ctx.closeLabel : fallback.closeLabel}
       data-dialog-part="close"
       className="shrink-0"
     >

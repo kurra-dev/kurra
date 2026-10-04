@@ -24,7 +24,7 @@ export const DialogContentContext = createContext<ContentCtx>({
   descriptionId: "",
   registerTitle: noop,
   registerDescription: noop,
-  closeLabel: "Close",
+  closeLabel: "",
 });
 
 export type DialogContext = {
