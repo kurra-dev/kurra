@@ -17,7 +17,8 @@ Go tests in `internal/rpmhosted` also drive real dnf (when docker and the
 image are present locally, never pulled): listing, installing and
 downloading from a hosted registry, `repo_gpgcheck=1` accepting a
 tenant-signed `repomd.xml`, and refusing an unsigned repository. Not
-verified: yum on non-Fedora distributions and zypper.
+verified: zypper. dnf4 and `yum` (`rockylinux:9`) run in the client matrix,
+`make test-clients-rpm`.
 
 An RPM repository is a registry (`POST .../registries`, ecosystem `rpm`),
 either a mirror of an upstream or hosted; there is no default one, so a
@@ -206,7 +207,7 @@ not send the repository credentials when it fetches the key).
 
 ## Known simplifications
 
-- Not verified: yum on non-Fedora distributions and zypper.
+- Not verified: zypper.
 - Hosted repodata is regenerated whole from the ready packages on each
   upload.
 - Client-certificate upstream auth is unsupported.

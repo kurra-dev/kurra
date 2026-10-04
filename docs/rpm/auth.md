@@ -5,8 +5,8 @@
 `.repo` file) convention a real dnf/yum client sends for a private
 repository. **Verified with real dnf5** (`fedora:latest`): a
 `baseurl=https://x:<token>@host/...` repo is sent as HTTP Basic and works
-for both a mirror and a hosted registry. yum on non-Fedora distributions is
-unverified. Every 401 carries `WWW-Authenticate: Basic realm="kurra"`.
+for both a mirror and a hosted registry, and so does dnf4 and `yum` in
+`rockylinux:9`. Every 401 carries `WWW-Authenticate: Basic realm="kurra"`.
 Reads need only a valid token; there is no read permission for RPM.
 
 ## Resolving which registry a request means
