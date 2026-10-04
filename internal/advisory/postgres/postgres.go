@@ -164,7 +164,7 @@ func (s *Store) tenantQuery(tenantID string, filter advisory.TenantAdvisoryFilte
 
 	switch {
 	case len(filter.Ecosystems) > 0:
-		q = q.Where("a.ecosystem IN (?)", bun.In(filter.Ecosystems))
+		q = q.Where("a.ecosystem IN (?)", bun.List(filter.Ecosystems))
 	case filter.Ecosystem != "":
 		q = q.Where("a.ecosystem = ?", filter.Ecosystem)
 	}
