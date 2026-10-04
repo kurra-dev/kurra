@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import "./compiler";
 import {
   discoverLocales,
   loadMessages,
