@@ -2,16 +2,19 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { List, ListItem } from "@/components/list";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import type { PackageSummary } from "../../lib/types-packages";
 import { rowId } from "./browser-state";
 import { ecosystemLabel } from "./ecosystem-map";
 import { EcosystemGlyphTile } from "./ecosystems";
-import { packageBrowserMessages as t } from "./package-browser.messages";
+import { usePackageBrowserMessages } from "./package-browser.messages";
 import { RelativeTime } from "./relative-time";
 
 export interface ResultsListProps {
   results: readonly PackageSummary[];
   status: "loading" | "error" | "ready";
+  /** The failure behind `status: "error"`, used to explain it. */
+  error?: unknown;
   onRetry?: () => void;
   selectedId?: string;
   onSelect: (pkg: PackageSummary) => void;
@@ -28,6 +31,7 @@ export interface ResultsListProps {
 export function ResultsList({
   results,
   status,
+  error,
   onRetry,
   selectedId,
   onSelect,
@@ -36,11 +40,20 @@ export function ResultsList({
   onLoadMore,
   onClear,
 }: ResultsListProps) {
+  const t = usePackageBrowserMessages();
+  const errorCopy = useApiErrorCopy();
   const status_ =
     status === "error"
       ? ({
           status: "error",
-          error: { message: t.errorMessage, onRetry },
+          error: {
+            message: (
+              <>
+                <b>{t.errorTitle}</b> {errorCopy(error).reason}
+              </>
+            ),
+            onRetry,
+          },
         } as const)
       : ({ status } as const);
 
