@@ -15,9 +15,8 @@ import {
 } from "../../lib/cvss";
 import { Timestamp } from "../../lib/timestamp";
 import type { RowAdvisory } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
+import { useAdvisoriesMessages } from "./advisories.messages";
 import { cweUrl, fixedIn, formatRange } from "./advisory-fields";
-import { severityLabel } from "./rows";
 
 /** How far along a metric's scale a value sits (worse for the target is longer): [filled, of]. */
 const LEVEL: Record<CvssMetricKey, Record<string, [number, number]>> = {
@@ -54,6 +53,7 @@ function Pips({ filled, of }: { filled: number; of: number }) {
 }
 
 function Metrics({ parsed }: { parsed: CvssV3 }) {
+  const t = useAdvisoriesMessages();
   return (
     <dl
       aria-label={t.cvssMetrics}
@@ -67,9 +67,11 @@ function Metrics({ parsed }: { parsed: CvssV3 }) {
             key={m.key}
             className="flex min-w-0 items-center justify-between gap-3 border-b border-border-default py-1"
           >
-            <dt className="text-small text-fg-muted">{m.label}</dt>
+            <dt className="text-small text-fg-muted">
+              {t.cvssMetricLabel(m.key)}
+            </dt>
             <dd className="m-0 flex items-center gap-2 text-body">
-              <span>{m.value}</span>
+              <span>{t.cvssMetricValue(m.key, m.code) ?? m.value}</span>
               <Pips filled={filled} of={of} />
             </dd>
           </div>
@@ -86,13 +88,14 @@ function Metrics({ parsed }: { parsed: CvssV3 }) {
  * without a breakdown.
  */
 export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
+  const t = useAdvisoriesMessages();
   const vector = a.cvss?.vector;
   const parsed = parseCvss(vector);
   const v3 = parsed?.kind === "v3" ? parsed : undefined;
   const score = a.cvss?.score ?? v3?.score;
   const fromSource = a.cvss?.score !== undefined;
-  const affected = formatRange(a.vulnerable_versions);
-  const fixed = fixedIn(a);
+  const affected = formatRange(a.vulnerable_versions, t.advRangeOr);
+  const fixed = fixedIn(a, t.advRangeOr);
   return (
     <div
       data-slot="advisory-detail"
@@ -137,7 +140,7 @@ export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
         {!vector && score === undefined ? (
           <p className="m-0 text-small text-fg-muted">
             {a.severity
-              ? t.cvssSeverityOnly(severityLabel(a.severity))
+              ? t.cvssSeverityOnly(t.severityLabel(a.severity))
               : t.cvssNone}
           </p>
         ) : null}

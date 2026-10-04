@@ -9,15 +9,10 @@ import { formatNumber } from "@/lib/i18n";
 import type { AdvisoryQuarantineVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
-import { advisoriesMessages as t } from "./advisories.messages";
+import { useAdvisoriesMessages } from "./advisories.messages";
 import { AdvisoryTable } from "./advisory-table";
 import { DecisionCell } from "./decision-pill";
-import {
-  coordinate,
-  packageHref,
-  severityLabel,
-  type AdvisoryRow,
-} from "./rows";
+import { coordinate, packageHref, type AdvisoryRow } from "./rows";
 
 export interface VerdictLookup {
   /** The enterprise verdict list applies (entitled). */
@@ -40,6 +35,7 @@ export function RowDetail({
   lookup: VerdictLookup;
   onOpen: (href: string) => void;
 }) {
+  const t = useAdvisoriesMessages();
   const r = row.row;
   const href = packageHref(r);
   const { verdict } = lookup;
@@ -72,7 +68,7 @@ export function RowDetail({
           <DecisionCell
             decision={r.decision}
             reasons={verdict?.reasons}
-            fallbackReason={t.fallbackReason(severityLabel(r.worst_severity))}
+            fallbackReason={t.fallbackReason(t.severityLabel(r.worst_severity))}
           />
         </DescriptionListItem>
         {lookup.enabled && r.decision ? (
@@ -87,7 +83,7 @@ export function RowDetail({
                   ? t.detailVerdictError
                   : verdict
                     ? verdict.reasons && verdict.reasons.length > 0
-                      ? verdict.reasons.join("; ")
+                      ? t.reasonList(verdict.reasons)
                       : undefined
                     : t.detailNoVerdict}
             </DescriptionListItem>
@@ -98,7 +94,7 @@ export function RowDetail({
             >
               {verdict?.matched_advisory_ids &&
               verdict.matched_advisory_ids.length > 0
-                ? verdict.matched_advisory_ids.join(", ")
+                ? t.reasonList(verdict.matched_advisory_ids)
                 : undefined}
             </DescriptionListItem>
           </>

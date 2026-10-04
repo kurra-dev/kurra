@@ -27,7 +27,8 @@ import { useEntitlements } from "../../lib/queries/shell";
 import { joinList, splitList, usePageTrail } from "../activity/activity-state";
 import { FilterMulti } from "../activity/filters";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
-import { advisoriesMessages as t } from "./advisories.messages";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useAdvisoriesMessages } from "./advisories.messages";
 import {
   DECISION_FILTERS,
   SEVERITIES,
@@ -38,7 +39,7 @@ import {
 import { advisoryColumns } from "./columns";
 import { FilterSelect, type FilterOption } from "./filters";
 import { RowDetail } from "./row-detail";
-import { rowId, rowLabel, severityLabel, toRows } from "./rows";
+import { rowId, rowLabel, toRows } from "./rows";
 
 export interface SecurityAdvisoriesProps {
   /** The URL's params: filters, `after` and `limit`. */
@@ -69,6 +70,8 @@ export function SecurityAdvisories({
   const tenantID = me.tenant.id;
   const announce = useAnnounce();
   const queryClient = useQueryClient();
+  const t = useAdvisoriesMessages();
+  const apiErrorCopy = useApiErrorCopy();
 
   // Before the header's own effect checks the title (PGH-05).
   useLayoutEffect(() => {
@@ -77,7 +80,7 @@ export function SecurityAdvisories({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const canRead = me.permissions.includes("governance:read");
   const applied = appliedFilterCount(search);
@@ -120,9 +123,11 @@ export function SecurityAdvisories({
     [verdicts.data],
   );
   const columns = useMemo(
-    () => advisoryColumns(onOpenHref, (r) => byCoordinate.get(r.id)?.reasons),
-    [onOpenHref, byCoordinate],
+    () =>
+      advisoryColumns(t, onOpenHref, (r) => byCoordinate.get(r.id)?.reasons),
+    [t, onOpenHref, byCoordinate],
   );
+  const getRowLabel = useMemo(() => rowLabel(t), [t]);
   const meta = advisories.data?.meta;
 
   const ecosystemOptions: FilterOption[] = [
@@ -134,7 +139,7 @@ export function SecurityAdvisories({
   ].map((value) => ({ value, label: ecosystemLabel(value) }));
   const severityOptions: FilterOption[] = SEVERITIES.map((value) => ({
     value,
-    label: severityLabel(value),
+    label: t.severityLabel(value),
   }));
 
   const decisionOptions: FilterOption[] = DECISION_FILTERS.map((value) => ({
@@ -196,7 +201,7 @@ export function SecurityAdvisories({
   if (search.min_severity)
     chips.push({
       id: "min_severity",
-      label: t.chip(t.filterSeverity, severityLabel(search.min_severity)),
+      label: t.chip(t.filterSeverity, t.severityLabel(search.min_severity)),
       onRemove: () => change({ min_severity: undefined }),
     });
   for (const v of decisions)
@@ -276,7 +281,6 @@ export function SecurityAdvisories({
               {({ value, onValueChange }) => (
                 <FilterSelect
                   label={t.filterSeverity}
-                  visibleLabel={t.filterSeverityShort}
                   allLabel={t.anySeverity}
                   options={severityOptions}
                   value={typeof value === "string" ? value : undefined}
@@ -354,7 +358,7 @@ export function SecurityAdvisories({
               aria-label={t.tableLabel}
               columns={columns}
               rows={rows}
-              getRowLabel={rowLabel}
+              getRowLabel={getRowLabel}
               renderDetail={(row) => (
                 <RowDetail
                   row={row}
@@ -371,7 +375,12 @@ export function SecurityAdvisories({
                 ? {
                     status,
                     error: {
-                      message: t.errorMessage,
+                      message: (
+                        <>
+                          {t.loadErrorTitle}{" "}
+                          {apiErrorCopy(advisories.error).reason}
+                        </>
+                      ),
                       onRetry: () => void advisories.refetch(),
                     },
                   }
