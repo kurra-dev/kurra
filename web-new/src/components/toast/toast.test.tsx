@@ -20,7 +20,9 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -437,7 +439,9 @@ describe("provider, roles and keyboard", () => {
     const alert = within(region()).getByRole("alert");
     expect(alert).toHaveTextContent("Could not refresh the Activity feed");
     expect(alert).toHaveAttribute("aria-live", "assertive");
-    expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(3);
+    expect(
+      screen.getAllByRole("button", { name: "Dismiss notification" }),
+    ).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     expect(await axe(document.body)).toHaveNoViolations();
   });
@@ -482,7 +486,9 @@ describe("provider, roles and keyboard", () => {
     await user.tab();
     await user.tab();
     const undo = screen.getByRole("button", { name: "Undo" });
-    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    const dismiss = screen.getByRole("button", {
+      name: "Dismiss notification",
+    });
     const seen: Element[] = [];
     for (let i = 0; i < 6 && document.activeElement !== dismiss; i += 1) {
       if (document.activeElement) seen.push(document.activeElement);
@@ -615,7 +621,7 @@ describe("provider, roles and keyboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await act(async () => {});
     expect(within(region()).getByRole("alert")).toHaveTextContent(
-      "The action could not be completed.",
+      "Couldn’t complete the action. Try again.",
     );
   });
 
@@ -637,7 +643,7 @@ describe("provider, roles and keyboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await act(async () => {});
     expect(within(region()).getByRole("alert")).toHaveTextContent(
-      "The action could not be completed.",
+      "Couldn’t complete the action. Try again.",
     );
   });
 
@@ -645,15 +651,35 @@ describe("provider, roles and keyboard", () => {
     const user = userEvent.setup();
     const { store } = mount();
     act(() => void store.add({ message: "One", tone: "error" }));
-    screen.getByRole("button", { name: "Dismiss" }).focus();
+    screen.getByRole("button", { name: "Dismiss notification" }).focus();
     await user.keyboard("{Enter}");
     expect(store.getSnapshot().visible[0]?.phase).toBe("closing");
     cleanup();
     const other = mount();
     act(() => void other.store.add({ message: "Two", tone: "error" }));
-    screen.getByRole("button", { name: "Dismiss" }).focus();
+    screen.getByRole("button", { name: "Dismiss notification" }).focus();
     await user.keyboard(" ");
     expect(other.store.getSnapshot().visible[0]?.phase).toBe("closing");
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const store = createToastStore();
+    const view = renderNoToast(<ToastProvider store={store}>x</ToastProvider>, {
+      locale: "en-XA",
+    });
+    act(
+      () =>
+        void store.add({
+          message: "Fixture message",
+          action: { label: "Fixture action", onSelect: noop },
+        }),
+    );
+    await screen.findByRole("region");
+    expect(
+      untranslatedText(view.container, {
+        allow: ["Fixture message", "Fixture action", "x"],
+      }),
+    ).toEqual([]);
   });
 
   it("V13 CC-36 [unit]: messages override the region and Dismiss names and the action failure copy", async () => {
@@ -739,11 +765,13 @@ describe("provider, roles and keyboard", () => {
     const store = createToastStore();
     function App({ path }: { path: string }) {
       return (
-        <TooltipProvider>
-          <OverlayStack pathname={path}>
-            <ToastProvider store={store}>x</ToastProvider>
-          </OverlayStack>
-        </TooltipProvider>
+        <I18nProvider syncDocument={false}>
+          <TooltipProvider>
+            <OverlayStack pathname={path}>
+              <ToastProvider store={store}>x</ToastProvider>
+            </OverlayStack>
+          </TooltipProvider>
+        </I18nProvider>
       );
     }
     const view = render(<App path="/registry" />);

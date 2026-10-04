@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery demo with sample content, not product copy */
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../button";
