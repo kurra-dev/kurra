@@ -13,6 +13,7 @@ import { Field, FieldLabel } from "@/components/field";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -121,7 +122,7 @@ describe("MultiSelect display summary", () => {
     expect(trigger()).toHaveTextContent("6 selected");
     expect(trigger()).toHaveAttribute(
       "title",
-      "Value 1, Value 2, Value 3, Value 4, Value 5, Value 6",
+      "Value 1, Value 2, Value 3, Value 4, Value 5, and Value 6",
     );
     expect(
       document.querySelector('[data-slot="multi-select-chips"]'),
@@ -323,7 +324,7 @@ describe("MultiSelect", () => {
       screen.getByRole("listbox").id,
     );
     expect(search()).toHaveFocus();
-    expect(search()).toHaveAccessibleName("Search");
+    expect(search()).toHaveAccessibleName("Search options");
     const list = screen.getByRole("listbox");
     expect(list).toHaveAttribute("aria-multiselectable", "true");
     expect(optionEls()).toHaveLength(8);
@@ -505,7 +506,7 @@ describe("MultiSelect", () => {
     expect(onValidityChange).toHaveBeenLastCalledWith({
       valid: false,
       reason: "min",
-      message: "Choose 1 to 2 options",
+      message: "Choose from 1 to 2 options.",
     });
     await user.click(option("upstreams:read"));
     expect(onValidityChange).toHaveBeenLastCalledWith({ valid: true });
@@ -515,7 +516,7 @@ describe("MultiSelect", () => {
     expect(onValidityChange).toHaveBeenLastCalledWith({
       valid: false,
       reason: "max",
-      message: "Choose 1 to 2 options",
+      message: "Choose from 1 to 2 options.",
     });
   });
 
@@ -552,7 +553,7 @@ describe("MultiSelect", () => {
     expect(spy).toHaveBeenLastCalledWith({
       valid: false,
       reason: "max",
-      message: "Choose at most 1 option",
+      message: "Choose at most 1 option.",
     });
   });
 
@@ -778,10 +779,10 @@ describe("MultiSelect", () => {
     );
     expect(more.map((m) => m.textContent)).toEqual(["+4", "+5"]);
     expect(
-      screen.getByRole("button", { name: "Show 4 more selected" }),
+      screen.getByRole("button", { name: "Show 4 more selected options" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Show 5 more selected" }),
+      screen.getByRole("button", { name: "Show 5 more selected options" }),
     ).toBeInTheDocument();
     // The narrow chip is hidden by the container query, the wide +N by the same query.
     const chips = document.querySelectorAll("[data-slot=multi-select-chip]");
@@ -808,7 +809,7 @@ describe("MultiSelect", () => {
       <Scopes defaultValue={SCOPES.slice(0, 7).map((o) => o.value)} />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Show 4 more selected" }),
+      screen.getByRole("button", { name: "Show 4 more selected options" }),
     );
     await screen.findByRole("searchbox");
     expect(screen.getByText("7 selected")).toBeInTheDocument();
@@ -891,6 +892,25 @@ describe("MultiSelect", () => {
     expect(screen.getByRole("button", { name: "Leeren" })).toBeInTheDocument();
     await user.type(screen.getByRole("searchbox"), "zzz");
     expect(screen.getByText("Nichts für zzz")).toBeInTheDocument();
+  });
+
+  it("V18 [CC-36] the list, its buttons and the chips come from the catalog", async () => {
+    const { user } = renderWithProviders(
+      <Scopes
+        defaultValue={SCOPES.slice(0, 5).map((o) => o.value)}
+        selectAll
+        options={g("Upstreams", "upstreams:read", "upstreams:write")}
+      />,
+      { locale: "en-XA" },
+    );
+    await user.click(await screen.findByRole("combobox"));
+    await screen.findByRole("searchbox");
+    await user.type(screen.getByRole("searchbox"), "zzz");
+    expect(
+      untranslatedText(document.body, {
+        allow: ["Scopes", "Select scopes", "Upstreams"],
+      }),
+    ).toEqual([]);
   });
 
   it("V18 [CC-45] axe: closed, open, chips, invalid, unavailable, loading, error", async () => {
@@ -976,7 +996,7 @@ describe("MultiSelect", () => {
     );
     await screen.findByRole("searchbox");
     expect(screen.getByText("Could not load scopes")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
