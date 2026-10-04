@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Icon } from "../icon";
@@ -1571,5 +1572,32 @@ describe("messages and axe", () => {
     expect(
       within(content() as HTMLElement).getAllByRole("menuitem"),
     ).toHaveLength(5);
+  });
+});
+
+describe("pseudo-locale", () => {
+  it("V18 CC-36 [unit]: the row trigger name and the no results text come from the catalog", async () => {
+    const view = renderWithProviders(
+      <DropdownMenu>
+        <DropdownMenuRowActionsTrigger rowName="lodash" />
+        <DropdownMenuContent aria-label="Filter">
+          <DropdownMenuSearch aria-label="Filter" />
+          <DropdownMenuItem>npm</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+      { locale: "en-XA" },
+    );
+    const trigger = await screen.findByRole("button");
+    await view.user.click(trigger);
+    await waitOpen();
+    await view.user.keyboard("zzz");
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="dropdown-menu-empty"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      untranslatedText(document.body, { allow: ["Filter", "lodash", "npm"] }),
+    ).toEqual([]);
   });
 });

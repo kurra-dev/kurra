@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery demo content, not product copy */
 import { useState, type ReactNode } from "react";
 
 import { Icon } from "../icon";
