@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useRoot } from "./anchored-overlay-context";
 import { LevelsCtx, type Level } from "./anchored-overlay-levels";
 import {
-  defaultMessages,
+  useAnchoredOverlayMessages,
   type AnchoredOverlayMessages,
 } from "./anchored-overlay.messages";
 
@@ -46,6 +46,7 @@ export function AnchoredOverlayList({
   ref,
   ...props
 }: AnchoredOverlayListProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error, not shown to people
   useRoot("AnchoredOverlayList");
   const own = useRef<HTMLDivElement | null>(null);
   const buffer = useRef({ text: "", timer: 0 });
@@ -153,8 +154,9 @@ export function AnchoredOverlayLevels({
   children,
   messages,
 }: AnchoredOverlayLevelsProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error, not shown to people
   const ctx = useRoot("AnchoredOverlayLevels");
-  const copy = { ...defaultMessages, ...messages };
+  const copy = { ...useAnchoredOverlayMessages(), ...messages };
   const [stack, setStack] = useState<Level[]>([]);
   const stackRef = useRef(stack);
   useLayoutEffect(() => {

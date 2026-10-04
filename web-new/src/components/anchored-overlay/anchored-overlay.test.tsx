@@ -14,6 +14,7 @@ import {
 
 import { mockMatchMedia } from "@/test/match-media";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -1719,6 +1720,22 @@ describe("sheet list and levels (R-01)", () => {
     await user.click(trigger());
     await user.click(await screen.findByRole("menuitem", { name: "More" }));
     expect(screen.getByRole("button", { name: "Zurueck" })).toBeInTheDocument();
+  });
+
+  it("pseudo-locale: the Back row has no untranslated text", async () => {
+    const { user } = renderWithProviders(<SheetMenu />, { locale: "en-XA" });
+    await user.click(
+      await screen.findByText("Actions", { selector: "button" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "More" }));
+    const level = document.querySelector<HTMLElement>(
+      '[data-slot="anchored-overlay-level"]',
+    )!;
+    expect(
+      untranslatedText(level, {
+        allow: ["More actions", "Rotate credentials"],
+      }),
+    ).toEqual([]);
   });
 
   it("V27 ANO-12 [unit]: the sheet renders no Radix Popper element and the source has no !important", async () => {

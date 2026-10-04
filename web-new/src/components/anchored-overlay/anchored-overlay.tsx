@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the only strings are component names and warning labels for developer errors; the component has no copy */
 import * as Popover from "@radix-ui/react-popover";
 import { Slot } from "@radix-ui/react-slot";
 import {
