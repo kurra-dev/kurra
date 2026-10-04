@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,10 +25,12 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -59,6 +62,7 @@ const (
 	// privateMirrorSlug is a mirror whose upstream needs a Basic credential.
 	privateMirrorSlug = "vendor"
 	tokenMember       = "cg_member" // a member of the env's tenant
+	tokenAdmin        = "cg_admin"  // an administrator of the env's tenant
 	tokenReader       = "cg_reader" // a read-only member of the env's tenant
 	tokenOther        = "cg_other"  // a member of a second tenant that has its own "corp" registry
 )
@@ -105,6 +109,27 @@ func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitl
 	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
 }
 
+// recordingAudit keeps the audit events the handler records.
+type recordingAudit struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recordingAudit) Record(_ context.Context, e audit.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+	return nil
+}
+
+func (r *recordingAudit) take() []audit.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.events
+	r.events = nil
+	return out
+}
+
 // env is the wiring of the hosted RPM tests against the real Postgres store:
 // a fresh tenant with a hosted registry (hostedSlug), a hosted registry with
 // tenant signing (signedSlug) and a mirror (mirrorSlug) whose fake upstream
@@ -117,6 +142,7 @@ type env struct {
 	keys     signingkeys.Store
 	blobs    *memstore.Store
 	ent      *fakeEntitlement
+	audits   *recordingAudit
 	gateway  *cache.Gateway
 	database *bun.DB
 	router   http.Handler
@@ -225,12 +251,15 @@ func newEnv(t *testing.T) *env {
 	manager := registry.NewManager()
 	e.gateway = cache.New(manager, e.blobs)
 	e.gateway.UpstreamCredentials = credentials
-	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent}
+	e.audits = &recordingAudit{}
+	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
+		Governance: hosted.NewDefault(e.audits, nil, nil)}
 	e.deps = api.Deps{
 		Registry: manager,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
 			tokenMember: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 			tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
 			tokenOther:  {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		}},

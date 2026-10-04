@@ -186,3 +186,32 @@ sequenceDiagram
 
 `repodata/repomd.xml.asc` then serves the signature byte for byte next to the
 `repomd.xml` it signs.
+
+## Hosted: remove, restore and purge a package
+
+```mermaid
+sequenceDiagram
+    participant Admin as tenant admin
+    participant CG as kurra admin API
+    participant PS as rpmpackage.Store
+    participant TS as tenant storage
+
+    Admin->>CG: POST .../rpm-packages/remove {name, version, release, arch}
+    CG->>PS: RemovePackage: lock row, state removed, removed tombstone, bump counter (one transaction)
+    CG->>PS: regenerate (new snapshot without the package; pending with tenant signing)
+    CG-->>Admin: 200 (warnings under tenant signing)
+    Note over CG: GET .../Packages/<file> is a 404 from here on
+
+    Admin->>CG: POST .../rpm-packages/restore
+    CG->>PS: RestorePackage: inside retention, state ready, clear tombstone, bump counter
+
+    Admin->>CG: POST .../rpm-packages/purge
+    CG->>PS: PurgePackage: state purged, purged tombstone
+    CG->>PS: exclusive registry lock, files no other row references
+    PS->>TS: delete the content-addressed blob
+    CG-->>Admin: 200
+```
+
+A periodic reaper deletes pending rows (and their file) that a crashed upload
+left behind once they are older than `KURRA_RPM_PENDING_GRACE`; it takes the
+same exclusive lock.

@@ -29,6 +29,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
@@ -54,10 +55,13 @@ type Handler struct {
 	// of a repomd.xml.
 	Keys signingkeys.Store
 	// Entitlement gates uploads and the activation of a signed snapshot
-	// behind entitlement.FeatureHostedRegistry. Reads never check it, so a
-	// lapsed organization keeps serving what it uploaded. Required: a nil
-	// Entitlement is a caller bug, not "unlicensed."
+	// behind entitlement.FeatureHostedRegistry. Reads, removal, restore and
+	// purge never check it, so a lapsed organization keeps serving what it
+	// uploaded and can still take it down. Required: a nil Entitlement is a
+	// caller bug, not "unlicensed."
 	Entitlement entitlement.Checker
+	// Governance audits removals, restores and purges. Nil skips auditing.
+	Governance hosted.Governance
 	// MaxUploadBytes caps one .rpm; 0 means config.DefaultRPMMaxUploadBytes.
 	MaxUploadBytes int64
 }

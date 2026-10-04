@@ -50,6 +50,17 @@ var ErrNoPending = errors.New("rpmpackage: no snapshot is waiting for a signatur
 // is not the registry's latest pending one: a newer upload replaced it.
 var ErrStalePending = errors.New("rpmpackage: the snapshot was replaced by a newer one")
 
+// ErrNotRemoved is returned by a restore or purge of a package that is still
+// published: only removed content can be restored or purged.
+var ErrNotRemoved = errors.New("rpmpackage: package is not removed")
+
+// ErrPurged is returned by a restore of a purged package: its file is deleted.
+var ErrPurged = errors.New("rpmpackage: package was purged")
+
+// ErrRetentionEnded is returned by a restore of a package removed longer ago
+// than the registry's retention period.
+var ErrRetentionEnded = errors.New("rpmpackage: the retention period of the removed package has ended")
+
 // Package states. A package is pending while its upload is in flight (the row
 // is the claim on the file name), ready once published, removed after a soft
 // removal and purged once its content is deleted. Repodata lists, and
@@ -170,6 +181,37 @@ type Package struct {
 // the epoch is left out, as in every rpm repository.
 func (p Package) FileName() string {
 	return p.Name + "-" + p.Version + "-" + p.Release + "." + p.Arch + ".rpm"
+}
+
+// Ref names one package: name, epoch, version, release and architecture.
+// Version, release and architecture are matched in their canonical form, so
+// "1.02" and "1.2" name the same package; the epoch is compared as it is
+// stored, with 0 for a package that has none.
+type Ref struct {
+	Name    string
+	Epoch   int
+	Version string
+	Release string
+	Arch    string
+}
+
+// VersionKey is the canonical version-release/arch key of the reference.
+func (r Ref) VersionKey() (string, error) {
+	return VersionKey(r.Version, r.Release, r.Arch)
+}
+
+// PendingClaim is a package row still pending, as the reaper lists it.
+type PendingClaim struct {
+	ID         string
+	TenantID   string
+	RegistryID string
+	Name       string
+	Version    string
+	Release    string
+	Arch       string
+	// Digest is the sha256 of the .rpm the claim would have stored.
+	Digest string
+	Since  time.Time
 }
 
 // Snapshot is one generated repomd.xml. The metadata files it names are
@@ -302,6 +344,44 @@ type Store interface {
 	// active one. ErrNoPending if there is no pending snapshot, ErrStalePending
 	// if the pending one has another revision.
 	ActivatePending(ctx context.Context, tenantID, registryID string, revision int64, signature []byte, signedBy string) (Snapshot, error)
+
+	// RemovePackage soft-removes the ready package ref names. The row turns
+	// removed, a permanent removed tombstone is written on the name and the
+	// canonical version-release/arch in the same transaction, and the
+	// registry's change counter grows so the next snapshot leaves the package
+	// out. The file is kept. ErrNotFound if there is no ready package of that
+	// name, version, release, architecture and epoch, which includes one
+	// removed already.
+	RemovePackage(ctx context.Context, tenantID, registryID string, ref Ref, by, reason string) (Package, error)
+
+	// RestorePackage returns a removed package to ready, clears its removed
+	// tombstone and grows the change counter. The package must have been
+	// removed after notBefore (registries.RestoreCutoff): ErrRetentionEnded
+	// otherwise, ErrPurged for a purged package and ErrNotRemoved for one
+	// that is not removed.
+	RestorePackage(ctx context.Context, tenantID, registryID string, ref Ref, notBefore time.Time) (Package, error)
+
+	// PurgePackage marks the removed package purged, keeps a permanent purged
+	// tombstone and has deleteBlobs delete the file (object keys within the
+	// registry's prefix) unless another package row still references the same
+	// content. Purging a purged package repeats the delete, so a purge whose
+	// delete failed can be called again. The delete runs under a lock an
+	// upload's claim also takes, so an upload cannot claim a file that is being
+	// deleted. ErrNotRemoved for a published package, ErrNotFound if there is
+	// none.
+	PurgePackage(ctx context.Context, tenantID, registryID string, ref Ref, by string, deleteBlobs func(ctx context.Context, keys []string) error) (Package, error)
+
+	// ListStalePending returns the pending claims older than cutoff, oldest
+	// first. ReapPending deletes one of them and the file no other package
+	// references; it reports false when the claim was no longer pending or
+	// stale. It never touches a ready, removed or purged row.
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]PendingClaim, error)
+	ReapPending(ctx context.Context, claim PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
+
+	// AllVersionsPurged reports whether every package named name, in every
+	// hosted RPM registry of the tenant, is purged (true also when there is
+	// none).
+	AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error)
 
 	// DeleteRegistryRows deletes every package, snapshot and counter row of
 	// the registry, for a purged registry. It is idempotent.

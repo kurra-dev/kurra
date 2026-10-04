@@ -295,6 +295,92 @@ Observed with dnf5 in `fedora:latest` against kurra (the Go tests in
 - **Resuming.** `libcurl`, which librepo downloads with, resumes a partial
   package with a `Range` request, answered with a 206 by a hosted registry.
 
+## Removal, restore and purge
+
+yum and dnf have no way to withdraw a package, so an administrator removes
+one through three admin routes under
+`/api/v1/tenants/{tenant}/registries/{registry}/rpm-packages`. Each takes a
+JSON body with the package's `name`, `version`, `release` and `arch`, and
+optionally an `epoch` (0 when left out). The epoch is not part of the file
+name, so the package is found by name, version, release and architecture, and
+the call is a `404` when the stored epoch is another one. Version and release
+are compared in their canonical form (`1.02` and `1.2` are one version, as
+`rpmvercmp` sees them).
+
+- `POST .../remove` (`registries:admin`) soft-removes the package.
+- `POST .../restore` (`registries:admin`) works within the registry's
+  `retention_days` of the removal (30 by default), serves the package again and
+  clears its removed tombstone. After the retention period, once the package is
+  purged, or for a package that is not removed, it is a `409`.
+- `POST .../purge` (`registries:hard_delete`) marks a removed package purged and
+  deletes its `.rpm`, unless another package row of the registry still
+  references the same bytes. A published package is a `409`. It is repeatable,
+  so a purge whose storage delete failed is retried by calling it again, and it
+  is allowed on a registry that was itself removed.
+
+None of them checks the license: a lapsed organization can still remove,
+restore and purge what it uploaded. Each is audited through the governance
+seam (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`); a
+refused call is not audited.
+
+A removal turns the row `removed` (with `removed_at` and `removed_by`) in one
+transaction with a permanent removed tombstone on the name and the canonical
+`version-release/arch`, and grows the registry's change counter. It takes
+effect at once for downloads: the `.rpm` answers `404` on `GET` and `HEAD`, a
+hosted registry never falls through to a mirror, and the same name, version,
+release and architecture can never be uploaded again, whatever its epoch
+(`409`). The file stays in storage until a purge, which keeps a permanent
+`purged` tombstone. Ignoring the epoch is kurra's choice, not something dnf
+forces: it keeps one file name for one tombstone.
+
+The repodata follows the counter. A registry without tenant signing
+regenerates before it answers the next read (and the removal call
+regenerates too), so the next `repomd.xml` no longer lists the package.
+
+**With tenant signing the signed listing outlives the removal.** The
+repository keeps serving the last snapshot whose signature the tenant
+uploaded, and that snapshot still lists the removed package. The removal makes
+a new pending snapshot without it, but nothing serves it until the tenant
+signs it (`GET .../rpm/pending-repomd`, sign, `PUT .../signature`). Until
+then the `.rpm` is a `404` while dnf's metadata still names it, so installing
+the package fails with a download error rather than "no match". The removal
+response carries a `warnings` entry saying so, and a restore warns that the
+repodata lists the package again only once a new snapshot is signed, though
+the file is served at once. Sign the new snapshot after every removal or
+restore.
+
+What a client sees: dnf keeps `repomd.xml` for `metadata_expire` (48 hours by
+default), so a machine with cached metadata may still resolve the removed
+package and then fail to download it; it never falls back to an older version
+by itself. `dnf --refresh` (or a shorter `metadata_expire` in the `.repo`
+file) picks up the new snapshot. A machine that already installed the package
+keeps it.
+
+Purging a registry deletes its package, snapshot and counter rows through a
+purge hook and keeps the tombstones. The handler also answers the ever-hosted
+release check: a package name is released only when every package of that
+name, in every hosted RPM registry of the tenant, is purged.
+
+### Pending uploads
+
+An upload that crashes after it claimed its file name leaves a `pending` row.
+A periodic job (`internal/rpmpackage/reaper`) deletes pending rows older than a
+grace period and the `.rpm`s nothing else references, which frees the file name
+for a retry. It never touches a `ready`, `removed` or `purged` row, checks no
+license, and records each reap in the audit log. An upload that finishes after
+its claim was reaped is told so (`409` with `Retry-After`, nothing is
+published; run it again). Two settings control the job:
+`KURRA_RPM_PENDING_GRACE` (default `15m`) and `KURRA_RPM_REAPER_INTERVAL`
+(default `5m`). The purge and the claim of an upload serialise on a
+per-registry lock, so an upload never claims a file that a purge is deleting.
+
+Real dnf is checked against this: an install of a removed package fails from a
+clean cache, an untouched package still installs, a restore makes it
+installable again, a purged one fails for good, and under tenant signing the
+install fails on the missing file until the new snapshot is signed. These run
+as Go tests in `internal/rpmhosted` when docker and the image are present
+locally.
+
 ## Known gaps
 
 - **Verified with real dnf5** (`fedora:latest`): a mirror; a hosted
@@ -305,10 +391,13 @@ Observed with dnf5 in `fedora:latest` against kurra (the Go tests in
   unreadable repository and resuming a download. These run as Go tests
   in `internal/rpmhosted` when docker and the image are present locally.
   **Still unverified:** yum on non-Fedora distributions and zypper.
-- **Removal, retention, restore and the namespace controls** (reserved
-  names, strict mode, the ever-hosted record) are not in place for hosted
-  RPM registries yet; the schema carries the package states and tombstones
-  they need. The deny list on mirrors is described above.
+- **The namespace controls** (reserved names, strict mode, the ever-hosted
+  record) are not in place for hosted RPM registries yet. The deny list on
+  mirrors is described above.
+- Removal is not time-driven: a removed package stays until an administrator
+  purges it, and there is no job that purges after the retention period.
+- Removal takes a single package; there is no call that removes every
+  version of a name at once.
 - A package's own RPM header is not compared with the repository's package
   listing when it is cached: a mirrored file is refused by the file name and
   the listing, not by the name inside its bytes. A mirrored package is not

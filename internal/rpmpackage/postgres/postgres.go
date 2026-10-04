@@ -246,6 +246,9 @@ func bumpGeneration(ctx context.Context, tx bun.Tx, tenantID, registryID string)
 // the package exists in some state.
 func (s *Store) claim(ctx context.Context, tenantID, registryID string, p rpmpackage.Package) (claim dbPackage, err error) {
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
+			return err
+		}
 		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.RPM, p.Name, rpmpackage.TombstoneVersion(p.Version, p.Release, p.Arch))
 		if err != nil {
 			return err

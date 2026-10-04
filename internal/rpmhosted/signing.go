@@ -26,7 +26,7 @@ const revisionHeader = "X-Kurra-Snapshot-Revision"
 // signingRegistry loads the hosted RPM registry of the request and requires
 // it to use tenant signing.
 func signingRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
-	reg, ok := hostedRPMRegistry(c, regs)
+	reg, ok := hostedRPMRegistry(c, regs, false)
 	if !ok {
 		return reg, false
 	}
