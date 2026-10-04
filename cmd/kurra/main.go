@@ -1188,8 +1188,24 @@ func main() {
 		Usage:          usageStore,
 		Keys:           signingkeyspg.New(database),
 		Entitlement:    entitlementChecker,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
 		MaxUploadBytes: cfg.PublishLimits.RPM,
 	}
+	everHostedPurgeCheck[registries.RPM] = rpmHosted
+
+	// Removes pending hosted-RPM package rows that crashed uploads left
+	// behind. No entitlement check.
+	stopRPMReaper, err := newRPMReaperExtension(ctx, jobqueuePool, rpmPackages, gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire rpm pending reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopRPMReaper(stopCtx); err != nil {
+			slog.Error("rpm pending reaper job queue client stop timed out", "err", err)
+		}
+	}()
 	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		rpmHosted.RegisterRoutes(admin, d.Registries)
 	}

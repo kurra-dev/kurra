@@ -10,6 +10,9 @@ credentials through `/upstream-credentials`.
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | `POST` | `/registries/{registryID}/rpm-packages` | `rpm_packages:write` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/rpm-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/rpm-packages/restore` | `registries:admin` | Bring a removed package back within the retention period. Not license-gated. |
+| `POST` | `/registries/{registryID}/rpm-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated; allowed on a removed registry. |
 | `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm_packages:write` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
 | `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm_packages:write` | Upload its detached signature (needs the hosted-registry license). |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys that package and `repomd.xml` signatures are verified against. Shared with every hosted ecosystem. |
@@ -41,6 +44,24 @@ sha256 and size are computed server-side.
 | `413` | the file is over `KURRA_RPM_MAX_UPLOAD_BYTES` |
 | `422` `validation_error` | not a valid rpm (malformed or hostile header), a source package, a name or architecture that is not valid, or a signature that does not verify against the registry's keys |
 | `424` | the tenant has no storage bucket configured |
+
+### Remove, restore and purge a package
+
+`POST .../rpm-packages/remove`, `.../restore` and `.../purge`, JSON body
+`{name, version, release, arch, epoch?, reason?}` (`epoch` defaults to 0 and
+must match the stored one; `reason` is recorded on the removal tombstone).
+
+| Status | When |
+|---|---|
+| `200` | done. Body `{name, epoch, version, release, arch, filename, state, warnings?}`; `state` is `removed`, `ready` or `purged`. On a registry with tenant signing `warnings` says the signed repodata changes only once the tenant signs the new snapshot |
+| `400` `bad_request` | the body is not JSON |
+| `403` `forbidden` | the token lacks `registries:admin` (`registries:hard_delete` for a purge), or belongs to another tenant |
+| `404` `not_found` | no such registry of this tenant (a removed registry too, except for a purge), or no such package, or a removal of a package that is not published |
+| `409` `conflict` | restore: the package is not removed, was purged, or its retention period ended; purge: the package is still published; or the registry is a mirror |
+| `422` `validation_error` | a name, version, release, architecture or epoch that is not valid |
+
+See the README for what a removal changes for dnf and what tenant signing
+adds.
 
 ### Sign the pending repomd.xml
 

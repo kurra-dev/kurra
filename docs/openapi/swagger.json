@@ -9831,6 +9831,273 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible:\nmarks the removed package purged and deletes its `.rpm` from storage, unless\nanother package row still references the same content. A permanent purged tombstone\nstays, so the same name, version, release and architecture can never be uploaded\nagain, and a purged package cannot be restored. The package must be removed first (a\npublished package is a 409). Purging a purged package repeats the delete, so a purge\nthat failed part-way can be retried. Allowed whatever the license state, and on a\nremoved registry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed RPM package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to purge",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or removed package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the package is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the package\nnamed by `name`, `version`, `release` and `arch`; `epoch` defaults to 0 and must\nmatch the stored one. The `.rpm` answers 404 at once, the next repodata snapshot\nleaves the package out, a removed package never reaches a mirror, and the same\nname, version, release and architecture is tombstoned for good, whatever its epoch,\nso it cannot be uploaded again. The file is kept until it is purged, so the package\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. A registry with tenant signing keeps serving its last signed repodata, which\nstill lists the package, until the tenant signs the new snapshot (see\n`rpm/pending-repomd`); installing the package fails in between because its file is\ngone. A client that cached the repodata (dnf keeps it for `metadata_expire`, 48 hours\nby default) may still resolve the package until it refreshes; `dnf --refresh` does.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove an RPM package from a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to remove",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or published package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm-packages/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings a removed\npackage back within the registry's `retention_days` of its removal: the `.rpm` is\nserved again, the next repodata snapshot lists it and its removal tombstone is\ncleared. A package past its retention, or purged, is a 409. Allowed whatever the\nlicense state. With tenant signing the repodata lists it again only once the\ntenant signs the new snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed RPM package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to restore",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RPMAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/registries/{registry_id}/rpm/pending-repomd": {
             "get": {
                 "security": [
@@ -21311,6 +21578,73 @@
                 },
                 "yanked": {
                     "type": "boolean"
+                }
+            }
+        },
+        "RPMAdminRequest": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "epoch": {
+                    "description": "Epoch is the package's epoch; 0 when left out. The epoch is not part of\nthe file name, so the package is found by name, version, release and\narchitecture, and the call is refused when its stored epoch differs.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name is the package name (case matters).",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is recorded on the removal tombstone.",
+                    "type": "string"
+                },
+                "release": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version and Release are matched in their canonical form: \"1.02\" and\n\"1.2\" are one version.",
+                    "type": "string"
+                }
+            }
+        },
+        "RPMAdminResult": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "epoch": {
+                    "type": "integer"
+                },
+                "filename": {
+                    "description": "Filename is the name the package is served under.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "release": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the package is in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "version": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings say what the call did not change yet. A registry with tenant\nsigning keeps serving its signed repodata until the tenant signs the\nnew snapshot.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

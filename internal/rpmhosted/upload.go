@@ -36,15 +36,18 @@ const uploadRetryAfter = "5"
 // formAllowance bounds the multipart framing around the "rpm" file.
 const formAllowance int64 = 64 << 10
 
-// RegistryLookup finds a registry of a tenant by id (registries.Store).
+// RegistryLookup finds a registry of a tenant by id (registries.Store). GetAny
+// also finds a removed registry, for purging its content.
 type RegistryLookup interface {
 	Get(ctx context.Context, tenantID, id string) (registries.Registry, error)
+	GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error)
 }
 
 // RegisterRoutes registers the admin-API endpoints of a hosted RPM registry:
-// the package upload, and the two steps of the signing handshake of a
-// registry with tenant signing (fetch the pending repomd.xml, upload its
-// signature). yum and dnf have no public write protocol to mimic.
+// the package upload, the removal, restore and purge of a package, and the two
+// steps of the signing handshake of a registry with tenant signing (fetch the
+// pending repomd.xml, upload its signature). yum and dnf have no public write
+// protocol to mimic.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -52,13 +55,15 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	g := admin.Group("/tenants/:tenant_id/registries/:registry_id")
 	write := api.RequireAdminPermission(rbac.PermissionRPMPackagesWrite)
 	g.POST("/rpm-packages", write, h.uploadHandler(regs))
+	h.registerRemovalRoutes(g.Group("/rpm-packages"), regs)
 	g.GET("/rpm/pending-repomd", write, h.pendingRepomdHandler(regs))
 	g.PUT("/rpm/pending-repomd/signature", write, h.signatureHandler(regs))
 }
 
 // hostedRPMRegistry loads the hosted RPM registry of the request, writing the
-// error and returning false when there is none.
-func hostedRPMRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry, bool) {
+// error and returning false when there is none. includeRemoved also finds a
+// removed registry, for purging.
+func hostedRPMRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) (registries.Registry, bool) {
 	tenantID := c.Param("tenant_id")
 	if !api.SameAdminTenant(c, tenantID) {
 		return registries.Registry{}, false
@@ -68,7 +73,11 @@ func hostedRPMRegistry(c *gin.Context, regs RegistryLookup) (registries.Registry
 		api.RegistryNotFound(c)
 		return registries.Registry{}, false
 	}
-	reg, err := regs.Get(c.Request.Context(), tenantID, id)
+	lookup := regs.Get
+	if includeRemoved {
+		lookup = regs.GetAny
+	}
+	reg, err := lookup(c.Request.Context(), tenantID, id)
 	if err != nil || reg.Ecosystem != registries.RPM {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "rpm registry lookup")
@@ -229,7 +238,7 @@ const maxChangelogEntries = 64
 func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	maxRPM := h.maxUploadBytes()
 	return func(c *gin.Context) {
-		reg, ok := hostedRPMRegistry(c, regs)
+		reg, ok := hostedRPMRegistry(c, regs, false)
 		if !ok {
 			return
 		}

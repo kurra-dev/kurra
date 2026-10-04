@@ -82,10 +82,18 @@ that differ only in epoch would share one path and one blob). The row is the
 claim on the file name while an upload is in flight (`state = pending`): the
 file is written with no transaction held, then the row turns `ready` and
 the registry's change counter is bumped in the same short transaction. A
-crash leaves a pending row, which is never listed or served. Readers see
-only `ready` rows; `removed` and `purged` exist for the removal lifecycle
-and keep the permanent tombstone (`internal/tombstones`, keyed by the name
-and the canonical `version-release/arch`, never the epoch) in force.
+crash leaves a pending row, which is never listed or served; the reaper
+(`KURRA_RPM_PENDING_GRACE`) deletes it once it is older than the grace period.
+Readers see only `ready` rows. An administrator's removal turns a row
+`removed` (`removed_at`, `removed_by`), writes the permanent removed
+tombstone (`internal/tombstones`, keyed by the name and the canonical
+`version-release/arch`, never the epoch) in the same transaction and bumps the
+change counter; a restore turns it `ready` again and clears that tombstone; a
+purge turns it `purged`, upgrades the tombstone to purged and deletes the
+file. Removal, restore and purge find a row by name, canonical key and
+epoch, under a row lock. A purge or reap deletes files under an exclusive
+per-registry advisory lock that an upload's claim takes shared, and deletes a
+file only when no other non-purged row of the registry references its digest.
 
 The `.rpm` bytes are stored once, content-addressed, at
 `<registry-id>/rpm/blobs/sha256/<sha256>`, registered in the artifact
