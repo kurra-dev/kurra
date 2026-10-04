@@ -1,13 +1,20 @@
 import { createRef, useState, type ReactElement } from "react";
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Textarea, TextareaControl, textareaVariants } from "./index";
-import { textareaMessages } from "./textarea.messages";
+import {
+  Textarea,
+  TextareaControl,
+  textareaVariants,
+  useTextareaMessages,
+} from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -90,7 +97,12 @@ describe("wiring", () => {
         />
       );
     }
-    const b = renderWithProviders(<Controlled />, { providers: false });
+    const b = renderWithProviders(
+      <I18nProvider>
+        <Controlled />
+      </I18nProvider>,
+      { providers: false },
+    );
     await b.user.type(b.getByRole("textbox", { name: "B" }), "ab");
     expect(seqA).toEqual(["a", "ab"]);
     expect(seqB).toEqual(seqA);
@@ -122,10 +134,10 @@ describe("wiring", () => {
     const form = container.querySelector("form") as HTMLFormElement;
     expect(new FormData(form).get("reason")).toBe("line 1\nline 2");
     const other = renderWithProviders(
-      <>
+      <I18nProvider>
         <form id="f2" />
         <Textarea aria-label="R" name="r" form="f2" defaultValue="x" />
-      </>,
+      </I18nProvider>,
       { providers: false },
     );
     const f2 = other.container.querySelector("#f2") as HTMLFormElement;
@@ -180,17 +192,17 @@ describe("limit and counter", () => {
     type(399);
     expect(counter(container)).toBeNull();
     type(400);
-    expect(counter(container)).toHaveTextContent("400 / 500");
+    expect(counter(container)).toHaveTextContent("400 of 500 characters");
     expect(counter(container)).toHaveAttribute("data-state", "ok");
     type(450);
     type(499);
     expect(spy).not.toHaveBeenCalled();
     type(500);
     expect(counter(container)).toHaveAttribute("data-state", "warn");
-    expect(counter(container)).toHaveTextContent("500 / 500");
+    expect(counter(container)).toHaveTextContent("500 of 500 characters");
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(
-      textareaMessages.limitReachedAnnouncement,
+      "Character limit reached",
       expect.objectContaining({ politeness: "polite" }),
     );
     type(500);
@@ -240,15 +252,36 @@ describe("limit and counter", () => {
     el.focus();
     await user.tab();
     expect(outcomes).toEqual([
-      { tone: "error", message: "13 characters too long" },
+      { tone: "error", message: "Shorten the text by 13 characters." },
     ]);
     expect(el.value).toBe(text);
   });
 
-  it("V3 G-45 [unit] overLimit is plural aware", () => {
-    expect(textareaMessages.overLimit(1)).toBe("1 character too long");
-    expect(textareaMessages.overLimit(12)).toBe("12 characters too long");
-    expect(textareaMessages.characterCount(1200, 5000)).toBe("1,200 / 5,000");
+  it("V3 G-45 [unit] overLimit and the counter are plural aware", () => {
+    const { result } = renderHook(() => useTextareaMessages(), {
+      wrapper: ({ children }) => <AppProviders>{children}</AppProviders>,
+    });
+    expect(result.current.overLimit(1)).toBe(
+      "Shorten the text by 1 character.",
+    );
+    expect(result.current.overLimit(12)).toBe(
+      "Shorten the text by 12 characters.",
+    );
+    expect(result.current.characterCount(1200, 5000)).toBe(
+      "1,200 of 5,000 characters",
+    );
+    expect(result.current.characterCount(1, 1)).toBe("1 of 1 character");
+  });
+
+  it("V3 CC-36 [unit] every word, counter and over-limit message comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Textarea aria-label="Reason" limit={5} defaultValue="abcdefg" />,
+      { locale: "en-XA" },
+    );
+    await waitFor(() =>
+      expect(counter(container)?.textContent).not.toContain("characters"),
+    );
+    expect(untranslatedText(container, { allow: ["Reason"] })).toEqual([]);
   });
 
   it("V4 TXA-04 [unit] no validation on focus or first keystroke, on blur, then live after the first error", async () => {
