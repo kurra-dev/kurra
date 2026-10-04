@@ -33,7 +33,7 @@ import {
   scanJson,
 } from "./code-input.json";
 import {
-  codeInputMessages,
+  useCodeInputMessages,
   type CodeInputMessages,
 } from "./code-input.messages";
 import type { CodeInputProps } from "./code-input.types";
@@ -89,7 +89,7 @@ function checkJson(
     tone: "error",
     message: messages.jsonError(
       { line: result.line, column: result.column },
-      result.detail,
+      messages.jsonDetail(result.detail),
     ),
   };
 }
@@ -130,7 +130,7 @@ export function CodeInput(props: CodeInputProps) {
     ref?: React.Ref<HTMLInputElement & HTMLTextAreaElement>;
   };
   const multi = variant === "multi";
-  const messages = { ...codeInputMessages, ...messagesProp };
+  const messages = { ...useCodeInputMessages(), ...messagesProp };
   const field = useFieldContext();
   const announce = useAnnounce();
   const resultId = useId();
@@ -142,6 +142,7 @@ export function CodeInput(props: CodeInputProps) {
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "CodeInput value",
   });
 
@@ -230,7 +231,7 @@ export function CodeInput(props: CodeInputProps) {
         tone: "error",
         message: messages.jsonError(
           { line: result.line, column: result.column },
-          result.detail,
+          messages.jsonDetail(result.detail),
         ),
       };
       setOverride(next);
@@ -243,7 +244,9 @@ export function CodeInput(props: CodeInputProps) {
   };
 
   // The copy noun comes from the accessible name of the control: "Copy digest".
-  const [noun, setNoun] = useState(ariaLabel?.toLowerCase() ?? "value");
+  const [noun, setNoun] = useState(
+    ariaLabel?.toLowerCase() ?? messages.copyNounFallback,
+  );
   useEffect(() => {
     if (ariaLabel) return setNoun(ariaLabel.toLowerCase());
     const label = controlRef.current?.labels?.[0]?.textContent?.trim();
