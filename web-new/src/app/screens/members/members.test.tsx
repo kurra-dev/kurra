@@ -340,7 +340,7 @@ describe("Members: list", () => {
     ]);
     const ada = rowOf(t, "ada@acme.test");
     expect(ada).toHaveTextContent("You");
-    expect(ada).toHaveTextContent("admin");
+    expect(ada).toHaveTextContent("Admin");
     expect(rowOf(t, "cy@acme.test")).toHaveTextContent("Never");
     expect(
       rowOf(t, "bob@acme.test").querySelector('[data-slot="timestamp"]'),
@@ -374,17 +374,20 @@ describe("Members: list", () => {
     const fn = stub(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can't view members"),
+      await screen.findByText("You need access to view members"),
     ).toBeInTheDocument();
     expect(paths(fn).some((p) => p.endsWith("/users"))).toBe(false);
     expect(screen.queryByRole("table", { name: "Members" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /request access/i }),
+    ).toBeNull();
   });
 
   it("treats a 403 from the API as no permission", async () => {
     stub(world({ usersStatus: 403 }));
     renderPage();
     expect(
-      await screen.findByText("You can't view members"),
+      await screen.findByText("You need access to view members"),
     ).toBeInTheDocument();
   });
 
@@ -392,7 +395,7 @@ describe("Members: list", () => {
     stub(world({ usersStatus: 500 }));
     renderPage();
     expect(
-      await screen.findByText("Couldn't load members."),
+      await screen.findByText(/^Couldn’t load members\. /),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again" }),
@@ -490,7 +493,7 @@ describe("Members: paging", () => {
     const { user: u } = renderPage();
     await screen.findByText("bob@acme.test");
     expect(screen.queryByText("cy@acme.test")).toBeNull();
-    await u.click(screen.getByRole("button", { name: "Load more" }));
+    await u.click(screen.getByRole("button", { name: "Load more members" }));
     expect(await screen.findByText("cy@acme.test")).toBeInTheDocument();
     expect(
       fn.mock.calls.filter(([x]) => String(x).includes("cursor=2")).length,
@@ -524,7 +527,7 @@ describe("Members: gates", () => {
       await screen.findByRole("menuitem", { name: "Change role" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByRole("menuitem", { name: "Sign out everywhere" }),
+      screen.getByRole("menuitem", { name: "Revoke sessions" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
       screen.getByRole("menuitem", { name: "Remove member" }),
@@ -573,7 +576,7 @@ describe("Members: add", () => {
   const openAdd = async (u: U) => {
     await screen.findByText("bob@acme.test");
     await u.click(screen.getByRole("button", { name: "Add member" }));
-    return screen.findByRole("dialog", { name: "Add a member" });
+    return screen.findByRole("dialog", { name: "Add member" });
   };
   const submit = (u: U, dialog: HTMLElement, label: string) =>
     u.click(within(dialog).getByRole("button", { name: label }));
@@ -582,14 +585,16 @@ describe("Members: add", () => {
     const fn = stub(world());
     const { user: u } = renderPage();
     const dialog = await openAdd(u);
-    await u.type(within(dialog).getByLabelText(/^GitHub login/), "@hubot");
-    await submit(u, dialog, "Send invite");
+    await u.type(within(dialog).getByLabelText(/^GitHub username/), "@hubot");
+    await submit(u, dialog, "Create invite");
     await waitFor(() =>
       expect(calls(fn, "POST", "/api/v1/tenants/t1/invites")).toEqual([
         { github_login: "hubot", role: "read_only" },
       ]),
     );
-    expect(await screen.findByText("Invited hubot")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Invite created for hubot"),
+    ).toBeInTheDocument();
     expect(await screen.findByText("hubot")).toBeInTheDocument();
   });
 
@@ -597,18 +602,21 @@ describe("Members: add", () => {
     const fn = stub(world());
     const { user: u } = renderPage();
     const dialog = await openAdd(u);
-    await submit(u, dialog, "Send invite");
+    await submit(u, dialog, "Create invite");
     expect(
-      (await within(dialog).findAllByText("Enter a GitHub login")).length,
+      (await within(dialog).findAllByText("Enter a GitHub username.")).length,
     ).toBeGreaterThan(0);
-    await u.type(within(dialog).getByLabelText(/^GitHub login/), "bad--name");
-    await submit(u, dialog, "Send invite");
+    await u.type(
+      within(dialog).getByLabelText(/^GitHub username/),
+      "bad--name",
+    );
+    await submit(u, dialog, "Create invite");
     expect(
       (await within(dialog).findAllByText(/single hyphens/)).length,
     ).toBeGreaterThan(0);
-    await u.clear(within(dialog).getByLabelText(/^GitHub login/));
-    await u.type(within(dialog).getByLabelText(/^GitHub login/), "OctoCat");
-    await submit(u, dialog, "Send invite");
+    await u.clear(within(dialog).getByLabelText(/^GitHub username/));
+    await u.type(within(dialog).getByLabelText(/^GitHub username/), "OctoCat");
+    await submit(u, dialog, "Create invite");
     expect(
       (await within(dialog).findAllByText(/already has a pending invite/))
         .length,
@@ -625,14 +633,14 @@ describe("Members: add", () => {
     );
     const { user: u } = renderPage();
     const dialog = await openAdd(u);
-    await u.type(within(dialog).getByLabelText(/^GitHub login/), "hubot");
-    await submit(u, dialog, "Send invite");
+    await u.type(within(dialog).getByLabelText(/^GitHub username/), "hubot");
+    await submit(u, dialog, "Create invite");
     expect(
       (await within(dialog).findAllByText(/already has a pending invite/))
         .length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getByRole("dialog", { name: "Add a member" }),
+      screen.getByRole("dialog", { name: "Add member" }),
     ).toBeInTheDocument();
   });
 
@@ -649,7 +657,7 @@ describe("Members: add", () => {
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await submit(u, dialog, "Add member");
     expect(
-      (await within(dialog).findAllByText(/reached its member limit/)).length,
+      (await within(dialog).findAllByText(/member limit is reached/)).length,
     ).toBeGreaterThan(0);
   });
 
@@ -660,7 +668,7 @@ describe("Members: add", () => {
     await u.click(within(dialog).getByRole("radio", { name: "Add by email" }));
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "member" }));
+    await u.click(await screen.findByRole("option", { name: "Member" }));
     await submit(u, dialog, "Add member");
     await waitFor(() =>
       expect(calls(fn, "POST", "/api/v1/tenants/t1/users")).toEqual([
@@ -672,7 +680,9 @@ describe("Members: add", () => {
         { role: "member" },
       ]),
     );
-    expect(await screen.findByText("Added new@acme.test")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Added new@acme.test as a member"),
+    ).toBeInTheDocument();
     expect(await screen.findByText("new@acme.test")).toBeInTheDocument();
   });
 
@@ -684,8 +694,11 @@ describe("Members: add", () => {
     await u.type(within(dialog).getByLabelText(/^Email/), "BOB@acme.test");
     await submit(u, dialog, "Add member");
     expect(
-      (await within(dialog).findAllByText("Already a member of this tenant"))
-        .length,
+      (
+        await within(dialog).findAllByText(
+          "This email address already belongs to a member of this tenant.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(calls(fn, "POST", "/api/v1/tenants/t1/users")).toEqual([]);
   });
@@ -706,7 +719,7 @@ describe("Members: add", () => {
     const dialog = await openAdd(u);
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
     expect(
-      await screen.findByRole("option", { name: "auditor" }),
+      await screen.findByRole("option", { name: "Auditor" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Deploy bot" })).toBeNull();
   });
@@ -714,7 +727,7 @@ describe("Members: add", () => {
   it("opens from the URL on the email tab", async () => {
     stub(world());
     renderPage(admin, { new: "email" });
-    const dialog = await screen.findByRole("dialog", { name: "Add a member" });
+    const dialog = await screen.findByRole("dialog", { name: "Add member" });
     expect(within(dialog).getByLabelText(/^Email/)).toBeInTheDocument();
   });
 });
@@ -727,9 +740,9 @@ describe("Members: change role", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Change role for bob@acme.test",
     });
-    expect(dialog).toHaveTextContent("Currently member");
+    expect(dialog).toHaveTextContent("Current role: Member");
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "read_only" }));
+    await u.click(await screen.findByRole("option", { name: "Read only" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     await waitFor(() =>
       expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u2/role")).toEqual([
@@ -737,7 +750,7 @@ describe("Members: change role", () => {
       ]),
     );
     expect(
-      await screen.findByText("bob@acme.test is now read_only"),
+      await screen.findByText("Changed the role of bob@acme.test to Read only"),
     ).toBeInTheDocument();
   });
 
@@ -785,10 +798,14 @@ describe("Members: change role", () => {
       name: "Change role for ada@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "member" }));
+    await u.click(await screen.findByRole("option", { name: "Member" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
-      (await within(dialog).findAllByText(/only admin/)).length,
+      (
+        await within(dialog).findAllByText(
+          /at least one member with the Admin role/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u1/role")).toEqual([]);
   });
@@ -807,10 +824,10 @@ describe("Members: change role", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "read_only" }));
+    await u.click(await screen.findByRole("option", { name: "Read only" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
-      (await within(dialog).findAllByText(/isn't available in this tenant/))
+      (await within(dialog).findAllByText(/isn’t available in this tenant/))
         .length,
     ).toBeGreaterThan(0);
   });
@@ -834,31 +851,35 @@ describe("Members: change role", () => {
 });
 
 describe("Members: sign out and remove", () => {
-  it("signs a member out everywhere with one click", async () => {
+  it("revokes a member's sessions with one click", async () => {
     const fn = stub(world());
     const { user: u } = renderPage();
-    await openMenu(u, "bob@acme.test", "Sign out everywhere");
+    await openMenu(u, "bob@acme.test", "Revoke sessions");
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("API tokens keep working");
-    await u.click(within(dialog).getByRole("button", { name: "Sign out" }));
+    expect(dialog).toHaveTextContent("Their tokens keep working");
+    await u.click(
+      within(dialog).getByRole("button", { name: "Revoke sessions" }),
+    );
     await waitFor(() =>
       expect(
         calls(fn, "DELETE", "/api/v1/tenants/t1/users/u2/sessions"),
       ).toHaveLength(1),
     );
     expect(
-      await screen.findByText("Signed bob@acme.test out everywhere"),
+      await screen.findByText("Sessions revoked for bob@acme.test"),
     ).toBeInTheDocument();
   });
 
-  it("explains when sign out is not available on the deployment", async () => {
+  it("explains when revoking sessions is not available on the deployment", async () => {
     stub(world({ sessionsStatus: 404 }));
     const { user: u } = renderPage();
-    await openMenu(u, "bob@acme.test", "Sign out everywhere");
+    await openMenu(u, "bob@acme.test", "Revoke sessions");
     const dialog = await screen.findByRole("alertdialog");
-    await u.click(within(dialog).getByRole("button", { name: "Sign out" }));
+    await u.click(
+      within(dialog).getByRole("button", { name: "Revoke sessions" }),
+    );
     expect(
-      await within(dialog).findByText(/isn't available on this deployment/),
+      await within(dialog).findByText(/isn’t available here/),
     ).toBeInTheDocument();
   });
 
@@ -907,7 +928,7 @@ describe("Members: sign out and remove", () => {
     const dialog = await screen.findByRole("alertdialog");
     await u.click(
       within(dialog).getByRole("checkbox", {
-        name: "Sign them out everywhere first",
+        name: "Revoke their sessions first",
       }),
     );
     await u.type(within(dialog).getByRole("textbox"), "bob@acme.test");
@@ -950,17 +971,17 @@ describe("Members: drawer", () => {
     });
     expect(
       await within(drawer).findByRole("link", {
-        name: "See what this role can do",
+        name: "View role details",
       }),
     ).toHaveAttribute("href", "/dashboard-new/access/rbac/roles?role=r-member");
     expect(
-      await within(drawer).findByText("ci-deploy (member)"),
+      await within(drawer).findByText("ci-deploy (Member)"),
     ).toBeInTheDocument();
-    expect(within(drawer).queryByText("other (admin)")).toBeNull();
+    expect(within(drawer).queryByText("other (Admin)")).toBeNull();
     expect(
       within(drawer).getByRole("link", { name: "Manage tokens" }),
     ).toHaveAttribute("href", "/dashboard/access/tokens");
-    for (const name of ["Remove member", "Sign out everywhere", "Change role"])
+    for (const name of ["Remove member", "Revoke sessions", "Change role"])
       expect(within(drawer).getByRole("button", { name })).toBeInTheDocument();
     expect(
       within(drawer).queryByRole("button", { name: "Close" }),
@@ -992,7 +1013,9 @@ describe("Members: drawer", () => {
     );
     const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
     expect(
-      within(drawer).getByText("Requires tokens:read"),
+      within(drawer).getByText(
+        "Viewing tokens needs the tokens:read permission.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -1001,7 +1024,7 @@ describe("Members: drawer", () => {
     renderPage(admin, { member: "u2" });
     const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
     expect(
-      await within(drawer).findByText(/Roles page is not available/),
+      await within(drawer).findByText(/Role details need the roles:read/),
     ).toBeInTheDocument();
   });
 
@@ -1009,7 +1032,7 @@ describe("Members: drawer", () => {
     stub(world());
     renderPage(admin, { member: "nope" });
     expect(
-      await screen.findByText("That member isn't in this tenant"),
+      await screen.findByText("That member isn’t in this tenant"),
     ).toBeInTheDocument();
   });
 });
@@ -1039,7 +1062,7 @@ describe("Members: pending invites", () => {
       ),
     );
     expect(
-      await screen.findByText("Revoked the invite for octocat"),
+      await screen.findByText("Invite for octocat revoked"),
     ).toBeInTheDocument();
   });
 

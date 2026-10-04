@@ -91,25 +91,27 @@ expires_at, created_at}` (a newer server adds `invited_by_email` and `expired`, 
 ### Views and actions the page has
 
 1. **Ledger** of members: Member (avatar and email, the display name when there is one, "You" tag on your own row), Role (a tag with the role
-   name), Last active, Added, row menu (Open details, Copy email, Change role, Sign out everywhere, Remove member). Search, Role filter, Activity
-   filter, sort by member (default), role, last active, added; all in the URL. **Newer server**: those go to the server (`q` searches the email
+   name, shown as its display name for the system roles), Last active, Added, row menu (Open details, Copy email, Change role, Revoke sessions,
+   Remove member). Search, Role filter, Last active filter, sort by member (default), role, last active, added; all in the URL. **Newer server**: those go to the server (`q` searches the email
    only, the placeholder says so), the ledger shows what it returns, "Showing N of M members" with Load more pages by cursor (100 a page), and
-   three more columns: Status (Active, or "Not signed in yet"), Sign-in (provider tags: GitHub, SSO) and, hidden by default, Sessions and API
-   tokens counts. **Older server**: search, filters and any sort read the remaining pages first (bounded to 50 pages, said when it stops) and
+   three more columns: Status (Active, or "Not signed in yet"), Sign-in method (provider tags: GitHub, Single sign-on) and, hidden by default,
+   Sessions and Tokens counts. **Older server**: search, filters and any sort read the remaining pages first (bounded to 50 pages, said when it stops) and
    run client side; without them, "Load more" reads the next page.
 2. **Inspector** (`?member=<id>`): email with copy, role tag with a link to the Roles page for it (`/access/rbac/roles?role=<id>`, only when the
-   roles list could be read), last active, added, the API tokens attributed to them (name, role, last used; "Manage tokens" link) when `tokens:read`,
+   roles list could be read; otherwise the drawer says it needs `roles:read` and the Enterprise plan), last active, added, the tokens attributed
+   to them (name, role, last used; "Manage tokens" link) when `tokens:read`,
    and the member id with copy. Newer server: name and login, status with provider tags, last sign-in, the live token count, and **Active
-   sessions** (browser summary, last seen, IP when allowed, a per-session End session button gated by `sessions:revoke`; a 404 says the
-   deployment keeps no sessions to list). Footer: Remove member, Sign out everywhere, Change role (wrapping, no Close button).
-3. **Add member** (`?new=github` or `?new=email`): a tab for how they are identified, then one identifier and the role. Invite by GitHub login
-   (what the old page called "Invite by GitHub", the only path that grants a sign-in) or Add by email (the old "Add user"). A newer server takes
+   sessions** (browser summary, last seen, IP when allowed, a per-session Revoke session button gated by `sessions:revoke`; a 404 says the
+   deployment keeps no sessions to list). Footer: Remove member, Revoke sessions, Change role (wrapping, no Close button).
+3. **Add member** (`?new=github` or `?new=email`): a tab for how they are identified, then one identifier and the role. Invite GitHub username
+   (creates an invite, which is the only path that gives a way to sign in; kurra sends nothing) or Add by email (creates the member record now,
+   sends nothing and doesn't invite them to sign in; an email address is not an invitation). A newer server takes
    the role in the one create call; an older one creates the `read_only` baseline and a second call sets the chosen role. Role defaults to
    `read_only`. Server refusals land inline: an existing email on the email field, a role beyond your permissions on the role field (naming the
    keys), the seat limit in the dialog.
 4. **Change role** (`?edit=<id>`): the role picker alone, the current role stated. A grouped select for up to 12 roles, a searchable combobox
    beyond (custom roles may be many).
-5. **Sign out everywhere**: a one-click confirmation stating the effect (all browser sessions in this tenant end; tokens keep working).
+5. **Revoke sessions**: a one-click confirmation stating the effect (all browser sessions in this tenant end; tokens keep working).
 6. **Remove member**: a typed confirmation of the email, with the consequences (access ends now; the account is deleted if this was their only
    tenant). Newer server: their sessions and the tokens attributed to them in this tenant are revoked with the removal (said in the dialog; no
    checkbox), and a `409` for the only admin or a `403` escalation shows in the dialog. Older server: sessions and tokens are not ended by
@@ -117,9 +119,9 @@ expires_at, created_at}` (a newer server adds `invited_by_email` and `expired`, 
 7. **Pending invites** (below the ledger, shown when there are any): GitHub login, role, invited by (the server's `invited_by_email`, else their
    email when that member is loaded), expires, with an **Expired** tag when the invite has lapsed (the server's `expired`, else worked out
    here), Revoke invite (one-click confirmation).
-8. **Seat limit** (newer server): a chip in the header, "N of M members" (pending invites hold a seat), when `max_members > 0`; at the limit the
+8. **Seat limit** (newer server): a chip in the header, "N of M members" (pending invites count toward the limit), when `max_members > 0`; at the limit the
    Add action is unavailable with the reason, and a `403 quota_exceeded` is still handled in the dialog.
-9. Gates: no `users:read` is a no-permission state (also an API `403`); Add, Change role and Remove need `users:write`, Sign out everywhere needs
+9. Gates: no `users:read` is a no-permission state (also an API `403`; there is no Request access button); Add, Change role and Remove need `users:write`, Revoke sessions needs
    `sessions:revoke`, tokens in the inspector need `tokens:read`: each is unavailable with the permission named (G-48, G-49), never hidden.
 10. States: loading, error with Retry, first-run empty (an Add action, EMP-02), no match (Clear filters), forbidden, a member link for someone who is
     not in the tenant ("That member isn't in this tenant"), invites error with Retry, truncated read warning.
@@ -147,9 +149,9 @@ the audit log". The page does not link to Activity today (its actor and action f
 
 One workspace on one path: ledger, inspector drawer (closes with the header X, Escape or a press outside; the footer wraps), dialogs.
 Overlays are **search state**, not paths (the overlay stack closes overlays on a pathname change): `?member=<id>`, `?edit=<id>`,
-`?new=github|email`. Sign out, Remove and Revoke invite are local state (confirmations), as on Credentials and Mirrors.
+`?new=github|email`. Revoke sessions, Remove and Revoke invite are local state (confirmations), as on Credentials and Mirrors.
 
-- **Header** (list variant): title, description, primary "Add member" (unavailable with "Requires users:write"; secondary while the first-run
+- **Header** (list variant): title, description, primary "Add member" (unavailable with "Managing members needs the users:write permission."; secondary while the first-run
   empty state carries its own Add, EMP-02).
 - **Toolbar** (shared `Toolbar`, compact, sticky): search, Role and Activity multi-filters (`FilterMulti`, summary display), Refresh; applied
   filters are removable chips with Clear all; typing replaces the history entry, filters push one.

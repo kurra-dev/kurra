@@ -65,6 +65,8 @@ export const i18nMigrated = [
   "src/app/screens/security-advisories/**/*.{ts,tsx}",
   "src/app/screens/activity/**/*.{ts,tsx}",
   "src/app/screens/credentials/**/*.{ts,tsx}",
+  "src/app/screens/members/**/*.{ts,tsx}",
+  "src/app/lib/queries/members.ts",
   "src/app/lib/search-query.ts",
   "src/app/lib/cvss.ts",
   "src/app/lib/queries/activity.ts",

@@ -309,7 +309,7 @@ type U = ReturnType<typeof renderPage>["user"];
 const openAdd = async (u: U) => {
   await screen.findByText("bob@acme.test");
   await u.click(screen.getByRole("button", { name: "Add member" }));
-  return screen.findByRole("dialog", { name: "Add a member" });
+  return screen.findByRole("dialog", { name: "Add member" });
 };
 const openMenu = async (u: U, email: string, item: string) => {
   const t = await table();
@@ -370,15 +370,17 @@ describe("Members (newer server): list", () => {
     expect(
       await screen.findByText("Showing 2 of 5 members"),
     ).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Load more" }));
+    await u.click(screen.getByRole("button", { name: "Load more members" }));
     expect(
       await screen.findByText("Showing 4 of 5 members"),
     ).toBeInTheDocument();
     const urls = urlsOf(fn, "GET", "/api/v1/tenants/t1/users");
     expect(urls.at(-1)!.searchParams.get("cursor")).toBe("2");
-    await u.click(screen.getByRole("button", { name: "Load more" }));
+    await u.click(screen.getByRole("button", { name: "Load more members" }));
     await screen.findByText("p4@acme.test");
-    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Load more members" }),
+    ).toBeNull();
   });
 
   it("shows status, sign-in providers and the display name", async () => {
@@ -394,7 +396,7 @@ describe("Members (newer server): list", () => {
     const bob = within(t)
       .getByText("bob@acme.test", { selector: "a" })
       .closest("[role=row]") as HTMLElement;
-    expect(bob).toHaveTextContent("SSO");
+    expect(bob).toHaveTextContent("Single sign-on");
     const cy = within(t)
       .getByText("cy@acme.test", { selector: "a" })
       .closest("[role=row]") as HTMLElement;
@@ -424,7 +426,7 @@ describe("Members (newer server): drawer", () => {
     expect(within(drawer).getByText("ada-gh")).toBeInTheDocument();
     await u.click(
       within(drawer).getByRole("button", {
-        name: /End session: Chrome on macOS/,
+        name: /Revoke session: Chrome on macOS/,
       }),
     );
     await waitFor(() =>
@@ -432,13 +434,13 @@ describe("Members (newer server): drawer", () => {
         "DELETE /api/v1/tenants/t1/users/u1/sessions/s1",
       ),
     );
-    expect(await screen.findByText("Ended the session")).toBeInTheDocument();
+    expect(await screen.findByText("Session revoked")).toBeInTheDocument();
     expect(
       await within(drawer).findByText("No active sessions"),
     ).toBeInTheDocument();
-    // Sign out everywhere stays available.
+    // Revoking every session stays available.
     expect(
-      within(drawer).getByRole("button", { name: "Sign out everywhere" }),
+      within(drawer).getByRole("button", { name: "Revoke sessions" }),
     ).toBeInTheDocument();
   });
 
@@ -447,7 +449,7 @@ describe("Members (newer server): drawer", () => {
     renderPage({ member: "u1" });
     const drawer = await screen.findByRole("dialog", { name: /ada@acme.test/ });
     expect(
-      await within(drawer).findByText(/doesn't keep browser sessions/),
+      await within(drawer).findByText(/doesn’t keep browser sessions/),
     ).toBeInTheDocument();
   });
 
@@ -456,9 +458,9 @@ describe("Members (newer server): drawer", () => {
     renderPage({ member: "u2" });
     const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
     expect(
-      await within(drawer).findByText("ci-deploy (member)"),
+      await within(drawer).findByText("ci-deploy (Member)"),
     ).toBeInTheDocument();
-    expect(within(drawer).getByText("3 live tokens")).toBeInTheDocument();
+    expect(within(drawer).getByText("3 active tokens")).toBeInTheDocument();
     const tokenCalls = urlsOf(fn, "GET", "/api/v1/tenants/t1/tokens");
     expect(tokenCalls).toHaveLength(1);
     expect(tokenCalls[0]!.searchParams.get("created_by")).toBe("u2");
@@ -486,7 +488,9 @@ describe("Members (newer server): add", () => {
         { email: "new@acme.test", role: "read_only" },
       ]),
     );
-    expect(await screen.findByText("Added new@acme.test")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Added new@acme.test as a member"),
+    ).toBeInTheDocument();
     expect(writes(fn).filter((s) => s.startsWith("PUT"))).toEqual([]);
   });
 
@@ -505,8 +509,11 @@ describe("Members (newer server): add", () => {
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await u.click(within(dialog).getByRole("button", { name: "Add member" }));
     expect(
-      (await within(dialog).findAllByText("Already a member of this tenant"))
-        .length,
+      (
+        await within(dialog).findAllByText(
+          "This email address already belongs to a member of this tenant.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(dialog).toBeInTheDocument();
   });
@@ -526,11 +533,11 @@ describe("Members (newer server): add", () => {
     await u.click(within(dialog).getByRole("radio", { name: "Add by email" }));
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await u.click(within(dialog).getByRole("button", { name: "Add member" }));
+    // Each refused permission key is listed on its own, in code font.
+    expect(await within(dialog).findByText("users:write")).toBeInTheDocument();
+    expect(within(dialog).getByText("tokens:write")).toBeInTheDocument();
     expect(
-      (await within(dialog).findAllByText(/users:write, tokens:write/)).length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(dialog).getAllByText(/permissions you don't hold yourself/).length,
+      within(dialog).getAllByText(/permissions you don’t have/).length,
     ).toBeGreaterThan(0);
   });
 
@@ -546,7 +553,7 @@ describe("Members (newer server): add", () => {
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await u.click(within(dialog).getByRole("button", { name: "Add member" }));
     expect(
-      (await within(dialog).findAllByText(/reached its member limit/)).length,
+      (await within(dialog).findAllByText(/member limit is reached/)).length,
     ).toBeGreaterThan(0);
   });
 });
@@ -559,9 +566,11 @@ describe("Members (newer server): change role and remove", () => {
       name: "Change role for bob@acme.test",
     });
     expect(dialog).toHaveTextContent(/applies to their open sessions/);
-    expect(dialog).toHaveTextContent(/tokens attributed to them here/);
+    expect(dialog).toHaveTextContent(
+      /Tokens attributed to them in this tenant/,
+    );
     expect(dialog).not.toHaveTextContent(
-      /Use Sign out everywhere to end them now/,
+      /Revoke their sessions to end them now/,
     );
   });
 
@@ -587,10 +596,14 @@ describe("Members (newer server): change role and remove", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "read_only" }));
+    await u.click(await screen.findByRole("option", { name: "Read only" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
-      (await within(dialog).findAllByText(/only admin/)).length,
+      (
+        await within(dialog).findAllByText(
+          /at least one member with the Admin role/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
   });
 
@@ -611,12 +624,16 @@ describe("Members (newer server): change role and remove", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "read_only" }));
+    await u.click(await screen.findByRole("option", { name: "Read only" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
-      (await within(dialog).findAllByText(/you can't change or remove them/))
-        .length,
+      (
+        await within(dialog).findAllByText(
+          /You can’t change or remove a member whose role has a permission you don’t have/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
+    expect(within(dialog).getByText("users:write")).toBeInTheDocument();
   });
 
   it("removes with one call and no sign-out checkbox, saying what is revoked", async () => {
@@ -626,11 +643,11 @@ describe("Members (newer server): change role and remove", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(
       within(dialog).queryByRole("checkbox", {
-        name: "Sign them out everywhere first",
+        name: "Revoke their sessions first",
       }),
     ).toBeNull();
     expect(dialog).toHaveTextContent(
-      /sessions and the API tokens attributed to them in this tenant are revoked/,
+      /revokes their browser sessions and the tokens attributed to them in this tenant/,
     );
     await u.type(within(dialog).getByRole("textbox"), "bob@acme.test");
     await u.click(
@@ -662,7 +679,11 @@ describe("Members (newer server): change role and remove", () => {
       within(dialog).getByRole("button", { name: "Remove member" }),
     );
     expect(
-      (await within(dialog).findAllByText(/only admin/)).length,
+      (
+        await within(dialog).findAllByText(
+          /at least one member with the Admin role/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
   });
 });
