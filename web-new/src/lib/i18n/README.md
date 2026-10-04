@@ -1,7 +1,8 @@
 # i18n in web-new
 
 [Lingui](https://lingui.dev) (v5, ICU MessageFormat, macros) plus a thin layer in this folder. The scaffolding is
-in; **no copy has been migrated yet**: every existing string still renders from its `*.messages.ts`, unchanged.
+in, and strings that are not wrapped in the macros still render from their `*.messages.ts`, unchanged. What the copy
+should say, and how to phrase it so it translates, is in [COPY.md](../../../COPY.md).
 
 ## How it fits together
 
@@ -20,7 +21,7 @@ in `AppProviders` (gallery harness `?locale=en-XA`, and `renderWithProviders({ l
 `en` and ignore storage and the browser). `useLingui` and `<Trans>` throw without a provider, so anything rendering
 them needs one: `renderWithProviders` and the harness always supply it.
 
-## Writing copy (once an owner is migrated)
+## Writing copy with the macros
 
 - Wrap text with the macros: `` t`Create role` ``, `<Trans>Delete <b>{name}</b></Trans>`, `plural(n, { one: "# role", other: "# roles" })`.
   Never build sentences by concatenation and never write `n === 1 ? ...`: plural rules differ by language.
@@ -71,11 +72,14 @@ owner; never remove one.** That is the ratchet: unmigrated code keeps linting, m
 - `provider.test.tsx` shows injecting catalog `loaders` for a throwaway locale (also the way to test `ar` and `dir`).
 - Visual baselines stay English. Pseudo-locale visual and overflow checks come with the first migrated owner.
 
-## Migration, in order
+## Converting a component or screen to the macros
 
-1. Pilot: `pagination` (plurals, numbers, explicit ids) and the `roles` screen. Add its glob to `i18n-migrated.js`,
-   extract, run the suites under `en-XA`.
-2. Owners in batches by traffic (shell, packages, the rest). Each batch: wrap copy, delete the `*.messages.ts` entries it
-   replaces, extend `i18n-migrated.js`, extract.
-3. A locale picker in account settings (`useLocale().selectable` and `setLocale`), then a TMS and the first real language.
-4. API error strings arrive from the Go server in English: they need codes mapped to keys (see `contributing/api.md`).
+1. Rewrite the copy to the [copy standard](../../../COPY.md) as you wrap it: whole sentences, ICU plurals, named
+   placeholders, a translator comment where a word is ambiguous.
+2. Replace the `*.messages.ts` entries with `t`, `<Trans>` and `plural` at the point of use (explicit ids in the
+   design-system components), and delete the entries it replaces.
+3. Add the owner's glob to `eslint-rules/i18n-migrated.js`, run `npm run i18n:extract`, and commit `src/locales`.
+4. Run the owner's suites under `en-XA` (`renderWithProviders(ui, { locale: "en-XA" })`) to find hardcoded strings and overflow.
+
+A locale picker is `useLocale().selectable` with `setLocale`. API error strings come from the Go server in English: to
+translate them they need stable error codes mapped to keys (see `contributing/api.md`).
