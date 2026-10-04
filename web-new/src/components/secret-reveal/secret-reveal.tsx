@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { useControllableState, useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { secretRevealMessages } from "./secret-reveal.messages";
+import { useSecretRevealMessages } from "./secret-reveal.messages";
 import {
   MASK_LENGTH,
   MAX_VISIBLE_SNIPPET_TABS,
@@ -197,7 +197,7 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
     snippets?: readonly SecretSnippet[];
     onDownload?: () => void | Promise<void>;
   };
-  const msg = { ...secretRevealMessages, ...messages };
+  const msg = { ...useSecretRevealMessages(), ...messages };
   const uid = useId();
   const titleId = `${uid}-title`;
   const reasonId = `${uid}-reason`;
@@ -291,7 +291,7 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
     : "";
   const noun = msg.noun(kind);
   const fieldLabel = msg.fieldLabel(kind);
-  const toggleName = `${revealed ? msg.hideLabel : msg.revealLabel} ${noun}`;
+  const toggleName = revealed ? msg.hideName(kind) : msg.revealName(kind);
   const reason = msg.doneUnavailableReason(kind);
 
   const handleAcknowledge = (next: boolean) => {
@@ -365,7 +365,7 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
                     className={iconOnlyClass}
                     messages={{
                       copyShort: msg.copyLabel,
-                      copyLabel: (n) => `${msg.copyLabel} ${n}`,
+                      copyLabel: () => msg.copyName(kind),
                       copiedAnnouncement: () => msg.copiedAnnouncement(kind),
                       failedAnnouncement: () => msg.copyFailed,
                       failedText: () => msg.copyFailed,
@@ -485,6 +485,7 @@ export function SecretRevealDialog(props: SecretRevealDialogProps) {
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "SecretRevealDialog open",
   });
   const blocking = useRef<(() => boolean) | null>(null);
