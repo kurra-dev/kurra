@@ -11,7 +11,7 @@ import {
   DestructiveConfirm,
   DestructiveConfirmTrigger,
 } from "./destructive-confirm";
-import { destructiveDialogProps } from "./destructive-confirm.props";
+import { useDestructiveDialogProps } from "./destructive-confirm.props";
 import { Scene } from "./destructive-confirm.demo";
 import type { DestructiveConfirmProps } from "./destructive-confirm.types";
 
@@ -71,7 +71,9 @@ function Static({
   typed?: string;
   error?: ReactNode;
 }) {
-  const { className, ...derived } = destructiveDialogProps(props, { error });
+  const { className, ...derived } = useDestructiveDialogProps(props, {
+    error,
+  });
   return (
     <ConfirmPanel
       {...derived}

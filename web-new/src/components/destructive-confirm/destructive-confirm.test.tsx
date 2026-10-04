@@ -6,6 +6,7 @@ import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { toast } from "@/components/toast";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Scene } from "./destructive-confirm.demo";
@@ -13,7 +14,6 @@ import source from "./destructive-confirm.tsx?raw";
 import {
   DestructiveConfirm,
   DestructiveConfirmTrigger,
-  destructiveConfirmMessages,
   matchesTypedName,
   requiresTypedName,
   type DestructiveConfirmProps,
@@ -373,7 +373,7 @@ describe("mode, keyboard and focus", () => {
     await user.click(confirmBtn());
     await waitFor(() => expect(alertIn()).toBeInTheDocument());
     expect(alertIn()).toHaveTextContent(
-      destructiveConfirmMessages.genericError,
+      "Couldn’t complete this action. Try again.",
     );
     expect(onError).toHaveBeenCalledWith(boom);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
@@ -459,6 +459,45 @@ describe("result, audit and focus return", () => {
   });
 });
 
+describe("pseudo-locale", () => {
+  it("the typed and one-click dialogs have no untranslated text", async () => {
+    const allow = [
+      "Delete upstream",
+      "Delete upstream npmjs?",
+      "Delete credential old-ci?",
+      "Tenant platform-team",
+      "This can't be undone.",
+      "Removes 4,212 cached packages (18.4 GB)",
+      "3 tokens used this upstream in the last 24 hours",
+      "Not used in the last 24 hours",
+    ];
+    const typed = renderWithProviders(<Page />, { locale: "en-XA" });
+    await screen.findByRole("button", { name: "Delete upstream" });
+    let panel = await openIt(typed.user);
+    await waitFor(() => expect(untranslatedText(panel, { allow })).toEqual([]));
+    await typed.user.type(field(), "npmjs");
+    await waitFor(() =>
+      expect(
+        panel.querySelector('[data-slot="confirm-dialog-match"]'),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(panel, { allow })).toEqual([]);
+    typed.unmount();
+
+    const click = renderWithProviders(
+      <Page {...clickBase} label="Delete credential" />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button", { name: "Delete credential" });
+    panel = await openIt(click.user, "Delete credential");
+    await waitFor(() =>
+      expect(
+        untranslatedText(panel, { allow: [...allow, "Delete credential"] }),
+      ).toEqual([]),
+    );
+  });
+});
+
 describe("guards, scope, alternative and copy", () => {
   it("V12 DCF-05 DCF-10 [unit]: the confirm label is derived, solid danger appears once, never Yes, OK or Confirm", async () => {
     const { user } = renderWithProviders(<Page />);
@@ -467,9 +506,7 @@ describe("guards, scope, alternative and copy", () => {
     await openIt(user);
     const solid = document.querySelectorAll('[data-variant="danger-solid"]');
     expect(solid).toHaveLength(1);
-    expect(solid[0]).toHaveTextContent(
-      destructiveConfirmMessages.confirmLabel("Delete", "upstream"),
-    );
+    expect(solid[0]).toHaveTextContent("Delete upstream");
     expect(
       screen.queryByRole("button", { name: /^(ok|yes|confirm)$/i }),
     ).toBeNull();
