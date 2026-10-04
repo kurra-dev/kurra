@@ -15,5 +15,5 @@ export type {
 } from "./tabs.types";
 export { tabsVariants } from "./tabs.variants";
 export type { TabsVariants } from "./tabs.variants";
-export { tabsMessages } from "./tabs.messages";
+export { useTabsMessages } from "./tabs.messages";
 export type { TabsMessages } from "./tabs.messages";
