@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
 )
@@ -18,10 +19,11 @@ import (
 // auth.conf(.d)/embedded user:pass@host convention a real apt client
 // sends for a private repository (see
 // https://manpages.debian.org/bookworm/apt/apt_auth.conf.5.en.html).
-// Unverified against a real `apt-get update` in this environment — see
-// tests/apt/README.md's caveat, same posture as maven.go's own.
+//
+// Every 401 carries `WWW-Authenticate: Basic realm="kurra"`: apt sends the
+// credentials of an auth.conf entry only after it has been challenged.
 func withAptAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.HandlerFunc {
-	return withToken(tokens, resolver, basicPasswordToken)
+	return withTokenChallenge(tokens, resolver, basicPasswordToken, basicChallenge)
 }
 
 // aptIsByHash reports whether path (a dists/-relative apt path) is a
@@ -59,44 +61,90 @@ func aptParsePoolFilename(path string) (name, version string, ok bool) {
 	return parts[0], parts[1], true
 }
 
-// aptHandler serves a tenant-configured apt repository: the first path
-// segment is the upstream's slug (see internal/aptupstream), the rest is
-// the apt repository-relative path a real client's sources.list entry
-// (deb https://.../apt/{slug} {suite} {component}) produces verbatim.
-// dists/... resolves to either live-proxied metadata (Release/InRelease/
-// Release.gpg, the logical Packages[.gz|.xz]) or a cached by-hash index
-// file; pool/... is always cached, immutable once published. See
-// the apt ecosystem design.
+// aptHandler serves the apt repository named by the first path segment, the
+// registry's slug; the rest is the repository-relative path a real client's
+// sources.list entry (deb https://.../apt/{slug} {suite} {component})
+// produces verbatim.
+//
+// A slug that names one of the tenant's apt registries is served from the
+// registry: a hosted registry answers from the packages uploaded to it, a
+// miss is a 404 that never reaches an upstream, and a removed registry is a
+// 404 too. A slug that names no registry is looked up among the tenant's
+// configured apt upstreams (see internal/aptupstream), which are proxied the
+// way a mirror is: dists/... resolves to either live-proxied metadata
+// (Release/InRelease/Release.gpg, the logical Packages[.gz|.xz]) or a cached
+// by-hash index file; pool/... is always cached, immutable once published.
 //
 // @Summary		apt repository protocol
-// @Description	path is "{upstream_slug}/{rest}", where rest is an ordinary apt
-// @Description	repository-relative path (dists/... or pool/...): see
-// @Description	https://wiki.debian.org/DebianRepository/Format. Release/InRelease/
-// @Description	Release.gpg and the logical Packages[.gz|.xz] path are live-proxied,
-// @Description	mutable, and never cached; pool/ files and by-hash/ index files are
+// @Description	path is "{slug}/{rest}", where rest is an ordinary apt repository-relative
+// @Description	path (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.
+// @Description	A hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with
+// @Description	tenant signing, the signed copies the tenant uploaded, byte for byte; nothing is
+// @Description	served for a suite until its first signature is accepted),
+// @Description	dists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies
+// @Description	of those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a
+// @Description	suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
+// @Description	conditional requests and Range are answered. Hosted registries are binary-only:
+// @Description	there are no Sources indexes and no source files, so apt-get source finds
+// @Description	nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
+// @Description	Packages path, never cached, and serves pool/ files and by-hash/ index files
 // @Description	cache-through, immutable once published.
 // @Tags			apt
 // @Security		BasicAuth
-// @Param			path	path	string	true	"{upstream_slug}/{apt repository-relative path}"
+// @Param			path	path	string	true	"{slug}/{apt repository-relative path}"
 // @Success		200	{object}	object	"Release/Packages bytes, or the requested .deb"
 // @Failure		400	{string}	string	"invalid apt path"
-// @Failure		404	{string}	string	"unknown apt upstream, or unrecognized route"
-// @Failure		502	{string}	string	"upstream unavailable"
+// @Failure		404	{string}	string	"unknown registry, unrecognized route, or no such file"
+// @Failure		502	{string}	string	"upstream or storage unavailable"
 // @Router			/apt/{path} [get]
+// @Router			/apt/{path} [head]
 func aptHandler(deps Deps) gin.HandlerFunc {
+	var resolve gin.HandlerFunc
+	if deps.RegistryResolver != nil {
+		asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
+		resolve = ResolveRegistry(deps.RegistryResolver, registries.Apt, "slug", asText)
+	}
 	return func(c *gin.Context) {
 		raw := strings.Trim(c.Param("path"), "/")
 		if raw == "" || strings.Contains(raw, "..") {
 			c.String(http.StatusBadRequest, "invalid apt path")
 			return
 		}
-		slug, rest, ok := strings.Cut(raw, "/")
-		if !ok || slug == "" || rest == "" {
+		slug, rest, _ := strings.Cut(raw, "/")
+		if slug == "" {
 			c.String(http.StatusBadRequest, "invalid apt path")
 			return
 		}
 
 		principal := PrincipalFrom(c)
+		if resolve != nil {
+			_, err := deps.RegistryResolver.ResolvePath(c.Request.Context(), principal.TenantID, registries.Apt, slug)
+			switch {
+			case err == nil:
+				c.Params = append(c.Params, gin.Param{Key: "slug", Value: slug})
+				resolve(c)
+				if c.IsAborted() {
+					return
+				}
+				serveAptRegistry(c, deps, RegistryFrom(c), rest)
+				return
+			case errors.Is(err, registries.ErrRemoved):
+				c.String(http.StatusNotFound, "registry not found")
+				return
+			case !errors.Is(err, registries.ErrNotFound):
+				WriteInternalError(c, err, "apt registry lookup")
+				return
+			}
+		}
+		if rest == "" {
+			c.String(http.StatusBadRequest, "invalid apt path")
+			return
+		}
+		if deps.AptUpstreams == nil {
+			c.String(http.StatusNotFound, "registry not found")
+			return
+		}
+
 		up, err := deps.AptUpstreams.GetUpstreamBySlug(c.Request.Context(), principal.TenantID, slug)
 		if errors.Is(err, aptupstream.ErrNotFound) {
 			c.String(http.StatusNotFound, "unknown apt upstream")
@@ -106,34 +154,66 @@ func aptHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "apt upstream lookup")
 			return
 		}
-		adapter := aptregistry.New(up.UpstreamBase)
-		// Built per request, unlike every centrally-registered ecosystem
-		// (cmd/kurra sets Client on those directly) — see
-		// the 2026-09-22 performance audit Finding 2.
-		if deps.UpstreamHTTPClient != nil {
-			adapter.Client = deps.UpstreamHTTPClient
-		}
+		serveAptUpstream(c, deps, aptAdapter(deps, up.UpstreamBase), rest, func(name, version, path string) registry.Artifact {
+			return registry.Artifact{Ecosystem: "apt", UpstreamID: up.ID, Name: name, Version: version, Path: path}
+		})
+	}
+}
 
-		switch {
-		case rest == "dists" || strings.HasPrefix(rest, "dists/"):
-			art := registry.Artifact{Ecosystem: "apt", UpstreamID: up.ID, Path: rest}
-			if aptIsByHash(rest) {
-				serveArtifactWithAdapter(c, deps, art, adapter)
-				return
-			}
-			aptProxyMetadata(c, deps, adapter, art)
-		case rest == "pool" || strings.HasPrefix(rest, "pool/"):
-			name, version, _ := aptParsePoolFilename(rest)
-			serveArtifactWithAdapter(c, deps, registry.Artifact{
-				Ecosystem:  "apt",
-				UpstreamID: up.ID,
-				Name:       name,
-				Version:    version,
-				Path:       rest,
-			}, adapter)
-		default:
+// aptAdapter builds the adapter of one upstream per request, unlike every
+// centrally registered ecosystem (cmd/kurra sets Client on those directly).
+func aptAdapter(deps Deps, upstreamBase string) *aptregistry.Adapter {
+	adapter := aptregistry.New(upstreamBase)
+	if deps.UpstreamHTTPClient != nil {
+		adapter.Client = deps.UpstreamHTTPClient
+	}
+	return adapter
+}
+
+// serveAptRegistry serves rest, the path after the slug, from the registry reg
+// the request resolved to.
+func serveAptRegistry(c *gin.Context, deps Deps, reg registries.Registry, rest string) {
+	if reg.Kind == registries.KindHosted {
+		if deps.AptHosted == nil || rest == "" || !deps.AptHosted.ServePath(c, reg, rest) {
 			c.String(http.StatusNotFound, "unknown apt route")
 		}
+		return
+	}
+	if rest == "" {
+		c.String(http.StatusBadRequest, "invalid apt path")
+		return
+	}
+	if strings.TrimSpace(reg.UpstreamURL) == "" {
+		c.String(http.StatusBadGateway, "mirror has no upstream")
+		return
+	}
+	serveAptUpstream(c, deps, aptAdapter(deps, reg.UpstreamURL), rest, func(name, version, path string) registry.Artifact {
+		art := registry.Artifact{
+			Ecosystem: "apt", Name: name, Version: version, Path: path,
+			RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
+		}
+		art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+		return art
+	})
+}
+
+// serveAptUpstream proxies rest through adapter. artifact builds the gateway
+// artifact of a request, so the cache key and credential are those of the
+// upstream or mirror registry being served.
+func serveAptUpstream(c *gin.Context, deps Deps, adapter registry.Adapter, rest string, artifact func(name, version, path string) registry.Artifact) {
+	switch {
+	case rest == "dists" || strings.HasPrefix(rest, "dists/"):
+		art := artifact("", "", rest)
+		if aptIsByHash(rest) {
+			serveArtifactWithAdapter(c, deps, art, adapter)
+			return
+		}
+		aptProxyMetadata(c, deps, adapter, art)
+	case rest == "pool" || strings.HasPrefix(rest, "pool/"):
+		name, version, _ := aptParsePoolFilename(rest)
+		serveArtifactWithAdapter(c, deps, artifact(name, version, rest), adapter)
+	default:
+		c.String(http.StatusNotFound, "unknown apt route")
 	}
 }
 

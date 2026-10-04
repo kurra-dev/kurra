@@ -98,7 +98,7 @@
 // @tag.name					cargo
 // @tag.description			Cargo registry protocol: sparse index and downloads, publish, yank and unyank, and crate owner management.
 // @tag.name					apt
-// @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads proxied from a configured, tenant-specific APT upstream.
+// @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads, either proxied from a mirror registry's upstream or served from a hosted registry, which holds the `.deb` files a tenant uploaded and the indexes and Release files generated from them (signed by the tenant, never by kurra).
 // @tag.name					composer
 // @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a configured, tenant-specific Composer upstream.
 // @tag.name					rpm
@@ -149,6 +149,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/apthosted"
+	"github.com/kurra-dev/kurra/internal/aptpackage"
+	aptpackagepg "github.com/kurra-dev/kurra/internal/aptpackage/postgres"
 	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/audit"
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
@@ -727,6 +730,7 @@ func main() {
 	nugetPackages := nugetpackagepg.New(database)
 	mavenPackages := mavenpackagepg.New(database)
 	rpmPackages := rpmpackagepg.New(database)
+	aptPackages := aptpackagepg.New(database)
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
 	ociMeta := ociregistrypg.New(database)
@@ -737,7 +741,7 @@ func main() {
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
-		rpmpackage.NewPurgeHook(rpmPackages),
+		rpmpackage.NewPurgeHook(rpmPackages), aptpackage.NewPurgeHook(aptPackages),
 		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
@@ -1215,6 +1219,26 @@ func main() {
 		rpmHosted.RegisterRoutes(admin, d.Registries)
 	}
 
+	// A tenant's own hosted apt registries. Uploads and signature activation
+	// check the hosted-registry entitlement per request; reads never do. apt
+	// has no push protocol, so the write side is an admin-API route.
+	aptHosted := &apthosted.Handler{
+		Store:          aptPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Keys:           signingkeyspg.New(database),
+		Entitlement:    entitlementChecker,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		MaxUploadBytes: cfg.PublishLimits.Apt,
+	}
+	everHostedPurgeCheck[registries.Apt] = aptHosted
+	hostedNameFinders[registries.Apt] = aptHosted
+	extendAptRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		aptHosted.RegisterRoutes(admin, d.Registries)
+	}
+
 	// A tenant's own pushed gems. Pushes check the hosted-registry
 	// entitlement per request. `gem push` is a real client protocol, so
 	// there are no admin routes to extend.
@@ -1544,6 +1568,7 @@ func main() {
 		OCIHosted:        ociHosted,
 		ComposerHosted:   composerHosted,
 		RPMHosted:        rpmHosted,
+		AptHosted:        aptHosted,
 		RubyGemsHosted:   rubygemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,
@@ -1587,6 +1612,7 @@ func main() {
 			extendOCIRoutes,
 			extendComposerRoutes,
 			extendRPMRoutes,
+			extendAptRoutes,
 			extendNetAllowlistRoutes,
 			extendAuditExportRoutes,
 			extendWorkloadIdentityRoutes,

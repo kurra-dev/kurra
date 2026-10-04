@@ -88,6 +88,20 @@ func compress(kind string, data []byte) (ext string, out []byte) {
 	return "", data
 }
 
+// dataTar is the payload archive: the directories and the one file dpkg
+// needs to install, as a real package carries them.
+func dataTar(content string) []byte {
+	var buf bytes.Buffer
+	w := tar.NewWriter(&buf)
+	for _, dir := range []string{"./", "./opt/", "./opt/kurra/"} {
+		_ = w.WriteHeader(&tar.Header{Name: dir, Mode: 0o755, Typeflag: tar.TypeDir})
+	}
+	_ = w.WriteHeader(&tar.Header{Name: "./opt/kurra/README", Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg})
+	_, _ = w.Write([]byte(content))
+	_ = w.Close()
+	return buf.Bytes()
+}
+
 // Member is one ar member.
 type Member struct {
 	Name string
@@ -117,7 +131,7 @@ func Build(o Options) []byte {
 	ext, control := compress(o.Compression, tarOf("./control", ControlFile(o)))
 	members = append(members, Member{or(o.ControlName, "control.tar"+ext), control})
 	if !o.OmitData {
-		dext, data := compress(o.Compression, tarOf("./usr/share/doc/hello/README", or(o.DataPayload, "hello\n")))
+		dext, data := compress(o.Compression, dataTar(or(o.DataPayload, "hello\n")))
 		members = append(members, Member{or(o.DataName, "data.tar"+dext), data})
 	}
 	return AR(members...)
