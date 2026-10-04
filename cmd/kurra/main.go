@@ -151,6 +151,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/apkhosted"
+	"github.com/kurra-dev/kurra/internal/apkpackage"
+	apkpackagepg "github.com/kurra-dev/kurra/internal/apkpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/apthosted"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	aptpackagepg "github.com/kurra-dev/kurra/internal/aptpackage/postgres"
@@ -721,6 +724,7 @@ func main() {
 	mavenPackages := mavenpackagepg.New(database)
 	rpmPackages := rpmpackagepg.New(database)
 	aptPackages := aptpackagepg.New(database)
+	apkPackages := apkpackagepg.New(database)
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
 	ociMeta := ociregistrypg.New(database)
@@ -732,6 +736,7 @@ func main() {
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
 		rpmpackage.NewPurgeHook(rpmPackages), aptpackage.NewPurgeHook(aptPackages),
+		apkpackage.NewPurgeHook(apkPackages),
 		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
@@ -866,6 +871,7 @@ func main() {
 			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.RPM:      &rpmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
 			registries.Apt:      &apthosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
+			registries.Apk:      &apkhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
 			// A Terraform address carries its registry's host, so there is no
 			// name to ask a mirror about; reserving a namespace still warns.
 			registries.Terraform: reservations.NoProbe{},
@@ -1261,6 +1267,41 @@ func main() {
 		aptHosted.RegisterRoutes(admin, d.Registries)
 	}
 
+	// A tenant's own hosted apk registries. Uploads and signature activation
+	// check the hosted-registry entitlement per request; reads never do. apk
+	// has no push protocol, so the write side is an admin-API route.
+	apkHosted := &apkhosted.Handler{
+		Store:          apkPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Keys:           signingkeyspg.New(database),
+		Entitlement:    entitlementChecker,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
+		MaxUploadBytes: cfg.PublishLimits.Apk,
+	}
+	everHostedPurgeCheck[registries.Apk] = apkHosted
+	hostedNameFinders[registries.Apk] = apkHosted
+
+	// Deletes the .apk files of hosted apk registries that no package
+	// references. No entitlement check.
+	stopApkReaper, err := newApkReaperExtension(ctx, jobqueuePool, apkPackages, gateway.TenantStorage, auditLogger, cfg.ApkPoolGrace, cfg.ApkReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire apk pool reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopApkReaper(stopCtx); err != nil {
+			slog.Error("apk pool reaper job queue client stop timed out", "err", err)
+		}
+	}()
+	extendApkRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		apkHosted.RegisterRoutes(admin, d.Registries)
+	}
+
 	// A tenant's own pushed gems. Pushes check the hosted-registry
 	// entitlement per request. `gem push` is a real client protocol, so
 	// there are no admin routes to extend.
@@ -1586,6 +1627,7 @@ func main() {
 		ComposerHosted:   composerHosted,
 		RPMHosted:        rpmHosted,
 		AptHosted:        aptHosted,
+		ApkHosted:        apkHosted,
 		RubyGemsHosted:   rubygemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,
@@ -1630,6 +1672,7 @@ func main() {
 			extendComposerRoutes,
 			extendRPMRoutes,
 			extendAptRoutes,
+			extendApkRoutes,
 			extendNetAllowlistRoutes,
 			extendAuditExportRoutes,
 			extendWorkloadIdentityRoutes,

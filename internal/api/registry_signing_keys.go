@@ -122,6 +122,17 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "label", "is too long")
 			return
 		}
+		// An apk index is signed with RSA keys named by file, every other
+		// ecosystem's with OpenPGP keys.
+		isApk := reg.Ecosystem == registries.Apk
+		if isApk && req.KeyType != signingkeys.KeyTypeRSA {
+			validationFailure(c, "key_type", "apk registries take RSA keys only: set key_type to rsa")
+			return
+		}
+		if !isApk && req.KeyType == signingkeys.KeyTypeRSA {
+			validationFailure(c, "key_type", "rsa keys apply to apk registries only")
+			return
+		}
 		var parsed []signingkeys.ParsedKey
 		switch req.KeyType {
 		case "", signingkeys.KeyTypeOpenPGP:
