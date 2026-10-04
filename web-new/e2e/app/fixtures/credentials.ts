@@ -1,0 +1,206 @@
+// Fixtures for the Credentials page: the upstream-credentials API (list, create, patch, delete with the in-use 409) over the
+// registries fixture, whose mirrors reference the credentials. State changes are applied to the world as the server would.
+import type { Page } from "@playwright/test";
+
+import {
+  adminMe as registriesAdminMe,
+  mockRegistries,
+  newWorld as newRegistriesWorld,
+  reg,
+  type RegistriesWorld,
+} from "./registries";
+import { adminPermissions, me } from "./shell";
+
+const at = "2026-03-01T10:00:00Z";
+
+export const adminMe = {
+  ...registriesAdminMe,
+  permissions: [...registriesAdminMe.permissions, "credentials:write"],
+};
+
+/** Reads credentials and the mirrors, changes nothing. */
+export const readOnlyMe = {
+  ...me,
+  role: "auditor",
+  permissions: [...adminPermissions, "upstreams:read", "credentials:read"],
+};
+
+/** No credentials:read at all. */
+export const noAccessMe = {
+  ...me,
+  role: "member",
+  permissions: adminPermissions.filter((p) => !p.startsWith("credentials:")),
+};
+
+export interface Credential {
+  id: string;
+  tenant_id: string;
+  name: string;
+  description?: string;
+  scheme: "basic" | "bearer" | "raw";
+  username?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CredentialsWorld {
+  credentials: Credential[];
+  registries: RegistriesWorld;
+  posts: { path: string; body: Record<string, unknown> }[];
+  patches: { path: string; body: Record<string, unknown> }[];
+  deletes: string[];
+  /** Answer every credentials list with this status. */
+  listStatus?: number;
+}
+
+export const newWorld = (
+  init: Partial<CredentialsWorld> = {},
+): CredentialsWorld => {
+  const registries = newRegistriesWorld();
+  // A second mirror on the same credential, so "+N more" and the in-use refusal have something to list.
+  registries.registries.push(
+    reg({
+      id: "corp",
+      slug: "corp-npm",
+      display_name: "Corp npm",
+      upstream_url: "https://npm.corp.example",
+      upstream_credential_id: "cr1",
+    }),
+    reg({
+      id: "extra",
+      ecosystem: "pypi",
+      slug: "extra",
+      display_name: "Extra index",
+      upstream_url: "https://pypi.corp.example",
+      upstream_credential_id: "cr1",
+    }),
+  );
+  return {
+    credentials: [
+      {
+        id: "cr1",
+        tenant_id: "t1",
+        name: "hub-login",
+        description: "Docker Hub pulls",
+        scheme: "basic",
+        username: "ci-bot",
+        created_at: at,
+        updated_at: "2026-03-05T10:00:00Z",
+      },
+      {
+        id: "cr2",
+        tenant_id: "t1",
+        name: "ghcr-token",
+        scheme: "bearer",
+        created_at: at,
+        updated_at: at,
+      },
+      {
+        id: "cr3",
+        tenant_id: "t1",
+        name: "cargo-key",
+        scheme: "raw",
+        created_at: at,
+        updated_at: at,
+      },
+    ],
+    registries,
+    posts: [],
+    patches: [],
+    deletes: [],
+    ...init,
+  };
+};
+
+export async function mockCredentials(
+  page: Page,
+  world: CredentialsWorld,
+  options: { me?: unknown } = {},
+) {
+  await mockRegistries(page, world.registries, {
+    me: options.me ?? adminMe,
+  });
+  // Registered after the registries fixture's own credentials route, so this one answers.
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/tenants/t1/upstream-credentials"),
+    async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      const method = req.method();
+      const tail = path.replace("/api/v1/tenants/t1/upstream-credentials", "");
+      const fulfill = (status: number, json?: unknown) =>
+        route.fulfill(json === undefined ? { status } : { status, json });
+
+      if (tail === "") {
+        if (method === "POST") {
+          const body = req.postDataJSON() as Record<string, unknown>;
+          world.posts.push({ path, body });
+          if (world.credentials.some((c) => c.name === body.name))
+            return fulfill(409, {
+              error: {
+                code: "conflict",
+                message: "an upstream credential with this name already exists",
+                details: [{ field: "name", message: "already in use" }],
+              },
+            });
+          const created: Credential = {
+            id: "cr-new",
+            tenant_id: "t1",
+            name: String(body.name),
+            ...(body.description
+              ? { description: String(body.description) }
+              : {}),
+            scheme: body.scheme as Credential["scheme"],
+            ...(body.username ? { username: String(body.username) } : {}),
+            created_at: at,
+            updated_at: at,
+          };
+          world.credentials.push(created);
+          return fulfill(201, created);
+        }
+        if (world.listStatus)
+          return fulfill(world.listStatus, {
+            error: { code: "forbidden", message: "no" },
+          });
+        return fulfill(200, {
+          data: world.credentials,
+          meta: { has_more: false },
+        });
+      }
+
+      const id = tail.slice(1);
+      const c = world.credentials.find((x) => x.id === id);
+      if (!c)
+        return fulfill(404, { error: { code: "not_found", message: "no" } });
+      if (method === "PATCH") {
+        const body = req.postDataJSON() as Record<string, unknown>;
+        world.patches.push({ path, body });
+        const { secret: _secret, ...rest } = body;
+        void _secret;
+        Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
+        return fulfill(200, c);
+      }
+      if (method === "DELETE") {
+        const using = world.registries.registries.filter(
+          (r) => r.upstream_credential_id === id,
+        );
+        if (using.length > 0)
+          return fulfill(409, {
+            error: {
+              code: "conflict",
+              message:
+                "upstream credential is still referenced by registries; detach it from them first",
+              details: using.map((r) => ({
+                field: "registry_id",
+                message: r.id,
+              })),
+            },
+          });
+        world.deletes.push(id);
+        world.credentials = world.credentials.filter((x) => x.id !== id);
+        return fulfill(204);
+      }
+      return fulfill(200, c);
+    },
+  );
+}

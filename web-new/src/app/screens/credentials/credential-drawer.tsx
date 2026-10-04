@@ -1,0 +1,188 @@
+import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/drawer";
+import { EcosystemTile } from "@/components/ecosystem-tile";
+import { Link } from "@/components/link";
+import { EMPTY_VALUE } from "@/hooks";
+
+import { Timestamp } from "../../lib/timestamp";
+import type { Registry, UpstreamCredential } from "../../lib/types-registries";
+import { tileProps } from "../package-detail/ecosystem";
+import type { UsageReason } from "./columns";
+import { SCHEME_LABEL, mirrorLink } from "./credentials-model";
+import { credentialsMessages as t } from "./credentials.messages";
+
+export interface CredentialDrawerProps {
+  credential: UpstreamCredential;
+  tenantName: string;
+  zone: string;
+  /** The mirrors using it; undefined when that is not known. */
+  usedBy: readonly Registry[] | undefined;
+  usageReason: UsageReason;
+  mirrorsPath: string;
+  canWrite: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onRotate: () => void;
+  onDelete: () => void;
+}
+
+/**
+ * One credential, inspected beside the list (a non-modal inspector at 1280 and wider, DRW-08): how it signs in, what it is
+ * for, and the mirrors that use it. There is no secret here and no entry for one (SEC-11: a secret field never lives in a
+ * drawer): Rotate secret opens a dialog.
+ */
+export function CredentialDrawer({
+  credential,
+  tenantName,
+  zone,
+  usedBy,
+  usageReason,
+  mirrorsPath,
+  canWrite,
+  onClose,
+  onEdit,
+  onRotate,
+  onDelete,
+}: CredentialDrawerProps) {
+  const gate = canWrite ? {} : { unavailable: { reason: t.needsWrite } };
+  return (
+    <Drawer
+      variant="inspector"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DrawerContent data-slot="credential-drawer">
+        <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
+          <DrawerTitle>{credential.name}</DrawerTitle>
+          <DrawerDescription>{t.drawerDescription}</DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody>
+          <DescriptionList variant="stacked">
+            <DescriptionListItem term={t.factScheme}>
+              <span className="grid gap-1">
+                <span>{SCHEME_LABEL[credential.scheme]}</span>
+                <span className="text-small text-fg-muted">
+                  {t.schemeHelp[credential.scheme]}
+                </span>
+              </span>
+            </DescriptionListItem>
+            {credential.scheme === "basic" ? (
+              <DescriptionListItem
+                term={t.factUsername}
+                mono
+                {...(credential.username
+                  ? {
+                      copy: {
+                        value: credential.username,
+                        label: t.copyUsername,
+                      },
+                    }
+                  : {})}
+              >
+                {credential.username ?? EMPTY_VALUE}
+              </DescriptionListItem>
+            ) : null}
+            <DescriptionListItem term={t.factDescription}>
+              {credential.description || EMPTY_VALUE}
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factSecret}>
+              <span className="text-fg-muted">{t.secretNote}</span>
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factUsedBy}>
+              {usedBy === undefined ? (
+                <span className="grid gap-1">
+                  <span className="text-fg-muted">{EMPTY_VALUE}</span>
+                  <span className="text-small text-fg-muted">
+                    {usageReason === "error"
+                      ? t.usageError
+                      : usageReason === "pending"
+                        ? t.usageLoading
+                        : t.usedByUnknown}
+                  </span>
+                </span>
+              ) : usedBy.length === 0 ? (
+                <span className="text-fg-muted">{t.usedByNone}</span>
+              ) : (
+                <ul
+                  aria-label={t.factUsedBy}
+                  className="m-0 grid list-none gap-2 p-0"
+                >
+                  {usedBy.map((m) => (
+                    <li
+                      key={m.id}
+                      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
+                    >
+                      <Link href={mirrorLink(mirrorsPath, m)}>
+                        {m.display_name}
+                      </Link>
+                      <EcosystemTile
+                        {...tileProps(m.ecosystem)}
+                        variant="named"
+                        size="sm"
+                      />
+                      {m.state !== "active" ? (
+                        <span className="text-small text-fg-muted">
+                          {m.state === "removed"
+                            ? t.mirrorRemoved
+                            : t.mirrorPurged}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factCreated}>
+              <Timestamp iso={credential.created_at} timeZone={zone} />
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factUpdated}>
+              <Timestamp iso={credential.updated_at} timeZone={zone} />
+            </DescriptionListItem>
+            <DescriptionListItem
+              term={t.factId}
+              mono
+              copy={{ value: credential.id, label: t.copyId }}
+            >
+              {credential.id}
+            </DescriptionListItem>
+          </DescriptionList>
+        </DrawerBody>
+        <DrawerFooter>
+          <Button
+            variant="danger"
+            aria-haspopup="dialog"
+            onClick={onDelete}
+            {...gate}
+          >
+            {t.deleteAction}
+          </Button>
+          <Button aria-haspopup="dialog" onClick={onRotate} {...gate}>
+            {t.rotateAction}
+          </Button>
+          <Button aria-haspopup="dialog" onClick={onEdit} {...gate}>
+            {t.editAction}
+          </Button>
+          <DrawerClose asChild>
+            <Button>{t.closeDrawer}</Button>
+          </DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
+}

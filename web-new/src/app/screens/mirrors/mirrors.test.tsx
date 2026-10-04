@@ -752,7 +752,7 @@ describe("Mirrors: detail drawer", () => {
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(
       within(drawer).getByRole("link", { name: "Manage credentials" }),
-    ).toHaveAttribute("href", "/dashboard/registry/credentials");
+    ).toHaveAttribute("href", "/dashboard/registry/credentials?credential=cr1");
     // The snippet points a client at the mirror, with a placeholder, never a token.
     expect(
       within(drawer).getByRole("tab", { name: "Configure" }),

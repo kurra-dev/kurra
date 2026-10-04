@@ -82,6 +82,25 @@ export interface UpstreamCredential {
   updated_at: string;
 }
 
+/** The body of POST .../upstream-credentials. `secret` is write-only. */
+export interface CreateUpstreamCredentialInput {
+  name: string;
+  description?: string;
+  scheme: CredentialScheme;
+  /** basic only. */
+  username?: string;
+  secret: string;
+}
+
+/** The body of PATCH .../upstream-credentials/{id}: only the fields present change; a `secret` rotates it. */
+export interface UpdateUpstreamCredentialInput {
+  name?: string;
+  description?: string;
+  scheme?: CredentialScheme;
+  username?: string;
+  secret?: string;
+}
+
 /** The body of POST .../registries. */
 export interface CreateRegistryInput {
   ecosystem: string;

@@ -191,7 +191,11 @@ export function MirrorDrawer({
                 ) : credential ? (
                   <span className="flex flex-wrap items-center gap-2">
                     <span>{credentialLabel(credential)}</span>
-                    <Link href={credentialsHref}>{t.manageCredential}</Link>
+                    <Link
+                      href={`${credentialsHref}?credential=${encodeURIComponent(credential.id)}`}
+                    >
+                      {t.manageCredential}
+                    </Link>
                   </span>
                 ) : (
                   <span className="grid gap-1">

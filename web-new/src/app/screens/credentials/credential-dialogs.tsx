@@ -1,0 +1,426 @@
+import { useRef, useState, type ReactNode } from "react";
+
+import { Chip } from "@/components/chip-scoped-label";
+import {
+  CreateEditDialog,
+  CreateEditField,
+  type CreateEditResult,
+  type FormErrors,
+} from "@/components/create-edit-form";
+import { FieldDescription, FieldLabel } from "@/components/field";
+import { SecretInput } from "@/components/secret-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/select";
+import { TextInput } from "@/components/text-input";
+
+import { APIError } from "../../lib/api";
+import {
+  useCreateUpstreamCredential,
+  useUpdateUpstreamCredential,
+} from "../../lib/queries/registries";
+import type {
+  CredentialScheme,
+  UpdateUpstreamCredentialInput,
+  UpstreamCredential,
+} from "../../lib/types-registries";
+import {
+  DESCRIPTION_MAX,
+  NAME_MAX,
+  SCHEMES,
+  SCHEME_LABEL,
+  SECRET_MAX,
+  USERNAME_MAX,
+  isScheme,
+  validateDescription,
+  validateName,
+  validateSecret,
+  validateUsername,
+} from "./credentials-model";
+import { credentialsMessages as t } from "./credentials.messages";
+
+const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
+
+const secretLabel = (scheme: CredentialScheme) =>
+  scheme === "basic"
+    ? t.secretLabelBasic
+    : scheme === "bearer"
+      ? t.secretLabelBearer
+      : t.secretLabelRaw;
+
+/**
+ * A server refusal on the field it names. The wording is ours: the server's messages never carry the value, but a
+ * secret's error is still replaced by our own text (SEC-07).
+ */
+function serverError(
+  error: unknown,
+  failed: (reason: string) => string,
+): { message: ReactNode; fields?: FormErrors } {
+  if (!(error instanceof APIError))
+    return { message: failed(t.reasonFallback) };
+  if (error.status === 404) return { message: failed(t.editGone) };
+  if (error.status === 409)
+    return { message: failed(error.message), fields: { name: t.nameTaken } };
+  if (error.status === 422 && error.details?.length) {
+    const fields: Record<string, ReactNode> = {};
+    for (const d of error.details) {
+      const long = /at most/i.test(d.message);
+      switch (d.field) {
+        case "name":
+          fields.name = long ? t.nameTooLong(NAME_MAX) : t.nameRequired;
+          break;
+        case "description":
+          fields.description = t.descriptionTooLong(DESCRIPTION_MAX);
+          break;
+        case "scheme":
+          fields.scheme = t.schemeInvalid;
+          break;
+        case "username":
+          fields.username = long
+            ? t.usernameTooLong(USERNAME_MAX)
+            : t.usernameRequired;
+          break;
+        case "secret":
+          fields.secret = long ? t.secretTooLong(SECRET_MAX) : t.secretRequired;
+          break;
+      }
+    }
+    return {
+      message: failed(error.message),
+      ...(Object.keys(fields).length ? { fields } : {}),
+    };
+  }
+  return { message: failed(error.message || t.reasonFallback) };
+}
+
+const problemText = {
+  name: (p: "required" | "too-long") =>
+    p === "required" ? t.nameRequired : t.nameTooLong(NAME_MAX),
+  username: (p: "required" | "too-long") =>
+    p === "required" ? t.usernameRequired : t.usernameTooLong(USERNAME_MAX),
+  secret: (p: "required" | "too-long") =>
+    p === "required" ? t.secretRequired : t.secretTooLong(SECRET_MAX),
+};
+
+function SchemeSelect({
+  value,
+  onChange,
+}: {
+  value: CredentialScheme;
+  onChange: (next: CredentialScheme) => void;
+}) {
+  return (
+    <CreateEditField name="scheme" required>
+      <FieldLabel>{t.schemeLabel}</FieldLabel>
+      <Select
+        name="scheme"
+        value={value}
+        onValueChange={(v) => {
+          if (v && isScheme(v)) onChange(v);
+        }}
+      >
+        <SelectTrigger />
+        <SelectContent>
+          {SCHEMES.map((s) => (
+            <SelectItem key={s} value={s}>
+              {SCHEME_LABEL[s]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldDescription>{t.schemeHelp[value]}</FieldDescription>
+    </CreateEditField>
+  );
+}
+
+export interface CreateCredentialDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  tenantId: string;
+  tenantName: string;
+  /** The new credential, after the dialog has closed. */
+  onCreated: (created: UpstreamCredential) => void;
+}
+
+/** Add: five controls at most (CEF-01), so a dialog. The secret is a masked entry and is sent once, then dropped. */
+export function CreateCredentialDialog({
+  open,
+  onOpenChange,
+  tenantId,
+  tenantName,
+  onCreated,
+}: CreateCredentialDialogProps) {
+  const create = useCreateUpstreamCredential(tenantId);
+  const [scheme, setScheme] = useState<CredentialScheme>("bearer");
+  const created = useRef<UpstreamCredential | null>(null);
+
+  const validate = (values: FormData): FormErrors => {
+    const errors: Record<string, ReactNode> = {};
+    const name = validateName(text(values.get("name")));
+    if (name) errors.name = problemText.name(name);
+    if (validateDescription(text(values.get("description"))))
+      errors.description = t.descriptionTooLong(DESCRIPTION_MAX);
+    const username = validateUsername(scheme, text(values.get("username")));
+    if (username) errors.username = problemText.username(username);
+    const secret = validateSecret(text(values.get("secret")));
+    if (secret) errors.secret = problemText.secret(secret);
+    return errors;
+  };
+
+  const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
+    const name = text(values.get("name")).trim();
+    const description = text(values.get("description")).trim();
+    try {
+      const row = await create.mutateAsync({
+        name,
+        scheme,
+        secret: text(values.get("secret")),
+        ...(description ? { description } : {}),
+        ...(scheme === "basic"
+          ? { username: text(values.get("username")).trim() }
+          : {}),
+      });
+      created.current = row;
+      return { ok: true, message: t.added(row.name) };
+    } catch (error) {
+      return { ok: false, error: serverError(error, t.addFailed) };
+    }
+  };
+
+  return (
+    <CreateEditDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setScheme("bearer");
+        onOpenChange(next);
+      }}
+      title={t.addTitle}
+      description={t.addDescription}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      fieldCount={5}
+      submitLabel={t.addSubmit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => {
+        if (created.current) onCreated(created.current);
+      }}
+      size="lg"
+    >
+      <CreateEditField name="name" required>
+        <FieldLabel>{t.nameLabel}</FieldLabel>
+        <TextInput name="name" autoComplete="off" inputMode="text" />
+        <FieldDescription>{t.nameHelp}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="description">
+        <FieldLabel>{t.descriptionLabel}</FieldLabel>
+        <TextInput name="description" autoComplete="off" inputMode="text" />
+        <FieldDescription>{t.descriptionHelp}</FieldDescription>
+      </CreateEditField>
+
+      <SchemeSelect value={scheme} onChange={setScheme} />
+
+      {scheme === "basic" ? (
+        <CreateEditField name="username" required>
+          <FieldLabel>{t.usernameLabel}</FieldLabel>
+          <TextInput
+            name="username"
+            identifier
+            autoComplete="off"
+            inputMode="text"
+          />
+          <FieldDescription>{t.usernameHelp}</FieldDescription>
+        </CreateEditField>
+      ) : null}
+
+      <CreateEditField name="secret" required>
+        <FieldLabel>{secretLabel(scheme)}</FieldLabel>
+        <SecretInput name="secret" />
+        <FieldDescription>{t.secretHelp}</FieldDescription>
+      </CreateEditField>
+    </CreateEditDialog>
+  );
+}
+
+export interface EditCredentialDialogProps {
+  credential: UpstreamCredential;
+  tenantId: string;
+  tenantName: string;
+  onClose: () => void;
+  onSaved: (credential: UpstreamCredential) => void;
+}
+
+/** Edit: name, description, scheme and username (four controls). Only changed fields are sent; the secret is not here. */
+export function EditCredentialDialog({
+  credential,
+  tenantId,
+  tenantName,
+  onClose,
+  onSaved,
+}: EditCredentialDialogProps) {
+  const update = useUpdateUpstreamCredential(tenantId);
+  const [scheme, setScheme] = useState<CredentialScheme>(credential.scheme);
+  const saved = useRef<UpstreamCredential | null>(null);
+
+  const validate = (values: FormData): FormErrors => {
+    const errors: Record<string, ReactNode> = {};
+    const name = validateName(text(values.get("name")));
+    if (name) errors.name = problemText.name(name);
+    if (validateDescription(text(values.get("description"))))
+      errors.description = t.descriptionTooLong(DESCRIPTION_MAX);
+    const username = validateUsername(scheme, text(values.get("username")));
+    if (username) errors.username = problemText.username(username);
+    return errors;
+  };
+
+  const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
+    const input: UpdateUpstreamCredentialInput = {};
+    const name = text(values.get("name")).trim();
+    if (name !== credential.name) input.name = name;
+    const description = text(values.get("description")).trim();
+    if (description !== (credential.description ?? ""))
+      input.description = description;
+    if (scheme !== credential.scheme) input.scheme = scheme;
+    const username =
+      scheme === "basic" ? text(values.get("username")).trim() : "";
+    if (username !== (credential.username ?? "")) input.username = username;
+    if (Object.keys(input).length === 0)
+      return { ok: false, error: { message: t.editNothing } };
+    try {
+      const row = await update.mutateAsync({ id: credential.id, input });
+      saved.current = row;
+      return { ok: true, message: t.edited(row.name) };
+    } catch (error) {
+      return { ok: false, error: serverError(error, t.editFailed) };
+    }
+  };
+
+  return (
+    <CreateEditDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      mode={{ kind: "edit" }}
+      title={t.editTitle(credential.name)}
+      description={t.editDescription}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      fieldCount={4}
+      submitLabel={t.editSubmit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => {
+        if (saved.current) onSaved(saved.current);
+      }}
+      size="lg"
+    >
+      <CreateEditField name="name" required>
+        <FieldLabel>{t.nameLabel}</FieldLabel>
+        <TextInput
+          name="name"
+          defaultValue={credential.name}
+          autoComplete="off"
+          inputMode="text"
+        />
+        <FieldDescription>{t.nameHelp}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="description">
+        <FieldLabel>{t.descriptionLabel}</FieldLabel>
+        <TextInput
+          name="description"
+          defaultValue={credential.description ?? ""}
+          autoComplete="off"
+          inputMode="text"
+        />
+        <FieldDescription>{t.descriptionHelp}</FieldDescription>
+      </CreateEditField>
+
+      <SchemeSelect value={scheme} onChange={setScheme} />
+
+      {scheme === "basic" ? (
+        <CreateEditField name="username" required>
+          <FieldLabel>{t.usernameLabel}</FieldLabel>
+          <TextInput
+            name="username"
+            identifier
+            defaultValue={credential.username ?? ""}
+            autoComplete="off"
+            inputMode="text"
+          />
+          <FieldDescription>{t.usernameHelp}</FieldDescription>
+        </CreateEditField>
+      ) : null}
+    </CreateEditDialog>
+  );
+}
+
+export interface RotateSecretDialogProps {
+  credential: UpstreamCredential;
+  tenantId: string;
+  tenantName: string;
+  /** How many mirrors use it; null when that is not known. */
+  usedBy: number | null;
+  onClose: () => void;
+  onRotated: (credential: UpstreamCredential) => void;
+}
+
+/** Rotate: one masked entry. The old secret is discarded server side; nothing of either is shown or kept here. */
+export function RotateSecretDialog({
+  credential,
+  tenantId,
+  tenantName,
+  usedBy,
+  onClose,
+  onRotated,
+}: RotateSecretDialogProps) {
+  const update = useUpdateUpstreamCredential(tenantId);
+  const done = useRef<UpstreamCredential | null>(null);
+
+  const validate = (values: FormData): FormErrors => {
+    const problem = validateSecret(text(values.get("secret")));
+    return problem ? { secret: problemText.secret(problem) } : {};
+  };
+
+  const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
+    try {
+      done.current = await update.mutateAsync({
+        id: credential.id,
+        input: { secret: text(values.get("secret")) },
+      });
+      return { ok: true, message: t.rotated(credential.name) };
+    } catch (error) {
+      return { ok: false, error: serverError(error, t.rotateFailed) };
+    }
+  };
+
+  return (
+    <CreateEditDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      mode={{ kind: "edit" }}
+      title={t.rotateTitle(credential.name)}
+      description={t.rotateDescription(usedBy)}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      fieldCount={1}
+      submitLabel={t.rotateSubmit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => {
+        if (done.current) onRotated(done.current);
+      }}
+    >
+      <CreateEditField name="secret" required>
+        <FieldLabel>{t.rotateSecretLabel}</FieldLabel>
+        <SecretInput name="secret" />
+        <FieldDescription>{t.secretHelp}</FieldDescription>
+      </CreateEditField>
+      <p className="m-0 text-small text-fg-muted">{t.auditNote}</p>
+    </CreateEditDialog>
+  );
+}
