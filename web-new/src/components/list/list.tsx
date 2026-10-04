@@ -32,7 +32,7 @@ import {
   VirtualItemContext,
   type ListContextValue,
 } from "./list-context";
-import { listMessages } from "./list.messages";
+import { useListMessages } from "./list.messages";
 import { listItemVariants, listVariants } from "./list.variants";
 import type {
   ListGroupProps,
@@ -196,7 +196,8 @@ export function ListItem({
     "--x-act-wide": main + (hasMeta ? 2 : 1),
     "--x-act-narrow": main + 1,
   } as CSSProperties;
-  const m = ctx?.messages ?? listMessages;
+  const defaultMessages = useListMessages();
+  const m = ctx?.messages ?? defaultMessages;
   const [expanded, setExpanded] = useState(false);
   const facts =
     Array.isArray(secondary) && secondary.length > 1 ? secondary : null;
@@ -461,7 +462,8 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
     onKeyDown,
     ...rest
   } = props as ListProps<TItem> & { shortcuts?: boolean };
-  const m = { ...listMessages, ...messages };
+  const defaultMessages = useListMessages();
+  const m = { ...defaultMessages, ...messages };
   const own = useRef<HTMLElement>(null);
   const merged = useMergedRef<HTMLUListElement>(
     ref,
@@ -476,6 +478,7 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
       defaultValue: defaultSelected,
       fallback: [],
       onChange: onSelectedChange,
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing prop name used in warnings
       name: "List selected",
     },
   );

@@ -5,7 +5,7 @@ import { act, screen, within } from "@testing-library/react";
 import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { List, ListGroup, ListItem, listMessages } from "./index";
+import { List, ListGroup, ListItem } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -393,7 +393,7 @@ describe("list", () => {
     expect(rows()).toHaveLength(0);
     act(() => void vi.advanceTimersByTime(1));
     expect(rows()).toHaveLength(5);
-    expect(screen.getByText(listMessages.loadingLabel)).toHaveClass("sr-only");
+    expect(screen.getByText("Loading items")).toHaveClass("sr-only");
     rerender(ui("ready"));
     act(() => void vi.advanceTimersByTime(499));
     expect(rows()).toHaveLength(5);
@@ -426,10 +426,10 @@ describe("list", () => {
     );
     expect(screen.getByText("No versions awaiting review")).toBeInTheDocument();
     rerender(<List aria-label="x">{null}</List>);
-    expect(screen.getByText(listMessages.emptyLabel)).toBeInTheDocument();
+    expect(screen.getByText("No items")).toBeInTheDocument();
   });
 
-  it("V9 CC-43 [unit] error renders the message with Retry, and keeps focus target callable", async () => {
+  it("V9 CC-43 [unit] error renders the message with Try again, and keeps focus target callable", async () => {
     const onRetry = vi.fn();
     const { user } = renderWithProviders(
       <List
@@ -441,7 +441,7 @@ describe("list", () => {
       />,
     );
     expect(screen.getByText("Could not load")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
@@ -539,7 +539,7 @@ describe("list", () => {
     expect(warned("LST-02")).toBe(false);
   });
 
-  it("LST-04 [unit] a facts array shows a +N button naming the hidden facts; activating it expands", async () => {
+  it("LST-04 [unit] a facts array shows an N more button naming the hidden facts; activating it expands", async () => {
     const { user } = renderWithProviders(
       <List aria-label="x">
         <ListItem id="a" secondary={["Blocked", "critical", "npmjs"]}>
@@ -548,7 +548,7 @@ describe("list", () => {
       </List>,
     );
     const btn = screen.getByRole("button", { name: "Show 2 more details" });
-    expect(btn).toHaveTextContent("+2");
+    expect(btn).toHaveTextContent("2 more");
     await user.click(btn);
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -560,8 +560,6 @@ describe("list", () => {
       </List>,
     );
     expect(screen.getByText("Nothing here")).toBeInTheDocument();
-    expect(listMessages.moreFactsText(2)).toBe("+2");
-    expect(listMessages.moreFactsLabel(2)).toBe("Show 2 more details");
   });
 
   it("LST-04 [unit] a truncated primary line shows its full text in a tooltip on hover", async () => {
