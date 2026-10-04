@@ -15,7 +15,7 @@ import {
 import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { affixInputMessages } from "./affix-input.messages";
+import { useAffixInputMessages } from "./affix-input.messages";
 import {
   affixInputVariants,
   inputBaseClass,
@@ -79,6 +79,7 @@ export function AffixInput({
   "aria-label": ariaLabel,
   ...rest
 }: AffixInputProps) {
+  const messages = useAffixInputMessages();
   const inputRef = useRef<HTMLInputElement>(null);
   const setRef = useMergedRef<HTMLInputElement>(ref, inputRef);
   const leadId = useId();
@@ -164,7 +165,7 @@ export function AffixInput({
         copyable ? (
           <TextInputAdornment bleed>
             <CopyControl
-              noun={copyNoun ?? ariaLabel ?? affixInputMessages.copyNoun}
+              noun={copyNoun ?? ariaLabel ?? messages.copyNoun}
               value={() => inputRef.current?.value ?? ""}
               className="size-control"
             />
