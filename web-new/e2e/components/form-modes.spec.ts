@@ -138,7 +138,7 @@ test.describe("form-modes browser behavior", () => {
         panel: rect('[data-slot="wizard-step-panel"][data-state="active"]'),
         footer: rect('[data-slot="wizard-footer"]'),
         back: btn("Back"),
-        cont: btn("Continue"),
+        cont: btn("Next step"),
         page: document.documentElement.scrollWidth <= window.innerWidth,
       };
     });
@@ -149,7 +149,7 @@ test.describe("form-modes browser behavior", () => {
       await page.locator('[data-fixture="wizard"]').evaluate((el, width) => {
         (el as HTMLElement).style.width = `${width}px`;
       }, w);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Next step" }).click();
       await expect(
         page.getByRole("heading", { name: "Connection" }),
       ).toBeVisible();
@@ -181,7 +181,7 @@ test.describe("form-modes browser behavior", () => {
     page,
   }) => {
     await open(page, "wizard");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Next step" }).click();
     await expect(page).toHaveURL(/#connection$/);
     const url = page.getByRole("textbox", { name: /Upstream URL/ });
     await url.fill("https://registry.example.com");
@@ -192,7 +192,7 @@ test.describe("form-modes browser behavior", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Back" }).click();
     await expect(page).not.toHaveURL(/#connection$/);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Next step" }).click();
     await expect(
       page.getByRole("textbox", { name: /Upstream URL/ }),
     ).toHaveValue(/^https:\/\/registry\.(npmjs\.org|example\.com)$/);
@@ -466,7 +466,7 @@ test.describe("form-modes browser behavior", () => {
       page,
     }) => {
       await open(page, "wizard", { theme });
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Next step" }).click();
       await expect(
         page.getByRole("heading", { name: "Connection" }),
       ).toBeVisible();
