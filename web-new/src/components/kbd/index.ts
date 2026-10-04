@@ -5,7 +5,7 @@ export { useAriaKeyShortcuts, useKbdPlatform } from "./kbd-context";
 export type { KbdProviderProps } from "./kbd-provider";
 export { kbdVariants } from "./kbd.variants";
 export type { KbdVariants } from "./kbd.variants";
-export { kbdMessages } from "./kbd.messages";
+export { useKbdMessages } from "./kbd.messages";
 export type { KbdMessages } from "./kbd.messages";
 export type {
   KbdBinding,

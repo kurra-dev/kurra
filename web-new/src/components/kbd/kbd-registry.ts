@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- ARIA key names for aria-keyshortcuts, read by the browser and never shown */
 import type { KbdBinding, KbdModifier, KbdKey, KbdPlatform } from "./kbd-types";
 
 /** Modifiers in display order: Ctrl or Cmd, then Shift (KBD-05). */
