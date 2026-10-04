@@ -20,7 +20,7 @@ import { ELLIPSIS, useContainerWidth, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  breadcrumbsMessages,
+  useBreadcrumbsMessages,
   type BreadcrumbsMessages,
 } from "./breadcrumbs.messages";
 import { collapseBreadcrumbs, splitMiddle } from "./breadcrumbs.model";
@@ -233,7 +233,7 @@ export function Breadcrumbs({
   "aria-label": ariaLabel,
   ...rest
 }: BreadcrumbsProps) {
-  const text = { ...breadcrumbsMessages, ...messages };
+  const text = { ...useBreadcrumbsMessages(), ...messages };
   const own = useRef<HTMLElement | null>(null);
   const { ref: vpRef, width } = useContainerWidth("vp");
   const merged = useMergedRef<HTMLElement>(own, vpRef, ref);
