@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "")
@@ -22,6 +25,23 @@ func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	want := PublishLimits{Npm: 100 << 20, PyPI: 100 << 20, Cargo: 10 << 20, Maven: 1 << 30, NuGet: 250 << 20, Go: 500 << 20, RubyGems: 100 << 20, TerraformModule: 100 << 20, TerraformProvider: 512 << 20, Composer: 100 << 20, RPM: 1 << 30, Apt: 1 << 30, OCIBlob: 50 << 30, HelmChart: 100 << 20}
 	if got != want {
 		t.Fatalf("PublishLimits = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoad_MirrorCachePrune(t *testing.T) {
+	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
+		t.Setenv(k, "")
+	}
+	c := Load()
+	if c.MirrorCachePruneInterval != 6*time.Hour || c.AptCacheIdle != 30*24*time.Hour || c.AptByHashIdle != 72*time.Hour {
+		t.Fatalf("defaults = %v %v %v", c.MirrorCachePruneInterval, c.AptCacheIdle, c.AptByHashIdle)
+	}
+	t.Setenv("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "30m")
+	t.Setenv("KURRA_APT_CACHE_IDLE", "0") // keep forever
+	t.Setenv("KURRA_APT_BYHASH_IDLE", "24h")
+	c = Load()
+	if c.MirrorCachePruneInterval != 30*time.Minute || c.AptCacheIdle != 0 || c.AptByHashIdle != 24*time.Hour {
+		t.Fatalf("overrides = %v %v %v", c.MirrorCachePruneInterval, c.AptCacheIdle, c.AptByHashIdle)
 	}
 }
 
