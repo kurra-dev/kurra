@@ -13,6 +13,1176 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#. Lowercase noun that completes the accessible name of the copy button, for example Copy value. Used when the field has no name of its own.
+#. js-lingui-explicit-id
+#: src/components/affix-input/affix-input.messages.ts
+msgid "affix-input.copy-noun"
+msgstr "value"
+
+#. Visible label and accessible name of the list of links that jump to the sections of the current page.
+#. js-lingui-explicit-id
+#: src/components/anchor-nav/anchor-nav.messages.ts
+msgid "anchor-nav.label"
+msgstr "On this page"
+
+#. Button at the top of a nested menu level on a small screen. It returns to the previous menu level.
+#. js-lingui-explicit-id
+#: src/components/anchored-overlay/anchored-overlay.messages.ts
+msgid "anchored-overlay.back"
+msgstr "Back"
+
+#. Accessible name of the navigation that shows where the current page sits in the site, from the top level down to the page. Singular, a noun.
+#. js-lingui-explicit-id
+#: src/components/breadcrumbs/breadcrumbs.messages.ts
+msgid "breadcrumbs.nav-label"
+msgstr "Breadcrumb"
+
+#. Accessible name of a link to the parent page, for example Back to Upstreams. The placeholder is the name of the parent page.
+#. js-lingui-explicit-id
+#: src/components/breadcrumbs/breadcrumbs.messages.ts
+msgid "breadcrumbs.parent-link-name"
+msgstr "Back to {label}"
+
+#. Accessible name of the button that opens a menu with the levels of the breadcrumb that were collapsed to save space, for example Show 2 more levels.
+#. js-lingui-explicit-id
+#: src/components/breadcrumbs/breadcrumbs.messages.ts
+msgid "breadcrumbs.show-more-label"
+msgstr "{hiddenCount, plural, one {Show # more level} other {Show # more levels}}"
+
+#. Bulk action button that shows how many rows it affects. The first placeholder is the action’s own label, a verb, for example Allow, so the result reads Allow (12).
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.action-with-count"
+msgstr "{label} ({count})"
+
+#. Shown when every row that matches the filters is selected, including rows on other pages, for example All 1,204 selected.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.all-selected-count"
+msgstr "All {total} selected"
+
+#. Button that deselects every selected row.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.clear-selection-label"
+msgstr "Clear selection"
+
+#. Accessible name of the toolbar of actions that apply to every selected row.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.group-label"
+msgstr "Bulk actions"
+
+#. Accessible name of the icon button that opens the remaining bulk actions.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.more-label"
+msgstr "More actions"
+
+#. Explains that only the rows on the current page are selected, and how many rows match the filters in all. A link to select all of them follows this sentence.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.page-of-total"
+msgstr "{count} selected on this page, {total} in total."
+
+#. Number of selected rows, shown in the bulk action bar, for example 12 selected.
+#. js-lingui-explicit-id
+#: src/components/bulk-bar/bulk-bar.messages.ts
+msgid "bulk-bar.selected-count"
+msgstr "{count} selected"
+
+#. Accessible name of the table header checkbox that selects every row on the current page of results.
+#. js-lingui-explicit-id
+#: src/components/checkbox/checkbox.messages.ts
+msgid "checkbox.select-all-label"
+msgstr "Select all rows on this page"
+
+#. Accessible name of the checkbox that selects one table row. Select is a verb. The name identifies the row, for example a package name.
+#. js-lingui-explicit-id
+#: src/components/checkbox/checkbox.messages.ts
+msgid "checkbox.select-row-label"
+msgstr "Select {name}"
+
+#. Accessible name of the button that empties a search field. Clear is a verb. The field name is the field label, for example Package.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.clear-label"
+msgstr "Clear {fieldName}"
+
+#. Button next to the message shown when the search results couldn't be loaded.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.error-retry-label"
+msgstr "Try again"
+
+#. Shown in the list when nothing matches what was typed. The query is the typed text.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.no-results"
+msgstr "No results for “{query}”"
+
+#. Announced to screen readers when a search finds nothing.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.no-results-announcement"
+msgstr "No results"
+
+#. Heading of the group of recently chosen options at the start of the list.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.recent-label"
+msgstr "Recent"
+
+#. Announced to screen readers after a search: how many results are listed.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.results-announcement"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. Announced to screen readers when typed text that isn't an option is replaced by the previous value.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.reverted-announcement"
+msgstr "That text doesn’t match an option. Choose a value from the list."
+
+#. Shown in the list while more search results are being fetched.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.searching-row"
+msgstr "Loading results"
+
+#. Announced to screen readers after an option is chosen. The label is the option name.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.selected-announcement"
+msgstr "{label} selected"
+
+#. Shown at the end of the list when only part of the matches is listed. Shown is how many are listed, total is how many match.
+#. js-lingui-explicit-id
+#: src/components/combobox/combobox.messages.ts
+msgid "combobox.showing-count"
+msgstr "Showing {shown} of {total}. Keep typing to narrow the results."
+
+#. Heading of the list of things the person can run.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.actions-label"
+msgstr "Actions"
+
+#. Footer hint after the Escape key. Closes the palette. Verb.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.close-hint"
+msgstr "Close"
+
+#. Accessible name of the search dialog opened with Ctrl K or Command K. It lists pages to go to, actions and packages.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.dialog-label"
+msgstr "Command palette"
+
+#. Name of the Escape key as printed on a key cap, in a hint.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.escape-label"
+msgstr "Esc"
+
+#. Heading of the list of pages the person can open. Here Go to is a verb.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.go-to-label"
+msgstr "Go to"
+
+#. Footer hint after the up and down arrow keys. Moves between results. Verb.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.navigate-hint"
+msgstr "Navigate"
+
+#. Shown when nothing matches what the person typed. The typed text is shown in a monospace font.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.no-results"
+msgstr "No results for {query}."
+
+#. Suggestion shown after the no results message.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.no-results-hint"
+msgstr "Try a different term."
+
+#. Footer hint after the Enter key. Opens the highlighted row. Verb.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.open-hint"
+msgstr "Open"
+
+#. Error shown when the request for matching packages fails. Pages and actions are listed as usual.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.package-search-unavailable"
+msgstr "Couldn’t search packages. You can still go to pages and run actions."
+
+#. Heading of the list of matching packages.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.packages-label"
+msgstr "Packages"
+
+#. Placeholder in the palette search field. It is an example of what to type, not a label.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.placeholder"
+msgstr "Go to a page or search packages"
+
+#. Heading of the pages the person visited most recently.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.recent-label"
+msgstr "Recent"
+
+#. Announced to screen readers after the person types, for example 2 results.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.result-count"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. Small label beside the search packages row. It names the page the row opens, the Search page.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.search-context"
+msgstr "Search"
+
+#. Row that opens the Search page with what the person typed. Search is a verb here.
+#. js-lingui-explicit-id
+#: src/components/command-palette/command-palette.messages.ts
+msgid "command-palette.search-packages-for"
+msgstr "Search packages for {query}"
+
+#. Button that closes a confirmation dialog without carrying out the action.
+#. js-lingui-explicit-id
+#: src/components/confirm-dialog/confirm-dialog.messages.ts
+msgid "confirm-dialog.cancel-label"
+msgstr "Cancel"
+
+#. Accessible name of the icon button that closes a confirmation dialog without confirming. It acts as Cancel.
+#. js-lingui-explicit-id
+#: src/components/confirm-dialog/confirm-dialog.messages.ts
+msgid "confirm-dialog.close-label"
+msgstr "Close"
+
+#. Shown and announced to screen readers when the typed text matches the required text.
+#. js-lingui-explicit-id
+#: src/components/confirm-dialog/confirm-dialog.messages.ts
+msgid "confirm-dialog.match-status"
+msgstr "Name matches"
+
+#. Help text under the confirmation field until the typed text matches. The placeholder is the exact text to type. Keep the placeholder text unchanged.
+#. js-lingui-explicit-id
+#: src/components/confirm-dialog/confirm-dialog.messages.ts
+msgid "confirm-dialog.mismatch-helper"
+msgstr "Enter the name exactly as shown: {expected}."
+
+#. Label of the text field in a confirmation dialog. The placeholder is the exact text the person must type, such as a name or a phrase like revoke 3. Keep the placeholder text unchanged.
+#. js-lingui-explicit-id
+#: src/components/confirm-dialog/confirm-dialog.messages.ts
+msgid "confirm-dialog.typed-label"
+msgstr "Type {expected} to confirm"
+
+#. Announced to screen readers after a value was copied. The placeholder names the value in lowercase, for example Copied digest.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.copied-announcement"
+msgstr "Copied {noun}"
+
+#. Shown for a moment on a copy button, and in its tooltip, after the value reached the clipboard.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.copied-label"
+msgstr "Copied"
+
+#. Accessible name and tooltip of a button that copies a value to the clipboard. The placeholder names the value in lowercase, for example Copy digest or Copy token.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.copy-label"
+msgstr "Copy {noun}"
+
+#. Visible label of a button that copies a value to the clipboard, when the button has room for a label.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.copy-short"
+msgstr "Copy"
+
+#. Announced to screen readers when copying failed. The placeholder names the value in lowercase, for example Couldn’t copy digest.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.failed-announcement"
+msgstr "Couldn’t copy {noun}"
+
+#. Shown next to a copy button when copying failed. The placeholder is the keyboard shortcut for copy, for example Ctrl+C.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.failed-text"
+msgstr "Couldn’t copy. Select the value and press {shortcut}."
+
+#. The keyboard shortcut for copy on Apple computers, written the way keys are labeled on the keyboard. Inserted into the message that tells the reader to copy by hand.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.shortcut-apple"
+msgstr "Cmd+C"
+
+#. The keyboard shortcut for copy on Windows and Linux computers, written the way keys are labeled on the keyboard. Inserted into the message that tells the reader to copy by hand.
+#. js-lingui-explicit-id
+#: src/components/copy-control/copy-control.messages.ts
+msgid "copy-control.shortcut-other"
+msgstr "Ctrl+C"
+
+#. Screen reader only name of the column that holds row actions.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.actions-header"
+msgstr "Actions"
+
+#. Column chooser entry for a column that can’t be hidden. The placeholder is the column header.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.always-shown-label"
+msgstr "{header}, always shown"
+
+#. Button that closes the row editor without saving.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.cancel-label"
+msgstr "Cancel"
+
+#. Button, popover title and list name for choosing which grid columns are shown.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.chooser-label"
+msgstr "Columns"
+
+#. Accessible name of the button or field that edits a row or cell. The placeholder names the row, or the row and column.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.edit-row-label"
+msgstr "Edit {label}"
+
+#. Title of the sheet that edits one row on a narrow screen. The placeholder is the row’s name.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.editor-title"
+msgstr "Edit {label}"
+
+#. Explains the empty grid state.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.empty-description"
+msgstr "Rows appear here when data is available."
+
+#. Title shown when a grid has no rows.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.empty-label"
+msgstr "No rows to show"
+
+#. Number of columns the reader has hidden, shown in the status line under a grid.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.hidden-columns"
+msgstr "{count, plural, one {# column hidden} other {# columns hidden}}"
+
+#. Screen reader text while the grid’s rows load.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.loading-label"
+msgstr "Loading rows"
+
+#. Accessible name of a cell in a matrix grid: the row name, then the column name, for example a role and a permission.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.matrix-cell-label"
+msgstr "{row}, {column}"
+
+#. Announced to screen readers after a column moves one place later in the column chooser list.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.move-down-label"
+msgstr "Moved {header} down"
+
+#. Announced to screen readers after a column moves one place earlier in the column chooser list.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.move-up-label"
+msgstr "Moved {header} up"
+
+#. Accessible name of the menu of actions for a range of selected grid cells.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.range-menu-label"
+msgstr "Actions for selected cells"
+
+#. Marks a grid cell or column that can be viewed but not changed.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.read-only-label"
+msgstr "Read only"
+
+#. Button in the column chooser that shows the default columns again, in the default order.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.reset-columns-label"
+msgstr "Reset columns"
+
+#. Accessible name of the drag handle that changes a column’s width. The placeholder is the column header.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.resize-label"
+msgstr "Resize {header}"
+
+#. Column width in pixels shown while dragging a resize handle, for example 240 px. px means pixels.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.resize-readout"
+msgstr "{width} px"
+
+#. Button that repeats a grid load that failed.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.retry-label"
+msgstr "Try again"
+
+#. Button that saves the edits made in the row editor.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.save-label"
+msgstr "Save changes"
+
+#. Accessible name of the checkbox in the grid header that selects every row on the current page.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.select-all-label"
+msgstr "Select all rows on this page"
+
+#. Accessible name of a row checkbox. The placeholder is the row’s name.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.select-row-label"
+msgstr "Select {label}"
+
+#. Number of selected rows, shown in the status line under a grid, for example 3 selected.
+#. js-lingui-explicit-id
+#: src/components/data-grid/data-grid.messages.ts
+msgid "data-grid.selected-rows"
+msgstr "{count, plural, one {# selected} other {# selected}}"
+
+#. Button that closes the confirmation dialog without carrying out the action.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.cancel-label"
+msgstr "Cancel"
+
+#. Button that carries out the action. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.confirm-label"
+msgstr "{verb} {objectType}"
+
+#. Error shown in the dialog when the action fails and no more specific reason is known.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.generic-error"
+msgstr "Couldn’t complete this action. Try again."
+
+#. Shown and announced to screen readers when the typed text matches the required text.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.name-matches"
+msgstr "Name matches"
+
+#. Question that titles a confirmation dialog. The first placeholder is the action verb, such as Remove, Purge or Revoke. The second is the kind of object, such as registry or token. The third is the object’s own name, which stays unchanged.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.title"
+msgstr "{verb} {objectType} {objectName}?"
+
+#. Help text under the confirmation field until the typed text matches. The placeholder is the exact text to type. Keep the placeholder text unchanged.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.typed-hint"
+msgstr "Type {phrase} to enable"
+
+#. Label of the text field that must match before the action can run. The placeholder is the exact text to type, usually the object’s name. Keep the placeholder text unchanged.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.typed-label"
+msgstr "Type {phrase} to confirm"
+
+#. Button on the notification shown after the action completes. Activity is the name of the page that lists what happened.
+#. js-lingui-explicit-id
+#: src/components/destructive-confirm/destructive-confirm.messages.ts
+msgid "destructive-confirm.view-in-activity"
+msgstr "View in Activity"
+
+#. Accessible name of the icon button in a dialog header that closes the dialog.
+#. js-lingui-explicit-id
+#: src/components/dialog/dialog.messages.ts
+msgid "dialog.close-label"
+msgstr "Close"
+
+#. Accessible name of the icon button in a drawer header that closes the drawer.
+#. js-lingui-explicit-id
+#: src/components/drawer/drawer.messages.ts
+msgid "drawer.close-label"
+msgstr "Close"
+
+#. Link in a drawer header that opens the same content on its own page.
+#. js-lingui-explicit-id
+#: src/components/drawer/drawer.messages.ts
+msgid "drawer.open-as-page-label"
+msgstr "Open as page"
+
+#. Button inside a menu that returns from a submenu to the previous menu level.
+#. js-lingui-explicit-id
+#: src/components/dropdown-menu/dropdown-menu.messages.ts
+msgid "dropdown-menu.drill-back-label"
+msgstr "Back"
+
+#. Accessible name and title of a menu shown as a full-width sheet, used when the menu and its button have no name of their own.
+#. js-lingui-explicit-id
+#: src/components/dropdown-menu/dropdown-menu.messages.ts
+msgid "dropdown-menu.menu-label"
+msgstr "Menu"
+
+#. Shown in a menu when what the reader typed in the menu search matches no item.
+#. js-lingui-explicit-id
+#: src/components/dropdown-menu/dropdown-menu.messages.ts
+msgid "dropdown-menu.no-results"
+msgstr "No results"
+
+#. Announced to screen readers as the menu search narrows the list, for example 3 results.
+#. js-lingui-explicit-id
+#: src/components/dropdown-menu/dropdown-menu.messages.ts
+msgid "dropdown-menu.result-count"
+msgstr "{count, plural, one {# result} other {# results}}"
+
+#. Accessible name of the menu button at the end of a table row. The placeholder is the name of the row, for example Actions for lodash.
+#. js-lingui-explicit-id
+#: src/components/dropdown-menu/dropdown-menu.messages.ts
+msgid "dropdown-menu.row-actions-label"
+msgstr "Actions for {rowName}"
+
+#. Shown beside the label of a form field that can be left empty.
+#. js-lingui-explicit-id
+#: src/components/field/field.messages.ts
+msgid "field.optional-marker"
+msgstr "Optional"
+
+#. Accessible name of the icon button that opens the remaining actions for the selected rows.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.actions-label"
+msgstr "More actions"
+
+#. Shown when every item that matches the filters is selected. The noun placeholder is the plural name of the items, for example versions, so the result reads All 1,204 matching versions selected.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.all-matching-selected"
+msgstr "All {total} matching {noun} selected"
+
+#. Notification after a bulk action finished. The done placeholder is the past tense of the action, for example Allowed, then the number and name of the items, so the result reads Allowed 3 versions.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.applied-toast"
+msgstr "{done} {count, number} {noun}"
+
+#. Accessible name of the region of actions that apply to every selected row.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.bulk-region-label"
+msgstr "Bulk actions"
+
+#. Button that closes the confirmation dialog without acting.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.cancel-label"
+msgstr "Cancel"
+
+#. Button that removes every applied filter. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.clear-filters-label"
+msgstr "Clear filters"
+
+#. Button that deselects every selected row.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.clear-selection"
+msgstr "Clear selection"
+
+#. Button that carries out the bulk action in its confirmation dialog. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.confirm-label"
+msgstr "{verb} {count, number} {noun}"
+
+#. Title of the dialog that confirms a bulk action. The verb placeholder is the action’s verb, for example Block, so the result reads Block 3 versions?
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.confirm-title"
+msgstr "{verb} {count} {noun}?"
+
+#. Title of the alert shown when a bulk action failed for some items. The noun placeholder is the name of the items already in the right plural form.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.failed-alert"
+msgstr "Couldn’t update {failed} {noun}"
+
+#. Accessible name of the toolbar that holds the search, filters and sort. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.filters-label"
+msgstr "Filter and sort"
+
+#. Title of the panel that holds the filters that don’t fit in the toolbar. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.more-filters-label"
+msgstr "More filters"
+
+#. Shown at the end of the toolbar when the filters match nothing. The noun placeholder is the plural name of the items, for example versions.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.no-results"
+msgstr "No {noun} match the filters."
+
+#. Number of items in the list, shown at the end of the toolbar, for example 1,204 versions. The noun placeholder is the name of the items already in the right plural form.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.result-count"
+msgstr "{count, number} {noun}"
+
+#. Button that repeats a bulk action on the items it failed for.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.retry-label"
+msgstr "Try again"
+
+#. Link that extends the selection to every item that matches the filters, including other pages. The noun placeholder is the plural name of the items, for example versions.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.select-all-matching"
+msgstr "Select all {total} matching {noun}"
+
+#. Number of selected rows when the selection includes rows on other pages, for example 40 selected.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.selected-across-pages"
+msgstr "{count, plural, one {# selected} other {# selected}}"
+
+#. Number of selected rows when every selected row is on the current page, for example 12 selected on this page.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.selected-on-page"
+msgstr "{count, plural, one {# selected on this page} other {# selected on this page}}"
+
+#. Notification part for items a bulk action left alone. The already placeholder is a past participle, for example blocked, so the result reads 2 were already blocked.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.skipped-toast"
+msgstr "{skipped, plural, one {# was already {already}} other {# were already {already}}}"
+
+#. Button in a notification that reverses the bulk action that just finished.
+#. js-lingui-explicit-id
+#: src/components/filter-bulk/filter-bulk.messages.ts
+msgid "filter-bulk.undo-label"
+msgstr "Undo"
+
+#. Screen reader name of the down arrow key, shown as an icon in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.arrow-down"
+msgstr "Down arrow"
+
+#. Screen reader name of the left arrow key, shown as an icon in a keyboard shortcut. This is the key, not a direction in the layout.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.arrow-left"
+msgstr "Left arrow"
+
+#. Screen reader name of the right arrow key, shown as an icon in a keyboard shortcut. This is the key, not a direction in the layout.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.arrow-right"
+msgstr "Right arrow"
+
+#. Screen reader name of the up arrow key, shown as an icon in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.arrow-up"
+msgstr "Up arrow"
+
+#. Joins keys pressed together in a keyboard shortcut, for example Ctrl+K. Read aloud as plus.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.chord-separator"
+msgstr "+"
+
+#. Label printed on the Enter key, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.key-enter"
+msgstr "Enter"
+
+#. Label printed on the Escape key, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.key-esc"
+msgstr "Esc"
+
+#. Label for the space bar, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.key-space"
+msgstr "Space"
+
+#. Label printed on the Tab key, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.key-tab"
+msgstr "Tab"
+
+#. Label printed on the Command key of Apple keyboards, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.mod-cmd"
+msgstr "Cmd"
+
+#. Label printed on the Control key, shown in a keyboard shortcut. Use the abbreviation found on keyboards in the language.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.mod-ctrl"
+msgstr "Ctrl"
+
+#. Label printed on the Shift key, shown in a keyboard shortcut.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.mod-shift"
+msgstr "Shift"
+
+#. Joins keys pressed one after another in a keyboard shortcut, for example G then R.
+#. js-lingui-explicit-id
+#: src/components/kbd/kbd.messages.ts
+msgid "kbd.sequence-separator"
+msgstr "then"
+
+#. Accessible name of the button that closes the keyboard shortcuts dialog.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.close-label"
+msgstr "Close keyboard shortcuts"
+
+#. Symbol between keys that are held together, for example Ctrl + K. Screen readers say plus.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.combination-joiner"
+msgstr "+"
+
+#. Key cap text of the Enter key.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.enter-key"
+msgstr "Enter"
+
+#. Key cap text of the Escape key.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.escape-key"
+msgstr "Esc"
+
+#. Heading of the shortcuts that work on every page, such as help and closing.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.group-general"
+msgstr "General"
+
+#. Heading of the shortcuts that move through rows.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.group-lists-and-tables"
+msgstr "Lists and tables"
+
+#. Heading of the shortcuts that move between pages.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.group-navigation"
+msgstr "Navigation"
+
+#. Key cap text of the Command key on a Mac.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.modifier-apple"
+msgstr "Cmd"
+
+#. Key cap text of the Control key.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.modifier-other"
+msgstr "Ctrl"
+
+#. Label of the button that shows the shortcuts that only work on a page other than the current one.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.other-pages"
+msgstr "Shortcuts on other pages"
+
+#. Heading above the shortcuts that only work on the Governance page.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.page-governance"
+msgstr "Governance"
+
+#. Note shown when the console can't tell which kind of computer the person uses. Cmd and Ctrl are key names.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.platform-note"
+msgstr "Use Cmd on a Mac and Ctrl on other computers."
+
+#. Shown under a shortcut the person can't use. The permission key, for example governance:write, is shown as written in the API.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.requires"
+msgstr "Needs the {permission} permission."
+
+#. Word between two keys that are pressed one after the other, for example G then R.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.sequence-joiner"
+msgstr "then"
+
+#. Description of the A shortcut on the Governance page. Allow is a decision a person sets on a package.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.choose-allow"
+msgstr "Choose Allow, then move to the reason"
+
+#. Description of the B shortcut on the Governance page. Block is a decision a person sets on a package.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.choose-block"
+msgstr "Choose Block, then move to the reason"
+
+#. Description of the Escape shortcut. Closes whichever layer is open on top of the page.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.close-overlay"
+msgstr "Close the open dialog, menu or drawer"
+
+#. Description of the F8 shortcut. Notifications are the short messages that appear after an action.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.focus-notifications"
+msgstr "Move focus to notifications"
+
+#. Description of the slash shortcut. It moves keyboard focus to the search field of the page, or opens the Search page when the page has none.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.focus-search"
+msgstr "Focus the search field"
+
+#. Description of the G then A shortcut. Access is the name of a menu section.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.go-access"
+msgstr "Go to Access"
+
+#. Description of the G then C shortcut. Compliance is the name of a menu section.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.go-compliance"
+msgstr "Go to Compliance"
+
+#. Description of the G then O shortcut. Organization is the name of a menu section.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.go-organization"
+msgstr "Go to Organization"
+
+#. Description of the G then R shortcut. Registry is the name of a menu section.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.go-registry"
+msgstr "Go to Registry"
+
+#. Description of the G then S shortcut. Search is the name of a page.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.go-search"
+msgstr "Go to Search"
+
+#. Description of the J shortcut. Moves focus to the next row of a list.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.next-row"
+msgstr "Next row"
+
+#. Description of the Ctrl K or Command K shortcut.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.palette-open"
+msgstr "Open the command palette"
+
+#. Description of the K shortcut. Moves focus to the previous row of a list.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.previous-row"
+msgstr "Previous row"
+
+#. Description of the Ctrl Enter shortcut on the Governance page. Saves the decision the person chose.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.submit-decision"
+msgstr "Set the chosen decision"
+
+#. Description of the left square bracket shortcut. The menu is the side navigation.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.toggle-menu"
+msgstr "Collapse or expand the menu"
+
+#. Description of the question mark shortcut.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.toggle-sheet"
+msgstr "Show or hide keyboard shortcuts"
+
+#. Description of the Z shortcut on the Governance page. Reverses the decision just set.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/shortcuts.inventory.ts
+msgid "keyboard-shortcut-sheet.shortcut.undo-decision"
+msgstr "Undo the last decision"
+
+#. Title of the dialog that lists the keys the console responds to.
+#. js-lingui-explicit-id
+#: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts
+msgid "keyboard-shortcut-sheet.title"
+msgstr "Keyboard shortcuts"
+
+#. Accessible name of the control that switches how a list of events is shown: as a list, a table or a timeline. A noun.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.group-label"
+msgstr "View"
+
+#. Option that shows events as a list. Also the start of its accessible name, so keep it short.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.lens-list"
+msgstr "List"
+
+#. Option that shows events as a table with columns. Keep it short.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.lens-table"
+msgstr "Table"
+
+#. Option that shows events in time order along a timeline. Keep it short.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.lens-timeline"
+msgstr "Timeline"
+
+#. Announced to screen readers when a view switch changes how many events match, for example 12 events.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.result-count-announcement"
+msgstr "{count, plural, one {# event} other {# events}}"
+
+#. Announced to screen readers after the reader switched views. The placeholder is the name of the new view, for example Table view.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.selected-announcement"
+msgstr "{lens} view"
+
+#. Announced after a view switch, because switching views deselects the selected rows.
+#. js-lingui-explicit-id
+#: src/components/lens-switcher/lens-switcher.messages.ts
+msgid "lens-switcher.selection-cleared-announcement"
+msgstr "Selection cleared"
+
+#. Hidden text read by screen readers after the text of a link that opens in a new browser tab, for example Docs opens in a new tab. Lowercase because it follows the link text.
+#. js-lingui-explicit-id
+#: src/components/link/link.messages.ts
+msgid "link.opens-in-new-tab"
+msgstr "opens in a new tab"
+
+#. Shown when a list has no items.
+#. js-lingui-explicit-id
+#: src/components/list/list.messages.ts
+msgid "list.empty-label"
+msgstr "No items"
+
+#. Screen reader text while the items of a list load.
+#. js-lingui-explicit-id
+#: src/components/list/list.messages.ts
+msgid "list.loading-label"
+msgstr "Loading items"
+
+#. Accessible name of the button that reveals the details hidden on a narrow list item. Contains the visible text of the button.
+#. js-lingui-explicit-id
+#: src/components/list/list.messages.ts
+msgid "list.more-facts-label"
+msgstr "{count, plural, one {Show # more detail} other {Show # more details}}"
+
+#. Visible text of the button that reveals the details hidden on a narrow list item, for example 2 more. Keep it short.
+#. js-lingui-explicit-id
+#: src/components/list/list.messages.ts
+msgid "list.more-facts-text"
+msgstr "{count, plural, one {# more} other {# more}}"
+
+#. Button that repeats a list load that failed.
+#. js-lingui-explicit-id
+#: src/components/list/list.messages.ts
+msgid "list.retry-label"
+msgstr "Try again"
+
+#. Button in the options list that unchecks every chosen option. Clear is a verb.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.clear-all"
+msgstr "Clear all"
+
+#. Button next to the message shown when the options couldn't be loaded.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.error-retry-label"
+msgstr "Try again"
+
+#. Validation message when too many options are chosen. The number is the largest allowed count.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.limit-maximum"
+msgstr "Choose at most {max, plural, one {# option} other {# options}}."
+
+#. Validation message when too few options are chosen. The number is the smallest allowed count.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.limit-minimum"
+msgstr "Choose at least {min, plural, one {# option} other {# options}}."
+
+#. Validation message when the number of chosen options is outside the allowed range. Both numbers are included. The plural follows the larger number.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.limit-range"
+msgstr "Choose from {min} to {max, plural, one {# option} other {# options}}."
+
+#. Shown in the list when nothing matches what was typed. The query is the typed text.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.no-results"
+msgstr "No results for “{query}”"
+
+#. Accessible name of the button that shows chosen options that don't fit. The number is how many are hidden.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.overflow-label"
+msgstr "{count, plural, one {Show # more selected option} other {Show # more selected options}}"
+
+#. Compact chip that shows how many more chosen options are hidden, for example +3. Its accessible name spells the meaning out.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.overflow-text"
+msgstr "+{count}"
+
+#. Accessible name of the button that unchooses one option. The label is the option name.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.remove-label"
+msgstr "Remove {label}"
+
+#. Accessible name and placeholder of the box that filters the list of options.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.search-label"
+msgstr "Search options"
+
+#. Button in the options list that checks every option in the group.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.select-all"
+msgstr "Select all"
+
+#. Summary of a multiple choice list and screen reader announcement: how many options are chosen, for example 3 selected.
+#. js-lingui-explicit-id
+#: src/components/multi-select/multi-select.messages.ts
+msgid "multi-select.selected-count"
+msgstr "{count} selected"
+
+#. Validation message when a number is above the allowed maximum, which is included.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.above-maximum"
+msgstr "Enter a number that is {max} or less."
+
+#. Validation message when a number is below the allowed minimum, which is included.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.below-minimum"
+msgstr "Enter a number that is {min} or more."
+
+#. Accessible name of the button that lowers a number, for example Decrease Token lifetime. The name is the field label.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.decrease-label"
+msgstr "Decrease {name}"
+
+#. Accessible name of the button that raises a number, for example Increase Token lifetime. The name is the field label.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.increase-label"
+msgstr "Increase {name}"
+
+#. Validation message when the text in a number field isn't a number.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.not-a-number"
+msgstr "Enter a number using digits only."
+
+#. Validation message when a number is outside the allowed range. Both bounds are included.
+#. js-lingui-explicit-id
+#: src/components/number-input/number-input.messages.ts
+msgid "number-input.out-of-range"
+msgstr "Enter a number from {min} to {max}."
+
+#. Hint shown when the value is at its highest allowed number, which is the number given.
+#. js-lingui-explicit-id
+#: src/components/numeric-stepper/numeric-stepper.messages.ts
+msgid "numeric-stepper.at-maximum"
+msgstr "The maximum is {max}."
+
+#. Hint shown when the value is at its lowest allowed number, which is the number given.
+#. js-lingui-explicit-id
+#: src/components/numeric-stepper/numeric-stepper.messages.ts
+msgid "numeric-stepper.at-minimum"
+msgstr "The minimum is {min}."
+
+#. Accessible name of the button that lowers the value, for example Decrease Versions to keep. The label is the field label.
+#. js-lingui-explicit-id
+#: src/components/numeric-stepper/numeric-stepper.messages.ts
+msgid "numeric-stepper.decrease-label"
+msgstr "Decrease {label}"
+
+#. Accessible name of the button that raises the value, for example Increase Versions to keep. The label is the field label.
+#. js-lingui-explicit-id
+#: src/components/numeric-stepper/numeric-stepper.messages.ts
+msgid "numeric-stepper.increase-label"
+msgstr "Increase {label}"
+
+#. Validation message when the typed text isn't a whole number within the allowed range. Both bounds are included.
+#. js-lingui-explicit-id
+#: src/components/numeric-stepper/numeric-stepper.messages.ts
+msgid "numeric-stepper.invalid-number"
+msgstr "Enter a whole number from {min} to {max}."
+
 #. Shown when the last page has been reached and the total isn't known.
 #. js-lingui-explicit-id
 #: src/components/pagination/pagination.messages.ts
@@ -90,3 +1260,567 @@ msgstr "Showing {from} to {to}"
 #: src/components/pagination/pagination.messages.ts
 msgid "pagination.selection-cleared"
 msgstr "Selection cleared"
+
+#. Hidden label of the toggle in a panel header when the panel is open and the toggle has no visible text. Selecting it collapses the panel.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.messages.ts
+msgid "panel.collapse-label"
+msgstr "Collapse panel"
+
+#. Hidden label of the toggle in a panel header when the panel is collapsed and the toggle has no visible text. Selecting it expands the panel.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.messages.ts
+msgid "panel.expand-label"
+msgstr "Expand panel"
+
+#. Hidden label read while the content of a panel is loading.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.messages.ts
+msgid "panel.loading-label"
+msgstr "Loading content"
+
+#. Body of a panel whose feature is not in the current plan. The first placeholder is the name of the feature. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.tsx
+msgid "panel.locked-body"
+msgstr "<0/> requires the Enterprise plan."
+
+#. Hidden label read before the title of a panel whose feature is not in the current plan. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.messages.ts
+msgid "panel.locked-label"
+msgstr "Requires Enterprise"
+
+#. Button in a panel that tries again after its content failed to load. A verb.
+#. js-lingui-explicit-id
+#: src/components/panel/panel.messages.ts
+msgid "panel.retry-label"
+msgstr "Retry"
+
+#. Accessible name of the icon button that closes a popover.
+#. js-lingui-explicit-id
+#: src/components/popover/popover.messages.ts
+msgid "popover.close-label"
+msgstr "Close"
+
+#. Button in a popover that tries again after its content failed to load. A verb.
+#. js-lingui-explicit-id
+#: src/components/popover/popover.messages.ts
+msgid "popover.retry-label"
+msgstr "Retry"
+
+#. Accessible name of a segment that shows a count, and its text when the control collapses into a menu, for example Quarantined, 12.
+#. js-lingui-explicit-id
+#: src/components/segmented-control/segmented-control.messages.ts
+msgid "segmented-control.label-with-count"
+msgstr "{label}, {count}"
+
+#. Accessible name of the top bar button that opens the menu with profile settings and sign out.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.account-menu-label"
+msgstr "Account menu"
+
+#. Read right after a menu count of quarantined packages, for example 5 quarantined. Lowercase, no number.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.attention-label"
+msgstr "quarantined"
+
+#. Accessible name of a menu link that carries a count of quarantined packages, for example Governance, 3 quarantined.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.attention-name"
+msgstr "{label}, {count} quarantined"
+
+#. Accessible name of the button that closes the navigation menu on a narrow screen.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.close-menu-label"
+msgstr "Close menu"
+
+#. Visible label of the button that shrinks the navigation menu to icons. A keyboard shortcut is shown beside it.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.collapse-hint"
+msgstr "Collapse"
+
+#. Accessible name of the button that shrinks the navigation menu to icons. Contains the visible label.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.collapse-menu-label"
+msgstr "Collapse menu"
+
+#. Menu count shown when it is too large to fit, for example 999+. The exact number is in a tooltip.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.count-overflow"
+msgstr "{max}+"
+
+#. Link in the navigation menu footer that opens documentation.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.docs-label"
+msgstr "Docs"
+
+#. Heading of the navigation menu on a narrow screen. Read by screen readers only.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.drawer-title"
+msgstr "Menu"
+
+#. Accessible name of the button that widens the icon-only navigation menu back to full size.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.expand-menu-label"
+msgstr "Expand menu"
+
+#. Accessible name of the field that narrows the list of tenants in the switcher by name.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.filter-tenants-label"
+msgstr "Search tenants"
+
+#. Accessible name of the help button in the top bar.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.help-label"
+msgstr "Help"
+
+#. Link at the end of the switcher that opens the page listing the organization's tenants.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.manage-tenants-label"
+msgstr "Manage tenants"
+
+#. Accessible name of the top bar button that opens the navigation menu on a narrow screen.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.menu-button-label"
+msgstr "Open menu"
+
+#. Heading above the list of organizations in the switcher, and the name of that list.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.organization-heading"
+msgstr "Organization"
+
+#. Accessible name of the main navigation landmark, which holds the menu sections and links.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.primary-nav-label"
+msgstr "Primary"
+
+#. Announced to screen readers after the person picks another tenant.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.scope-changed-announcement"
+msgstr "Switched to tenant {tenant}"
+
+#. Accessible name of the list of tenants the person can switch to.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.scope-list-label"
+msgstr "Tenants"
+
+#. Accessible name of the button that shows the current organization and tenant and opens the switcher.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.scope-name"
+msgstr "Organization {organization}, tenant {tenant}"
+
+#. Accessible name of the popover for choosing which organization and tenant the console shows.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.scope-title"
+msgstr "Switch organization or tenant"
+
+#. Name of the search control in the top bar and of the Search item in the collapsed menu. Opens the command palette.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.search-label"
+msgstr "Search"
+
+#. Link that moves keyboard focus past the navigation to the page content. Visible only on focus.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.skip-link-label"
+msgstr "Skip to main content"
+
+#. Heading above the list of tenants in the switcher.
+#. js-lingui-explicit-id
+#: src/components/shell/shell.messages.ts
+msgid "shell.tenant-heading"
+msgstr "Tenant"
+
+#. Shown beside a switch that is turned off. Short, because it sits next to the switch.
+#. js-lingui-explicit-id
+#: src/components/switch/switch.messages.ts
+msgid "switch.off-text"
+msgstr "Off"
+
+#. Shown beside a switch that is turned on. Short, because it sits next to the switch.
+#. js-lingui-explicit-id
+#: src/components/switch/switch.messages.ts
+msgid "switch.on-text"
+msgstr "On"
+
+#. Announced to screen readers while a change made with a switch is being saved.
+#. js-lingui-explicit-id
+#: src/components/switch/switch.messages.ts
+msgid "switch.pending-announcement"
+msgstr "Saving"
+
+#. Screen reader only name of the column that holds row actions.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.actions-header"
+msgstr "Actions"
+
+#. Explains why a table has no rows: the number of applied filters. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.active-filters-text"
+msgstr "{count, plural, one {# filter is active.} other {# filters are active.}}"
+
+#. Button in the no results state that removes every applied filter. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.clear-filters-label"
+msgstr "Clear filters"
+
+#. Accessible name of the button that collapses an expanded table row. The placeholder is the row’s name.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.collapse-row-label"
+msgstr "Hide details for {label}"
+
+#. Button and menu heading for choosing which table columns are shown.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.column-chooser-label"
+msgstr "Columns"
+
+#. Reason shown next to a column in the column menu that can’t be hidden.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.column-required-reason"
+msgstr "This column is always shown."
+
+#. Screen reader only name of the column that holds each row’s expand button.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.details-header"
+msgstr "Details"
+
+#. Accessible name of the button that expands a table row. The placeholder is the row’s name.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.expand-row-label"
+msgstr "Show details for {label}"
+
+#. Accessible name of the button that reveals the columns hidden on a narrow table. Contains the visible text of the button.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.more-facts-label"
+msgstr "{count, plural, one {Show # more detail} other {Show # more details}}"
+
+#. Visible text of the button that reveals the columns hidden on a narrow table, for example 2 more. Keep it short.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.more-facts-text"
+msgstr "{count, plural, one {# more} other {# more}}"
+
+#. Button that repeats a table load that failed.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.retry-label"
+msgstr "Try again"
+
+#. Accessible name of the checkbox in the table header that selects every row on the current page.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.select-all-label"
+msgstr "Select all rows on this page"
+
+#. Screen reader only name of the column that holds the row selection controls. Verb.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.select-header"
+msgstr "Select"
+
+#. Accessible name of a row checkbox. The placeholder is the row’s name, for example a package and version.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.select-row-label"
+msgstr "Select {label}"
+
+#. Button that turns on row selection in a table on a narrow screen. Verb.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.select-toggle-label"
+msgstr "Select"
+
+#. Menu option that sorts a table from lowest to highest.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.sort-ascending-label"
+msgstr "Ascending"
+
+#. Menu option that sorts a table from highest to lowest.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.sort-descending-label"
+msgstr "Descending"
+
+#. Button that opens the menu for choosing the column and direction a table is sorted by. Verb.
+#. js-lingui-explicit-id
+#: src/components/table/table.messages.ts
+msgid "table.sort-menu-label"
+msgstr "Sort"
+
+#. Accessible name of a tab whose count is highlighted because it holds items that need a person’s attention, for example Governance, 5 need attention. Starts with the visible label.
+#. js-lingui-explicit-id
+#: src/components/tabs/tabs.messages.ts
+msgid "tabs.attention-name"
+msgstr "{label}, {count, plural, one {# needs attention} other {# need attention}}"
+
+#. Accessible name of a tab the reader can’t use because of their permissions or plan, for example Audit log, locked. Starts with the visible label.
+#. js-lingui-explicit-id
+#: src/components/tabs/tabs.messages.ts
+msgid "tabs.locked-name"
+msgstr "{label}, locked"
+
+#. Visible label of the button that opens a menu with the tabs that don’t fit in the tab bar.
+#. js-lingui-explicit-id
+#: src/components/tabs/tabs.messages.ts
+msgid "tabs.more"
+msgstr "More"
+
+#. Accessible name of the button that opens the menu of tabs that don’t fit, with how many it holds, for example More, 2 tabs. Starts with the visible label.
+#. js-lingui-explicit-id
+#: src/components/tabs/tabs.messages.ts
+msgid "tabs.more-label"
+msgstr "{hiddenCount, plural, one {More, # tab} other {More, # tabs}}"
+
+#. Accessible name of a tab that shows a count, for example Tokens, 8. Starts with the visible label.
+#. js-lingui-explicit-id
+#: src/components/tabs/tabs.messages.ts
+msgid "tabs.tab-name"
+msgstr "{label}, {count}"
+
+#. Announced to screen readers after an entry is added: the entry, then how many entries there are now.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.added-announcement"
+msgstr "Added {entry}. {count, plural, one {# entry} other {# entries}}."
+
+#. Validation message when the typed entry is already in the list. The entry is what was typed, for example a host name.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.duplicate"
+msgstr "{entry} is already in the list."
+
+#. Shown when a list entry box is full, and when an entry can't be added because of the limit. The number is the most entries allowed.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.limit-notice"
+msgstr "{max, plural, one {The limit is # entry.} other {The limit is # entries.}}"
+
+#. Shown after pasting several entries when some can't be added. The entries are the ones that weren't added, as a list.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.rejected-entries"
+msgstr "Not added: {entries}. They stay in the input so you can edit them."
+
+#. Accessible name of the button that removes one entry from the list. Remove is a verb.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.remove-label"
+msgstr "Remove {entry}"
+
+#. Announced to screen readers after an entry is removed: the entry, then how many entries are left.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.removed-announcement"
+msgstr "Removed {entry}. {count, plural, one {# entry} other {# entries}}."
+
+#. Text under a list entry box: how many entries there are and how to add more. Read by screen readers as the description of the box.
+#. js-lingui-explicit-id
+#: src/components/tag-input/tag-input.messages.ts
+msgid "tag-input.status-text"
+msgstr "{count, plural, =0 {No entries yet. Press Enter or type a comma to add one, or paste a list.} one {# entry. Press Enter or type a comma to add another, or paste a list.} other {# entries. Press Enter or type a comma to add another, or paste a list.}}"
+
+#. Counter under a text box: characters typed so far, then the limit, for example 400 of 500 characters.
+#. js-lingui-explicit-id
+#: src/components/textarea/textarea.messages.ts
+msgid "textarea.character-count"
+msgstr "{count} of {limit, plural, one {# character} other {# characters}}"
+
+#. Announced to screen readers when the text reaches its character limit.
+#. js-lingui-explicit-id
+#: src/components/textarea/textarea.messages.ts
+msgid "textarea.limit-reached-announcement"
+msgstr "Character limit reached"
+
+#. Validation message when the text is longer than the limit. The number is how many characters to remove.
+#. js-lingui-explicit-id
+#: src/components/textarea/textarea.messages.ts
+msgid "textarea.over-limit"
+msgstr "{excess, plural, one {Shorten the text by # character.} other {Shorten the text by # characters.}}"
+
+#. Accessible name of the list of filters that are currently applied. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.applied-label"
+msgstr "Applied filters"
+
+#. Button in the filters panel that applies the chosen filters and closes the panel. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.apply-filters-label"
+msgstr "Apply filters"
+
+#. Button that removes every applied filter, in the toolbar and in the filters panel. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.clear-all-label"
+msgstr "Clear filters"
+
+#. Title of the panel that holds the filters. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.filters-drawer-title"
+msgstr "Filters"
+
+#. Button that opens the panel with the filters that don’t fit in the toolbar. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.filters-label"
+msgstr "Filters"
+
+#. Accessible name of the button that shows the applied filters that were folded away. Contains the visible text of the button. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.more-applied-label"
+msgstr "{count, plural, one {Show # more filter} other {Show # more filters}}"
+
+#. Visible text of the button that shows the applied filters that were folded away, for example 3 more. Keep it short.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.more-applied-text"
+msgstr "{count, plural, one {# more} other {# more}}"
+
+#. Accessible name of the icon button that opens a menu with the sort and the actions that don’t fit in the toolbar.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.more-label"
+msgstr "More options"
+
+#. Accessible name of the button that removes one applied filter. The placeholder is the filter’s own label, for example Ecosystem: npm. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/components/toolbar/toolbar.messages.ts
+msgid "toolbar.remove-filter-label"
+msgstr "Remove filter {filter}"
+
+#. Number of children of a tree item with the name of what they are, for example 3 tenants. The unit placeholder is already in the right plural form.
+#. js-lingui-explicit-id
+#: src/components/tree-view/tree-view.messages.ts
+msgid "tree-view.count-text"
+msgstr "{count, number} {unit}"
+
+#. Short marker that shows how deep a tree item is nested, for example L7 for level 7. Decorative, hidden from screen readers.
+#. js-lingui-explicit-id
+#: src/components/tree-view/tree-view.messages.ts
+msgid "tree-view.depth-marker"
+msgstr "L{level}"
+
+#. Button that repeats loading the children of a tree item.
+#. js-lingui-explicit-id
+#: src/components/tree-view/tree-view.messages.ts
+msgid "tree-view.retry-label"
+msgstr "Try again"
+
+#. Button that returns to the previous step.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.back-label"
+msgstr "Back"
+
+#. Button that leaves the multi-step flow without finishing it.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.cancel-label"
+msgstr "Cancel"
+
+#. Progress text on a small screen in place of the full list of steps. The placeholders are the step number, the number of steps and the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.compact-label"
+msgstr "Step {n} of {total}: {label}"
+
+#. Button that saves the current step and moves to the next one. It is not shown on the last step, which uses its own label.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.continue-label"
+msgstr "Next step"
+
+#. Tag next to the title of a step that can be skipped.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.optional-label"
+msgstr "Optional"
+
+#. Accessible name of the list of steps at the top of a multi-step flow.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.progress-label"
+msgstr "Step progress"
+
+#. Button that skips an optional step and moves to the next one.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.skip-label"
+msgstr "Skip step"
+
+#. Announced to screen readers when the person moves to another step. The placeholders are the step number, the number of steps and the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-announcement"
+msgstr "Step {n} of {total}, {label}"
+
+#. Accessible name of a finished step in the list of steps. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-complete"
+msgstr "Step {n}, {label}, complete"
+
+#. Accessible name of the step the person is on. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-current"
+msgstr "Step {n}, {label}, current"
+
+#. Accessible name of a step with fields that need fixing. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-error"
+msgstr "Step {n}, {label}, has errors"
+
+#. Accessible name of a finished step whose values can no longer be changed. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-locked"
+msgstr "Step {n}, {label}, complete, read only"
+
+#. Accessible name of an optional step the person chose to skip. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-skipped"
+msgstr "Step {n}, {label}, skipped"
+
+#. Accessible name of a step that comes later. The first placeholder is the step number, the second is the step title.
+#. js-lingui-explicit-id
+#: src/components/wizard/wizard.messages.ts
+msgid "wizard.step-name-upcoming"
+msgstr "Step {n}, {label}, not started"

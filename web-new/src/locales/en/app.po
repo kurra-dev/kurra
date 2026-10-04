@@ -83,3 +83,303 @@ msgstr "Something went wrong. Try again."
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.validation"
 msgstr "Some values aren’t valid. Correct them, then try again."
+
+#. Explains the page not found heading. It is shown above a link to the Search page.
+#. js-lingui-explicit-id
+#: src/app/app-shell-chrome.messages.ts
+msgid "app-shell-chrome.not-found-body"
+msgstr "The address may be wrong, or the page may have moved."
+
+#. Link on the page not found screen. It opens the Search page, the start page of the console. Search is a page name.
+#. js-lingui-explicit-id
+#: src/app/app-shell-chrome.messages.ts
+msgid "app-shell-chrome.not-found-link"
+msgstr "Go to Search"
+
+#. Heading of the page shown when the address matches no page of the console.
+#. js-lingui-explicit-id
+#: src/app/app-shell-chrome.messages.ts
+msgid "app-shell-chrome.not-found-title"
+msgstr "Page not found"
+
+#. Item in the account menu that opens the page with the person’s own tokens, sessions and activity.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.account-item"
+msgstr "Account"
+
+#. Link at the bottom of the menu that opens the reference documentation of the kurra API.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.docs-label"
+msgstr "API reference"
+
+#. Accessible name of the help button in the top bar. It opens the list of keyboard shortcuts.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.help-label"
+msgstr "Keyboard shortcuts"
+
+#. Menu link to the feed of things that happened in the organization.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-activity"
+msgstr "Activity"
+
+#. Menu link to the published security notices that match packages in the tenant.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-advisories"
+msgstr "Security advisories"
+
+#. Menu link to the stored secrets that kurra uses to sign in to an upstream.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-credentials"
+msgstr "Upstream credentials"
+
+#. Menu link to the page where people set and clear manual decisions on packages.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-governance"
+msgstr "Governance"
+
+#. Menu link to the list of hosted registries, which store packages that a team publishes to kurra.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-hosted"
+msgstr "Hosted"
+
+#. Menu link to the people who have access to the tenant, and to invites by GitHub username.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-members"
+msgstr "Members"
+
+#. Menu link to the list of mirrors, the registries that cache packages from an upstream.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-mirrors"
+msgstr "Mirrors"
+
+#. Menu link to the page that shows which permissions each role has.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-permissions"
+msgstr "Permissions"
+
+#. Menu link to the rules that decide which packages are quarantined or blocked automatically.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-policies"
+msgstr "Policies"
+
+#. Menu link to the page that limits who can use a mirror, by token and by network address.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-registry-access"
+msgstr "Registry access"
+
+#. Menu link to the list of roles, a role being a named set of permissions.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-roles"
+msgstr "Roles"
+
+#. Menu and palette link to the page that searches packages.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-search"
+msgstr "Search"
+
+#. Menu link to the settings that apply to the whole organization.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-settings"
+msgstr "Settings"
+
+#. Menu link to the list of tenants in the organization.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-tenants"
+msgstr "Tenants"
+
+#. Menu link to the tokens that let a person or a machine call kurra and install packages.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-tokens"
+msgstr "Tokens"
+
+#. Menu link to the page that shows what the tenant used and the limits of the plan.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-usage"
+msgstr "Usage and plan"
+
+#. Words people may type in the command palette to find the Activity page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-activity"
+msgstr "audit log, audit, events"
+
+#. Words people may type in the command palette to find the Security advisories page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-advisories"
+msgstr "cve, ghsa, vulnerabilities, osv"
+
+#. Words people may type in the command palette to find the Governance page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-governance"
+msgstr "quarantine, block, allow, manual decision"
+
+#. Words people may type in the command palette to find the Hosted page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-hosted"
+msgstr "publish, internal packages"
+
+#. Words people may type in the command palette to find the Members page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-members"
+msgstr "users, people, invite"
+
+#. Words people may type in the command palette to find the Mirrors page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-mirrors"
+msgstr "upstream, cache, pull-through"
+
+#. Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-permissions"
+msgstr "rbac, roles"
+
+#. Words people may type in the command palette to find the Policies page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-policies"
+msgstr "severity threshold, ecosystem access, fail closed"
+
+#. Words people may type in the command palette to find the Roles page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-roles"
+msgstr "custom roles, rbac"
+
+#. Words people may type in the command palette to find the Search page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-search"
+msgstr "packages, find"
+
+#. Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-settings"
+msgstr "sso, network allowlist, workload identity"
+
+#. Words people may type in the command palette to find the Usage and plan page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-usage"
+msgstr "limits, requests, cache hits"
+
+#. Tooltip on a locked menu link. A custom role is a role the tenant defines itself.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.locked-custom-roles"
+msgstr "Custom roles require the Enterprise plan."
+
+#. Tooltip on a locked menu link whose feature has no specific text.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.locked-fallback"
+msgstr "This page requires the Enterprise plan."
+
+#. Tooltip on a locked menu link. Governance is where people set manual decisions on packages.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.locked-governance"
+msgstr "Governance requires the Enterprise plan."
+
+#. Tooltip on a locked menu link. A hosted registry stores packages that a team publishes.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.locked-hosted"
+msgstr "Hosted registries require the Enterprise plan."
+
+#. Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Governance, comes first.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.locked-name"
+msgstr "{label}, requires Enterprise"
+
+#. Tooltip on a locked menu link. The page limits who can use a mirror.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.locked-registry-access"
+msgstr "Registry access requires the Enterprise plan."
+
+#. Accessible name of the kurra logo in the top bar. It links to the Search page, the start page. kurra is a product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.logo-label"
+msgstr "kurra home"
+
+#. Error shown when the person picks an organization in which they have no tenant.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.no-tenant-in-organization"
+msgstr "Couldn’t switch organization. You don’t have access to a tenant in it."
+
+#. Name of the menu section that holds members, tokens, permissions and roles.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.section-access"
+msgstr "Access"
+
+#. Name of the menu section that holds governance, security advisories and policies.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.section-compliance"
+msgstr "Compliance"
+
+#. Name of the menu section that holds organization settings, tenants, activity and usage.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.section-organization"
+msgstr "Organization"
+
+#. Name of the menu section that holds mirrors, hosted registries and upstream credentials.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.section-registry"
+msgstr "Registry"
+
+#. Item in the account menu. Ends the session of the signed-in person.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.sign-out"
+msgstr "Sign out"
+
+#. Error shown when switching tenant fails. The reason is a full sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.switch-tenant-failed"
+msgstr "Couldn’t switch tenant. {reason}"
+
+#. Item in the account menu, shown while the light color theme is on. Theme means the light or dark colors.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.theme-to-dark"
+msgstr "Switch to dark theme"
+
+#. Item in the account menu, shown while the dark color theme is on. Theme means the light or dark colors.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.theme-to-light"
+msgstr "Switch to light theme"
