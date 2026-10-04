@@ -20,12 +20,14 @@ const named = (n: KbdNamedKey): KbdBinding => ({
   form: "key",
   key: { named: n },
 });
+/* eslint-disable lingui/no-unlocalized-strings -- key identifiers, not text */
 const FIXED: Record<string, KbdBinding> = {
   [KEY.esc]: named("Esc"),
   [KEY.up]: named("ArrowUp"),
   [KEY.down]: named("ArrowDown"),
   [KEY.enter]: named("Enter"),
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 const cache = new Map<string, KbdBinding | null>();
 
