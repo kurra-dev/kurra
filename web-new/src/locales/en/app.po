@@ -12,3 +12,74 @@ msgstr ""
 "Last-Translator: \n"
 "Language-Team: \n"
 "Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bad-gateway"
+msgstr "The upstream didn’t respond correctly. Try again in a few minutes."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bad-request"
+msgstr "kurra couldn’t read the request. Reload the page, then try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.conflict"
+msgstr "It conflicts with something that already exists. Change the values, then try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.forbidden"
+msgstr "You don’t have permission to do this. Ask an administrator for access."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.internal"
+msgstr "Something went wrong on the server. Try again."
+
+#. Shown when a request fails before the server answers, for example when the device is offline.
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.network"
+msgstr "The request failed before kurra answered. Check your connection, then try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.not-found"
+msgstr "It doesn’t exist, or you don’t have access to it. Go back and try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.not-implemented"
+msgstr "This kurra deployment can’t do that."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.permission-escalation"
+msgstr "A role can’t grant a permission that you don’t have. Remove it from the role, or ask an administrator for it."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.quota-exceeded"
+msgstr "Your plan limit is reached. Remove something you no longer need, or ask an organization owner about your plan."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.rate-limited"
+msgstr "Your tenant has reached its request limit. Wait a moment, then try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.unauthorized"
+msgstr "Your session has ended. Sign in again to continue."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.unknown"
+msgstr "Something went wrong. Try again."
+
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.validation"
+msgstr "Some values aren’t valid. Correct them, then try again."
