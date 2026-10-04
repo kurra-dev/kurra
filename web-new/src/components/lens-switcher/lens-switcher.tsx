@@ -18,7 +18,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { lensSwitcherMessages } from "./lens-switcher.messages";
+import { useLensSwitcherMessages } from "./lens-switcher.messages";
 import type {
   LensId,
   LensOption,
@@ -118,9 +118,10 @@ export function LensSwitcher({
   onKeyDownCapture,
   ...rest
 }: LensSwitcherProps) {
+  const defaults = useLensSwitcherMessages();
   const msg: LensSwitcherMessages = useMemo(
-    () => ({ ...lensSwitcherMessages, ...messages }),
-    [messages],
+    () => ({ ...defaults, ...messages }),
+    [defaults, messages],
   );
   const announce = useAnnounce();
   const { ref: vpRef, width } = useContainerWidth("vp");

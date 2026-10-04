@@ -1,6 +1,6 @@
 export { LensSwitcher } from "./lens-switcher";
 export { useLens } from "./use-lens";
-export { lensSwitcherMessages } from "./lens-switcher.messages";
+export { useLensSwitcherMessages } from "./lens-switcher.messages";
 export type {
   LensId,
   LensOption,
