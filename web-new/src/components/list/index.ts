@@ -8,5 +8,5 @@ export type {
 } from "./list.types";
 export { listVariants, listItemVariants } from "./list.variants";
 export type { ListVariants, ListItemVariants } from "./list.variants";
-export { listMessages } from "./list.messages";
+export { useListMessages } from "./list.messages";
 export type { ListMessages } from "./list.messages";
