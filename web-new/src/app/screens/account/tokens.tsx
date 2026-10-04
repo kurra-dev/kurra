@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
@@ -17,6 +18,7 @@ import { Table, type TableColumn } from "@/components/table";
 import { TextInput } from "@/components/text-input";
 import { useToast } from "@/components/toast";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useCreateMyToken,
@@ -25,7 +27,7 @@ import {
 } from "../../lib/queries/account";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyToken } from "../../lib/types-account";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages, useLifetimeMessages } from "./account.messages";
 import { BOUNDED } from "./bounded";
 import { expiryState } from "./expiry";
 import { Section } from "./section";
@@ -39,11 +41,11 @@ import { TokenLifetimeField } from "./token-lifetime-field";
 
 const TOKEN_PREFIX = "cg_";
 
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : "Try again.";
-
 /** Personal tokens: list, create (the secret is shown once, in the dialog's next step) and revoke. */
 export function TokensSection({ zone }: { zone: string }) {
+  const t = useAccountMessages();
+  const lifetime = useLifetimeMessages();
+  const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const tokens = useMyTokens();
@@ -53,6 +55,7 @@ export function TokensSection({ zone }: { zone: string }) {
   const [revoking, setRevoking] = useState<MyToken | null>(null);
   const [revokeError, setRevokeError] = useState<ReactNode>(null);
 
+  const tokenName = revoking?.name ?? "";
   const openCreate = () => setCreating(true);
   const policy = policyFromMe(me);
 
@@ -104,7 +107,7 @@ export function TokensSection({ zone }: { zone: string }) {
       priority: 2,
       width: 240,
       cell: (r) => {
-        if (!r.expires_at) return t.never;
+        if (!r.expires_at) return t.noExpiry;
         const state = expiryState(r.expires_at, Date.now());
         return (
           <span className="inline-flex min-w-0 items-center gap-2">
@@ -165,17 +168,18 @@ export function TokensSection({ zone }: { zone: string }) {
             tenant={<Chip>{t.createScope(me.tenant.name)}</Chip>}
             meta={{
               name: token.name,
-              scope: t.revealScope,
+              // A personal token keeps the role it was created with.
+              scope: token.role,
               // The server sets the expiry (the requested days, or its default) and returns it.
               expiry: token.expires_at ? (
                 <Timestamp iso={token.expires_at} timeZone={zone} />
               ) : (
-                t.never
+                t.noExpiry
               ),
             }}
             metaLabels={{
               name: t.summaryName,
-              scope: t.summaryPermissions,
+              scope: t.revealRole,
               expiry: t.summaryExpires,
             }}
             hideClipboardReminder
@@ -191,10 +195,13 @@ export function TokensSection({ zone }: { zone: string }) {
         ),
       };
     } catch (error) {
-      const fields = lifetimeServerError(error);
+      const fields = lifetimeServerError(error, lifetime);
       return {
         ok: false,
-        error: { message: reasonOf(error), ...(fields ? { fields } : {}) },
+        error: {
+          message: errorCopy(error).reason,
+          ...(fields ? { fields } : {}),
+        },
       };
     }
   };
@@ -221,7 +228,11 @@ export function TokensSection({ zone }: { zone: string }) {
           ? {
               status,
               error: {
-                message: t.tokensError,
+                message: (
+                  <>
+                    <b>{t.tokensErrorTitle}</b> {errorCopy(tokens.error).reason}
+                  </>
+                ),
                 onRetry: () => void tokens.refetch(),
               },
             }
@@ -247,7 +258,7 @@ export function TokensSection({ zone }: { zone: string }) {
           ...(String(values.get("name") ?? "").trim() === ""
             ? { name: t.createNameRequired }
             : {}),
-          ...validateLifetime(values, policy),
+          ...validateLifetime(values, policy, lifetime),
         })}
         onSubmit={onCreate}
         size="lg"
@@ -266,19 +277,20 @@ export function TokensSection({ zone }: { zone: string }) {
           onOpenChange={(open) => {
             if (!open) setRevoking(null);
           }}
-          title={t.revokeTokenTitle(revoking.name)}
+          title={t.revokeTokenTitle}
           scope={<Chip>{t.createScope(revoking.tenant_name)}</Chip>}
           effect={
-            <>
-              {t.revokeTokenEffectBefore}
-              <ConfirmName className="font-semibold">
-                {revoking.name}
-              </ConfirmName>
-              {t.revokeTokenEffectAfter}
-            </>
+            <Trans
+              id="account.revoke-token-effect"
+              comment="Consequence line in the revoke token confirmation. The bold placeholder is the token’s name. Revoke means to permanently stop it from working."
+            >
+              Revoking{" "}
+              <ConfirmName className="font-semibold">{tokenName}</ConfirmName>{" "}
+              permanently stops it from working. You can’t undo this.
+            </Trans>
           }
           clientImpact={t.revokeTokenClientImpact}
-          confirmLabel={t.revokeName(revoking.name)}
+          confirmLabel={t.revokeTokenConfirm}
           target={{ kind: "single", name: revoking.name }}
           impact={{
             tenantCount: 1,
@@ -293,7 +305,9 @@ export function TokensSection({ zone }: { zone: string }) {
             ) : null
           }
           onError={(error) =>
-            setRevokeError(t.tokenRevokeFailed(revoking.name, reasonOf(error)))
+            setRevokeError(
+              t.tokenRevokeFailed(revoking.name, errorCopy(error).reason),
+            )
           }
           onConfirm={async () => {
             await revoke.mutateAsync(revoking.id);

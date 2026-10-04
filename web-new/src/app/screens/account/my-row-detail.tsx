@@ -6,7 +6,7 @@ import {
 import { Timestamp } from "../../lib/timestamp";
 import type { MyActivityEvent } from "../../lib/types-account";
 import { Raw } from "../activity/row-detail";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 
 /**
  * The expanded row, as the organization Activity page draws it (same grid, same `Raw` scroll box for long values, the
@@ -20,6 +20,7 @@ export function MyRowDetail({
   event: MyActivityEvent;
   zone: string;
 }) {
+  const t = useAccountMessages();
   return (
     <DescriptionList variant="grid" density="compact">
       <DescriptionListItem term={t.rowDetailTime}>

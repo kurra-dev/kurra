@@ -7,10 +7,11 @@ import {
 import { Panel, PanelBody } from "@/components/panel";
 
 import { useAuth } from "../../lib/auth";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 
 /** Who you are, read only: the identity comes from the sign-in provider, and the API has no endpoint to change it. */
 export function Profile() {
+  const t = useAccountMessages();
   const { me } = useAuth();
   const name = me.name || me.login || me.tenant.name;
   return (
