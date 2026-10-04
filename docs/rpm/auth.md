@@ -27,9 +27,13 @@ A mirror registry may reference a shared upstream credential
 header, chosen by the tenant via the scheme. Many mirrors can reference one
 credential, and its secret is never returned by the API. It is attached on
 the cache-through path (checksum-named `repodata/` files, packages) and on
-the live-proxied `repomd.xml[.asc]` path, so there is no
-metadata-versus-content credential gap. A credential that is configured but
-cannot be resolved is a 502, never an anonymous fetch. TLS client-certificate
+the live-proxied path (`repomd.xml` and its signature and key, and
+`repodata/` files without a checksum), so there is no
+metadata-versus-content credential gap. It goes to the upstream's own origin
+only: a redirect to another host is followed without it. A credential that is
+configured but cannot be resolved is a 502, never an anonymous fetch. An
+upstream that answers 401 or 403 is a 502 to the client, not a 401, so a
+client does not take it for a bad kurra token. TLS client-certificate
 auth to an upstream is not supported. A hosted registry makes no outbound
 requests.
 
