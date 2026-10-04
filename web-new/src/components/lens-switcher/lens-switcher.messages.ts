@@ -1,7 +1,9 @@
+import { numberFormat, pluralRules } from "@/lib/i18n";
+
 import type { LensSwitcherMessages } from "./lens-switcher.types";
 
-const plural = new Intl.PluralRules("en");
-const nf = new Intl.NumberFormat("en");
+const plural = pluralRules();
+const nf = numberFormat();
 
 export const lensSwitcherMessages: LensSwitcherMessages = {
   groupLabel: "View",

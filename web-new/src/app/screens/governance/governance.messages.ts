@@ -1,7 +1,9 @@
+import { formatNumber } from "@/lib/i18n";
+
 // Copy for Compliance > Governance (CC-35: no literal strings in JSX). Sentence case, kurra terms: an "Isolated"
 // artifact is the API's quarantine decision, a "Denylisted" one is its block decision.
 const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const governanceMessages = {
   pageTitle: "Governance",

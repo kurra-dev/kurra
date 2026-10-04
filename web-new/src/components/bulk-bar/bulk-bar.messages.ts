@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type BulkBarMessages = {
   groupLabel: string;
@@ -9,7 +11,7 @@ export type BulkBarMessages = {
   pageOfTotal: (count: number, total: number) => string;
 };
 
-const format = new Intl.NumberFormat("en-US");
+const format = numberFormat();
 
 export const bulkBarMessages: BulkBarMessages = {
   groupLabel: "Bulk actions",

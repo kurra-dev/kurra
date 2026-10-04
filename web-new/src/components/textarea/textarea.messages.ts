@@ -1,11 +1,13 @@
+import { numberFormat, pluralRules } from "@/lib/i18n";
+
 export type TextareaMessages = {
   characterCount: (count: number, limit: number) => string;
   limitReachedAnnouncement: string;
   overLimit: (excess: number) => string;
 };
 
-const number = new Intl.NumberFormat("en");
-const plural = new Intl.PluralRules("en");
+const number = numberFormat();
+const plural = pluralRules();
 
 export const textareaMessages: TextareaMessages = {
   characterCount: (count, limit) =>

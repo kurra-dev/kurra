@@ -34,6 +34,7 @@ import {
   useMergedRef,
   warnOnce,
 } from "@/hooks";
+import { numberFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import {
@@ -66,7 +67,7 @@ import {
 } from "./section-header.variants";
 
 const NARROW = 480;
-const formatCount = new Intl.NumberFormat("en-US");
+const formatCount = numberFormat();
 
 /** Exact total after the title, never "(s)" (SCH-04). Renders inside the heading when a root holds it. */
 export function SectionHeaderCount({

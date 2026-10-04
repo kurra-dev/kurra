@@ -1,3 +1,5 @@
+import { numberFormat } from "@/lib/i18n";
+
 // Default English copy (CC-36).
 export type TabsMessages = {
   more: string;
@@ -7,7 +9,7 @@ export type TabsMessages = {
   lockedName: (label: string) => string;
 };
 
-const number = new Intl.NumberFormat("en-US");
+const number = numberFormat();
 
 export const tabsMessages: TabsMessages = {
   more: "More",

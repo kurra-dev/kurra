@@ -1,5 +1,7 @@
-const full = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
-const compact = new Intl.NumberFormat("en", {
+import { numberFormat } from "@/lib/i18n";
+
+const full = numberFormat({ maximumFractionDigits: 2 });
+const compact = numberFormat({
   notation: "compact",
   maximumFractionDigits: 1,
 });

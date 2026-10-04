@@ -8,7 +8,8 @@ Read, in this order, before you start: your component's block in `design-system/
 (`<!-- contract: <slug> -->`), its fragment `frag-*.md`, `spec/CONTRACT_CONVENTIONS.md` (CC-nn),
 `spec/00-core.md` (G-nn), `spec/TAILWIND_TOKEN_MAP.md`. The spec branch is **upstream and read-only**:
 if the spec is wrong, say so in your the handoff notes; never edit it. No em dashes anywhere, sentence case,
-real kurra terms (Search, Registry, Access, Compliance, Organization; Allowed, Quarantined, Blocked).
+real kurra terms (Search, Registry, Access, Compliance, Organization; Allowed, Quarantined, Blocked). All copy
+follows the [content standard](COPY.md): voice, mechanics, and the patterns for errors, empty states and confirmations.
 
 ## Setup
 
@@ -283,7 +284,9 @@ images are the same and where the masks are; for a fail, where the differing pix
 - A type style is a `font` shorthand: never combine `text-body`, `text-small`, ... with `font-*` weight or
   `tabular-nums` (`kurra/type-style-alone`). Use `text-body-strong`, `text-mono`. `cn()` does not stop this
   (the merge is directional); the lint rule does.
-- No literal user-visible text in JSX (`kurra/no-jsx-literal`): props, children, or `<slug>.messages.ts`.
+- No literal user-visible text in JSX (`kurra/no-jsx-literal`): props, children, or `<slug>.messages.ts`. Copy is
+  moving to Lingui (`src/lib/i18n/README.md`): in code listed in `eslint-rules/i18n-migrated.js`, text must go through
+  `t` / `<Trans>`. Format numbers, dates and plurals with `useFormat` / `@/lib/i18n`, never `toLocaleString` or `new Intl.*("en")`.
 - No `transform` for layout or state marks (`kurra/no-transform-layout`, partial).
 - Icons only through `@/components/icon`; sizes 12, 16, 18, 20 (48 in an empty state) (`kurra/icon-size`); no
   color, fill, stroke or opacity on an icon (`kurra/no-icon-color`); `lucide-react` and `simple-icons` only in
