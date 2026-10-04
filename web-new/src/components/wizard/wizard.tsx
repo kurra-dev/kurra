@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the only plain strings are component names and warning labels for developer errors */
 import { Slot } from "@radix-ui/react-slot";
 import {
   createContext,
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 import "./wizard.css";
 import { Ctx, useInternal, type Internal } from "./wizard.context";
 import { WizardStepItem } from "./wizard-step";
-import { wizardMessages } from "./wizard.messages";
+import { useWizardMessages } from "./wizard.messages";
 import {
   indexOf,
   isBadFinishLabel,
@@ -91,9 +92,10 @@ export function Wizard({
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
   const announce = useAnnounce();
+  const defaults = useWizardMessages();
   const m = useMemo(
-    () => ({ ...wizardMessages, ...messageOverrides }),
-    [messageOverrides],
+    () => ({ ...defaults, ...messageOverrides }),
+    [defaults, messageOverrides],
   );
   const nested = useContext(Ctx);
 
