@@ -4,9 +4,37 @@ import { describe, expect, it } from "vitest";
 import { axe, renderWithProviders } from "@/test/render";
 
 import type { RowAdvisory } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
-import { advisoryIds, fixedIn, formatRange } from "./advisory-fields";
+import {
+  advisoryIds,
+  fixedIn,
+  formatRange,
+  type JoinRanges,
+} from "./advisory-fields";
 import { AdvisoryTable } from "./advisory-table";
+
+// The copy these tests look for, written out so an accidental change to a message fails here.
+const t = {
+  advisoryTableLabel: (pkg: string) => `Advisories for ${pkg}`,
+  advToggleShow: (id: string) => `Show details for ${id}`,
+  advToggleHide: (id: string) => `Hide details for ${id}`,
+  cvssScoreOutOf: (score: string) => `${score} out of 10`,
+  cvssScoreFromSource: "Score given by the advisory source",
+  cvssScoreCalculated: "Calculated from the vector",
+  cvssMetrics: "Metrics",
+  copyVector: "Copy CVSS vector",
+  cvssNoBreakdown: (v: string) =>
+    `A breakdown is available only for CVSS 3.x vectors. This vector is CVSS ${v}.`,
+  cvssSeverityOnly: (level: string) =>
+    `The advisory source gives severity ${level} and no score.`,
+  detailPublished: "Published",
+  detailCwes: "Weaknesses",
+  advisoryTruncated: (shown: number) =>
+    shown === 1
+      ? "Showing the most severe advisory. The package page lists all of them."
+      : `Showing the ${shown} most severe advisories. The package page lists all of them.`,
+};
+
+const joinWithOr: JoinRanges = (ranges) => ranges.join(" or ");
 
 // Shaped like GHSA-wc9g-mqfw-jrwm as npm's advisories/bulk and this API return it.
 const ghsa: RowAdvisory = {
@@ -54,15 +82,22 @@ describe("advisory fields", () => {
   });
 
   it("formats ranges and derives the fixed version", () => {
-    expect(formatRange(">=1.0.0 <1.11.1")).toBe(">= 1.0.0, < 1.11.1");
-    expect(formatRange("<2.0.0 || >=3.0.0 <3.1.0")).toBe(
+    expect(formatRange(">=1.0.0 <1.11.1", joinWithOr)).toBe(
+      ">= 1.0.0, < 1.11.1",
+    );
+    expect(formatRange("<2.0.0 || >=3.0.0 <3.1.0", joinWithOr)).toBe(
       "< 2.0.0 or >= 3.0.0, < 3.1.0",
     );
-    expect(formatRange("")).toBeUndefined();
-    expect(fixedIn(ghsa)).toBe("1.11.1");
-    expect(fixedIn({ id: "1", patched_versions: ">=2.3.4" })).toBe(">= 2.3.4");
+    expect(formatRange("", joinWithOr)).toBeUndefined();
+    expect(fixedIn(ghsa, joinWithOr)).toBe("1.11.1");
+    expect(fixedIn({ id: "1", patched_versions: ">=2.3.4" }, joinWithOr)).toBe(
+      ">= 2.3.4",
+    );
     expect(
-      fixedIn({ id: "1", vulnerable_versions: "<2.0.0 || >=3.0.0 <3.1.0" }),
+      fixedIn(
+        { id: "1", vulnerable_versions: "<2.0.0 || >=3.0.0 <3.1.0" },
+        joinWithOr,
+      ),
     ).toBeUndefined();
   });
 });
@@ -130,7 +165,12 @@ describe("AdvisoryTable", () => {
     expect(screen.getByLabelText(t.cvssScoreOutOf("6.1"))).toHaveTextContent(
       "6.1",
     );
-    expect(screen.getByText("Medium")).toBeInTheDocument();
+    // The rating beside the score says Moderate, never the CVSS standard’s word Medium.
+    const detail = document.querySelector<HTMLElement>(
+      '[data-slot="advisory-detail"]',
+    )!;
+    expect(within(detail).getByText("Moderate")).toBeInTheDocument();
+    expect(within(detail).queryByText("Medium")).toBeNull();
     expect(screen.getByText(t.cvssScoreFromSource)).toBeInTheDocument();
     const metrics = screen.getByLabelText(t.cvssMetrics);
     for (const [term, value] of [
@@ -166,7 +206,7 @@ describe("AdvisoryTable", () => {
     const { user } = render([
       { ...ghsa, cvss: { vector: ghsa.cvss!.vector, version: "3.1" } },
     ]);
-    await user.click(screen.getByRole("button", { name: /^Show details of/ }));
+    await user.click(screen.getByRole("button", { name: /^Show details for/ }));
     expect(screen.getByLabelText(t.cvssScoreOutOf("6.1"))).toBeInTheDocument();
     expect(screen.getByText(t.cvssScoreCalculated)).toBeInTheDocument();
   });
@@ -182,7 +222,7 @@ describe("AdvisoryTable", () => {
         cvss: { version: "4.0", vector: v4, score: 8.7 },
       },
     ]);
-    await user.click(screen.getByRole("button", { name: /^Show details of/ }));
+    await user.click(screen.getByRole("button", { name: /^Show details for/ }));
     expect(screen.getByText(v4)).toBeInTheDocument();
     expect(screen.getByLabelText(t.cvssScoreOutOf("8.7"))).toBeInTheDocument();
     expect(screen.getByText(t.cvssNoBreakdown("4.0"))).toBeInTheDocument();
@@ -191,7 +231,7 @@ describe("AdvisoryTable", () => {
 
   it("with no CVSS shows only the severity, and nothing the source did not give", async () => {
     const { user } = render([{ id: "5", title: "Old row", severity: "low" }]);
-    await user.click(screen.getByRole("button", { name: /^Show details of/ }));
+    await user.click(screen.getByRole("button", { name: /^Show details for/ }));
     expect(screen.getByText(t.cvssSeverityOnly("Low"))).toBeInTheDocument();
     expect(screen.queryByText(t.detailPublished)).toBeNull();
     expect(screen.queryByText(t.detailCwes)).toBeNull();
@@ -199,7 +239,7 @@ describe("AdvisoryTable", () => {
 
   it("notes a truncated list", () => {
     render([ghsa], 12);
-    expect(screen.getByText(t.advisoryTruncated(1, 12))).toBeInTheDocument();
+    expect(screen.getByText(t.advisoryTruncated(1))).toBeInTheDocument();
   });
 
   it("has no axe violations, closed and open", async () => {
@@ -209,7 +249,7 @@ describe("AdvisoryTable", () => {
     ]);
     expect(await axe(container)).toHaveNoViolations();
     await user.click(
-      screen.getAllByRole("button", { name: /^Show details of/ })[0]!,
+      screen.getAllByRole("button", { name: /^Show details for/ })[0]!,
     );
     expect(await axe(container)).toHaveNoViolations();
   });

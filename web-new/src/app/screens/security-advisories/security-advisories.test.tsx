@@ -9,12 +9,32 @@ import { resetMultiFilterDetection } from "../../lib/queries/advisories";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
 import {
   validateAdvisoriesSearch,
   type AdvisoriesSearch,
 } from "./advisories-state";
 import { SecurityAdvisories } from "./security-advisories";
+
+// The copy these tests look for, written out so an accidental change to a message fails here.
+const t = {
+  tableLabel: "Cached versions with advisories",
+  openPackageLabel: (pkg: string) => `${pkg}, package page`,
+  notEvaluated: "Not evaluated",
+  detailMatched: "Matched advisories",
+  decisionsLockedTitle: "Decisions aren’t shown",
+  emptyTitle: "No cached versions with advisories",
+  errorMessage:
+    "Couldn’t load security advisories. Something went wrong on the server. Try again.",
+  noPermissionTitle: "You don’t have access to security advisories",
+  advisoryTableLabel: (pkg: string) => `Advisories for ${pkg}`,
+  advisoryTruncated: (shown: number) =>
+    `Showing the ${shown} most severe advisories. The package page lists all of them.`,
+  matchingCount: (n: number) => `${n} matching versions`,
+  filterDecision: "Decision",
+  filterSeverity: "Severity from",
+  singleValueNotice: (filters: string) =>
+    `This server accepts one value for each of these filters: ${filters}. Only the first value of each applies, so the list may include more than you chose.`,
+};
 
 const me: Me = {
   user_id: "u1",
@@ -69,7 +89,10 @@ function stubApi(world: World = {}) {
         );
       if (failures > 0) {
         failures -= 1;
-        return json({ error: { code: "internal", message: "boom" } }, 500);
+        return json(
+          { error: { code: "internal_error", message: "boom" } },
+          500,
+        );
       }
       const limit = Number(url.searchParams.get("limit")) || 50;
       const from = Number(url.searchParams.get("cursor")?.slice(1)) || 0;
@@ -247,7 +270,7 @@ describe("table", () => {
     expect(await screen.findByText(t.decisionsLockedTitle)).toBeInTheDocument();
   });
 
-  it("shows the empty state, an error with Retry, and a forbidden state", async () => {
+  it("shows the empty state, an error with Try again, and a forbidden state", async () => {
     stubApi({ rows: [] });
     const first = renderPage();
     expect(await screen.findByText(t.emptyTitle)).toBeInTheDocument();
@@ -258,7 +281,7 @@ describe("table", () => {
     expect(
       await screen.findByText(t.errorMessage, {}, { timeout: 3000 }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect((await screen.findAllByText("Critical")).length).toBeGreaterThan(0);
     expect(calls(fn, "/security/advisories")).toHaveLength(3);
   });
@@ -316,7 +339,7 @@ describe("advisories, total and decision filter", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
     expect(within(table).getByText("No link here")).toBeInTheDocument();
-    expect(screen.getByText(t.advisoryTruncated(2, 12))).toBeInTheDocument();
+    expect(screen.getByText(t.advisoryTruncated(2))).toBeInTheDocument();
   });
 
   it("does not render a non-http advisory url as a link", async () => {
@@ -343,7 +366,7 @@ describe("advisories, total and decision filter", () => {
     stubApi({});
     renderPage();
     await screen.findAllByText("Critical");
-    expect(screen.queryByText(/matching advisor/)).toBeNull();
+    expect(screen.queryByText(/matching version/)).toBeNull();
   });
 
   // The shared multi-select applies when its popup closes (MSL-06).
@@ -414,14 +437,14 @@ describe("advisories, total and decision filter", () => {
       decision: "not_evaluated",
       after: undefined,
     });
-    expect(screen.queryByText(t.singleValueNotice(["Ecosystem"]))).toBeNull();
+    expect(screen.queryByText(t.singleValueNotice("Ecosystem"))).toBeNull();
   });
 
   it("an older server (no multi_filter) gets the first value of each filter and the page says so", async () => {
     const fn = stubApi({ entitled: true, multi: false });
     renderPage({ initial: { ecosystem: "npm,pypi", decision: "block,allow" } });
     expect(
-      await screen.findByText(t.singleValueNotice(["Ecosystem", "Decision"])),
+      await screen.findByText(t.singleValueNotice("Ecosystem and Decision")),
     ).toBeInTheDocument();
     const urls = calls(fn, "/security/advisories");
     // The first try carries every value; the retry only the first of each.
@@ -454,7 +477,7 @@ describe("filters and paging", () => {
     expect(q.get("ecosystem")).toBe("npm");
     expect(q.get("min_severity")).toBe("high");
     await user.click(
-      screen.getByRole("button", { name: /Remove.*Minimum severity: High/ }),
+      screen.getByRole("button", { name: /Remove.*Severity from: High/ }),
     );
     expect(changes.at(-1)).toEqual({
       min_severity: undefined,

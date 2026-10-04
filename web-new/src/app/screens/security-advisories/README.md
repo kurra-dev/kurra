@@ -21,7 +21,7 @@ What the old page did, and what it needs from the API:
 5. **Decision**: the governance decision (allow, block, quarantine) from advisory quarantine. Present only when the organization
    is licensed for `advisory_quarantine` and the backend has a checker; otherwise absent and shown as "Not evaluated", never
    as a silent allow. The page itself is visible to every tenant regardless of licence (raw advisory data is OSS-tier).
-6. **States**: loading skeleton, error (generic message, "refresh the page"), empty ("No known advisories"). The old page had
+6. **States**: loading skeleton, error (generic message, "refresh the page"), empty ("No known advisories"; the page now says "No cached versions with advisories", because the list covers npm only). The old page had
    no filtered-empty, no forbidden state (the nav hid it), no per-row detail and no refresh.
 7. **Permission**: `governance:read` (the route requires it; 403 for others). The nav entry is hidden without it.
 8. **Not supported by the API**: sorting (one order), text search, export. Closed gaps: the per-row advisories, the
@@ -53,9 +53,9 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 
 Ordered by what a reviewer scans: **Package** (`name@version`, mono, a real link to
 `/dashboard-new/packages?ecosystem=&name=&version=`, a plain click navigates in the app), **Ecosystem** (glyph and name),
-**Worst severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A quarantine or block always shows a
-reason (VerdictPill requires one): the verdict's own reasons when the enterprise verdict list is loaded, else "<Severity> severity
-advisory on file".
+**Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A quarantine or block always shows a
+reason (VerdictPill requires one): the verdict's own reasons when the enterprise verdict list is loaded, else "Advisory severity:
+<Severity>".
 
 Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 
@@ -138,7 +138,7 @@ shows in the console). The advisory table is a plain semantic `<table>` (not the
 deliberate exception.
 
 CVSS: `lib/cvss.ts` is a pure v3.0/v3.1 parser and base-score calculator (FIRST.org formulas, Roundup, scope-changed weights, rating
-bands None/Low/Medium/High/Critical). A score the API gives is shown as is ("Score from the advisory"); with only a vector the score
+bands None/Low/Moderate/High/Critical; the standard says Medium, the page says Moderate). A score the API gives is shown as is ("Score given by the advisory source"); with only a vector the score
 is calculated ("Calculated from the vector"). A v2 or v4 vector shows as given, with any score, and no breakdown. With no CVSS only
 the severity shows.
 

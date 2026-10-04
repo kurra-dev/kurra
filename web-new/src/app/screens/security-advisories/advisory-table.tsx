@@ -6,7 +6,7 @@ import { IconButton } from "@/components/icon-button";
 import { Link } from "@/components/link";
 
 import type { RowAdvisory } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
+import { useAdvisoriesMessages } from "./advisories.messages";
 import { advisoryIds, fixedIn, formatRange } from "./advisory-fields";
 import { AdvisoryDetail } from "./cvss-breakdown";
 
@@ -54,9 +54,10 @@ function Row({
   onToggle: () => void;
   panelId: string;
 }) {
+  const t = useAdvisoriesMessages();
   const label = advisoryIds(a)[0]!.id;
-  const affected = formatRange(a.vulnerable_versions);
-  const fixed = fixedIn(a);
+  const affected = formatRange(a.vulnerable_versions, t.advRangeOr);
+  const fixed = fixedIn(a, t.advRangeOr);
   return (
     <>
       <tr
@@ -91,7 +92,7 @@ function Row({
           {a.severity ? (
             <SeverityPill severity={a.severity} />
           ) : (
-            <span className="text-fg-muted">{t.advNoRange}</span>
+            <span className="text-fg-muted">{t.noSeverity}</span>
           )}
         </td>
         <td className="hidden py-2 pe-3 font-mono text-small @2xl/adv:table-cell">
@@ -137,6 +138,7 @@ export function AdvisoryTable({
   total: number;
   caption: string;
 }) {
+  const t = useAdvisoriesMessages();
   const base = useId();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) =>
@@ -154,7 +156,7 @@ export function AdvisoryTable({
         <thead>
           <tr className="border-b border-border-default text-start text-small text-fg-muted">
             <th scope="col" className="w-10 py-1">
-              <span className="sr-only">{t.advToggleShow("")}</span>
+              <span className="sr-only">{t.advColToggle}</span>
             </th>
             <th scope="col" className="py-1 pe-3 text-start font-normal">
               {t.advColId}
@@ -187,7 +189,7 @@ export function AdvisoryTable({
       </table>
       {advisories.length < total ? (
         <p className="m-0 mt-2 text-small text-fg-muted">
-          {t.advisoryTruncated(advisories.length, total)}
+          {t.advisoryTruncated(advisories.length)}
         </p>
       ) : null}
     </div>
