@@ -82,7 +82,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "registry",
     label: "Credentials",
     path: "/registry/credentials",
-    implemented: false,
+    implemented: true,
     count: "credentials",
   },
   {

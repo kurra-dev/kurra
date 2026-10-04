@@ -14,7 +14,9 @@ import type {
   Registry,
   RegistryKind,
   RegistryState,
+  CreateUpstreamCredentialInput,
   UpdateRegistryInput,
+  UpdateUpstreamCredentialInput,
   UpstreamCredential,
 } from "../types-registries";
 
@@ -85,6 +87,29 @@ export const registriesApi = {
     ),
   credentials: (tenantId: string) =>
     readAll<UpstreamCredential>(tenantPath(tenantId, "upstream-credentials")),
+  createCredential: (tenantId: string, input: CreateUpstreamCredentialInput) =>
+    request<UpstreamCredential>(
+      "POST",
+      tenantPath(tenantId, "upstream-credentials"),
+      input,
+    ),
+  /** Only the fields present change; a `secret` rotates it. */
+  updateCredential: (
+    tenantId: string,
+    id: string,
+    input: UpdateUpstreamCredentialInput,
+  ) =>
+    request<UpstreamCredential>(
+      "PATCH",
+      tenantPath(tenantId, `upstream-credentials/${encodeURIComponent(id)}`),
+      input,
+    ),
+  /** A 409 while any registry (removed ones too) references it; its details carry the registry ids. */
+  removeCredential: (tenantId: string, id: string) =>
+    request<void>(
+      "DELETE",
+      tenantPath(tenantId, `upstream-credentials/${encodeURIComponent(id)}`),
+    ),
 };
 
 /** One retry for a server error, none for a 4xx (a 403 will not change). */
@@ -143,6 +168,41 @@ export function useUpstreamCredentials(tenantId: string, enabled: boolean) {
     enabled,
     staleTime: STALE,
     retry: retryServerError,
+  });
+}
+
+function useRefreshCredentials(tenantId: string) {
+  const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({ queryKey: registryKeys.credentials(tenantId) });
+}
+
+export function useCreateUpstreamCredential(tenantId: string) {
+  const refresh = useRefreshCredentials(tenantId);
+  return useMutation({
+    mutationFn: (input: CreateUpstreamCredentialInput) =>
+      registriesApi.createCredential(tenantId, input),
+    onSuccess: refresh,
+    gcTime: 0, // the variables hold the secret: do not keep them in the cache
+  });
+}
+
+/** Edit and rotate: the same PATCH. The mutation result never holds a secret (the response has none). */
+export function useUpdateUpstreamCredential(tenantId: string) {
+  const refresh = useRefreshCredentials(tenantId);
+  return useMutation({
+    mutationFn: (v: { id: string; input: UpdateUpstreamCredentialInput }) =>
+      registriesApi.updateCredential(tenantId, v.id, v.input),
+    onSuccess: refresh,
+    gcTime: 0,
+  });
+}
+
+export function useRemoveUpstreamCredential(tenantId: string) {
+  const refresh = useRefreshCredentials(tenantId);
+  return useMutation({
+    mutationFn: (id: string) => registriesApi.removeCredential(tenantId, id),
+    onSuccess: refresh,
   });
 }
 

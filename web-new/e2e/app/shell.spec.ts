@@ -56,7 +56,7 @@ test.describe("signed-in render", () => {
     const expected: Record<string, string> = {
       Mirrors: "/dashboard-new/registry/mirrors",
       Hosted: "/dashboard-new/registry/hosted",
-      Credentials: "/dashboard/registry/credentials",
+      Credentials: "/dashboard-new/registry/credentials",
       Members: "/dashboard/access/users",
       Tokens: "/dashboard/access/tokens",
       Permissions: "/dashboard/access/rbac",
@@ -239,12 +239,10 @@ test.describe("navigation", () => {
   }) => {
     await open(page);
     await menu(page)
-      .getByRole("link", { name: /^Credentials/ })
+      .getByRole("link", { name: /^Members/ })
       .click();
-    await page.waitForURL("**/dashboard/registry/credentials");
-    await expect(page.locator("#old")).toHaveText(
-      "/dashboard/registry/credentials",
-    );
+    await page.waitForURL("**/dashboard/access/users");
+    await expect(page.locator("#old")).toHaveText("/dashboard/access/users");
   });
 
   test("Search is a router link: no page load", async ({ page }) => {

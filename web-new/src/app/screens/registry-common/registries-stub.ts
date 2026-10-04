@@ -58,6 +58,10 @@ export interface RegistryWorld {
   /** Answer the list of a state with this status instead of its rows. */
   listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
   credsStatus?: number;
+  /** Answer the credential create, update or delete with this instead of applying it. */
+  credPostError?: () => Response;
+  credPatchError?: () => Response;
+  credDeleteError?: () => Response;
   postError?: () => Response;
   patchError?: () => Response;
   removeStatus?: number;
@@ -102,10 +106,59 @@ export function stubRegistriesApi(world: RegistryWorld) {
         private_network_allowlist: false,
         ...world.entitlements,
       });
-    if (p === "/api/v1/tenants/t1/upstream-credentials")
+    if (p === "/api/v1/tenants/t1/upstream-credentials") {
+      if (method === "POST") {
+        if (world.credPostError) return world.credPostError();
+        const b = body();
+        const created: UpstreamCredential = {
+          id: "cr-new",
+          tenant_id: "t1",
+          name: b.name,
+          ...(b.description ? { description: b.description } : {}),
+          scheme: b.scheme,
+          ...(b.username ? { username: b.username } : {}),
+          created_at: AT,
+          updated_at: AT,
+        };
+        world.credentials = [...(world.credentials ?? []), created];
+        return json(created, 201);
+      }
       return world.credsStatus
         ? failure(world.credsStatus, "forbidden", "no")
         : json({ data: world.credentials ?? [], meta: { has_more: false } });
+    }
+    const credId = p.match(
+      /^\/api\/v1\/tenants\/t1\/upstream-credentials\/([^/]+)$/,
+    )?.[1];
+    if (credId) {
+      const c = (world.credentials ?? []).find((x) => x.id === credId);
+      if (!c) return failure(404, "not_found", "upstream credential not found");
+      if (method === "PATCH") {
+        if (world.credPatchError) return world.credPatchError();
+        const { secret: _secret, ...rest } = body();
+        void _secret;
+        Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
+        return json(c);
+      }
+      if (method === "DELETE") {
+        if (world.credDeleteError) return world.credDeleteError();
+        const using = world.registries.filter(
+          (r) => r.upstream_credential_id === credId,
+        );
+        if (using.length > 0)
+          return failure(
+            409,
+            "conflict",
+            "upstream credential is still referenced by registries; detach it from them first",
+            using.map((r) => ({ field: "registry_id", message: r.id })),
+          );
+        world.credentials = (world.credentials ?? []).filter(
+          (x) => x.id !== credId,
+        );
+        return new Response(null, { status: 204 });
+      }
+      return json(c);
+    }
     if (p === "/api/v1/tenants/t1/bucket")
       return world.bucket === null
         ? failure(404, "not_found", "none")
