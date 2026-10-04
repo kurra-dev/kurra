@@ -5,7 +5,7 @@ import { defineStates } from "@/gallery/types";
 import { cn } from "@/lib/utils";
 
 import { WizardStepItem } from "./wizard-step";
-import { wizardMessages } from "./wizard.messages";
+import { useWizardMessages } from "./wizard.messages";
 import {
   Wizard,
   WizardBack,
@@ -49,6 +49,7 @@ function Cell({
   isCurrent?: boolean;
   href?: string;
 }) {
+  const messages = useWizardMessages();
   return (
     <ol aria-label={label} className={cn(stepperClass, "mb-0")}>
       <WizardStepItem
@@ -61,7 +62,7 @@ function Cell({
           state === "complete" || state === "skipped" || state === "locked"
         }
         {...(href ? { href } : {})}
-        messages={wizardMessages}
+        messages={messages}
       />
     </ol>
   );
