@@ -1,5 +1,8 @@
 import type { KeyboardEvent } from "react";
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- KeyboardEvent.key values, not text
+const MOVE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
+
 /** Arrow, Home and End move focus among the visible items; an accelerator only, Tab order is unchanged (V14). */
 export function moveFocus(
   event: KeyboardEvent,
@@ -8,7 +11,7 @@ export function moveFocus(
 ): void {
   const key = event.key;
   if (
-    !["ArrowDown", "ArrowUp", "Home", "End"].includes(key) ||
+    !MOVE_KEYS.includes(key) ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||

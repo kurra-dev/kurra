@@ -51,6 +51,7 @@ export function RailItem({
   onOpenChange: (id: ShellSectionId | null, keyboard?: boolean) => void;
   intent: ReturnType<typeof useFlyoutIntent>;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("RailItem");
   const flyoutId = useId();
   const itemRef = useRef<HTMLButtonElement | null>(null);
@@ -118,6 +119,7 @@ export function RailItem({
                   <CountBadge
                     variant="attention"
                     dot
+                    messages={{ needsReviewLabel: ctx.messages.attentionLabel }}
                     count={attention.count}
                     className={railDotClass}
                   />
@@ -199,6 +201,7 @@ function FlyoutContent({
 
 /** The Search entry of the rail: a link (SHL-03), 40 by 36 with the section name as its name. */
 export function RailSearchItem() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("RailSearch");
   const { messages } = ctx;
   const item = ctx.renderLink({
@@ -221,6 +224,7 @@ export function RailSearchItem() {
 
 /** The rail: Search, a hairline, one item per section (SHL-10), and the flyout on hover, focus and tap (SHL-11). */
 export function ShellRail() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("Rail");
   const { messages } = ctx;
   const [openId, setOpenId] = useState<ShellSectionId | null>(null);
