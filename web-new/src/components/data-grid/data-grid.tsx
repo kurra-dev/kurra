@@ -55,7 +55,7 @@ import {
 } from "./data-grid-model";
 import { NarrowForm } from "./data-grid-narrow";
 import type { VirtualHandle } from "./data-grid-virtual";
-import { gridMessages } from "./data-grid.messages";
+import { useGridMessages } from "./data-grid.messages";
 import {
   dataGridVariants,
   sortArrowClasses,
@@ -254,9 +254,10 @@ export function DataGrid<TRow extends { id: string }>(
   const columns = columnsProp as unknown as readonly AnyColumn[];
   const rows = rowsProp as unknown as readonly AnyRow[];
   const getRowLabel = getRowLabelProp as unknown as (row: AnyRow) => string;
+  const defaultMessages = useGridMessages();
   const m = useMemo(
-    () => ({ ...gridMessages, ...messagesProp }),
-    [messagesProp],
+    () => ({ ...defaultMessages, ...messagesProp }),
+    [defaultMessages, messagesProp],
   );
   const announce = useAnnounce();
   const uid = useId();
@@ -285,7 +286,8 @@ export function DataGrid<TRow extends { id: string }>(
     }
   }
 
-  // State (CC-22).
+  // State (CC-22). The `name` values are developer-facing prop names used in warnings.
+  /* eslint-disable lingui/no-unlocalized-strings */
   const [selected, setSelected] = useControllableState<readonly string[]>({
     value: selectedProp,
     defaultValue: defaultSelected,
@@ -333,6 +335,7 @@ export function DataGrid<TRow extends { id: string }>(
     onChange: onColumnOrderChange,
     name: "DataGrid columnOrder",
   });
+  /* eslint-enable lingui/no-unlocalized-strings */
 
   // Container width (GRD-07): a behavior switch, there is no CSS-only fallback (CC-33).
   const rootRef = useRef<HTMLDivElement>(null);

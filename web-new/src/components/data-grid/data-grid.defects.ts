@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery diagnostics, never shown to people using the console */
 import type { KnownSpecDefect } from "@/gallery/types";
 
 // Ceilings are the measured diff plus 5 percent (see the handoff notes, Known spec defects).
