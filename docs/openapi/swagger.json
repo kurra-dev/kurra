@@ -14712,7 +14712,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is \"{slug}/{rest}\", where rest is an ordinary apt repository-relative\npath (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.\nA hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with\ntenant signing, the signed copies the tenant uploaded, byte for byte; nothing is\nserved for a suite until its first signature is accepted),\ndists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies\nof those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a\nsuite's index files stay available by hash), pool/ files and key.pgp. HEAD,\nconditional requests and Range are answered. Hosted registries are binary-only:\nthere are no Sources indexes and no source files, so apt-get source finds\nnothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical\nPackages path, never cached, and serves pool/ files and by-hash/ index files\ncache-through, immutable once published.",
+                "description": "path is \"{slug}/{rest}\", where rest is an ordinary apt repository-relative\npath (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.\nA hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with\ntenant signing, the signed copies the tenant uploaded, byte for byte; nothing is\nserved for a suite until its first signature is accepted),\ndists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies\nof those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a\nsuite's index files stay available by hash), pool/ files and key.pgp. HEAD,\nconditional requests and Range are answered. Hosted registries are binary-only:\nthere are no Sources indexes and no source files, so apt-get source finds\nnothing. A mirror live-proxies Release, InRelease, Release.gpg and every other\nfile of dists/ that is not by-hash (and the index files of a flat repository,\naddressed with a leading \"./\"): credentialed, relayed byte for byte, never cached\nfor good, served stale when the upstream is down, and answered with the\nupstream's Retry-After while it throttles. HEAD, If-None-Match and Range are\nanswered for these from the fetched copy. Index files under by-hash/SHA256 and\nby-hash/SHA512 are cached under the registry's own prefix only after their bytes\nhash to the name in the path (SHA1 and MD5Sum directories are a 404), and package\nand source files under pool/ (or beside a flat repository's index) are cached the\nsame way; both answer GET only (HEAD is a 405) and ignore Range.\nA package whose name a hosted registry of the organisation reserves, or the\ntenant has ever hosted, is a 403, also when it is cached. The name in the file\nname is checked first; when any name is denied the package's own control data is\nread too, and the package is refused when its Package field or anything it\nProvides is denied. The Release and index files are signed by the upstream and\npassed through untouched, so a client that lists a denied package still gets the\n403 when it downloads it, and apt aborts the install; pin the package to the\nregistry that should supply it.",
                 "tags": [
                     "apt"
                 ],
@@ -14739,14 +14739,32 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "package reserved by a hosted registry, or apt disabled for the tenant",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, unrecognized route, or no such file",
                         "schema": {
                             "type": "string"
                         }
                     },
+                    "405": {
+                        "description": "HEAD on a mirror's package or by-hash file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "the upstream is rate limiting kurra",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
-                        "description": "upstream or storage unavailable",
+                        "description": "upstream or storage unavailable, its credential could not be resolved, or bytes that failed the by-hash check",
                         "schema": {
                             "type": "string"
                         }
@@ -14759,7 +14777,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is \"{slug}/{rest}\", where rest is an ordinary apt repository-relative\npath (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.\nA hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with\ntenant signing, the signed copies the tenant uploaded, byte for byte; nothing is\nserved for a suite until its first signature is accepted),\ndists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies\nof those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a\nsuite's index files stay available by hash), pool/ files and key.pgp. HEAD,\nconditional requests and Range are answered. Hosted registries are binary-only:\nthere are no Sources indexes and no source files, so apt-get source finds\nnothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical\nPackages path, never cached, and serves pool/ files and by-hash/ index files\ncache-through, immutable once published.",
+                "description": "path is \"{slug}/{rest}\", where rest is an ordinary apt repository-relative\npath (dists/... or pool/...): see https://wiki.debian.org/DebianRepository/Format.\nA hosted registry answers dists/{suite}/Release, InRelease and Release.gpg (with\ntenant signing, the signed copies the tenant uploaded, byte for byte; nothing is\nserved for a suite until its first signature is accepted),\ndists/{suite}/{component}/binary-{arch}/Packages[.gz|.xz] and the by-hash copies\nof those under by-hash/SHA256 and by-hash/SHA512 (the last few versions of a\nsuite's index files stay available by hash), pool/ files and key.pgp. HEAD,\nconditional requests and Range are answered. Hosted registries are binary-only:\nthere are no Sources indexes and no source files, so apt-get source finds\nnothing. A mirror live-proxies Release, InRelease, Release.gpg and every other\nfile of dists/ that is not by-hash (and the index files of a flat repository,\naddressed with a leading \"./\"): credentialed, relayed byte for byte, never cached\nfor good, served stale when the upstream is down, and answered with the\nupstream's Retry-After while it throttles. HEAD, If-None-Match and Range are\nanswered for these from the fetched copy. Index files under by-hash/SHA256 and\nby-hash/SHA512 are cached under the registry's own prefix only after their bytes\nhash to the name in the path (SHA1 and MD5Sum directories are a 404), and package\nand source files under pool/ (or beside a flat repository's index) are cached the\nsame way; both answer GET only (HEAD is a 405) and ignore Range.\nA package whose name a hosted registry of the organisation reserves, or the\ntenant has ever hosted, is a 403, also when it is cached. The name in the file\nname is checked first; when any name is denied the package's own control data is\nread too, and the package is refused when its Package field or anything it\nProvides is denied. The Release and index files are signed by the upstream and\npassed through untouched, so a client that lists a denied package still gets the\n403 when it downloads it, and apt aborts the install; pin the package to the\nregistry that should supply it.",
                 "tags": [
                     "apt"
                 ],
@@ -14786,14 +14804,32 @@
                             "type": "string"
                         }
                     },
+                    "403": {
+                        "description": "package reserved by a hosted registry, or apt disabled for the tenant",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, unrecognized route, or no such file",
                         "schema": {
                             "type": "string"
                         }
                     },
+                    "405": {
+                        "description": "HEAD on a mirror's package or by-hash file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "the upstream is rate limiting kurra",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "502": {
-                        "description": "upstream or storage unavailable",
+                        "description": "upstream or storage unavailable, its credential could not be resolved, or bytes that failed the by-hash check",
                         "schema": {
                             "type": "string"
                         }

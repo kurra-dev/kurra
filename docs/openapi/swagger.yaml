@@ -13576,9 +13576,24 @@ paths:
         suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
         conditional requests and Range are answered. Hosted registries are binary-only:
         there are no Sources indexes and no source files, so apt-get source finds
-        nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
-        Packages path, never cached, and serves pool/ files and by-hash/ index files
-        cache-through, immutable once published.
+        nothing. A mirror live-proxies Release, InRelease, Release.gpg and every other
+        file of dists/ that is not by-hash (and the index files of a flat repository,
+        addressed with a leading "./"): credentialed, relayed byte for byte, never cached
+        for good, served stale when the upstream is down, and answered with the
+        upstream's Retry-After while it throttles. HEAD, If-None-Match and Range are
+        answered for these from the fetched copy. Index files under by-hash/SHA256 and
+        by-hash/SHA512 are cached under the registry's own prefix only after their bytes
+        hash to the name in the path (SHA1 and MD5Sum directories are a 404), and package
+        and source files under pool/ (or beside a flat repository's index) are cached the
+        same way; both answer GET only (HEAD is a 405) and ignore Range.
+        A package whose name a hosted registry of the organisation reserves, or the
+        tenant has ever hosted, is a 403, also when it is cached. The name in the file
+        name is checked first; when any name is denied the package's own control data is
+        read too, and the package is refused when its Package field or anything it
+        Provides is denied. The Release and index files are signed by the upstream and
+        passed through untouched, so a client that lists a denied package still gets the
+        403 when it downloads it, and apt aborts the install; pin the package to the
+        registry that should supply it.
       parameters:
       - description: '{slug}/{apt repository-relative path}'
         in: path
@@ -13594,12 +13609,26 @@ paths:
           description: invalid apt path
           schema:
             type: string
+        "403":
+          description: package reserved by a hosted registry, or apt disabled for
+            the tenant
+          schema:
+            type: string
         "404":
           description: unknown registry, unrecognized route, or no such file
           schema:
             type: string
+        "405":
+          description: HEAD on a mirror's package or by-hash file
+          schema:
+            type: string
+        "429":
+          description: the upstream is rate limiting kurra
+          schema:
+            type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, its credential could not be
+            resolved, or bytes that failed the by-hash check
           schema:
             type: string
       security:
@@ -13619,9 +13648,24 @@ paths:
         suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
         conditional requests and Range are answered. Hosted registries are binary-only:
         there are no Sources indexes and no source files, so apt-get source finds
-        nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
-        Packages path, never cached, and serves pool/ files and by-hash/ index files
-        cache-through, immutable once published.
+        nothing. A mirror live-proxies Release, InRelease, Release.gpg and every other
+        file of dists/ that is not by-hash (and the index files of a flat repository,
+        addressed with a leading "./"): credentialed, relayed byte for byte, never cached
+        for good, served stale when the upstream is down, and answered with the
+        upstream's Retry-After while it throttles. HEAD, If-None-Match and Range are
+        answered for these from the fetched copy. Index files under by-hash/SHA256 and
+        by-hash/SHA512 are cached under the registry's own prefix only after their bytes
+        hash to the name in the path (SHA1 and MD5Sum directories are a 404), and package
+        and source files under pool/ (or beside a flat repository's index) are cached the
+        same way; both answer GET only (HEAD is a 405) and ignore Range.
+        A package whose name a hosted registry of the organisation reserves, or the
+        tenant has ever hosted, is a 403, also when it is cached. The name in the file
+        name is checked first; when any name is denied the package's own control data is
+        read too, and the package is refused when its Package field or anything it
+        Provides is denied. The Release and index files are signed by the upstream and
+        passed through untouched, so a client that lists a denied package still gets the
+        403 when it downloads it, and apt aborts the install; pin the package to the
+        registry that should supply it.
       parameters:
       - description: '{slug}/{apt repository-relative path}'
         in: path
@@ -13637,12 +13681,26 @@ paths:
           description: invalid apt path
           schema:
             type: string
+        "403":
+          description: package reserved by a hosted registry, or apt disabled for
+            the tenant
+          schema:
+            type: string
         "404":
           description: unknown registry, unrecognized route, or no such file
           schema:
             type: string
+        "405":
+          description: HEAD on a mirror's package or by-hash file
+          schema:
+            type: string
+        "429":
+          description: the upstream is rate limiting kurra
+          schema:
+            type: string
         "502":
-          description: upstream or storage unavailable
+          description: upstream or storage unavailable, its credential could not be
+            resolved, or bytes that failed the by-hash check
           schema:
             type: string
       security:

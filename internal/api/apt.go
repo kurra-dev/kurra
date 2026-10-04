@@ -31,8 +31,7 @@ func withAptAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Handl
 // {algo}/{hash} — content-addressed and immutable, unlike every other
 // path under dists/ (Release/InRelease/Release.gpg, and the logical
 // Packages[.gz|.xz] the by-hash path is a content-addressed twin of),
-// which are live, mutable metadata. See the apt ecosystem design's
-// "by-hash is a third category" section.
+// which are live, mutable metadata.
 func aptIsByHash(path string) bool {
 	return strings.Contains(path, "/by-hash/")
 }
@@ -42,10 +41,8 @@ func aptIsByHash(path string) bool {
 // or version, so splitting on it is unambiguous) into Name/Version for
 // registry.Artifact, same "encode version in the filename" convention
 // npm/PyPI's own adapters already parse — see registry.Artifact.Version's
-// doc. ok is false for anything that isn't a plain .deb (a v1 gap — see
-// the apt ecosystem design's "documented, deliberate gaps": source
-// packages aren't served in v1), in which case the caller still proxies
-// the file, just without a parsed Name/Version.
+// doc. ok is false for anything that isn't a plain .deb, in which case the
+// caller still proxies the file, just without a parsed Name/Version.
 func aptParsePoolFilename(path string) (name, version string, ok bool) {
 	filename := path
 	if i := strings.LastIndex(path, "/"); i >= 0 {
@@ -69,11 +66,12 @@ func aptParsePoolFilename(path string) (name, version string, ok bool) {
 // A slug that names one of the tenant's apt registries is served from the
 // registry: a hosted registry answers from the packages uploaded to it, a
 // miss is a 404 that never reaches an upstream, and a removed registry is a
-// 404 too. A slug that names no registry is looked up among the tenant's
-// configured apt upstreams (see internal/aptupstream), which are proxied the
-// way a mirror is: dists/... resolves to either live-proxied metadata
-// (Release/InRelease/Release.gpg, the logical Packages[.gz|.xz]) or a cached
-// by-hash index file; pool/... is always cached, immutable once published.
+// 404 too. A mirror registry is served by serveAptMirror. A slug that names
+// no registry is looked up among the tenant's configured apt upstreams (see
+// internal/aptupstream), which are proxied the older way: dists/... resolves
+// to either live-proxied metadata (Release/InRelease/Release.gpg, the logical
+// Packages[.gz|.xz]) or a cached by-hash index file; pool/... is always
+// cached, immutable once published.
 //
 // @Summary		apt repository protocol
 // @Description	path is "{slug}/{rest}", where rest is an ordinary apt repository-relative
@@ -86,16 +84,34 @@ func aptParsePoolFilename(path string) (name, version string, ok bool) {
 // @Description	suite's index files stay available by hash), pool/ files and key.pgp. HEAD,
 // @Description	conditional requests and Range are answered. Hosted registries are binary-only:
 // @Description	there are no Sources indexes and no source files, so apt-get source finds
-// @Description	nothing. A mirror live-proxies Release/InRelease/Release.gpg and the logical
-// @Description	Packages path, never cached, and serves pool/ files and by-hash/ index files
-// @Description	cache-through, immutable once published.
+// @Description	nothing. A mirror live-proxies Release, InRelease, Release.gpg and every other
+// @Description	file of dists/ that is not by-hash (and the index files of a flat repository,
+// @Description	addressed with a leading "./"): credentialed, relayed byte for byte, never cached
+// @Description	for good, served stale when the upstream is down, and answered with the
+// @Description	upstream's Retry-After while it throttles. HEAD, If-None-Match and Range are
+// @Description	answered for these from the fetched copy. Index files under by-hash/SHA256 and
+// @Description	by-hash/SHA512 are cached under the registry's own prefix only after their bytes
+// @Description	hash to the name in the path (SHA1 and MD5Sum directories are a 404), and package
+// @Description	and source files under pool/ (or beside a flat repository's index) are cached the
+// @Description	same way; both answer GET only (HEAD is a 405) and ignore Range.
+// @Description	A package whose name a hosted registry of the organisation reserves, or the
+// @Description	tenant has ever hosted, is a 403, also when it is cached. The name in the file
+// @Description	name is checked first; when any name is denied the package's own control data is
+// @Description	read too, and the package is refused when its Package field or anything it
+// @Description	Provides is denied. The Release and index files are signed by the upstream and
+// @Description	passed through untouched, so a client that lists a denied package still gets the
+// @Description	403 when it downloads it, and apt aborts the install; pin the package to the
+// @Description	registry that should supply it.
 // @Tags			apt
 // @Security		BasicAuth
 // @Param			path	path	string	true	"{slug}/{apt repository-relative path}"
 // @Success		200	{object}	object	"Release/Packages bytes, or the requested .deb"
 // @Failure		400	{string}	string	"invalid apt path"
+// @Failure		403	{string}	string	"package reserved by a hosted registry, or apt disabled for the tenant"
 // @Failure		404	{string}	string	"unknown registry, unrecognized route, or no such file"
-// @Failure		502	{string}	string	"upstream or storage unavailable"
+// @Failure		405	{string}	string	"HEAD on a mirror's package or by-hash file"
+// @Failure		429	{string}	string	"the upstream is rate limiting kurra"
+// @Failure		502	{string}	string	"upstream or storage unavailable, its credential could not be resolved, or bytes that failed the by-hash check"
 // @Router			/apt/{path} [get]
 // @Router			/apt/{path} [head]
 func aptHandler(deps Deps) gin.HandlerFunc {
@@ -183,18 +199,7 @@ func serveAptRegistry(c *gin.Context, deps Deps, reg registries.Registry, rest s
 		c.String(http.StatusBadRequest, "invalid apt path")
 		return
 	}
-	if strings.TrimSpace(reg.UpstreamURL) == "" {
-		c.String(http.StatusBadGateway, "mirror has no upstream")
-		return
-	}
-	serveAptUpstream(c, deps, aptAdapter(deps, reg.UpstreamURL), rest, func(name, version, path string) registry.Artifact {
-		art := registry.Artifact{
-			Ecosystem: "apt", Name: name, Version: version, Path: path,
-			RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
-		}
-		art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
-		return art
-	})
+	serveAptMirror(c, deps, reg, rest)
 }
 
 // serveAptUpstream proxies rest through adapter. artifact builds the gateway
@@ -225,8 +230,7 @@ func serveAptUpstream(c *gin.Context, deps Deps, adapter registry.Adapter, rest 
 // the one path in this handler carrying a real trust root a client
 // verifies (Release/InRelease's GPG signature, and Packages against it):
 // kurra passes these bytes through exactly as upstream sent them and is
-// not a party to that verification — see
-// the apt ecosystem design.
+// not a party to that verification.
 func aptProxyMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art registry.Artifact) {
 	principal := PrincipalFrom(c)
 	if !checkReputationGate(c, deps, principal, art) {
