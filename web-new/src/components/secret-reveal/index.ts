@@ -1,5 +1,5 @@
 export { SecretRevealDialog, SecretRevealStep } from "./secret-reveal";
-export { secretRevealMessages } from "./secret-reveal.messages";
+export { useSecretRevealMessages } from "./secret-reveal.messages";
 export {
   MASK_LENGTH,
   MAX_VISIBLE_SNIPPET_TABS,
