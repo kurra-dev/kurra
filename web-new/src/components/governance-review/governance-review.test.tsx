@@ -552,7 +552,7 @@ describe("governance-review", () => {
       name: /Keyboard shortcuts/,
     });
     expect(
-      within(dialog).getByText("Choose Approve, move to the reason"),
+      within(dialog).getByText("Choose Allow, then move to the reason"),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText("Undo the last decision"),

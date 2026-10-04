@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/dropdown-menu";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -144,7 +145,9 @@ describe("KeyboardShortcutSheet", () => {
     expect(
       document.querySelector('[data-slot="overlay-stack-scrim"]'),
     ).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "Close keyboard shortcuts" }),
+    ).toHaveFocus();
     await user.keyboard("?");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(before).toHaveFocus());
@@ -156,7 +159,9 @@ describe("KeyboardShortcutSheet", () => {
     await waitFor(() => expect(before).toHaveFocus());
 
     await user.keyboard("?");
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(
+      screen.getByRole("button", { name: "Close keyboard shortcuts" }),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(before).toHaveFocus());
   });
@@ -360,14 +365,15 @@ describe("KeyboardShortcutSheet", () => {
     const palette = rowFor("Open the command palette");
     expect(keys(palette)).toEqual(["Ctrl", "K"]);
     expect(palette.querySelector("dd")!.textContent).toBe("Ctrl+K");
-    expect(keys(rowFor("Submit the chosen decision"))).toEqual([
-      "Ctrl",
-      "Enter",
-    ]);
+    expect(keys(rowFor("Set the chosen decision"))).toEqual(["Ctrl", "Enter"]);
     expect(keys(rowFor("Next row"))).toEqual(["j"]);
-    expect(keys(rowFor("Close the open overlay"))).toEqual(["Esc"]);
+    expect(keys(rowFor("Close the open dialog, menu or drawer"))).toEqual([
+      "Esc",
+    ]);
     expect(dialog().textContent).not.toMatch(/Ctrl or Cmd/i);
-    expect(screen.queryByText("Cmd on Mac, Ctrl elsewhere")).toBeNull();
+    expect(
+      screen.queryByText("Use Cmd on a Mac and Ctrl on other computers."),
+    ).toBeNull();
   });
 
   it("V4 KSH-04 [unit] Cmd on Apple platforms, and the platform note only where the platform is unknown", async () => {
@@ -380,17 +386,41 @@ describe("KeyboardShortcutSheet", () => {
     const detected = renderWithProviders(<App platform={undefined} />);
     await openSheet(detected.user);
     expect(keys(rowFor("Open the command palette"))).toEqual(["Cmd", "K"]);
-    expect(screen.queryByText("Cmd on Mac, Ctrl elsewhere")).toBeNull();
+    expect(
+      screen.queryByText("Use Cmd on a Mac and Ctrl on other computers."),
+    ).toBeNull();
     cleanup();
 
     vi.stubGlobal("navigator", { platform: "", userAgent: "" });
     const unknown = renderWithProviders(<App platform={undefined} />);
     await openSheet(unknown.user);
-    expect(screen.getByText("Cmd on Mac, Ctrl elsewhere")).toBeInTheDocument();
+    expect(
+      screen.getByText("Use Cmd on a Mac and Ctrl on other computers."),
+    ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
   // ---- V5 KSH-05 ------------------------------------------------------------
+
+  it("V15 CC-36 [unit] every word and accessible name comes from the catalog, with the other pages expanded and a denied row", async () => {
+    const { user } = renderWithProviders(
+      <App
+        page={null}
+        access={(requires) =>
+          requires === "governance:write" ? "denied" : "granted"
+        }
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button", { name: "Before" });
+    await user.keyboard("?");
+    await screen.findByRole("dialog");
+    await user.click(
+      within(document.body).getByRole("button", { expanded: false }),
+    );
+    // Key cap names, such as Up and Esc, are the Kbd component's own copy.
+    expect(untranslatedText(document.body, { allow: ["Before"] })).toEqual([]);
+  });
 
   it("V5 KSH-05 [visual][unit] groups appear in order, at most 4 open, Lists and tables only where defined, an empty group is not rendered", async () => {
     const { user } = renderWithProviders(<App page="governance" />);
@@ -398,7 +428,7 @@ describe("KeyboardShortcutSheet", () => {
     expect(groupNames()).toEqual([
       "Navigation",
       "Lists and tables",
-      "Governance review",
+      "Governance",
       "General",
     ]);
     cleanup();
@@ -410,11 +440,7 @@ describe("KeyboardShortcutSheet", () => {
       <App page="governance" shortcuts={noLists} />,
     );
     await openSheet(again.user);
-    expect(groupNames()).toEqual([
-      "Navigation",
-      "Governance review",
-      "General",
-    ]);
+    expect(groupNames()).toEqual(["Navigation", "Governance", "General"]);
     cleanup();
 
     const other = renderWithProviders(<App page={null} />);
@@ -498,8 +524,10 @@ describe("KeyboardShortcutSheet", () => {
       </App>,
     );
     await openSheet(never.user);
-    expect(screen.queryByText("Choose Approve, move to the reason")).toBeNull();
-    expect(groupNames()).not.toContain("Governance review");
+    expect(
+      screen.queryByText("Choose Allow, then move to the reason"),
+    ).toBeNull();
+    expect(groupNames()).not.toContain("Governance");
     await never.user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     press("a");
@@ -512,10 +540,12 @@ describe("KeyboardShortcutSheet", () => {
       </App>,
     );
     await openSheet(d.user);
-    const row = rowFor("Choose Block, move to the reason");
+    const row = rowFor("Choose Block, then move to the reason");
     expect(row).toHaveAttribute("data-unavailable");
     expect(
-      within(row as HTMLElement).getByText("Requires governance:write"),
+      within(row as HTMLElement).getByText(
+        "Needs the governance:write permission.",
+      ),
     ).toBeInTheDocument();
     await d.user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -712,7 +742,9 @@ describe("KeyboardShortcutSheet", () => {
       expect(section.querySelector("dl > div > dt")).not.toBeNull();
     }
     expect(d.querySelector('[data-slot="dialog-footer"]')).toBeNull();
-    const close = screen.getByRole("button", { name: "Close" });
+    const close = screen.getByRole("button", {
+      name: "Close keyboard shortcuts",
+    });
     expect(close).toHaveFocus();
     const disclosure = screen.getByRole("button", {
       name: "Shortcuts on other pages",
@@ -765,9 +797,17 @@ describe("KeyboardShortcutSheet", () => {
       </App>,
     );
     await openSheet(first.user);
-    press("/", {}, screen.getByRole("button", { name: "Close" }));
+    press(
+      "/",
+      {},
+      screen.getByRole("button", { name: "Close keyboard shortcuts" }),
+    );
     expect(search).not.toHaveBeenCalled();
-    press("?", {}, screen.getByRole("button", { name: "Close" }));
+    press(
+      "?",
+      {},
+      screen.getByRole("button", { name: "Close keyboard shortcuts" }),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     cleanup();
 
@@ -936,7 +976,7 @@ describe("KeyboardShortcutSheet", () => {
     expect(keys(row)).toEqual(["F8"]);
     const general = screen.getByRole("heading", { name: "General" });
     expect(general.closest("section")).toContainElement(row as HTMLElement);
-    expect(keys(rowFor("Focus Search"))).toEqual(["/"]);
+    expect(keys(rowFor("Focus the search field"))).toEqual(["/"]);
     expect(keys(rowFor("Open the command palette"))).toEqual(["Ctrl", "K"]);
   });
 

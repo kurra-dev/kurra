@@ -10,7 +10,7 @@ import { defineStates } from "@/gallery/types";
 
 import { KeyboardShortcutSheet } from "./keyboard-shortcut-sheet";
 import { KeyboardShortcutSheetPanel } from "./keyboard-shortcut-sheet-panel";
-import { keyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
+import { useKeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 import { useShortcut } from "./shortcut-registry.context";
 import { ShortcutRegistryProvider } from "./shortcut-registry";
 import { defaultPageLabels, defaultShortcuts } from "./shortcuts.inventory";
@@ -43,7 +43,13 @@ const specimenCatalog = [
     description: "Previous result",
   }),
 ];
-const specimenLabels = { ...defaultPageLabels, search: "Search results" };
+// A getter, so the governance label is read in the active locale when the sheet builds its rows.
+const specimenLabels = {
+  get governance() {
+    return defaultPageLabels.governance ?? "";
+  },
+  search: "Search results",
+};
 
 // The specimen draws a page scrim and a static dialog inside `.x-ksh-box`; the real panel is drawn in a
 // DialogSurface (the overlay root is not involved), with the box as scaffolding.
@@ -59,6 +65,7 @@ function Open({
   page: string | null;
   children?: ReactNode;
 }) {
+  const keyboardShortcutSheetMessages = useKeyboardShortcutSheetMessages();
   return (
     <ShortcutRegistryProvider
       shortcuts={specimenCatalog}
@@ -98,6 +105,7 @@ function NoFocusTip({ children }: { children: ReactNode }) {
 }
 
 function HelpMenu() {
+  const keyboardShortcutSheetMessages = useKeyboardShortcutSheetMessages();
   return (
     <ShortcutRegistryProvider
       shortcuts={specimenCatalog}
@@ -344,6 +352,7 @@ function StaticFit({
 }: {
   access?: (permission: string) => ShortcutAccess;
 }) {
+  const keyboardShortcutSheetMessages = useKeyboardShortcutSheetMessages();
   return (
     <ShortcutRegistryProvider
       shortcuts={specimenCatalog}

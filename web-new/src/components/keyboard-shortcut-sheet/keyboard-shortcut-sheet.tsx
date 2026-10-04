@@ -4,7 +4,7 @@ import { Dialog, DialogContent } from "@/components/dialog";
 import { useControllableState, useMergedRef } from "@/hooks";
 
 import { KeyboardShortcutSheetPanel } from "./keyboard-shortcut-sheet-panel";
-import { keyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
+import { useKeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 import type { KeyboardShortcutSheetProps } from "./keyboard-shortcut-sheet.types";
 import { useRegistryValue } from "./shortcut-registry.context";
 
@@ -18,16 +18,19 @@ export function KeyboardShortcutSheet({
   ref,
   ...rest
 }: KeyboardShortcutSheetProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const { sheet } = useRegistryValue("KeyboardShortcutSheet");
+  const defaultMessages = useKeyboardShortcutSheetMessages();
   const m = useMemo(
-    () => ({ ...keyboardShortcutSheetMessages, ...messages }),
-    [messages],
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
   );
   const [isOpen, setOpen] = useControllableState<boolean>({
     value: open,
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a warning
     name: "KeyboardShortcutSheet open",
   });
   useEffect(
