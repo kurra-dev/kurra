@@ -315,7 +315,7 @@ export const states = defineStates([
     label: "live filter",
     visual: false,
     render: () => (
-      <Demo variant="filter" initial={[]} placeholder="All verdicts" />
+      <Demo variant="filter" initial={[]} placeholder="All decisions" />
     ),
   },
   {
@@ -331,7 +331,7 @@ export const states = defineStates([
     render: () => (
       <Wrap>
         <MultiSelect
-          aria-label="Verdict"
+          aria-label="Decision"
           variant="filter"
           options={VERDICTS}
           defaultValue={["blocked"]}
@@ -364,10 +364,10 @@ export const states = defineStates([
     render: () => (
       <Wrap fill>
         <MultiSelect
-          aria-label="Verdict"
+          aria-label="Decision"
           options={VERDICTS}
           defaultValue={["allowed", "blocked"]}
-          placeholder="All verdicts"
+          placeholder="All decisions"
         />
       </Wrap>
     ),

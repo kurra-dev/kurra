@@ -46,12 +46,12 @@ function Controlled({
 
 const VIEWS: Record<LensId, string[]> = {
   list: [
-    "lodash-es 4.17.22 approved",
+    "lodash-es 4.17.22 allowed",
     "requests 2.32.9 quarantined",
     "Upstream npmjs added",
   ],
-  table: ["Event, Verdict, When: 3 rows"],
-  timeline: ["2h ago: lodash-es 4.17.22 approved", "5h ago: requests 2.32.9"],
+  table: ["Event, Decision, When: 3 rows"],
+  timeline: ["2h ago: lodash-es 4.17.22 allowed", "5h ago: requests 2.32.9"],
 };
 
 // Scaffolding for the specimen's demo: the filter text survives every lens.

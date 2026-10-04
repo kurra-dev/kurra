@@ -6,7 +6,7 @@ Route: `routes/_authenticated.compliance.policies.tsx` (search param `level=orga
 ## Functional requirements (from web/ and the API)
 
 **web/ (`web/src/screens/policies.tsx`)** is a placeholder: a page header ("Custom rules for how kurra evaluates and enforces
-artifacts") and a dashed "Roadmap" empty state saying an OPA-style policy engine for allow/quarantine/denylist rules is not built.
+artifacts") and a dashed "Roadmap" empty state saying an OPA-style policy engine for allow/quarantine/block rules is not built.
 It calls no endpoint, has no filters, actions, gates or states. The old Compliance tab strip also listed it.
 
 **What the backend really offers as "policy" today** is the settings bag (`tenancy.EffectiveSettings`), which the old console
@@ -28,7 +28,7 @@ Data and gates the old UI used, all kept:
   `PUT` (replaces the tenant's own map; `settings:write`; same tenant as the session only, `SameAdminTenant`). Org read/write `GET/PUT /organizations/{o}/settings`
   (`org_settings:read/write`, owner role to write). Entitlement `advisory_quarantine` gates the vulnerability groups (old UI: a locked
   `EnterprisePanel` with an upsell); ecosystem access is ungated. PUT validates severity floors (422 with per-field messages) and
-  audits (`tenant_settings.update`, `organization_settings.update`); an unlicensed build never evaluates the vulnerability keys.
+  audits (`tenant_settings.update`, `organization_settings.update`); a build without the advisory check never evaluates the vulnerability keys.
 - Old UI behaviours: turning a source on writes both thresholds (defaults high and critical) so the shown values are what is
   enforced; a threshold below the org floor is unselectable and shows "your organization requires at least X"; the org floor is shown
   read-only on the tenant; editing is only for the tenant you are in; a live "what this does" preview strip (severity to decision).
@@ -63,7 +63,7 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
   ecosystem access stays), org values hidden from the role (info alert), tenant raw map unreadable (older server and no `org_tenants:read`: read-only, never writes merged).
 - Dropped from the old page: the placeholder "Roadmap" banner (replaced by real content). Dropped from the old tenant settings: the
   live severity preview strip (the Quarantine and Block rows and their help carry the same meaning; revisit with a `verdict-pill`
-  strip if wanted) and the raw JSON editor.
+  strip if wanted; the pill shows decisions) and the raw JSON editor.
 
 ## Files
 

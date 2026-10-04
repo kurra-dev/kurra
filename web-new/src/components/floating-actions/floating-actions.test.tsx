@@ -149,7 +149,7 @@ describe("floating-actions: the allowed scene", () => {
     await user.tab();
     const bar = screen.getByRole("region", { name: "Bulk actions" });
     expect(
-      within(bar).getByRole("button", { name: "Approve versions" }),
+      within(bar).getByRole("button", { name: "Allow versions" }),
     ).toHaveFocus();
   });
 

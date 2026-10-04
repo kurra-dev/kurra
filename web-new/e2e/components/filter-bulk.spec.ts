@@ -178,11 +178,11 @@ test.describe("filter-bulk P4 G-07 G-08 forced colors and contrast preference", 
     expect(await checked.locator('[data-slot="checkbox-mark"]').count()).toBe(
       1,
     );
-    await page.getByRole("button", { name: "Approve" }).focus();
+    await page.getByRole("button", { name: "Allow" }).focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     const outline = await page
-      .getByRole("button", { name: "Approve" })
+      .getByRole("button", { name: "Allow" })
       .evaluate((e) => getComputedStyle(e).outlineStyle);
     expect(outline).not.toBe("none");
   });
@@ -233,7 +233,7 @@ test.describe("filter-bulk P5 G-32 G-34 reduced motion", () => {
 });
 
 test.describe("filter-bulk P6 G-27 real Tab order and focus ring", () => {
-  test("Tab reaches Clear selection, Approve, Quarantine, Block, each with a visible outline", async ({
+  test("Tab reaches Clear selection, Allow, Quarantine, Block, each with a visible outline", async ({
     page,
   }) => {
     await open(page, "interactive", { content: 1000 });
@@ -258,7 +258,7 @@ test.describe("filter-bulk P6 G-27 real Tab order and focus ring", () => {
         seen.push(info.name);
       }
     }
-    expect(seen).toEqual(["Clear selection", "Approve", "Quarantine", "Block"]);
+    expect(seen).toEqual(["Clear selection", "Allow", "Quarantine", "Block"]);
   });
 });
 
@@ -435,15 +435,15 @@ test.describe("filter-bulk P11 full flow: Registry Packages, Block all matching"
     await expect(item).toHaveCount(0);
   });
 
-  test("a page selection: Approve changes the rows and Undo restores them", async ({
+  test("a page selection: Allow changes the rows and Undo restores them", async ({
     page,
   }) => {
     await open(page, "flow", { content: 1000 });
     await rowCheckbox(page, "lodash-es 4.17.22").click();
     await rowCheckbox(page, "left-pad-ng 2.3.0").click();
-    await page.getByRole("button", { name: "Approve" }).click();
+    await page.getByRole("button", { name: "Allow" }).click();
     await expect(
-      page.locator('[data-slot="toast-item"]').getByText("Approved 2 versions"),
+      page.locator('[data-slot="toast-item"]').getByText("Allowed 2 versions"),
     ).toBeVisible();
     const body = page.locator('[data-slot="table-body"]');
     await expect(body.getByText("Allowed")).toHaveCount(2);
@@ -482,7 +482,7 @@ test.describe("filter-bulk P12 changing a filter clears the selection", () => {
 });
 
 test.describe("filter-bulk P13 phone 390x844", () => {
-  test("docked bar, Actions menu, Approve, one toast, and the polite region holds only the count", async ({
+  test("docked bar, Actions menu, Allow, one toast, and the polite region holds only the count", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -497,12 +497,12 @@ test.describe("filter-bulk P13 phone 390x844", () => {
     await bar(page).getByRole("button", { name: "Actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Block" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await bar(page).getByRole("button", { name: "Approve" }).click();
+    await bar(page).getByRole("button", { name: "Allow" }).click();
     const item = page.locator('[data-slot="toast-item"]');
     await expect(item).toHaveCount(1);
-    await expect(item).toContainText("Approved 1 version");
+    await expect(item).toContainText("Allowed 1 version");
     const polite = await slot(page, "live-region-polite").innerText();
-    expect(polite).not.toContain("Approved");
+    expect(polite).not.toContain("Allowed");
     expect(polite).toMatch(/^(|1 selected on this page)$/);
   });
 });

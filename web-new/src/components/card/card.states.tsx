@@ -27,7 +27,7 @@ const PICKER: [Ecosystem, string, string][] = [
   ["npm", "npm", "npmjs.org, fixed upstream"],
   ["pypi", "PyPI", "pypi.org, fixed upstream"],
   ["maven", "Maven", "Multiple upstreams"],
-  ["go", "Go", "Module proxy"],
+  ["go", "Go", "Modules"],
   ["cargo", "Cargo", "crates.io index and files"],
   ["nuget", "NuGet", "V3 feed"],
 ];
@@ -112,7 +112,7 @@ export const states = defineStates([
       <Card
         href="#c-card"
         leading={tile("oci")}
-        title="OCI (Docker)"
+        title="Docker"
         description="Docker Hub and registries"
       />
     ),

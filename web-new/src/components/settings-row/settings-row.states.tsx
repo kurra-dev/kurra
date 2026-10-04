@@ -119,15 +119,15 @@ function Rows() {
     <>
       <SwitchRow
         label="Quarantine on critical advisory"
-        description="Holds versions with a critical advisory until reviewed. Applies to platform-team."
+        description="Quarantines versions with a critical advisory until a person clears the decision. Applies to platform-team."
         initial="inherited"
         on
       />
       <TextRow />
       <TimeoutRow />
       <SwitchRow
-        label="Block unlicensed packages"
-        description="Blocks versions with no detectable SPDX license."
+        label="Block packages without a license"
+        description="Blocks versions that declare no SPDX package license."
         initial="local"
         on={false}
       />

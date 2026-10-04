@@ -147,8 +147,8 @@ export const DEFS: Record<string, Def> = {
   },
   unlicensed: {
     id: "unlicensed",
-    label: "Block unlicensed packages",
-    help: "Versions with no detectable SPDX license are Blocked.",
+    label: "Block packages without a license",
+    help: "Versions that declare no SPDX package license are Blocked.",
     format: onOff,
     control: switchControl,
   },

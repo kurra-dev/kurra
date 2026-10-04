@@ -8,22 +8,22 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 - **Version** is the real version everywhere (picker labels, selected value, header). `format.ts` `rowVersion` uses the
   API's `version` when present, else parses npm tarballs and PyPI filenames. The filename lives in the Path row, never
   in the Version field.
-- **Verdict vocabulary** is Allowed / Quarantined / Blocked. Governance acts only from the header's Actions menu:
-  "Quarantine version…" and "Block version…" ("package" when the row records no version, so the decision covers every
+- **Decisions** are Allowed, Quarantined and Blocked. Manual decisions are set only from the header's Actions menu:
+  "Quarantine version" and "Block version" ("package" when the row records no version, so the decision covers every
   version) open a modal dialog with an optional Reason textarea (`governance-actions.tsx`). Block is the danger
-  action; Quarantine is the dialog's primary. A decided package's menu offers "Escalate to block…" (quarantine) and
-  "Clear override…" (manual) instead, each behind a confirm dialog. Entries stay visible but unavailable, with the
-  reason, without `governance:write` or the entitlement. Which entries exist is `governance-entries.ts`.
+  action; Quarantine is the dialog's primary. A quarantined package's menu offers "Block version" (or "Block package")
+  and, when the decision is manual, "Clear manual decision", each behind a confirm dialog. Entries stay visible but
+  unavailable, with the reason, without `governance:write` or the plan. Which entries exist is `governance-entries.ts`.
 - **Header** never prints the version: the Version drop-down (`VersionRow`) is the one place it is shown, and it is
   always rendered, as a combobox with a single option when only one version exists (tags for images). The subtitle is
   the ecosystem name, then, for a package on a well-known registry, a "View on <registry>" link. The ecosystem tile is
   the `lg` (32px) tile stretched to the height of the title and subtitle lines and 40px wide from a 480px pane (32 below).
 - **Actions menu glyphs** are one per entry (`governance-entries.ts`): Quarantine `attention` (pause, the quarantine
-  verdict's own shape), Block `octagon-stop`, Escalate to block `warning`, Clear override `undo` ("reset to the
-  inherited value"). Verdict glyphs stay reserved to verdict components (ICN-07).
+  decision's own shape), Block `octagon-stop`, Block on a quarantined package `warning`, Clear manual decision `undo`
+  ("back to the automatic rules"). Decision glyphs stay reserved to the decision pill (ICN-07).
 - **Upstream provenance.** The API returns `upstream {id?, name, host, well_known}` on the artifact summary and detail.
   `well_known` is decided server-side (`internal/api/artifact_upstream.go`): an ecosystem with one built-in registry
-  (npm, PyPI, Maven Central, crates.io, NuGet, Go proxy, RubyGems, Terraform) reports that registry when the cached row
+  (npm, PyPI, Maven Central, crates.io, NuGet, the Go module proxy, RubyGems, Terraform) reports that registry when the cached row
   names no mirror (no `id`); a cached row that names a **mirror registry** (the old tenant upstream rows and the
   `npm_upstream_url` setting are gone: every upstream is a mirror) reports it with the registry id, well-known only when
   its host is a public registry the server recognises (Docker Hub, GHCR, Quay, Packagist), otherwise a custom upstream
@@ -44,10 +44,10 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   the head takes all the room there is and is cut in the middle only when it runs out, the tail always stays, and the
   whole value stays in the DOM and in a tooltip when cut. Do not use `truncate="middle"` of `description-list` here:
   it shortens to 19 characters whatever the room.
-- **Manual override** chip appears only when `governance.source === "manual"` (a stored override). Automated decisions
-  get "Automated"; the default allow gets no chip.
+- **Manual decision** chip appears only when `governance.source === "manual"` (a stored manual decision). Automatic
+  decisions get "Automatic decision"; the default allow gets no chip.
 - **Trust** holds no controls. Its Governance row appears only for a blocked or quarantined package and shows the
-  recorded reason (the API carries no who/when). It shows a verdict pill on a row only when that row's decision differs from the header verdict. With nothing
+  recorded reason (the API carries no who/when). It shows a decision pill on a row only when that row's decision differs from the header decision. With nothing
   to verify, signature verification is one muted row in Trust; the Signature card appears only for real data
   (Terraform GPG).
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).

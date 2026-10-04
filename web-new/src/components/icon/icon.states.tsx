@@ -93,7 +93,7 @@ export const states = defineStates([
     render: () => (
       <div className="grid w-full gap-2">
         <div className={family}>
-          <b className={familyName}>verdict</b>
+          <b className={familyName}>decision</b>
           <span className={`${pill} bg-verdict-allow-bg text-verdict-allow`}>
             <VerdictIcon verdict="allowed" size={12} />
             Allowed
@@ -132,7 +132,7 @@ export const states = defineStates([
               ["pypi", "PyPI"],
               ["maven", "Maven"],
               ["go", "Go"],
-              ["oci", "OCI (Docker)"],
+              ["oci", "Docker"],
               ["helm", "Helm"],
             ] as const
           ).map(([id, name]) => (

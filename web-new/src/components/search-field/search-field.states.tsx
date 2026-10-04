@@ -201,7 +201,7 @@ export const states = defineStates([
               Ecosystem <Icon name="chevron-down" size={16} />
             </span>
             <span className={`${btn} inline-flex @max-cq-md/vp:hidden`}>
-              Verdict <Icon name="chevron-down" size={16} />
+              Decision <Icon name="chevron-down" size={16} />
             </span>
             <span className={`${btn} inline-flex @max-cq-md/vp:hidden`}>
               Sort <Icon name="sort" size={16} />

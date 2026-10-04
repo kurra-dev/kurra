@@ -19,8 +19,8 @@ What the old page did, and what it needs from the API:
    `not_evaluated`; a 422 for anything else). The old page kept filters in React state, not the URL.
 4. **Pagination**: cursor (`meta.next_cursor`, `has_more`), "Load more" button (infinite query), `limit` supported by the API.
 5. **Decision**: the governance decision (allow, block, quarantine) from advisory quarantine. Present only when the organization
-   is licensed for `advisory_quarantine` and the backend has a checker; otherwise absent and shown as "Not evaluated", never
-   as a silent allow. The page itself is visible to every tenant regardless of licence (raw advisory data is OSS-tier).
+   has the plan feature `advisory_quarantine` and the backend has a checker; otherwise absent and shown as "Not evaluated", never
+   as a silent allow. The page itself is visible to every tenant regardless of plan (raw advisory data is OSS-tier).
 6. **States**: loading skeleton, error (generic message, "refresh the page"), empty ("No known advisories"; the page now says "No cached versions with advisories", because the list covers npm only). The old page had
    no filtered-empty, no forbidden state (the nav hid it), no per-row detail and no refresh.
 7. **Permission**: `governance:read` (the route requires it; 403 for others). The nav entry is hidden without it.
@@ -29,7 +29,7 @@ What the old page did, and what it needs from the API:
    filter param is ignored and the list stays unfiltered, no count line). `decision` is computed in Go per row, so a
    decision-filtered request reads at most 5000 rows: a page can then be short with `has_more` true, and `total` is omitted.
    An organization without advisory quarantine has no decisions, so the Decision filter is hidden there.
-9. **Also available, not used by the old page**: `GET /tenants/{tenant}/security/advisory-quarantine` (enterprise): every verdict
+9. **Also available, not used by the old page**: `GET /tenants/{tenant}/security/advisory-quarantine` (enterprise): every decision
    with `reasons` and `matched_advisory_ids`.
 
 ## Layout
@@ -44,29 +44,29 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 | Filter bar | `toolbar` (sticky): `FilterMulti` for Ecosystem and Decision, `select` for Min. severity, chips, Refresh |
 | Table      | `table` variant `ledger`, `renderDetail` for the row detail                                              |
 | Decision   | `verdict-pill` (Allowed, Quarantined, Blocked), plain "Not evaluated" without a decision                 |
-| Severity   | `badge` outline with the word (G-10 reserves verdict colours: no colour, the word carries it)            |
+| Severity   | `badge` outline with the word (G-10 reserves decision colours: no colour, the word carries it)           |
 | Time       | `lib/timestamp.tsx` (`Timestamp`): the person's zone in mono, exact UTC on hover and focus               |
 | Footer     | `pagination` (cursor, page size, range)                                                                  |
 | Locked     | `inline-alert` info when `advisory_quarantine` is off; `empty-state` `no-permission` for 403             |
 
 ## Columns
 
-Ordered by what a reviewer scans: **Package** (`name@version`, mono, a real link to
+Ordered by what a reader looks at first: **Package** (`name@version`, mono, a real link to
 `/dashboard-new/packages?ecosystem=&name=&version=`, a plain click navigates in the app), **Ecosystem** (glyph and name),
 **Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A quarantine or block always shows a
-reason (VerdictPill requires one): the verdict's own reasons when the enterprise verdict list is loaded, else "Advisory severity:
+reason (VerdictPill requires one): the decision's own reasons when the enterprise decision list is loaded, else "Advisory severity:
 <Severity>".
 
 Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 
 Row detail: every list field, the row's advisories (id and title, a link to the advisory in a new tab with the external-link
 mark and `rel="noopener noreferrer"` when its url is http or https, severity; a note when the list was cut at 10), the decision
-with the verdict's reasons, matched advisory ids (mono) and a link to the package.
+with the decision's reasons, matched advisory ids (mono) and a link to the package.
 
 ## Data
 
 `lib/queries/advisories.ts`: a page is one `useQuery` keyed on filters, cursor and limit (`keepPreviousData`); one retry after
-400ms, never for a 4xx. The verdict list is `useAdvisoryQuarantineVerdicts` from `lib/queries/package-detail.ts` (shared key), only
+400ms, never for a 4xx. The decision list is `useAdvisoryQuarantineVerdicts` from `lib/queries/package-detail.ts` (shared key), only
 fetched when the organization is entitled (`entitlements.advisory_quarantine`, `useEntitlements` from `lib/queries/shell.ts`).
 
 ## URL
@@ -80,7 +80,7 @@ page size change drops `after`. Malformed values are dropped by `validateSearch`
 
 - Kept: the filters, cursor paging, link to the package, Decision "Not evaluated", empty and error states.
 - Changed: URL state; "Load more" became table pagination with page size; refresh; filtered-empty with Clear filters; row detail
-  with the enterprise verdict reasons; a forbidden state; a notice when decisions are not available.
+  with the enterprise decision reasons; a forbidden state; a notice when decisions are not available.
 - Dropped: nothing functional.
 - Ecosystem: only npm is offered (plus any other value in the URL or the rows) because the list has data for npm only; the filter
   stays generic.

@@ -93,7 +93,7 @@ test.describe("section-header browser behavior", () => {
         ).toBeLessThan(2);
       }
       await expect(
-        page.getByRole("button", { name: "Review all" }),
+        page.getByRole("button", { name: "Open all" }),
       ).toBeVisible();
       const filter = page.getByRole("button", { name: "Filter" });
       if (vp < 480) await expect(filter).toHaveCount(0);

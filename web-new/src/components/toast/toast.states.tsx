@@ -23,7 +23,7 @@ const WIDTHS = [360, 840, 1280];
 
 const approved = (
   <>
-    Approved <ToastName>lodash-es 4.17.22</ToastName>
+    Allowed <ToastName>lodash-es 4.17.22</ToastName>
   </>
 );
 const blocked = (

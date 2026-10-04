@@ -110,8 +110,8 @@ export const states = defineStates([
       <Target id="all-clear">
         <EmptyState
           variant="all-clear"
-          title="Nothing to review"
-          description="Quarantined packages that need a decision will appear here."
+          title="No quarantined packages"
+          description="Packages that kurra quarantines will appear here."
         />
       </Target>
     ),
@@ -143,8 +143,8 @@ export const states = defineStates([
       <Target id="locked">
         <EmptyState
           variant="locked"
-          title="Custom roles need an enterprise license"
-          description="Your license does not include custom roles. Built-in roles stay available."
+          title="Custom roles require Enterprise"
+          description="Your plan doesn’t include custom roles. System roles stay available."
           feature="Custom roles"
           licenseNeed="Enterprise"
           action={{ label: "Compare plans", href: "/plans" }}

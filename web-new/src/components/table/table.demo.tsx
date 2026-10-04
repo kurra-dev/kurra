@@ -41,7 +41,7 @@ export const PACKAGES: PackageRow[] = [
     name: "lodash-es",
     version: "4.17.22",
     verdict: "quarantined",
-    reason: "flagged by typosquat heuristic, awaiting review",
+    reason: "flagged by the reputation check",
     ecosystem: "npm",
     upstream: "npmjs",
     fetched: "2h ago",
@@ -115,7 +115,7 @@ function RowActions({ name }: { name: string }) {
     <DropdownMenu>
       <DropdownMenuRowActionsTrigger rowName={name} />
       <DropdownMenuContent align="end">
-        <DropdownMenuItem>Approve version</DropdownMenuItem>
+        <DropdownMenuItem>Allow version</DropdownMenuItem>
         <DropdownMenuItem>Block version</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -125,7 +125,7 @@ function RowActions({ name }: { name: string }) {
 export const packageColumns: TableColumn<PackageRow>[] = [
   {
     id: "verdict",
-    header: "Verdict",
+    header: "Decision",
     kind: "status",
     priority: 1,
     statusLabel: (r) => VERDICT_LABEL[r.verdict],
@@ -186,7 +186,7 @@ export const packageColumns: TableColumn<PackageRow>[] = [
   },
   {
     id: "license",
-    header: "License",
+    header: "Package license",
     priority: 3,
     hiddenByDefault: true,
     width: 110,
@@ -213,7 +213,7 @@ export function PackageFacts({ row }: { row: PackageRow }) {
         <dd className="m-0 text-mono">{sizeText(row.size) ?? "–"}</dd>
       </div>
       <div>
-        <dt className="text-small-strong text-fg-muted">License</dt>
+        <dt className="text-small-strong text-fg-muted">Package license</dt>
         <dd className="m-0 text-mono">{row.license}</dd>
       </div>
     </dl>
@@ -472,7 +472,7 @@ export const MEMBERS: MemberRow[] = [
     id: "m2",
     name: "Ravi Patel",
     email: "ravi@example.com",
-    role: "Reviewer",
+    role: "Auditor",
     joined: "2026-01-19",
   },
   {
@@ -648,7 +648,7 @@ export const ACTIVITY: ActivityRow[] = [
   {
     id: "a1",
     result: "allowed",
-    action: "Approved version",
+    action: "Allowed version",
     at: "2026-09-29T10:14:07Z",
     actor: "dana",
     object: "lodash-es 4.17.22",

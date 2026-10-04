@@ -180,7 +180,7 @@ describe("data-grid", () => {
         <Selection selectionMode="multiple" onSelectedChange={onChange} />,
       );
       await user.click(
-        screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+        screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
       );
       expect(onChange).toHaveBeenLastCalledWith(["row-0"]);
       expect(screen.getAllByRole("row")[1]).toHaveAttribute(
@@ -197,7 +197,7 @@ describe("data-grid", () => {
         />,
       );
       await view.user.click(
-        screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+        screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
       );
       expect(onControlled).toHaveBeenLastCalledWith(["row-0"]);
       expect(screen.getAllByRole("row")[1]).toHaveAttribute(
@@ -1271,7 +1271,7 @@ describe("data-grid", () => {
       container.querySelector('[data-slot="data-grid-status"]'),
     ).toBeNull();
     await user.click(
-      screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+      screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
     );
     expect(
       container.querySelector('[data-slot="data-grid-status"]'),

@@ -34,7 +34,7 @@ const ecosystems = [
   "Go",
   "Cargo",
   "NuGet",
-  "OCI (Docker)",
+  "Docker",
   "Helm",
   "Terraform",
   "Composer",

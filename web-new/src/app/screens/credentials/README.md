@@ -97,7 +97,7 @@ text when the person cannot open mirrors. **Fallback for an older server** (the 
    (or the server's `409`) shows mirrors, the dialog is a refusal that lists them with links to Mirrors, and offers no delete.
 7. Gates: no `credentials:read` is a no-permission state (also an API `403`); no `credentials:write` makes Add, Edit, Rotate and Delete unavailable
    with "Requires credentials:write".
-8. States: loading, error with Retry, first-run empty (an Add action, EMP-02), no match (Clear filters), forbidden, drawer for an unknown id
+8. States: loading, error with Try again, first-run empty (an Add action, EMP-02), no match (Clear filters), forbidden, drawer for an unknown id
    ("That credential doesn't exist").
 
 ### Secret handling rules (G-53 to G-56, SEC-01 to SEC-13)

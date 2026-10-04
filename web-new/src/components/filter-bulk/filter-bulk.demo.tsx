@@ -99,8 +99,8 @@ export const noun = { one: "version", other: "versions" } as const;
 export const ACTIONS: readonly FilterBulkAction[] = [
   {
     id: "approve",
-    label: "Approve",
-    doneLabel: "Approved",
+    label: "Allow",
+    doneLabel: "Allowed",
     alreadyLabel: "Allowed",
     variant: "secondary",
     pinned: true,
@@ -112,7 +112,7 @@ export const ACTIONS: readonly FilterBulkAction[] = [
     doneLabel: "Quarantined",
     alreadyLabel: "Quarantined",
     variant: "secondary",
-    effect: "Versions are held until someone reviews them.",
+    effect: "Clients can’t install these versions until a person allows them.",
   },
   {
     id: "block",
@@ -154,7 +154,7 @@ const columns: TableColumn<Version>[] = [
   },
   {
     id: "verdict",
-    header: "Verdict",
+    header: "Decision",
     priority: 1,
     width: 140,
     cell: (r) =>
@@ -380,7 +380,7 @@ export function Scene({
     },
     verdict !== "all" && {
       id: "verdict",
-      label: `Verdict: ${LABEL[verdict as Verdict] ?? verdict}`,
+      label: `Decision: ${LABEL[verdict as Verdict] ?? verdict}`,
       onRemove: () => setVerdict("all"),
     },
   ].filter((x): x is { id: string; label: string; onRemove: () => void } =>
@@ -445,7 +445,7 @@ export function Scene({
       unavailable={unavailable}
       status={status}
       itemNoun={noun}
-      filtersSummary={`Verdict ${LABEL[verdict as Verdict] ?? "any"}, Ecosystem ${ecosystem}`}
+      filtersSummary={`Decision ${LABEL[verdict as Verdict] ?? "any"}, Ecosystem ${ecosystem}`}
     >
       <FilterBulkToolbar
         search={
@@ -489,21 +489,21 @@ export function Scene({
             key="verdict"
             id="verdict"
             priority={2}
-            label="Verdict"
+            label="Decision"
             value={verdict}
             onValueChange={(v) => setVerdict(typeof v === "string" ? v : "all")}
           >
             {(ctx) =>
               ctx.placement === "inline" ? (
                 <ChoiceMenu
-                  name="Verdict"
+                  name="Decision"
                   choices={VERDICTS}
                   value={verdict}
                   onValueChange={setVerdict}
                 />
               ) : (
                 <ChoiceSelect
-                  name="Verdict"
+                  name="Decision"
                   choices={VERDICTS}
                   value={verdict}
                   onValueChange={setVerdict}
