@@ -200,6 +200,12 @@ type Config struct {
 	AptCacheIdle  time.Duration
 	AptByHashIdle time.Duration
 
+	// ApkPackageCacheIdle is how long a cached apk package of a mirror may
+	// go unfetched before it is evicted, ApkIndexCacheIdle the same for a
+	// cached index. Zero keeps that kind of file forever.
+	ApkPackageCacheIdle time.Duration
+	ApkIndexCacheIdle   time.Duration
+
 	// NpmPendingGrace is how old a pending hosted-npm version row must be
 	// before the reaper removes it as the leftover of a crashed publish, and
 	// NpmReaperInterval how often the reaper runs
@@ -608,6 +614,8 @@ func Load() Config {
 		MirrorCachePruneInterval:   getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
 		AptCacheIdle:               getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),
 		AptByHashIdle:              getEnvDuration("KURRA_APT_BYHASH_IDLE", 3*24*time.Hour),
+		ApkPackageCacheIdle:        getEnvDuration("KURRA_APK_PACKAGE_CACHE_IDLE", 30*24*time.Hour),
+		ApkIndexCacheIdle:          getEnvDuration("KURRA_APK_INDEX_CACHE_IDLE", 3*24*time.Hour),
 		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
 		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
 		PyPIPendingGrace:           getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),

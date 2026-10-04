@@ -44,6 +44,7 @@ func TestCanonicalVersionEqual(t *testing.T) {
 		{registries.Apt, []string{"1.0-1/amd64", "0:1.0-1/amd64", "1.00-001/AMD64", "00:01.0-1/amd64"}},
 		{registries.Apt, []string{"1.0/amd64", "1.0-0/amd64", "0:1.0-0/amd64"}},
 		{registries.RPM, []string{"1.2.3-4.el9/x86_64", "0:1.2.3-4.el9/x86_64", "1.02.3-04.el9/X86_64", "1_2_3-4.el9/x86_64"}},
+		{registries.Apk, []string{"1.2.3-r0", "1.2.3", "01.2.3-r0"}},
 		{registries.Docker, []string{"sha256:" + hex64("a")}},
 	}
 	for _, g := range groups {
@@ -209,6 +210,8 @@ func TestCanonicalVersionInvalid(t *testing.T) {
 		{registries.RPM, "1.0-1"},
 		{registries.RPM, "1.0-1-2/x86_64"},
 		{registries.RPM, "x:1.0-1/x86_64"},
+		{registries.Apk, "not a version"},
+		{registries.Apk, "1.2.3-r"},
 		{registries.Docker, "latest"},
 		{registries.Docker, "v1.2.3"},
 		{registries.Docker, "sha256:abc"},
