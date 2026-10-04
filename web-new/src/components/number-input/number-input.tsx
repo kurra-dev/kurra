@@ -25,7 +25,7 @@ import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  numberInputMessages,
+  useNumberInputMessages,
   type NumberInputMessages,
 } from "./number-input.messages";
 import { decimalPlaces, formatNumber, parseNumber } from "./number-input.parse";
@@ -113,7 +113,7 @@ export function NumberInput(props: NumberInputProps) {
     "aria-describedby": describedByProp,
     ...rest
   } = props;
-  const msg = { ...numberInputMessages, ...messages };
+  const msg = { ...useNumberInputMessages(), ...messages };
   const field = useFieldContext();
   const disabled = disabledProp ?? field?.disabled ?? false;
   const readOnly = props.readOnly ?? field?.readOnly ?? false;
@@ -126,6 +126,7 @@ export function NumberInput(props: NumberInputProps) {
     defaultValue,
     fallback: null,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "NumberInput value",
   });
   const [draft, setDraft] = useState(() => formatNumber(value, decimals));

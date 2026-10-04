@@ -24,4 +24,4 @@ export type {
   ToastPauseReason,
 } from "./toast.store";
 export type { ToastMessages } from "./toast.messages";
-export { toastMessages } from "./toast.messages";
+export { useToastMessages } from "./toast.messages";

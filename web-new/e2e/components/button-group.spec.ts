@@ -94,7 +94,7 @@ test.describe("button-group browser behavior", () => {
 
   // P3 BTG-07: secondary, shared edge drawn once.
   for (const density of ["comfortable", "compact"]) {
-    test(`P3 BTG-07 [visual]: Approve, Quarantine, Block are secondary and the shared edge is drawn once [${density}]`, async ({
+    test(`P3 BTG-07 [visual]: Allow, Quarantine, Block are secondary and the shared edge is drawn once [${density}]`, async ({
       page,
     }) => {
       await open(page, "live-attached", { density });
@@ -335,7 +335,7 @@ test.describe("button-group browser behavior", () => {
     expect([...xs].sort((a, b) => a - b)).toEqual(xs);
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     for (const name of [
-      "Approve version",
+      "Allow version",
       "Quarantine version",
       "Block version",
     ]) {
@@ -344,13 +344,13 @@ test.describe("button-group browser behavior", () => {
     }
   });
 
-  test("collapse: the menu button opens the three verdict actions under 480", async ({
+  test("collapse: the menu button opens the three decision actions under 480", async ({
     page,
   }) => {
     await open(page, "live-attached", { width: 392 });
-    await page.getByRole("button", { name: "Verdict actions" }).click();
+    await page.getByRole("button", { name: "Decision actions" }).click();
     for (const name of [
-      "Approve version",
+      "Allow version",
       "Quarantine version",
       "Block version",
     ]) {

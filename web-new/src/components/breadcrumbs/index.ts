@@ -7,5 +7,5 @@ export type {
   BreadcrumbsRenderLink,
 } from "./breadcrumbs";
 export { collapseBreadcrumbs } from "./breadcrumbs.model";
-export { breadcrumbsMessages } from "./breadcrumbs.messages";
+export { useBreadcrumbsMessages } from "./breadcrumbs.messages";
 export type { BreadcrumbsMessages } from "./breadcrumbs.messages";

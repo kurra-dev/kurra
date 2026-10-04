@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import {
@@ -14,6 +15,7 @@ import { TextInput } from "@/components/text-input";
 import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useAddAllowlistEntry,
   useAllowlist,
@@ -21,13 +23,10 @@ import {
 } from "../../lib/queries/mirror-access";
 import type { Registry } from "../../lib/types-registries";
 import { looksLikeCidr } from "./mirrors-model";
-import { mirrorsMessages as t } from "./mirrors.messages";
-
-const reasonOf = (e: unknown) =>
-  e instanceof Error && e.message ? e.message : t.reasonFallback;
+import { useMirrorsMessages } from "./mirrors.messages";
 
 /**
- * A mirror's IP allowlist (enterprise, upstream_access:write). No entries means unrestricted; the first entry turns the
+ * A mirror's client IP ranges (enterprise, upstream_access:write). No entries means unrestricted; the first entry turns the
  * restriction on, so the form says so. Without advanced RBAC entries are stored but not enforced.
  */
 export function AllowlistSection({
@@ -42,6 +41,9 @@ export function AllowlistSection({
   /** undefined while the plan loads. */
   advancedRbac: boolean | undefined;
 }) {
+  const t = useMirrorsMessages();
+  const describe = useApiErrorCopy();
+  const reasonOf = (e: unknown) => describe(e).reason;
   const toast = useToast();
   const list = useAllowlist(tenantId, registry.id, canManage);
   const add = useAddAllowlistEntry(tenantId, registry.id);
@@ -91,13 +93,23 @@ export function AllowlistSection({
 
   let body;
   if (!canManage)
-    body = <p className="m-0 text-small text-fg-muted">{t.needsAccess}</p>;
+    body = (
+      <p className="m-0 text-small text-fg-muted">
+        <Trans
+          id="mirrors.needs-access"
+          comment="Shown in place of the client IP ranges when the person can’t manage them. The code part is a permission key, shown as written."
+        >
+          Managing client IP ranges requires the{" "}
+          <code className="text-mono">upstream_access:write</code> permission.
+        </Trans>
+      </p>
+    );
   else if (notThere)
     body = <p className="m-0 text-small text-fg-muted">{t.allowUnavailable}</p>;
   else if (list.isError)
     body = (
       <InlineAlert tone="error" insertion="dynamic">
-        <span>{t.allowLoadError}</span>{" "}
+        <span>{t.allowLoadError(reasonOf(list.error))}</span>{" "}
         <Button onClick={() => void list.refetch()}>{t.retry}</Button>
       </InlineAlert>
     );

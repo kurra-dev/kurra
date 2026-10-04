@@ -22,7 +22,7 @@ export {
 export { DropdownMenuSearch } from "./dropdown-menu-search";
 export { dropdownMenuItemVariants } from "./dropdown-menu.variants";
 export type { DropdownMenuItemVariants } from "./dropdown-menu.variants";
-export { dropdownMenuMessages } from "./dropdown-menu.messages";
+export { useDropdownMenuMessages } from "./dropdown-menu.messages";
 export type { DropdownMenuMessages } from "./dropdown-menu.messages";
 export type {
   MenuUnavailable,

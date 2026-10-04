@@ -5,7 +5,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Tree, TreeItem, treeMessages, type TreeNode } from "./index";
+import { Tree, TreeItem, type TreeNode } from "./index";
 import { manyNodes } from "./tree-view.states";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -185,7 +185,6 @@ describe("tree-view", () => {
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
-    expect(treeMessages.depthMarker(9)).toBe("L9");
   });
 
   it("V3 TRE-01 [axe] roles, levels, positions, expanded only on parents, selected only when selectable", async () => {
@@ -679,7 +678,7 @@ describe("tree-view", () => {
     expect(parent).not.toHaveAttribute("aria-busy");
   });
 
-  it("V11 TRE-18 [unit] an error row offers Retry", async () => {
+  it("V11 TRE-18 [unit] an error row offers Try again", async () => {
     const onRetry = vi.fn();
     const { user } = renderWithProviders(
       <Tree
@@ -697,7 +696,7 @@ describe("tree-view", () => {
       />,
     );
     expect(screen.getByText("Could not load")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

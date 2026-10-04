@@ -1,6 +1,6 @@
 import { APP_BASE } from "../../lib/paths";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
+import type { AdvisoriesMessages } from "./advisories.messages";
 
 /** A row of the table; the id is the coordinate (the API lists each cached version once). */
 export interface AdvisoryRow {
@@ -19,13 +19,10 @@ export const toRows = (data: readonly SecurityAdvisoryRow[]): AdvisoryRow[] =>
 
 export const coordinate = (r: SecurityAdvisoryRow) => `${r.name}@${r.version}`;
 
-export const severityLabel = (severity: string) =>
-  t.severity[severity] ?? (severity || t.noSeverity);
-
-export const rowLabel = (r: AdvisoryRow) =>
+export const rowLabel = (t: AdvisoriesMessages) => (r: AdvisoryRow) =>
   t.rowLabel(
     coordinate(r.row),
-    severityLabel(r.row.worst_severity),
+    t.severityLabel(r.row.worst_severity),
     r.row.advisory_count,
   );
 

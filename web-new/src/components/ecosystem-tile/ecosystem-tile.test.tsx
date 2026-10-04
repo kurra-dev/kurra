@@ -4,14 +4,10 @@ import { act, render, screen } from "@testing-library/react";
 
 import { EcosystemGlyph } from "@/components/icon";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import {
-  ECOSYSTEM_NAMES,
-  EcosystemTile,
-  ecosystemTileMessages,
-  ecosystemTileVariants,
-} from "./index";
+import { ECOSYSTEM_NAMES, EcosystemTile, ecosystemTileVariants } from "./index";
 import { ECOSYSTEM_IDS, GLYPH_SOURCES } from "./ecosystem-tile.registry";
 import { states } from "./ecosystem-tile.states";
 
@@ -114,7 +110,7 @@ describe("EcosystemTile", () => {
       go: "Go",
       cargo: "Cargo",
       nuget: "NuGet",
-      oci: "OCI (Docker)",
+      oci: "Docker",
       helm: "Helm",
       terraform: "Terraform",
       apt: "apt",
@@ -225,7 +221,7 @@ describe("EcosystemTile", () => {
     expect(r.querySelector('[data-slot="skeleton"]')).toBeNull();
     act(() => void vi.advanceTimersByTime(2));
     expect(r.querySelector('[data-slot="skeleton"]')).not.toBeNull();
-    expect(r).toHaveTextContent(ecosystemTileMessages.loadingLabel);
+    expect(r).toHaveTextContent("Loading");
     rerender(<EcosystemTile ecosystem="npm" />);
     expect(root(container)).not.toHaveAttribute("aria-busy");
   });
@@ -280,6 +276,21 @@ describe("EcosystemTile", () => {
     expect(GLYPH_SOURCES.rpm.slug).toBe("redhat");
     expect(GLYPH_SOURCES.apk.slug).toBe("alpinelinux");
     expect(GLYPH_SOURCES.maven.slug).toBe("apachemaven");
+  });
+
+  it("V11 CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <EcosystemTile ecosystem="oci" />
+        <EcosystemTile ecosystem="apk" variant="glyph" />
+        <EcosystemTile ecosystem="npm" loading />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findByText("Docker");
+    expect(
+      untranslatedText(container, { allow: ["Docker", "Alpine (apk)"] }),
+    ).toEqual([]);
   });
 
   it("V11 CC-36: messages override the loading label", () => {

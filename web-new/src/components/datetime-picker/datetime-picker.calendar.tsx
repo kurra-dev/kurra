@@ -162,6 +162,7 @@ export function Calendar({
   };
   // Shift+Arrow would jump a month or a year in the package; it is not in the key map (DTP-07).
   const guard = (event: KeyboardEvent<HTMLDivElement>) => {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- keyboard key name, not copy
     if (event.shiftKey && event.key.startsWith("Arrow")) {
       event.stopPropagation();
       event.preventDefault();

@@ -6,6 +6,7 @@ import { Button } from "@/components/button";
 import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -14,7 +15,6 @@ import {
   SettingsRowDescription,
   SettingsRowGroup,
   SettingsRowLabel,
-  settingsRowMessages,
   settingsRowVariants,
   type SettingsRowProps,
 } from "./index";
@@ -106,12 +106,8 @@ export function typeOnly() {
 describe("SettingsRow", () => {
   it("V1 SET-01 [unit] local: no chip and no action", () => {
     raw(<SwitchRow />);
-    expect(
-      screen.queryByText(settingsRowMessages.inheritedChipLabel),
-    ).toBeNull();
-    expect(
-      screen.queryByText(settingsRowMessages.overriddenChipLabel),
-    ).toBeNull();
+    expect(screen.queryByText("Inherited from organization")).toBeNull();
+    expect(screen.queryByText("Overridden")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(root()).toHaveAttribute("data-variant", "local");
   });
@@ -121,7 +117,7 @@ describe("SettingsRow", () => {
     const { user } = raw(
       <TextRow inheritance={inherited()} onValue={onValue} />,
     );
-    expect(screen.getByText("Inherited from Organization")).toBeVisible();
+    expect(screen.getByText("Inherited from organization")).toBeVisible();
     const input = screen.getByRole("textbox", { name: "Package retention" });
     expect(input).toHaveAttribute("aria-disabled", "true");
     expect(input).toHaveAttribute("readonly");
@@ -154,12 +150,16 @@ describe("SettingsRow", () => {
       <TextRow inheritance={overridden(vi.fn(), "30 days")} />,
     );
     expect(screen.getByText("Overridden")).toBeVisible();
-    const reset = screen.getByRole("button", { name: "Reset to inherited" });
+    const reset = screen.getByRole("button", {
+      name: "Reset to inherited value",
+    });
     await user.tab();
     await user.tab();
     expect(reset).toHaveFocus();
     const tip = await screen.findByRole("tooltip");
-    expect(tip).toHaveTextContent("Resets to Organization value: 30 days");
+    expect(tip).toHaveTextContent(
+      "Resets to the organization’s value: 30 days",
+    );
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -193,7 +193,7 @@ describe("SettingsRow", () => {
     expect(editable).not.toHaveAttribute("aria-disabled");
     await user.tab();
     expect(
-      screen.getByRole("button", { name: "Reset to inherited" }),
+      screen.getByRole("button", { name: "Reset to inherited value" }),
     ).toHaveFocus();
   });
 
@@ -218,7 +218,9 @@ describe("SettingsRow", () => {
       );
     }
     const { user } = raw(<Host />);
-    const reset = screen.getByRole("button", { name: "Reset to inherited" });
+    const reset = screen.getByRole("button", {
+      name: "Reset to inherited value",
+    });
     act(() => reset.focus());
     await user.keyboard("{Enter}");
     expect(
@@ -226,7 +228,7 @@ describe("SettingsRow", () => {
     ).toHaveFocus();
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Reset to inherited: On",
+        "Reset to inherited value: On",
       ),
     );
   });
@@ -236,7 +238,7 @@ describe("SettingsRow", () => {
       <SwitchRow announceReset={false} inheritance={overridden()} />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Reset to inherited" }),
+      screen.getByRole("button", { name: "Reset to inherited value" }),
     );
     await act(async () => {
       await new Promise((r) => setTimeout(r, 700));
@@ -282,7 +284,9 @@ describe("SettingsRow", () => {
     await user.keyboard("{Escape}");
     await user.hover(screen.getByRole("textbox"));
     const tip = await screen.findByRole("tooltip");
-    expect(tip).toHaveTextContent(settingsRowMessages.inheritedReason);
+    expect(tip).toHaveTextContent(
+      "This value is inherited from the organization. Choose Override to set a value for this tenant.",
+    );
   });
 
   it("V7 SET-03 [unit] a server-driven state change without a click does not move focus", () => {
@@ -291,7 +295,7 @@ describe("SettingsRow", () => {
     rerender(<TextRow inheritance={overridden(vi.fn(), "30")} />);
     expect(input).not.toHaveFocus();
     expect(
-      screen.getByRole("button", { name: "Reset to inherited" }),
+      screen.getByRole("button", { name: "Reset to inherited value" }),
     ).not.toHaveFocus();
   });
 
@@ -362,7 +366,7 @@ describe("SettingsRow", () => {
     raw(
       <TextRow locked={{ feature: "Governance" }} inheritance={inherited()} />,
     );
-    expect(screen.getByText("Requires the Governance feature")).toBeVisible();
+    expect(screen.getByText("Requires Governance")).toBeVisible();
     expect(screen.getByText("Package retention")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
@@ -470,6 +474,30 @@ describe("SettingsRow", () => {
     ]) {
       const r = raw(ui);
       expect(await axe(r.container)).toHaveNoViolations();
+      r.unmount();
+    }
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const fixtures = [
+      <TextRow key="a" inheritance={inherited()} />,
+      <TextRow key="b" inheritance={overridden(vi.fn(), "30 days")} dirty />,
+      <TextRow key="c" locked={{ feature: "Enterprise" }} />,
+    ];
+    for (const ui of fixtures) {
+      const r = renderWithProviders(ui, { locale: "en-XA" });
+      await screen.findByText("Package retention");
+      expect(
+        untranslatedText(r.container, {
+          // Fixture label, description and values.
+          allow: [
+            "Package retention",
+            "Removes cached versions.",
+            "Enterprise",
+            "30 days",
+          ],
+        }),
+      ).toEqual([]);
       r.unmount();
     }
   });

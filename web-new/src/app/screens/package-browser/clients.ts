@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- ecosystem product names and the client commands people copy; neither is translated */
 import type { FirstRunClient } from "@/components/first-run-empty";
 
 const cmd = (...lines: string[]) => lines.join("\n");
@@ -45,7 +46,7 @@ export function buildClients(endpoint: string): readonly FirstRunClient[] {
     },
     {
       ecosystem: "oci",
-      label: "OCI (Docker)",
+      label: "Docker",
       language: "shell",
       command: cmd(
         `echo "$KURRA_TOKEN" | docker login ${host} -u token --password-stdin`,
@@ -108,7 +109,7 @@ export function buildClients(endpoint: string): readonly FirstRunClient[] {
     },
     {
       ecosystem: "apk",
-      label: "Alpine (apk)",
+      label: "Alpine apk",
       language: "shell",
       command: cmd(
         `echo "${endpoint}/apk/kurra/v3.20/main" | sudo tee -a /etc/apk/repositories`,

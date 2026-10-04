@@ -24,9 +24,10 @@ import {
 import { RegistryStatusIcon } from "../registry-common/registry-status";
 import { statusText } from "../registry-common/status-text";
 import { hostedHref } from "./hosted-model";
-import { hostedMessages as t } from "./hosted.messages";
+import type { HostedMessages } from "./hosted.messages";
 
 export interface ColumnOptions {
+  messages: HostedMessages;
   zone: string;
   now: Date;
   origin: string;
@@ -42,6 +43,7 @@ export interface ColumnOptions {
 
 /** Status first, then what it is, where clients publish and install, and the rules that guard it. */
 export function hostedColumns({
+  messages: t,
   zone,
   now,
   origin,
@@ -116,7 +118,7 @@ export function hostedColumns({
             <CopyControl
               variant="inline"
               value={url}
-              noun={`address of ${r.display_name}`}
+              noun={t.copyAddressNoun(r.display_name)}
             />
           </span>
         );

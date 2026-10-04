@@ -26,7 +26,10 @@ import { useAnnounce, useMergedRef, warnOnce } from "@/hooks";
 import type { AccessibleName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { tagInputMessages, type TagInputMessages } from "./tag-input.messages";
+import {
+  useTagInputMessages,
+  type TagInputMessages,
+} from "./tag-input.messages";
 import {
   tagInputBox,
   tagInputChip,
@@ -122,7 +125,7 @@ export function TagInput({
   onBlur,
   ...native
 }: TagInputProps) {
-  const m = { ...tagInputMessages, ...messages };
+  const m = { ...useTagInputMessages(), ...messages };
   const field = useFieldContext();
   const announce = useAnnounce();
   const statusId = useId();

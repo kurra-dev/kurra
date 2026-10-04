@@ -163,7 +163,7 @@ const specimenStates = defineStates([
           variant="stacked-bars"
           orientation="horizontal"
           level={4}
-          title="Verdicts by ecosystem, last 7 days"
+          title="Decisions by ecosystem, last 7 days"
           caption="Full width is 1,000 requests. The table columns hold the exact counts."
           unit="versions"
           categories={ecosystems}
@@ -314,7 +314,7 @@ const extraStates = defineStates([
     render: () => (
       <ChartContainer
         variant="stacked-bars"
-        title="Verdicts by ecosystem"
+        title="Decisions by ecosystem"
         caption="Last 30 days, UTC"
         unit="versions"
         categories={ecosystems}

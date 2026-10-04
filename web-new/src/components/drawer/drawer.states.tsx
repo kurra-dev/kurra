@@ -159,7 +159,7 @@ function Review() {
     <>
       <DrawerHeader scope={scope}>
         <DrawerTitle>
-          Review <span className={mono}>lodash-es 4.17.22</span>
+          Decision on <span className={mono}>lodash-es 4.17.22</span>
         </DrawerTitle>
         <DrawerPageLink href="/compliance/governance/lodash-es" />
       </DrawerHeader>
@@ -186,7 +186,7 @@ function Review() {
       </DrawerBody>
       <DrawerFooter>
         <Button variant="danger">Block</Button>
-        <Button variant="primary">Approve version</Button>
+        <Button variant="primary">Allow version</Button>
       </DrawerFooter>
     </>
   );
@@ -194,7 +194,7 @@ function Review() {
 
 function ReviewDrawer({ variant }: { variant?: DrawerVariant }) {
   return (
-    <DrawerSurface aria-label="Review lodash-es 4.17.22" variant={variant}>
+    <DrawerSurface aria-label="Decision on lodash-es 4.17.22" variant={variant}>
       <Review />
     </DrawerSurface>
   );
@@ -287,7 +287,7 @@ export const states = defineStates([
             <DrawerTitle>Filters</DrawerTitle>
           </DrawerHeader>
           <DrawerBody>
-            <Select label="Verdict" option="Quarantined" />
+            <Select label="Decision" option="Quarantined" />
             <Select label="Ecosystem" option="npm" />
           </DrawerBody>
           <DrawerFooter>
@@ -415,7 +415,7 @@ function LiveInspector() {
           </DrawerBody>
           <DrawerFooter>
             <Button variant="danger">Block version</Button>
-            <Button variant="primary">Approve version</Button>
+            <Button variant="primary">Allow version</Button>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>

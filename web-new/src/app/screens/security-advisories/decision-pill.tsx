@@ -1,7 +1,7 @@
 import { VerdictPill } from "@/components/verdict-pill";
 
 import type { AdvisoryDecision } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
+import { useAdvisoriesMessages } from "./advisories.messages";
 
 /**
  * The decision of a row: the shared verdict pill, or plain "Not evaluated" (never a silent allow). A quarantine or
@@ -16,10 +16,11 @@ export function DecisionCell({
   reasons?: readonly string[];
   fallbackReason: string;
 }) {
+  const t = useAdvisoriesMessages();
   if (!decision) return <span className="text-fg-muted">{t.notEvaluated}</span>;
   if (decision === "allow") return <VerdictPill verdict="allowed" />;
   const reason =
-    reasons && reasons.length > 0 ? reasons.join("; ") : fallbackReason;
+    reasons && reasons.length > 0 ? t.reasonList(reasons) : fallbackReason;
   return (
     <VerdictPill
       verdict={decision === "block" ? "blocked" : "quarantined"}

@@ -43,7 +43,7 @@ import {
   expectedConfirmText,
   matchesConfirmText,
 } from "./confirm-dialog.logic";
-import { confirmDialogMessages } from "./confirm-dialog.messages";
+import { useConfirmDialogMessages } from "./confirm-dialog.messages";
 import type {
   ConfirmDialogProps,
   ConfirmDialogTriggerProps,
@@ -142,7 +142,7 @@ export function ConfirmPanel({
   ref,
   ...rest
 }: ConfirmPanelProps) {
-  const m = { ...confirmDialogMessages, ...messages };
+  const m = { ...useConfirmDialogMessages(), ...messages };
   const announce = useAnnounce();
   const uid = useId();
   const titleId = `${uid}-title`;
@@ -419,6 +419,7 @@ export function ConfirmDialog({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer warning label, not shown to people
     name: "ConfirmDialog open",
   });
   return (

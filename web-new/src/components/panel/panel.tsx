@@ -1,3 +1,6 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the only plain strings are component names and warning labels for developer errors */
+/* eslint-disable kurra/no-jsx-literal -- the only literal is the text of one <Trans> message */
+import { Trans } from "@lingui/react/macro";
 import { Slot } from "@radix-ui/react-slot";
 import {
   Children,
@@ -22,7 +25,7 @@ import { useControllableState, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { PanelContext, PanelNestingContext, usePanel } from "./panel.context";
-import { panelMessages, type PanelMessages } from "./panel.messages";
+import { usePanelMessages, type PanelMessages } from "./panel.messages";
 import type {
   PanelActionsProps,
   PanelBodyProps,
@@ -74,7 +77,7 @@ export function Panel({
     if (import.meta.env.DEV) throw new Error(NESTED);
     warnOnce("panel-nested", NESTED);
   }
-  const text: PanelMessages = { ...panelMessages, ...messages };
+  const text: PanelMessages = { ...usePanelMessages(), ...messages };
   const id = useId();
   const [open, setOpen] = useControllableState<boolean>({
     value: openProp,
@@ -298,20 +301,24 @@ export function PanelActions({
   );
 }
 
+// A self-closing placeholder inside the sentence, so a translation can move the feature name.
+function FeatureName({ node }: { node: ReactNode }) {
+  return node;
+}
+
 function LockedBody() {
-  const { locked, messages } = usePanel("PanelBody");
+  const { locked } = usePanel("PanelBody");
   if (!locked) return null;
   const { feature, action } = locked;
   return (
     <div data-slot="panel-locked" className={lockedBodyClass}>
       <span>
-        {typeof feature === "string" ? (
-          `${feature} ${messages.lockedNotice}`
-        ) : (
-          <>
-            {feature} {messages.lockedNotice}
-          </>
-        )}
+        <Trans
+          id="panel.locked-body"
+          comment="Body of a panel whose feature is not in the current plan. The first placeholder is the name of the feature. Enterprise is a plan name."
+        >
+          <FeatureName node={feature} /> requires the Enterprise plan.
+        </Trans>
       </span>
       {action}
     </div>

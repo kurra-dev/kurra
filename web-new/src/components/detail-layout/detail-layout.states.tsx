@@ -34,7 +34,7 @@ const MASK = ["svg.lucide"];
 const tabs: readonly TabItem[] = [
   { id: "versions", label: "Versions", href: "#versions", count: 84 },
   { id: "advisories", label: "Advisories", href: "#advisories", count: 3 },
-  { id: "licenses", label: "Licenses", href: "#licenses" },
+  { id: "licenses", label: "Package licenses", href: "#licenses" },
   { id: "sbom", label: "SBOM", href: "#sbom" },
   { id: "provenance", label: "Provenance", href: "#provenance" },
 ];
@@ -122,7 +122,7 @@ const facts: Fact[] = [
   },
   {
     kind: "license-summary",
-    title: "License summary",
+    title: "Package license summary",
     term: "SPDX",
     value: "MIT",
   },

@@ -38,7 +38,7 @@ import {
   type ContentContext,
   type RootContext,
 } from "./popover-context";
-import { popoverMessages, type PopoverMessages } from "./popover.messages";
+import { usePopoverMessages, type PopoverMessages } from "./popover.messages";
 import {
   bodyClass,
   closeClass,
@@ -80,6 +80,7 @@ export function Popover({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer warning label, not shown to people
     name: "Popover open",
   });
   const [titleId, setTitleId] = useState<string | undefined>();
@@ -145,6 +146,7 @@ export function PopoverTrigger({
   children,
   ...props
 }: PopoverTriggerProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error, not shown to people
   useRoot("PopoverTrigger");
   const shared = { "data-slot": "popover-trigger", ...props };
   return asChild ? (
@@ -210,6 +212,7 @@ export function PopoverContent({
   "aria-labelledby": ariaLabelledBy,
   ...rest
 }: PopoverContentProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error, not shown to people
   const root = useRoot("PopoverContent");
   const anchored = useAnchoredOverlay();
   const { setAlign, minInline, open } = root;
@@ -219,7 +222,8 @@ export function PopoverContent({
   useShiftTabOut(node);
 
   const labelledBy = ariaLabelledBy ?? (ariaLabel ? undefined : root.titleId);
-  const m = useMemo(() => ({ ...popoverMessages, ...messages }), [messages]);
+  const defaults = usePopoverMessages();
+  const m = useMemo(() => ({ ...defaults, ...messages }), [defaults, messages]);
   const ctx = useMemo<ContentContext>(() => ({ messages: m, node }), [m, node]);
 
   useEffect(() => {
@@ -346,6 +350,7 @@ export function PopoverClose({
   children,
   ...props
 }: PopoverCloseProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error, not shown to people
   const root = useRoot("PopoverClose");
   const content = useContext(ContentCtx);
   const { setHasClose } = root;
@@ -353,7 +358,8 @@ export function PopoverClose({
     setHasClose(true);
     return () => setHasClose(false);
   }, [setHasClose]);
-  const label = content?.messages.closeLabel ?? popoverMessages.closeLabel;
+  const fallback = usePopoverMessages();
+  const label = content?.messages.closeLabel ?? fallback.closeLabel;
   if (asChild) {
     return (
       <AnchoredOverlayClose asChild data-slot="popover-close" {...props}>
@@ -503,7 +509,8 @@ export function PopoverBody({
   }, [status, surface, lock]);
   const scrollable = useOverflows(own);
   const rows = Math.min(Math.max(Math.floor(loadingRows), 1), MAX_LOADING_ROWS);
-  const m = content?.messages ?? popoverMessages;
+  const fallback = usePopoverMessages();
+  const m = content?.messages ?? fallback;
   return (
     <div
       data-slot="popover-body"

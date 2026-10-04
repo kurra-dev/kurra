@@ -32,7 +32,7 @@ import {
   TooltipTrigger,
   UnavailableTooltip,
 } from "../tooltip";
-import { tabsMessages, type TabsMessages } from "./tabs.messages";
+import { useTabsMessages, type TabsMessages } from "./tabs.messages";
 import { hiddenCountFor, MAX_TABS, partitionTabs } from "./tabs.model";
 import type {
   TabItem,
@@ -200,7 +200,7 @@ function LinkImpl({
   ...rest
 }: LinkImplProps) {
   const u = useUnavailable(unavailable);
-  const msg = { ...tabsMessages, ...messages };
+  const msg = { ...useTabsMessages(), ...messages };
   const name = accessibleName(
     textOf(children),
     count,
@@ -314,7 +314,7 @@ function TabsPage({
   ...rest
 }: TabsPageProps) {
   void _variant;
-  const msg = { ...tabsMessages, ...messages };
+  const msg = { ...useTabsMessages(), ...messages };
   const own = useRef<HTMLElement>(null);
   const merged = useMergedRef<HTMLElement>(own, ref);
   const width = useOwnWidth(own);
@@ -434,14 +434,15 @@ function TabsPanel({
 }: TabsPanelProps) {
   void _variant;
   const inside = useContext(InsideContentCtx);
+  const defaults = useTabsMessages();
   const registry = useMemo<PanelRegistry>(
     () => ({
       unavailable: { current: new Set<string>() },
       triggers: { current: new Set<string>() },
       contents: { current: new Set<string>() },
-      messages: { ...tabsMessages, ...messages },
+      messages: { ...defaults, ...messages },
     }),
-    [messages],
+    [defaults, messages],
   );
   useEffect(() => {
     if (inside) {
@@ -513,6 +514,7 @@ export function TabsTrigger({
   ref,
   ...rest
 }: TabsTriggerProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- a component name for dev errors, not copy
   const panel = usePanel("TabsTrigger");
   // Arrow keys move focus programmatically, which the tooltip's Tab gate ignores: the reason
   // opens on keyboard focus here, as well as on hover.
@@ -596,6 +598,7 @@ export function TabsContent({
   ref,
   ...rest
 }: TabsContentProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- a component name for dev errors, not copy
   const panel = usePanel("TabsContent");
   useLayoutEffect(() => {
     const { contents } = panel;

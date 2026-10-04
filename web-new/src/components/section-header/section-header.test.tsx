@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -13,7 +14,6 @@ import {
   SectionHeaderDescription,
   SectionHeaderHelp,
   SectionHeaderTitle,
-  sectionHeaderMessages,
   type SectionHeaderAction,
 } from "./index";
 
@@ -468,9 +468,20 @@ describe("SectionHeader", () => {
       </SectionHeader>,
     );
     expect(screen.getByRole("button", { name: "Weitere Aktionen" }));
-    expect(sectionHeaderMessages.moreActionsLabel).toBe("More actions");
-    expect(sectionHeaderMessages.expandLabel).toBe("Expand section");
-    expect(sectionHeaderMessages.collapseLabel).toBe("Collapse section");
+  });
+
+  it("V10 CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <div data-cname="vp" data-w={800}>
+        <SectionHeader collapsible defaultOpen={false} controls="body">
+          <SectionHeaderTitle>{""}</SectionHeaderTitle>
+          <SectionHeaderActions overflow={[exportList]} />
+        </SectionHeader>
+      </div>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(untranslatedText(container, { allow: ["Export list"] })).toEqual([]);
   });
 
   it("SCH-05 [unit]: the title is one line with a tooltip that only opens while truncated; the description carries no truncation classes", () => {

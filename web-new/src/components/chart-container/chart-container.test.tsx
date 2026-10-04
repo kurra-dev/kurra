@@ -4,9 +4,11 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 
 import { AnnounceContext, type Announce } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { ChartContainer, Sparkline, chartMessages } from "./index";
+import { ChartContainer, Sparkline } from "./index";
 import { niceAxis } from "./chart-container.geometry";
 import {
   allowed,
@@ -147,9 +149,7 @@ describe("V2 CC-22, CC-36, CC-45 state parity and messages", () => {
     const { user, container, rerender } = renderWithProviders(
       <ChartContainer {...base} tableOpen={false} onTableOpenChange={onOpen} />,
     );
-    const toggle = screen.getByRole("button", {
-      name: chartMessages.viewAsTable,
-    });
+    const toggle = screen.getByRole("button", { name: "View as table" });
     await user.click(toggle);
     expect(onOpen).toHaveBeenLastCalledWith(true);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -212,9 +212,7 @@ describe("V3 CHT-01 alternative table", () => {
     const { user, container } = renderWithProviders(
       <ChartContainer {...base} />,
     );
-    const toggle = screen.getByRole("button", {
-      name: chartMessages.viewAsTable,
-    });
+    const toggle = screen.getByRole("button", { name: "View as table" });
     expect(toggle).toHaveAttribute(
       "aria-controls",
       container.querySelector("details")!.id,
@@ -528,9 +526,11 @@ describe("V8 CHT-06, CHT-07 keyboard and legend", () => {
   it("V8 CHT-06 [keyboard] each key press announces the readout politely", async () => {
     const announce = vi.fn<Announce>();
     const { user, container } = renderWithProviders(
-      <AnnounceContext.Provider value={announce}>
-        <ChartContainer {...base} />
-      </AnnounceContext.Provider>,
+      <I18nProvider>
+        <AnnounceContext.Provider value={announce}>
+          <ChartContainer {...base} />
+        </AnnounceContext.Provider>
+      </I18nProvider>,
       { providers: false },
     );
     act(() => plot(container).focus());
@@ -710,8 +710,70 @@ describe("V10 CC-43 status rows keep the plot box", () => {
       />,
     );
     expect(screen.getByText("Could not load usage.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+  it("V10 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const fixtures = [
+      base.title,
+      base.caption,
+      "Requests",
+      "Cache hits",
+      "Allowed",
+      "Quarantined",
+      "Blocked",
+      "Could not load usage.",
+      ...days.map((d) => d.label),
+      ...ecosystems.map((e) => e.label),
+      // Series summaries and the point readout carry fixture labels and Intl numbers.
+      /^Requests: minimum |, latest \d/,
+      /^Requests and cache hits, last 7 days/,
+      /, 2026 \(UTC\)$/,
+      // Drawn by the inline alert component.
+      "Error:",
+    ];
+    const first = renderWithProviders(
+      <ChartContainer {...base} defaultTableOpen />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(untranslatedText(first.container, { allow: fixtures })).toEqual([]);
+    first.unmount();
+    const stacked = renderWithProviders(
+      <ChartContainer
+        {...base}
+        variant="stacked-bars"
+        categories={ecosystems}
+        series={verdicts}
+        defaultTableOpen
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(untranslatedText(stacked.container, { allow: fixtures })).toEqual(
+      [],
+    );
+    stacked.unmount();
+    const empty = renderWithProviders(
+      <ChartContainer
+        {...base}
+        series={[{ id: "r", label: "Requests", values: [] }]}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(untranslatedText(empty.container, { allow: fixtures })).toEqual([]);
+    empty.unmount();
+    const failed = renderWithProviders(
+      <ChartContainer
+        {...base}
+        status="error"
+        error={{ message: "Could not load usage.", onRetry: () => {} }}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(untranslatedText(failed.container, { allow: fixtures })).toEqual([]);
   });
   it("V10 CC-43 [unit] compact density draws a 168px plot", () => {
     const { container } = renderWithProviders(<ChartContainer {...base} />, {
@@ -833,7 +895,7 @@ describe("Bars and partial", () => {
       />,
     );
     const label = [...h.container.querySelectorAll("svg text")].find(
-      (t) => t.textContent === "OCI (Docker)",
+      (t) => t.textContent === "Docker",
     )!;
     expect(label).toHaveAttribute("text-anchor", "end");
     expect(h.container.querySelectorAll('rect[data-part="bar"]')).toHaveLength(
@@ -864,7 +926,7 @@ describe("Bars and partial", () => {
     expect(container.querySelector('[data-part="partial"]')).not.toBeNull();
     expect(
       container.querySelector('[data-slot="chart-caption"]'),
-    ).toHaveTextContent("Latest day is incomplete");
+    ).toHaveTextContent("The latest day is incomplete.");
   });
   it("uncontrolled parity: a stateful wrapper drives the controlled form", async () => {
     function Wrapper() {

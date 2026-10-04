@@ -10,7 +10,7 @@ import { Skeleton, useSkeleton } from "@/components/skeleton";
 import { warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { badgeMessages, type BadgeMessages } from "./badge.messages";
+import { useBadgeMessages, type BadgeMessages } from "./badge.messages";
 import { badgeVariants, type BadgeVariants } from "./badge.variants";
 
 export type BadgeProps = Omit<
@@ -66,7 +66,7 @@ export function Badge({
   ref,
   ...props
 }: BadgeProps) {
-  const copy = { ...badgeMessages, ...messages };
+  const copy = { ...useBadgeMessages(), ...messages };
   const { busy, showSkeleton } = useSkeleton({ loading });
 
   useEffect(() => {

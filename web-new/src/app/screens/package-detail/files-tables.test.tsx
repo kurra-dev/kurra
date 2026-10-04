@@ -1,9 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { OverlayStack } from "@/components/overlay-stack";
-import { TooltipProvider } from "@/components/tooltip";
+import { renderWithProviders } from "@/test/render";
 
 import type { ArtifactSummary } from "../../lib/types-package-detail";
 import { FilesTable } from "./files-tables";
@@ -27,19 +26,15 @@ const rows = [
 describe("FilesTable per-row download", () => {
   it("has one download button per row that downloads exactly that file", async () => {
     const onDownload = vi.fn();
-    render(
-      <OverlayStack pathname="/">
-        <TooltipProvider>
-          <FilesTable
-            kind="terraform"
-            caption="Platforms"
-            rows={rows}
-            details={rows.map(() => ({ isLoading: false }))}
-            onSelect={() => undefined}
-            download={{ onDownload }}
-          />
-        </TooltipProvider>
-      </OverlayStack>,
+    renderWithProviders(
+      <FilesTable
+        kind="terraform"
+        caption="Platforms"
+        rows={rows}
+        details={rows.map(() => ({ isLoading: false }))}
+        onSelect={() => undefined}
+        download={{ onDownload }}
+      />,
     );
     const buttons = screen.getAllByRole("button", { name: /^Download / });
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(

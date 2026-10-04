@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { NumberInput } from "./index";
@@ -110,7 +111,7 @@ describe("NumberInput", () => {
     expect(days).toHaveAttribute("aria-invalid", "true");
     expect(outcomes.at(-1)).toEqual({
       tone: "error",
-      message: "Enter a number from 1 to 365",
+      message: "Enter a number from 1 to 365.",
     });
     await user.clear(days!);
     await user.type(days!, "9x");
@@ -118,7 +119,7 @@ describe("NumberInput", () => {
     expect(days).toHaveValue("9x");
     expect(outcomes.at(-1)).toEqual({
       tone: "error",
-      message: "Enter digits only",
+      message: "Enter a number using digits only.",
     });
 
     await user.type(rate!, "10000");
@@ -469,6 +470,27 @@ describe("NumberInput", () => {
     );
     await user.type(input(), "2");
     await user.tab();
-    expect(outcomes.at(-1)?.message).toBe("Enter a number of at least 5");
+    expect(outcomes.at(-1)?.message).toBe("Enter a number that is 5 or more.");
+  });
+
+  it("CC-36 every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <NumberInput
+        aria-label="Days"
+        min={1}
+        max={5}
+        stepper
+        stepperName="Days"
+        defaultValue={9}
+        aria-describedby="h"
+      />,
+      { locale: "en-XA" },
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelector("[data-slot=number-input-increase]"),
+      ).toHaveAttribute("aria-label", expect.not.stringContaining("Increase")),
+    );
+    expect(untranslatedText(container, { allow: ["Days"] })).toEqual([]);
   });
 });

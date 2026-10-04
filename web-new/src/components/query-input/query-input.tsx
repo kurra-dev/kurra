@@ -37,7 +37,7 @@ import type { AccessibleName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import {
-  queryInputMessages,
+  useQueryInputMessages,
   type QueryInputMessages,
 } from "./query-input.messages";
 import {
@@ -164,7 +164,7 @@ export function QueryInput({
   onBlur,
   ...rest
 }: QueryInputProps) {
-  const m = { ...queryInputMessages, ...messages };
+  const m = { ...useQueryInputMessages(), ...messages };
   const announce = useAnnounce();
   const modalCount = useOpenModalCount();
   const modalRef = useRef(modalCount);
@@ -181,6 +181,7 @@ export function QueryInput({
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "QueryInput value",
   });
 

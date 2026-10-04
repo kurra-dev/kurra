@@ -3,7 +3,7 @@ import { useId } from "react";
 import { Badge } from "@/components/badge";
 
 import type { PermissionGroup } from "./roles-model";
-import { rolesMessages as t } from "./roles.messages";
+import { useRolesMessages } from "./roles.messages";
 
 /** A role's permissions, grouped by resource: a heading with the count, then each key in mono with the catalog's sentence. */
 export function PermissionGroups({
@@ -21,6 +21,7 @@ export function PermissionGroups({
 }
 
 function PermissionSection({ group }: { group: PermissionGroup }) {
+  const t = useRolesMessages();
   const id = useId();
   return (
     <section aria-labelledby={id} data-resource={group.resource}>

@@ -17,91 +17,109 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Textarea } from "@/components/textarea";
 import { toast } from "@/components/toast";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useClearGovernanceOverride,
   useSetGovernanceOverride,
 } from "../../lib/queries/package-detail";
 import type { ArtifactDetail } from "../../lib/types-package-detail";
 import type { GovernanceAction } from "./governance-entries";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import {
+  usePackageDetailMessages,
+  type DecisionScope,
+} from "./package-detail.messages";
 import type { PackageDetailModel } from "./use-package-detail";
+
+type Failure = { title: string; reason: string };
+
+function ErrorAlert({ error }: { error: Failure }) {
+  return (
+    <InlineAlert tone="error" insertion="dynamic" title={error.title}>
+      {error.reason}
+    </InlineAlert>
+  );
+}
 
 function ReasonForm({
   kind,
   a,
   version,
-  noun,
+  scope,
   run,
   onDone,
 }: {
   kind: "block" | "quarantine";
   a: ArtifactDetail;
   version: string;
-  noun: string;
+  scope: DecisionScope;
   run: (reason: string) => Promise<unknown>;
   onDone: () => void;
 }) {
+  const t = usePackageDetailMessages();
+  const apiError = useApiErrorCopy();
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const block = kind === "block";
+  const subject = version ? `${a.name} ${version}` : a.name;
   const submit = async () => {
     setPending(true);
     setError(null);
     try {
       await run(reason);
-      toast.success(block ? t.govBlocked : t.govQuarantined);
+      toast.success(block ? t.blockedDone : t.quarantinedDone);
       onDone();
     } catch (err) {
-      setError(t.govFailed((err as Error).message));
+      setError({
+        title: block
+          ? t.blockFailedTitle(scope)
+          : t.quarantineFailedTitle(scope),
+        reason: apiError(err).reason,
+      });
       setPending(false);
     }
   };
   return (
     <>
-      <DialogHeader scope={version === "" ? t.govScopeAll : t.govClearScope}>
+      <DialogHeader
+        scope={scope === "package" ? t.scopePackage : t.scopeVersion}
+      >
         <DialogTitle>
-          {block ? t.govBlockTitle(noun) : t.govQuarantineTitle(noun)}
+          {block ? t.blockTitle(scope) : t.quarantineTitle(scope)}
         </DialogTitle>
         <DialogDescription>
-          {block
-            ? t.govBlockEffect(a.name, version)
-            : t.govQuarantineEffect(a.name, version)}
+          {block ? t.blockEffect(subject) : t.quarantineEffect(subject)}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        {error ? (
-          <InlineAlert tone="error" insertion="dynamic">
-            {error}
-          </InlineAlert>
-        ) : null}
+        {error ? <ErrorAlert error={error} /> : null}
         <Field optional>
-          <FieldLabel>{t.govReasonLabel}</FieldLabel>
+          <FieldLabel>{t.reasonLabel}</FieldLabel>
           <Textarea
             value={reason}
             onValueChange={setReason}
-            placeholder={t.govReasonPlaceholder}
+            placeholder={t.reasonPlaceholder}
           />
-          <FieldDescription>{t.govReasonHelp}</FieldDescription>
+          <FieldDescription>{t.reasonHelp}</FieldDescription>
         </Field>
       </DialogBody>
       <DialogFooter>
         <DialogClose asChild>
-          <Button>{t.govCancel}</Button>
+          <Button>{t.cancel}</Button>
         </DialogClose>
         <Button
           variant={block ? "danger" : "primary"}
           loading={pending}
           onClick={() => void submit()}
         >
-          {block ? t.govBlockAction(noun) : t.govQuarantineAction(noun)}
+          {block ? t.blockAction(scope) : t.quarantineAction(scope)}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-/** The dialogs behind the Actions menu's governance entries. One is open at a time (`action`). */
+/** The dialogs behind the Actions menu's decision entries. One is open at a time (`action`). */
 export function GovernanceDialogs({
   m,
   a,
@@ -113,13 +131,16 @@ export function GovernanceDialogs({
   action: GovernanceAction | null;
   onClose: () => void;
 }) {
+  const t = usePackageDetailMessages();
+  const apiError = useApiErrorCopy();
   const setOverride = useSetGovernanceOverride(m.tenantID);
   const clearOverride = useClearGovernanceOverride(m.tenantID);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const { ecosystem, name } = a;
   const version = m.selected?.version ?? a.version;
-  const noun = version === "" ? t.scopePackage : t.scopeVersion;
-  const scope = version === "" ? t.govScopeAll : t.govClearScope;
+  const scope: DecisionScope = version === "" ? "package" : "version";
+  const scopeLabel = scope === "package" ? t.scopePackage : t.scopeVersion;
+  const subject = version ? `${name} ${version}` : name;
   const reasonKind =
     action === "block" || action === "quarantine" ? action : null;
 
@@ -134,14 +155,10 @@ export function GovernanceDialogs({
         onClose();
       }
     },
-    scope,
+    scope: scopeLabel,
     target: { kind: "single", name } as const,
     impact: { tenantCount: 1, cachedItemCount: 0, credentialLastUsedAt: null },
-    error: error ? (
-      <InlineAlert tone="error" insertion="dynamic">
-        {error}
-      </InlineAlert>
-    ) : null,
+    error: error ? <ErrorAlert error={error} /> : null,
   });
 
   return (
@@ -158,7 +175,7 @@ export function GovernanceDialogs({
               kind={reasonKind}
               a={a}
               version={version}
-              noun={noun}
+              scope={scope}
               run={(reason) => change(reasonKind, reason)}
               onDone={onClose}
             />
@@ -167,27 +184,34 @@ export function GovernanceDialogs({
       </Dialog>
       <ConfirmDialog
         {...confirmProps("escalate")}
-        title={t.govBlockTitle(noun)}
-        effect={t.govBlockEffect(name, version)}
-        confirmLabel={t.govBlockAction(noun)}
+        title={t.blockTitle(scope)}
+        effect={t.blockEffect(subject)}
+        confirmLabel={t.blockAction(scope)}
         onConfirm={async () => {
           setError(null);
           await change("block", a.governance.reasons?.join("; ") ?? "");
-          toast.success(t.govEscalated);
+          toast.success(t.blockedDone);
         }}
-        onError={(err) => setError(t.govEscalateFailed((err as Error).message))}
+        onError={(err) =>
+          setError({
+            title: t.blockFailedTitle(scope),
+            reason: apiError(err).reason,
+          })
+        }
       />
       <ConfirmDialog
         {...confirmProps("clear")}
-        title={t.govClearTitle}
-        effect={t.govClearEffect(name, version)}
-        confirmLabel={t.govClearConfirm}
+        title={t.clearTitle}
+        effect={t.clearEffect(subject)}
+        confirmLabel={t.clearAction}
         onConfirm={async () => {
           setError(null);
           await clearOverride.mutateAsync({ ecosystem, name, version });
-          toast.success(t.govCleared);
+          toast.success(t.clearedDone);
         }}
-        onError={(err) => setError(t.govClearFailed((err as Error).message))}
+        onError={(err) =>
+          setError({ title: t.clearFailedTitle, reason: apiError(err).reason })
+        }
       />
     </>
   );

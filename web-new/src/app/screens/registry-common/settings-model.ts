@@ -1,5 +1,7 @@
 // The per-ecosystem settings the pages edit (internal/registries/settings.go). Other keys of a registry's settings (apt
 // architectures, origin and label, apk branches, repositories and architectures, Helm chart_hosts) are carried through untouched: PATCH replaces the whole object.
+import { t } from "@lingui/core/macro";
+
 import type { Registry, RegistryKind } from "../../lib/types-registries";
 
 export interface SettingOption {
@@ -30,7 +32,10 @@ export type SettingField =
 const opts = (...pairs: [string, string][]): SettingOption[] =>
   pairs.map(([value, label]) => ({ value, label }));
 
-/** The settings a person can change for a registry of this ecosystem and kind. */
+/**
+ * The settings a person can change for a registry of this ecosystem and kind. The copy is resolved when this is called,
+ * so call it while rendering and it follows the active locale.
+ */
 export function settingFields(
   ecosystem: string,
   kind: RegistryKind,
@@ -42,11 +47,38 @@ export function settingFields(
         {
           key: "blob_fetch_mode",
           type: "select",
-          label: "Layer fetch mode",
-          help: "Cache first downloads, scans and checks a layer against policy before serving it. Direct streams the first pull of a layer while it is stored, so that pull is not scanned or held by policy. Changing it is audited.",
+          label: t({
+            id: "registry-common.settings.fetch-mode-label",
+            message: "Fetch mode",
+            comment:
+              "Label of the setting that decides how a Docker mirror gets image layers from its upstream.",
+          }),
+          help: t({
+            id: "registry-common.settings.fetch-mode-help",
+            message:
+              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. Changes to this setting are recorded in the audit log.",
+            comment:
+              "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.",
+          }),
           options: opts(
-            ["cache_first", "Cache first (default)"],
-            ["direct", "Direct stream"],
+            [
+              "cache_first",
+              t({
+                id: "registry-common.settings.fetch-mode-cache-first",
+                message: "Cache first (default)",
+                comment:
+                  "Option of the fetch mode setting: store the layer before serving it.",
+              }),
+            ],
+            [
+              "direct",
+              t({
+                id: "registry-common.settings.fetch-mode-direct",
+                message: "Direct (skips scanning and policy)",
+                comment:
+                  "Option of the fetch mode setting: stream the layer from the upstream. It skips checks, which the label must say.",
+              }),
+            ],
           ),
           default: "cache_first",
         },
@@ -56,9 +88,39 @@ export function settingFields(
         {
           key: "module_passthrough",
           type: "select",
-          label: "Module sources kurra can't cache",
-          help: "A module whose source is git, hg, s3, gcs or a subdirectory is fetched by Terraform from its own host. Allow hands the source to the client; Block refuses it, for teams that need every module byte through kurra.",
-          options: opts(["allow", "Allow (default)"], ["block", "Block"]),
+          label: t({
+            id: "registry-common.settings.module-sources-label",
+            message: "Module sources kurra can’t cache",
+            comment:
+              "Label of the setting for Terraform modules whose source is not a plain archive, such as a git repository.",
+          }),
+          help: t({
+            id: "registry-common.settings.module-sources-help",
+            message:
+              "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can’t cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra.",
+            comment:
+              "Helper text of the setting for Terraform modules kurra can’t cache. git, hg, s3 and gcs are source types and stay as written.",
+          }),
+          options: opts(
+            [
+              "allow",
+              t({
+                id: "registry-common.settings.module-sources-client",
+                message: "Let the client fetch it (default)",
+                comment:
+                  "Option: hand the module source to the Terraform client, which fetches it from its own host.",
+              }),
+            ],
+            [
+              "block",
+              t({
+                id: "registry-common.settings.module-sources-refuse",
+                message: "Refuse it",
+                comment:
+                  "Option: kurra answers with an error for a module source it can’t cache.",
+              }),
+            ],
+          ),
           default: "allow",
         },
       ];
@@ -67,8 +129,18 @@ export function settingFields(
         {
           key: "merge_pruned_versions",
           type: "switch",
-          label: "Keep versions the upstream pruned",
-          help: "Also list cached chart versions the upstream's index no longer lists. Changing it is audited.",
+          label: t({
+            id: "registry-common.settings.keep-pruned-label",
+            message: "Keep versions the upstream pruned",
+            comment:
+              "Label of the switch on a Helm mirror. Pruned means the upstream removed the version from its index.",
+          }),
+          help: t({
+            id: "registry-common.settings.keep-pruned-help",
+            message:
+              "Lists cached chart versions that the upstream’s index no longer includes. Changes to this setting are recorded in the audit log.",
+            comment: "Helper text of the keep pruned versions switch.",
+          }),
           default: false,
         },
       ];
@@ -80,12 +152,45 @@ export function settingFields(
         {
           key: "attestations",
           type: "select",
-          label: "Attestations (PEP 740)",
-          help: "What an upload's attestations do. Require valid refuses an upload whose attestation is missing or does not verify; it proves a bundle verifies, not who published it.",
+          label: t({
+            id: "registry-common.settings.attestations-label",
+            message: "Attestations (PEP 740)",
+            comment:
+              "Label of the setting for PyPI attestations. PEP 740 is the PyPI standard that defines them and stays as written.",
+          }),
+          help: t({
+            id: "registry-common.settings.attestations-help",
+            message:
+              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn’t verify. It shows that a bundle verifies, not who published it.",
+            comment: "Helper text of the PyPI attestations setting.",
+          }),
           options: opts(
-            ["accept", "Accept and verify (default)"],
-            ["ignore", "Ignore"],
-            ["require-valid", "Require valid"],
+            [
+              "accept",
+              t({
+                id: "registry-common.settings.attestations-accept",
+                message: "Accept and verify (default)",
+                comment: "Option of the PyPI attestations setting.",
+              }),
+            ],
+            [
+              "ignore",
+              t({
+                id: "registry-common.settings.attestations-ignore",
+                message: "Ignore",
+                comment:
+                  "Option of the PyPI attestations setting: kurra drops them and verifies nothing.",
+              }),
+            ],
+            [
+              "require-valid",
+              t({
+                id: "registry-common.settings.attestations-require",
+                message: "Require valid",
+                comment:
+                  "Option of the PyPI attestations setting: refuse an upload without a valid attestation.",
+              }),
+            ],
           ),
           default: "accept",
         },
@@ -95,21 +200,82 @@ export function settingFields(
         {
           key: "version_policy",
           type: "select",
-          label: "Version policy",
-          help: "A release registry rejects -SNAPSHOT versions, a snapshot registry rejects everything else.",
+          label: t({
+            id: "registry-common.settings.version-policy-label",
+            message: "Version policy",
+            comment:
+              "Label of the setting for which Maven versions are accepted.",
+          }),
+          help: t({
+            id: "registry-common.settings.version-policy-help",
+            message:
+              "A releases-only registry rejects -SNAPSHOT versions. A snapshots-only registry rejects every other version.",
+            comment:
+              "Helper text of the Maven version policy setting. -SNAPSHOT is a Maven version suffix and stays as written.",
+          }),
           options: opts(
-            ["mixed", "Releases and snapshots (default)"],
-            ["release", "Releases only"],
-            ["snapshot", "Snapshots only"],
+            [
+              "mixed",
+              t({
+                id: "registry-common.settings.version-policy-mixed",
+                message: "Releases and snapshots (default)",
+                comment: "Option of the Maven version policy setting.",
+              }),
+            ],
+            [
+              "release",
+              t({
+                id: "registry-common.settings.version-policy-release",
+                message: "Releases only",
+                comment: "Option of the Maven version policy setting.",
+              }),
+            ],
+            [
+              "snapshot",
+              t({
+                id: "registry-common.settings.version-policy-snapshot",
+                message: "Snapshots only",
+                comment: "Option of the Maven version policy setting.",
+              }),
+            ],
           ),
           default: "mixed",
         },
         {
           key: "signature_policy",
           type: "select",
-          label: "Signature policy",
-          help: "Verify checks deployed .asc signatures against registered keys. Require also withholds a version until every file has a valid signature. kurra never signs.",
-          options: opts(["verify", "Verify (default)"], ["require", "Require"]),
+          label: t({
+            id: "registry-common.settings.signature-policy-label",
+            message: "Signature policy",
+            comment:
+              "Label of the setting for how a Maven registry treats detached signatures.",
+          }),
+          help: t({
+            id: "registry-common.settings.signature-policy-help",
+            message:
+              "Verify checks deployed .asc signatures against the registered signing keys. Require also withholds a version until every file has a valid signature. kurra never signs.",
+            comment:
+              "Helper text of the Maven signature policy setting. .asc is a file extension and stays as written.",
+          }),
+          options: opts(
+            [
+              "verify",
+              t({
+                id: "registry-common.settings.signature-policy-verify",
+                message: "Verify (default)",
+                comment: "Option of the Maven signature policy setting.",
+              }),
+            ],
+            [
+              "require",
+              t({
+                id: "registry-common.settings.signature-policy-require",
+                message: "Require",
+                comment:
+                  "Option of the Maven signature policy setting: withhold a version until every file has a valid signature.",
+              }),
+            ],
+          ),
           default: "verify",
         },
       ];
@@ -119,12 +285,30 @@ export function settingFields(
       return [signing("APKINDEX")];
     case "apt":
       return [
-        signing("Release file"),
+        signing(
+          t({
+            id: "registry-common.settings.signing-apt-file",
+            message: "Release file",
+            comment:
+              "Name of the file an apt repository publishes to describe its packages. Used inside the repository signing help text.",
+          }),
+        ),
         {
           key: "valid_until_days",
           type: "int",
-          label: "Release validity",
-          help: "Give every Release file a Valid-Until this many days after its date, so a repository that stops being re-signed stops being trusted. Empty means it does not expire.",
+          label: t({
+            id: "registry-common.settings.release-validity-label",
+            message: "Release validity",
+            comment:
+              "Label of the setting for how long an apt Release file stays valid.",
+          }),
+          help: t({
+            id: "registry-common.settings.release-validity-help",
+            message:
+              "Adds a Valid-Until date to every Release file, this many days after its date. A repository that stops being re-signed then stops being trusted. Leave it empty for no expiry.",
+            comment:
+              "Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.",
+          }),
           min: 1,
           max: 365,
           default: null,
@@ -136,8 +320,19 @@ export function settingFields(
         {
           key: "gc_grace_hours",
           type: "int",
-          label: "Garbage collection grace",
-          help: "Hours an unreferenced blob is kept, so a push still under way can refer to it. 1 to 720, default 24.",
+          label: t({
+            id: "registry-common.settings.gc-grace-label",
+            message: "Garbage collection grace period",
+            comment:
+              "Label of the setting for how long a Docker or Helm registry keeps blobs that nothing refers to.",
+          }),
+          help: t({
+            id: "registry-common.settings.gc-grace-help",
+            message:
+              "Hours that kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24.",
+            comment:
+              "Helper text of the garbage collection grace period setting. A blob is one stored part of an image or chart.",
+          }),
           min: 1,
           max: 720,
           default: 24,
@@ -145,8 +340,19 @@ export function settingFields(
         {
           key: "untagged_retention_days",
           type: "int",
-          label: "Untagged manifest retention",
-          help: "Remove manifests no tag, index or subject keeps once they were first pushed this many days ago. Empty keeps them for ever.",
+          label: t({
+            id: "registry-common.settings.untagged-retention-label",
+            message: "Untagged manifest retention",
+            comment:
+              "Label of the setting for how long manifests that no tag points to are kept.",
+          }),
+          help: t({
+            id: "registry-common.settings.untagged-retention-help",
+            message:
+              "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago. Leave it empty to keep them.",
+            comment:
+              "Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.",
+          }),
           min: 1,
           max: 3650,
           default: null,
@@ -157,12 +363,39 @@ export function settingFields(
   }
 }
 
-const signing = (what: string): SettingField => ({
+const signing = (file: string): SettingField => ({
   key: "signing",
   type: "select",
-  label: "Repository signing",
-  help: `With tenant signing a new ${what} is held back until you upload a signature of it that verifies against a registered key. kurra never signs. None serves it unsigned at once.`,
-  options: opts(["none", "None (default)"], ["tenant", "Tenant signs"]),
+  label: t({
+    id: "registry-common.settings.signing-label",
+    message: "Repository signing",
+    comment: "Label of the setting for how a repository’s index is signed.",
+  }),
+  help: t({
+    id: "registry-common.settings.signing-help",
+    message: `With tenant signing, kurra holds back a new ${file} until you upload a signature of it that verifies against a registered signing key. kurra never signs. With none, it serves the file unsigned at once.`,
+    comment:
+      "Helper text of the repository signing setting. The placeholder is the name of the index file, such as repomd.xml or APKINDEX, or the words Release file.",
+  }),
+  options: opts(
+    [
+      "none",
+      t({
+        id: "registry-common.settings.signing-none",
+        message: "None (default)",
+        comment: "Option of the repository signing setting: no signature.",
+      }),
+    ],
+    [
+      "tenant",
+      t({
+        id: "registry-common.settings.signing-tenant",
+        message: "Signed by your tenant",
+        comment:
+          "Option of the repository signing setting: the tenant uploads a signature.",
+      }),
+    ],
+  ),
   default: "none",
 });
 
@@ -186,10 +419,10 @@ export type FieldInput = string | boolean;
 export type IntProblem = "invalid" | "range" | null;
 export function validateInt(v: string, field: SettingField): IntProblem {
   if (field.type !== "int") return null;
-  const t = v.trim();
-  if (!t) return null;
-  if (!/^\d+$/.test(t)) return "invalid";
-  const n = Number(t);
+  const trimmed = v.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) return "invalid";
+  const n = Number(trimmed);
   return n < field.min || n > field.max ? "range" : null;
 }
 
@@ -211,8 +444,8 @@ export function mergeSettings(
     if (input === before) continue;
     changed = true;
     if (f.type === "int") {
-      const t = String(input).trim();
-      if (t) next[f.key] = Number(t);
+      const trimmed = String(input).trim();
+      if (trimmed) next[f.key] = Number(trimmed);
       else delete next[f.key];
     } else next[f.key] = input;
   }

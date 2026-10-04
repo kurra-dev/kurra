@@ -12,7 +12,7 @@ import {
   lodashPackages,
   recent,
 } from "./command-palette.fixtures";
-import { commandPaletteMessages } from "./command-palette.messages";
+import { useCommandPaletteMessages } from "./command-palette.messages";
 import { PaletteSurface } from "./command-palette";
 import { CommandPalette, COMMAND_PALETTE_SHORTCUTS } from "./index";
 import type { CommandPackage } from "./command-palette.types";
@@ -24,7 +24,8 @@ const dest = (id: string) => destinations.find((d) => d.id === id)!;
 type Static = {
   query: string;
   groups: Parameters<typeof buildEntries>[0];
-  search?: Parameters<typeof buildEntries>[1];
+  /** The typed text of the "Search packages for" row, which this scaffold words and links itself. */
+  searchFor?: string;
   value: string;
   status?: PackagesStatus;
   pending?: boolean;
@@ -44,7 +45,17 @@ function Stage({ children }: { children: ReactNode }) {
 }
 
 function StaticPalette(props: Static) {
-  const entries = buildEntries(props.groups, props.search ?? null);
+  const commandPaletteMessages = useCommandPaletteMessages();
+  const entries = buildEntries(
+    props.groups,
+    props.searchFor
+      ? {
+          label: commandPaletteMessages.searchPackagesFor(props.searchFor),
+          href: `/search?q=${props.searchFor}`,
+          context: commandPaletteMessages.searchContext,
+        }
+      : null,
+  );
   return (
     <Stage>
       <PaletteSurface aria-label={commandPaletteMessages.dialogLabel}>
@@ -190,11 +201,7 @@ export const states = defineStates([
       <StaticPalette
         query="lodash"
         groups={empty}
-        search={{
-          label: commandPaletteMessages.searchPackagesFor("lodash"),
-          href: "/search?q=lodash",
-          context: commandPaletteMessages.searchContext,
-        }}
+        searchFor="lodash"
         value="search"
         status="loading"
         pending

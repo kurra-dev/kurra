@@ -4,7 +4,7 @@ import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { areaPath, linePath, round1 } from "./chart-container.geometry";
-import { chartMessages } from "./chart-container.messages";
+import { useChartMessages } from "./chart-container.messages";
 import { defaultFormatValue } from "./chart-container.format";
 import type { SparklineProps } from "./chart-container.types";
 
@@ -38,7 +38,8 @@ export function Sparkline({
     }
   }, []);
 
-  const label = (messages?.sparklineLabel ?? chartMessages.sparklineLabel)({
+  const defaults = useChartMessages();
+  const label = (messages?.sparklineLabel ?? defaults.sparklineLabel)({
     min: formatValue(Math.min(...values)),
     max: formatValue(Math.max(...values)),
     latest: formatValue(values[values.length - 1] ?? 0),

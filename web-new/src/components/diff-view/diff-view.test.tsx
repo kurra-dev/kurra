@@ -1,12 +1,14 @@
-import { createRef } from "react";
+import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { renderHook, screen, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { mockResizeObserver } from "@/test/resize-observer";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { DiffView, diffViewMessages, type DiffLine } from "./index";
+import { DiffView, useDiffViewMessages, type DiffLine } from "./index";
 import { buildRows, squares } from "./diff-view.logic";
 import {
   changes,
@@ -372,8 +374,8 @@ describe("V8 DIF-08 inherited comparison", () => {
         lines={packageLines}
       />,
     );
-    expect(screen.getByText("Inherited from Organization")).toBeInTheDocument();
-    expect(screen.getByText("Tenant override")).toBeInTheDocument();
+    expect(screen.getByText("Inherited from organization")).toBeInTheDocument();
+    expect(screen.getByText("Set for tenant")).toBeInTheDocument();
   });
   it("V8 DIF-08 [unit] version labels show for a version comparison", () => {
     renderWithProviders(
@@ -461,7 +463,7 @@ describe("V10 CC-43 status", () => {
       />,
     );
     expect(screen.getByText("Could not load the diff.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
   it("V10 CC-43 [unit] structured rows say updated, added and removed", () => {
@@ -586,9 +588,55 @@ describe("DIF-06 tier", () => {
 
 describe("messages", () => {
   it("the default copy matches the contract", () => {
-    expect(diffViewMessages.showUnchanged(20)).toBe("Show 20 unchanged lines");
-    expect(diffViewMessages.diffstat(12, 4)).toBe("+12 -4");
-    expect(diffViewMessages.inheritedLabel).toBe("Inherited from Organization");
-    expect(diffViewMessages.overrideLabel).toBe("Tenant override");
+    const { result } = renderHook(() => useDiffViewMessages(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <AppProviders>{children}</AppProviders>
+      ),
+    });
+    expect(result.current.showUnchanged(20)).toBe("Show 20 unchanged lines");
+    expect(result.current.showUnchanged(1)).toBe("Show 1 unchanged line");
+    expect(result.current.diffstat(12, 4)).toBe("+12 -4");
+    expect(result.current.inheritedLabel).toBe("Inherited from organization");
+    expect(result.current.overrideLabel).toBe("Set for tenant");
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <DiffView
+          aria-label="x"
+          comparison="inherited"
+          lines={packageLines}
+          stat="always"
+        />
+        <DiffView
+          aria-label="y"
+          lines={identicalLines}
+          oldLabel="4.17.21"
+          newLabel="4.17.22"
+        />
+        <DiffView
+          aria-label="z"
+          status="error"
+          lines={[]}
+          error={{ message: "Could not load the diff.", onRetry: () => {} }}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "x",
+          "y",
+          "z",
+          "Could not load the diff.",
+          // Fixture file contents, shown verbatim.
+          /^\s*[{}"@]|^@@|^\s*"?[A-Za-z]+"?:/,
+          "Error:",
+        ],
+      }),
+    ).toEqual([]);
   });
 });

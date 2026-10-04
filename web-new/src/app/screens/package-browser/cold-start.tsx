@@ -12,7 +12,7 @@ import {
 import { useRegistries } from "../../lib/queries/registries";
 import { buildClients } from "./clients";
 import { coldStartLinks } from "./links";
-import { coldStartMessages } from "./package-browser.messages";
+import { useColdStartMessages } from "./package-browser.messages";
 
 const go = (href: string) => () => window.location.assign(href);
 
@@ -30,6 +30,7 @@ export function UnselectedPane({
   tenantName: string;
   permissions: readonly string[];
 }) {
+  const coldStartMessages = useColdStartMessages();
   const can = (permission: string) => permissions.includes(permission);
   const cached = useHasCachedArtifacts(tenantID);
   // Every tenant starts with default mirrors of the public registries, so this step is usually done already.

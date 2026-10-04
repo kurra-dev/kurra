@@ -13,13 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   SECRET_MASK_LENGTH,
   SECRET_REVEAL_TIMEOUT_MS,
   SecretInput,
-  secretInputMessages,
   type SecretInputProps,
 } from "./index";
 
@@ -68,7 +68,7 @@ const entry = (props: Partial<SecretInputProps> = {}) => (
 );
 const input = () => screen.getByLabelText(NAME) as HTMLInputElement;
 const toggle = () =>
-  screen.getByRole("button", { name: /^(Show|Hide) credential$/ });
+  screen.getByRole("button", { name: /^(Show|Hide) value$/ });
 const AGO = new Date(Date.now() - 3 * 86_400_000).toISOString();
 const stored = (props: Record<string, unknown> = {}) => (
   <SecretInput
@@ -168,7 +168,7 @@ describe("secret-input", () => {
     const fresh = renderWithProviders(entry());
     expect(screen.queryByRole("button", { name: /credential/ })).toBeNull();
     await fresh.user.type(input(), FIXTURE);
-    expect(toggle()).toHaveAccessibleName("Show credential");
+    expect(toggle()).toHaveAccessibleName("Show value");
     fresh.unmount();
 
     renderWithProviders(entry({ value: FIXTURE }));
@@ -188,7 +188,7 @@ describe("secret-input", () => {
     )!;
     expect(visible).toHaveClass("invisible");
     await user.click(t);
-    expect(toggle()).toHaveAccessibleName("Hide credential");
+    expect(toggle()).toHaveAccessibleName("Hide value");
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
     expect(input()).toHaveAttribute("type", "text");
     expect(visible).not.toHaveClass("invisible");
@@ -199,9 +199,7 @@ describe("secret-input", () => {
     await user.tab();
     expect(toggle()).toHaveFocus();
     await user.tab();
-    expect(
-      screen.getByRole("button", { name: "Clear credential" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Clear value" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(input()).toHaveValue("");
     expect(input()).toHaveFocus();
@@ -272,7 +270,9 @@ describe("secret-input", () => {
     const notice = container.querySelector(
       '[data-slot="secret-input-notice"]',
     )!;
-    expect(notice).toHaveTextContent(secretInputMessages.onceOnlyNotice);
+    expect(notice).toHaveTextContent(
+      "Copy this token now. kurra won’t show it again.",
+    );
     expect(box.getAttribute("aria-describedby")).toContain(notice.id);
     expect(screen.getByRole("button", { name: "Copy token" })).toBeVisible();
     unmount();
@@ -298,14 +298,14 @@ describe("secret-input", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("V8 SEC-10 [unit]: stored shows Set, a relative time in a time element with an absolute tooltip, and Replace", async () => {
+  it("V8 SEC-10 [unit]: stored shows Stored, a relative time in a time element with an absolute tooltip, and Replace", async () => {
     const { container, user } = renderWithProviders(stored());
-    expect(screen.getByText("Set")).toBeVisible();
+    expect(screen.getByText("Stored")).toBeVisible();
     const time = container.querySelector("time")!;
     expect(time).toHaveAttribute("datetime", AGO);
     expect(time).toHaveTextContent("Updated 3 days ago");
     expect(
-      screen.getByRole("button", { name: "Replace credential" }),
+      screen.getByRole("button", { name: "Replace value" }),
     ).toHaveTextContent("Replace");
     await user.hover(time);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(/^\d{4}-/);
@@ -465,7 +465,7 @@ describe("secret-input", () => {
       "Requires credentials:write",
     );
     rerender(stored({ unavailable: { reason: "Requires credentials:write" } }));
-    const replace = screen.getByRole("button", { name: "Replace credential" });
+    const replace = screen.getByRole("button", { name: "Replace value" });
     expect(replace).toHaveAttribute("aria-disabled", "true");
     await user.click(replace);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -601,5 +601,40 @@ describe("secret-input", () => {
       expect(text, file).not.toMatch(/document\.title/);
       expect(text, file).not.toMatch(/localStorage|sessionStorage/);
     }
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container, user } = renderWithProviders(
+      <>
+        <SecretInput aria-label="Fixture entry" defaultValue="" />
+        <SecretInput
+          variant="stored"
+          aria-label="Fixture stored"
+          updatedAt={AGO}
+        />
+        <SecretInput
+          variant="created-once"
+          aria-label="Fixture token"
+          value={TOKEN}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("button");
+    await user.type(screen.getByLabelText("Fixture entry"), "x");
+    await user.click(screen.getAllByRole("button")[0] as HTMLElement);
+    expect(
+      untranslatedText(container, {
+        // "Copy" and "Copied" come from the copy control, which has its own catalog entries.
+        allow: [
+          "Fixture entry",
+          "Fixture stored",
+          "Fixture token",
+          TOKEN,
+          "Copy",
+          "Copied",
+        ],
+      }),
+    ).toEqual([]);
   });
 });

@@ -28,7 +28,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { inlineEditMessages } from "./inline-edit.messages";
+import { useInlineEditMessages } from "./inline-edit.messages";
 import type {
   InlineEditProps,
   InlineEditProviderProps,
@@ -86,7 +86,7 @@ export function InlineEdit({
   inputRef,
   ...rest
 }: InlineEditProps) {
-  const messages = { ...inlineEditMessages, ...messagesProp };
+  const messages = { ...useInlineEditMessages(), ...messagesProp };
   const announce = useAnnounce();
   const scope = useContext(ScopeContext);
   const errorId = useId();
@@ -97,6 +97,7 @@ export function InlineEdit({
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "InlineEdit value",
   });
   const [editing, setEditing] = useControllableState<boolean>({
@@ -104,6 +105,7 @@ export function InlineEdit({
     defaultValue: defaultEditing,
     fallback: false,
     onChange: onEditingChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "InlineEdit editing",
   });
 

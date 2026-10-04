@@ -33,7 +33,10 @@ import {
   plotHeight,
   type Density,
 } from "./chart-container.geometry";
-import { chartMessages, type ChartMessages } from "./chart-container.messages";
+import {
+  useChartMessages,
+  type ChartMessages,
+} from "./chart-container.messages";
 import { buildPlot } from "./chart-container.plot";
 import { MAX_SERIES, SERIES_LOOKS } from "./chart-container.series";
 import { StackKey, StackRows } from "./chart-container.stack";
@@ -84,7 +87,7 @@ export function ChartContainer(props: ChartContainerProps) {
     ...rest
   } = props as ChartContainerProps & { "aria-label"?: string };
 
-  const messages: ChartMessages = { ...chartMessages, ...messagesProp };
+  const messages: ChartMessages = { ...useChartMessages(), ...messagesProp };
   const orientation = orientationProp ?? "vertical";
   const stacked = variant === "stacked-bars";
   const isLine = variant === "line" || variant === "area";
@@ -116,6 +119,7 @@ export function ChartContainer(props: ChartContainerProps) {
     defaultValue: defaultHiddenSeries,
     fallback: EMPTY,
     onChange: onHiddenSeriesChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "ChartContainer hiddenSeries",
   });
   const [tableOpen, setTableOpen] = useControllableState<boolean>({
@@ -123,6 +127,7 @@ export function ChartContainer(props: ChartContainerProps) {
     defaultValue: defaultTableOpen,
     fallback: initialTable.current,
     onChange: onTableOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "ChartContainer tableOpen",
   });
 
@@ -437,7 +442,7 @@ export function ChartContainer(props: ChartContainerProps) {
         className="m-0 mt-2 text-small text-fg-muted"
       >
         {caption}
-        {partial && ready ? ` ${messages.partialNote}.` : null}
+        {partial && ready ? ` ${messages.partialNote}` : null}
       </p>
 
       {altTable && (

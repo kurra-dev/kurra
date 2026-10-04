@@ -6,7 +6,6 @@ import {
   displayVersion,
   distinctVersions,
   formatBytes,
-  goFileRole,
   groupKey,
   imageSize,
   installCommand,
@@ -118,8 +117,6 @@ describe("filename parsing", () => {
     expect(mavenClassifier("a/gson-2.10.1-javadoc.jar")).toBe("javadoc");
     expect(mavenClassifier("a/gson-2.10.1.pom")).toBe("pom");
     expect(mavenClassifier("a/gson-2.10.1.jar")).toBe("none");
-    expect(goFileRole("mod")).toBe("go.mod contents");
-    expect(goFileRole("other")).toBe("other");
   });
 });
 

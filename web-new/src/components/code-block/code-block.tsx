@@ -21,7 +21,7 @@ import {
   tokenizeCode,
   type CodeToken,
 } from "./code-block.highlight";
-import { codeBlockMessages, NBSP } from "./code-block.messages";
+import { useCodeBlockMessages, NBSP } from "./code-block.messages";
 import type {
   CodeBlockMessages,
   CodeBlockProps,
@@ -313,7 +313,10 @@ export function CodeBlock(props: CodeBlockProps) {
     ref,
     ...rest
   } = props;
-  const messages: CodeBlockMessages = { ...codeBlockMessages, ...overrides };
+  const messages: CodeBlockMessages = {
+    ...useCodeBlockMessages(),
+    ...overrides,
+  };
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
 
@@ -329,6 +332,7 @@ export function CodeBlock(props: CodeBlockProps) {
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(max-width: 640px)").matches,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "CodeBlock wrap",
     onChange: (next) => {
       if (variant !== "inline") b.onWrapChange?.(next);
@@ -338,6 +342,7 @@ export function CodeBlock(props: CodeBlockProps) {
     value: variant === "tabbed" ? t.value : undefined,
     defaultValue: variant === "tabbed" ? t.defaultValue : undefined,
     fallback: tabs?.[0]?.id ?? null,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "CodeBlock tab",
     onChange: (next) => {
       if (variant === "tabbed") t.onValueChange?.(next);

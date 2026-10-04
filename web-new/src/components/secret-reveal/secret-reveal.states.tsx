@@ -39,9 +39,9 @@ export const snippets: SecretSnippet[] = [
   },
   {
     ecosystem: "oci",
-    label: "OCI (Docker)",
+    label: "Docker",
     language: "shell",
-    code: `# OCI (Docker)\necho "$KURRA_TOKEN" | docker login ${HOST} -u token --password-stdin\ndocker pull ${HOST}/library/nginx:1.27`,
+    code: `# Docker\necho "$KURRA_TOKEN" | docker login ${HOST} -u token --password-stdin\ndocker pull ${HOST}/library/nginx:1.27`,
   },
   {
     ecosystem: "terraform",

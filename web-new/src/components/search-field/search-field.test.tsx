@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 const modalCount = vi.hoisted(() => ({ value: 0 }));
@@ -452,5 +453,21 @@ describe("SearchHighlight", () => {
       container.querySelectorAll("p")[1]?.querySelector("mark"),
     ).toBeNull();
     expect(container.querySelectorAll("p")[1]).toHaveTextContent("plain");
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      withKbd(
+        <>
+          <SearchField aria-label="Fixture field" defaultQuery="lodash" />
+          <SearchTrigger />
+        </>,
+      ),
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("search");
+    expect(untranslatedText(container, { allow: ["Fixture field"] })).toEqual(
+      [],
+    );
   });
 });

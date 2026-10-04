@@ -10,7 +10,7 @@ export {
   requiresTypedName,
   resolveConfirmMode,
 } from "./confirm-dialog.logic";
-export { confirmDialogMessages } from "./confirm-dialog.messages";
+export { useConfirmDialogMessages } from "./confirm-dialog.messages";
 export type { ConfirmDialogMessages } from "./confirm-dialog.messages";
 export type {
   ConfirmDialogProps,

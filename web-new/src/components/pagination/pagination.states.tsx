@@ -48,7 +48,7 @@ function Alert() {
     >
       <Icon name="error" size={16} />
       Couldn&apos;t load the next page. Try again.
-      <Button className="ml-auto min-w-0">Retry</Button>
+      <Button className="ml-auto min-w-0">Try again</Button>
     </div>
   );
 }

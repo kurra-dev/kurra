@@ -32,7 +32,7 @@ export const states = defineStates([
           Advisories <CountBadge count={3} />
         </span>
         <span className={tab}>
-          Licenses <CountBadge count={0} />
+          Package licenses <CountBadge count={0} />
         </span>
         <span className={tab}>
           Activity <CountBadge count={1204} />

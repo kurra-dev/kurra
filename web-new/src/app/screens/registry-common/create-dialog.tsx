@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@/components/select";
 import { TextInput } from "@/components/text-input";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useCreateRegistry } from "../../lib/queries/registries";
 import type {
   CreateRegistryInput,
@@ -26,7 +28,8 @@ import type {
   UpstreamCredential,
 } from "../../lib/types-registries";
 import { CHOICES, choiceById } from "./choices";
-import { createMessages as m, copyFor } from "./create-copy";
+import { copyFor, useCreateMessages } from "./create-copy";
+import { useRegistryCommonMessages } from "./registry-common.messages";
 import {
   addressingFor,
   credentialLabel,
@@ -81,16 +84,16 @@ export function CreateRegistryDialog({
   onCreated,
 }: CreateRegistryDialogProps) {
   const create = useCreateRegistry(tenantId);
-  const copy = copyFor(kind);
+  const m = useCreateMessages();
+  const common = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
+  const copy = copyFor(m, kind);
   const selected = choiceById(choice) ?? CHOICES[0]!;
   const addressing = addressingFor(selected.ecosystem, selected.settings);
   const [slug, setSlug] = useState("");
   const created = useRef<Registry | null>(null);
   const mirror = kind === "mirror";
-  const urlHint =
-    addressing === "hostname"
-      ? `https://${slug || "<slug>"}.<registry base domain>`
-      : `/${selected.ecosystem}/${slug || "<slug>"}/`;
+  const urlHint = m.addressHint(addressing, selected.ecosystem, slug);
 
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
@@ -142,7 +145,10 @@ export function CreateRegistryDialog({
     } catch (error) {
       return {
         ok: false,
-        error: serverError(error, copy.failed, allowlistHref),
+        error: serverError(error, copy.failed, allowlistHref, {
+          m,
+          reasonOf: (e) => describe(e).reason,
+        }),
       };
     }
   };
@@ -157,7 +163,7 @@ export function CreateRegistryDialog({
       }}
       title={copy.title}
       description={copy.description}
-      scope={<Chip>{m.scope(tenantName)}</Chip>}
+      scope={<Chip>{common.scope(tenantName)}</Chip>}
       fieldCount={mirror ? 5 : 4}
       submitLabel={copy.submit}
       validate={validate}
@@ -240,7 +246,15 @@ export function CreateRegistryDialog({
             </Select>
             <FieldDescription>
               {credentials === undefined ? (
-                m.credentialHidden
+                <Trans
+                  id="registry-common.create.credential-hidden"
+                  comment="Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written."
+                >
+                  Listing upstream credentials requires the{" "}
+                  <code className="text-mono">credentials:read</code>{" "}
+                  permission. Add the mirror now and attach an upstream
+                  credential later, or ask an admin.
+                </Trans>
               ) : (
                 <>
                   {m.credentialDescription}{" "}

@@ -29,9 +29,9 @@ const menubox = `${panel} relative p-4 min-h-[calc(var(--control-h)+132px)]`;
 
 const items = (
   <>
-    <DropdownMenuItem>Approve with reason</DropdownMenuItem>
-    <DropdownMenuItem>Approve until date</DropdownMenuItem>
-    <DropdownMenuItem>Approve in all tenants</DropdownMenuItem>
+    <DropdownMenuItem>Allow with a reason</DropdownMenuItem>
+    <DropdownMenuItem>Allow this version only</DropdownMenuItem>
+    <DropdownMenuItem>Allow every version</DropdownMenuItem>
   </>
 );
 
@@ -53,7 +53,7 @@ function Approve({
 }) {
   return (
     <SplitButton
-      aria-label="Approve version"
+      aria-label="Allow version"
       variant={variant}
       disabled={disabled}
       unavailable={unavailable}
@@ -63,10 +63,10 @@ function Approve({
         loading={loading}
         {...(target === "main" ? { "data-visual-target": "" } : {})}
       >
-        {loading ? "Approving version" : "Approve version"}
+        {loading ? "Allowing version" : "Allow version"}
       </SplitButtonMain>
       <SplitButtonMenu
-        menuLabel="More approve options"
+        menuLabel="More allow options"
         {...(open ? { open: true, onOpenChange: () => {} } : {})}
       >
         {items}
@@ -201,19 +201,19 @@ export const states = defineStates([
       <div className="w-[100cqw]">
         <SplitButton
           variant="primary"
-          aria-label="Approve version"
+          aria-label="Allow version"
           className="@max-cq-sm/vp:w-full"
         >
           <SplitButtonMain
             leading={<Icon name="check" size={16} />}
             className="@max-cq-sm/vp:flex-1"
           >
-            Approve version
+            Allow version
           </SplitButtonMain>
-          <SplitButtonMenu menuLabel="More approve options">
+          <SplitButtonMenu menuLabel="More allow options">
             {items}
-            <DropdownMenuItem>Approve for 30 days</DropdownMenuItem>
-            <DropdownMenuItem>Approve in staging</DropdownMenuItem>
+            <DropdownMenuItem>Allow in this tenant only</DropdownMenuItem>
+            <DropdownMenuItem>Allow and add a reason</DropdownMenuItem>
           </SplitButtonMenu>
         </SplitButton>
       </div>
@@ -225,10 +225,10 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <div className="flex w-[600px] justify-end">
-        <SplitButton aria-label="Approve version">
-          <SplitButtonMain>Approve version</SplitButtonMain>
+        <SplitButton aria-label="Allow version">
+          <SplitButtonMain>Allow version</SplitButtonMain>
           <SplitButtonMenu
-            menuLabel="More approve options"
+            menuLabel="More allow options"
             contentProps={{ align: "end" }}
           >
             {items}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
@@ -144,6 +145,7 @@ function renderPage(
   me: Me = admin,
   start: MirrorsSearch = {},
   spies: Spies = {},
+  locale?: string,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -152,7 +154,7 @@ function renderPage(
     <QueryClientProvider client={client}>
       <Harness me={me} start={start} spies={spies} />
     </QueryClientProvider>,
-    { toast: true },
+    { toast: true, ...(locale ? { locale } : {}) },
   );
 }
 
@@ -268,7 +270,9 @@ describe("Mirrors: list", () => {
       false,
     );
     expect(
-      within(t).getAllByText("Requires credentials:read").length,
+      within(t).getAllByText(
+        "Showing the upstream credential needs the credentials:read permission.",
+      ).length,
     ).toBeGreaterThan(0);
   });
 
@@ -332,7 +336,7 @@ describe("Mirrors: search and filters", () => {
     renderPage(admin, { eco: "docker" });
     await waitFor(async () => expect(await rowNames()).toEqual(["Docker Hub"]));
     expect(
-      screen.getAllByText("Ecosystem: OCI (Docker)").length,
+      screen.getAllByText("Ecosystem: Docker").length,
     ).toBeGreaterThan(0);
   });
 
@@ -347,7 +351,7 @@ describe("Mirrors: search and filters", () => {
     ).toBeGreaterThan(0);
     expect(urls(fn).some((u) => u.includes("state=removed"))).toBe(true);
     expect(urls(fn).some((u) => u.includes("state=active"))).toBe(false);
-    expect(screen.getAllByText("Show: Removed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Status: Removed").length).toBeGreaterThan(0);
   });
 
   it("merges several states and marks a purged mirror as gone", async () => {
@@ -363,7 +367,7 @@ describe("Mirrors: search and filters", () => {
       ]),
     );
     expect(
-      within(rowOf(t, "Gone crates")).getAllByText(/cannot be restored/).length,
+      within(rowOf(t, "Gone crates")).getAllByText(/can’t be restored/).length,
     ).toBeGreaterThan(0);
   });
 
@@ -371,7 +375,7 @@ describe("Mirrors: search and filters", () => {
     stubRegistriesApi(world());
     renderPage(admin, { q: "zzz" });
     expect(
-      await screen.findByText("No mirrors match these filters"),
+      await screen.findByText("No mirrors match your filters"),
     ).toBeInTheDocument();
   });
 });
@@ -390,7 +394,10 @@ describe("Mirrors: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can't view mirrors"),
+      await screen.findByText("You can’t view mirrors"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/requires the upstreams:read permission/),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
   });
@@ -399,7 +406,7 @@ describe("Mirrors: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 403 } }));
     renderPage();
     expect(
-      await screen.findByText("You can't view mirrors"),
+      await screen.findByText("You can’t view mirrors"),
     ).toBeInTheDocument();
   });
 
@@ -407,17 +414,19 @@ describe("Mirrors: states", () => {
     stubRegistriesApi(world({ listStatus: { active: 500 } }));
     const first = renderPage();
     expect(
-      await screen.findByText("Couldn't load the mirrors.", undefined, {
+      await screen.findByText(/^Couldn’t load mirrors\. /, undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Try again$/ }),
+    ).toBeInTheDocument();
     first.unmount();
 
     stubRegistriesApi(world({ listStatus: { removed: 500 } }));
     renderPage(admin, { state: "active,removed" });
     expect(
-      await screen.findByText("Couldn't load the Removed mirrors.", undefined, {
+      await screen.findByText("Couldn’t load the Removed mirrors.", undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
@@ -467,7 +476,7 @@ describe("Mirrors: add", () => {
     const { user } = renderPage(admin, {}, { search: spy });
     const dialog = await openAdd(user);
     expect(
-      within(dialog).getByText(/Clients will use \/npm\/<slug>\//),
+      within(dialog).getByText(/Clients use \/npm\/<slug>\//),
     ).toBeInTheDocument();
     await fill(
       user,
@@ -507,7 +516,7 @@ describe("Mirrors: add", () => {
     const dialog = await openAdd(user);
     await fill(user, dialog, "mine", "https://npm.corp.example");
     await user.click(
-      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+      within(dialog).getByRole("combobox", { name: /^Upstream credential/ }),
     );
     await user.click(
       await screen.findByRole("option", { name: "ghcr-token (Bearer)" }),
@@ -533,12 +542,10 @@ describe("Mirrors: add", () => {
     await user.click(
       within(dialog).getByRole("combobox", { name: /^Ecosystem/ }),
     );
-    await user.click(
-      await screen.findByRole("option", { name: "Docker / OCI" }),
-    );
+    await user.click(await screen.findByRole("option", { name: "Docker" }));
     await fill(user, dialog, "quay", "https://quay.io");
     expect(
-      within(dialog).getByText(/https:\/\/quay\.<registry base domain>/),
+      within(dialog).getByText(/https:\/\/quay\.<base domain>/),
     ).toBeInTheDocument();
     await submit(user, dialog);
     await waitFor(() =>
@@ -577,7 +584,7 @@ describe("Mirrors: add", () => {
       await within(dialog).findByText(/lowercase letters, digits and hyphens/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/no username or password/),
+      within(dialog).getByText(/without a username or password/),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/^Slug/)).toHaveAttribute(
       "aria-invalid",
@@ -593,7 +600,7 @@ describe("Mirrors: add", () => {
     await fill(user, dialog, "registry", "https://quay.io");
     await submit(user, dialog);
     expect(
-      await within(dialog).findByText(/reserved by the platform/),
+      await within(dialog).findByText(/kurra reserves that slug/),
     ).toBeInTheDocument();
     expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
   });
@@ -622,7 +629,7 @@ describe("Mirrors: add", () => {
     await fill(user, dialog, "internal", "http://10.0.0.5:4873");
     await submit(user, dialog);
     expect(
-      await within(dialog).findByText(/only fetches from public addresses/),
+      await within(dialog).findByText(/can only reach public addresses/),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/^Upstream URL/)).toHaveAttribute(
       "aria-invalid",
@@ -630,7 +637,7 @@ describe("Mirrors: add", () => {
     );
     expect(
       within(dialog).getByRole("link", {
-        name: /Allow a private network in organization settings/,
+        name: "Manage the network allowlist",
       }),
     ).toHaveAttribute("href", "/dashboard/organization/settings");
     // The dialog stays open with what was typed.
@@ -656,11 +663,13 @@ describe("Mirrors: add", () => {
     await submit(user, dialog);
     expect(
       await within(dialog).findByText(
-        /private-network allowlist \(Enterprise\)/,
+        /add the range to the network allowlist, which requires the Enterprise plan/,
       ),
     ).toBeInTheDocument();
     expect(
-      within(dialog).queryByRole("link", { name: /Allow a private network/ }),
+      within(dialog).queryByRole("link", {
+        name: "Manage the network allowlist",
+      }),
     ).toBeNull();
   });
 
@@ -681,7 +690,7 @@ describe("Mirrors: add", () => {
     await fill(first.user, dialog, "debian", "https://deb.example.com");
     await submit(first.user, dialog);
     expect(
-      await within(dialog).findByText(/Slugs are never reused/),
+      await within(dialog).findByText(/kurra never reuses one/),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -714,7 +723,7 @@ describe("Mirrors: add", () => {
       await within(dialog).findByText(/no registry base domain configured/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/That credential no longer exists/),
+      within(dialog).getByText(/That upstream credential doesn’t exist/),
     ).toBeInTheDocument();
   });
 
@@ -726,10 +735,10 @@ describe("Mirrors: add", () => {
     });
     const dialog = await openAdd(user);
     expect(
-      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+      within(dialog).getByRole("combobox", { name: /^Upstream credential/ }),
     ).toBeDisabled();
     expect(
-      within(dialog).getByText(/needs credentials:read/),
+      within(dialog).getByText(/Listing upstream credentials requires the/),
     ).toBeInTheDocument();
   });
 });
@@ -748,10 +757,12 @@ describe("Mirrors: detail drawer", () => {
       expect(drawer).toHaveTextContent("hub-login (Basic, ci-bot)"),
     );
     expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
-    expect(drawer).toHaveTextContent("Fixed and never reused");
+    expect(drawer).toHaveTextContent(
+      "You can’t change it, and kurra never reuses it.",
+    );
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(
-      within(drawer).getByRole("link", { name: "Manage credentials" }),
+      within(drawer).getByRole("link", { name: "Manage upstream credential" }),
     ).toHaveAttribute("href", "/dashboard/registry/credentials?credential=cr1");
     // The snippet points a client at the mirror, with a placeholder, never a token.
     expect(
@@ -766,7 +777,7 @@ describe("Mirrors: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
-    expect(drawer).toHaveTextContent("No credential is set");
+    expect(drawer).toHaveTextContent("No upstream credential is set");
     expect(drawer).toHaveTextContent("https://deb.debian.org/debian");
     expect(drawer).toHaveTextContent("/apt/debian/");
   });
@@ -797,7 +808,7 @@ describe("Mirrors: detail drawer", () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { mirror: "old", state: "removed" });
     const drawer = await screen.findByRole("dialog", { name: "Old index" });
-    expect(drawer).toHaveTextContent("removed and doesn't serve");
+    expect(drawer).toHaveTextContent("removed and no longer serves clients");
     expect(drawer).toHaveTextContent("28 more days");
     expect(
       within(drawer).getAllByRole("button", { name: "Restore mirror" }).length,
@@ -817,7 +828,7 @@ describe("Mirrors: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { mirror: "gone-for-good" });
     expect(
-      await screen.findByText("That mirror doesn't exist"),
+      await screen.findByText("Couldn’t find that mirror"),
     ).toBeInTheDocument();
   });
 });
@@ -830,7 +841,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     const { user } = renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     const list = await within(drawer).findByRole("list", {
-      name: "Allowed ranges",
+      name: "Client IP ranges",
     });
     expect(list).toHaveTextContent("10.0.0.0/8");
     await user.type(
@@ -843,9 +854,7 @@ describe("Mirrors: allowlist in the drawer", () => {
         calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
       ).toEqual([{ cidr: "192.168.0.0/16" }]),
     );
-    expect(
-      await screen.findByText("Allowed 192.168.0.0/16"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Added 192.168.0.0/16")).toBeInTheDocument();
     await user.click(
       await within(drawer).findByRole("button", { name: "Remove 10.0.0.0/8" }),
     );
@@ -865,7 +874,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     const { user } = renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      await within(drawer).findByText(/No ranges: every address/),
+      await within(drawer).findByText(/No ranges yet/),
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(/lock out your own address/),
@@ -873,19 +882,23 @@ describe("Mirrors: allowlist in the drawer", () => {
     await user.type(within(drawer).getByLabelText(/^CIDR range/), "not-a-cidr");
     await user.click(within(drawer).getByRole("button", { name: "Add range" }));
     expect(
-      await within(drawer).findByText("Enter a CIDR range such as 10.0.0.0/8."),
+      await within(drawer).findByText(
+        "Enter a range in CIDR notation, for example 10.0.0.0/8.",
+      ),
     ).toBeInTheDocument();
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
     ).toEqual([]);
   });
 
-  it("says the edition has no allowlist on a 404, and does not ask without upstream_access:write", async () => {
+  it("says the deployment has no client IP ranges on a 404, and does not ask without upstream_access:write", async () => {
     stubRegistriesApi(world({ allowlistStatus: 404 }));
     const first = renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      await within(drawer).findByText(/part of the enterprise edition/),
+      await within(drawer).findByText(
+        /aren’t available on this kurra deployment/,
+      ),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -896,7 +909,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     );
     const plain = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      within(plain).getByText("Requires upstream_access:write"),
+      within(plain).getByText(/Managing client IP ranges requires the/),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
   });
@@ -908,7 +921,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      await within(drawer).findByText(/stored but not enforced/),
+      await within(drawer).findByText(/saved, but kurra doesn’t enforce them/),
     ).toBeInTheDocument();
   });
 });
@@ -922,14 +935,14 @@ describe("Mirrors: edit", () => {
     });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("combobox", { name: /^Credential/ }),
+        within(dialog).getByRole("combobox", { name: /^Upstream credential/ }),
       ).not.toHaveAttribute("aria-disabled", "true"),
     );
     const name = within(dialog).getByLabelText(/^Name/);
     await user.clear(name);
     await user.type(name, "Hub (prod)");
     await user.click(
-      within(dialog).getByRole("combobox", { name: /^Credential/ }),
+      within(dialog).getByRole("combobox", { name: /^Upstream credential/ }),
     );
     await user.click(
       await screen.findByRole("option", { name: "None (anonymous)" }),
@@ -968,10 +981,12 @@ describe("Mirrors: edit", () => {
     await user.clear(days);
     await user.type(days, "90");
     await user.click(
-      within(dialog).getByRole("combobox", { name: /^Layer fetch mode/ }),
+      within(dialog).getByRole("combobox", { name: /^Fetch mode/ }),
     );
     await user.click(
-      await screen.findByRole("option", { name: "Direct stream" }),
+      await screen.findByRole("option", {
+        name: "Direct (skips scanning and policy)",
+      }),
     );
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
@@ -1019,7 +1034,7 @@ describe("Mirrors: edit", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await within(dialog).findByText(/only fetches from public addresses/),
+      await within(dialog).findByText(/can only reach public addresses/),
     ).toBeInTheDocument();
   });
 
@@ -1062,7 +1077,7 @@ describe("Mirrors: remove, restore and purge", () => {
     expect(dialog).toHaveTextContent("restore it for 30 days");
     expect(dialog).toHaveTextContent("slug hub stays taken");
     expect(dialog).toHaveTextContent("https://hub.registry.test");
-    expect(dialog).not.toHaveTextContent("Name matches");
+    expect(dialog).not.toHaveTextContent("Matches");
     const confirm = within(dialog).getByRole("button", {
       name: "Remove mirror",
     });
@@ -1082,7 +1097,9 @@ describe("Mirrors: remove, restore and purge", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText("Removed Docker Hub. Restorable for 30 days."),
+      await screen.findByText(
+        "Removed Docker Hub. You can restore it for 30 days.",
+      ),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Docker Hub")).toBeNull());
   });
@@ -1097,7 +1114,7 @@ describe("Mirrors: remove, restore and purge", () => {
       within(dialog).getByRole("button", { name: "Remove mirror" }),
     );
     expect(
-      await within(dialog).findByText(/Couldn't remove Debian/),
+      await within(dialog).findByText(/Couldn’t remove Debian/),
     ).toBeInTheDocument();
   });
 
@@ -1115,7 +1132,9 @@ describe("Mirrors: remove, restore and purge", () => {
     );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(
-      await screen.findByText("Removed Debian. Restorable for 30 days."),
+      await screen.findByText(
+        "Removed Debian. You can restore it for 30 days.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -1153,7 +1172,7 @@ describe("Mirrors: remove, restore and purge", () => {
     );
     expect(
       await screen.findByText(
-        /retention period has ended, so it can't be restored/,
+        /Retention has ended, so this registry can’t be restored/,
       ),
     ).toBeInTheDocument();
   });
@@ -1163,7 +1182,7 @@ describe("Mirrors: remove, restore and purge", () => {
     const { user } = renderPage(admin, { state: "removed" });
     await openMenu(user, "Old index", "Purge content");
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("cannot be undone");
+    expect(dialog).toHaveTextContent("You can’t undo this.");
     expect(dialog).toHaveTextContent("slug old-index stays taken");
     await user.type(within(dialog).getByRole("textbox"), "Old index");
     await user.click(
@@ -1217,8 +1236,120 @@ describe("Mirrors: remove, restore and purge", () => {
     );
     expect(
       await within(dialog).findByText(
-        /can't delete a registry's content by prefix/,
+        /can’t delete a registry’s content, so nothing was purged/,
       ),
     ).toBeInTheDocument();
+  });
+});
+
+// Under the pseudo-locale every message is accented, so English left in the page is hardcoded or concatenated.
+describe("Mirrors: pseudo-locale", () => {
+  // Fixture data, not copy: registry names, tenant name, credential names and the server's own warning.
+  const allow = [
+    /^(Public npm|Docker Hub|Debian|Old index|Gone crates|Corp npm)$/,
+    /^Public npm,? /,
+    /^Actions for /,
+    /^hub-login/,
+    /^ghcr-token/,
+    /^platform-team$/,
+    // Ecosystem names, which are proper nouns.
+    /^(npm|PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer|Terraform|Alpine \(apk\)|OCI \(Docker\)|Docker|Helm.*|apt|RPM)$/,
+    // Text that components and screens outside this owner still draw in English.
+    /^(Any|Wrap lines|Wrap|More actions|Warning:|Cancel|No changes to save)$/,
+  ];
+  const render = (me: Me, search: MirrorsSearch) =>
+    renderPage(me, search, {}, "en-XA");
+
+  it("has no untranslated text in the list", async () => {
+    stubRegistriesApi(world());
+    const { container } = render(admin, {});
+    await screen.findByRole("table");
+    await waitFor(() =>
+      expect(within(container).getAllByRole("row")).toHaveLength(4),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the empty and no-permission states", async () => {
+    stubRegistriesApi(world({ registries: [] }));
+    const first = render(admin, {});
+    await waitFor(() =>
+      expect(
+        first.container.querySelector("[data-slot=empty-state]"),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(first.container, { allow })).toEqual([]);
+    first.unmount();
+
+    stubRegistriesApi(world());
+    const second = render(nobody, {});
+    await waitFor(() =>
+      expect(
+        second.container.querySelector("[data-slot=empty-state]"),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(second.container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the details panel", async () => {
+    stubRegistriesApi(
+      world({ allowlist: [{ cidr: "10.0.0.0/8", upstream_id: "hub" }] }),
+    );
+    render(admin, { mirror: "hub" });
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => expect(drawer).toHaveTextContent("hub-login"));
+    await waitFor(() => expect(drawer).toHaveTextContent("10.0.0.0/8"));
+    expect(untranslatedText(drawer, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text for a removed mirror", async () => {
+    stubRegistriesApi(world());
+    render(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => expect(drawer).toHaveTextContent("Old index"));
+    expect(untranslatedText(drawer, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the Add dialog", async () => {
+    stubRegistriesApi(world());
+    render(admin, { new: "docker" });
+    const dialog = await screen.findByRole("dialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the Edit dialog", async () => {
+    stubRegistriesApi(world());
+    render(admin, { edit: "hub" });
+    const dialog = await screen.findByRole("dialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the Remove and Purge dialogs", async () => {
+    stubRegistriesApi(world());
+    const { user } = render(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(
+        drawer.querySelector('button[aria-haspopup="dialog"]'),
+      ).not.toBeNull(),
+    );
+    // The first dialog button in the footer is Remove.
+    await user.click(drawer.querySelector('button[aria-haspopup="dialog"]')!);
+    const confirm = await screen.findByRole("alertdialog");
+    expect(untranslatedText(confirm, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the Purge dialog", async () => {
+    stubRegistriesApi(world());
+    const { user } = render(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(
+        drawer.querySelector('button[aria-haspopup="dialog"]'),
+      ).not.toBeNull(),
+    );
+    await user.click(drawer.querySelector('button[aria-haspopup="dialog"]')!);
+    const confirm = await screen.findByRole("alertdialog");
+    expect(untranslatedText(confirm, { allow })).toEqual([]);
   });
 });

@@ -52,6 +52,7 @@ export function resolveToolbarTier(
 }
 
 /** Dev check for a `tiers` override: ascending widths, starting at 0. */
+/* eslint-disable lingui/no-unlocalized-strings -- developer-facing diagnostics, never shown to people using the console */
 export function validateTiers(tiers: readonly ToolbarTier[]): string | null {
   if (tiers.length === 0) return "Toolbar `tiers` is empty (TLB-14).";
   if (tiers[0]?.minWidth !== 0)

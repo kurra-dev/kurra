@@ -102,6 +102,7 @@ export function ComboboxItem({
   ...rest
 }: ComboboxItemProps) {
   void keywords;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxItem");
   const recent = useContext(RecentContext);
   const cmdkValue = recent ? `recent:${value}` : value;

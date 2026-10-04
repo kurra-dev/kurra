@@ -56,11 +56,11 @@ const verdictMenu = (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <Button trailing="chevron" aria-haspopup="menu">
-        Verdict actions
+        Decision actions
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent>
-      <DropdownMenuItem>Approve version</DropdownMenuItem>
+      <DropdownMenuItem>Allow version</DropdownMenuItem>
       <DropdownMenuItem>Quarantine version</DropdownMenuItem>
       <DropdownMenuItem>Block version</DropdownMenuItem>
     </DropdownMenuContent>
@@ -71,10 +71,10 @@ function Verdicts({ collapse = true }: { collapse?: boolean }) {
   return (
     <ButtonGroup
       variant="attached"
-      aria-label="Verdict actions for lodash-es 4.17.22"
+      aria-label="Decision actions for lodash-es 4.17.22"
       collapse={collapse ? verdictMenu : undefined}
     >
-      <Button leading={<Icon name="check" size={16} />}>Approve version</Button>
+      <Button leading={<Icon name="check" size={16} />}>Allow version</Button>
       <Button leading={<Icon name="clock" size={16} />}>
         Quarantine version
       </Button>

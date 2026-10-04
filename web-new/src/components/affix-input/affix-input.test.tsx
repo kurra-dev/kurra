@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AffixInput } from "./index";
@@ -245,6 +246,26 @@ describe("AffixInput", () => {
     await user.type(input(), "/x");
     await user.click(screen.getByRole("button", { name: "Copy Upstream URL" }));
     expect(write).toHaveBeenCalledWith("registry.npmjs.org/x");
+  });
+
+  it("V5 CC-36: the fallback Copy name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Field>
+        <FieldLabel>Upstream URL</FieldLabel>
+        <AffixInput
+          leading="https://"
+          defaultValue="registry.npmjs.org"
+          copyable
+        />
+      </Field>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button");
+    expect(
+      untranslatedText(container, {
+        allow: ["Upstream URL", "https://", "registry.npmjs.org"],
+      }),
+    ).toEqual([]);
   });
 
   it("V6 AFX-07 [unit]: identifier applies the mono class to the input and the segments", () => {

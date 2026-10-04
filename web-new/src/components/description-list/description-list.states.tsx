@@ -43,14 +43,14 @@ function Sidebar() {
           <DescriptionListItem term="Size">1.4 MB</DescriptionListItem>
         </DescriptionListGroup>
         <DescriptionListGroup label="Policy">
-          <DescriptionListItem term="License">MIT</DescriptionListItem>
+          <DescriptionListItem term="Package license">MIT</DescriptionListItem>
           <DescriptionListItem term="Policy that applied">
             default-block-critical{" "}
             <Chip variant="scoped" label="tenant">
               platform-team
             </Chip>
           </DescriptionListItem>
-          <DescriptionListItem term="Proxy timeout">
+          <DescriptionListItem term="Upstream timeout">
             60 s{" "}
             {/* Scaffold: the specimen draws a plain chip (no lock glyph) and an Override action; both are the consumer's (CHP-05). */}
             <Chip>Inherited from Organization</Chip>{" "}
@@ -171,7 +171,7 @@ export const states = defineStates([
             {DIGEST}
           </DescriptionListItem>
           <DescriptionListItem term="Size">1.4 MB</DescriptionListItem>
-          <DescriptionListItem term="License">MIT</DescriptionListItem>
+          <DescriptionListItem term="Package license">MIT</DescriptionListItem>
         </DescriptionList>
       </div>
     ),
@@ -194,7 +194,7 @@ export const states = defineStates([
         <DescriptionList status="loading">
           <DescriptionListItem term="Upstream">npmjs</DescriptionListItem>
           <DescriptionListItem term="Size">1.4 MB</DescriptionListItem>
-          <DescriptionListItem term="License">MIT</DescriptionListItem>
+          <DescriptionListItem term="Package license">MIT</DescriptionListItem>
         </DescriptionList>
       </div>
     ),
@@ -209,7 +209,7 @@ export const states = defineStates([
         <DescriptionList aria-label="Token">
           <DescriptionListItem term="Prefix" secret={{ prefix: "kt_9f2c" }} />
           <DescriptionListItem
-            term="Proxy timeout"
+            term="Upstream timeout"
             inherited
             help="Applies to every upstream."
           >
@@ -226,7 +226,7 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <div className="w-full min-w-0">
-        <DescriptionList aria-label="Verdict">
+        <DescriptionList aria-label="Decision">
           <DescriptionListItem term="Reason">
             Blocked, fixed in 4.17.21: lodash-es 4.17.20 has a prototype
             pollution advisory (GHSA-35jh-r3h4-6jhm, critical) that the

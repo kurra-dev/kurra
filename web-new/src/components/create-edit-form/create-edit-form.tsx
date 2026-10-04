@@ -72,7 +72,7 @@ import {
   type FormErrors,
 } from "./create-edit-form.logic";
 import {
-  createEditMessages,
+  useCreateEditMessages,
   type CreateEditMessages,
 } from "./create-edit-form.messages";
 
@@ -254,7 +254,11 @@ export function CreateEditCore({
   void _scope;
   const ownBridge = useRef<Bridge | null>(null);
   const bridge = bridgeProp ?? ownBridge;
-  const m = useMemo(() => ({ ...createEditMessages, ...messages }), [messages]);
+  const defaultMessages = useCreateEditMessages();
+  const m = useMemo(
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
+  );
   const formRef = useRef<HTMLFormElement | null>(null);
   const merged = useMergedRef<HTMLFormElement>(formRef, ref);
   const snapshot = useRef("");
@@ -748,6 +752,7 @@ export function CreateEditDialog({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "CreateEditDialog open",
   });
   const bridge = useRef<Bridge | null>(null);

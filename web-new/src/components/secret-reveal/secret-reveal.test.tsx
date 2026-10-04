@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders as render } from "@/test/render";
 
 import {
@@ -18,7 +19,6 @@ import {
   REVEAL_TIMEOUT_MS,
   SecretRevealDialog,
   SecretRevealStep,
-  secretRevealMessages,
   type SecretRevealDismissGuard,
   type SecretRevealStepProps,
   type SecretSnippet,
@@ -171,7 +171,9 @@ describe("secret-reveal", () => {
         messages: {
           oneTimeNotice: () => "Once only. Save it.",
           revealLabel: "Show",
+          revealName: () => "Show token",
           copyLabel: "Duplicate",
+          copyName: () => "Duplicate token",
           acknowledgeLabel: () => "Saved it",
           doneLabel: "Finish",
           clipboardReminder: "Clipboard keeps it.",
@@ -312,7 +314,9 @@ describe("secret-reveal", () => {
     stubClipboard(true);
     await user.click(copy());
     expect(
-      await screen.findByText(secretRevealMessages.copyFailed),
+      await screen.findByText(
+        "Couldn’t copy. Reveal the value and copy it manually.",
+      ),
     ).toBeInTheDocument();
     expect(document.title).not.toContain(REST);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -332,7 +336,7 @@ describe("secret-reveal", () => {
     expect(button).toHaveAttribute("data-unavailable");
     const reason = button.getAttribute("aria-describedby")!;
     expect(document.getElementById(reason)).toHaveTextContent(
-      "Tick the box to enable Done",
+      "Select the checkbox to confirm before closing.",
     );
     await user.click(button);
     expect(onDone).not.toHaveBeenCalled();
@@ -347,7 +351,7 @@ describe("secret-reveal", () => {
   it("V10 OSR-06 [keyboard][unit]: a dismiss attempt unacknowledged moves focus to the checkbox with a warning strip and no second dialog", async () => {
     const guard = makeGuard();
     const { user } = renderWithProviders(step({}, guard));
-    expect(screen.queryByText(/can't be shown again/)).toBeNull();
+    expect(screen.queryByText(/can’t be shown again/)).toBeNull();
     let blocked = false;
     act(() => {
       blocked = guard.ask();
@@ -355,7 +359,7 @@ describe("secret-reveal", () => {
     expect(blocked).toBe(true);
     expect(checkbox()).toHaveFocus();
     const warning = screen.getByText(
-      secretRevealMessages.dismissWarning("token"),
+      "This token can’t be shown again. Select the checkbox to confirm before closing.",
     );
     expect(warning.closest("[data-slot=inline-alert]")).toHaveAttribute(
       "data-tone",
@@ -366,7 +370,7 @@ describe("secret-reveal", () => {
     );
     expect(screen.queryAllByRole("dialog")).toHaveLength(0);
     await user.click(checkbox());
-    expect(screen.queryByText(/can't be shown again/)).toBeNull();
+    expect(screen.queryByText(/can’t be shown again/)).toBeNull();
     let again = true;
     act(() => {
       again = guard.ask();
@@ -400,7 +404,7 @@ describe("secret-reveal", () => {
     await waitFor(() => expect(copy()).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(checkbox()).toHaveFocus();
-    expect(screen.getByText(/can't be shown again/)).toBeInTheDocument();
+    expect(screen.getByText(/can’t be shown again/)).toBeInTheDocument();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(onOpenChange).not.toHaveBeenCalled();
 
@@ -581,7 +585,8 @@ describe("secret-reveal", () => {
   });
 
   it("V18 OSR-02 [unit]: the clipboard reminder renders once under the field for a token and a signing key, is absent without a secret, holds no value and is overridable", () => {
-    const line = secretRevealMessages.clipboardReminder;
+    const line =
+      "A copied secret stays on your clipboard until you copy something else.";
     const token = renderWithProviders(step());
     expect(screen.getAllByText(line)).toHaveLength(1);
     expect(line).not.toContain(REST);
@@ -618,7 +623,7 @@ describe("secret-reveal", () => {
 
   it("OSR-02 [unit]: the reminder sits after the field and before the meta line", () => {
     renderWithProviders(step());
-    const reminder = screen.getByText(secretRevealMessages.clipboardReminder);
+    const reminder = screen.getByText(/stays on your clipboard/);
     const field = document.querySelector("[data-slot=secret-reveal-secret]")!;
     const meta = screen.getByText("ci-platform");
     expect(
@@ -645,7 +650,9 @@ describe("secret-reveal", () => {
     ).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
-      screen.getByText(secretRevealMessages.storedConfirmation),
+      screen.getByText(
+        "kurra stored the upstream credential. It can’t be shown again. To change it, replace it.",
+      ),
     ).toBeInTheDocument();
     expect(done()).not.toHaveAttribute("aria-disabled");
     await user.click(done());
@@ -779,5 +786,30 @@ describe("secret-reveal", () => {
     renderWithProviders(step());
     expect(document.querySelectorAll("dt")).toHaveLength(0);
     expect(screen.getByText(/stays on your clipboard/)).toBeInTheDocument();
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container } = render(step(), { locale: "en-XA" });
+    await screen.findByRole("group");
+    expect(
+      untranslatedText(container, {
+        // Fixture data, and words that belong to the copy control, dialog header and alert (each localized by its own owner).
+        allow: [
+          "Close",
+          "Warning:",
+          "Token created",
+          "Tenant platform-team",
+          "ci-platform",
+          "packages:read",
+          "Expires in 90 days",
+          "kur_9f2c",
+          "Copy",
+          "Copied",
+          /^(npm|PyPI|Go|Cargo|OCI \(Docker\)|Terraform)$/,
+          /^# /,
+          /KURRA_TOKEN/,
+        ],
+      }),
+    ).toEqual([]);
   });
 });

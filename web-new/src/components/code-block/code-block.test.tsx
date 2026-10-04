@@ -4,6 +4,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -192,6 +193,35 @@ describe("V3 CC-36 messages", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mehr" })).toBeTruthy();
   });
+  it("V3 CC-36 [messages] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <CodeBlock label=".npmrc" code={NPMRC} />
+        <CodeBlock
+          label="pip.conf"
+          code=""
+          status="error"
+          error={{ message: "Could not load the snippet", onRetry: () => {} }}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("region");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          ".npmrc",
+          /\.npmrc, /,
+          "pip.conf",
+          "Could not load the snippet",
+          /registry=|_authToken/,
+          // Drawn by the copy control component.
+          "Copy",
+          "Copied",
+        ],
+      }),
+    ).toEqual([]);
+  });
   it("V3 CC-36 [messages] retry label on the error row", () => {
     renderWithProviders(
       <CodeBlock
@@ -309,7 +339,7 @@ describe("V7 CDB-03 Copy is the canonical control", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(screen.getByRole("status").textContent).toBe("Bash copied");
+    expect(screen.getByRole("status").textContent).toBe("Copied bash");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1600);
     });
@@ -366,7 +396,7 @@ describe("V8 CDB-04, CC-43 secret and loading", () => {
       />,
     );
     expect(screen.getByText("Could not load the snippet")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
   it("V8 CDB-04 [unit] a secret is never announced or rendered by Copy of a masked view", () => {

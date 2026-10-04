@@ -9,7 +9,7 @@ import type { AccessibleName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { initialsOf } from "./avatar.initials";
-import { avatarMessages, type AvatarMessages } from "./avatar.messages";
+import { useAvatarMessages, type AvatarMessages } from "./avatar.messages";
 import {
   GLYPH_CLASS,
   HIDE_THIRD,
@@ -77,7 +77,7 @@ export function Avatar(props: AvatarProps) {
     name?: string;
     src?: string;
   };
-  const m = { ...avatarMessages, ...messages };
+  const m = { ...useAvatarMessages(), ...messages };
   const shown = useDelayedFlag(loading);
 
   if (loading) {
@@ -168,8 +168,8 @@ export function AvatarStack({
   ref,
   ...rest
 }: AvatarStackProps) {
-  const m = { ...avatarMessages, ...messages };
-  // "5 reviewers" gives the noun "reviewers" for "Show 4 more reviewers".
+  const m = { ...useAvatarMessages(), ...messages };
+  // "5 members" gives the noun "members" for "Show 4 more members".
   const noun = rest["aria-label"].replace(/^\s*\d+\s*/, "");
   const nameOf = (p: AvatarStackPerson) =>
     p.variant === "machine" ? `${m.machineKind}, ${p.name}` : p.name;

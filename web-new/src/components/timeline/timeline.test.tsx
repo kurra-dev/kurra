@@ -4,9 +4,10 @@ import { act, screen, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Timeline, type TimelineEvent, timelineMessages } from "./index";
+import { Timeline, type TimelineEvent } from "./index";
 import { NOW, specimenEvents } from "./timeline.states";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -23,7 +24,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const NAME = "Verdict changes for lodash-es";
+const NAME = "Decision changes for lodash-es";
 const root = (c: HTMLElement) =>
   c.querySelector<HTMLElement>('[data-slot="timeline"]')!;
 const events = (c: HTMLElement) => [
@@ -213,7 +214,7 @@ describe("V4 TML-02 ordered list, time element, tooltip", () => {
     // 4 events and 2 day headings, one list (open question 4).
     expect(items).toHaveLength(6);
     const text = events(container).map((e) => e.textContent ?? "");
-    expect(text[0]).toContain("Ana Ruiz approved");
+    expect(text[0]).toContain("Ana Ruiz allowed");
     expect(text[1]).toContain("kurra quarantined");
     expect(text[2]).toContain("Workload identity");
     expect(text[3]).toContain("event-stream");
@@ -225,10 +226,10 @@ describe("V4 TML-02 ordered list, time element, tooltip", () => {
     expect(times[0]).toHaveAttribute("datetime", "2026-09-29T11:02:00Z");
     for (const t of times) expect(t).toHaveAttribute("tabindex", "0");
     expect(times.map((t) => t.textContent)).toEqual([
-      "12m ago",
-      "1h ago",
-      "3h ago",
-      "21h ago",
+      "12 minutes ago",
+      "1 hour ago",
+      "3 hours ago",
+      "21 hours ago",
     ]);
   });
   it("V4 TML-02 [keyboard] the tooltip shows the absolute UTC time on focus", async () => {
@@ -264,8 +265,8 @@ describe("V5 TML-03 actor, verb, object, relative time", () => {
   it("V5 TML-03 [unit] each event states actor, verb, object and relative time", () => {
     const { container } = renderWithProviders(<Basic />);
     const first = events(container)[0]!;
-    expect(first).toHaveTextContent("Ana Ruiz approved lodash-es 4.17.22");
-    expect(within(first).getByText("12m ago")).toBeInTheDocument();
+    expect(first).toHaveTextContent("Ana Ruiz allowed lodash-es 4.17.22");
+    expect(within(first).getByText("12 minutes ago")).toBeInTheDocument();
     expect(
       first.querySelector('[data-slot="timeline-object"]')!.className,
     ).toContain("font-mono");
@@ -287,10 +288,10 @@ describe("V5 TML-03 actor, verb, object, relative time", () => {
       );
       return view.container.querySelector("time")!.textContent;
     };
-    expect(at("2026-09-29T11:13:40Z")).toBe(timelineMessages.justNow);
-    expect(at("2026-09-29T11:04:00Z")).toBe("10m ago");
-    expect(at("2026-09-29T05:14:00Z")).toBe("6h ago");
-    expect(at("2026-09-26T11:14:00Z")).toBe("3d ago");
+    expect(at("2026-09-29T11:13:40Z")).toBe("Just now");
+    expect(at("2026-09-29T11:04:00Z")).toBe("10 minutes ago");
+    expect(at("2026-09-29T05:14:00Z")).toBe("6 hours ago");
+    expect(at("2026-09-26T11:14:00Z")).toBe("3 days ago");
   });
   it("V5 TML-03 [unit] without a `now` the clock refreshes each minute", () => {
     vi.useFakeTimers();
@@ -301,11 +302,11 @@ describe("V5 TML-03 actor, verb, object, relative time", () => {
         events={[neutral("1", "2026-09-29T11:10:00Z")]}
       />,
     );
-    expect(container.querySelector("time")).toHaveTextContent("4m ago");
+    expect(container.querySelector("time")).toHaveTextContent("4 minutes ago");
     act(() => {
       vi.advanceTimersByTime(120_000);
     });
-    expect(container.querySelector("time")).toHaveTextContent("6m ago");
+    expect(container.querySelector("time")).toHaveTextContent("6 minutes ago");
   });
 });
 
@@ -367,6 +368,33 @@ describe("V6 TML-04 Load more", () => {
   });
 });
 
+describe("V5 CC-36 catalog", () => {
+  it("V5 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(<Basic hasMore />, {
+      locale: "en-XA",
+    });
+    await screen.findAllByRole("button", { name: /./ });
+    expect(
+      untranslatedText(container, {
+        allow: [
+          NAME,
+          "Ana Ruiz",
+          "kurra",
+          "lodash-es 4.17.22",
+          "lodash-es 4.17.21",
+          "event-stream",
+          /^(Ana Ruiz|kurra|ci-deploy)/,
+          // Relative times come from Intl, which has no pseudo-locale.
+          /\bago$/,
+          // Fixture details.
+          /^(Reason: |Pulled through)/,
+          // Owned by the verdict pill component.
+          /^(Allowed|Quarantined|Blocked)/,
+        ],
+      }),
+    ).toEqual([]);
+  });
+});
 describe("V7 TML-05 day headings and nesting", () => {
   it("V7 TML-05 [unit] events group by UTC day under headings at dayHeadingLevel", () => {
     renderWithProviders(<Basic />);
@@ -480,7 +508,7 @@ describe("V9 part 6 live flash", () => {
     rerender(<Basic live events={specimenEvents} />);
     const flashed = container.querySelectorAll("[data-flash]");
     expect(flashed).toHaveLength(1);
-    expect(flashed[0]).toHaveTextContent("Ana Ruiz approved");
+    expect(flashed[0]).toHaveTextContent("Ana Ruiz allowed");
   });
   it("V9 part 6 [unit] a timeline that is not live never flashes", () => {
     const first = specimenEvents.slice(1);
@@ -538,7 +566,7 @@ describe("V10 CC-43 loading, empty, error", () => {
       />,
     );
     expect(screen.getByText("Couldn't load activity")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(await axe(container)).toHaveNoViolations();
   });

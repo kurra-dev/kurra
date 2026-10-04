@@ -38,6 +38,11 @@
 //   - stale:<duration> ("90d", "2w", "6mo", "1y") is sugar for
 //     accessed-before:<now minus duration> - "not accessed in at least
 //     that long".
+import { useMemo } from "react";
+import { i18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
+
 import { PACKAGE_SEARCH_ECOSYSTEMS } from "./types-packages";
 import type { PackageSearchParams } from "./types-packages";
 
@@ -451,7 +456,7 @@ export function parsePackageQuery(query: string): PackageSearchParams {
 // keys are filters, which allow "-key:", and which values are worth marking wrong. It mirrors parsePackageQuery
 // exactly, so a chip never appears over something the request does not treat as a filter.
 
-interface PackageQualifier {
+export interface PackageQualifier {
   key: string;
   label: string;
   negatable?: boolean;
@@ -482,42 +487,204 @@ const validEcosystems = (value: string) =>
       ),
     );
 
-export const PACKAGE_QUALIFIERS: readonly PackageQualifier[] = [
-  {
-    key: "ecosystem",
-    label: "Ecosystem",
-    negatable: true,
-    isValid: validEcosystems,
-  },
-  {
-    key: "type",
-    label: "Ecosystem",
-    negatable: true,
-    isValid: validEcosystems,
-  },
-  { key: "name", label: "Name", negatable: true },
-  { key: "version", label: "Version", negatable: true },
-  { key: "platform", label: "Platform", negatable: true },
-  { key: "path", label: "Path", negatable: true },
-  { key: "upstream", label: "Upstream", negatable: true },
-  { key: "sha256", label: "SHA-256" },
-  { key: "sha1", label: "SHA-1" },
-  { key: "sha", label: "SHA" },
-  { key: "size", label: "Size", isValid: validSize },
-  { key: "downloads", label: "Downloads", isValid: validCount },
-  { key: "cached", label: "Cached", isValid: validDate },
-  { key: "accessed", label: "Accessed", isValid: validDate },
-  { key: "cached-after", label: "Cached after", isValid: validDate },
-  { key: "cached-before", label: "Cached before", isValid: validDate },
-  { key: "accessed-after", label: "Accessed after", isValid: validDate },
-  { key: "accessed-before", label: "Accessed before", isValid: validDate },
-  {
-    key: "stale",
-    label: "Stale",
-    isValid: (v) =>
-      parseDurationMs(v.replace(/^(>=|<=|>|<)/, "")) !== undefined,
-  },
-];
+/**
+ * The qualifiers the search box recognizes, with their display labels. The labels name the filter in the
+ * search box's own validation text ("size:abc is not a value Size accepts"), so each is a short noun.
+ */
+export function usePackageQualifiers(): readonly PackageQualifier[] {
+  const { t } = useLingui();
+  return useMemo(
+    () => [
+      {
+        key: "ecosystem",
+        label: t({
+          id: "search-query.label-ecosystem",
+          message: "Ecosystem",
+          comment: "Name of the ecosystem filter in the package search box.",
+        }),
+        negatable: true,
+        isValid: validEcosystems,
+      },
+      {
+        key: "type",
+        label: t({
+          id: "search-query.label-type",
+          message: "Ecosystem",
+          comment:
+            "Name of the type filter in the package search box, an alias of the ecosystem filter.",
+        }),
+        negatable: true,
+        isValid: validEcosystems,
+      },
+      {
+        key: "name",
+        label: t({
+          id: "search-query.label-name",
+          message: "Name",
+          comment: "Name of the package name filter in the package search box.",
+        }),
+        negatable: true,
+      },
+      {
+        key: "version",
+        label: t({
+          id: "search-query.label-version",
+          message: "Version",
+          comment: "Name of the version filter in the package search box.",
+        }),
+        negatable: true,
+      },
+      {
+        key: "platform",
+        label: t({
+          id: "search-query.label-platform",
+          message: "Platform",
+          comment:
+            "Name of the platform filter in the package search box. It matches the operating system and architecture of a Terraform provider.",
+        }),
+        negatable: true,
+      },
+      {
+        key: "path",
+        label: t({
+          id: "search-query.label-path",
+          message: "Path",
+          comment: "Name of the file path filter in the package search box.",
+        }),
+        negatable: true,
+      },
+      {
+        key: "upstream",
+        label: t({
+          id: "search-query.label-upstream",
+          message: "Upstream",
+          comment:
+            "Name of the filter in the package search box that matches the name of a Docker or Helm mirror.",
+        }),
+        negatable: true,
+      },
+      {
+        key: "sha256",
+        label: t({
+          id: "search-query.label-sha256",
+          message: "SHA-256",
+          comment:
+            "Name of the filter in the package search box that matches a SHA-256 digest. Keep SHA-256 as written.",
+        }),
+      },
+      {
+        key: "sha1",
+        label: t({
+          id: "search-query.label-sha1",
+          message: "SHA-1",
+          comment:
+            "Name of the filter in the package search box that matches a SHA-1 digest. Keep SHA-1 as written.",
+        }),
+      },
+      {
+        key: "sha",
+        label: t({
+          id: "search-query.label-sha",
+          message: "SHA",
+          comment:
+            "Name of the filter in the package search box that matches a SHA-256 or SHA-1 digest. Keep SHA as written.",
+        }),
+      },
+      {
+        key: "size",
+        label: t({
+          id: "search-query.label-size",
+          message: "Size",
+          comment:
+            "Name of the filter in the package search box that matches the size of a cached file.",
+        }),
+        isValid: validSize,
+      },
+      {
+        key: "downloads",
+        label: t({
+          id: "search-query.label-downloads",
+          message: "Requests",
+          comment:
+            "Name of the filter in the package search box that matches how many requests kurra has served for a cached file. A count, not a verb.",
+        }),
+        isValid: validCount,
+      },
+      {
+        key: "cached",
+        label: t({
+          id: "search-query.label-cached",
+          message: "Cached",
+          comment:
+            "Name of the filter in the package search box that matches the date a package was first cached.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "accessed",
+        label: t({
+          id: "search-query.label-accessed",
+          message: "Accessed",
+          comment:
+            "Name of the filter in the package search box that matches the date a package was last requested.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "cached-after",
+        label: t({
+          id: "search-query.label-cached-after",
+          message: "Cached after",
+          comment:
+            "Name of the filter in the package search box that matches packages first cached on or after a date.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "cached-before",
+        label: t({
+          id: "search-query.label-cached-before",
+          message: "Cached before",
+          comment:
+            "Name of the filter in the package search box that matches packages first cached on or before a date.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "accessed-after",
+        label: t({
+          id: "search-query.label-accessed-after",
+          message: "Accessed after",
+          comment:
+            "Name of the filter in the package search box that matches packages last requested on or after a date.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "accessed-before",
+        label: t({
+          id: "search-query.label-accessed-before",
+          message: "Accessed before",
+          comment:
+            "Name of the filter in the package search box that matches packages last requested on or before a date.",
+        }),
+        isValid: validDate,
+      },
+      {
+        key: "stale",
+        label: t({
+          id: "search-query.label-stale",
+          message: "Stale",
+          comment:
+            "Name of the filter in the package search box that matches packages not requested for a given length of time, such as 90d.",
+        }),
+        isValid: (v: string) =>
+          parseDurationMs(v.replace(/^(>=|<=|>|<)/, "")) !== undefined,
+      },
+    ],
+    [t],
+  );
+}
 
 // ---- Qualifier suggestions ---------------------------------------------
 //
@@ -535,56 +702,141 @@ export interface QualifierHelp {
   description: string;
 }
 
-// QUALIFIER_HELP is a curated subset of the full grammar above - the
-// qualifiers worth surfacing as a hint. sha1:/sha:, and the "type:" alias
-// for ecosystem, still work when typed; they're just not suggested, to
-// keep the list short.
-export const QUALIFIER_HELP: QualifierHelp[] = [
+// The qualifiers worth surfacing as a hint, a curated subset of the full
+// grammar above. sha1:/sha:, and the "type:" alias for ecosystem, still
+// work when typed; they're just not suggested, to keep the list short.
+// Descriptions are descriptors resolved by qualifierHelp() at call time.
+const QUALIFIER_HELP_TABLE = [
   {
     key: "ecosystem",
     example: "ecosystem:npm",
-    description: "Package ecosystem",
+    description: msg({
+      id: "search-query.help-ecosystem",
+      message: "Ecosystem, for example npm or pypi",
+      comment:
+        "Hint for the ecosystem filter in the package search box. A fragment shown next to the example ecosystem:npm. Keep npm and pypi as written.",
+    }),
   },
-  { key: "name", example: "name:react", description: "Package name" },
-  { key: "version", example: "version:18.2.0", description: "Exact version" },
+  {
+    key: "name",
+    example: "name:react",
+    description: msg({
+      id: "search-query.help-name",
+      message: "Name contains the text",
+      comment:
+        "Hint for the name filter in the package search box. A fragment shown next to the example name:react. It matches part of a package name, ignoring case.",
+    }),
+  },
+  {
+    key: "version",
+    example: "version:18.2.0",
+    description: msg({
+      id: "search-query.help-version",
+      message: "Version contains the text",
+      comment:
+        "Hint for the version filter in the package search box. A fragment shown next to the example version:18.2.0. It matches part of a version, ignoring case, so 18.2 also matches 18.2.0.",
+    }),
+  },
   {
     key: "platform",
-    example: "platform:linux-amd64",
-    description: "Build/target platform",
+    example: "platform:linux_amd64",
+    description: msg({
+      id: "search-query.help-platform",
+      message: "Terraform provider platform, an exact match",
+      comment:
+        "Hint for the platform filter in the package search box. A fragment shown next to the example platform:linux_amd64. Only Terraform providers have a platform. The value is an operating system and architecture such as linux_amd64.",
+    }),
   },
   {
     key: "path",
     example: "path:com/example",
-    description: "Path or namespace prefix",
+    description: msg({
+      id: "search-query.help-path",
+      message: "File path contains the text",
+      comment:
+        "Hint for the path filter in the package search box. A fragment shown next to the example path:com/example. It matches part of the path of a cached file.",
+    }),
   },
   {
     key: "upstream",
-    example: "upstream:npmjs",
-    description: "Configured upstream",
+    example: "upstream:dockerhub",
+    description: msg({
+      id: "search-query.help-upstream",
+      message: "Docker or Helm mirror name contains the text",
+      comment:
+        "Hint for the upstream filter in the package search box. A fragment shown next to the example upstream:dockerhub. It matches part of the name of a Docker or Helm mirror. Packages from other ecosystems have no match.",
+    }),
   },
-  { key: "size", example: "size:>10mb", description: "Artifact size" },
+  {
+    key: "size",
+    example: "size:>10mb",
+    description: msg({
+      id: "search-query.help-size",
+      message: "Size of the largest cached file",
+      comment:
+        "Hint for the size filter in the package search box. A fragment shown next to the example size:>10mb. The value takes the units b, kb, mb and gb.",
+    }),
+  },
   {
     key: "downloads",
     example: "downloads:>100",
-    description: "Download count",
+    description: msg({
+      id: "search-query.help-downloads",
+      message: "Number of requests for the cached files",
+      comment:
+        "Hint for the downloads filter in the package search box. A fragment shown next to the example downloads:>100. It counts requests kurra has served from its cache.",
+    }),
   },
   {
     key: "cached",
     example: "cached:>2026-01-01",
-    description: "When first cached",
+    description: msg({
+      id: "search-query.help-cached",
+      message: "Date first cached",
+      comment:
+        "Hint for the cached filter in the package search box. A fragment shown next to the example cached:>2026-01-01.",
+    }),
   },
   {
     key: "accessed",
     example: "accessed:<2026-01-01",
-    description: "Last accessed",
+    description: msg({
+      id: "search-query.help-accessed",
+      message: "Date last requested",
+      comment:
+        "Hint for the accessed filter in the package search box. A fragment shown next to the example accessed:<2026-01-01.",
+    }),
   },
   {
     key: "stale",
     example: "stale:90d",
-    description: "Not accessed in at least this long",
+    description: msg({
+      id: "search-query.help-stale",
+      message: "Not requested for at least this long",
+      comment:
+        "Hint for the stale filter in the package search box. A fragment shown next to the example stale:90d. The value is a length of time ending in d, w, mo or y.",
+    }),
   },
-  { key: "sha256", example: "sha256:…", description: "Exact SHA-256 digest" },
+  {
+    key: "sha256",
+    example: "sha256:…",
+    description: msg({
+      id: "search-query.help-sha256",
+      message: "Exact SHA-256 digest",
+      comment:
+        "Hint for the sha256 filter in the package search box. A fragment shown next to the example sha256:. Keep SHA-256 as written.",
+    }),
+  },
 ];
+
+/** The qualifier hints in the active language. Call it when you need them, not at module scope. */
+export function qualifierHelp(): QualifierHelp[] {
+  return QUALIFIER_HELP_TABLE.map(({ key, example, description }) => ({
+    key,
+    example,
+    description: i18n._(description),
+  }));
+}
 
 export type QualifierSuggestion =
   | { kind: "none" }
@@ -615,7 +867,8 @@ function activeTokenStart(value: string): number {
  * suggests every qualifier, as a hint of what the box can do.
  */
 export function suggestQualifiers(value: string): QualifierSuggestion {
-  if (value.trim() === "") return { kind: "keys", matches: QUALIFIER_HELP };
+  const help = qualifierHelp();
+  if (value.trim() === "") return { kind: "keys", matches: help };
 
   const activeToken = value.slice(activeTokenStart(value));
   if (activeToken === "") return { kind: "none" };
@@ -623,7 +876,7 @@ export function suggestQualifiers(value: string): QualifierSuggestion {
   const colonIdx = activeToken.indexOf(":");
   if (colonIdx === -1) {
     const prefix = activeToken.replace(/^-/, "").toLowerCase();
-    const matches = QUALIFIER_HELP.filter((q) => q.key.startsWith(prefix));
+    const matches = help.filter((q) => q.key.startsWith(prefix));
     return matches.length > 0 ? { kind: "keys", matches } : { kind: "none" };
   }
 

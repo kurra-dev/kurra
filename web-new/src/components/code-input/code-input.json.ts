@@ -1,13 +1,47 @@
-import { codeInputJsonDetails as D } from "./code-input.messages";
+/** What the scanner found wrong. The wording lives in the messages, keyed by this code. */
+export type JsonDetail =
+  | "endOfInput"
+  | "value"
+  | "key"
+  | "trailingComma"
+  | "colon"
+  | "comma"
+  | "commaOrBrace"
+  | "commaOrBracket"
+  | "extra"
+  | "unterminated"
+  | "control"
+  | "escape"
+  | "number"
+  | "literal"
+  | "depth";
+
+const D: { [K in JsonDetail]: K } = {
+  endOfInput: "endOfInput",
+  value: "value",
+  key: "key",
+  trailingComma: "trailingComma",
+  colon: "colon",
+  comma: "comma",
+  commaOrBrace: "commaOrBrace",
+  commaOrBracket: "commaOrBracket",
+  extra: "extra",
+  unterminated: "unterminated",
+  control: "control",
+  escape: "escape",
+  number: "number",
+  literal: "literal",
+  depth: "depth",
+};
 
 export type JsonResult =
   | { ok: true; text: string }
-  | { ok: false; line: number; column: number; detail: string };
+  | { ok: false; line: number; column: number; detail: JsonDetail };
 
 class JsonFail extends Error {
   constructor(
     readonly index: number,
-    readonly detail: string,
+    readonly detail: JsonDetail,
   ) {
     super(detail);
   }
@@ -24,7 +58,7 @@ export function scanJson(text: string): JsonResult {
   const skip = () => {
     while (i < text.length && WS.has(text[i] as string)) i += 1;
   };
-  const fail = (detail: string, at = i): never => {
+  const fail = (detail: JsonDetail, at = i): never => {
     throw new JsonFail(
       at,
       i >= text.length && detail !== D.unterminated ? D.endOfInput : detail,

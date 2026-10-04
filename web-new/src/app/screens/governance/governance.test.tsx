@@ -10,8 +10,43 @@ import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { GovernanceOverride } from "../../lib/types-shell";
 import { Governance } from "./governance";
-import { governanceMessages as t } from "./governance.messages";
 import type { GovernanceSearch } from "./governance-state";
+
+// The English copy the page shows, spelled out so a wording change fails a test on purpose.
+const SERVER_ERROR = "Something went wrong on the server. Try again.";
+const t = {
+  lensLabel: "Decision",
+  tableLabel: (lens: "quarantine" | "block") =>
+    lens === "quarantine" ? "Quarantined packages" : "Blocked packages",
+  allVersions: "All versions",
+  notRecorded: "Not recorded",
+  clearName: (target: string) => `Clear decision on ${target}`,
+  blockName: (target: string) => `Block ${target}`,
+  clearTitle: "Clear manual decision?",
+  clearConfirm: "Clear decision",
+  blockTitle: "Block package?",
+  blockConfirm: "Block package",
+  cleared: (name: string) => `Cleared the decision on ${name}`,
+  blocked: (name: string) => `Blocked ${name}`,
+  clearFailed: (name: string, reason: string) =>
+    `Couldn’t clear the decision on ${name}. ${reason}`,
+  searchLabel: "Search manual decisions",
+  searchChip: (q: string) => `Search: ${q}`,
+  chip: (label: string, value: string) => `${label}: ${value}`,
+  filterEcosystem: "Ecosystem",
+  filterSetBy: "Set by",
+  emptyQuarantineTitle: "No quarantined packages",
+  emptyAction: "Find a package",
+  detailScopeOne: (v: string) => `Version ${v}`,
+  bulkClear: "Clear",
+  bulkBlock: "Block",
+  bulkFailed: (reason: string) => `Some decisions weren’t changed. ${reason}`,
+  bulkBatchFailed: (reason: string) => `No decisions were changed. ${reason}`,
+  validation: "Some values aren’t valid. Correct them, then try again.",
+  lockedTitle: "Governance isn’t in your plan",
+  lockedAction: "Contact sales",
+  noPermissionTitle: "You need access to view governance",
+};
 
 const me: Me = {
   user_id: "u1",
@@ -111,7 +146,10 @@ function stubApi(world: World = {}) {
           );
         if (failList > 0) {
           failList -= 1;
-          return json({ error: { code: "internal", message: "boom" } }, 500);
+          return json(
+            { error: { code: "internal_error", message: "boom" } },
+            500,
+          );
         }
         return json(
           world.batch
@@ -124,7 +162,9 @@ function stubApi(world: World = {}) {
       }
       if (world.failWrites)
         return json(
-          { error: { code: "internal", message: "database unavailable" } },
+          {
+            error: { code: "internal_error", message: "database unavailable" },
+          },
           500,
         );
       if (method === "DELETE") {
@@ -239,8 +279,8 @@ describe("queue", () => {
     const el = await table();
     await within(el).findByText("event-stream");
     expect(names(el)).toEqual(["event-stream", "requests", "left-pad"]);
-    expect(screen.getByRole("radio", { name: /Isolated.*3/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Denylisted.*2/ })).toBeDefined();
+    expect(screen.getByRole("radio", { name: /Quarantined.*3/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Blocked.*2/ })).toBeDefined();
     expect(within(el).getByText("3.3.6")).toBeInTheDocument();
     expect(within(el).getAllByText(t.allVersions).length).toBe(2);
   });
@@ -250,7 +290,7 @@ describe("queue", () => {
     const onChange = vi.fn();
     const { user } = renderPage({ onChange }, me);
     await table();
-    await user.click(screen.getByRole("radio", { name: /Denylisted/ }));
+    await user.click(screen.getByRole("radio", { name: /Blocked/ }));
     expect(onChange).toHaveBeenCalledWith({
       decision: "block",
       sort: undefined,
@@ -262,20 +302,20 @@ describe("queue", () => {
       .closest("[role=row]")!;
     expect(
       within(automated as HTMLElement).queryByRole("button", {
-        name: /Release/,
+        name: /Clear/,
       }),
     ).toBeNull();
     expect(
-      within(automated as HTMLElement).getByText(t.automated),
+      within(automated as HTMLElement).getByText(t.notRecorded),
     ).toBeInTheDocument();
     const manual = within(el).getByText("colors").closest("[role=row]")!;
     expect(
       within(manual as HTMLElement).getByRole("button", {
-        name: t.releaseName("colors"),
+        name: t.clearName("colors 1.4.1"),
       }),
     ).toBeInTheDocument();
-    // A denylist entry is already final: no Escalate.
-    expect(within(el).queryByRole("button", { name: /Escalate/ })).toBeNull();
+    // A blocked package is already blocked: no Block action.
+    expect(within(el).queryByRole("button", { name: /^Block / })).toBeNull();
   });
 
   it("writes lens, search and filters to the URL state, and a new lens drops the sort", async () => {
@@ -286,7 +326,7 @@ describe("queue", () => {
       me,
     );
     await table();
-    await user.click(screen.getByRole("radio", { name: /Denylisted/ }));
+    await user.click(screen.getByRole("radio", { name: /Blocked/ }));
     expect(onChange).toHaveBeenLastCalledWith({
       decision: "block",
       sort: undefined,
@@ -319,7 +359,7 @@ describe("queue", () => {
   it("shows a first-use empty state when nothing is isolated", async () => {
     stubApi({ overrides: [row("colors", "block")] });
     renderPage();
-    expect(await screen.findByText(t.emptyIsolatedTitle)).toBeInTheDocument();
+    expect(await screen.findByText(t.emptyQuarantineTitle)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: t.emptyAction })).toHaveAttribute(
       "href",
       "/dashboard-new/packages",
@@ -354,14 +394,14 @@ describe("actions", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.releaseName("left-pad"),
+        name: t.clearName("left-pad"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.releaseTitle,
+      name: t.clearTitle,
     });
     await user.click(
-      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+      within(dialog).getByRole("button", { name: t.clearConfirm }),
     );
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
     const q = new URL(String(calls(fn, "DELETE")[0]![0]), "http://x")
@@ -369,10 +409,12 @@ describe("actions", () => {
     expect(q.get("name")).toBe("left-pad");
     expect(q.get("ecosystem")).toBe("npm");
     expect(q.has("version")).toBe(false);
-    expect(await screen.findByText(t.released("left-pad"))).toBeInTheDocument();
+    expect(await screen.findByText(t.cleared("left-pad"))).toBeInTheDocument();
     // The list is refetched: the row is gone and the count fell.
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: /Isolated.*2/ })).toBeChecked(),
+      expect(
+        screen.getByRole("radio", { name: /Quarantined.*2/ }),
+      ).toBeChecked(),
     );
     // Undo sets the same decision and reason again.
     await user.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
@@ -393,14 +435,14 @@ describe("actions", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.escalateName("event-stream"),
+        name: t.blockName("event-stream 3.3.6"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.escalateTitle,
+      name: t.blockTitle,
     });
     await user.click(
-      within(dialog).getByRole("button", { name: t.escalateConfirm }),
+      within(dialog).getByRole("button", { name: t.blockConfirm }),
     );
     await waitFor(() => expect(calls(fn, "POST")).toHaveLength(1));
     expect(
@@ -413,7 +455,7 @@ describe("actions", () => {
       reason: "event-stream looked wrong",
     });
     expect(
-      await screen.findByText(t.escalated("event-stream")),
+      await screen.findByText(t.blocked("event-stream")),
     ).toBeInTheDocument();
   });
 
@@ -423,19 +465,17 @@ describe("actions", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.releaseName("left-pad"),
+        name: t.clearName("left-pad"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.releaseTitle,
+      name: t.clearTitle,
     });
     await user.click(
-      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+      within(dialog).getByRole("button", { name: t.clearConfirm }),
     );
     expect(
-      await within(dialog).findByText(
-        t.releaseFailed("left-pad", "database unavailable"),
-      ),
+      await within(dialog).findByText(t.clearFailed("left-pad", SERVER_ERROR)),
     ).toBeInTheDocument();
   });
 
@@ -448,9 +488,9 @@ describe("actions", () => {
     await user.click(rowBox(el, "requests"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
     expect(within(bar).getByText(/2 selected/)).toBeInTheDocument();
-    await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkClear }));
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(2));
-    expect(await screen.findAllByText(/Released 2 artifacts/)).not.toHaveLength(
+    expect(await screen.findAllByText(/Cleared 2 packages/)).not.toHaveLength(
       0,
     );
     await user.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
@@ -464,15 +504,13 @@ describe("actions", () => {
     await within(el).findByText("left-pad");
     await user.click(rowBox(el, "left-pad"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkEscalate }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkBlock }));
     await waitFor(() => expect(calls(fn, "POST")).toHaveLength(1));
     expect(
       JSON.parse(String((calls(fn, "POST")[0]![1] as RequestInit).body))
         .decision,
     ).toBe("block");
-    expect(await screen.findAllByText(/Escalated 1 artifact/)).not.toHaveLength(
-      0,
-    );
+    expect(await screen.findAllByText(/Blocked 1 package/)).not.toHaveLength(0);
   });
 
   it("skips automated entries in a bulk release and says so", async () => {
@@ -483,12 +521,10 @@ describe("actions", () => {
     await user.click(rowBox(el, "colors"));
     await user.click(rowBox(el, "flatmap-stream"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkClear }));
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
-    expect(await screen.findAllByText(/Released 1 artifact/)).not.toHaveLength(
-      0,
-    );
-    expect(screen.getAllByText(/1 was skipped/).length).toBeGreaterThan(0);
+    expect(await screen.findAllByText(/Cleared 1 package/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/1 skipped because/).length).toBeGreaterThan(0);
   });
 
   it("reports a partial bulk failure without losing the selection", async () => {
@@ -498,9 +534,9 @@ describe("actions", () => {
     await within(el).findByText("left-pad");
     await user.click(rowBox(el, "left-pad"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkClear }));
     expect(
-      await screen.findByText(t.bulkFailed("database unavailable")),
+      await screen.findByText(t.bulkFailed(SERVER_ERROR)),
     ).toBeInTheDocument();
   });
 });
@@ -512,17 +548,17 @@ describe("an older server (no meta, no batch route)", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.releaseName("left-pad"),
+        name: t.clearName("left-pad"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.releaseTitle,
+      name: t.clearTitle,
     });
     expect(
       within(dialog).queryByRole("textbox", { name: /Reason/ }),
     ).toBeNull();
     await user.click(
-      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+      within(dialog).getByRole("button", { name: t.clearConfirm }),
     );
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
     expect(
@@ -541,18 +577,18 @@ describe("a server with the batch route", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.releaseName("left-pad"),
+        name: t.clearName("left-pad"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.releaseTitle,
+      name: t.clearTitle,
     });
     await user.type(
       within(dialog).getByRole("textbox", { name: /Reason/ }),
       "false positive",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+      within(dialog).getByRole("button", { name: t.clearConfirm }),
     );
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
     const q = new URL(String(calls(fn, "DELETE")[0]![0]), "http://x")
@@ -576,14 +612,14 @@ describe("a server with the batch route", () => {
     const el = await table();
     await user.click(
       await within(el).findByRole("button", {
-        name: t.releaseName("left-pad"),
+        name: t.clearName("left-pad"),
       }),
     );
     const dialog = await screen.findByRole("alertdialog", {
-      name: t.releaseTitle,
+      name: t.clearTitle,
     });
     await user.click(
-      within(dialog).getByRole("button", { name: t.releaseConfirm }),
+      within(dialog).getByRole("button", { name: t.clearConfirm }),
     );
     await waitFor(() => expect(calls(fn, "DELETE")).toHaveLength(1));
     expect(
@@ -601,17 +637,15 @@ describe("a server with the batch route", () => {
     await user.click(rowBox(el, "event-stream"));
     await user.click(rowBox(el, "requests"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkRelease }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkClear }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(
-      within(dialog).getByText(/Release 2 artifacts\?/),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Clear 2 packages\?/)).toBeInTheDocument();
     await user.type(
       within(dialog).getByRole("textbox", { name: /Reason/ }),
       "reviewed",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: /^Release 2 artifacts$/ }),
+      within(dialog).getByRole("button", { name: /^Clear 2 packages$/ }),
     );
     await waitFor(() => expect(batchCalls(fn)).toHaveLength(1));
     expect(bodyOf(batchCalls(fn)[0]!)).toEqual({
@@ -632,7 +666,7 @@ describe("a server with the batch route", () => {
       ],
     });
     expect(calls(fn, "DELETE")).toHaveLength(0);
-    expect(await screen.findAllByText(/Released 2 artifacts/)).not.toHaveLength(
+    expect(await screen.findAllByText(/Cleared 2 packages/)).not.toHaveLength(
       0,
     );
     await user.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
@@ -664,7 +698,7 @@ describe("a server with the batch route", () => {
     await within(el).findByText("left-pad");
     await user.click(rowBox(el, "left-pad"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkEscalate }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkBlock }));
     await waitFor(() => expect(batchCalls(fn)).toHaveLength(1));
     expect(bodyOf(batchCalls(fn)[0]!).entries).toEqual([
       {
@@ -685,14 +719,14 @@ describe("a server with the batch route", () => {
     await user.click(rowBox(el, "event-stream"));
     await user.click(rowBox(el, "requests"));
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
-    await user.click(within(bar).getByRole("button", { name: t.bulkEscalate }));
+    await user.click(within(bar).getByRole("button", { name: t.bulkBlock }));
     expect(
-      await screen.findByText(t.bulkBatchFailed("entry 1 is invalid")),
+      await screen.findByText(t.bulkBatchFailed(t.validation)),
     ).toBeInTheDocument();
     expect(batchCalls(fn)).toHaveLength(1);
     expect(calls(fn, "POST")).toHaveLength(0);
     expect(screen.getByText(/2 selected/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Isolated.*3/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Quarantined.*3/ })).toBeChecked();
   });
 });
 
@@ -732,7 +766,7 @@ describe("states", () => {
     const el = await table();
     await within(el).findByText("left-pad");
     expect(within(el).queryAllByRole("checkbox")).toHaveLength(0);
-    expect(within(el).queryByRole("button", { name: /Release/ })).toBeNull();
+    expect(within(el).queryByRole("button", { name: /Clear/ })).toBeNull();
   });
 
   it("shows the locked state, and never requests the list, when the plan lacks governance", async () => {
@@ -768,8 +802,10 @@ describe("states", () => {
   it("shows an error with Retry, and Retry loads the queue", async () => {
     stubApi({ failList: 2 });
     const { user } = renderPage();
-    expect(await screen.findByText(t.loadError)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText(/^Couldn’t load manual decisions\./),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("left-pad")).toBeInTheDocument();
   });
 

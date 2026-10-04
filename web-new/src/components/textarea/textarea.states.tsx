@@ -63,7 +63,7 @@ export const states = defineStates([
           <TextareaInternal
             id={id}
             aria-describedby={describedBy}
-            placeholder="Approved for internal build tooling"
+            placeholder="Allowed for internal build tooling"
           />
         )}
       </Field>
@@ -97,7 +97,7 @@ export const states = defineStates([
             id={id}
             limit={500}
             countOverride={412}
-            defaultValue="Blocked pending review of the maintainer change on lodash-es."
+            defaultValue="Blocked because of the maintainer change on lodash-es."
           />
         )}
       </Field>
@@ -115,7 +115,7 @@ export const states = defineStates([
             id={id}
             limit={500}
             countOverride={500}
-            defaultValue="Blocked pending review."
+            defaultValue="Blocked because of the maintainer change."
           />
         )}
       </Field>
@@ -137,7 +137,7 @@ export const states = defineStates([
               id={id}
               invalid
               aria-describedby={`${id}-err`}
-              defaultValue="Blocked pending review of the maintainer change."
+              defaultValue="Blocked because of the maintainer change."
             />
             <InlineValidation id={`${id}-err`} className="gap-[6px]">
               Reason is 12 characters too long. Shorten it to 500 characters.
@@ -158,7 +158,7 @@ export const states = defineStates([
           <TextareaInternal
             id={id}
             readOnly
-            defaultValue="Approved for internal build tooling."
+            defaultValue="Allowed for internal build tooling."
           />
         )}
       </Field>
@@ -200,7 +200,7 @@ export const states = defineStates([
     render: () => (
       <Textarea
         aria-label="Reason"
-        defaultValue="Approved for internal build tooling."
+        defaultValue="Allowed for internal build tooling."
         unavailable={{ reason: "Requires compliance:write" }}
       />
     ),

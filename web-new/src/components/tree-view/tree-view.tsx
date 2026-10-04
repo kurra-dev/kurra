@@ -35,7 +35,11 @@ import {
   typeAhead,
   type KeyAction,
 } from "./tree-view.keys";
-import { pluralUnit, trailingText, treeMessages } from "./tree-view.messages";
+import {
+  pluralUnit,
+  trailingText,
+  useTreeMessages,
+} from "./tree-view.messages";
 import {
   LAZY_PAGE,
   VIRTUALIZE_ABOVE,
@@ -399,7 +403,11 @@ export function Tree({
 }: TreeProps) {
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
-  const m = useMemo(() => ({ ...treeMessages, ...messages }), [messages]);
+  const defaultMessages = useTreeMessages();
+  const m = useMemo(
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
+  );
   const selectable = selectionMode === "single";
   const coarse = useCoarsePointer();
 
@@ -409,6 +417,7 @@ export function Tree({
       defaultValue: defaultSelected,
       fallback: [],
       onChange: onSelectedChange,
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing prop name used in warnings
       name: "Tree selected",
     },
   );
@@ -418,6 +427,7 @@ export function Tree({
       defaultValue: defaultExpanded,
       fallback: [],
       onChange: onExpandedChange,
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing prop name used in warnings
       name: "Tree expanded",
     },
   );

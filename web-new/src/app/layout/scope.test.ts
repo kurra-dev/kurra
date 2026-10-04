@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Me } from "../lib/types";
 import type { Organization, Tenant } from "../lib/types-shell";
 import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
+
+// Building the menu resolves its labels against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 const me: Me = {
   user_id: "u1",

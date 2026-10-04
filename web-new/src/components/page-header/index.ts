@@ -8,7 +8,7 @@ export {
   PageHeaderTabs,
 } from "./page-header";
 export { PageHeaderActions } from "./page-header-actions";
-export { pageHeaderMessages } from "./page-header.messages";
+export { usePageHeaderMessages } from "./page-header.messages";
 export type { PageHeaderMessages } from "./page-header.messages";
 export type {
   PageHeaderVariant,

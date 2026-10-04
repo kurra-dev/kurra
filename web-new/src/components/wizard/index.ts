@@ -30,5 +30,5 @@ export type {
   WizardSummaryProps,
   WizardContext,
 } from "./wizard.types";
-export { wizardMessages } from "./wizard.messages";
+export { useWizardMessages } from "./wizard.messages";
 export type { WizardMessages } from "./wizard.messages";

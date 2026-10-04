@@ -9,4 +9,4 @@ export type {
   TreeTrailing,
   TreeUnit,
 } from "./tree-view.types";
-export { treeMessages } from "./tree-view.messages";
+export { useTreeMessages } from "./tree-view.messages";

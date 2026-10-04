@@ -25,7 +25,7 @@ import {
 import type { AccessibleName, Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { switchMessages, type SwitchMessages } from "./switch.messages";
+import { useSwitchMessages, type SwitchMessages } from "./switch.messages";
 import {
   hitClasses,
   stateTextClasses,
@@ -111,7 +111,7 @@ export function Switch(props: SwitchProps) {
   const local = useRef<HTMLButtonElement | null>(null);
   const mergedRef = useMergedRef<HTMLButtonElement>(ref, local);
   const announce = useContext(AnnounceContext);
-  const m = { ...switchMessages, ...messages };
+  const m = { ...useSwitchMessages(), ...messages };
 
   const isDisabled = (disabled ?? field?.disabled) === true;
   const isRequired = (required ?? field?.required) === true;
@@ -122,6 +122,7 @@ export function Switch(props: SwitchProps) {
     value: checked,
     defaultValue: defaultChecked,
     fallback: false,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Switch checked",
   });
   const [pending, setPending] = useState(false);

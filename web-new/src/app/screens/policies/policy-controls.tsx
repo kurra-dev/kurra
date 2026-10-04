@@ -9,13 +9,14 @@ import { SegmentedControl } from "@/components/segmented-control";
 import type { SettingControlContext } from "@/components/settings-inheritance";
 import { Switch } from "@/components/switch";
 
-import { policiesMessages as t } from "./policies.messages";
-import {
-  NO_FLOOR,
-  SEVERITIES,
-  severityLabel,
-  severityRank,
-} from "./policy-model";
+import { NO_FLOOR, SEVERITIES, severityRank } from "./policy-model";
+
+type SeverityLabels = {
+  /** The visible name of a severity level, or of the no-minimum option. */
+  severityLabel: (value: string) => string;
+  /** Why an option below the organization's minimum can't be chosen. */
+  belowMinimum: string;
+};
 
 export const switchControl = (reason: string) =>
   function SwitchControl(ctx: SettingControlContext) {
@@ -38,11 +39,16 @@ export const switchControl = (reason: string) =>
  * A tenant's severity: four options, so a segmented control (SEL-01 sends fewer than five to one). `min` disables every
  * option below the organization's minimum.
  */
-export const severityControl = (opts: { min?: string; reason: string }) =>
+export const severityControl = (
+  opts: { min?: string; reason: string } & SeverityLabels,
+) =>
   function SeverityControl(ctx: SettingControlContext) {
+    const { severityLabel } = opts;
     const min = opts.min ? severityRank(opts.min) : -1;
     const below = (v: string) =>
-      severityRank(v) < min ? { unavailable: { reason: t.belowMinimum } } : {};
+      severityRank(v) < min
+        ? { unavailable: { reason: opts.belowMinimum } }
+        : {};
     return (
       <SegmentedControl
         id={ctx.id}
@@ -78,7 +84,10 @@ export const severityControl = (opts: { min?: string; reason: string }) =>
   };
 
 /** The organization's minimum: the four severities plus "No minimum", five options. */
-export const floorControl = (reason: string) =>
+export const floorControl = (
+  reason: string,
+  severityLabel: SeverityLabels["severityLabel"],
+) =>
   function FloorControl(ctx: SettingControlContext) {
     return (
       <Select

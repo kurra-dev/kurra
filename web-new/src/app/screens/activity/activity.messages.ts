@@ -1,119 +1,953 @@
-import { formatNumber } from "@/lib/i18n";
+import { useMemo } from "react";
+import { i18n } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 
-// Copy for the Organization Activity page. No literal text lives in the components.
-const plural = (n: number, one: string, many: string) =>
-  `${formatNumber(n)} ${n === 1 ? one : many}`;
+import { useFormat } from "@/lib/i18n";
 
-export const activityMessages = {
-  pageTitle: "Activity",
-  documentTitle: "Activity | kurra",
-  routeKey: "organization/activity",
-  description:
-    "Every action recorded across every tenant of this organization, plus organization-level changes. Newest first.",
-  tableLabel: "Activity events",
-  resultsHeading: "Events",
+// Event names for the audit actions kurra records, in plain words. The page also meets actions it has no entry for
+// (the private enterprise code and older records add their own); those show the action code as it is.
+const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
+  "tenant.create": msg({
+    id: "activity.action.tenant-create",
+    message: "Tenant created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.update": msg({
+    id: "activity.action.tenant-update",
+    message: "Tenant updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.delete": msg({
+    id: "activity.action.tenant-delete",
+    message: "Tenant deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.settings.update": msg({
+    id: "activity.action.tenant-settings-update",
+    message: "Tenant settings updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.member.grant": msg({
+    id: "activity.action.tenant-member-grant",
+    message: "Member added with a role",
+    comment:
+      "Name of an event in the activity feed: a person was added to a tenant and given a role.",
+  }),
+  "tenant.user.create": msg({
+    id: "activity.action.tenant-user-create",
+    message: "Member created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.user.remove": msg({
+    id: "activity.action.tenant-user-remove",
+    message: "Member removed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.user.role_update": msg({
+    id: "activity.action.tenant-user-role-update",
+    message: "Member role changed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.role.create": msg({
+    id: "activity.action.tenant-role-create",
+    message: "Role created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.role.update": msg({
+    id: "activity.action.tenant-role-update",
+    message: "Role updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.role.delete": msg({
+    id: "activity.action.tenant-role-delete",
+    message: "Role deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.invite.create": msg({
+    id: "activity.action.tenant-invite-create",
+    message: "Invite created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "tenant.invite.revoke": msg({
+    id: "activity.action.tenant-invite-revoke",
+    message: "Invite revoked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "organization.update": msg({
+    id: "activity.action.organization-update",
+    message: "Organization updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "organization.delete": msg({
+    id: "activity.action.organization-delete",
+    message: "Organization deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "organization.self_signup": msg({
+    id: "activity.action.organization-self-signup",
+    message: "Organization created by sign-up",
+    comment:
+      "Name of an event in the activity feed: a person signed up and kurra created their organization.",
+  }),
+  "organization.settings.update": msg({
+    id: "activity.action.organization-settings-update",
+    message: "Organization settings updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "session.create": msg({
+    id: "activity.action.session-create",
+    message: "Signed in",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "session.switch_tenant": msg({
+    id: "activity.action.session-switch-tenant",
+    message: "Switched tenant",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "session.revoke": msg({
+    id: "activity.action.session-revoke",
+    message: "Session revoked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "session.revoke_all": msg({
+    id: "activity.action.session-revoke-all",
+    message: "All sessions revoked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "auth.failure": msg({
+    id: "activity.action.auth-failure",
+    message: "Authentication failed",
+    comment:
+      "Name of an event in the activity feed: a token, session or sign-in attempt was rejected.",
+  }),
+  "license.verify": msg({
+    id: "activity.action.license-verify",
+    message: "kurra license verified",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "license.reject": msg({
+    id: "activity.action.license-reject",
+    message: "kurra license rejected",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "license.state.verify": msg({
+    id: "activity.action.license-state-verify",
+    message: "kurra license state verified",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "license.state.reject": msg({
+    id: "activity.action.license-state-reject",
+    message: "kurra license state rejected",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "credential.set": msg({
+    id: "activity.action.credential-set",
+    message: "Upstream credential saved",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "credential.delete": msg({
+    id: "activity.action.credential-delete",
+    message: "Upstream credential deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "upstream_credential.create": msg({
+    id: "activity.action.upstream-credential-create",
+    message: "Upstream credential created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "upstream_credential.update": msg({
+    id: "activity.action.upstream-credential-update",
+    message: "Upstream credential updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "upstream_credential.delete": msg({
+    id: "activity.action.upstream-credential-delete",
+    message: "Upstream credential deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "upstream_credential.verify": msg({
+    id: "activity.action.upstream-credential-verify",
+    message: "Upstream credential verified",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "upstream.create": msg({
+    id: "activity.action.upstream-create",
+    message: "Registry created",
+    comment:
+      "Name of an older event in the activity feed, from when registries were called upstreams.",
+  }),
+  "upstream.delete": msg({
+    id: "activity.action.upstream-delete",
+    message: "Registry removed",
+    comment:
+      "Name of an older event in the activity feed, from when registries were called upstreams.",
+  }),
+  "registry.create": msg({
+    id: "activity.action.registry-create",
+    message: "Registry created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.update": msg({
+    id: "activity.action.registry-update",
+    message: "Registry updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.delete": msg({
+    id: "activity.action.registry-delete",
+    message: "Registry removed",
+    comment:
+      "Name of an event in the activity feed. The registry is kept until its retention ends and can be restored.",
+  }),
+  "registry.restore": msg({
+    id: "activity.action.registry-restore",
+    message: "Registry restored",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.purge": msg({
+    id: "activity.action.registry-purge",
+    message: "Registry purged",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.retention_purge": msg({
+    id: "activity.action.registry-retention-purge",
+    message: "Registry purged after retention",
+    comment:
+      "Name of an event in the activity feed: kurra purged a removed registry when its retention ended.",
+  }),
+  "registry.strict_mode": msg({
+    id: "activity.action.registry-strict-mode",
+    message: "Strict mode changed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.blob_fetch_mode": msg({
+    id: "activity.action.registry-blob-fetch-mode",
+    message: "Fetch mode changed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.merge_pruned_versions": msg({
+    id: "activity.action.registry-merge-pruned-versions",
+    message: "Pruned version merging changed",
+    comment:
+      "Name of an event in the activity feed: a Helm registry setting about merging versions that were pruned.",
+  }),
+  "registry.chart_hosts": msg({
+    id: "activity.action.registry-chart-hosts",
+    message: "Chart hosts changed",
+    comment:
+      "Name of an event in the activity feed: the list of hosts a Helm registry may fetch charts from.",
+  }),
+  "registry.reservation_add": msg({
+    id: "activity.action.registry-reservation-add",
+    message: "Name reserved",
+    comment:
+      "Name of an event in the activity feed: a package name or scope was reserved in a hosted registry.",
+  }),
+  "registry.reservation_remove": msg({
+    id: "activity.action.registry-reservation-remove",
+    message: "Reserved name removed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.signing_key_add": msg({
+    id: "activity.action.registry-signing-key-add",
+    message: "Signing key added",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "registry.signing_key_revoke": msg({
+    id: "activity.action.registry-signing-key-revoke",
+    message: "Signing key revoked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.publish": msg({
+    id: "activity.action.hosted-publish",
+    message: "Package published",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.delete": msg({
+    id: "activity.action.hosted-delete",
+    message: "Package removed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.restore": msg({
+    id: "activity.action.hosted-restore",
+    message: "Package restored",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.purge": msg({
+    id: "activity.action.hosted-purge",
+    message: "Package purged",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.unpublish_ack": msg({
+    id: "activity.action.hosted-unpublish-ack",
+    message: "Unpublish request acknowledged",
+    comment:
+      "Name of an event in the activity feed: an npm unpublish request was accepted without removing anything.",
+  }),
+  "hosted.deprecate": msg({
+    id: "activity.action.hosted-deprecate",
+    message: "Package deprecated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.yank": msg({
+    id: "activity.action.hosted-yank",
+    message: "Version yanked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.unyank": msg({
+    id: "activity.action.hosted-unyank",
+    message: "Version yank undone",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.unlist": msg({
+    id: "activity.action.hosted-unlist",
+    message: "Version unlisted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.relist": msg({
+    id: "activity.action.hosted-relist",
+    message: "Version listed again",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.deploy_file": msg({
+    id: "activity.action.hosted-deploy-file",
+    message: "Maven file deployed",
+    comment: "Name of an event in the activity feed. Deploy is Maven’s word.",
+  }),
+  "hosted.dist_tag": msg({
+    id: "activity.action.hosted-dist-tag",
+    message: "Dist-tag changed",
+    comment:
+      "Name of an event in the activity feed: an npm dist-tag was added or removed.",
+  }),
+  "hosted.refused": msg({
+    id: "activity.action.hosted-refused",
+    message: "Publish refused",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "hosted.pending_reaped": msg({
+    id: "activity.action.hosted-pending-reaped",
+    message: "Unfinished publish cleaned up",
+    comment:
+      "Name of an event in the activity feed: kurra cleaned up a publish that never finished.",
+  }),
+  "hosted.cleanup": msg({
+    id: "activity.action.hosted-cleanup",
+    message: "Unused content cleaned up",
+    comment:
+      "Name of an event in the activity feed: kurra cleaned up content in a hosted registry that nothing refers to.",
+  }),
+  "hosted.reserved_capability": msg({
+    id: "activity.action.hosted-reserved-capability",
+    message: "Package provides a reserved name",
+    comment:
+      "Name of an event in the activity feed: a published RPM provides or obsoletes a name that is reserved.",
+  }),
+  "hosted.blocked_served": msg({
+    id: "activity.action.hosted-blocked-served",
+    message: "Blocked package still served",
+    comment:
+      "Name of an event in the activity feed: a package with a Blocked decision is still served from a hosted registry.",
+  }),
+  "ever_hosted.release": msg({
+    id: "activity.action.ever-hosted-release",
+    message: "Previously published name released",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "ever_hosted.record_failed": msg({
+    id: "activity.action.ever-hosted-record-failed",
+    message: "Previously published name not recorded",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "shadow_override.set": msg({
+    id: "activity.action.shadow-override-set",
+    message: "Guardrail override set",
+    comment:
+      "Name of an event in the activity feed: a person allowed a reserved name despite a guardrail warning.",
+  }),
+  "shadow_override.remove": msg({
+    id: "activity.action.shadow-override-remove",
+    message: "Guardrail override removed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "guardrail.public_name": msg({
+    id: "activity.action.guardrail-public-name",
+    message: "Reserved name matches a public package",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "guardrail.public_prefix": msg({
+    id: "activity.action.guardrail-public-prefix",
+    message: "Reserved prefix matches public packages",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "guardrail.probe_unavailable": msg({
+    id: "activity.action.guardrail-probe-unavailable",
+    message: "Public name check unavailable",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "token.create": msg({
+    id: "activity.action.token-create",
+    message: "Token created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "token.revoke": msg({
+    id: "activity.action.token-revoke",
+    message: "Token revoked",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "bucket.set": msg({
+    id: "activity.action.bucket-set",
+    message: "Storage bucket set",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "bucket.delete": msg({
+    id: "activity.action.bucket-delete",
+    message: "Storage bucket setting deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "audit.export": msg({
+    id: "activity.action.audit-export",
+    message: "Audit log exported",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "audit.chain_tamper_detected": msg({
+    id: "activity.action.audit-chain-tamper-detected",
+    message: "Audit log tampering detected",
+    comment:
+      "Name of an event in the activity feed: a check of the audit log’s integrity found a mismatch.",
+  }),
+  "artifact.allow": msg({
+    id: "activity.action.artifact-allow",
+    message: "Manual allow set",
+    comment:
+      "Name of an event in the activity feed: a person set a manual Allow decision on a package.",
+  }),
+  "artifact.quarantine": msg({
+    id: "activity.action.artifact-quarantine",
+    message: "Manual quarantine set",
+    comment:
+      "Name of an event in the activity feed: a person set a manual Quarantine decision on a package.",
+  }),
+  "artifact.block": msg({
+    id: "activity.action.artifact-block",
+    message: "Manual block set",
+    comment:
+      "Name of an event in the activity feed: a person set a manual Block decision on a package.",
+  }),
+  "artifact.governance_clear": msg({
+    id: "activity.action.artifact-governance-clear",
+    message: "Manual decision cleared",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "license_policy.set": msg({
+    id: "activity.action.license-policy-set",
+    message: "License policy set",
+    comment:
+      "Name of an event in the activity feed. The policy is about package licenses.",
+  }),
+  "license_policy.delete": msg({
+    id: "activity.action.license-policy-delete",
+    message: "License policy deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "network_allowlist.create": msg({
+    id: "activity.action.network-allowlist-create",
+    message: "Network allowlist entry added",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "network_allowlist.delete": msg({
+    id: "activity.action.network-allowlist-delete",
+    message: "Network allowlist entry removed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "workload_identity.trust_policy.create": msg({
+    id: "activity.action.workload-identity-trust-policy-create",
+    message: "Workload identity trust policy created",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "workload_identity.trust_policy.delete": msg({
+    id: "activity.action.workload-identity-trust-policy-delete",
+    message: "Workload identity trust policy deleted",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "workload_identity.exchange.success": msg({
+    id: "activity.action.workload-identity-exchange-success",
+    message: "Workload identity token exchanged",
+    comment:
+      "Name of an event in the activity feed: a CI job exchanged its own identity token for a kurra token.",
+  }),
+  "workload_identity.exchange.failure": msg({
+    id: "activity.action.workload-identity-exchange-failure",
+    message: "Workload identity exchange failed",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "saas.billing.checkout.created": msg({
+    id: "activity.action.saas-billing-checkout-created",
+    message: "Billing checkout started",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "saas.subscription.updated": msg({
+    id: "activity.action.saas-subscription-updated",
+    message: "Subscription updated",
+    comment: "Name of an event in the activity feed.",
+  }),
+  "saas.webhook.reject": msg({
+    id: "activity.action.saas-webhook-reject",
+    message: "Billing notification rejected",
+    comment: "Name of an event in the activity feed.",
+  }),
+};
 
-  // Columns, in the order an auditor reads a row: when, what, who, on what, where, and the detail.
-  colTime: "Time",
-  colAction: "Action",
-  colActor: "Actor",
-  colResource: "Resource",
-  colTenant: "Tenant",
-  colDetails: "Details",
-  organizationLevel: "Organization",
-  systemActor: "System",
+/**
+ * The event name for an audit action code, in the active language. A code kurra has no name for shows as it is.
+ * Usable outside React: other screens that list events call it too.
+ */
+export function actionLabel(code: string): string {
+  const label = ACTION_LABELS[code];
+  return label ? i18n._(label) : code;
+}
 
-  // Row detail.
-  detailTime: "Time",
-  detailRaw: "Raw value",
-  detailAction: "Action",
-  detailActor: "Actor",
-  detailActorId: "Actor ID",
-  detailTenant: "Tenant",
-  detailTenantId: "Tenant ID",
-  detailOrganizationId: "Organization ID",
-  detailResource: "Resource",
-  detailDetails: "Details",
-  copyActor: "Copy actor",
-  copyActorId: "Copy actor ID",
-  copyTenantId: "Copy tenant ID",
-  copyOrganizationId: "Copy organization ID",
-  rowLabel: (action: string, when: string) => `${action}, ${when}`,
+export function useActivityMessages() {
+  const { t } = useLingui();
+  const format = useFormat();
+  return useMemo(
+    () => ({
+      pageTitle: t({
+        id: "activity.page-title",
+        message: "Activity",
+        comment: "Heading of the organization activity page.",
+      }),
+      documentTitle: t({
+        id: "activity.document-title",
+        message: "Activity | kurra",
+        comment: "Browser tab title of the organization activity page.",
+      }),
+      routeKey: "organization/activity",
+      description: t({
+        id: "activity.description",
+        message:
+          "What happened in this organization and its tenants, newest first. Events come from the audit log, a tamper-evident record.",
+        comment:
+          "Description under the heading of the organization activity page.",
+      }),
+      tableLabel: t({
+        id: "activity.table-label",
+        message: "Activity events",
+        comment: "Accessible name of the table of events.",
+      }),
+      resultsHeading: t({
+        id: "activity.results-heading",
+        message: "Events",
+        comment:
+          "Heading, visible only to screen readers, above the table of events.",
+      }),
 
-  // Filters.
-  filtersLabel: "Filter activity",
-  filterTenant: "Tenant",
-  filterUser: "User",
-  filterAction: "Action",
-  filterPeriod: "Period",
-  anyValue: "Any",
-  allTenants: "All tenants",
-  allUsers: "All users",
-  allActions: "All actions",
-  searchTenants: "Search tenants",
-  searchUsers: "Search users",
-  searchActions: "Search actions",
-  noOptions: "Nothing to choose yet",
-  periodChip: (from: string | null, to: string | null) =>
-    from && to
-      ? `Period: ${from} to ${to}`
-      : from
-        ? `Period: since ${from}`
-        : `Period: until ${to ?? ""}`,
-  periodChipPreset: (label: string) => `Period: ${label}`,
-  refreshAction: "Refresh",
-  chip: (label: string, value: string) => `${label}: ${value}`,
+      colTime: t({
+        id: "activity.col-time",
+        message: "Time",
+        comment: "Table column: when the event happened.",
+      }),
+      colAction: t({
+        id: "activity.col-action",
+        message: "Action",
+        comment: "Table column: what happened, such as Token created.",
+      }),
+      colActor: t({
+        id: "activity.col-actor",
+        message: "Actor",
+        comment: "Table column: who or what caused the event.",
+      }),
+      colResource: t({
+        id: "activity.col-resource",
+        message: "Resource",
+        comment:
+          "Table column: the thing the event is about, such as a registry or package. Noun.",
+      }),
+      colTenant: t({
+        id: "activity.col-tenant",
+        message: "Tenant",
+        comment: "Table column: the tenant the event belongs to.",
+      }),
+      colDetails: t({
+        id: "activity.col-details",
+        message: "Details",
+        comment: "Table column: extra information recorded with the event.",
+      }),
+      organizationLevel: t({
+        id: "activity.organization-level",
+        message: "Organization",
+        comment:
+          "Shown in the Tenant column for an event that belongs to the organization, not to one tenant.",
+      }),
+      systemActor: t({
+        id: "activity.system-actor",
+        message: "System",
+        comment:
+          "Shown as the actor of an event that kurra caused itself, with no person.",
+      }),
 
-  // States.
-  errorMessage: "Could not load activity. Try again in a moment.",
-  emptyTitle: "No activity in the last 24 hours",
-  emptyDescription:
-    "Nothing was recorded in this period. Choose a longer one to see older events.",
-  emptyAction: "Show the last 30 days",
-  noMatchTitle: "No activity matches these filters",
-  mergedNotice: (shown: number, streams: number) =>
-    `Showing the newest ${formatNumber(shown)} events across ${streams} filter combinations. Older events and paging need one value per filter.`,
-  resultAnnouncement: (count: number, more: boolean) =>
-    `${plural(count, "event", "events")}${more ? ", more available" : ""}`,
-  rangeLabel: "Activity pages",
+      detailTime: t({
+        id: "activity.detail-time",
+        message: "Time",
+        comment: "Label in the event detail: when the event happened.",
+      }),
+      detailAction: t({
+        id: "activity.detail-action",
+        message: "Action code",
+        comment:
+          "Label in the event detail for the raw action value, as the API and exports show it.",
+      }),
+      detailActor: t({
+        id: "activity.detail-actor",
+        message: "Actor",
+        comment: "Label in the event detail: who or what caused the event.",
+      }),
+      detailActorId: t({
+        id: "activity.detail-actor-id",
+        message: "Actor ID",
+        comment: "Label in the event detail. ID means identifier.",
+      }),
+      detailTenant: t({
+        id: "activity.detail-tenant",
+        message: "Tenant",
+        comment: "Label in the event detail.",
+      }),
+      detailTenantId: t({
+        id: "activity.detail-tenant-id",
+        message: "Tenant ID",
+        comment: "Label in the event detail. ID means identifier.",
+      }),
+      detailOrganizationId: t({
+        id: "activity.detail-organization-id",
+        message: "Organization ID",
+        comment: "Label in the event detail. ID means identifier.",
+      }),
+      detailResource: t({
+        id: "activity.detail-resource",
+        message: "Resource",
+        comment:
+          "Label in the event detail: the thing the event is about. Noun.",
+      }),
+      detailDetails: t({
+        id: "activity.detail-details",
+        message: "Details",
+        comment: "Label in the event detail: extra recorded information.",
+      }),
+      copyActor: t({
+        id: "activity.copy-actor",
+        message: "Copy actor",
+        comment: "Accessible name of a button that copies the actor. Verb.",
+      }),
+      copyActorId: t({
+        id: "activity.copy-actor-id",
+        message: "Copy actor ID",
+        comment:
+          "Accessible name of a button that copies the actor’s identifier. Verb.",
+      }),
+      copyTenantId: t({
+        id: "activity.copy-tenant-id",
+        message: "Copy tenant ID",
+        comment:
+          "Accessible name of a button that copies the tenant’s identifier. Verb.",
+      }),
+      copyOrganizationId: t({
+        id: "activity.copy-organization-id",
+        message: "Copy organization ID",
+        comment:
+          "Accessible name of a button that copies the organization’s identifier. Verb.",
+      }),
+      rowLabel: (action: string, when: string) =>
+        t({
+          id: "activity.row-label",
+          message: `${{ action }}, ${{ when }}`,
+          comment:
+            "Accessible name of an event row: the event name, then its time.",
+        }),
+      /** "5 minutes ago" or "2 hours ago", for an event less than a day old. */
+      relativeAgo: (minutes: number) =>
+        minutes < 60
+          ? format.relativeTime(-Math.max(1, minutes), "minute", {
+              numeric: "auto",
+            })
+          : format.relativeTime(-Math.floor(minutes / 60), "hour", {
+              numeric: "auto",
+            }),
 
-  // Access.
-  noPermissionTitle: "Activity is limited to organization owners",
-  noPermissionDescription:
-    "Viewing the trail needs the `audit:read` permission and the owner role in this organization.",
-  noPermissionAction: "Request access",
-  noPermissionReason: "Ask an organization owner to grant you access.",
+      filtersLabel: t({
+        id: "activity.filters-label",
+        message: "Activity filters",
+        comment: "Accessible name of the group of filters above the table.",
+      }),
+      filterTenant: t({
+        id: "activity.filter-tenant",
+        message: "Tenant",
+        comment: "Name of the filter that limits events to chosen tenants.",
+      }),
+      filterUser: t({
+        id: "activity.filter-user",
+        message: "Member",
+        comment:
+          "Name of the filter that limits events to chosen members of the organization.",
+      }),
+      filterAction: t({
+        id: "activity.filter-action",
+        message: "Action",
+        comment:
+          "Name of the filter that limits events to chosen kinds of event.",
+      }),
+      filterPeriod: t({
+        id: "activity.filter-period",
+        message: "Period",
+        comment: "Name of the filter that limits events to a span of time.",
+      }),
+      anyValue: t({
+        id: "activity.any-value",
+        message: "Any",
+        comment:
+          "Placeholder of a filter with nothing chosen. Means every value is included.",
+      }),
+      periodRange: (from: string | null, to: string | null) => {
+        const start = from ?? "";
+        const end = to ?? "";
+        if (from && to)
+          return t({
+            id: "activity.period-range",
+            message: `${{ start }} to ${{ end }}`,
+            comment:
+              "A custom period, with its start and end already formatted with a time zone.",
+          });
+        if (from)
+          return t({
+            id: "activity.period-since",
+            message: `Since ${{ start }}`,
+            comment:
+              "A custom period with a start and no end. The start is already formatted.",
+          });
+        return t({
+          id: "activity.period-until",
+          message: `Until ${{ end }}`,
+          comment:
+            "A custom period with an end and no start. The end is already formatted.",
+        });
+      },
+      periodChip: (period: string) =>
+        t({
+          id: "activity.period-chip",
+          message: `Period: ${{ period }}`,
+          comment:
+            "Label of the chip that shows the chosen period and removes it. The period is a name such as Last 7 days, or a range.",
+        }),
+      refreshAction: t({
+        id: "activity.refresh-action",
+        message: "Refresh",
+        comment:
+          "Button that loads the newest events again and goes back to the first page. Verb.",
+      }),
+      chip: (label: string, value: string) =>
+        t({
+          id: "activity.chip",
+          message: `${{ label }}: ${{ value }}`,
+          comment:
+            "Label of a chip that shows one chosen filter value and removes it. The label is the filter name, such as Tenant.",
+        }),
 
-  // Export.
-  exportAction: "Export",
-  exportLockedReason:
-    "Audit export is an enterprise feature. It is not included in this plan.",
-  exportTitle: "Export activity",
-  exportDescription:
-    "Download the audit trail as a file, for evidence or a log pipeline. The file holds every matching event, not only the rows on this page.",
-  exportFormatLabel: "Format",
-  exportFormatNdjson: "NDJSON",
-  exportFormatNdjsonHelp:
-    "One JSON object per line. Best for scripts and log pipelines.",
-  exportFormatCsv: "CSV",
-  exportFormatCsvHelp: "Opens in a spreadsheet.",
-  exportScopeLabel: "Events to include",
-  exportScopeFiltered: "Events matching the current filters",
-  exportScopeFilteredHelp: (period: string, others: number) =>
-    others === 0
-      ? `${period}.`
-      : `${period}, and ${plural(others, "other filter", "other filters")}.`,
-  exportMultiReason:
-    "This server's export takes one value per filter. Narrow each filter to one value, or export all events.",
-  exportScopeAll: "All events in this organization",
-  exportScopeAllHelp: "Ignores the period and every other filter on this page.",
-  exportCancel: "Cancel",
-  exportDownload: "Download",
-  exportPreparing: "Preparing the export. The file downloads when it is ready.",
-  exportDone: (filename: string) => `Downloaded ${filename}`,
-  exportFailed: (reason: string) => `Could not export activity. ${reason}`,
-  exportFailedFallback: "Try again in a moment.",
-  exportForbidden: "You do not have access to export activity.",
-  exportFilenameFallback: (orgID: string, format: string) =>
-    `audit-events-org-activity-${orgID}.${format}`,
-} as const;
+      errorTitle: t({
+        id: "activity.error-title",
+        message: "Couldn’t load activity",
+        comment: "Title of the message shown when the events fail to load.",
+      }),
+      emptyTitle: t({
+        id: "activity.empty-title",
+        message: "No events in the last 24 hours",
+        comment:
+          "Title shown when the default period, the last 24 hours, has no events.",
+      }),
+      emptyDescription: t({
+        id: "activity.empty-description",
+        message: "Choose a longer period to see older events.",
+        comment: "Description under the title when the period has no events.",
+      }),
+      emptyAction: t({
+        id: "activity.empty-action",
+        message: "Show last 30 days",
+        comment: "Button that sets the period to the last 30 days.",
+      }),
+      noMatchTitle: t({
+        id: "activity.no-match-title",
+        message: "No events match your filters",
+        comment: "Title shown when the chosen filters match no events.",
+      }),
+      mergedNotice: (shown: number) =>
+        t({
+          id: "activity.merged-notice",
+          message: plural(shown, {
+            one: "Showing the newest # event. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.",
+            other:
+              "Showing the newest # events. This server can’t page through results that use several values for one filter. Choose one value for each filter to see older events.",
+          }),
+          comment:
+            "Notice shown when an older server forces kurra to merge several result sets. The number is how many events are shown.",
+        }),
+      resultAnnouncement: (count: number, more: boolean) =>
+        more
+          ? t({
+              id: "activity.result-announcement-more",
+              message: plural(count, {
+                one: "# event, more available",
+                other: "# events, more available",
+              }),
+              comment:
+                "Announced to screen readers after the events load, when more events can be loaded.",
+            })
+          : t({
+              id: "activity.result-announcement",
+              message: plural(count, { one: "# event", other: "# events" }),
+              comment: "Announced to screen readers after the events load.",
+            }),
+      rangeLabel: t({
+        id: "activity.range-label",
+        message: "Activity pages",
+        comment: "Accessible name of the paging controls under the table.",
+      }),
+
+      noPermissionTitle: t({
+        id: "activity.no-permission-title",
+        message: "You need access to view activity",
+        comment:
+          "Title shown to someone who lacks the permission to see organization activity.",
+      }),
+      noPermissionDescription: t({
+        id: "activity.no-permission-description",
+        message:
+          "Organization activity needs the `audit:read` permission and the owner role in this organization, which an organization owner can grant. Your own activity is in your account.",
+        comment:
+          "Description of the locked state. The permission key is shown in code font.",
+      }),
+
+      exportAction: t({
+        id: "activity.export-action",
+        message: "Export activity",
+        comment: "Toolbar button that opens the export dialog. Verb.",
+      }),
+      exportLockedReason: t({
+        id: "activity.export-locked-reason",
+        message: "Exporting activity needs the Enterprise plan.",
+        comment:
+          "Why the export button can’t be used when the plan doesn’t include the audit log export.",
+      }),
+      exportTitle: t({
+        id: "activity.export-title",
+        message: "Export activity",
+        comment: "Title of the export dialog. Verb.",
+      }),
+      exportDescription: t({
+        id: "activity.export-description",
+        message:
+          "Download events from the audit log as a file, for evidence or a log pipeline. The export is recorded as an event.",
+        comment: "Description in the export dialog.",
+      }),
+      exportFormatLabel: t({
+        id: "activity.export-format-label",
+        message: "Format",
+        comment: "Label of the choice of file format in the export dialog.",
+      }),
+      exportFormatNdjson: t({
+        id: "activity.export-format-ndjson",
+        message: "NDJSON",
+        comment: "File format name: newline-delimited JSON. Do not translate.",
+      }),
+      exportFormatNdjsonHelp: t({
+        id: "activity.export-format-ndjson-help",
+        message: "One JSON object per line, for scripts and log pipelines.",
+        comment: "Help text for the NDJSON file format.",
+      }),
+      exportFormatCsv: t({
+        id: "activity.export-format-csv",
+        message: "CSV",
+        comment: "File format name: comma-separated values. Do not translate.",
+      }),
+      exportFormatCsvHelp: t({
+        id: "activity.export-format-csv-help",
+        message: "Opens in a spreadsheet.",
+        comment: "Help text for the CSV file format.",
+      }),
+      exportScopeLabel: t({
+        id: "activity.export-scope-label",
+        message: "Events to include",
+        comment: "Label of the choice of which events the export holds.",
+      }),
+      exportScopeFiltered: t({
+        id: "activity.export-scope-filtered",
+        message: "Events matching the current filters",
+        comment:
+          "Export choice: every event that matches the filters, not only the rows on the current page.",
+      }),
+      exportScopeFilteredHelp: (period: string, others: number) =>
+        others === 0
+          ? t({
+              id: "activity.export-scope-filtered-help",
+              message: `Period: ${{ period }}.`,
+              comment:
+                "Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.",
+            })
+          : t({
+              id: "activity.export-scope-filtered-help-others",
+              message: `Period: ${{ period }}, plus ${plural(others, {
+                one: "# other filter",
+                other: "# other filters",
+              })}.`,
+              comment:
+                "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
+            }),
+      exportMultiReason: t({
+        id: "activity.export-multi-reason",
+        message:
+          "This server can export only one value per filter. Narrow each filter to one value, or export all events.",
+        comment:
+          "Why the filtered export choice can’t be used when a filter has several values.",
+      }),
+      exportScopeAll: t({
+        id: "activity.export-scope-all",
+        message: "All events in this organization",
+        comment: "Export choice: every event, with no filters.",
+      }),
+      exportScopeAllHelp: t({
+        id: "activity.export-scope-all-help",
+        message: "Ignores the period and the other filters.",
+        comment: "Help text under the all events export choice.",
+      }),
+      exportCancel: t({
+        id: "activity.export-cancel",
+        message: "Cancel",
+        comment: "Button that closes the export dialog without exporting.",
+      }),
+      exportDownload: t({
+        id: "activity.export-download",
+        message: "Download export",
+        comment: "Button that starts the export and downloads the file.",
+      }),
+      exportPreparing: t({
+        id: "activity.export-preparing",
+        message: "Preparing the export. The file downloads when it’s ready.",
+        comment: "Announced to screen readers when the export starts.",
+      }),
+      exportDone: (filename: string) =>
+        t({
+          id: "activity.export-done",
+          message: `Downloaded ${{ filename }}`,
+          comment:
+            "Notification after an export finishes. The file name is shown as it is.",
+        }),
+      exportFailedTitle: t({
+        id: "activity.export-failed-title",
+        message: "Couldn’t export activity",
+        comment: "Title of the message shown in the export dialog on failure.",
+      }),
+      exportFilenameFallback: (orgID: string, format: string) =>
+        `audit-events-org-activity-${orgID}.${format}`,
+    }),
+    [t, format],
+  );
+}
+
+export type ActivityMessages = ReturnType<typeof useActivityMessages>;

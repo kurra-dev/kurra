@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "@/components/toast";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -86,7 +87,7 @@ const toastRegion = () =>
   document.querySelector<HTMLElement>('[data-slot="toast-region"]')!;
 const focusIn = (el: HTMLElement) => act(() => el.focus());
 const reason = () => screen.getByRole("textbox", { name: /Reason/ });
-const approve = () => screen.getByRole("button", { name: /^Approve/ });
+const approve = () => screen.getByRole("button", { name: /^Allow version/ });
 const block = () => screen.getByRole("button", { name: /^Block/ });
 const options = () => screen.getAllByRole("option");
 const inputText = async (
@@ -142,19 +143,17 @@ describe("governance-review", () => {
     expect(inlineAlert()).toHaveTextContent("Queue did not load");
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Retry" }));
+      .click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalled();
     err.unmount();
     scene();
     expect(options()).toHaveLength(12);
   });
 
-  it("V4 [unit] an empty queue says so, with the last review time", () => {
+  it("V4 [unit] an empty queue says so, with the caller's last decision line", () => {
     scene({ items: [] });
-    expect(
-      screen.getByText("No versions waiting for review"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Last review 2h ago")).toBeInTheDocument();
+    expect(screen.getByText("No quarantined versions")).toBeInTheDocument();
+    expect(screen.getByText("Last decision 2h ago")).toBeInTheDocument();
     expect(detailRegion()).toBeNull();
   });
 
@@ -192,7 +191,7 @@ describe("governance-review", () => {
     await user.paste("short");
     await user.tab();
     expect(
-      screen.getByText("Reason needs at least 10 characters"),
+      screen.getByText("Enter a reason of at least 10 characters."),
     ).toBeInTheDocument();
     expect(reason()).toHaveAttribute("aria-invalid", "true");
     await user.click(approve());
@@ -220,7 +219,7 @@ describe("governance-review", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(onDecide).not.toHaveBeenCalled();
     expect(
-      screen.getByText("Reason needs at least 10 characters"),
+      screen.getByText("Enter a reason of at least 10 characters."),
     ).toBeInTheDocument();
   });
 
@@ -391,7 +390,7 @@ describe("governance-review", () => {
     await user.paste(REASON);
     await user.keyboard("{Control>}{Enter}{/Control}");
     const toast = await screen.findByText(
-      /Approved left-pad-ng 2\.3\.0\. 11 remaining/,
+      /Allowed left-pad-ng 2\.3\.0\. 11 quarantined versions left\./,
     );
     expect(toast).toBeInTheDocument();
     expect(
@@ -416,7 +415,7 @@ describe("governance-review", () => {
     await user.click(block());
     expect(
       await within(toastRegion()).findByText(
-        /Blocked left-pad-ng 2\.3\.0\. 11 remaining/,
+        /Blocked left-pad-ng 2\.3\.0\. 11 quarantined versions left\./,
       ),
     ).toBeInTheDocument();
   });
@@ -427,11 +426,9 @@ describe("governance-review", () => {
     await inputText(user);
     await user.click(approve());
     await within(toastRegion()).findByText(
-      /Approved left-pad-ng 2\.3\.0\. 0 remaining/,
+      /Allowed left-pad-ng 2\.3\.0\. 0 quarantined versions left\./,
     );
-    expect(
-      screen.getByText("No versions waiting for review"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No quarantined versions")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Quarantined" }),
     ).toHaveFocus();
@@ -471,7 +468,9 @@ describe("governance-review", () => {
       await flush();
     };
     await decideFirst();
-    expect(within(toastRegion()).getByText(/11 remaining/)).toBeInTheDocument();
+    expect(
+      within(toastRegion()).getByText(/11 quarantined versions left/),
+    ).toBeInTheDocument();
     key("z");
     await flush();
     expect(undoLog).toHaveBeenCalledTimes(1);
@@ -495,7 +494,9 @@ describe("governance-review", () => {
     await inputText(user);
     await user.click(approve());
     await waitFor(() => expect(inlineAlert()).not.toBeNull());
-    expect(inlineAlert()).toHaveTextContent("Already decided by ada@acme.io");
+    expect(inlineAlert()).toHaveTextContent(
+      "ada@acme.io already set a decision for this version.",
+    );
     expect(onConflict).toHaveBeenCalledWith(
       expect.objectContaining({ id: "item-0" }),
       "ada@acme.io",
@@ -517,7 +518,7 @@ describe("governance-review", () => {
     await user.click(approve());
     await waitFor(() => expect(inlineAlert()).not.toBeNull());
     expect(inlineAlert()).toHaveTextContent(
-      "The decision was not saved. Try again",
+      "Couldn’t save the decision. Try again.",
     );
     expect(onError).toHaveBeenCalled();
   });
@@ -552,7 +553,7 @@ describe("governance-review", () => {
       name: /Keyboard shortcuts/,
     });
     expect(
-      within(dialog).getByText("Choose Approve, move to the reason"),
+      within(dialog).getByText("Choose Allow, then move to the reason"),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText("Undo the last decision"),
@@ -572,7 +573,7 @@ describe("governance-review", () => {
     cleanup();
     scene({ noDiff: true });
     expect(
-      screen.getByText("No previously approved version"),
+      screen.getByText("No earlier version to compare with"),
     ).toBeInTheDocument();
   });
 
@@ -633,6 +634,42 @@ describe("governance-review", () => {
     errors.mockClear();
   });
 
+  it("V18 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const fixtures = [
+      /left-pad-ng|ms-utils|requests-oauth|acme\/ui/,
+      /^(npmjs|pypi-public|maven-central|platform-team)$/,
+      // Ecosystem display names are product names.
+      /^(npm|PyPI|Maven)\b/,
+      /^\d+[dh] in quarantine$|^\d+ (day|hour)s? in quarantine/,
+      // Evidence and diff fixtures, and the caller's own line.
+      /Advisory GHSA|postinstall|Published \d|Diff against|Last decision|"/,
+      /^\s*[{}@"]|^@@/,
+      // Owned by other components: verdict pill, toast, inline alert, sheet.
+      /^(Allowed|Quarantined|Blocked|Error:)/,
+      /^Added |^Removed |Show \d+ unchanged/,
+    ];
+    const first = renderWithProviders(<GovernanceScene />, {
+      toast: true,
+      locale: "en-XA",
+    });
+    await screen.findAllByRole("option");
+    expect(untranslatedText(first.container, { allow: fixtures })).toEqual([]);
+    first.unmount();
+    const page = renderWithProviders(
+      <GovernanceScene variant="page" defaultValue="item-0" />,
+      { toast: true, locale: "en-XA" },
+    );
+    await screen.findByRole("region", { name: /left-pad-ng 2\.3\.0/ });
+    expect(untranslatedText(page.container, { allow: fixtures })).toEqual([]);
+    page.unmount();
+    const empty = renderWithProviders(<GovernanceScene items={[]} />, {
+      toast: true,
+      locale: "en-XA",
+    });
+    await screen.findAllByRole("heading");
+    expect(untranslatedText(empty.container, { allow: fixtures })).toEqual([]);
+  });
+
   it("V18 CC-36 [unit] messages override the default copy", () => {
     scene({ messages: { queueHeading: "Waiting", approveLabel: "Allow" } });
     expect(
@@ -688,7 +725,9 @@ describe("governance-review", () => {
     expect(
       await screen.findByRole("region", { name: /requests-oauth 0\.9\.1/ }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Governance/ }));
+    await user.click(
+      screen.getByRole("button", { name: /Back to quarantined versions/ }),
+    );
     expect(detailRegion()).toBeNull();
   });
 });

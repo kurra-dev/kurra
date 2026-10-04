@@ -73,7 +73,7 @@ test.describe("queue", () => {
       "2",
     );
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 3 quarantined" }),
     ).toBeVisible();
     // One request serves the page and the menu.
     const time = rows(page).nth(2).locator("time");
@@ -282,7 +282,7 @@ test.describe("actions", () => {
     await expect(rows(page)).toHaveCount(2);
     expect(rec.clears.at(0)?.get("name")).toBe("left-pad");
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 2 quarantined" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(rows(page)).toHaveCount(3);
@@ -292,7 +292,7 @@ test.describe("actions", () => {
       reason: "maintainer changed, under review",
     });
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 3 quarantined" }),
     ).toBeVisible();
   });
 
@@ -364,7 +364,7 @@ test.describe("a newer server (filtered list, batch route, release reason)", () 
     const rec = await openQueue(page, { batch: true });
     await expect(rows(page)).toHaveCount(3);
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 3 quarantined" }),
     ).toBeVisible();
     expect(
       rec.counts.map((q) => `${q.get("decision")}:${q.get("limit")}`),
@@ -378,7 +378,7 @@ test.describe("a newer server (filtered list, batch route, release reason)", () 
       .getByRole("button", { name: "Release", exact: true })
       .click();
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 2 quarantined" }),
     ).toBeVisible();
   });
 
@@ -493,7 +493,7 @@ test.describe("an older server (no meta, no batch route)", () => {
     const rec = await openQueue(page);
     await expect(rows(page)).toHaveCount(3);
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 3 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 3 quarantined" }),
     ).toBeVisible();
     await rows(page)
       .filter({ hasText: "left-pad" })

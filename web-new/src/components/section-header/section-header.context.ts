@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactElement } from "react";
 
 import {
-  sectionHeaderMessages,
+  useSectionHeaderMessages,
   type SectionHeaderMessages,
 } from "./section-header.messages";
 import type {
@@ -15,22 +15,29 @@ export type SectionHeaderContextValue = {
   open: boolean;
   controls: string | undefined;
   toggle: () => void;
-  /** The count part, rendered inside the heading so its name reads "Needs review, 5". */
+  /** The count part, rendered inside the heading so its name reads "Packages, 5". */
   count: ReactElement<SectionHeaderCountProps> | null;
   messages: SectionHeaderMessages;
 };
 
-const fallback: SectionHeaderContextValue = {
+type StoredValue = Omit<SectionHeaderContextValue, "messages"> & {
+  messages: SectionHeaderMessages | null;
+};
+
+const fallback: StoredValue = {
   variant: "plain",
   collapsible: false,
   open: true,
   controls: undefined,
   toggle: () => undefined,
   count: null,
-  messages: sectionHeaderMessages,
+  messages: null,
 };
 
-export const SectionHeaderContext =
-  createContext<SectionHeaderContextValue>(fallback);
+export const SectionHeaderContext = createContext<StoredValue>(fallback);
 
-export const useSectionHeader = () => useContext(SectionHeaderContext);
+export function useSectionHeader(): SectionHeaderContextValue {
+  const value = useContext(SectionHeaderContext);
+  const defaults = useSectionHeaderMessages();
+  return { ...value, messages: value.messages ?? defaults };
+}

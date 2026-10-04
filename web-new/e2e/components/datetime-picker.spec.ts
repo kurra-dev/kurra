@@ -352,11 +352,11 @@ test.describe("datetime-picker browser behavior", () => {
     await page.keyboard.press("Enter");
     await expect(page.locator(DIALOG)).toBeVisible();
     const focused = page.locator(`${DAY}:focus`);
-    await expect(focused).toHaveAttribute("aria-label", "29 October 2026");
+    await expect(focused).toHaveAttribute("aria-label", "October 29, 2026");
     await page.keyboard.press("ArrowRight");
     await expect(page.locator(`${DAY}:focus`)).toHaveAttribute(
       "aria-label",
-      "30 October 2026",
+      "October 30, 2026",
     );
     const ring = await page.locator(`${DAY}:focus`).evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -382,7 +382,7 @@ test.describe("datetime-picker browser behavior", () => {
     await page.keyboard.press("Tab");
     await expect(page.locator(`${DAY}:focus`)).toHaveAttribute(
       "aria-label",
-      "30 October 2026",
+      "October 30, 2026",
     );
     await page.keyboard.press("Tab");
     await expect(page.getByRole("textbox", { name: "Time" })).toBeFocused();
@@ -395,12 +395,12 @@ test.describe("datetime-picker browser behavior", () => {
     await page.keyboard.press("Shift+Tab");
     await expect(page.locator(`${DAY}:focus`)).toHaveAttribute(
       "aria-label",
-      "30 October 2026",
+      "October 30, 2026",
     );
     await page.keyboard.press("Shift+ArrowDown");
     await expect(page.locator(`${DAY}:focus`)).toHaveAttribute(
       "aria-label",
-      "30 October 2026",
+      "October 30, 2026",
     );
     await page.keyboard.press("Escape");
     await expect(page.locator(DIALOG)).toHaveCount(0);

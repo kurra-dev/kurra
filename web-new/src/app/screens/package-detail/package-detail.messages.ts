@@ -1,252 +1,1439 @@
-// Copy for the package detail pane (CC-35: no literal strings in JSX). Sentence case, kurra terms.
+// Copy for the package detail pane, in the active locale. Call the hook once per component.
+import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
+import { plural } from "@lingui/core/macro";
+
+import { useFormat } from "@/lib/i18n";
+
 import type { Decision } from "../../lib/types-package-detail";
 
-export const packageDetailMessages = {
-  // States
-  loadingLabel: "Loading package",
-  notCachedTitle: "This package isn't in the cache",
-  notCachedBody: "It may have been evicted, or never fetched.",
-  artifactNotCachedTitle: "This artifact isn't in the cache",
-  artifactNotCachedBody: "It may have been evicted, or never fetched.",
-  loadError: "Couldn't load this package.",
-  retry: "Retry",
-  // Header
-  actions: "Actions",
-  download: "Download",
-  downloadPreparing: "Preparing…",
-  downloadTagOnly:
-    "This image was pulled by tag and never stored, so there is nothing to download.",
-  copyInstall: "Copy install command",
-  copyPermalink: "Copy permalink",
-  quarantineMenu: (noun: string) => `Quarantine ${noun}…`,
-  blockMenu: (noun: string) => `Block ${noun}…`,
-  scopeVersion: "version",
-  scopePackage: "package",
-  copied: "Copied to clipboard",
-  downloadFailed: (message: string) =>
-    `Couldn't get a download link: ${message}`,
-  needGovernanceWrite: "Your role can't change governance for artifacts.",
-  needGovernanceEntitlement:
-    "Blocking or quarantining artifacts is an Enterprise feature.",
-  // Version controls
-  versionLabel: "Version",
-  tagLabel: "Tag",
-  platformLabel: "Platform",
-  selectVersion: "Select a version",
-  selectTag: "Select a tag",
-  selectPlatform: "Select a platform",
-  versionsNoun: "versions",
-  tagsNoun: "tags",
-  loadMoreVersions: "Load more versions",
-  loadingMoreVersions: "Loading…",
-  versionsShown: (shown: number, total: number, noun: string) =>
-    `Showing ${shown} of ${total} ${noun}. Type to narrow.`,
-  filesCount: (label: string, count: number, noun: string) =>
-    `${label} (${count} ${noun})`,
-  terraformPlatforms: "platforms",
-  files: "files",
-  // Verdict labels (kurra vocabulary)
-  verdictReasonFallback: {
-    quarantine: "Quarantined by a governance decision.",
-    block: "Blocked by a governance decision.",
-  } as Record<Exclude<Decision, "allow">, string>,
-  // Banners
-  pypiGroupingTitle: "Versions are reconstructed from filenames",
-  pypiGrouping:
-    "kurra's PyPI adapter records no version on a cached file, so each file is grouped by its cache path. This pane rebuilds release groups by parsing filenames; the real fix is in the adapter.",
-  helmMechanics:
-    "A Helm chart is cached like a container image: a digest-addressed manifest and blobs, with one content layer (the .tgz) and no per-layer history. Chart.yaml fields are parsed from the config layer the first time kurra downloads it.",
-  // Sidebar panels
-  cachedPanel: "Cached",
-  cachedAt: "Cached",
-  upstream: "Upstream",
-  upstreamUnknown: "Not recorded",
-  viewOn: (source: string) => `View on ${source}`,
-  viewOnSource: (pkg: string, source: string) =>
-    `View ${pkg} on ${source} (opens in a new tab)`,
-  openMirror: (name: string) => `Open mirror ${name}`,
-  openMirrorShort: "Mirror",
-  lastAccessed: "Last accessed",
-  pulls: "Pulls",
-  downloads: "Downloads",
-  resolved: "Resolved",
-  sizePanel: "Size and identity",
-  size: "Size",
-  compressedSize: "Compressed size",
-  path: "Path",
-  noPath: "(none)",
-  platform: "Platform",
-  mediaType: "Media type",
-  manifestDigest: "Manifest digest",
-  checksumsPanel: "Checksums",
-  sha256: "SHA-256",
-  sha1: "SHA-1",
-  sri: "SRI",
-  summaryPanel: "Version summary",
-  namespace: "Namespace",
-  module: "Module",
-  groupArtifact: "Group : Artifact",
-  filesCached: "Files cached",
-  filesCachedOf: (n: number, of: number) => `${n} of ${of}`,
-  filesCachedN: (n: number) => `${n} cached`,
-  mostRecent: "Most recently cached",
-  totalDownloads: "Total downloads",
-  tagPulledNote:
-    "This image was pulled by tag and relayed straight through, so kurra stored no manifest bytes of its own and has no checksum or download history for it. Its layers are cached independently.",
-  // Files tables
-  filesPanel: "Files",
-  platformsPanel: "Platforms",
-  filesTableName: (what: string) => `${what} of this version`,
-  colFile: "File",
-  colType: "Type",
-  colTag: "Tag",
-  colSize: "Size",
-  colSha256: "SHA-256",
-  colOsArch: "OS / arch",
-  colFilename: "Filename",
-  colDownload: "Download",
-  downloadFile: (file: string) => `Download ${file}`,
-  colDownloads: "Downloads",
-  colVerified: "Verified",
-  colClassifier: "Classifier",
-  colRole: "Role",
-  loadingCell: "Loading…",
-  verified: "Verified",
-  notVerified: "Not verified",
-  rowLabel: (name: string) => name,
-  // OCI
-  layersPanel: "Layers",
-  chartContentsPanel: "Chart contents",
-  colLayerRole: "Role",
-  colLayerName: "Layer",
-  colDigest: "Digest",
-  colMediaType: "Media type",
-  colCreatedBy: "Created by",
-  colVulns: "Vulnerabilities",
-  notScanned: "not scanned",
-  manifestNotRecorded: "kurra hasn't recorded this manifest's structure yet.",
-  childNotRecorded:
-    "kurra hasn't recorded this platform's manifest structure yet.",
-  childLoading: (platform: string) => `Loading ${platform}'s layers…`,
-  manifestFallback: "manifest",
-  roleConfig: "config",
-  roleLayer: "layer",
-  roleManifest: "manifest",
-  expandRow: (name: string) => `Show layers of ${name}`,
-  chartMetadataPanel: "Chart metadata",
-  chartVersion: "Chart version",
-  appVersion: "App version",
-  description: "Description",
-  dependencies: "Dependencies",
-  maintainers: "Maintainers",
-  chartNotParsed:
-    "kurra hasn't parsed this chart's Chart.yaml yet: pulled before this existed, or its config blob was never downloaded.",
-  // SBOM
-  sbomPanel: "SBOM",
-  sbomFeature: "Automatic SBOM generation",
-  sbomDescription:
-    "Automatically generated CycloneDX bill of materials for this image or chart.",
-  sbomReady: "Ready",
-  sbomFailed: "Failed",
-  sbomGenerating: "Generating…",
-  sbomDownload: "Download",
-  sbomRetry: "Retry",
-  sbomRetried: "SBOM generation retried",
-  sbomRetryFailed: (m: string) => `Couldn't retry: ${m}`,
-  sbomNotCompleted: "SBOM generation hasn't completed for this artifact yet.",
-  sbomNotTriggered:
-    "SBOM generation hasn't been triggered for this artifact yet.",
-  // Vulnerabilities and signatures
-  vulnPanel: "Vulnerabilities",
-  vulnClean: "Clean",
-  vulnCheckedAsOf: "No known advisories as of",
-  vulnLastUpdated: "Advisories last checked",
-  vulnDetails: "Details",
-  vulnCount: (n: number) => (n === 1 ? "1 advisory" : `${n} advisories`),
-  sigPanel: "Signature verification",
-  sigName: "Signature verification",
-  sigNoneBadge: "Not available",
-  sigVerifiedAt: "at",
-  sigKeyName: "Name",
-  sigKeyEmail: "Email",
-  sigKeyId: "Key ID",
-  sigKeyCreated: "Created",
-  sigKeyExpires: "Expires",
-  sigNever: "Never",
-  sigFiles: "Verification files",
-  notAvailable: "Not yet available.",
-  // Trust ledger
-  trustPanel: "Trust",
-  govName: "Governance",
-  govKindManual: "Manual override",
-  govKindAutomated: "Automated",
-  govDescription:
-    "Block or quarantine this artifact to stop it being served further.",
-  govReasonLabel: "Reason",
-  govReasonPlaceholder: "For example, malware reported upstream",
-  govReasonHelp: "Saved with the decision in the audit log.",
-  govBlockAction: (noun: string) => `Block ${noun}`,
-  govQuarantineAction: (noun: string) => `Quarantine ${noun}`,
-  govBlockTitle: (noun: string) => `Block ${noun}?`,
-  govQuarantineTitle: (noun: string) => `Quarantine ${noun}?`,
-  govQuarantineEffect: (name: string, version: string) =>
-    `${name}${version ? ` ${version}` : ""} will be held back from clients until you release it.`,
-  govCancel: "Cancel",
-  govReasonRecorded: "Recorded reason",
-  govBlockEffect: (name: string, version: string) =>
-    `${name}${version ? ` ${version}` : ""} will no longer be served to any client.`,
-  govEscalate: "Escalate to block…",
-  govClear: "Clear override…",
-  govAutomatedNote: "Automated decision. No manual override to clear.",
-  govScopeAll:
-    "This ecosystem records no version, so the decision applies to every version of this package.",
-  govBlocked: "Artifact blocked",
-  govQuarantined: "Artifact quarantined",
-  govEscalated: "Artifact blocked",
-  govCleared: "Governance override cleared",
-  govFailed: (m: string) => `Couldn't update governance: ${m}`,
-  govEscalateFailed: (m: string) => `Couldn't escalate: ${m}`,
-  govClearFailed: (m: string) => `Couldn't clear override: ${m}`,
-  govClearTitle: "Clear governance override",
-  govClearEffect: (name: string, version: string) =>
-    `${name}${version ? ` ${version}` : ""} will be served again.`,
-  govClearScope: "This artifact only.",
-  govClearConfirm: "Clear override",
-  repName: "Reputation",
-  repKind: "Automated",
-  repClear: "Name checked against well-known packages: no lookalike found.",
-  repEvaluated:
-    "Name-similarity check against well-known package names, not a confirmed verdict.",
-  repError: "Reputation check temporarily unavailable.",
-  aqName: "Advisory quarantine",
-  aqKind: "Automated, npm only",
-  aqDescription:
-    "Computed from npm's own advisory data against this tenant's configured severity thresholds.",
-  aqClear: "No advisory crosses this tenant's severity thresholds.",
-  aqOverridden: "Overridden by a manual decision: see Governance above.",
-  aqMatched: "Matched advisories",
-  aqEvaluated: "Last evaluated",
-  aqNotEvaluated: "Not yet evaluated for this exact version.",
-  provName: "Build provenance",
-  provKind: "SLSA / in-toto",
-  provNone:
-    "No SLSA or in-toto build provenance has been attached to this artifact yet.",
-  provFailed: "Provenance verification failed.",
-  provVerifiedBuild: (repo?: string) =>
-    `Sigstore-verified build${repo ? ` from ${repo}` : ""}.`,
-  provBuilder: "Builder",
-  provRef: "Ref",
-  provWorkflow: "Workflow",
-  provTrustRoot: "Trust root",
-  provVerified: "Verified",
-  provChecked: "Checked",
-  lockedUpsell: {
-    governance: "Blocking or quarantining individual artifacts",
-    reputation: "Typosquat and name-abuse detection",
-    advisory: "Automatic quarantine of packages with known advisories",
-    provenance: "SLSA provenance verification for self-published artifacts",
-    sbom: "Automatic SBOM generation",
-  },
-  viewPlans: "View plans",
-  pricingHref: "https://kurra.dev/pricing",
-} as const;
+/** Where a manual decision applies: one version, or every version of a package. */
+export type DecisionScope = "version" | "package";
+
+export type MavenClassifier = "sources" | "javadoc" | "pom" | "none";
+export type PyPIFileType = "sdist" | "wheel" | "other";
+export type OciRole = "config" | "layer" | "manifest";
+
+export const PRICING_HREF = "https://kurra.dev/pricing";
+
+export function usePackageDetailMessages() {
+  const { t } = useLingui();
+  const format = useFormat();
+  return useMemo(
+    () => ({
+      // States
+      loadingLabel: t({
+        id: "package-detail.state.loading",
+        message: "Loading package",
+        comment:
+          "Accessible name of the loading placeholder while a package’s details load.",
+      }),
+      notCachedTitle: t({
+        id: "package-detail.state.not-cached-title",
+        message: "No cached versions",
+        comment:
+          "Title of the empty state shown when kurra has no cached version of the selected package.",
+      }),
+      notCachedBody: t({
+        id: "package-detail.state.not-cached-body",
+        message:
+          "kurra caches a package the first time a client requests it through a registry. Request it from a client to see it here.",
+        comment:
+          "Body of the empty state shown when a package has no cached versions.",
+      }),
+      selectionNotCachedTitle: t({
+        id: "package-detail.state.selection-not-cached-title",
+        message: "Nothing cached for this selection",
+        comment:
+          "Title of the empty state shown when the selected version or file has no cached copy.",
+      }),
+      selectionNotCachedBody: t({
+        id: "package-detail.state.selection-not-cached-body",
+        message:
+          "kurra has no cached copy of the selected version. Choose another version, or request this one from a client.",
+        comment:
+          "Body of the empty state shown when the selected version has no cached copy.",
+      }),
+      loadErrorTitle: t({
+        id: "package-detail.state.load-error-title",
+        message: "Couldn’t load package",
+        comment:
+          "Title of the error shown when a package’s details fail to load.",
+      }),
+      retry: t({
+        id: "package-detail.state.retry",
+        message: "Try again",
+        comment:
+          "Button that repeats the request that failed to load a package.",
+      }),
+
+      // Header and actions menu
+      actions: t({
+        id: "package-detail.header.actions",
+        message: "Actions",
+        comment:
+          "Button that opens the menu of actions for the selected package version.",
+      }),
+      downloadFile: t({
+        id: "package-detail.header.download-file",
+        message: "Download file",
+        comment: "Menu item that downloads the selected cached file.",
+      }),
+      downloadPreparing: t({
+        id: "package-detail.header.download-preparing",
+        message: "Preparing download",
+        comment: "Menu item text while a download link is being created.",
+      }),
+      downloadTagOnly: t({
+        id: "package-detail.header.download-tag-only",
+        message:
+          "This image was pulled by tag and kurra didn’t store it, so there’s nothing to download.",
+        comment:
+          "Reason the Download file menu item isn’t available. A tag pull is relayed to the client without being stored.",
+      }),
+      copyInstall: t({
+        id: "package-detail.header.copy-install",
+        message: "Copy install command",
+        comment:
+          "Menu item that copies the command a client runs to install this package version.",
+      }),
+      copyPageLink: t({
+        id: "package-detail.header.copy-page-link",
+        message: "Copy page link",
+        comment: "Menu item that copies the web address of this page.",
+      }),
+      copied: t({
+        id: "package-detail.header.copied",
+        message: "Copied to clipboard",
+        comment: "Notification after a value was copied to the clipboard.",
+      }),
+      downloadFailed: t({
+        id: "package-detail.header.download-failed",
+        message: "Couldn’t get a download link",
+        comment:
+          "Notification when requesting a download link for a file failed.",
+      }),
+      downloadUnavailable: t({
+        id: "package-detail.header.download-unavailable",
+        message: "Download isn’t available for this file",
+        comment:
+          "Notification when kurra can’t offer a download link, for example because the file is no longer in storage or a decision stops it.",
+      }),
+      needGovernanceWrite: t({
+        id: "package-detail.header.need-governance-write",
+        message:
+          "Setting a manual decision needs the governance:write permission. Ask an administrator for access.",
+        comment:
+          "Reason a manual decision action isn’t available. governance:write is a permission key and stays as written.",
+      }),
+      needGovernanceEntitlement: t({
+        id: "package-detail.header.need-governance-entitlement",
+        message: "Manual decisions require the Enterprise plan.",
+        comment:
+          "Reason a manual decision action isn’t available. Enterprise is a plan name.",
+      }),
+      quarantineMenu: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.header.quarantine-package",
+              message: "Quarantine package",
+              comment:
+                "Menu item that quarantines every version of the package. Opens a dialog.",
+            })
+          : t({
+              id: "package-detail.header.quarantine-version",
+              message: "Quarantine version",
+              comment:
+                "Menu item that quarantines the selected version. Opens a dialog.",
+            }),
+      blockMenu: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.header.block-package",
+              message: "Block package",
+              comment:
+                "Menu item that blocks every version of the package. Opens a dialog. Also used to change a quarantine into a block.",
+            })
+          : t({
+              id: "package-detail.header.block-version",
+              message: "Block version",
+              comment:
+                "Menu item that blocks the selected version. Opens a dialog. Also used to change a quarantine into a block.",
+            }),
+      clearMenu: t({
+        id: "package-detail.header.clear-decision",
+        message: "Clear manual decision",
+        comment:
+          "Menu item that removes a manual decision so the automatic rules apply again. Opens a dialog.",
+      }),
+
+      // Version controls
+      versionLabel: t({
+        id: "package-detail.controls.version",
+        message: "Version",
+        comment: "Label of the control that selects a package version.",
+      }),
+      tagLabel: t({
+        id: "package-detail.controls.tag",
+        message: "Tag",
+        comment:
+          "Label of the control that selects an image tag. A tag is a name for an image version.",
+      }),
+      platformLabel: t({
+        id: "package-detail.controls.platform",
+        message: "Platform",
+        comment:
+          "Label of the control that selects an operating system and architecture.",
+      }),
+      selectVersion: t({
+        id: "package-detail.controls.select-version",
+        message: "Select a version",
+        comment: "Placeholder of the version control.",
+      }),
+      selectTag: t({
+        id: "package-detail.controls.select-tag",
+        message: "Select a tag",
+        comment: "Placeholder of the tag control.",
+      }),
+      selectPlatform: t({
+        id: "package-detail.controls.select-platform",
+        message: "Select a platform",
+        comment: "Placeholder of the platform control.",
+      }),
+      loadMoreVersions: t({
+        id: "package-detail.controls.load-more-versions",
+        message: "Load more versions",
+        comment:
+          "Button that loads the next batch of versions into the version list.",
+      }),
+      loadingMoreVersions: t({
+        id: "package-detail.controls.loading-more-versions",
+        message: "Loading versions",
+        comment: "Button text while the next batch of versions loads.",
+      }),
+      versionWithFiles: (version: string, count: number) =>
+        t({
+          id: "package-detail.controls.version-with-files",
+          message: `${{ version }} (${plural(count, {
+            one: "# file",
+            other: "# files",
+          })})`,
+          comment:
+            "Option in the version list for a version that has several cached files. The first placeholder is the version, for example 2.10.1. The number is the file count.",
+        }),
+      versionWithPlatforms: (version: string, count: number) =>
+        t({
+          id: "package-detail.controls.version-with-platforms",
+          message: `${{ version }} (${plural(count, {
+            one: "# platform",
+            other: "# platforms",
+          })})`,
+          comment:
+            "Option in the version list for a Terraform provider version that has several platforms. The first placeholder is the version. The number is the platform count.",
+        }),
+      unknownVersion: t({
+        id: "package-detail.controls.unknown-version",
+        message: "Unknown version",
+        comment:
+          "Option in the PyPI version list for files whose version kurra can’t read from the file name.",
+      }),
+      unspecifiedPlatform: t({
+        id: "package-detail.controls.unspecified-platform",
+        message: "Unspecified",
+        comment: "Platform name when a cached file records none.",
+      }),
+
+      // Banners
+      pypiGroupingTitle: t({
+        id: "package-detail.banner.pypi-title",
+        message: "Versions come from file names",
+        comment: "Title of a warning on PyPI packages.",
+      }),
+      pypiGrouping: t({
+        id: "package-detail.banner.pypi-body",
+        message:
+          "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn’t follow the standard format.",
+        comment: "Body of a warning on PyPI packages.",
+      }),
+      helmMechanics: t({
+        id: "package-detail.banner.helm-body",
+        message:
+          "kurra caches a Helm chart the way it caches a container image: as a manifest plus blobs, with one content layer. It reads Chart.yaml from the config layer the first time it fetches the chart.",
+        comment:
+          "Information banner on Helm charts. Chart.yaml is a file name and stays as written.",
+      }),
+
+      // Sidebar
+      sidebarName: t({
+        id: "package-detail.sidebar.name",
+        message: "Package details",
+        comment:
+          "Accessible name of the sidebar that lists facts about the selected version.",
+      }),
+      cachedPanel: t({
+        id: "package-detail.sidebar.cached-panel",
+        message: "Cached",
+        comment:
+          "Heading of the panel with caching facts: when it was cached, last accessed and served.",
+      }),
+      cachedAt: t({
+        id: "package-detail.sidebar.cached-at",
+        message: "Cached",
+        comment: "Label of the time the version was cached.",
+      }),
+      upstream: t({
+        id: "package-detail.sidebar.upstream",
+        message: "Upstream",
+        comment:
+          "Label of the external registry the package was fetched from. Not a kurra registry.",
+      }),
+      upstreamUnknown: t({
+        id: "package-detail.sidebar.upstream-unknown",
+        message: "Not recorded",
+        comment:
+          "Value of the Upstream row when kurra didn’t record where the package came from.",
+      }),
+      viewOn: (source: string) =>
+        t({
+          id: "package-detail.sidebar.view-on",
+          message: `View on ${{ source }}`,
+          comment:
+            "Link to the package’s page on its public registry. The placeholder is the registry name, for example npm Registry.",
+        }),
+      packagePageName: (label: string) =>
+        t({
+          id: "package-detail.sidebar.package-page-name",
+          message: `${{ label }}, package page`,
+          comment:
+            "Accessible name of a link to the package’s page on the upstream registry. Starts with the visible link text, which is the registry name and host.",
+        }),
+      mirrorName: (label: string) =>
+        t({
+          id: "package-detail.sidebar.mirror-name",
+          message: `${{ label }}, open mirror`,
+          comment:
+            "Accessible name of a link to the kurra mirror the package came through. Starts with the visible link text, which is the mirror name and host.",
+        }),
+      mirrorShort: t({
+        id: "package-detail.sidebar.mirror-short",
+        message: "Mirror",
+        comment:
+          "Short link beside the upstream name that opens the kurra mirror.",
+      }),
+      mirrorShortName: (name: string) =>
+        t({
+          id: "package-detail.sidebar.mirror-short-name",
+          message: `Mirror: ${{ name }}`,
+          comment:
+            "Accessible name of the short Mirror link. Starts with the visible text. The placeholder is the mirror name.",
+        }),
+      lastAccessed: t({
+        id: "package-detail.sidebar.last-accessed",
+        message: "Last accessed",
+        comment: "Label of the last time a client requested this version.",
+      }),
+      timesServed: t({
+        id: "package-detail.sidebar.times-served",
+        message: "Times served",
+        comment:
+          "Label of how many times kurra has served this file to clients.",
+      }),
+      resolved: t({
+        id: "package-detail.sidebar.resolved",
+        message: "Resolved",
+        comment:
+          "Label of the time an image tag was last resolved to a manifest.",
+      }),
+      sizePanel: t({
+        id: "package-detail.sidebar.size-panel",
+        message: "Size and identity",
+        comment:
+          "Heading of the panel with the path, size and digest of the version.",
+      }),
+      size: t({
+        id: "package-detail.sidebar.size",
+        message: "Size",
+        comment: "Label of the size of a file.",
+      }),
+      compressedSize: t({
+        id: "package-detail.sidebar.compressed-size",
+        message: "Compressed size",
+        comment:
+          "Label of the total compressed size of an image’s config and layers.",
+      }),
+      path: t({
+        id: "package-detail.sidebar.path",
+        message: "Path",
+        comment: "Label of the storage path of a cached file.",
+      }),
+      noPath: t({
+        id: "package-detail.sidebar.no-path",
+        message: "None",
+        comment: "Value of the Path row when there is no path.",
+      }),
+      platform: t({
+        id: "package-detail.sidebar.platform",
+        message: "Platform",
+        comment: "Label of the operating system and architecture of a file.",
+      }),
+      mediaType: t({
+        id: "package-detail.sidebar.media-type",
+        message: "Media type",
+        comment: "Label of the media type of an image manifest.",
+      }),
+      manifestDigest: t({
+        id: "package-detail.sidebar.manifest-digest",
+        message: "Manifest digest",
+        comment: "Label of the digest that identifies an image manifest.",
+      }),
+      checksumsPanel: t({
+        id: "package-detail.sidebar.checksums-panel",
+        message: "Checksums",
+        comment: "Heading of the panel with checksums of the file.",
+      }),
+      sha256: t({
+        id: "package-detail.sidebar.sha256",
+        message: "SHA-256",
+        comment: "Name of a checksum algorithm. Don’t translate.",
+      }),
+      sha1: t({
+        id: "package-detail.sidebar.sha1",
+        message: "SHA-1",
+        comment: "Name of a checksum algorithm. Don’t translate.",
+      }),
+      sri: t({
+        id: "package-detail.sidebar.sri",
+        message: "SRI hash",
+        comment:
+          "Label of a Subresource Integrity hash, a checksum in the format browsers and npm use.",
+      }),
+      summaryPanel: t({
+        id: "package-detail.sidebar.summary-panel",
+        message: "Version summary",
+        comment:
+          "Heading of the panel that summarizes all cached files of a version.",
+      }),
+      namespace: t({
+        id: "package-detail.sidebar.namespace",
+        message: "Namespace",
+        comment: "Label of a Terraform provider’s namespace.",
+      }),
+      module: t({
+        id: "package-detail.sidebar.module",
+        message: "Module",
+        comment: "Label of a Go module path.",
+      }),
+      groupArtifact: t({
+        id: "package-detail.sidebar.group-artifact",
+        message: "Group and artifact",
+        comment: "Label of a Maven group ID and artifact ID.",
+      }),
+      filesCached: t({
+        id: "package-detail.sidebar.files-cached",
+        message: "Files cached",
+        comment: "Label of how many files of the version are cached.",
+      }),
+      filesCachedOf: (n: number, total: number) =>
+        t({
+          id: "package-detail.sidebar.files-cached-of",
+          message: `${{ n: format.number(n) }} of ${{ total: format.number(total) }}`,
+          comment:
+            "Number of cached files out of the number a Go module version has, for example 2 of 3.",
+        }),
+      filesCachedN: (n: number) =>
+        t({
+          id: "package-detail.sidebar.files-cached-n",
+          message: `${{ n: format.number(n) }} cached`,
+          comment: "Number of cached files, for example 4 cached.",
+        }),
+      mostRecent: t({
+        id: "package-detail.sidebar.most-recent",
+        message: "Most recently cached",
+        comment: "Label of the time the newest file of the version was cached.",
+      }),
+      totalServed: t({
+        id: "package-detail.sidebar.total-served",
+        message: "Total times served",
+        comment:
+          "Label of how many times kurra served any file of the version.",
+      }),
+      tagPulledNote: t({
+        id: "package-detail.sidebar.tag-pulled-note",
+        message:
+          "This image was pulled by tag, so kurra didn’t store its manifest and has no checksum or serve history for it. Its layers are cached separately.",
+        comment:
+          "Note shown for an image that was pulled by tag and relayed without being stored.",
+      }),
+      copyLabel: (noun: string) =>
+        t({
+          id: "package-detail.sidebar.copy-label",
+          message: `Copy ${{ noun }}`,
+          comment:
+            "Accessible name of a button that copies a value. The placeholder names the value in lowercase, for example Copy SHA-256.",
+        }),
+      copyPathNoun: t({
+        id: "package-detail.sidebar.copy-path-noun",
+        message: "path",
+        comment: "Lowercase name of a file path, used after Copy.",
+      }),
+      copySha256Noun: t({
+        id: "package-detail.sidebar.copy-sha256-noun",
+        message: "SHA-256",
+        comment:
+          "Name of the checksum, used after Copy. Don’t translate the algorithm name.",
+      }),
+      copySha1Noun: t({
+        id: "package-detail.sidebar.copy-sha1-noun",
+        message: "SHA-1",
+        comment:
+          "Name of the checksum, used after Copy. Don’t translate the algorithm name.",
+      }),
+      copySriNoun: t({
+        id: "package-detail.sidebar.copy-sri-noun",
+        message: "SRI hash",
+        comment: "Name of the Subresource Integrity hash, used after Copy.",
+      }),
+      copyManifestDigestNoun: t({
+        id: "package-detail.sidebar.copy-manifest-digest-noun",
+        message: "manifest digest",
+        comment: "Lowercase name of an image manifest digest, used after Copy.",
+      }),
+      sha256Of: (file: string) =>
+        t({
+          id: "package-detail.sidebar.sha256-of",
+          message: `SHA-256 of ${{ file }}`,
+          comment:
+            "Name of a checksum, used after Copy. The placeholder is a file name.",
+        }),
+
+      // Files tables
+      filesPanel: t({
+        id: "package-detail.files.panel",
+        message: "Files",
+        comment: "Heading of the table of cached files of a version.",
+      }),
+      platformsPanel: t({
+        id: "package-detail.files.platforms-panel",
+        message: "Platforms",
+        comment: "Heading of the table of Terraform provider platforms.",
+      }),
+      filesTableCaption: t({
+        id: "package-detail.files.table-caption",
+        message: "Files of this version",
+        comment: "Accessible name of the table of cached files.",
+      }),
+      platformsTableCaption: t({
+        id: "package-detail.files.platforms-table-caption",
+        message: "Platforms of this version",
+        comment: "Accessible name of the table of platforms.",
+      }),
+      colFile: t({
+        id: "package-detail.files.col-file",
+        message: "File",
+        comment: "Column header: file name. Noun.",
+      }),
+      colType: t({
+        id: "package-detail.files.col-type",
+        message: "Type",
+        comment:
+          "Column header: the kind of PyPI file, such as wheel or source distribution.",
+      }),
+      colTag: t({
+        id: "package-detail.files.col-tag",
+        message: "Tag",
+        comment: "Column header: the compatibility tag of a PyPI wheel.",
+      }),
+      colSize: t({
+        id: "package-detail.files.col-size",
+        message: "Size",
+        comment: "Column header: file size.",
+      }),
+      colSha256: t({
+        id: "package-detail.files.col-sha256",
+        message: "SHA-256",
+        comment: "Column header: checksum. Don’t translate the algorithm name.",
+      }),
+      colPlatform: t({
+        id: "package-detail.files.col-platform",
+        message: "Platform",
+        comment: "Column header: operating system and architecture.",
+      }),
+      colFilename: t({
+        id: "package-detail.files.col-filename",
+        message: "File name",
+        comment: "Column header: file name.",
+      }),
+      colDownload: t({
+        id: "package-detail.files.col-download",
+        message: "Download",
+        comment: "Column header of the column of download buttons. Noun.",
+      }),
+      colServed: t({
+        id: "package-detail.files.col-served",
+        message: "Times served",
+        comment: "Column header: how many times kurra served the file.",
+      }),
+      colSignature: t({
+        id: "package-detail.files.col-signature",
+        message: "Signature",
+        comment: "Column header: whether the file’s signature was verified.",
+      }),
+      colClassifier: t({
+        id: "package-detail.files.col-classifier",
+        message: "Classifier",
+        comment: "Column header: Maven classifier, such as sources or javadoc.",
+      }),
+      colRole: t({
+        id: "package-detail.files.col-role",
+        message: "Role",
+        comment: "Column header: what a Go module file contains.",
+      }),
+      downloadFileName: (file: string) =>
+        t({
+          id: "package-detail.files.download-file-name",
+          message: `Download ${{ file }}`,
+          comment:
+            "Accessible name of the button that downloads one file. The placeholder is the file name.",
+        }),
+      loadingCell: t({
+        id: "package-detail.files.loading-cell",
+        message: "Loading",
+        comment: "Text in a table cell while its value loads.",
+      }),
+      noChecksum: t({
+        id: "package-detail.files.no-checksum",
+        message: "No checksum",
+        comment: "Accessible name of an empty checksum cell.",
+      }),
+      verified: t({
+        id: "package-detail.files.verified",
+        message: "Verified",
+        comment: "Status: the signature was verified.",
+      }),
+      notVerified: t({
+        id: "package-detail.files.not-verified",
+        message: "Not verified",
+        comment: "Status: kurra has no verified signature for this file.",
+      }),
+      classifier: (kind: MavenClassifier) => {
+        switch (kind) {
+          case "sources":
+            return t({
+              id: "package-detail.files.classifier-sources",
+              message: "Sources",
+              comment: "Maven classifier for the source code archive.",
+            });
+          case "javadoc":
+            return t({
+              id: "package-detail.files.classifier-javadoc",
+              message: "Javadoc",
+              comment:
+                "Maven classifier for the generated documentation archive.",
+            });
+          case "pom":
+            return t({
+              id: "package-detail.files.classifier-pom",
+              message: "POM",
+              comment: "Maven classifier for the project descriptor file.",
+            });
+          default:
+            return t({
+              id: "package-detail.files.classifier-none",
+              message: "None",
+              comment:
+                "Maven classifier value for the main archive, which has no classifier.",
+            });
+        }
+      },
+      pypiType: (kind: PyPIFileType) => {
+        switch (kind) {
+          case "sdist":
+            return t({
+              id: "package-detail.files.pypi-sdist",
+              message: "Source distribution",
+              comment: "Kind of PyPI file: an archive of source code.",
+            });
+          case "wheel":
+            return t({
+              id: "package-detail.files.pypi-wheel",
+              message: "Wheel",
+              comment:
+                "Kind of PyPI file: a built distribution in the wheel format.",
+            });
+          default:
+            return t({
+              id: "package-detail.files.pypi-other",
+              message: "Other",
+              comment:
+                "Kind of PyPI file that is neither a wheel nor a source distribution.",
+            });
+        }
+      },
+      goRole: (key: string) => {
+        switch (key) {
+          case "info":
+            return t({
+              id: "package-detail.files.go-info",
+              message: "Version metadata (JSON)",
+              comment: "Role of the info file of a Go module version.",
+            });
+          case "mod":
+            return t({
+              id: "package-detail.files.go-mod",
+              message: "go.mod contents",
+              comment:
+                "Role of the go.mod file of a Go module version. go.mod is a file name.",
+            });
+          case "zip":
+            return t({
+              id: "package-detail.files.go-zip",
+              message: "Module source archive",
+              comment: "Role of the zip file of a Go module version.",
+            });
+          default:
+            return key;
+        }
+      },
+
+      // Images and charts
+      layersPanel: t({
+        id: "package-detail.oci.layers-panel",
+        message: "Layers",
+        comment: "Heading of the table of an image’s config and layers.",
+      }),
+      chartContentsPanel: t({
+        id: "package-detail.oci.chart-contents-panel",
+        message: "Chart contents",
+        comment: "Heading of the table of a Helm chart’s parts.",
+      }),
+      colLayerRole: t({
+        id: "package-detail.oci.col-role",
+        message: "Role",
+        comment:
+          "Column header: whether the row is the config, a layer or a manifest of an image.",
+      }),
+      colChartPart: t({
+        id: "package-detail.oci.col-chart-part",
+        message: "Content",
+        comment: "Column header: which part of a Helm chart the row is.",
+      }),
+      colDigest: t({
+        id: "package-detail.oci.col-digest",
+        message: "Digest",
+        comment: "Column header: content digest of an image part.",
+      }),
+      colMediaType: t({
+        id: "package-detail.oci.col-media-type",
+        message: "Media type",
+        comment: "Column header: media type of a part.",
+      }),
+      colCreatedBy: t({
+        id: "package-detail.oci.col-created-by",
+        message: "Created by",
+        comment: "Column header: the build step that created the layer.",
+      }),
+      colAdvisories: t({
+        id: "package-detail.oci.col-advisories",
+        message: "Advisories",
+        comment: "Column header: advisory results for a layer.",
+      }),
+      layerAdvisoriesNotChecked: t({
+        id: "package-detail.oci.advisories-not-checked",
+        message: "Not checked",
+        comment:
+          "Cell value: kurra doesn’t check Docker or Helm layers against advisories.",
+      }),
+      manifestNotRecorded: t({
+        id: "package-detail.oci.manifest-not-recorded",
+        message: "kurra hasn’t recorded the structure of this manifest yet.",
+        comment: "Shown when an image manifest’s layers aren’t recorded.",
+      }),
+      childNotRecorded: t({
+        id: "package-detail.oci.child-not-recorded",
+        message:
+          "kurra hasn’t recorded the structure of this platform’s manifest yet.",
+        comment:
+          "Shown in an expanded platform row when its layers aren’t recorded.",
+      }),
+      childLoading: (platform: string) =>
+        t({
+          id: "package-detail.oci.child-loading",
+          message: `Loading layers of ${{ platform }}`,
+          comment:
+            "Loading text in an expanded platform row. The placeholder is the platform, for example linux/amd64.",
+        }),
+      manifestFallback: t({
+        id: "package-detail.oci.manifest-fallback",
+        message: "Manifest",
+        comment: "Row name for an image manifest that records no platform.",
+      }),
+      ociRole: (role: OciRole) => {
+        switch (role) {
+          case "config":
+            return t({
+              id: "package-detail.oci.role-config",
+              message: "Config",
+              comment: "Role of an image’s configuration blob.",
+            });
+          case "layer":
+            return t({
+              id: "package-detail.oci.role-layer",
+              message: "Layer",
+              comment: "Role of an image layer.",
+            });
+          default:
+            return t({
+              id: "package-detail.oci.role-manifest",
+              message: "Manifest",
+              comment: "Role of an image manifest.",
+            });
+        }
+      },
+      chartRole: (role: OciRole) => {
+        switch (role) {
+          case "layer":
+            return t({
+              id: "package-detail.oci.chart-archive",
+              message: "Chart archive",
+              comment: "Part of a Helm chart: the packaged chart file.",
+            });
+          case "config":
+            return t({
+              id: "package-detail.oci.chart-config",
+              message: "Chart config",
+              comment: "Part of a Helm chart: its configuration blob.",
+            });
+          default:
+            return t({
+              id: "package-detail.oci.chart-manifest",
+              message: "Manifest",
+              comment: "Part of a Helm chart: its manifest.",
+            });
+        }
+      },
+      digestOfConfig: t({
+        id: "package-detail.oci.digest-of-config",
+        message: "digest of config",
+        comment: "Lowercase name of a digest, used after Copy.",
+      }),
+      digestOfLayer: (position: number) =>
+        t({
+          id: "package-detail.oci.digest-of-layer",
+          message: `digest of layer ${{ position: format.number(position) }}`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The number is the layer’s position.",
+        }),
+      digestOfManifest: (platform: string) =>
+        t({
+          id: "package-detail.oci.digest-of-manifest",
+          message: `digest of ${{ platform }}`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The placeholder is a platform or a manifest name.",
+        }),
+      digestOfChartPart: (part: string) =>
+        t({
+          id: "package-detail.oci.digest-of-chart-part",
+          message: `digest of ${{ part }}`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The placeholder is a part name.",
+        }),
+      childDigestOfConfig: (platform: string) =>
+        t({
+          id: "package-detail.oci.child-digest-of-config",
+          message: `digest of ${{ platform }} config`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The placeholder is a platform.",
+        }),
+      childDigestOfLayer: (platform: string, position: number) =>
+        t({
+          id: "package-detail.oci.child-digest-of-layer",
+          message: `digest of ${{ platform }} layer ${{ position: format.number(position) }}`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer’s position.",
+        }),
+      childDigestOfManifest: (platform: string, position: number) =>
+        t({
+          id: "package-detail.oci.child-digest-of-manifest",
+          message: `digest of ${{ platform }} manifest ${{ position: format.number(position) }}`,
+          comment:
+            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest’s position.",
+        }),
+      chartMetadataPanel: t({
+        id: "package-detail.oci.chart-metadata-panel",
+        message: "Chart metadata",
+        comment:
+          "Heading of the panel with fields read from a Helm chart’s Chart.yaml.",
+      }),
+      chartVersion: t({
+        id: "package-detail.oci.chart-version",
+        message: "Chart version",
+        comment: "Label of the version of a Helm chart.",
+      }),
+      appVersion: t({
+        id: "package-detail.oci.app-version",
+        message: "App version",
+        comment:
+          "Label of the version of the application a Helm chart deploys.",
+      }),
+      description: t({
+        id: "package-detail.oci.description",
+        message: "Description",
+        comment: "Label of a Helm chart’s description.",
+      }),
+      dependencies: t({
+        id: "package-detail.oci.dependencies",
+        message: "Dependencies",
+        comment: "Label of the charts a Helm chart depends on.",
+      }),
+      maintainers: t({
+        id: "package-detail.oci.maintainers",
+        message: "Maintainers",
+        comment: "Label of the people who maintain a Helm chart.",
+      }),
+      chartNotParsed: t({
+        id: "package-detail.oci.chart-not-parsed",
+        message: "kurra hasn’t read Chart.yaml for this chart yet.",
+        comment:
+          "Shown when a Helm chart’s metadata isn’t recorded. Chart.yaml is a file name.",
+      }),
+
+      // SBOM
+      sbomPanel: t({
+        id: "package-detail.sbom.panel",
+        message: "SBOM",
+        comment:
+          "Heading of the panel about the software bill of materials (SBOM).",
+      }),
+      sbomDescription: t({
+        id: "package-detail.sbom.description",
+        message:
+          "A software bill of materials (SBOM) lists the components in this image or chart. kurra generates it in CycloneDX format.",
+        comment: "Description of the SBOM panel. CycloneDX is a format name.",
+      }),
+      sbomLocked: t({
+        id: "package-detail.sbom.locked",
+        message: "SBOM generation",
+        comment:
+          "Name of the feature, shown at the start of the sentence that says it requires the Enterprise plan.",
+      }),
+      sbomReady: t({
+        id: "package-detail.sbom.ready",
+        message: "Ready",
+        comment: "Status of an SBOM that is generated and can be downloaded.",
+      }),
+      sbomFailed: t({
+        id: "package-detail.sbom.failed",
+        message: "Failed",
+        comment: "Status of an SBOM whose generation failed.",
+      }),
+      sbomGenerating: t({
+        id: "package-detail.sbom.generating",
+        message: "Generating SBOM",
+        comment: "Status text while an SBOM is being generated.",
+      }),
+      sbomDownload: t({
+        id: "package-detail.sbom.download",
+        message: "Download SBOM",
+        comment: "Button that downloads the generated SBOM.",
+      }),
+      sbomRetry: t({
+        id: "package-detail.sbom.retry",
+        message: "Retry generation",
+        comment: "Button that starts SBOM generation again after it failed.",
+      }),
+      sbomRetried: t({
+        id: "package-detail.sbom.retried",
+        message: "SBOM generation restarted",
+        comment: "Notification after SBOM generation was started again.",
+      }),
+      sbomRetryFailed: t({
+        id: "package-detail.sbom.retry-failed",
+        message: "Couldn’t retry SBOM generation",
+        comment: "Notification when starting SBOM generation again failed.",
+      }),
+      sbomFailedNoRetry: t({
+        id: "package-detail.sbom.failed-no-retry",
+        message:
+          "SBOM generation failed. Ask a security manager or an administrator to retry it.",
+        comment:
+          "Shown to a person who can’t retry SBOM generation. Security manager and administrator are role names.",
+      }),
+      sbomNone: t({
+        id: "package-detail.sbom.none",
+        message: "No SBOM has been generated for this image or chart yet.",
+        comment: "Shown when no SBOM document exists.",
+      }),
+
+      // Advisories and signature
+      advisoriesPanel: t({
+        id: "package-detail.advisories.panel",
+        message: "Advisories",
+        comment:
+          "Heading of the panel that lists published security advisories for this package version.",
+      }),
+      advisoriesNone: t({
+        id: "package-detail.advisories.none",
+        message: "None known",
+        comment: "Status badge: no advisory is known for this version.",
+      }),
+      advisoriesNotAvailable: t({
+        id: "package-detail.advisories.not-available",
+        message:
+          "No advisory result is available for this package, so nothing is known about its advisories.",
+        comment:
+          "Shown when the server returns no advisory result for the package. It doesn’t say whether a check ran.",
+      }),
+      advisoriesNotChecked: t({
+        id: "package-detail.advisories.not-checked",
+        message:
+          "kurra hasn’t checked this version against advisory data yet, so nothing is known about its advisories.",
+        comment:
+          "Shown when an advisory check is possible but hasn’t produced a result for this version.",
+      }),
+      viewAdvisory: t({
+        id: "package-detail.advisories.view",
+        message: "View advisory",
+        comment: "Link to the full text of an advisory on another website.",
+      }),
+      viewAdvisoryName: (title: string) =>
+        t({
+          id: "package-detail.advisories.view-name",
+          message: `View advisory: ${{ title }}, opens in a new tab`,
+          comment:
+            "Accessible name of the link to an advisory. The placeholder is the advisory title. Opens in a new browser tab.",
+        }),
+      sigPanel: t({
+        id: "package-detail.signature.panel",
+        message: "Signature verification",
+        comment: "Heading of the panel about verified GPG signatures.",
+      }),
+      sigName: t({
+        id: "package-detail.signature.name",
+        message: "Signature verification",
+        comment: "Name of the Trust row about signature verification.",
+      }),
+      sigNone: t({
+        id: "package-detail.signature.none",
+        message: "kurra didn’t verify a signature for this package.",
+        comment: "Shown in the Trust section when no signature was verified.",
+      }),
+      sigKeyName: t({
+        id: "package-detail.signature.key-name",
+        message: "Name",
+        comment: "Label of the name on a signing key.",
+      }),
+      sigKeyEmail: t({
+        id: "package-detail.signature.key-email",
+        message: "Email",
+        comment: "Label of the email address on a signing key.",
+      }),
+      sigKeyId: t({
+        id: "package-detail.signature.key-id",
+        message: "Key ID",
+        comment: "Label of the identifier of a signing key.",
+      }),
+      sigKeyFingerprint: t({
+        id: "package-detail.signature.key-fingerprint",
+        message: "Fingerprint",
+        comment: "Label of the fingerprint of a signing key.",
+      }),
+      sigKeyFingerprintNoun: t({
+        id: "package-detail.signature.key-fingerprint-noun",
+        message: "key fingerprint",
+        comment:
+          "Lowercase name of a signing key fingerprint, used after Copy.",
+      }),
+      sigKeyCreated: t({
+        id: "package-detail.signature.key-created",
+        message: "Created",
+        comment: "Label of the date a signing key was created.",
+      }),
+      sigKeyExpires: t({
+        id: "package-detail.signature.key-expires",
+        message: "Expires",
+        comment: "Label of the date a signing key expires.",
+      }),
+      sigNever: t({
+        id: "package-detail.signature.never",
+        message: "Never",
+        comment: "Value of Expires for a signing key that doesn’t expire.",
+      }),
+      sigFiles: t({
+        id: "package-detail.signature.files",
+        message: "Verification files",
+        comment:
+          "Accessible name of the list of the checksum and signature files used to verify a Terraform provider.",
+      }),
+
+      // Trust
+      trustPanel: t({
+        id: "package-detail.trust.panel",
+        message: "Trust",
+        comment:
+          "Heading of the panel listing the checks behind this version’s decision.",
+      }),
+      decisionName: t({
+        id: "package-detail.trust.decision-name",
+        message: "Decision",
+        comment:
+          "Name of the row showing the recorded decision (quarantined or blocked) and its reason.",
+      }),
+      kindManual: t({
+        id: "package-detail.trust.kind-manual",
+        message: "Manual decision",
+        comment: "Chip: a person set this decision.",
+      }),
+      kindAutomatic: t({
+        id: "package-detail.trust.kind-automatic",
+        message: "Automatic decision",
+        comment: "Chip: kurra’s rules reached this decision.",
+      }),
+      reasonRecorded: t({
+        id: "package-detail.trust.reason-recorded",
+        message: "Recorded reason",
+        comment: "Hidden label read before the reason of a decision.",
+      }),
+      noReason: (decision: Exclude<Decision, "allow">) =>
+        decision === "block"
+          ? t({
+              id: "package-detail.trust.no-reason-block",
+              message: "Blocked. No reason was recorded.",
+              comment:
+                "Reason text for a blocked version with no recorded reason.",
+            })
+          : t({
+              id: "package-detail.trust.no-reason-quarantine",
+              message: "Quarantined. No reason was recorded.",
+              comment:
+                "Reason text for a quarantined version with no recorded reason.",
+            }),
+      repName: t({
+        id: "package-detail.trust.rep-name",
+        message: "Reputation check",
+        comment:
+          "Name of the row about the check for names that look like a popular package.",
+      }),
+      repClear: t({
+        id: "package-detail.trust.rep-clear",
+        message: "The name doesn’t closely resemble a well-known package.",
+        comment: "Result of the reputation check when it found no lookalike.",
+      }),
+      repSuspicious: t({
+        id: "package-detail.trust.rep-suspicious",
+        message: "Suspicious. The name closely resembles a well-known package.",
+        comment:
+          "Result of the reputation check. Suspicious is the name of the outcome that quarantines.",
+      }),
+      repMalicious: t({
+        id: "package-detail.trust.rep-malicious",
+        message: "Malicious. The name closely matches a well-known package.",
+        comment:
+          "Result of the reputation check. Malicious is the name of the outcome that blocks.",
+      }),
+      repError: t({
+        id: "package-detail.trust.rep-error",
+        message:
+          "The reputation check couldn’t run, so kurra doesn’t know whether this name resembles a well-known package.",
+        comment: "Shown when the reputation check failed to run.",
+      }),
+      repNotAvailable: t({
+        id: "package-detail.trust.rep-not-available",
+        message: "No reputation check ran for this package.",
+        comment: "Shown when no reputation check is available for the package.",
+      }),
+      aqName: t({
+        id: "package-detail.trust.aq-name",
+        message: "Advisory check",
+        comment:
+          "Name of the row about the automatic decision from npm advisories.",
+      }),
+      aqDescription: t({
+        id: "package-detail.trust.aq-description",
+        message:
+          "Compares npm’s advisory data with this tenant’s severity thresholds.",
+        comment:
+          "Description of the advisory check row. Tenant is a business unit within an organization.",
+      }),
+      aqClear: t({
+        id: "package-detail.trust.aq-clear",
+        message:
+          "No advisory for this version reaches this tenant’s severity thresholds.",
+        comment:
+          "Result of the advisory check when it didn’t quarantine or block.",
+      }),
+      aqOverridden: t({
+        id: "package-detail.trust.aq-overridden",
+        message:
+          "A manual decision applies, so this check doesn’t change the outcome.",
+        comment:
+          "Shown on the advisory check row when a person’s decision takes priority.",
+      }),
+      aqMatched: t({
+        id: "package-detail.trust.aq-matched",
+        message: "Matching advisories",
+        comment:
+          "Label before the list of advisory IDs that matched this version.",
+      }),
+      aqNotEvaluated: t({
+        id: "package-detail.trust.aq-not-evaluated",
+        message: "kurra hasn’t evaluated this exact version yet.",
+        comment:
+          "Shown when the advisory check has no result for this version.",
+      }),
+      provName: t({
+        id: "package-detail.trust.prov-name",
+        message: "Build provenance",
+        comment:
+          "Name of the row about the verified record of how the package was built.",
+      }),
+      provKind: t({
+        id: "package-detail.trust.prov-kind",
+        message: "SLSA and in-toto",
+        comment:
+          "Chip naming the two standards a provenance record can follow. Don’t translate the names.",
+      }),
+      provNone: t({
+        id: "package-detail.trust.prov-none",
+        message: "No provenance has been supplied for this version.",
+        comment: "Shown when no provenance bundle exists for the version.",
+      }),
+      provFailed: t({
+        id: "package-detail.trust.prov-failed",
+        message: "Provenance verification failed.",
+        comment: "Shown when a supplied provenance bundle didn’t verify.",
+      }),
+      provVerifiedBuild: (repo: string) =>
+        t({
+          id: "package-detail.trust.prov-verified-build",
+          message: `Provenance verified for a build from ${{ repo }}.`,
+          comment:
+            "Shown when provenance verified. The placeholder is the source repository.",
+        }),
+      provVerifiedPlain: t({
+        id: "package-detail.trust.prov-verified-plain",
+        message: "Provenance verified.",
+        comment:
+          "Shown when provenance verified and no source repository is recorded.",
+      }),
+      provBadgeVerified: t({
+        id: "package-detail.trust.prov-badge-verified",
+        message: "Verified",
+        comment: "Badge: provenance verified.",
+      }),
+      provBadgeFailed: t({
+        id: "package-detail.trust.prov-badge-failed",
+        message: "Failed",
+        comment: "Badge: provenance verification failed.",
+      }),
+      provBuilder: t({
+        id: "package-detail.trust.prov-builder",
+        message: "Builder",
+        comment: "Label of the identity of the system that built the package.",
+      }),
+      provRef: t({
+        id: "package-detail.trust.prov-ref",
+        message: "Source ref",
+        comment:
+          "Label of the source control reference, such as a branch or tag, the package was built from.",
+      }),
+      provWorkflow: t({
+        id: "package-detail.trust.prov-workflow",
+        message: "Workflow",
+        comment: "Label of the build workflow file reference.",
+      }),
+      provTrustRoot: t({
+        id: "package-detail.trust.prov-trust-root",
+        message: "Trust root",
+        comment:
+          "Label of the root of trust the provenance was verified against.",
+      }),
+      lockedReputation: t({
+        id: "package-detail.trust.locked-reputation",
+        message: "Reputation checks require the Enterprise plan.",
+        comment:
+          "Shown on the reputation row when the plan doesn’t include it. Enterprise is a plan name.",
+      }),
+      lockedAdvisory: t({
+        id: "package-detail.trust.locked-advisory",
+        message:
+          "Automatic decisions from advisories require the Enterprise plan.",
+        comment:
+          "Shown on the advisory check row when the plan doesn’t include it. Enterprise is a plan name.",
+      }),
+      lockedProvenance: t({
+        id: "package-detail.trust.locked-provenance",
+        message: "Provenance verification requires the Enterprise plan.",
+        comment:
+          "Shown on the provenance row when the plan doesn’t include it. Enterprise is a plan name.",
+      }),
+      viewPlans: t({
+        id: "package-detail.trust.view-plans",
+        message: "View plans",
+        comment: "Link to the pricing page that lists the plans.",
+      }),
+
+      // Manual decision dialogs
+      scopeVersion: t({
+        id: "package-detail.decision.scope-version",
+        message: "This version only",
+        comment:
+          "Scope shown in a decision dialog: the decision applies to one version.",
+      }),
+      scopePackage: t({
+        id: "package-detail.decision.scope-package",
+        message: "Every version of this package",
+        comment:
+          "Scope shown in a decision dialog: this ecosystem records no version, so the decision applies to every version.",
+      }),
+      reasonLabel: t({
+        id: "package-detail.decision.reason-label",
+        message: "Reason",
+        comment: "Label of the optional field for why a decision was set.",
+      }),
+      reasonPlaceholder: t({
+        id: "package-detail.decision.reason-placeholder",
+        message: "Malware reported upstream",
+        comment: "Example of a reason in the Reason field. Not an instruction.",
+      }),
+      reasonHelp: t({
+        id: "package-detail.decision.reason-help",
+        message: "Kept with the decision, along with who set it and when.",
+        comment: "Helper text under the Reason field.",
+      }),
+      cancel: t({
+        id: "package-detail.decision.cancel",
+        message: "Cancel",
+        comment:
+          "Button that closes a decision dialog without changing anything.",
+      }),
+      quarantineTitle: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.quarantine-title-package",
+              message: "Quarantine package?",
+              comment:
+                "Title of the dialog that quarantines every version of a package.",
+            })
+          : t({
+              id: "package-detail.decision.quarantine-title-version",
+              message: "Quarantine version?",
+              comment: "Title of the dialog that quarantines one version.",
+            }),
+      quarantineEffect: (subject: string) =>
+        t({
+          id: "package-detail.decision.quarantine-effect",
+          message: `Quarantined by an administrator: clients can’t install ${{ subject }}. You can clear this decision later.`,
+          comment:
+            "Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.",
+        }),
+      quarantineAction: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.quarantine-action-package",
+              message: "Quarantine package",
+              comment: "Button that quarantines every version of a package.",
+            })
+          : t({
+              id: "package-detail.decision.quarantine-action-version",
+              message: "Quarantine version",
+              comment: "Button that quarantines one version.",
+            }),
+      blockTitle: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.block-title-package",
+              message: "Block package?",
+              comment:
+                "Title of the dialog that blocks every version of a package.",
+            })
+          : t({
+              id: "package-detail.decision.block-title-version",
+              message: "Block version?",
+              comment: "Title of the dialog that blocks one version.",
+            }),
+      blockEffect: (subject: string) =>
+        t({
+          id: "package-detail.decision.block-effect",
+          message: `kurra will stop serving ${{ subject }} to clients. You can clear this decision later.`,
+          comment:
+            "Consequence shown in the block dialog. The placeholder is the package name, with the version when one is selected.",
+        }),
+      blockAction: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.block-action-package",
+              message: "Block package",
+              comment: "Button that blocks every version of a package.",
+            })
+          : t({
+              id: "package-detail.decision.block-action-version",
+              message: "Block version",
+              comment: "Button that blocks one version.",
+            }),
+      clearTitle: t({
+        id: "package-detail.decision.clear-title",
+        message: "Clear manual decision?",
+        comment: "Title of the dialog that removes a manual decision.",
+      }),
+      clearEffect: (subject: string) =>
+        t({
+          id: "package-detail.decision.clear-effect",
+          message: `${{ subject }} goes back to kurra’s automatic rules, which can still quarantine or block it.`,
+          comment:
+            "Consequence shown in the clear dialog. The placeholder is the package name, with the version when one is selected.",
+        }),
+      clearAction: t({
+        id: "package-detail.decision.clear-action",
+        message: "Clear decision",
+        comment: "Button that removes a manual decision.",
+      }),
+      quarantinedDone: t({
+        id: "package-detail.decision.quarantined",
+        message: "Quarantine saved",
+        comment: "Notification after a version or package was quarantined.",
+      }),
+      blockedDone: t({
+        id: "package-detail.decision.blocked",
+        message: "Block saved",
+        comment: "Notification after a version or package was blocked.",
+      }),
+      clearedDone: t({
+        id: "package-detail.decision.cleared",
+        message: "Manual decision cleared",
+        comment: "Notification after a manual decision was removed.",
+      }),
+      quarantineFailedTitle: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.quarantine-failed-package",
+              message: "Couldn’t quarantine package",
+              comment: "Title of the error when quarantining a package failed.",
+            })
+          : t({
+              id: "package-detail.decision.quarantine-failed-version",
+              message: "Couldn’t quarantine version",
+              comment: "Title of the error when quarantining a version failed.",
+            }),
+      blockFailedTitle: (scope: DecisionScope) =>
+        scope === "package"
+          ? t({
+              id: "package-detail.decision.block-failed-package",
+              message: "Couldn’t block package",
+              comment: "Title of the error when blocking a package failed.",
+            })
+          : t({
+              id: "package-detail.decision.block-failed-version",
+              message: "Couldn’t block version",
+              comment: "Title of the error when blocking a version failed.",
+            }),
+      clearFailedTitle: t({
+        id: "package-detail.decision.clear-failed",
+        message: "Couldn’t clear manual decision",
+        comment: "Title of the error when removing a manual decision failed.",
+      }),
+    }),
+    [t, format],
+  );
+}
+
+export type PackageDetailMessages = ReturnType<typeof usePackageDetailMessages>;

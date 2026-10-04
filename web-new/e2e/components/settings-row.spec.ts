@@ -252,7 +252,7 @@ test.describe("settings-row browser behavior", () => {
     await page.emulateMedia({ forcedColors: "active" });
     await openState(page, { slug: SLUG, stateId: "probe-inherited" });
     const chip = page.locator('[data-slot="chip"]');
-    await expect(chip).toHaveText("Inherited from Organization");
+    await expect(chip).toHaveText("Inherited from organization");
     expect(await chip.locator("svg").count()).toBe(1);
     expect(await style(chip, "border-top-width")).toBe("1px");
     expect(rgb(await style(chip, "border-top-color")).join()).not.toBe("");

@@ -1,14 +1,23 @@
-import { createRef } from "react";
+import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { mockResizeObserver } from "@/test/resize-observer";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   Breadcrumbs,
-  breadcrumbsMessages,
+  useBreadcrumbsMessages,
   collapseBreadcrumbs,
   type BreadcrumbItemData,
   type BreadcrumbsProps,
@@ -327,9 +336,38 @@ describe("Breadcrumbs", () => {
     expect(
       screen.getByRole("button", { name: "Afficher 2 niveaux" }),
     ).toBeInTheDocument();
-    expect(breadcrumbsMessages.parentLinkName("Upstreams")).toBe(
+  });
+
+  it("V9 CC-36 [unit]: the default parent link name carries the page name", () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AppProviders>{children}</AppProviders>
+    );
+    const { result } = renderHook(() => useBreadcrumbsMessages(), { wrapper });
+    expect(result.current.parentLinkName("Upstreams")).toBe(
       "Back to Upstreams",
     );
+  });
+
+  it("V9 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Breadcrumbs
+        items={[
+          { id: "a", label: "Registries", href: "/r" },
+          { id: "b", label: "npm", href: "/r/npm" },
+          { id: "c", label: "Packages", href: "/r/npm/p" },
+          { id: "d", label: "lodash", href: "/r/npm/p/lodash" },
+          { id: "e", label: "4.17.21" },
+        ]}
+        maxItems={3}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("link");
+    expect(
+      untranslatedText(container, {
+        allow: ["Registries", "npm", "Packages", "lodash", "4.17.21"],
+      }),
+    ).toEqual([]);
   });
 
   it("V10 aria-label prop overrides the landmark name", () => {

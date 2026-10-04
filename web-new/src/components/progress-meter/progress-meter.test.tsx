@@ -1,18 +1,31 @@
-import { createRef, type ReactNode } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AnnounceContext, type Announce } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { renderWithProviders, axe } from "@/test/render";
 
 import {
   ProgressBar,
   QuotaMeter,
-  progressMessages,
+  useProgressMessages,
   type QuotaState,
 } from "./index";
+
+// The meters read their copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -282,7 +295,7 @@ describe("V7 PRG-06 announcements", () => {
     expect(say).not.toHaveBeenCalled();
     rerender(withAnnounce(say, quota(830)));
     expect(say).toHaveBeenCalledTimes(1);
-    expect(say).toHaveBeenCalledWith("Requests at 83 percent of quota", {
+    expect(say).toHaveBeenCalledWith("Requests at 83 percent of the limit", {
       politeness: "polite",
     });
     rerender(withAnnounce(say, quota(900)));
@@ -300,7 +313,7 @@ describe("V7 PRG-06 announcements", () => {
     expect(say).toHaveBeenCalledTimes(1);
     act(() => void vi.advanceTimersByTime(1));
     expect(say).toHaveBeenCalledTimes(2);
-    expect(say).toHaveBeenLastCalledWith("Requests limit reached", {
+    expect(say).toHaveBeenLastCalledWith("Limit reached for Requests", {
       politeness: "polite",
     });
     rerender(withAnnounce(say, quota(1200)));
@@ -317,9 +330,12 @@ describe("V7 PRG-06 announcements", () => {
     act(() => void vi.advanceTimersByTime(10_000));
     rerender(withAnnounce(say, quota(850)));
     expect(say).toHaveBeenCalledTimes(2);
-    expect(say).toHaveBeenLastCalledWith("Requests at 85 percent of quota", {
-      politeness: "polite",
-    });
+    expect(say).toHaveBeenLastCalledWith(
+      "Requests at 85 percent of the limit",
+      {
+        politeness: "polite",
+      },
+    );
   });
   it("V7 PRG-06 [unit] mounting above a threshold announces nothing", () => {
     const say = vi.fn();
@@ -357,7 +373,7 @@ describe("V7 PRG-06 announcements", () => {
     rerender(withAnnounce(say, job("running", 61)));
     expect(say).toHaveBeenCalledTimes(1);
     rerender(withAnnounce(say, job("done", 120)));
-    expect(say).toHaveBeenLastCalledWith("Generating SBOM done", {
+    expect(say).toHaveBeenLastCalledWith("Generating SBOM complete", {
       politeness: "polite",
     });
     rerender(withAnnounce(say, job("failed", 60)));
@@ -439,7 +455,7 @@ describe("V8 PRG-07, PRG-08 indeterminate and unlimited", () => {
         failure={{ message: "Failed. npmjs did not answer.", onRetry }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
@@ -487,9 +503,11 @@ describe("V10 PRG-11, PRG-12 motion", () => {
     })();
     return html.then(({ renderToString }) => {
       const out = renderToString(
-        <AnnounceContext.Provider value={() => {}}>
-          {quota(400)}
-        </AnnounceContext.Provider>,
+        <I18nProvider syncDocument={false}>
+          <AnnounceContext.Provider value={() => {}}>
+            {quota(400)}
+          </AnnounceContext.Provider>
+        </I18nProvider>,
       );
       expect(out).not.toContain("transition-transform");
     });
@@ -556,15 +574,50 @@ describe("V12 PRG-14 loading", () => {
 
 describe("CC-45 further cases", () => {
   it("default messages are the contract copy", () => {
-    expect(progressMessages.valueText("42.1 GB", "50 GB")).toBe(
-      "42.1 GB of 50 GB",
+    const { result } = renderHook(() => useProgressMessages(), {
+      wrapper: i18n,
+    });
+    const m = result.current;
+    expect(m.valueText("42.1 GB", "50 GB")).toBe("42.1 GB of 50 GB");
+    expect(m.valueText("5", "5", "tenants")).toBe("5 of 5 tenants");
+    expect(m.quotaAnnouncement("Requests", 83)).toBe(
+      "Requests at 83 percent of the limit",
     );
-    expect(progressMessages.quotaAnnouncement("Requests", 83)).toBe(
-      "Requests at 83 percent of quota",
+    expect(m.quotaReachedAnnouncement("Requests")).toBe(
+      "Limit reached for Requests",
     );
-    expect(progressMessages.quotaReachedAnnouncement("Requests")).toBe(
-      "Requests limit reached",
+    expect(m.percentLabel(84)).toBe("84%");
+    expect(m.spokenFailed()).toBe("Failed");
+  });
+  it("CC-36 every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        {quota(850)}
+        {quota(1120)}
+        {quota(1, null)}
+        <ProgressBar label="Fixture job" value={5} max={10} unit="files" />
+        <ProgressBar
+          label="Fixture failure"
+          value={5}
+          max={10}
+          state="failed"
+          failure={{ message: "Fixture reason.", onRetry: () => {} }}
+        />
+      </>,
+      { locale: "en-XA" },
     );
+    await screen.findAllByRole("progressbar");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Requests",
+          "Fixture job",
+          "Fixture failure",
+          "Fixture reason.",
+          "files",
+        ],
+      }),
+    ).toEqual([]);
   });
   it("axe is clean in every state", async () => {
     const ui = (

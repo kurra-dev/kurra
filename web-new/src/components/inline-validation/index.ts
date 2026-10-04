@@ -18,5 +18,5 @@ export type {
 } from "./inline-validation.timing";
 export { inlineValidationVariants } from "./inline-validation.variants";
 export type { InlineValidationVariants } from "./inline-validation.variants";
-export { inlineValidationMessages } from "./inline-validation.messages";
+export { useInlineValidationMessages } from "./inline-validation.messages";
 export type { InlineValidationMessages } from "./inline-validation.messages";

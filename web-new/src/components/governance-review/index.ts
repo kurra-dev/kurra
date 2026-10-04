@@ -13,5 +13,5 @@ export type {
   GovernanceStatus,
   GovernanceVariant,
 } from "./governance-review.types";
-export { governanceReviewMessages } from "./governance-review.messages";
+export { useGovernanceReviewMessages } from "./governance-review.messages";
 export type { GovernanceReviewMessages } from "./governance-review.messages";

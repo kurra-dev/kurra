@@ -69,9 +69,10 @@ import {
   type CredentialsSearch,
   type SortKey,
 } from "./credentials-state";
-import { credentialsMessages as t } from "./credentials.messages";
+import { useCredentialsMessages } from "./credentials.messages";
 import { DeleteCredentialDialog } from "./delete-dialog";
 import type { UpstreamCredential } from "../../lib/types-registries";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 
 const PERM_WRITE = "credentials:write";
 const ALL_STATES: readonly RegistryState[] = ["active", "removed", "purged"];
@@ -93,9 +94,6 @@ const SCHEME_OPTIONS: FilterOption[] = SCHEMES.map((value) => ({
   value,
   label: SCHEME_LABEL[value],
 }));
-const USE_OPTIONS: FilterOption[] = (["used", "unused"] as const).map(
-  (value) => ({ value, label: t.useOptions[value] }),
-);
 
 /**
  * Registry > Credentials: the tenant's named upstream credentials as one ledger, with the mirrors that use each. A row opens an
@@ -107,6 +105,11 @@ export function Credentials({
   onSearchChange,
   mirrorsPath,
 }: CredentialsProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
+  const USE_OPTIONS: FilterOption[] = (["used", "unused"] as const).map(
+    (value) => ({ value, label: t.useOptions[value] }),
+  );
   const { me } = useAuth();
   const toast = useToast();
   const announce = useAnnounce();
@@ -149,7 +152,7 @@ export function Credentials({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   // A deep link to a credential the loaded pages do not hold (a long, paged list) is read by id.
   const wantedId = [search.credential, search.edit, search.rotate].find(
@@ -312,7 +315,7 @@ export function Credentials({
         key: "credentials:count",
       });
     lastCount.current = key;
-  }, [status, forbidden, filtered.length, applied, announce]);
+  }, [status, forbidden, filtered.length, applied, announce, t]);
 
   const copyName = async (c: UpstreamCredential) => {
     try {
@@ -326,6 +329,7 @@ export function Credentials({
   const columns = useMemo(
     () =>
       credentialColumns({
+        messages: t,
         zone: iana,
         canWrite,
         showRotation,
@@ -342,6 +346,7 @@ export function Credentials({
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      t,
       iana,
       canWrite,
       showRotation,
@@ -427,11 +432,6 @@ export function Credentials({
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else {
@@ -541,7 +541,11 @@ export function Credentials({
             ? {
                 status: "error" as const,
                 error: {
-                  message: t.loadError,
+                  message: (
+                    <>
+                      <b>{t.loadErrorTitle}</b> {errorCopy(creds.error).reason}
+                    </>
+                  ),
                   onRetry: () => void creds.refetch(),
                 },
               }
@@ -581,7 +585,7 @@ export function Credentials({
           {t.description(me.tenant.name)}
         </PageHeaderDescription>
         {!forbidden ? (
-          // The first-run empty state carries its own primary Add: the header's steps back to secondary (EMP-02).
+          // The first-run empty state carries its own primary Add: the header's steps back to secondary.
           <PageHeaderActions
             {...(firstUse
               ? { secondary: [addAction] }

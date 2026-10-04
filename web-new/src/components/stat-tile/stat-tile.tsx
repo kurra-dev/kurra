@@ -31,7 +31,7 @@ import {
   type StatFormat,
 } from "./stat-tile.format";
 import {
-  statTileMessages,
+  useStatTileMessages,
   type StatDeltaUnit,
   type StatTileMessages,
 } from "./stat-tile.messages";
@@ -53,7 +53,7 @@ type StatTileBase = {
   verdict?: IconVerdict;
   delta?: StatDelta;
   sparkline?: ReactNode;
-  /** A line in the delta row when no delta shows: "No requests in this period" (null) or "Awaiting review". */
+  /** A line in the delta row when no delta shows, for example "No requests in this period". */
   note?: string;
   updatedAt?: string;
   live?: boolean;
@@ -84,7 +84,6 @@ const verdictColor: Record<IconVerdict, string> = {
   allowed: "text-verdict-allow",
   quarantined: "text-verdict-quarantine",
   blocked: "text-verdict-block",
-  scanning: "text-verdict-scan",
 };
 
 /** The tile box. Also drawn directly by the loading state, like the verdict pill skeleton. */
@@ -196,7 +195,7 @@ export function StatTile(props: StatTileProps) {
     ref,
     ...rest
   } = props;
-  const m = { ...statTileMessages, ...messages };
+  const m = { ...useStatTileMessages(), ...messages };
   const labelId = useId();
   const valueId = useId();
   const own = useRef<HTMLDivElement>(null);
@@ -312,7 +311,7 @@ export function StatTile(props: StatTileProps) {
   const showDelta = !empty && value !== 0 && delta !== undefined;
   let deltaNode: ReactNode = null;
   if (showDelta) {
-    const d = formatDelta(delta.value, delta.unit);
+    const d = formatDelta(delta.value, delta.unit, m.pointsSuffix);
     const flat = delta.value === 0;
     const phrase = flat
       ? m.deltaFlat({ value: d.number, unit: delta.unit, period: delta.period })

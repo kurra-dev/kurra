@@ -25,7 +25,7 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { bulkBarMessages, type BulkBarMessages } from "./bulk-bar.messages";
+import { useBulkBarMessages, type BulkBarMessages } from "./bulk-bar.messages";
 import type {
   BulkAction,
   BulkActionContext,
@@ -71,7 +71,7 @@ export function BulkBar(props: BulkBarProps): ReactNode {
   } = props;
   const count = selectedTotal(selection);
   const text = {
-    ...bulkBarMessages,
+    ...useBulkBarMessages(),
     ...messages,
   } satisfies BulkBarMessages;
   const label =

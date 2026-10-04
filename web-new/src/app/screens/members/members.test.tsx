@@ -388,13 +388,15 @@ describe("Members: list", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an error with Retry when the list fails", async () => {
+  it("shows an error with Try again when the list fails", async () => {
     stub(world({ usersStatus: 500 }));
     renderPage();
     expect(
       await screen.findByText("Couldn't load members."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
   });
 
   it("has no axe violations", async () => {

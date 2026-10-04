@@ -15,6 +15,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { OverlayRefusalError } from "@/components/overlay-stack";
 import source from "./confirm-dialog.tsx?raw";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -22,7 +23,6 @@ import {
   ConfirmDialog,
   ConfirmDialogTrigger,
   ConfirmName,
-  confirmDialogMessages,
   expectedConfirmText,
   matchesConfirmText,
   requiresTypedName,
@@ -306,7 +306,7 @@ describe("focus and keyboard", () => {
     const help = document.getElementById(
       confirm.getAttribute("aria-describedby")!.split(" ")[0]!,
     );
-    expect(help).toHaveTextContent("Enter the name exactly as shown: npmjs.");
+    expect(help).toHaveTextContent("Enter npmjs exactly as shown.");
     confirm.focus();
     expect(confirm).toHaveFocus();
     await user.click(confirm);
@@ -411,11 +411,11 @@ describe("matching, async and copy", () => {
     expect(polite().textContent).toBe("");
     await user.type(field(), "s");
     expect(confirmBtn()).not.toHaveAttribute("aria-disabled");
-    expect(screen.getByText("Name matches")).toBeInTheDocument();
-    await waitFor(() => expect(polite().textContent).toBe("Name matches"));
+    expect(screen.getByText("Matches")).toBeInTheDocument();
+    await waitFor(() => expect(polite().textContent).toBe("Matches"));
     await user.type(field(), "x");
     await user.type(field(), "{Backspace}");
-    await waitFor(() => expect(polite().textContent).toBe("Name matches"));
+    await waitFor(() => expect(polite().textContent).toBe("Matches"));
   });
 
   it("V10 CFM-09 CC-23(6) [unit]: a rejected confirm keeps the dialog open and the typed value, calls onError", async () => {
@@ -550,7 +550,29 @@ describe("matching, async and copy", () => {
     expect(
       document.querySelector('[data-slot="confirm-dialog-help"]'),
     ).toHaveTextContent("Match npmjs exactly.");
-    expect(confirmDialogMessages.matchStatus).toBe("Name matches");
+  });
+
+  it("pseudo-locale: the typed dialog has no untranslated text", async () => {
+    const { user } = renderWithProviders(<ConfirmDialog {...typedProps} />, {
+      locale: "en-XA",
+    });
+    const panel = await dialog();
+    const allow = [
+      "Delete upstream npmjs",
+      "Tenant platform-team",
+      "This removes 1,204 cached packages from",
+      "Clients get 404 until a new upstream is added.",
+      "Delete upstream",
+      "Cancel",
+    ];
+    await waitFor(() => expect(untranslatedText(panel, { allow })).toEqual([]));
+    await user.type(field(), "npmjs");
+    await waitFor(() =>
+      expect(
+        panel.querySelector('[data-slot="confirm-dialog-match"]'),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(panel, { allow })).toEqual([]);
   });
 
   it("V16 [unit]: the typed field turns autocomplete and spellcheck off and is never invalid", async () => {

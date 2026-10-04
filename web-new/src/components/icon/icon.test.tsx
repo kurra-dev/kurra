@@ -130,7 +130,7 @@ describe("Icon", () => {
     };
     for (const name of names) check(render(<Icon name={name} />).container);
     for (const v of Object.keys(VERDICT_REGISTRY) as (
-      "allowed" | "quarantined" | "blocked" | "scanning"
+      "allowed" | "quarantined" | "blocked"
     )[]) {
       check(render(<VerdictIcon verdict={v} />).container);
     }
@@ -204,13 +204,11 @@ describe("VerdictIcon and CacheStateIcon", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("V8 ICN-07 [unit]: verdict glyphs are apart from IconName; four verdicts, four components; three cache shapes", () => {
+  it("V8 ICN-07 [unit]: verdict glyphs are apart from IconName; three decisions, three components; three cache shapes", () => {
     const comps = Object.values(VERDICT_REGISTRY).map((e) => e.component);
-    expect(new Set(comps).size).toBe(4);
+    expect(new Set(comps).size).toBe(3);
     expect(
-      names.filter((n) =>
-        /allowed|quarantined|blocked|scanning|hit|stale/.test(n),
-      ),
+      names.filter((n) => /allowed|quarantined|blocked|hit|stale/.test(n)),
     ).toEqual([]);
     const sig = (s: keyof typeof CACHE_STATE_SHAPES) =>
       JSON.stringify(CACHE_STATE_SHAPES[s].shapes);

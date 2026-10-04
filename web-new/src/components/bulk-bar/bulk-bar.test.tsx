@@ -7,12 +7,7 @@ import { resetWarnOnce } from "@/hooks/dev";
 import { mockResizeObserver } from "@/test/resize-observer";
 import { axe, renderWithProviders } from "@/test/render";
 
-import {
-  BulkBar,
-  bulkBarMessages,
-  type BulkAction,
-  type BulkBarProps,
-} from "./index";
+import { BulkBar, type BulkAction, type BulkBarProps } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -207,7 +202,7 @@ describe("BulkBar", () => {
     );
     expect(bar()).toHaveAttribute("data-variant", "bottom");
     const note = bar().querySelector('[data-slot="bulk-bar-note"]');
-    expect(note).toHaveTextContent("25 of 1,204 on this page.");
+    expect(note).toHaveTextContent("25 selected on this page, 1,204 in total.");
     expect(
       within(bar()).getAllByRole("button", {
         name: /Select all 1204 matching/,
@@ -226,7 +221,7 @@ describe("BulkBar", () => {
     );
     expect(within(bar()).getByText("All 1,204 selected")).toBeInTheDocument();
     expect(
-      within(bar()).getByRole("button", { name: "Approve 1,204" }),
+      within(bar()).getByRole("button", { name: "Approve (1,204)" }),
     ).toBeInTheDocument();
     expect(
       within(bar()).getByRole("button", { name: "Clear selection" }),
@@ -243,7 +238,7 @@ describe("BulkBar", () => {
         })}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Approve 1,204" }));
+    await user.click(screen.getByRole("button", { name: "Approve (1,204)" }));
     expect(onSelect).toHaveBeenCalledWith({
       scope: "all-matching",
       count: 1204,
@@ -305,7 +300,7 @@ describe("BulkBar", () => {
     expect(onRequestConfirm).toHaveBeenCalledTimes(1);
     expect(onRequestConfirm).toHaveBeenCalledWith({ scope: "rows", count: 12 });
     expect(onSelect).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Approve 12" }));
+    await user.click(screen.getByRole("button", { name: "Approve (12)" }));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
@@ -354,7 +349,7 @@ describe("BulkBar", () => {
     const { user } = renderWithProviders(
       <BulkBar {...base({ actions: [approve(onSelect)] })} />,
     );
-    const button = screen.getByRole("button", { name: "Approve 12" });
+    const button = screen.getByRole("button", { name: "Approve (12)" });
     await user.click(button);
     expect(button).toHaveAttribute("aria-busy", "true");
     await act(async () => {
@@ -379,7 +374,7 @@ describe("BulkBar", () => {
         })}
       />,
     );
-    const button = screen.getByRole("button", { name: "Approve 12" });
+    const button = screen.getByRole("button", { name: "Approve (12)" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("data-unavailable");
     await user.tab();
@@ -448,7 +443,13 @@ describe("BulkBar", () => {
         })}
       />,
     );
-    const order = ["Selection", /Select all/, /Approve/, "Block", "More"];
+    const order = [
+      "Selection",
+      /Select all/,
+      /Approve/,
+      "Block",
+      "More actions",
+    ];
     for (const name of order) {
       await user.tab();
       expect(
@@ -517,7 +518,6 @@ describe("BulkBar", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("12 sélectionnés")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Plus" })).toBeInTheDocument();
-    expect(bulkBarMessages.groupLabel).toBe("Bulk actions");
   });
 
   it("V11 CC-15 [unit] an aria-label prop names the toolbar", () => {
@@ -547,10 +547,9 @@ describe("BulkBar", () => {
     });
     const { unmount } = mountAt(479, props);
     expect(screen.queryByRole("button", { name: "Block" })).toBeNull();
-    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute(
-      "aria-haspopup",
-      "menu",
-    );
+    expect(
+      screen.getByRole("button", { name: "More actions" }),
+    ).toHaveAttribute("aria-haspopup", "menu");
     unmount();
     mountAt(480, props);
     expect(screen.getByRole("button", { name: "Block" })).toBeInTheDocument();
@@ -575,10 +574,10 @@ describe("BulkBar", () => {
         })}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Export" }));
     expect(onSelect).toHaveBeenCalledWith({ scope: "rows", count: 12 });
-    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(
       await screen.findByRole("menuitem", { name: "Remove selected" }),
     );
@@ -603,7 +602,7 @@ describe("BulkBar", () => {
         })}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     const item = await screen.findByRole("menuitem", { name: "Export" });
     expect(item).toHaveAttribute("aria-disabled", "true");
     await user.click(item);

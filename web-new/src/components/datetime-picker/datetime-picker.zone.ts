@@ -26,6 +26,7 @@ export function useZone(
     defaultValue: props.defaultTimeZone,
     fallback: UTC_ZONE,
     onChange: props.onTimeZoneChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker timeZone",
   });
   const iana = useMemo(() => resolveZone(zone), [zone]);

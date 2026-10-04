@@ -173,7 +173,7 @@ test.describe("secret-reveal browser behavior", () => {
       const before = await copy(page).boundingBox();
       await escapeDialog(page);
       await expect(page.getByRole("checkbox")).toBeFocused();
-      await expect(page.getByText(/can't be shown again/)).toBeVisible();
+      await expect(page.getByText(/can’t be shown again/)).toBeVisible();
       expect((await copy(page).boundingBox())!.width).toBe(before!.width);
       await page.getByRole("checkbox").check();
       await expect(done(page)).not.toHaveAttribute("aria-disabled", "true");
@@ -397,7 +397,7 @@ test.describe("secret-reveal browser behavior", () => {
     await expect(done(page)).toHaveAttribute("aria-disabled", "true");
     await escapeDialog(page);
     await expect(page.getByRole("checkbox")).toBeFocused();
-    await expect(page.getByText(/can't be shown again/)).toBeVisible();
+    await expect(page.getByText(/can’t be shown again/)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await page.getByRole("checkbox").check();
     await done(page).click();

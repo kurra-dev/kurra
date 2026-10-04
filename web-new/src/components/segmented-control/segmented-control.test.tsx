@@ -1,14 +1,16 @@
-import { createRef, useState } from "react";
-import { act, screen, waitFor } from "@testing-library/react";
+import { createRef, useState, type ReactNode } from "react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Icon } from "@/components/icon";
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   SegmentedControl,
-  segmentedMessages,
+  useSegmentedMessages,
   type SegmentedControlProps,
 } from "./index";
 
@@ -541,17 +543,17 @@ describe("segmented-control", () => {
   it("V12 SEG-06 [unit] the collapsed select lists counts through labelWithCount", async () => {
     const { user } = renderWithProviders(
       <SegmentedControl
-        aria-label="Verdict"
+        aria-label="Decision"
         options={[
           { value: "all", label: "All", count: 128 },
           { value: "a", label: "Allowed", count: 110 },
           { value: "q", label: "Quarantined", count: 12 },
           { value: "b", label: "Blocked", count: 6 },
-          { value: "s", label: "Scanning", count: 1 },
+          { value: "n", label: "No decision", count: 0 },
         ]}
       />,
     );
-    await user.click(screen.getByRole("combobox", { name: "Verdict" }));
+    await user.click(screen.getByRole("combobox", { name: "Decision" }));
     expect(
       await screen.findByRole("option", { name: "Quarantined, 12" }),
     ).toBeInTheDocument();
@@ -583,10 +585,34 @@ describe("segmented-control", () => {
   });
 
   it("V14 CC-36 [unit] messages override and the defaults", () => {
-    expect(segmentedMessages.labelWithCount("Quarantined", 12)).toBe(
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AppProviders>{children}</AppProviders>
+    );
+    const { result } = renderHook(() => useSegmentedMessages(), { wrapper });
+    expect(result.current.labelWithCount("Quarantined", 12)).toBe(
       "Quarantined, 12",
     );
-    expect(segmentedMessages.labelWithCount("All", 1280)).toBe("All, 1,280");
+    expect(result.current.labelWithCount("All", 1280)).toBe("All, 1,280");
+  });
+
+  it("V14 CC-36 [unit] every word comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <SegmentedControl
+        aria-label="Decision"
+        defaultValue="all"
+        options={[
+          { value: "all", label: "All", count: 12 },
+          { value: "quarantined", label: "Quarantined", count: 3 },
+        ]}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("radio");
+    expect(
+      untranslatedText(container, {
+        allow: ["Decision", /^(All|Quarantined)(, \d+)?$/],
+      }),
+    ).toEqual([]);
   });
 
   it("V15 CC-45 [axe] no violations: default, count, icon, unavailable, 5 options", async () => {

@@ -1,6 +1,8 @@
 // Client snippets for a registry: how to configure a client, publish to a hosted registry and install from either kind.
 // Shapes follow docs/<ecosystem>/*.md and the hosted handlers (internal/api, internal/*hosted). Placeholders are
 // `<UPPER_CASE>` (the code block marks them); the token is a kurra token from Access > Tokens, never a literal.
+import { t } from "@lingui/core/macro";
+
 import type { CodeBlockTab } from "@/components/code-block";
 
 import type { Registry } from "../../lib/types-registries";
@@ -409,11 +411,28 @@ function plan(c: SnippetContext): Plan {
   }
 }
 
-const LABEL: Record<SnippetStep, string> = {
-  configure: "Configure",
-  publish: "Publish",
-  install: "Install",
-};
+/** The tab names, resolved when the tabs are built so they follow the active locale. */
+const label = (step: SnippetStep): string =>
+  step === "configure"
+    ? t({
+        id: "registry-common.snippet-configure",
+        message: "Configure",
+        comment:
+          "Tab name for the snippet that sets up a package client to use the registry. A verb.",
+      })
+    : step === "publish"
+      ? t({
+          id: "registry-common.snippet-publish",
+          message: "Publish",
+          comment:
+            "Tab name for the snippet that publishes a package to a hosted registry. A verb.",
+        })
+      : t({
+          id: "registry-common.snippet-install",
+          message: "Install",
+          comment:
+            "Tab name for the snippet that installs a package from the registry. A verb.",
+        });
 
 /**
  * The tabs for one registry: Configure (the client's config), Publish (hosted only) and Install. A tab a registry has no
@@ -429,7 +448,7 @@ export function snippetTabs(c: SnippetContext): CodeBlockTab[] {
   ];
   return steps.flatMap(([id, block]) =>
     block
-      ? [{ id, label: LABEL[id], code: block.code, language: block.language }]
+      ? [{ id, label: label(id), code: block.code, language: block.language }]
       : [],
   );
 }

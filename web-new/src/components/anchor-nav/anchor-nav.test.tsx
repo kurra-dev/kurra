@@ -4,13 +4,13 @@ import { act, screen, waitFor } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { mockResizeObserver } from "@/test/resize-observer";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   AnchorNav,
   AnchorTarget,
-  anchorNavMessages,
   pickCurrentSection,
   type AnchorItem,
   type AnchorNavProps,
@@ -515,7 +515,16 @@ describe("AnchorNav", () => {
       screen.getByRole("navigation", { name: "Sur cette page" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Sur cette page")).toBeInTheDocument();
-    expect(anchorNavMessages.label).toBe("On this page");
+  });
+
+  it("V13 CC-36 [unit]: the default label comes from the catalog", async () => {
+    const { container } = renderWithProviders(<AnchorNav items={ITEMS} />, {
+      locale: "en-XA",
+    });
+    await screen.findByRole("navigation");
+    expect(
+      untranslatedText(container, { allow: ITEMS.map((i) => i.label) }),
+    ).toEqual([]);
   });
 
   it("V14 CC-45: axe in default, open disclosure and loading", async () => {

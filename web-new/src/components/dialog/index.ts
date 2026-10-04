@@ -14,7 +14,7 @@ export { useDialog } from "./dialog.context";
 export type { DialogContext } from "./dialog.context";
 export { dialogVariants, dialogPlacement } from "./dialog.variants";
 export type { DialogVariants } from "./dialog.variants";
-export { dialogMessages } from "./dialog.messages";
+export { useDialogMessages } from "./dialog.messages";
 export type { DialogMessages } from "./dialog.messages";
 export type {
   DialogBodyProps,

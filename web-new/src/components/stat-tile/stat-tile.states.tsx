@@ -47,7 +47,7 @@ export function SpecimenStrip() {
         value={5}
         verdict="quarantined"
         variant="sparkline"
-        note="Awaiting review"
+        note="Held back by policy"
         sparkline={<SparkStandIn kind="quarantined" />}
         asChild
       >

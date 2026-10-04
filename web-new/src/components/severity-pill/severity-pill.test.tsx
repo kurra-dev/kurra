@@ -1,10 +1,19 @@
-import { render } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import { render as renderPlain, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { readFileSync } from "node:fs";
-import { axe } from "@/test/render";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
+import { axe, renderWithProviders } from "@/test/render";
 
-import { SeverityPill, severityLevel } from "./index";
+import { SeverityPill, severityLevel, useSeverityMessages } from "./index";
+
+// The pill reads its copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 const LEVELS = ["info", "low", "moderate", "high", "critical"] as const;
 const tokensCss = readFileSync(
@@ -90,10 +99,43 @@ describe("SeverityPill", () => {
   });
 
   it("aliases medium to moderate for the colour, and a label overrides the word", () => {
-    render(<SeverityPill severity="medium" label="Medium" />);
+    render(<SeverityPill severity="medium" label="Fixture word" />);
     const pill = document.querySelector("[data-slot=severity-pill]")!;
     expect(pill).toHaveAttribute("data-severity", "moderate");
-    expect(pill).toHaveTextContent("Medium");
+    expect(pill).toHaveTextContent("Fixture word");
+  });
+
+  it("says Moderate, never Medium, for a medium severity", () => {
+    render(<SeverityPill severity="medium" />);
+    const pill = document.querySelector("[data-slot=severity-pill]")!;
+    expect(pill).toHaveTextContent("Moderate");
+  });
+
+  it("the default words are the five levels and Unknown", () => {
+    const { result } = renderHook(() => useSeverityMessages(), {
+      wrapper: i18n,
+    });
+    expect(Object.values(result.current.labels)).toEqual([
+      "Info",
+      "Low",
+      "Moderate",
+      "High",
+      "Critical",
+      "Unknown",
+    ]);
+  });
+
+  it("every word comes from the catalog", async () => {
+    const { container, findAllByText } = renderWithProviders(
+      <div>
+        {["info", "low", "moderate", "high", "critical", undefined].map((s) => (
+          <SeverityPill key={s ?? "none"} severity={s} />
+        ))}
+      </div>,
+      { locale: "en-XA" },
+    );
+    await findAllByText(/./);
+    expect(untranslatedText(container)).toEqual([]);
   });
 
   it("draws an unknown severity neutral with the source's own word", () => {

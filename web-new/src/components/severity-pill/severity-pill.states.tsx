@@ -29,7 +29,7 @@ export const states = defineStates([
     widths: WIDTHS,
     render: () => (
       <div className="flex flex-wrap items-center gap-2">
-        <SeverityPill severity="medium" label="Medium" />
+        <SeverityPill severity="medium" />
         <SeverityPill severity="NONE" label="None" />
         <SeverityPill severity="HIGH" />
         <SeverityPill severity="catastrophic" />

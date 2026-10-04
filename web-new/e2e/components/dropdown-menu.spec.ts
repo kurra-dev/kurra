@@ -98,7 +98,7 @@ test.describe("dropdown-menu browser behavior", () => {
     expect(cut).toBe(true);
     await label.hover();
     await expect(page.getByRole("tooltip")).toContainText(
-      "Approve every quarantined version",
+      "Allow every quarantined version",
     );
     // A short label has no tooltip.
     await page
@@ -227,7 +227,7 @@ test.describe("dropdown-menu browser behavior", () => {
     await settled(page);
     await page.keyboard.press("ArrowDown");
     const outline = await page
-      .getByRole("menuitem", { name: "Approve version" })
+      .getByRole("menuitem", { name: "Allow version" })
       .evaluate((el) => {
         const cs = getComputedStyle(el);
         return { w: cs.outlineWidth, s: cs.outlineStyle };
@@ -257,7 +257,7 @@ test.describe("dropdown-menu browser behavior", () => {
     await page.keyboard.press("Enter");
     await settled(page);
     await expect(
-      page.getByRole("menuitem", { name: "Approve version" }),
+      page.getByRole("menuitem", { name: "Allow version" }),
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");

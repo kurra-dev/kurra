@@ -102,7 +102,7 @@ test.describe("detail-layout geometry", () => {
         "Upstream",
         "Size",
         "Dependents",
-        "License summary",
+        "Package license summary",
         "Policy that applied",
       ]);
       const m = await box(main(page));

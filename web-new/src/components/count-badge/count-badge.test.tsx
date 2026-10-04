@@ -1,13 +1,26 @@
-import { createRef } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { CountBadge, countBadgeMessages } from "./index";
+import { CountBadge, useCountBadgeMessages } from "./index";
 import { states } from "./count-badge.states";
+
+// The badge reads its copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -98,7 +111,7 @@ describe("CountBadge", () => {
       </nav>,
     );
     expect(
-      screen.getByRole("link", { name: "Governance 5 need review" }),
+      screen.getByRole("link", { name: "Governance 5 quarantined" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Versions 84" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Activity 1,204" })).toBeVisible();
@@ -130,13 +143,13 @@ describe("CountBadge", () => {
     expect(typeOnly).toBeTypeOf("function");
   });
 
-  it("V7 CNT-03 CNT-04: attention has glyph, number and need review; neutral never uses verdict tokens", () => {
+  it("V7 CNT-03 CNT-04: attention has glyph, number and quarantined; neutral never uses verdict tokens", () => {
     const { container, rerender } = render(
       <CountBadge variant="attention" count={5} />,
     );
     const b = badge(container);
     expect(b.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(b).toHaveTextContent("5 need review");
+    expect(b).toHaveTextContent("5 quarantined");
     expect(b.className).toContain("text-verdict-quarantine");
     rerender(<CountBadge count={5} />);
     const n = badge(container);
@@ -150,10 +163,10 @@ describe("CountBadge", () => {
     );
     const b = badge(container);
     expect(b.querySelector("svg")).toBeNull();
-    expect(b).toHaveTextContent("5 need review");
+    expect(b).toHaveTextContent("5 quarantined");
     expect(b.querySelector(".sr-only")).not.toBeNull();
     expect(b.className).toContain("size-[7px]");
-    expect(b.textContent).toBe("5 need review");
+    expect(b.textContent).toBe("5 quarantined");
   });
 
   it("V8 CC-42: loading waits 300ms, holds 500ms, reserves the box", () => {
@@ -168,7 +181,7 @@ describe("CountBadge", () => {
     expect(b.querySelector('[data-slot="skeleton"]')).toBeNull();
     act(() => void vi.advanceTimersByTime(2));
     expect(b.querySelector('[data-slot="skeleton"]')).not.toBeNull();
-    expect(b).toHaveTextContent(countBadgeMessages.loadingLabel);
+    expect(b).toHaveTextContent("Loading count");
     rerender(<CountBadge count={7} />);
     expect(badge(container)).toHaveTextContent("7");
     expect(badge(container)).not.toHaveAttribute("aria-busy");
@@ -230,6 +243,26 @@ describe("CountBadge", () => {
       <CountBadge count={1} loading messages={{ loadingLabel: "Busy" }} />,
     );
     expect(badge(r.container)).toHaveTextContent("Busy");
+  });
+
+  it("CC-36: the default copy reads in English", () => {
+    const { result } = renderHook(() => useCountBadgeMessages(), {
+      wrapper: i18n,
+    });
+    expect(result.current.exactCount(1204)).toBe("1,204");
+    expect(result.current.needsReviewLabel).toBe("quarantined");
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <CountBadge variant="attention" count={5} />
+        <CountBadge count={0} loading />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByText("5");
+    expect(untranslatedText(container)).toEqual([]);
   });
 
   it("V11 CC-45: a non-integer or negative count is a dev error", () => {

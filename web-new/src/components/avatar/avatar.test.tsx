@@ -1,20 +1,22 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { DropdownMenuTriggerStandIn } from "./avatar.test-utils";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   Avatar,
   AvatarButton,
   AvatarStack,
-  avatarMessages,
   avatarVariants,
   initialsOf,
 } from "./index";
 import { states } from "./avatar.states";
+
+const render = renderWithProviders;
 
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -111,7 +113,30 @@ describe("Avatar", () => {
     const { container } = render(<Avatar variant="removed" paired />);
     expect(root(container).querySelector("svg")).not.toBeNull();
     expect(root(container).className).toContain("rounded-pill");
-    expect(avatarMessages.removedMember).toBe("Removed member");
+  });
+
+  it("V6 CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = render(
+      <>
+        <Avatar name="Ada Okafor" paired loading />
+        <AvatarStack aria-label="5 members" people={people} />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("group");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Ada Okafor",
+          "Ben Tran",
+          "Cy Nowak",
+          "Di Ross",
+          "5 members",
+          "github-actions",
+          /, github-actions$/,
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V8 CC-42: loading shows the skeleton after the delay, aria-busy throughout", () => {

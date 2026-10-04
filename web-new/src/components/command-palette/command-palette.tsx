@@ -33,7 +33,7 @@ import {
   PACKAGE_MIN_CHARS,
   groupCommandResults,
 } from "./command-palette.group";
-import { commandPaletteMessages } from "./command-palette.messages";
+import { useCommandPaletteMessages } from "./command-palette.messages";
 import type {
   CommandPackage,
   CommandPaletteProps,
@@ -46,6 +46,7 @@ import {
 } from "./command-palette.variants";
 
 /** Set as `aria-keyshortcuts` on the trigger host (R-35). */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- aria-keyshortcuts value, not text
 export const COMMAND_PALETTE_SHORTCUTS = "Control+K Meta+K";
 
 const DEBOUNCE_MS = 200;
@@ -104,9 +105,10 @@ export function CommandPalette({
       onEscapeKeyDown?: (event: KeyboardEvent) => void;
       onInteractOutside?: (event: Event) => void;
     };
+  const defaultMessages = useCommandPaletteMessages();
   const m = useMemo(
-    () => ({ ...commandPaletteMessages, ...messages }),
-    [messages],
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
   );
   const announce = useAnnounce();
   const gate = useShortcutGate();
@@ -117,6 +119,7 @@ export function CommandPalette({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a warning
     name: "CommandPalette open",
   });
   const [query, setQuery] = useControllableState<string>({
@@ -124,6 +127,7 @@ export function CommandPalette({
     defaultValue: defaultQuery,
     fallback: "",
     onChange: onQueryChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a warning
     name: "CommandPalette query",
   });
   const trimmed = query.trim();

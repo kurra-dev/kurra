@@ -1,34 +1,69 @@
 // What the Add dialogs offer: every ecosystem, with Helm split in two because OCI vs chart repository is fixed at
 // creation (settings.oci) and decides how the registry is addressed.
+import { i18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
 import { ecosystemName } from "../package-detail/ecosystem";
 import { REGISTRY_ECOSYSTEMS } from "../../lib/types-registries";
 
 export interface Choice {
   /** The URL value: the ecosystem id, or `helm-oci`. */
   id: string;
+  /** Resolved when read, so it follows the active locale. */
   label: string;
   ecosystem: string;
   settings?: Record<string, unknown>;
 }
 
-const LABELS: Record<string, string> = { docker: "Docker / OCI" };
+const docker = msg({
+  id: "registry-common.choice-docker",
+  message: "Docker",
+  comment:
+    "Option in the ecosystem list: container images, Docker and OCI compatible. The product name Docker stays as written.",
+});
+const helmClassic = msg({
+  id: "registry-common.choice-helm-classic",
+  message: "Helm (classic repository)",
+  comment:
+    "Option in the ecosystem list: Helm charts served from a classic chart repository.",
+});
+const helmOci = msg({
+  id: "registry-common.choice-helm-oci",
+  message: "Helm (OCI images)",
+  comment:
+    "Option in the ecosystem list: Helm charts stored as OCI images. OCI is the container image standard.",
+});
 
 export const CHOICES: readonly Choice[] = REGISTRY_ECOSYSTEMS.flatMap((e) =>
   e === "helm"
     ? [
         {
           id: "helm",
-          label: "Helm (chart repository)",
+          get label() {
+            return i18n._(helmClassic);
+          },
           ecosystem: "helm",
         },
         {
           id: "helm-oci",
-          label: "Helm (OCI registry)",
+          get label() {
+            return i18n._(helmOci);
+          },
           ecosystem: "helm",
           settings: { oci: true },
         },
       ]
-    : [{ id: e, label: LABELS[e] ?? ecosystemName(e), ecosystem: e }],
+    : e === "docker"
+      ? [
+          {
+            id: e,
+            get label() {
+              return i18n._(docker);
+            },
+            ecosystem: e,
+          },
+        ]
+      : [{ id: e, label: ecosystemName(e), ecosystem: e }],
 );
 
 export const choiceById = (id: string | undefined): Choice | undefined =>

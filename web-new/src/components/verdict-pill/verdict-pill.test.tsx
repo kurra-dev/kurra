@@ -1,19 +1,32 @@
-import { createRef } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 import { Icon, VerdictIcon } from "@/components/icon";
 
 import {
   VerdictPill,
   VerdictReason,
-  defaultVerdictMessages,
+  useVerdictMessages,
   verdictPillVariants,
-  type Verdict,
+  type Decision,
   type VerdictPillProps,
 } from "./index";
+
+// The pill reads its copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -31,8 +44,13 @@ afterEach(() => {
 
 const pill = (c: HTMLElement) =>
   c.querySelector('[data-slot="verdict-pill"]') as HTMLElement;
-const VERDICTS: Verdict[] = ["allowed", "quarantined", "blocked", "scanning"];
-const reasonFor = (v: Verdict) =>
+const VERDICTS: Decision[] = ["allowed", "quarantined", "blocked"];
+const LABELS: Record<Decision, string> = {
+  allowed: "Allowed",
+  quarantined: "Quarantined",
+  blocked: "Blocked",
+};
+const reasonFor = (v: Decision) =>
   v === "quarantined" || v === "blocked"
     ? "GHSA-35jh-r3h4-6jhm critical"
     : undefined;
@@ -151,8 +169,7 @@ describe("VerdictPill", () => {
       const { unmount } = render(
         <VerdictPill variant="glyph" verdict={verdict} />,
       );
-      const label = defaultVerdictMessages.labels[verdict];
-      const img = screen.getByRole("img", { name: label });
+      const img = screen.getByRole("img", { name: LABELS[verdict] });
       expect(img.querySelector("svg")).toHaveAttribute("data-size", "16");
       unmount();
     }
@@ -174,7 +191,7 @@ describe("VerdictPill", () => {
       );
       unmount();
     }
-    expect(classes.size).toBe(4);
+    expect(classes.size).toBe(3);
     expect(classes.has("")).toBe(false);
 
     const ok = render(
@@ -199,9 +216,8 @@ describe("VerdictPill", () => {
     expect(String(warns.mock.calls[0]?.[0])).toContain("VDP-02");
   });
 
-  it("V6 VDP-04 [unit]: an empty reason on quarantined or blocked warns once; allowed and scanning do not", () => {
+  it("V6 VDP-04 [unit]: an empty reason on quarantined or blocked warns once; allowed does not", () => {
     render(<VerdictPill verdict="allowed" />);
-    render(<VerdictPill verdict="scanning" />);
     expect(warns).not.toHaveBeenCalled();
     render(<VerdictPill verdict="blocked" reason="" />);
     expect(warns).toHaveBeenCalledTimes(1);
@@ -224,7 +240,7 @@ describe("VerdictPill", () => {
     expect(el().querySelector('[data-slot="skeleton"]')).toBeNull();
     act(() => void vi.advanceTimersByTime(1));
     expect(el().querySelector('[data-slot="skeleton"]')).not.toBeNull();
-    expect(container.textContent).toContain("Loading");
+    expect(container.textContent).toContain("Loading decision");
     expect(container.textContent).not.toContain("Blocked");
     rerender(<VerdictPill verdict="blocked" reason="x" loading={false} />);
     act(() => void vi.advanceTimersByTime(499));
@@ -234,10 +250,12 @@ describe("VerdictPill", () => {
     expect(container.textContent).toContain("Blocked");
   });
 
-  it("V8 G-44 [unit]: empty renders the en dash and sr-only No verdict", () => {
+  it("V8 G-44 [unit]: empty renders the en dash and sr-only No decision", () => {
     const { container } = render(<VerdictPill verdict="allowed" empty />);
-    expect(pill(container).textContent).toBe("–No verdict");
-    expect(container.querySelector(".sr-only")).toHaveTextContent("No verdict");
+    expect(pill(container).textContent).toBe("–No decision");
+    expect(container.querySelector(".sr-only")).toHaveTextContent(
+      "No decision",
+    );
   });
 
   it("V9 VDP-03 [unit]: two pills in one row warn; one per row does not", () => {
@@ -330,12 +348,36 @@ describe("VerdictPill", () => {
       />,
     );
     expect(empty.container.textContent).toContain("Sin veredicto");
-    expect(Object.values(defaultVerdictMessages.labels)).toEqual([
+  });
+
+  it("CC-36: the default labels are the three decisions and nothing else", () => {
+    const { result } = renderHook(() => useVerdictMessages(), {
+      wrapper: i18n,
+    });
+    expect(Object.values(result.current.labels)).toEqual([
       "Allowed",
       "Quarantined",
       "Blocked",
-      "Scanning",
     ]);
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <VerdictPill
+          verdict="blocked"
+          reason={<code>GHSA-xxxx-xxxx-xxxx</code>}
+        />
+        <VerdictPill variant="glyph" verdict="allowed" />
+        <VerdictPill verdict="allowed" empty />
+        <VerdictPill verdict="allowed" loading />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("img");
+    expect(
+      untranslatedText(container, { allow: [/^GHSA-xxxx-xxxx-xxxx$/] }),
+    ).toEqual([]);
   });
 
   it("CC-45: data-* and aria pass through to the pill; VerdictReason takes its own props", () => {
@@ -350,14 +392,5 @@ describe("VerdictPill", () => {
     expect(pill(container)).toHaveAttribute("data-x", "1");
     expect(pill(container)).toHaveAttribute("id", "p");
     expect(container.querySelector(".x-r")).toBeInTheDocument();
-  });
-
-  it("scanning glyph rotates with motion-reduce off, in standard and glyph variants", () => {
-    const { container } = render(
-      <VerdictPill verdict="scanning" reason="queued" />,
-    );
-    const svg = pill(container).querySelector("svg");
-    expect(svg?.getAttribute("class")).toContain("vdp-rotate");
-    expect(svg?.getAttribute("class")).toContain("motion-reduce:animate-none");
   });
 });

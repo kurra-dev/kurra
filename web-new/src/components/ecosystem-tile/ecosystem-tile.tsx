@@ -7,7 +7,7 @@ import { useDelayedFlag, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  ecosystemTileMessages,
+  useEcosystemTileMessages,
   type EcosystemTileMessages,
 } from "./ecosystem-tile.messages";
 import { ECOSYSTEM_NAMES, type Ecosystem } from "./ecosystem-tile.registry";
@@ -70,7 +70,7 @@ export function EcosystemTile({
   ref,
   ...rest
 }: EcosystemTileProps) {
-  const msg = { ...ecosystemTileMessages, ...messages };
+  const msg = { ...useEcosystemTileMessages(), ...messages };
   const own = useRef<HTMLSpanElement>(null);
   const mergedRef = useMergedRef(own, ref);
   const shown = useDelayedFlag(loading);

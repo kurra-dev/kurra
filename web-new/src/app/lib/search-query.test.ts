@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   applyQualifierKey,
@@ -9,6 +10,11 @@ import {
   suggestQualifiers,
   toggleEcosystemQualifier,
 } from "./search-query";
+
+// The qualifier hints resolve against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 describe("parsePackageQuery", () => {
   it("treats bare words as one combined name substring", () => {
@@ -289,10 +295,21 @@ describe("suggestQualifiers", () => {
         {
           key: "ecosystem",
           example: "ecosystem:npm",
-          description: "Package ecosystem",
+          description: "Ecosystem, for example npm or pypi",
         },
       ],
     });
+  });
+
+  it("describes the platform and upstream filters by what they match", () => {
+    const result = suggestQualifiers("");
+    if (result.kind !== "keys") throw new Error("unreachable");
+    const byKey = Object.fromEntries(
+      result.matches.map((q) => [q.key, q.description]),
+    );
+    expect(byKey.platform).toBe("Terraform provider platform, an exact match");
+    expect(byKey.upstream).toBe("Docker or Helm mirror name contains the text");
+    expect(byKey.size).toBe("Size of the largest cached file");
   });
 
   it("suggests nothing for a bare word that matches no qualifier key", () => {
@@ -331,7 +348,7 @@ describe("suggestQualifiers", () => {
         {
           key: "ecosystem",
           example: "ecosystem:npm",
-          description: "Package ecosystem",
+          description: "Ecosystem, for example npm or pypi",
         },
       ],
     });

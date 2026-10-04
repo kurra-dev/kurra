@@ -10,7 +10,7 @@ export type {
   LoadingProgressProps,
   RefreshIndicatorProps,
 } from "./loading-indicator";
-export { loadingIndicatorMessages } from "./loading-indicator.messages";
+export { useLoadingIndicatorMessages } from "./loading-indicator.messages";
 export type { LoadingIndicatorMessages } from "./loading-indicator.messages";
 export { useBusyState } from "./use-busy-state";
 export type { BusyState } from "./use-busy-state";

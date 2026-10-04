@@ -51,7 +51,7 @@ type FilterDef = {
 const FILTERS: readonly FilterDef[] = [
   {
     id: "verdict",
-    label: "Verdict",
+    label: "Decision",
     options: [
       { value: "all", label: "All" },
       { value: "allowed", label: "Allowed" },

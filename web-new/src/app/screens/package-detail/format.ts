@@ -1,5 +1,7 @@
 // Pure selection, parsing and formatting helpers for the package detail pane. Ported from
 // web/src/screens/package-detail/format.ts (same names and behavior); UI helpers (badge variants, row props) dropped.
+import { numberFormat } from "@/lib/i18n";
+
 import type {
   ArtifactSummary,
   OCIManifestEntry,
@@ -25,8 +27,14 @@ export function manifestDigestOf(path: string | undefined): string {
     : "";
 }
 
+const oneDecimal = numberFormat({
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+// Binary steps with the conventional KB, MB, GB labels. The digits follow the active locale.
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${numberFormat().format(n)} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let value = n / 1024;
   let i = 0;
@@ -34,7 +42,7 @@ export function formatBytes(n: number): string {
     value /= 1024;
     i++;
   }
-  return `${value.toFixed(1)} ${units[i]}`;
+  return `${oneDecimal.format(value)} ${units[i]}`;
 }
 
 // A version+path pair is the identity of one cached row: Terraform's Path is the whole upstream URL, so several
@@ -82,13 +90,14 @@ export function lastPathSegment(path: string): string {
   return segments[segments.length - 1] || path;
 }
 
-export function platformLabel(v: ArtifactSummary): string {
+/** `unspecified` is the message shown when a row records neither a platform nor a path. */
+export function platformLabel(v: ArtifactSummary, unspecified = ""): string {
   if (v.platform) return v.platform;
-  return lastPathSegment(v.path) || "(unspecified)";
+  return lastPathSegment(v.path) || unspecified;
 }
 
-export function versionLabel(v: ArtifactSummary): string {
-  return v.version || platformLabel(v);
+export function versionLabel(v: ArtifactSummary, unspecified = ""): string {
+  return v.version || platformLabel(v, unspecified);
 }
 
 export function mavenClassifier(
@@ -99,31 +108,6 @@ export function mavenClassifier(
   if (filename.endsWith("-sources.jar")) return "sources";
   if (filename.endsWith("-javadoc.jar")) return "javadoc";
   return "none";
-}
-
-// The module proxy protocol's fixed three rows; Path is literally "info"/"mod"/"zip".
-export function goFileRole(path: string): string {
-  switch (path) {
-    case "info":
-      return "Version metadata (JSON)";
-    case "mod":
-      return "go.mod contents";
-    case "zip":
-      return "Module source archive";
-    default:
-      return path;
-  }
-}
-
-export function helmChartContentLabel(role: OCIManifestEntry["role"]): string {
-  switch (role) {
-    case "layer":
-      return "Chart archive";
-    case "config":
-      return "Chart config";
-    default:
-      return role;
-  }
 }
 
 // PyPI never sets a row's Version, so the version (and a wheel's tags) is reconstructed from the filename. The

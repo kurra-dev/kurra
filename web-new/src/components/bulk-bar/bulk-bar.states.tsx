@@ -56,7 +56,7 @@ const noop = () => undefined;
 const actions: [BulkAction, BulkAction] = [
   {
     id: "approve",
-    label: "Approve",
+    label: "Allow",
     showCount: true,
     kind: "reversible",
     onSelect: noop,

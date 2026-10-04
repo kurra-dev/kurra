@@ -1,7 +1,7 @@
 export { SegmentedControl } from "./segmented-control";
 export { segmentedControlVariants } from "./segmented-control.variants";
 export type { SegmentedControlVariants } from "./segmented-control.variants";
-export { segmentedMessages } from "./segmented-control.messages";
+export { useSegmentedMessages } from "./segmented-control.messages";
 export type {
   AccessibleName,
   SegmentedControlProps,

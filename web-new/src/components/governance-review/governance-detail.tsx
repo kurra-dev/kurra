@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the only strings here are component names in developer errors */
 import { useId, type ComponentProps } from "react";
 
 import { Button } from "@/components/button";

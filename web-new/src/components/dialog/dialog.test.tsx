@@ -10,6 +10,7 @@ import {
   useOverlayLayer,
 } from "@/components/overlay-stack";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -23,7 +24,6 @@ import {
   DialogSurface,
   DialogTitle,
   DialogTrigger,
-  dialogMessages,
   useDialog,
   type DialogContentProps,
 } from "./index";
@@ -233,7 +233,6 @@ describe("anatomy and props", () => {
       "data-dialog-part",
       "close",
     );
-    expect(dialogMessages.closeLabel).toBe("Close");
   });
 
   it("scope slot renders under the title; description is wired only when present", async () => {
@@ -997,6 +996,25 @@ describe("accessibility", () => {
     expect(
       within(panel).getByRole("button", { name: "Close" }),
     ).toHaveAttribute("data-slot", "icon-button");
+  });
+
+  it("pseudo-locale: the open dialog has no untranslated text", async () => {
+    renderWithProviders(<Demo open />, { locale: "en-XA" });
+    const panel = await dialog();
+    await waitFor(() =>
+      expect(
+        untranslatedText(panel, {
+          allow: [
+            "Tenant platform-team",
+            "Add upstream",
+            "Registry, Upstreams.",
+            /^Field( \d)?$/,
+            "Cancel",
+            "Save upstream",
+          ],
+        }),
+      ).toEqual([]),
+    );
   });
 });
 

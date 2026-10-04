@@ -19,3 +19,5 @@ src/app/routeTree.gen.ts
 src/locales/**/*.js
 live-check/
 e2e/app/shots/
+# Per-owner tables of old copy, new copy and message ids, written while rewriting copy.
+.copy-review/
