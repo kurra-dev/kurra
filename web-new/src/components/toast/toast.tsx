@@ -25,7 +25,7 @@ import { useMediaQuery, useReducedMotion } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { StoreContext } from "./toast.context";
-import { toastMessages, type ToastMessages } from "./toast.messages";
+import { useToastMessages, type ToastMessages } from "./toast.messages";
 import {
   TOAST_EXIT_MS,
   TOAST_MAX_VISIBLE,
@@ -213,7 +213,7 @@ export function ToastRegionView({
   container,
   className,
 }: ToastRegionViewProps) {
-  const messages = { ...toastMessages, ...messagesProp };
+  const messages = { ...useToastMessages(), ...messagesProp };
   const snap = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
