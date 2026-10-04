@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { clearClass } from "./query-input.variants";
@@ -21,12 +22,7 @@ vi.mock("@/components/overlay-stack", async (importActual) => {
   return { ...actual, useOpenModalCount: () => modalCount.value };
 });
 
-import {
-  QueryInput,
-  queryInputMessages,
-  type QueryInputProps,
-  type QueryQualifier,
-} from "./index";
+import { QueryInput, type QueryInputProps, type QueryQualifier } from "./index";
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
 const registry: KbdRegistrySource = {
@@ -221,7 +217,9 @@ describe("QueryInput", () => {
     expect(chipLabels()).toEqual([]);
     expect(box()).toHaveFocus();
     await waitFor(() =>
-      expect(live()).toHaveTextContent("Removed ecosystem:npm. 0 filters."),
+      expect(live()).toHaveTextContent(
+        "Removed ecosystem:npm. The search has 0 filters.",
+      ),
     );
   });
 
@@ -234,7 +232,9 @@ describe("QueryInput", () => {
     expect(chipLabels()).toEqual(["ecosystem:pypi"]);
     expect(box()).toHaveFocus();
     await waitFor(() =>
-      expect(live()).toHaveTextContent("Removed ecosystem:npm. 1 filter."),
+      expect(live()).toHaveTextContent(
+        "Removed ecosystem:npm. The search has 1 filter.",
+      ),
     );
   });
 
@@ -327,7 +327,7 @@ describe("QueryInput", () => {
     expect(chip).toHaveAttribute("data-invalid");
     expect(chip.querySelector("svg")).not.toBeNull();
     expect(
-      screen.getByText(queryInputMessages.unknownFilter("foo:bar")),
+      screen.getByText("foo:bar isn’t a filter, so it’s searched as text."),
     ).toBeInTheDocument();
     expect(box().getAttribute("aria-describedby")).toBeTruthy();
     expect(await axe(container)).toHaveNoViolations();
@@ -338,11 +338,13 @@ describe("QueryInput", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(
       screen.getByText(
-        queryInputMessages.negationUnsupported("-size:1mb", "Size"),
+        "Size can’t be excluded, so -size:1mb is searched as text.",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(queryInputMessages.invalidValue("size:abc", "Size")),
+      screen.getByText(
+        "size:abc isn’t valid for Size, so it’s searched as text.",
+      ),
     ).toBeInTheDocument();
     expect(box()).toHaveValue("https://example.com");
   });
@@ -427,7 +429,9 @@ describe("QueryInput", () => {
     const { user } = render();
     await user.type(box(), "ecosystem:npm ecosystem:pypi ");
     await waitFor(() =>
-      expect(live()).toHaveTextContent("Added ecosystem:pypi. 2 filters."),
+      expect(live()).toHaveTextContent(
+        "Added ecosystem:pypi. The search has 2 filters.",
+      ),
     );
     expect(document.querySelectorAll("[aria-live]").length).toBeLessThanOrEqual(
       2,
@@ -475,5 +479,21 @@ describe("QueryInput", () => {
     expect(
       within(screen.getByRole("search")).getByRole("searchbox"),
     ).toBeInTheDocument();
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      ui({ start: "foo:bar -size:1mb size:abc ecosystem:npm react" }),
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("search");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Search packages",
+          /^(foo:bar|-size:1mb|size:abc|ecosystem:npm)$/,
+        ],
+      }),
+    ).toEqual([]);
   });
 });
