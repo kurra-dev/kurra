@@ -107,6 +107,7 @@ function MoreMenu({
   items: readonly PageHeaderOverflowItem[];
   disabled: boolean;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { messages } = usePageHeader("PageHeaderActions");
   const name = messages.moreActionsLabel;
   const firstDanger = items.findIndex((item) => item.danger);
@@ -150,6 +151,7 @@ export function PageHeaderActions({
   ref,
   ...rest
 }: PageHeaderActionsProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { status } = usePageHeader("PageHeaderActions");
   const { ref: vpRef, width } = useContainerWidth("vp");
   const merged = useMergedRef<HTMLDivElement>(vpRef, ref);

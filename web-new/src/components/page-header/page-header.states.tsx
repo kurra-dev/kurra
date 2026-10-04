@@ -23,7 +23,6 @@ import {
   type PageHeaderAction,
   type PageHeaderOverflowItem,
 } from "./index";
-import { pageHeaderMessages } from "./page-header.messages";
 
 const WIDTHS = [360, 840, 1280];
 // mask: the specimen draws glyphs with its 16-unit stand-in sprite (see icon.states.tsx).
@@ -225,7 +224,7 @@ export const states = defineStates([
           className="mb-0"
           title="npmjs"
           primary={addCredential}
-          label={pageHeaderMessages.condensedLandmarkLabel}
+          label="Page title and primary action"
         />
       </Panel>
     ),
@@ -293,7 +292,7 @@ export const states = defineStates([
     render: () => (
       <div
         role="menu"
-        aria-label={pageHeaderMessages.moreActionsLabel}
+        aria-label="More actions"
         className="grid max-w-full min-w-[min(220px,100%)] rounded-dialog border border-border-default bg-bg-raised p-1 shadow-menu"
       >
         {["Test connection", "Edit upstream", "Export list"].map((name) => (
