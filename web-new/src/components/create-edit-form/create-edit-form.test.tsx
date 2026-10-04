@@ -15,6 +15,7 @@ import { toast } from "@/components/toast";
 import { TextInput } from "@/components/text-input";
 import { Textarea } from "@/components/textarea";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -23,7 +24,6 @@ import {
   CreateEditPage,
   ERROR_SUMMARY_MIN,
   chooseCreateEditContainer,
-  createEditMessages,
   useCreateEditForm,
   type CreateEditDialogProps,
   type CreateEditPageProps,
@@ -286,9 +286,7 @@ describe("validation and submit", () => {
     expect(save()).toHaveAttribute("aria-disabled", "true");
     expect(save()).not.toBeDisabled();
     focus(save());
-    expect(save()).toHaveAccessibleDescription(
-      createEditMessages.noChangesReason,
-    );
+    expect(save()).toHaveAccessibleDescription("No changes to save");
     await user.click(save());
     expect(onSubmit).not.toHaveBeenCalled();
     await user.type(input("Name"), "-2");
@@ -619,9 +617,7 @@ describe("guard", () => {
     const { user } = renderPage({ onCancel });
     expect(dialogs()).toHaveLength(0);
     await user.type(input("Name"), "npm");
-    expect(
-      screen.getByText(createEditMessages.unsavedChanges),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Discard changes?",
@@ -969,13 +965,17 @@ describe("container choice, messages, drawer", () => {
     ).toBeInTheDocument();
   });
 
-  it("V16 CC-36 [unit]: the plural aware summary title", () => {
-    expect(createEditMessages.errorSummaryTitle(1)).toBe(
-      "1 field needs attention",
+  it("V16 CC-36 [unit]: the plural aware summary title", async () => {
+    const { user } = renderDialog({
+      messages: undefined,
+      children: <TextFields count={3} />,
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Add upstream" }),
     );
-    expect(createEditMessages.errorSummaryTitle(4)).toBe(
-      "4 fields need attention",
-    );
+    expect(
+      await screen.findByText("3 fields need attention"),
+    ).toBeInTheDocument();
   });
 
   it("CEF-06 [unit]: a drawer container guards with the inline strip, not a dialog", async () => {
@@ -1036,6 +1036,40 @@ describe("axe states", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await screen.findByRole("dialog");
     expect(await axe(document.body)).toHaveNoViolations();
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { user } = renderWithProviders(
+      <CreateEditDialog defaultOpen {...dialogProps()} />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("dialog");
+    await user.click(primary());
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="form-layout-error-summary"]'),
+      ).not.toBeNull(),
+    );
+    await user.type(input("Name"), "npm");
+    await user.keyboard("{Escape}");
+    await screen.findByRole("group");
+    expect(
+      untranslatedText(document.body, {
+        // Fixture labels and values, and the validation text from the demo validator.
+        allow: [
+          "Add upstream",
+          "Tenant platform-team",
+          "Cancel",
+          "Name",
+          "Upstream URL",
+          "Credential",
+          /^(Enter|Choose) /,
+          /^npm$/,
+          "Error:",
+          "Close",
+        ],
+      }),
+    ).toEqual([]);
   });
 });
 
