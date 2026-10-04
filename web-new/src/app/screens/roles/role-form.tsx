@@ -20,6 +20,7 @@ import {
 import { TextInput } from "@/components/text-input";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import type {
   PermissionInfo,
   RoleInput,
@@ -34,7 +35,7 @@ import {
   validateName,
   writesWithoutRead,
 } from "./roles-model";
-import { rolesMessages as t } from "./roles.messages";
+import { useRolesMessages, type RolesMessages } from "./roles.messages";
 
 const BLANK = "__blank__";
 
@@ -58,22 +59,16 @@ export interface RoleFormProps {
   onSaved: (role: RoleRecord) => void;
 }
 
-const reasonOf = (error: unknown) =>
-  error instanceof APIError
-    ? error.details?.length
-      ? error.details.map((d) => d.message).join(" ")
-      : error.message
-    : error instanceof Error && error.message
-      ? error.message
-      : "Try again.";
-
 const isEscalation = (error: unknown): error is APIError =>
   error instanceof APIError &&
   error.status === 403 &&
   error.code === "permission_escalation";
 
 /** A 409 (name taken) or a 422 naming `name` belongs on the name field, in the client's own wording. */
-function nameField(error: unknown): Record<string, string> | undefined {
+function nameField(
+  error: unknown,
+  t: RolesMessages,
+): Record<string, string> | undefined {
   if (!(error instanceof APIError)) return undefined;
   if (
     error.status === 409 &&
@@ -91,6 +86,19 @@ function nameField(error: unknown): Record<string, string> | undefined {
       };
   }
   return undefined;
+}
+
+/** Permission keys in code font, one per item, for the alerts that name them. */
+function KeyList({ keys }: { keys: readonly string[] }) {
+  return (
+    <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
+      {keys.map((k) => (
+        <li key={k}>
+          <code className="text-mono">{k}</code>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -111,11 +119,11 @@ export function RoleForm({
   onCancel,
   onSaved,
 }: RoleFormProps) {
-  const groups = useMemo(() => groupCatalog(catalog), [catalog]);
-  const assignable = useMemo(
-    () => new Set(groups.flatMap((g) => g.items.map((i) => i.key))),
-    [groups],
-  );
+  const t = useRolesMessages();
+  const apiCopy = useApiErrorCopy();
+  // Group names are resolved here, so they follow the active locale.
+  const groups = groupCatalog(catalog);
+  const assignable = new Set(groups.flatMap((g) => g.items.map((i) => i.key)));
   const permissionsOf = (r: RoleRecord | null | undefined) =>
     new Set((r?.permissions ?? []).filter((k) => assignable.has(k)));
 
@@ -136,13 +144,13 @@ export function RoleForm({
       ? null
       : templateId === BLANK
         ? null
-        : (roles.find((r) => r.id === templateId)?.name ?? null);
+        : (() => {
+            const from = roles.find((r) => r.id === templateId);
+            return from ? t.roleName(from) : null;
+          })();
   const diff = diffPermissions(base, selected);
   const heldSet = useMemo(() => new Set(held), [held]);
-  const notHeld = useMemo(
-    () => new Set([...assignable].filter((k) => !heldSet.has(k))),
-    [assignable, heldSet],
-  );
+  const notHeld = new Set([...assignable].filter((k) => !heldSet.has(k)));
   const beyond = [...selected].filter((k) => notHeld.has(k)).sort();
   const lacksRead = writesWithoutRead(selected, catalog);
   const { system, custom } = sortRoles(roles);
@@ -176,8 +184,8 @@ export function RoleForm({
         ok: true,
         message:
           mode === "edit"
-            ? t.saved_toast(result.name)
-            : t.created_toast(result.name),
+            ? t.savedToast(result.name)
+            : t.createdToast(result.name),
       };
     } catch (error) {
       if (isEscalation(error)) {
@@ -190,8 +198,8 @@ export function RoleForm({
       return {
         ok: false,
         error: {
-          message: t.saveFailed(reasonOf(error)),
-          fields: nameField(error),
+          message: t.saveFailed(apiCopy(error).reason),
+          fields: nameField(error, t),
         },
       };
     }
@@ -201,7 +209,7 @@ export function RoleForm({
     <CreateEditPage
       container="page"
       mode={{ kind: mode === "edit" ? "edit" : "create" }}
-      scope={<Chip>{t.formScope(tenantName)}</Chip>}
+      scope={<Chip>{t.tenantScope(tenantName)}</Chip>}
       fieldCount={6}
       submitLabel={mode === "edit" ? t.submitSave : t.submitCreate}
       validate={(values) => {
@@ -257,7 +265,7 @@ export function RoleForm({
               <SelectGroup label={t.startFromSystem}>
                 {system.map((r) => (
                   <SelectItem key={r.id} value={r.id}>
-                    {r.name}
+                    {t.roleName(r)}
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -282,34 +290,36 @@ export function RoleForm({
           <span className="tabular-nums">
             {t.selectedSummary(selected.size, assignable.size)}
           </span>
-          {" · "}
-          {baseName
-            ? t.diffAgainstTemplate(baseName)
-            : mode === "edit"
-              ? t.diffAgainstSaved
-              : null}
-          {diff.added.length + diff.removed.length === 0
-            ? baseName || mode === "edit"
-              ? ` ${t.diffNone}`
-              : ""
-            : `: ${[
-                diff.added.length ? t.diffAdded(diff.added.length) : null,
-                diff.removed.length ? t.diffRemoved(diff.removed.length) : null,
-              ]
-                .filter(Boolean)
-                .join(", ")}`}
+          {baseName || mode === "edit" ? (
+            <>
+              {" · "}
+              {diff.added.length + diff.removed.length === 0
+                ? t.diffNone(baseName)
+                : t.diffChanged(
+                    baseName,
+                    diff.added.length,
+                    diff.removed.length,
+                  )}
+            </>
+          ) : null}
         </p>
         {lacksRead.length > 0 ? (
           <InlineAlert tone="warning">
-            {t.writeWithoutRead(lacksRead)}
+            {t.writeWithoutRead(lacksRead.length)}
+            <KeyList keys={lacksRead} />
           </InlineAlert>
         ) : null}
         {beyond.length > 0 ? (
-          <InlineAlert tone="warning">{t.beyondYours(beyond)}</InlineAlert>
+          <InlineAlert tone="warning">
+            {t.beyondYours(beyond.length)}
+            <KeyList keys={beyond} />
+          </InlineAlert>
         ) : null}
         {escalated.length > 0 ? (
           <InlineAlert tone="error" insertion="dynamic">
-            <strong>{t.escalationTitle}.</strong> {t.escalationBody(escalated)}
+            <strong>{t.escalationTitle}</strong>
+            <p className="m-0">{t.escalationBody(escalated.length)}</p>
+            <KeyList keys={escalated} />
           </InlineAlert>
         ) : null}
         <PermissionPicker

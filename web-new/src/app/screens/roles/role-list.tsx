@@ -7,7 +7,7 @@ import { SearchField } from "@/components/search-field";
 import type { MemberCounts } from "../../lib/queries/roles";
 import type { RoleRecord } from "../../lib/types-roles";
 import { matchesRole, roleUsage, sortRoles } from "./roles-model";
-import { rolesMessages as t } from "./roles.messages";
+import { useRolesMessages } from "./roles.messages";
 import { useDraft } from "./use-draft";
 
 export interface RoleListProps {
@@ -31,10 +31,13 @@ export function RoleList({
   onSelect,
   onCreate,
 }: RoleListProps) {
+  const t = useRolesMessages();
   const [draft, setDraft] = useDraft(query);
   const { system, custom } = sortRoles(roles);
   const filter = (rows: RoleRecord[]) =>
-    rows.filter((r) => matchesRole(r, query));
+    rows.filter((r) =>
+      matchesRole(r, query, [t.roleName(r), t.systemBlurb(r.name)]),
+    );
   const systemShown = filter(system);
   const customShown = filter(custom);
   const total = systemShown.length + customShown.length;
@@ -55,7 +58,7 @@ export function RoleList({
         onSelect={() => onSelect(r.id)}
       >
         <span className="flex items-center gap-2">
-          <span className="min-w-0 truncate">{r.name}</span>
+          <span className="min-w-0 truncate">{t.roleName(r)}</span>
           <Badge>{r.is_system ? t.systemTag : t.customTag}</Badge>
         </span>
       </ListItem>
