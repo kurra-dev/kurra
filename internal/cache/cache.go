@@ -29,7 +29,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -45,10 +44,10 @@ import (
 // artifact's ecosystem.
 var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
 
-// ErrCredentialUnavailable is returned when the tenant's upstream
-// credential lookup fails for any reason other than credential.ErrNotFound
-// (store, decrypt or KMS error). The fetch fails closed: no upstream
-// request is made, never an anonymous fallback.
+// ErrCredentialUnavailable is returned when the upstream credential a
+// mirror references cannot be resolved (missing, deleted, store, decrypt or
+// KMS error). The fetch fails closed: no upstream request is made, never an
+// anonymous fallback.
 var ErrCredentialUnavailable = errors.New("cache: upstream credential unavailable")
 
 // ErrArtifactBlocked is returned when Gateway.Policy rejects a
@@ -276,12 +275,6 @@ type Gateway struct {
 	metaCache *metadataCache
 	// metaStaleTTL bounds stale-if-error serving — see WithMetadataStaleTTL.
 	metaStaleTTL time.Duration
-
-	// Credentials resolves a tenant's own upstream credential, if they've
-	// configured one, so populate can fetch authenticated instead of
-	// always anonymously. Nil (the default) means always anonymous —
-	// every existing caller/test is unaffected.
-	Credentials credential.Store
 
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
@@ -1135,8 +1128,8 @@ func (t *teeReadCloser) Close() error {
 }
 
 // fetchUpstream calls adapter.Fetch, or FetchWithCredential if adapter
-// implements registry.CredentialedAdapter and principal's tenant has a
-// credential configured for art's upstream — see internal/credential. No
+// implements registry.CredentialedAdapter and art's mirror registry
+// references an upstream credential — see internal/upstreamcred. No
 // credential configured means an anonymous Fetch; a lookup error fails
 // closed (see ResolveCredential).
 //
@@ -1228,39 +1221,18 @@ func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art 
 	return registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key}), nil
 }
 
-// ResolveCredential looks up principal's tenant credential for art's
-// upstream. It returns (nil, nil) — an anonymous fetch — only when
-// Gateway.Credentials is unset or the store reports credential.ErrNotFound;
-// any other lookup error is ErrCredentialUnavailable and the caller must
-// not contact the upstream (fail closed). Shared by fetchUpstream
-// and FetchMetadataLive so the two credential-attachment paths (binary
-// content vs. live-proxied metadata) resolve a tenant's credential
-// identically. Exported so internal/api/oci.go's live-proxied
-// (uncached) OCI routes — tags/list, tag-addressed manifest GET — can
-// resolve a tenant's upstream credential the exact same way before
-// running registry/oci.Adapter's own challenge-response fetch.
+// ResolveCredential resolves the credential the mirror registry that art is
+// fetched through references (art.UpstreamCredentialID). None configured is
+// an anonymous fetch, (nil, nil); a configured one that cannot be resolved
+// (missing, deleted, store or decrypt error) is ErrCredentialUnavailable and
+// the caller must not contact the upstream (fail closed). Shared by
+// fetchUpstream and FetchMetadataLive so the two credential-attachment paths
+// (binary content vs. live-proxied metadata) resolve a credential
+// identically. Exported so internal/api/oci.go's live-proxied (uncached) OCI
+// routes — tags/list, tag-addressed manifest GET — can resolve the upstream
+// credential the exact same way before running registry/oci.Adapter's own
+// challenge-response fetch.
 func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
-	if art.RegistryID != "" {
-		return g.resolveRegistryCredential(ctx, principal, art)
-	}
-	if g.Credentials == nil {
-		return nil, nil
-	}
-	resolved, err := g.Credentials.GetCredential(ctx, principal.TenantID, art.Ecosystem, art.UpstreamID)
-	if errors.Is(err, credential.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
-	}
-	return toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
-}
-
-// resolveRegistryCredential resolves the credential a mirror registry
-// references: none configured is an anonymous fetch, but a configured one
-// that cannot be resolved (missing, deleted, store or decrypt error) fails
-// closed.
-func (g *Gateway) resolveRegistryCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
 	if art.UpstreamCredentialID == "" {
 		return nil, nil
 	}

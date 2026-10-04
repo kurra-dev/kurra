@@ -83,10 +83,10 @@ DEV_UP_BUILD ?= --build
 .PHONY: dev-up
 dev-up: ## Start the full local dev stack (docker compose up), including the web UI, and seed known fixtures — run `make setup-dev` first
 	docker compose -f deploy/docker-compose.dev.yml --profile oss up -d $(DEV_UP_BUILD)
-	@echo "==> Waiting for kurra's general (:8080, TLS — API + web UI) and OCI (:8081) listeners"
+	@echo "==> Waiting for kurra's general listener (:8080, TLS — API + web UI)"
 	@echo "    (first build compiles the web console into the image, can take a minute)"
 	@for i in $$(seq 1 90); do \
-		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/v2/ 2>/dev/null | grep -qE '^(200|401)$$' && break; \
+		curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 && break; \
 		sleep 1; \
 	done
 	@curl -sfk https://localhost:8080/healthz >/dev/null 2>&1 || { \
@@ -118,20 +118,14 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo "  Blob storage is rustfs — console: http://localhost:9001 (kurra/kurra123),"; \
 	echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."; \
 	echo ""; \
-	echo "  Terraform registries are addressed by hostname: <slug>.kurra.test on :8443 (see tests/terraform/README.md)"; \
+	echo "  Docker, Helm OCI and Terraform registries are addressed by hostname:"; \
+	echo "  <slug>.kurra.test on :8443 (see tests/docker/README.md and"; \
+	echo "  tests/terraform/README.md; the name must resolve to this machine)."; \
+	echo "  devseed created Docker mirror registries local-dev (the local registry"; \
+	echo "  above), ghcr, quay and registry-k8s-io (real traffic):"; \
 	echo ""; \
-	echo "  cd tests/docker && echo '$$devToken' | docker login localhost:8081 -u kurra --password-stdin"; \
-	echo "  docker pull localhost:8081/library/hello-world:latest"; \
-	echo ""; \
-	echo "  devseed also seeded upstreams for Docker Hub/GHCR/Quay/registry.k8s.io"; \
-	echo "  (real traffic, not the local registry above), each on its own"; \
-	echo "  *.local.kurra.dev hostname — real DNS we own, wildcarded to 127.0.0.1,"; \
-	echo "  so it resolves the same from your shell and from Docker Desktop's own"; \
-	echo "  VM (unlike /etc/hosts, which the VM's dockerd never sees). No extra"; \
-	echo "  setup needed:"; \
-	echo ""; \
-	echo "  echo '$$devToken' | docker login dockerhub.local.kurra.dev:8081 -u kurra --password-stdin"; \
-	echo "  docker pull dockerhub.local.kurra.dev:8081/library/alpine:latest"
+	echo "  echo '$$devToken' | docker login local-dev.kurra.test:8443 -u kurra --password-stdin"; \
+	echo "  docker pull local-dev.kurra.test:8443/library/hello-world:latest"
 
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)

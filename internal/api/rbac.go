@@ -9,21 +9,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// SameTenant reports whether the principal belongs to tenantID, writing a
-// 403 and returning false if not. Shared with RequireHostTenant below,
-// which gates the OCI mirror's ecosystem-protocol route — that shared use
-// is why this keeps c.String rather than the admin API's APIError
-// envelope. Admin handlers use SameAdminTenant (below) instead.
-func SameTenant(c *gin.Context, tenantID string) bool {
-	if PrincipalFrom(c).TenantID != tenantID {
-		c.String(http.StatusForbidden, "tenant mismatch")
-		c.Abort()
-		return false
-	}
-	return true
-}
-
-// SameAdminTenant is SameTenant for the admin API only — see
+// SameAdminTenant reports whether the principal belongs to tenantID, writing a
+// 403 and returning false if not. For the admin API only — see
 // contributing/api.md §4. Never called from an ecosystem route.
 func SameAdminTenant(c *gin.Context, tenantID string) bool {
 	if PrincipalFrom(c).TenantID != tenantID {
@@ -62,30 +49,6 @@ func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRo
 	return true
 }
 
-// RequireHostTenant is SameTenant in middleware form, for the
-// hostname-routed OCI mirror engines (ociEngine, built per-request in
-// NewHostRouter once Host lookup resolves which tenant's upstream a request
-// landed on). Those routes have no tenantID path param the way the admin API
-// does — the resolved resource's own TenantID is the only thing to check
-// against — so this can't just be a SameTenant(c, ...) call inside the
-// handler like every other admin route: it has to run as a middleware
-// step, right after the with*Auth call that populates the principal and
-// before any handler touches the resource. Without it, any valid token
-// from any tenant authenticates successfully against another tenant's
-// hostname-routed upstream/registry purely because Host-header routing
-// resolved to it — token validity was the only check, matching
-// the architecture doc's "gated purely by token validity" posture for the
-// ecosystem fetch path in general, which was never meant to extend to a
-// resource that itself belongs to one specific tenant.
-func RequireHostTenant(resourceTenantID string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !SameTenant(c, resourceTenantID) {
-			return
-		}
-		c.Next()
-	}
-}
-
 // RequireUpstreamAccess is a nil-checked middleware wrapping
 // deps.UpstreamAccess — see UpstreamAccessChecker's doc. nil (the OSS
 // default) is a no-op; a real implementation is an enterprise-only
@@ -95,13 +58,13 @@ func RequireHostTenant(resourceTenantID string) gin.HandlerFunc {
 // proxy that needs the real origin IP must have that proxy overwrite
 // RemoteAddr itself (e.g. via PROXY protocol or an equivalent trusted
 // rewrite), which is outside kurra's own concern here. Run this after
-// RequireHostTenant in the chain, so a principal has already been
+// the tenant check (ociSameTenant), so a principal has already been
 // confirmed to belong to the resource's own tenant before this asks
 // whether they specifically may reach it.
 //
-// Like SameTenant above, this gates the OCI mirror's ecosystem-protocol
-// route, never an admin route — that's why it keeps c.String rather than
-// the admin API's APIError envelope.
+// This gates the OCI mirror's ecosystem-protocol route, never an admin
+// route — that's why it keeps c.String rather than the admin API's
+// APIError envelope.
 func RequireUpstreamAccess(deps Deps, upstreamID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if deps.UpstreamAccess == nil {

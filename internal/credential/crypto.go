@@ -1,3 +1,7 @@
+// Package credential seals and opens the secrets kurra stores at rest and
+// has to present again later: upstream credentials, and a tenant bucket's
+// static access key. AES-256-GCM under one deployment-wide key; see
+// SetEncryptionKey.
 package credential
 
 import (

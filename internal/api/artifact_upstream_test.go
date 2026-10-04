@@ -13,30 +13,30 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
-	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
-// scopedUpstreamStore serves GetUpstream scoped to one tenant, like the real store.
-type scopedUpstreamStore struct {
-	upstream.Store
-	tenant string
-	rows   map[string]upstream.Upstream
-}
-
-func (f scopedUpstreamStore) GetUpstream(_ context.Context, tenantID, id string) (upstream.Upstream, error) {
-	u, ok := f.rows[id]
-	if !ok || tenantID != f.tenant {
-		return upstream.Upstream{}, upstream.ErrNotFound
-	}
-	return u, nil
-}
-
 func TestArtifactUpstreamResolver(t *testing.T) {
-	store := scopedUpstreamStore{tenant: "t1", rows: map[string]upstream.Upstream{
-		"u-hub":  {ID: "u-hub", Name: "my hub mirror", Hostname: "hub.kurra.test", UpstreamHost: "registry-1.docker.io", Ecosystem: "docker"},
-		"u-priv": {ID: "u-priv", Name: "Corp registry", Hostname: "corp.kurra.test", UpstreamHost: "registry.corp.example", Ecosystem: "docker"},
-	}}
 	ctx := context.Background()
+	regs := newFakeRegistryStore()
+	mirror := func(slug, name, upstreamURL string) registries.Registry {
+		reg, err := regs.Create(ctx, registries.Registry{
+			TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+			Slug: slug, DisplayName: name, UpstreamURL: upstreamURL,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	hub := mirror("hub", "my hub mirror", "https://registry-1.docker.io")
+	priv := mirror("corp", "Corp registry", "https://registry.corp.example")
+	hosted, err := regs.Create(ctx, registries.Registry{
+		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: "own", DisplayName: "Own",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := Deps{Registries: regs}
 
 	cases := []struct {
 		name string
@@ -46,22 +46,23 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 		{"npm default", catalog.Record{Ecosystem: "npm"}, &artifactUpstream{Name: "npm Registry", Host: "registry.npmjs.org", WellKnown: true}},
 		{"pypi", catalog.Record{Ecosystem: "pypi"}, &artifactUpstream{Name: "PyPI", Host: "pypi.org", WellKnown: true}},
 		{"maven", catalog.Record{Ecosystem: "maven"}, &artifactUpstream{Name: "Maven Central", Host: "repo1.maven.org", WellKnown: true}},
-		{"docker on docker hub", catalog.Record{Ecosystem: "docker", UpstreamID: "u-hub"}, &artifactUpstream{ID: "u-hub", Name: "Docker Hub", Host: "registry-1.docker.io", WellKnown: true}},
-		{"docker custom", catalog.Record{Ecosystem: "docker", UpstreamID: "u-priv"}, &artifactUpstream{ID: "u-priv", Name: "Corp registry", Host: "registry.corp.example"}},
-		{"deleted upstream row", catalog.Record{Ecosystem: "docker", UpstreamID: "gone"}, nil},
+		{"docker on docker hub", catalog.Record{Ecosystem: "docker", UpstreamID: hub.ID}, &artifactUpstream{ID: hub.ID, Name: "Docker Hub", Host: "registry-1.docker.io", WellKnown: true}},
+		{"docker custom", catalog.Record{Ecosystem: "docker", UpstreamID: priv.ID}, &artifactUpstream{ID: priv.ID, Name: "Corp registry", Host: "registry.corp.example"}},
+		{"deleted registry row", catalog.Record{Ecosystem: "docker", UpstreamID: "gone"}, nil},
+		{"a hosted registry is no upstream", catalog.Record{Ecosystem: "docker", UpstreamID: hosted.ID}, nil},
 		{"no fixed upstream", catalog.Record{Ecosystem: "npm-published"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := newArtifactUpstreamResolver(Deps{Upstreams: store}, "t1").resolve(ctx, tc.rec)
+			got := newArtifactUpstreamResolver(deps, "t1").resolve(ctx, tc.rec)
 			if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 
-	t.Run("another tenant's upstream id resolves to nothing", func(t *testing.T) {
-		got := newArtifactUpstreamResolver(Deps{Upstreams: store}, "t2").resolve(ctx, catalog.Record{Ecosystem: "docker", UpstreamID: "u-priv"})
+	t.Run("another tenant's registry id resolves to nothing", func(t *testing.T) {
+		got := newArtifactUpstreamResolver(deps, "t2").resolve(ctx, catalog.Record{Ecosystem: "docker", UpstreamID: priv.ID})
 		if got != nil {
 			t.Fatalf("got %+v, want nil", got)
 		}
@@ -79,7 +80,7 @@ func TestArtifactUpstreamResolver_DockerMirrorRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Deps{Registries: regs, Upstreams: scopedUpstreamStore{tenant: "t1"}}
+	deps := Deps{Registries: regs}
 	rec := catalog.Record{Ecosystem: "docker", UpstreamID: reg.ID}
 
 	got := newArtifactUpstreamResolver(deps, "t1").resolve(context.Background(), rec)

@@ -14,8 +14,9 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
-	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 )
 
 // TestListTags_Pagination confirms ListTags's keyset cursor — the one
@@ -44,7 +45,7 @@ func TestListTags_Pagination(t *testing.T) {
 	rbacStore := rbacpg.New(database)
 	orgStore := orgpg.New(database)
 	tenancyStore := tenancypg.New(database, rbacStore)
-	upstreamStore := upstreampg.New(database)
+	registryStore := registriespg.New(database, "")
 	tagStore := ociimagepg.New(database)
 
 	organization, err := orgStore.CreateOrganization(ctx, "Acme")
@@ -55,9 +56,12 @@ func TestListTags_Pagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	up, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "mirror", uniqueSlug("host")+".example.com", "registry-1.docker.io", "docker")
+	up, err := registryStore.Create(ctx, registries.Registry{
+		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		Slug: uniqueSlug("mirror"), DisplayName: "mirror", UpstreamURL: "https://registry.example.test",
+	})
 	if err != nil {
-		t.Fatalf("CreateUpstream: %v", err)
+		t.Fatalf("Create registry: %v", err)
 	}
 	const ecosystem, name = "docker", "library/alpine"
 

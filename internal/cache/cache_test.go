@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -113,46 +112,32 @@ func (f *quotaReportingFakeAdapter) Fetch(ctx context.Context, art registry.Arti
 	return f.fakeAdapter.Fetch(ctx, art)
 }
 
-// fakeCredentialStore is a minimal in-memory credential.Store for tests.
-type fakeCredentialStore struct {
-	byKey map[[3]string]credential.Resolved
-	err   error // if set, every GetCredential fails with it
+// fakeUpstreamCredentials resolves registry credentials by tenant and id.
+type fakeUpstreamCredentials struct {
+	byKey map[[2]string]upstreamcred.Resolved
+	err   error // if set, every Resolve fails with it
 	gets  int
 }
 
-func newFakeCredentialStore() *fakeCredentialStore {
-	return &fakeCredentialStore{byKey: make(map[[3]string]credential.Resolved)}
+func newFakeUpstreamCredentials() *fakeUpstreamCredentials {
+	return &fakeUpstreamCredentials{byKey: make(map[[2]string]upstreamcred.Resolved)}
 }
 
-func (s *fakeCredentialStore) set(tenantID, ecosystem, upstreamID string, resolved credential.Resolved) {
-	s.byKey[[3]string{tenantID, ecosystem, upstreamID}] = resolved
+func (s *fakeUpstreamCredentials) set(tenantID, id string, resolved upstreamcred.Resolved) {
+	s.byKey[[2]string{tenantID, id}] = resolved
 }
 
-func (s *fakeCredentialStore) SetCredential(ctx context.Context, tenantID, ecosystem, upstreamID, scheme, username, secret string) (credential.Credential, error) {
-	panic("not used by these tests")
-}
-
-func (s *fakeCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
+func (s *fakeUpstreamCredentials) Resolve(_ context.Context, tenantID, id string) (upstreamcred.Resolved, error) {
 	s.gets++
 	if s.err != nil {
-		return credential.Resolved{}, s.err
+		return upstreamcred.Resolved{}, s.err
 	}
-	resolved, ok := s.byKey[[3]string{tenantID, ecosystem, upstreamID}]
+	r, ok := s.byKey[[2]string{tenantID, id}]
 	if !ok {
-		return credential.Resolved{}, credential.ErrNotFound
+		return upstreamcred.Resolved{}, upstreamcred.ErrNotFound
 	}
-	return resolved, nil
+	return r, nil
 }
-
-func (s *fakeCredentialStore) ListCredentials(ctx context.Context, tenantID string, filter credential.ListFilter) (credential.CredentialPage, error) {
-	panic("not used by these tests")
-}
-
-func (s *fakeCredentialStore) DeleteCredential(ctx context.Context, tenantID, id string) error {
-	panic("not used by these tests")
-}
-
-var _ credential.Store = (*fakeCredentialStore)(nil)
 
 // fakeSettingsResolver is a fixed-response SettingsResolver for tests.
 type fakeSettingsResolver struct {
@@ -427,16 +412,16 @@ func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	creds := newFakeCredentialStore()
-	creds.set("t1", "npm", "", credential.Resolved{
-		Credential: credential.Credential{Scheme: "bearer", Username: ""},
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "c1", upstreamcred.Resolved{
+		Credential: upstreamcred.Credential{Scheme: "bearer"},
 		Secret:     "npm-secret",
 	})
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	gw.Credentials = creds
+	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
 	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
 		t.Fatalf("Fetch: %v", err)
@@ -451,8 +436,8 @@ func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
 }
 
 // TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous checks that
-// a tenant with no credential configured for this ecosystem still fetches
-// successfully, anonymously — a missing credential must never fail the
+// a mirror that references no credential still fetches successfully,
+// anonymously — a missing credential reference must never fail the
 // request.
 func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	store := memstore.New()
@@ -462,9 +447,9 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	gw.Credentials = newFakeCredentialStore() // configured, but empty — no credential for this tenant/ecosystem
+	gw.UpstreamCredentials = newFakeUpstreamCredentials() // configured, but empty
 	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1"}
 
 	rc, _, err := gw.Fetch(context.Background(), principal, art)
 	if err != nil {
@@ -487,13 +472,13 @@ func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	creds := newFakeCredentialStore()
+	creds := newFakeUpstreamCredentials()
 	creds.err = errors.New("decrypt: cipher: message authentication failed")
 
 	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
-	gw.Credentials = creds
+	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
 	rc, _, err := gw.Fetch(context.Background(), principal, art)
 	if err == nil {
@@ -507,7 +492,7 @@ func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 		t.Fatalf("expected zero upstream requests, got %d", adapter.calls)
 	}
 	if creds.gets != 1 {
-		t.Fatalf("GetCredential calls = %d, want 1", creds.gets)
+		t.Fatalf("credential lookups = %d, want 1", creds.gets)
 	}
 }
 
@@ -515,12 +500,12 @@ func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 // metadata path's equivalent of the test above.
 func TestFetchMetadataLive_CredentialLookupErrorFailsClosed(t *testing.T) {
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "maven", body: "<metadata/>"}}
-	creds := newFakeCredentialStore()
+	creds := newFakeUpstreamCredentials()
 	creds.err = errors.New("kms: unavailable")
 
 	gw := New(registry.NewManager(), nil, WithUpstreamRateLimit(0, 0))
-	gw.Credentials = creds
-	art := registry.Artifact{Ecosystem: "maven", Name: "g:a", Path: "g/a/maven-metadata.xml"}
+	gw.UpstreamCredentials = creds
+	art := registry.Artifact{Ecosystem: "maven", Name: "g:a", Path: "g/a/maven-metadata.xml", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
 	_, _, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if !errors.Is(err, ErrCredentialUnavailable) {
@@ -535,51 +520,28 @@ func TestFetchMetadataLive_CredentialLookupErrorFailsClosed(t *testing.T) {
 // whose scheme registry.ApplyCredential can't attach is an error, not a
 // silent anonymous fetch.
 func TestResolveCredential_UnknownSchemeFailsClosed(t *testing.T) {
-	creds := newFakeCredentialStore()
-	creds.set("t1", "npm", "", credential.Resolved{Credential: credential.Credential{Scheme: "digest"}, Secret: "s"})
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "digest"}, Secret: "s"})
 
 	gw := New(registry.NewManager(), nil)
-	gw.Credentials = creds
+	gw.UpstreamCredentials = creds
 
-	cred, err := gw.ResolveCredential(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm"})
+	cred, err := gw.ResolveCredential(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", RegistryID: "r1", UpstreamCredentialID: "c1"})
 	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
 		t.Fatalf("ResolveCredential = (%v, %v), want (nil, ErrCredentialUnavailable)", cred, err)
 	}
 }
 
-// fakeUpstreamCredentials resolves registry credentials by tenant and id.
-type fakeUpstreamCredentials struct {
-	byKey map[[2]string]upstreamcred.Resolved
-	err   error
-	gets  int
-}
-
-func (s *fakeUpstreamCredentials) Resolve(_ context.Context, tenantID, id string) (upstreamcred.Resolved, error) {
-	s.gets++
-	if s.err != nil {
-		return upstreamcred.Resolved{}, s.err
-	}
-	r, ok := s.byKey[[2]string{tenantID, id}]
-	if !ok {
-		return upstreamcred.Resolved{}, upstreamcred.ErrNotFound
-	}
-	return r, nil
-}
-
 // TestResolveCredential_RegistryCredential checks a mirror registry's
 // referenced credential is resolved for its own tenant, an absent reference is
-// anonymous without consulting the per-ecosystem store, and a reference that
-// cannot be resolved fails closed.
+// anonymous without consulting the store, and a reference that cannot be
+// resolved fails closed.
 func TestResolveCredential_RegistryCredential(t *testing.T) {
 	ctx := context.Background()
-	legacy := newFakeCredentialStore()
-	legacy.set("t1", "npm", "reg-1", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "legacy"})
-	up := &fakeUpstreamCredentials{byKey: map[[2]string]upstreamcred.Resolved{
-		{"t1", "c1"}: {Credential: upstreamcred.Credential{Scheme: "basic", Username: "bob"}, Secret: "pw"},
-		{"t2", "c2"}: {Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "other-tenant"},
-	}}
+	up := newFakeUpstreamCredentials()
+	up.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "basic", Username: "bob"}, Secret: "pw"})
+	up.set("t2", "c2", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "other-tenant"})
 	gw := New(registry.NewManager(), nil)
-	gw.Credentials = legacy
 	gw.UpstreamCredentials = up
 	p := auth.Principal{TenantID: "t1"}
 
@@ -588,13 +550,13 @@ func TestResolveCredential_RegistryCredential(t *testing.T) {
 		t.Fatalf("ResolveCredential = (%+v, %v), want the basic credential", cred, err)
 	}
 
-	legacy.gets = 0
+	up.gets = 0
 	cred, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1"})
 	if err != nil || cred != nil {
 		t.Fatalf("no credential reference: (%+v, %v), want anonymous", cred, err)
 	}
-	if legacy.gets != 0 {
-		t.Fatal("a registry with no credential consulted the per-ecosystem store")
+	if up.gets != 0 {
+		t.Fatal("a registry with no credential consulted the credential store")
 	}
 
 	// A credential of another tenant is not found, and that fails closed.
@@ -645,8 +607,8 @@ func (*downMetadataAdapter) FetchMetadata(context.Context, registry.Artifact, *r
 }
 
 // TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous checks that a
-// Gateway.Credentials being configured doesn't break adapters that don't
-// implement registry.CredentialedAdapter at all.
+// credential reference doesn't break adapters that don't implement
+// registry.CredentialedAdapter at all.
 func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 	store := memstore.New()
 
@@ -654,13 +616,13 @@ func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	creds := newFakeCredentialStore()
-	creds.set("t1", "terraform", "", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "would-be-ignored"})
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "would-be-ignored"})
 
 	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
-	gw.Credentials = creds
+	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "terraform", Name: "x", Path: "archive"}
+	art := registry.Artifact{Ecosystem: "terraform", Name: "x", Path: "archive", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
 	rc, _, err := gw.Fetch(context.Background(), principal, art)
 	if err != nil {
@@ -675,23 +637,23 @@ func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 
 // TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential checks that two
 // artifacts differing only in UpstreamID (the OCI multi-upstream case)
-// get separate cache entries and separate credential lookups.
+// get separate cache entries, and that each mirror's own credential is used.
 func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
 	store := memstore.New()
 
 	dockerHub := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "dockerhub-bytes"}}
 	ghcr := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "ghcr-bytes"}}
 
-	creds := newFakeCredentialStore()
-	creds.set("t1", "docker", "upstream-dockerhub", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "u1"}, Secret: "s1"})
-	creds.set("t1", "docker", "upstream-ghcr", credential.Resolved{Credential: credential.Credential{Scheme: "basic", Username: "u2"}, Secret: "s2"})
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "cred-dockerhub", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "basic", Username: "u1"}, Secret: "s1"})
+	creds.set("t1", "cred-ghcr", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "basic", Username: "u2"}, Secret: "s2"})
 
 	gw := New(registry.NewManager(), store, WithUpstreamRateLimit(0, 0))
-	gw.Credentials = creds
+	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 
-	artHub := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-dockerhub"}
-	artGhcr := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-ghcr"}
+	artHub := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-dockerhub", RegistryID: "upstream-dockerhub", UpstreamCredentialID: "cred-dockerhub"}
+	artGhcr := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/latest", UpstreamID: "upstream-ghcr", RegistryID: "upstream-ghcr", UpstreamCredentialID: "cred-ghcr"}
 
 	rc1, _, err := gw.FetchWithAdapter(context.Background(), principal, artHub, dockerHub)
 	if err != nil {

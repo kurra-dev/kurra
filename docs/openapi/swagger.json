@@ -4033,184 +4033,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/credentials": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `read_only` role on `tenant_id`. Secrets are never included.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "credentials"
-                ],
-                "summary": "List upstream credentials",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
-                        "name": "cursor",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Page size (default 50, max 200)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/Credential"
-                                    }
-                                },
-                                "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: invalid cursor",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`. The secret is write-only: never echoed\nback, here or by GET; the response is metadata only.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "credentials"
-                ],
-                "summary": "Set an upstream credential",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Credential",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CreateCredentialRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/Credential"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/credentials/{credential_id}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "credentials"
-                ],
-                "summary": "Delete an upstream credential",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Credential ID",
-                        "name": "credential_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "404": {
-                        "description": "not_found: credential not found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/ever-hosted": {
             "get": {
                 "security": [
@@ -5343,6 +5165,390 @@
                     },
                     "422": {
                         "description": "validation_error: immutable field sent, no fields given, or an invalid value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/access/allowlist": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "List a mirror registry's IP allowlist entries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/UpstreamAllowlistEntry"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "Add a mirror registry IP allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "CIDR",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AddUpstreamAllowlistEntryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/UpstreamAllowlistEntry"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid CIDR",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "Remove a mirror registry IP allowlist entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CIDR",
+                        "name": "cidr",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "400": {
+                        "description": "bad_request: missing cidr query parameter",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "List a mirror registry's token scopes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/UpstreamTokenScope"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "Scope a mirror registry to a token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Token ID",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AddUpstreamTokenScopeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/UpstreamTokenScope"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes/{token_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "access-control",
+                    "enterprise"
+                ],
+                "summary": "Remove a token scope",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Mirror registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "token_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found: no such mirror registry",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13550,538 +13756,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/upstreams": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `read_only` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "upstreams"
-                ],
-                "summary": "List upstream mirrors",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
-                        "name": "cursor",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Page size (default 50, max 200)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/Upstream"
-                                    }
-                                },
-                                "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: invalid cursor",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`. ecosystem must be \"helm\". Docker mirrors\nare registries: create one with `POST /api/v1/tenants/{tenant_id}/registries`.\nCounts against the tenant's shared upstream/helm-registry hostname quota.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "upstreams"
-                ],
-                "summary": "Create an upstream mirror",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Upstream config",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CreateUpstreamRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/UpstreamMirror"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "quota_exceeded: tenant has reached its upstream/helm-registry limit",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: hostname already in use",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: bad ecosystem or hostname",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "upstreams"
-                ],
-                "summary": "Delete an upstream mirror",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/allowlist": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "List an upstream's IP allowlist entries",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/UpstreamAllowlistEntry"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "Add an upstream IP allowlist entry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "CIDR",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/AddUpstreamAllowlistEntryRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/UpstreamAllowlistEntry"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: invalid CIDR",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "Remove an upstream IP allowlist entry",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "CIDR",
-                        "name": "cidr",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "400": {
-                        "description": "bad_request: missing cidr query parameter",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "List an upstream's token scopes",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/UpstreamTokenScope"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "Scope an upstream to a token",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Token ID",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/AddUpstreamTokenScopeRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/UpstreamTokenScope"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes/{token_id}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "access-control",
-                    "enterprise"
-                ],
-                "summary": "Remove a token scope",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Upstream ID",
-                        "name": "upstream_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Token ID",
-                        "name": "token_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/usage": {
             "get": {
                 "security": [
@@ -19579,7 +19253,7 @@
                     "type": "integer"
                 },
                 "upstream": {
-                    "description": "Upstream is where the artifact was fetched from; omitted when\nunknown (an ecosystem with no fixed upstream, or a since-deleted\nupstream row). See artifactUpstream.",
+                    "description": "Upstream is where the artifact was fetched from; omitted when\nunknown (an ecosystem with no fixed upstream, or a since-removed\nmirror registry). See artifactUpstream.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/ArtifactUpstream"
@@ -19757,7 +19431,7 @@
                     "type": "integer"
                 },
                 "upstream": {
-                    "description": "Upstream is where the artifact was fetched from; omitted when\nunknown (an ecosystem with no fixed upstream, or a since-deleted\nupstream row). See artifactUpstream.",
+                    "description": "Upstream is where the artifact was fetched from; omitted when\nunknown (an ecosystem with no fixed upstream, or a since-removed\nmirror registry). See artifactUpstream.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/ArtifactUpstream"
@@ -20149,28 +19823,6 @@
                 }
             }
         },
-        "CreateCredentialRequest": {
-            "type": "object",
-            "properties": {
-                "ecosystem": {
-                    "type": "string"
-                },
-                "scheme": {
-                    "description": "\"bearer\" | \"basic\" | \"raw\"",
-                    "type": "string"
-                },
-                "secret": {
-                    "type": "string"
-                },
-                "upstream_id": {
-                    "description": "UpstreamID scopes this credential to one tenant-configured\nupstream: an upstream created via POST .../upstreams for\n\"docker\"/\"helm\". Required for those ecosystems, and must be left\nempty for every other ecosystem, which has a single fixed upstream\nper tenant.",
-                    "type": "string"
-                },
-                "username": {
-                    "type": "string"
-                }
-            }
-        },
         "CreateInviteRequest": {
             "type": "object",
             "properties": {
@@ -20331,23 +19983,6 @@
                 }
             }
         },
-        "CreateUpstreamRequest": {
-            "type": "object",
-            "properties": {
-                "ecosystem": {
-                    "type": "string"
-                },
-                "hostname": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "upstream_host": {
-                    "type": "string"
-                }
-            }
-        },
         "CreateWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
             "properties": {
@@ -20367,36 +20002,6 @@
                     "type": "string"
                 },
                 "tenant_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "Credential": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "ecosystem": {
-                    "description": "Ecosystem is the package ecosystem this credential applies to\n(e.g. \"npm\", \"docker\").",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "scheme": {
-                    "description": "Scheme is how Secret gets attached: \"bearer\" (Authorization: Bearer\n\u003csecret\u003e), \"basic\" (HTTP Basic, Username/secret), or \"raw\"\n(Authorization: \u003csecret\u003e, unprefixed, Cargo's own convention).",
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "type": "string"
-                },
-                "upstream_id": {
-                    "description": "UpstreamID is empty for ecosystems with one fixed upstream per\ntenant (one credential per tenant+ecosystem); for docker/helm it\nidentifies the specific upstream mirror this credential belongs\nto, since a tenant can configure more than one.",
-                    "type": "string"
-                },
-                "username": {
-                    "description": "basic only; not secret",
                     "type": "string"
                 }
             }
@@ -22682,38 +22287,6 @@
                 }
             }
         },
-        "Upstream": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "ecosystem": {
-                    "description": "\"docker\" or \"helm\"",
-                    "type": "string"
-                },
-                "health": {
-                    "$ref": "#/definitions/UpstreamHealth"
-                },
-                "hostname": {
-                    "description": "the full hostname clients connect to; unique",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "type": "string"
-                },
-                "upstream_host": {
-                    "description": "the real registry, e.g. \"registry-1.docker.io\"",
-                    "type": "string"
-                }
-            }
-        },
         "UpstreamAllowlistEntry": {
             "type": "object",
             "properties": {
@@ -22751,53 +22324,6 @@
                 },
                 "username": {
                     "description": "basic only; not secret",
-                    "type": "string"
-                }
-            }
-        },
-        "UpstreamHealth": {
-            "type": "object",
-            "properties": {
-                "failures": {
-                    "type": "integer"
-                },
-                "status": {
-                    "description": "\"ok\" | \"degraded\" | \"down\" | \"unknown\"",
-                    "type": "string"
-                },
-                "successes": {
-                    "type": "integer"
-                },
-                "window_secs": {
-                    "type": "integer"
-                }
-            }
-        },
-        "UpstreamMirror": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "ecosystem": {
-                    "description": "\"docker\" or \"helm\"",
-                    "type": "string"
-                },
-                "hostname": {
-                    "description": "the full hostname clients connect to; unique",
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "type": "string"
-                },
-                "upstream_host": {
-                    "description": "the real registry, e.g. \"registry-1.docker.io\"",
                     "type": "string"
                 }
             }

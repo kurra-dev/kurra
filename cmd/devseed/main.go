@@ -5,29 +5,23 @@
 // auth.TokenStore.CreateToken path a real deployment uses), the
 // tenant's own bucket pointed at the local rustfs instance
 // deploy/docker-compose.dev.yml already runs (see seedTenantBucket's
-// doc), a "docker" OCI upstream pointing at the anonymous registry
-// `make dev-up`'s docker-compose stack runs alongside kurra, a handful of
-// well-known real OCI registries (Docker Hub, GHCR, Quay,
-// registry.k8s.io — see wellKnownOCIUpstreams) for exercising the real
-// outbound challenge-response fetch (internal/registry/oci) against
-// actual upstream traffic rather than the throwaway local one, an apt
-// upstream pointed at the real deb.debian.org mirror, a composer
-// upstream pointed at the real repo.packagist.org, and an rpm upstream
-// pointed at the real download.fedoraproject.org EPEL mirror (none of
-// the three has a local throwaway registry to seed the way docker does
-// — a real public mirror is the only anonymous option — see
-// docs/apt/README.md), the
+// doc), the default mirror registries every tenant gets, a Docker mirror
+// registry of the anonymous registry `make dev-up`'s docker-compose stack
+// runs alongside kurra, a handful of Docker mirror registries of well-known
+// real OCI registries (GHCR, Quay, registry.k8s.io — see
+// wellKnownOCIMirrors) for exercising the real outbound
+// challenge-response fetch (internal/registry/oci) against actual upstream
+// traffic rather than the throwaway local one, the
 // fixed user a `-tags devlogin` server binary signs in as (see
 // seedDevLoginUser and internal/devlogin's package doc), and a standing
 // admin invite for a real GitHub login (see githubInviteLogin's doc), so
 // signing in via real GitHub OAuth also lands as an admin on this tenant
 // immediately, with no manual admin-API invite call first. Exists so
-// `terraform login <registry hostname>` and `docker login localhost:8081`
-// (see kurra-oci in deploy/docker-compose.dev.yml and
-// Config.OCIAddr's doc comment) work immediately after `make dev-up`,
-// with no manual admin-API call. See the architecture doc and
-// tests/docker/README.md / tests/terraform/README.md /
-// tests/apt/README.md's "Local dev stack" sections.
+// `terraform login <registry hostname>` and `docker login <registry
+// hostname>` work immediately after `make dev-up`, with no manual
+// admin-API call. See the architecture doc and
+// tests/docker/README.md / tests/terraform/README.md's "Local dev stack"
+// sections.
 //
 // Idempotent the same way cmd/kurra's own bootstrap is: a no-op
 // against a database that already has a tenant, so re-running `make
@@ -53,9 +47,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/devlogin"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
-	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 )
 
 // tokenFilePath is where devseed writes the plaintext of the admin token
@@ -74,44 +69,35 @@ const tokenFilePath = ".dev-admin-token" //nolint:gosec // a file path, not a cr
 // first-ever sign-in), never email or a numeric GitHub user id.
 const githubInviteLogin = "therealgambo"
 
-// devUpstreamHost is where the seeded "docker" upstream points —
+// devUpstreamURL is where the seeded local Docker mirror points —
 // host.docker.internal, not the compose service name "registry": kurra
-// runs as a container itself (see Config.OCIAddr's doc comment), and
-// ociUpstreamScheme (internal/api/oci.go) only knows to use plain HTTP
-// for this specific hostname, matching tests/docker/example/run.sh's
-// already-verified pattern. deploy/docker-compose.dev.yml publishes the
-// registry service on this same host port.
-const devUpstreamHost = "host.docker.internal:5001"
+// runs as a container itself, and ociUpstreamScheme (internal/api/oci.go)
+// only knows to use plain HTTP for this specific hostname.
+// deploy/docker-compose.dev.yml publishes the registry service on this same
+// host port.
+const devUpstreamURL = "http://host.docker.internal:5001"
 
-// wellKnownOCIUpstream is one row seeded alongside the local-dev-registry
-// upstream above, pointed at a real public OCI registry instead of the
+// wellKnownOCIMirror is a Docker mirror registry seeded alongside the local
+// one above, pointed at a real public OCI registry instead of the
 // throwaway local one — so exercising kurra's real outbound
 // challenge-response fetch (internal/registry/oci.Adapter.fetch,
 // docs/docker/auth.md) against actual upstream traffic doesn't need a
-// manual admin-API call first. Each needs a Hostname a real client can be
-// pointed at — docker/helm have no flag to send a Host header different
-// from the address they dial, so each uses a "*.local.kurra.dev"
-// subdomain: real, publicly-resolvable DNS we own, wildcarded to
-// 127.0.0.1, rather than a local /etc/hosts entry — /etc/hosts on the
-// macOS host isn't visible to dockerd, which (Docker Desktop) actually
-// runs inside its own Linux VM with a separate resolver; see
-// tests/docker/README.md.
-type wellKnownOCIUpstream struct {
-	name         string
-	hostname     string
-	upstreamHost string
+// manual admin-API call first. A Docker registry is reached on its own
+// hostname, <slug>.<registry base domain>, so the slug is the name a client
+// is pointed at; see tests/docker/README.md.
+type wellKnownOCIMirror struct {
+	slug        string
+	displayName string
+	upstreamURL string
 }
 
-// wellKnownOCIUpstreams are seeded with Ecosystem "docker" — a label,
-// not a routing key (see internal/registry.Artifact.UpstreamID's doc
-// comment) — even though registry.k8s.io and ghcr.io also serve Helm OCI
-// charts; nothing about the seeded row limits which OCI content actually
-// flows through it.
-var wellKnownOCIUpstreams = []wellKnownOCIUpstream{
-	{name: "docker-hub", hostname: "dockerhub.local.kurra.dev", upstreamHost: "registry-1.docker.io"},
-	{name: "ghcr", hostname: "ghcr.local.kurra.dev", upstreamHost: "ghcr.io"},
-	{name: "quay", hostname: "quay.local.kurra.dev", upstreamHost: "quay.io"},
-	{name: "registry-k8s-io", hostname: "registryk8s.local.kurra.dev", upstreamHost: "registry.k8s.io"},
+// wellKnownOCIMirrors are Docker registries, even though registry.k8s.io and
+// ghcr.io also serve Helm OCI charts; nothing about the seeded row limits
+// which OCI content actually flows through it.
+var wellKnownOCIMirrors = []wellKnownOCIMirror{
+	{slug: "ghcr", displayName: "GitHub Container Registry", upstreamURL: "https://ghcr.io"},
+	{slug: "quay", displayName: "Quay.io", upstreamURL: "https://quay.io"},
+	{slug: "registry-k8s-io", displayName: "registry.k8s.io", upstreamURL: "https://registry.k8s.io"},
 }
 
 func main() {
@@ -183,17 +169,29 @@ func main() {
 		log.Fatalf("seed tenant bucket: %v", err)
 	}
 
-	upstreamStore := upstreampg.New(database)
-	if _, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "local-dev-registry", "localhost", devUpstreamHost, "docker"); err != nil {
-		log.Fatalf("create docker upstream: %v", err)
+	baseDomain, err := registries.ParseBaseDomain(cfg.RegistryBaseDomain)
+	if err != nil {
+		log.Fatalf("registry base domain: %v", err)
 	}
-	for _, u := range wellKnownOCIUpstreams {
-		if _, err := upstreamStore.CreateUpstream(ctx, tenant.ID, u.name, u.hostname, u.upstreamHost, "docker"); err != nil {
-			log.Fatalf("create %s upstream: %v", u.name, err)
+	registryStore := registriespg.New(database, baseDomain)
+	if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenant.ID); err != nil {
+		log.Fatalf("seed default registries: %v", err)
+	}
+	if !baseDomain.Configured() {
+		slog.Info("devseed: KURRA_REGISTRY_BASE_DOMAIN unset, skipping the Docker mirror registries")
+	} else {
+		mirrors := append([]wellKnownOCIMirror{{slug: "local-dev", displayName: "Local dev registry", upstreamURL: devUpstreamURL}}, wellKnownOCIMirrors...)
+		for _, m := range mirrors {
+			if _, err := registryStore.Create(ctx, registries.Registry{
+				TenantID: tenant.ID, Ecosystem: registries.Docker, Kind: registries.KindMirror,
+				Slug: m.slug, DisplayName: m.displayName, UpstreamURL: m.upstreamURL,
+			}); err != nil {
+				log.Fatalf("create %s registry: %v", m.slug, err)
+			}
 		}
 	}
 
-	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, docker upstreams, dev login user, and a github invite",
+	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, mirror registries, dev login user, and a github invite",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"admin_token", token.Plaintext,

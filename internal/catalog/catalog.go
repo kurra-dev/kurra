@@ -75,10 +75,11 @@ type ListFilter struct {
 	NotPlatform string
 	Path        string
 	NotPath     string
-	// Upstream matches by the tenant's configured upstream name
-	// (internal/upstream.Upstream.Name), not upstream_id directly. Only
-	// docker/helm rows carry a real upstream_id (see upstream package's
-	// doc) — this filter is a no-op elsewhere until that changes.
+	// Upstream matches by the display name of the tenant's mirror registry
+	// (internal/registries.Registry.DisplayName), not upstream_id
+	// directly. Only docker/helm rows carry a real upstream_id (the id of
+	// their mirror registry) — this filter is a no-op elsewhere until that
+	// changes.
 	Upstream    string
 	NotUpstream string
 

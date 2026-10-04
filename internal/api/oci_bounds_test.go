@@ -8,20 +8,19 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
 func getOCIManifestByDigest(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: body})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+ociDigestOf(body), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	ociTestHostRouter(deps).ServeHTTP(rec, req)
+	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -49,12 +48,12 @@ func TestOCIManifestGetHandler_AtLimitManifestStillServed(t *testing.T) {
 func TestOCIMirror_OversizeLiveAnswerIs502(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", metaErr: fmt.Errorf("oci: reading tags/list: %w", registry.ErrTooLarge)})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	ociTestHostRouter(deps).ServeHTTP(rec, req)
+	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "UNAVAILABLE") {
 		t.Fatalf("status = %d, body = %s, want 502 UNAVAILABLE", rec.Code, rec.Body)
 	}

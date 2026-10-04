@@ -16,7 +16,9 @@ modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
 mirrors and hosted registries whose Release files the tenant signs; see
 [`docs/apt/README.md`](docs/apt/README.md).
 Composer/PHP, RPM/yum and RubyGems have since followed, each with
-pull-through and (enterprise) self-hosted publish; see
+pull-through mirrors and hosted registries (hosted registries are in the open-source
+build; creating and publishing to one needs a license that includes the
+hosted-registry feature); see
 [`docs/composer/README.md`](docs/composer/README.md),
 [`docs/rpm/README.md`](docs/rpm/README.md) and
 [`docs/rubygems/README.md`](docs/rubygems/README.md).

@@ -16,11 +16,11 @@
 # differs (KURRA_LICENSE_FILE).
 x-kurra-common-env: &kurra-common-env
   KURRA_ADDR: ":8080"
-  KURRA_OCI_ADDR: ":8081"
-  # Hostname-addressed registries (Terraform): <slug>.kurra.test, served on
-  # :8443 over TLS with the same dev certificate (make dev-tls-cert covers
-  # *.kurra.test). Clients must resolve the name to this machine; see
-  # tests/terraform/README.md.
+  # Hostname-addressed registries (Docker, Helm OCI, Terraform):
+  # <slug>.kurra.test, served on :8443 over TLS with the same dev
+  # certificate (make dev-tls-cert covers *.kurra.test). Clients must
+  # resolve the name to this machine; see tests/terraform/README.md and
+  # tests/docker/README.md.
   KURRA_REGISTRY_BASE_DOMAIN: "kurra.test"
   KURRA_REGISTRY_LISTEN_ADDR: ":8443"
   KURRA_REGISTRY_TLS_CERT_FILE: "/certs/cert.pem"
@@ -133,8 +133,8 @@ services:
   # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
   # — see the Docker Hub rate-limit design and
   # the session auth design D2. Not started by `make dev-up` (kurra
-  # itself defaults to in-process/Postgres — see Config.OCIAddr's
-  # sibling doc comments); `make dev-valkey` starts it standalone.
+  # itself defaults to in-process/Postgres); `make dev-valkey` starts it
+  # standalone.
   valkey:
     profiles: ["enterprise"]
     image: valkey/valkey:8
@@ -161,15 +161,10 @@ services:
     command: ["s3", "mb", "s3://kurra-dev", "--region", "us-east-1"]
     restart: "no"
 
-  # kurra itself. One process, two ports: :8080 is the normal API —
-  # terraform/npm/admin/etc — over TLS using the cert `make setup-dev`
-  # generates and trusts; :8081 is OCI-only, always plain HTTP (Docker
-  # Desktop's own loopback exemption covers that). Two ports because
-  # NewHostRouter dispatches purely on Host header with the port
-  # stripped, so the "localhost" hostname the docker upstream below is
-  # registered under can't share a listener with kurra's own general
-  # API — see internal/config's Config.OCIAddr doc comment and
-  # the architecture doc.
+  # kurra itself. One process: :8080 is the normal API — npm/admin/etc —
+  # over TLS using the cert `make setup-dev` generates and trusts; :8443
+  # serves the hostname-addressed registries (Docker, Helm OCI, Terraform)
+  # on <slug>.kurra.test — see the architecture doc.
   #
   # Also serves the web console itself at :8080/dashboard/
   # (KURRA_WEB_UI_ENABLED — deploy/Dockerfile builds web/dist into this
@@ -185,7 +180,6 @@ services:
     image: kurra:dev
     ports:
       - "8080:8080"
-      - "8081:8081"
       - "8443:8443"
       - "8082:8082"
       - "9090:9090"
@@ -263,7 +257,6 @@ services:
     image: kurra:dev-ee
     ports:
       - "8080:8080"
-      - "8081:8081"
       - "8443:8443"
       - "8082:8082"
       - "9090:9090"
@@ -290,11 +283,10 @@ services:
 
   # Anonymous OCI registry standing in for a real one (Docker Hub/ghcr.io),
   # same role as tests/docker/example/run.sh's own throwaway registry —
-  # the "docker" upstream devseed registers for kurra's :8081
-  # listener to mirror. Published to the host (not just the compose
-  # network) because kurra reaches it via host.docker.internal, not
-  # the compose service name — see cmd/devseed's devUpstreamHost doc
-  # comment for why.
+  # the Docker mirror registry devseed creates (local-dev). Published to
+  # the host (not just the compose network) because kurra reaches it via
+  # host.docker.internal, not the compose service name — see cmd/devseed's
+  # devUpstreamURL doc comment for why.
   registry:
     profiles: ["oss", "enterprise"]
     image: registry:2
@@ -307,7 +299,7 @@ services:
       retries: 10
 
   # One-shot: seeds a default org/tenant, a real minted admin token (see
-  # cmd/devseed's tokenFilePath doc), the "docker" upstream row, and the
+  # cmd/devseed's tokenFilePath doc), the Docker mirror registries, and the
   # tenant's own rustfs bucket (auth_mode "static", same credentials
   # rustfs-init below sets up) — so `terraform login`/`docker login` work
   # immediately, and the Bucket screen/admin API has a real, working

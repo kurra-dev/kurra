@@ -168,7 +168,6 @@ import (
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
-	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
@@ -234,7 +233,6 @@ import (
 	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
 	terraformreaper "github.com/kurra-dev/kurra/internal/terraformpackage/reaper"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
-	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 	"github.com/kurra-dev/kurra/web"
@@ -462,9 +460,8 @@ func main() {
 	registerEnterpriseFeatures(reg)
 	// Docker/OCI + Helm are NOT registered here — a tenant defines its own
 	// registries via the admin API, dispatched by hostname at request time
-	// (the registry hostname listener for Docker; internal/api's
-	// NewHostRouter for Helm), not a fixed set an operator configures at
-	// startup.
+	// (the registry hostname listener), not a fixed set an operator
+	// configures at startup.
 
 	if cfg.URLSigningKey != "" {
 		// Normalize to a fixed-length key regardless of what the operator
@@ -526,9 +523,9 @@ func main() {
 	// rbac.Store.ResolveRoleForTenant's doc), on top of backing
 	// permissionResolver's cache — see the RBAC model review.
 	//
-	// rbacStore/tokenStore/credentialStore are wrapped in an OpenTelemetry
-	// span (rbac.NewInstrumentedStore/auth.NewInstrumentedTokenStore/
-	// credential.NewInstrumentedStore) right at construction, same
+	// rbacStore/tokenStore are wrapped in an OpenTelemetry
+	// span (rbac.NewInstrumentedStore/auth.NewInstrumentedTokenStore)
+	// right at construction, same
 	// "wrap once, right after building the real thing" spot storage's own
 	// NewInstrumentedStore call gets a few lines below — every caller that
 	// closes over rbacStore (tenancyStore, tokenStore, permissionResolver)
@@ -544,8 +541,6 @@ func main() {
 	// VerifyToken doc.
 	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
-	upstreamStore := upstreampg.New(database)
-	credentialStore := credential.NewInstrumentedStore(credentialpg.New(database), providers.TracerProvider)
 	bucketStore := bucketpg.New(database)
 	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
 	// that block's own comment and bucket.Tester's doc.
@@ -625,7 +620,6 @@ func main() {
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
 	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
-	gateway.Credentials = credentialStore
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
@@ -1438,7 +1432,7 @@ func main() {
 	// newSBOMExtension's _oss.go/_enterprise.go twins and
 	// the SBOM design. Needs gateway.Settings (just above) already
 	// set, and must run before deps.ExtendRoutes is composed below.
-	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, registries.DockerUpstreams{Store: upstreamStore, Registries: registryStore}, entitlementChecker, providers.TracerProvider, logger)
+	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, registryStore, entitlementChecker, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire sbom generation: %v", err)
 	}
@@ -1539,8 +1533,6 @@ func main() {
 		Tokens:                tokenStore,
 		Tenancy:               tenancyStore,
 		Org:                   orgStore,
-		Upstreams:             upstreamStore,
-		Credentials:           credentialStore,
 		UpstreamCredentials:   upstreamCredStore,
 		Registries:            registryStore,
 		RegistryInvalidator:   registryResolver,
@@ -1667,37 +1659,9 @@ func main() {
 		MeterProvider:  providers.MeterProvider,
 	}
 
-	// NewHostRouter dispatches by Host header ahead of the main mux: a
-	// request whose Host matches a tenant-configured OCI upstream is
-	// served the distribution-spec API directly; everything else falls
-	// through to api.NewRouter. One listener, one TLS cert — except when
-	// KURRA_OCI_ADDR is set (see Config.OCIAddr's doc comment): then
-	// OCI dispatch belongs solely to the dedicated ociServer built below,
-	// and this listener must skip it entirely. NewHostRouter matches on
-	// Host header alone, port stripped — if this listener kept applying
-	// it too, a Host that happens to match a registered OCI upstream
-	// (e.g. "localhost", exactly what local dev registers) would get
-	// diverted away from the general API on *this* port as well,
-	// defeating the whole reason for a second port.
-	router := api.NewRouter(deps)
-	if cfg.OCIAddr == "" {
-		router = api.NewHostRouter(deps, api.NewRouter(deps))
-	}
-
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
-	server := &http.Server{Addr: cfg.Addr, Handler: router, ReadHeaderTimeout: readHeaderTimeout}
+	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
 	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
-
-	// ociServer/ociServeErr stay nil unless KURRA_OCI_ADDR is set — see
-	// Config.OCIAddr's doc comment. No non-OCI fallback: this listener's
-	// only job is the distribution-spec API, always plain HTTP.
-	var ociServer *http.Server
-	var ociServeErr chan error
-	if cfg.OCIAddr != "" {
-		ociRouter := api.NewHostRouter(deps, http.NotFoundHandler())
-		ociServer = &http.Server{Addr: cfg.OCIAddr, Handler: ociRouter, ReadHeaderTimeout: readHeaderTimeout}
-		ociServeErr = startServer(ociServer, "kurra-oci", cfg.Environment, false, "", "")
-	}
 
 	// registryServer/registryServeErr stay nil unless
 	// KURRA_REGISTRY_LISTEN_ADDR is set: the listener for hostname-addressed
@@ -1729,9 +1693,9 @@ func main() {
 
 	// metricsServer/metricsServeErr stay nil unless KURRA_METRICS_ADDR is
 	// set — see Config.MetricsAddr's doc comment. Same off-by-default,
-	// mirrored-http.Server pattern as ociServer above; unlike it, this one
-	// always serves the same handler (observability.NewDebugMux) regardless
-	// of Host, since it's not multiplexing anything Host-based.
+	// the same optional-http.Server pattern as the registry listener above;
+	// this one always serves the same handler (observability.NewDebugMux)
+	// regardless of Host, since it's not multiplexing anything Host-based.
 	var metricsServer *http.Server
 	var metricsServeErr chan error
 	if cfg.MetricsAddr != "" {
@@ -1770,10 +1734,6 @@ func main() {
 		if err != nil {
 			log.Fatalf("serve: %v", err)
 		}
-	case err := <-ociServeErr: // nil channel when ociServer isn't running — this case never fires
-		if err != nil {
-			log.Fatalf("serve (oci): %v", err)
-		}
 	case err := <-registryServeErr: // nil channel when registryServer isn't running — this case never fires
 		if err != nil {
 			log.Fatalf("serve (registry): %v", err)
@@ -1799,14 +1759,6 @@ func main() {
 			slog.Info("kurra stopped cleanly")
 		}
 		<-serveErr // wait for the ListenAndServe(TLS) goroutine to actually return
-
-		if ociServer != nil {
-			if err := ociServer.Shutdown(shutdownCtx); err != nil {
-				slog.Error("oci listener shutdown timed out, forcing remaining connections closed", "err", err)
-				_ = ociServer.Close()
-			}
-			<-ociServeErr
-		}
 
 		if registryServer != nil {
 			if err := registryServer.Shutdown(shutdownCtx); err != nil {

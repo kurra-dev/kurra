@@ -215,8 +215,8 @@ definitions:
         - $ref: '#/definitions/ArtifactUpstream'
         description: |-
           Upstream is where the artifact was fetched from; omitted when
-          unknown (an ecosystem with no fixed upstream, or a since-deleted
-          upstream row). See artifactUpstream.
+          unknown (an ecosystem with no fixed upstream, or a since-removed
+          mirror registry). See artifactUpstream.
       version:
         type: string
       vulnerabilities:
@@ -346,8 +346,8 @@ definitions:
         - $ref: '#/definitions/ArtifactUpstream'
         description: |-
           Upstream is where the artifact was fetched from; omitted when
-          unknown (an ecosystem with no fixed upstream, or a since-deleted
-          upstream row). See artifactUpstream.
+          unknown (an ecosystem with no fixed upstream, or a since-removed
+          mirror registry). See artifactUpstream.
       version:
         type: string
     type: object
@@ -635,26 +635,6 @@ definitions:
       version:
         type: string
     type: object
-  CreateCredentialRequest:
-    properties:
-      ecosystem:
-        type: string
-      scheme:
-        description: '"bearer" | "basic" | "raw"'
-        type: string
-      secret:
-        type: string
-      upstream_id:
-        description: |-
-          UpstreamID scopes this credential to one tenant-configured
-          upstream: an upstream created via POST .../upstreams for
-          "docker"/"helm". Required for those ecosystems, and must be left
-          empty for every other ecosystem, which has a single fixed upstream
-          per tenant.
-        type: string
-      username:
-        type: string
-    type: object
   CreateInviteRequest:
     properties:
       github_login:
@@ -791,17 +771,6 @@ definitions:
       username:
         type: string
     type: object
-  CreateUpstreamRequest:
-    properties:
-      ecosystem:
-        type: string
-      hostname:
-        type: string
-      name:
-        type: string
-      upstream_host:
-        type: string
-    type: object
   CreateWorkloadIdentityTrustPolicyRequest:
     properties:
       environment:
@@ -815,36 +784,6 @@ definitions:
       role:
         type: string
       tenant_id:
-        type: string
-    type: object
-  Credential:
-    properties:
-      created_at:
-        type: string
-      ecosystem:
-        description: |-
-          Ecosystem is the package ecosystem this credential applies to
-          (e.g. "npm", "docker").
-        type: string
-      id:
-        type: string
-      scheme:
-        description: |-
-          Scheme is how Secret gets attached: "bearer" (Authorization: Bearer
-          <secret>), "basic" (HTTP Basic, Username/secret), or "raw"
-          (Authorization: <secret>, unprefixed, Cargo's own convention).
-        type: string
-      tenant_id:
-        type: string
-      upstream_id:
-        description: |-
-          UpstreamID is empty for ecosystems with one fixed upstream per
-          tenant (one credential per tenant+ecosystem); for docker/helm it
-          identifies the specific upstream mirror this credential belongs
-          to, since a tenant can configure more than one.
-        type: string
-      username:
-        description: basic only; not secret
         type: string
     type: object
   CustomRole:
@@ -2522,28 +2461,6 @@ definitions:
       username:
         type: string
     type: object
-  Upstream:
-    properties:
-      created_at:
-        type: string
-      ecosystem:
-        description: '"docker" or "helm"'
-        type: string
-      health:
-        $ref: '#/definitions/UpstreamHealth'
-      hostname:
-        description: the full hostname clients connect to; unique
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      tenant_id:
-        type: string
-      upstream_host:
-        description: the real registry, e.g. "registry-1.docker.io"
-        type: string
-    type: object
   UpstreamAllowlistEntry:
     properties:
       cidr:
@@ -2569,38 +2486,6 @@ definitions:
         type: string
       username:
         description: basic only; not secret
-        type: string
-    type: object
-  UpstreamHealth:
-    properties:
-      failures:
-        type: integer
-      status:
-        description: '"ok" | "degraded" | "down" | "unknown"'
-        type: string
-      successes:
-        type: integer
-      window_secs:
-        type: integer
-    type: object
-  UpstreamMirror:
-    properties:
-      created_at:
-        type: string
-      ecosystem:
-        description: '"docker" or "helm"'
-        type: string
-      hostname:
-        description: the full hostname clients connect to; unique
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      tenant_id:
-        type: string
-      upstream_host:
-        description: the real registry, e.g. "registry-1.docker.io"
         type: string
     type: object
   UpstreamTokenScope:
@@ -5720,123 +5605,6 @@ paths:
       summary: Test the tenant's configured S3-compatible bucket
       tags:
       - storage
-  /api/v1/tenants/{tenant_id}/credentials:
-    get:
-      description: Requires the `read_only` role on `tenant_id`. Secrets are never
-        included.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/Credential'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List upstream credentials
-      tags:
-      - credentials
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`. The secret is write-only: never echoed
-        back, here or by GET; the response is metadata only.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Credential
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateCredentialRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/Credential'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad ecosystem/scheme, or missing secret/`upstream_id`'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Set an upstream credential
-      tags:
-      - credentials
-  /api/v1/tenants/{tenant_id}/credentials/{credential_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Credential ID
-        in: path
-        name: credential_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "404":
-          description: 'not_found: credential not found'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an upstream credential
-      tags:
-      - credentials
   /api/v1/tenants/{tenant_id}/ever-hosted:
     delete:
       description: |-
@@ -6642,6 +6410,257 @@ paths:
       summary: Update a registry
       tags:
       - registries
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/allowlist:
+    delete:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: CIDR
+        in: query
+        name: cidr
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "400":
+          description: 'bad_request: missing cidr query parameter'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a mirror registry IP allowlist entry
+      tags:
+      - access-control
+      - enterprise
+    get:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/UpstreamAllowlistEntry'
+                type: array
+            type: object
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a mirror registry's IP allowlist entries
+      tags:
+      - access-control
+      - enterprise
+    post:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: CIDR
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddUpstreamAllowlistEntryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/UpstreamAllowlistEntry'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: invalid CIDR'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a mirror registry IP allowlist entry
+      tags:
+      - access-control
+      - enterprise
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes:
+    get:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/UpstreamTokenScope'
+                type: array
+            type: object
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a mirror registry's token scopes
+      tags:
+      - access-control
+      - enterprise
+    post:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Token ID
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddUpstreamTokenScopeRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/UpstreamTokenScope'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Scope a mirror registry to a token
+      tags:
+      - access-control
+      - enterprise
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes/{token_id}:
+    delete:
+      description: Requires the `admin` role on `tenant_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Mirror registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Token ID
+        in: path
+        name: token_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "404":
+          description: 'not_found: no such mirror registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a token scope
+      tags:
+      - access-control
+      - enterprise
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/apt-packages:
     post:
       consumes:
@@ -12752,355 +12771,6 @@ paths:
       summary: Update an upstream credential
       tags:
       - upstream-credentials
-  /api/v1/tenants/{tenant_id}/upstreams:
-    get:
-      description: Requires the `read_only` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/Upstream'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List upstream mirrors
-      tags:
-      - upstreams
-    post:
-      description: |-
-        Requires the `admin` role on `tenant_id`. ecosystem must be "helm". Docker mirrors
-        are registries: create one with `POST /api/v1/tenants/{tenant_id}/registries`.
-        Counts against the tenant's shared upstream/helm-registry hostname quota.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream config
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateUpstreamRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/UpstreamMirror'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'quota_exceeded: tenant has reached its upstream/helm-registry
-            limit'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: hostname already in use'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad ecosystem or hostname'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create an upstream mirror
-      tags:
-      - upstreams
-  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an upstream mirror
-      tags:
-      - upstreams
-  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/allowlist:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      - description: CIDR
-        in: query
-        name: cidr
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "400":
-          description: 'bad_request: missing cidr query parameter'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Remove an upstream IP allowlist entry
-      tags:
-      - access-control
-      - enterprise
-    get:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/UpstreamAllowlistEntry'
-                type: array
-            type: object
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List an upstream's IP allowlist entries
-      tags:
-      - access-control
-      - enterprise
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      - description: CIDR
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/AddUpstreamAllowlistEntryRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/UpstreamAllowlistEntry'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: invalid CIDR'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Add an upstream IP allowlist entry
-      tags:
-      - access-control
-      - enterprise
-  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes:
-    get:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/UpstreamTokenScope'
-                type: array
-            type: object
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List an upstream's token scopes
-      tags:
-      - access-control
-      - enterprise
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      - description: Token ID
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/AddUpstreamTokenScopeRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/UpstreamTokenScope'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Scope an upstream to a token
-      tags:
-      - access-control
-      - enterprise
-  /api/v1/tenants/{tenant_id}/upstreams/{upstream_id}/access/token-scopes/{token_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      - description: Token ID
-        in: path
-        name: token_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Remove a token scope
-      tags:
-      - access-control
-      - enterprise
   /api/v1/tenants/{tenant_id}/usage:
     get:
       description: Requires the `read_only` role on `tenant_id`.

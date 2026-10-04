@@ -3,11 +3,10 @@ package api
 // This file exists only to give swag something to hang @Router annotations
 // on for the OCI Distribution Spec surface: Docker and Helm registries (hosted
 // by internal/ocihosted and internal/helmhosted, or mirrors, oci.go's
-// ociMirrorHandler), served on their registry hostname by NewOCIHostHandler,
-// plus Helm upstream mirrors on the hostname of their upstream row. Each
-// dispatches every verb on a repo through one
+// ociMirrorHandler), served on their registry hostname by NewOCIHostHandler.
+// Each dispatches every verb on a repo through one
 // internal handler (method + path switch), matched to a real gin route only as
-// `Any("/*rest", ...)` / `Any("/v2/*rest", ...)` on a per-Host-header engine
+// `Any("/*rest", ...)` on the registry hostname engine
 // — there's no single static path swag can annotate directly the way every
 // other ecosystem's routes work. These doc-only stubs are never called.
 //

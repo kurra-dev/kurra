@@ -16,20 +16,19 @@ import (
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
-	"github.com/kurra-dev/kurra/internal/credential"
-	credentialpg "github.com/kurra-dev/kurra/internal/credential/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
 	sessionpg "github.com/kurra-dev/kurra/internal/session/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
-	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 )
 
@@ -59,8 +58,7 @@ func TestPlatformIntegration(t *testing.T) {
 	tenancyStore := tenancypg.New(database, rbacStore)
 	tokenStore := authpg.New(database, rbacStore)
 	usageStore := usagepg.New(database)
-	upstreamStore := upstreampg.New(database)
-	credentialStore := credentialpg.New(database)
+	registryStore := registriespg.New(database, "integration.test")
 	bucketStore := bucketpg.New(database)
 	sessionStore := sessionpg.New(database)
 
@@ -442,20 +440,23 @@ func TestPlatformIntegration(t *testing.T) {
 		t.Fatalf("expected the organization's setting to win, got %+v", effective)
 	}
 
-	// A tenant-configured OCI upstream round-trips through the store.
-	up, err := upstreamStore.CreateUpstream(ctx, tenant.ID, "docker-hub", "acme-docker."+uniqueSlug()+".test", "registry-1.docker.io", "docker")
+	// A Docker mirror registry round-trips through the store.
+	up, err := registryStore.Create(ctx, registries.Registry{
+		TenantID: tenant.ID, Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		Slug: "dh-" + uniqueSlug(), DisplayName: "docker-hub", UpstreamURL: "https://registry-1.docker.io",
+	})
 	if err != nil {
-		t.Fatalf("CreateUpstream: %v", err)
+		t.Fatalf("Create registry: %v", err)
 	}
-	got, err := upstreamStore.GetUpstreamByHostname(ctx, up.Hostname)
+	got, err := registryStore.GetByHostname(ctx, up.Hostname)
 	if err != nil || got.ID != up.ID {
-		t.Fatalf("GetUpstreamByHostname: %v, %+v", err, got)
+		t.Fatalf("GetByHostname: %v, %+v", err, got)
 	}
 
-	// The "upstream:" search qualifier matches by the tenant's configured
-	// upstream name, joined through cached_artifacts.upstream_id — only
-	// docker/helm rows carry a real one (see internal/upstream's doc), so
-	// this is exercised with a docker artifact cached via `up`.
+	// The "upstream:" search qualifier matches by the display name of the
+	// tenant's mirror registry, joined through cached_artifacts.upstream_id —
+	// only docker/helm rows carry a real one, so this is exercised with a
+	// docker artifact cached via `up`.
 	dockerArt := registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/latest", UpstreamID: up.ID}
 	if err := catalogStore.RecordCache(ctx, tenant.ID, tenant.ID+"/"+dockerArt.CacheKey(), dockerArt, 50, "s256-nginx", "s1-nginx", "sri-nginx"); err != nil {
 		t.Fatalf("RecordCache (nginx via upstream): %v", err)
@@ -473,52 +474,6 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 	if len(notUpstreamFiltered.Records) != 0 {
 		t.Fatalf("expected -upstream:docker-hub to exclude the nginx row, got %+v", notUpstreamFiltered.Records)
-	}
-
-	if err := upstreamStore.DeleteUpstream(ctx, tenant.ID, up.ID); err != nil {
-		t.Fatalf("DeleteUpstream: %v", err)
-	}
-
-	// A tenant-configured upstream credential round-trips through the
-	// store, including the secret it was created with — GetCredential is
-	// the one place that's ever returned, never over the admin API.
-	if _, err := credentialStore.SetCredential(ctx, tenant.ID, "npm", "", "bearer", "", "npm-secret-token"); err != nil {
-		t.Fatalf("SetCredential: %v", err)
-	}
-	resolved, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", "")
-	if err != nil {
-		t.Fatalf("GetCredential: %v", err)
-	}
-	if resolved.Secret != "npm-secret-token" || resolved.Scheme != "bearer" {
-		t.Fatalf("unexpected resolved credential: %+v", resolved)
-	}
-
-	// Re-setting the same (tenant, ecosystem) upserts rather than
-	// conflicting.
-	if _, err := credentialStore.SetCredential(ctx, tenant.ID, "npm", "", "bearer", "", "rotated-token"); err != nil {
-		t.Fatalf("SetCredential (rotate): %v", err)
-	}
-	resolved, err = credentialStore.GetCredential(ctx, tenant.ID, "npm", "")
-	if err != nil {
-		t.Fatalf("GetCredential (after rotate): %v", err)
-	}
-	if resolved.Secret != "rotated-token" {
-		t.Fatalf("expected rotated secret, got %q", resolved.Secret)
-	}
-
-	credPage, err := credentialStore.ListCredentials(ctx, tenant.ID, credential.ListFilter{})
-	if err != nil {
-		t.Fatalf("ListCredentials: %v", err)
-	}
-	if len(credPage.Records) != 1 || credPage.Records[0].Ecosystem != "npm" {
-		t.Fatalf("unexpected credential list: %+v", credPage.Records)
-	}
-
-	if err := credentialStore.DeleteCredential(ctx, tenant.ID, credPage.Records[0].ID); err != nil {
-		t.Fatalf("DeleteCredential: %v", err)
-	}
-	if _, err := credentialStore.GetCredential(ctx, tenant.ID, "npm", ""); !errors.Is(err, credential.ErrNotFound) {
-		t.Fatalf("expected ErrNotFound after delete, got %v", err)
 	}
 
 	// A tenant's bucket round-trips through the store, and external_id
