@@ -309,7 +309,7 @@ describe("V7 CDB-03 Copy is the canonical control", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(screen.getByRole("status").textContent).toBe("Bash copied");
+    expect(screen.getByRole("status").textContent).toBe("Copied bash");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1600);
     });
