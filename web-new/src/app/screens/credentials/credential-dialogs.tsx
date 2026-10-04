@@ -18,6 +18,7 @@ import {
 import { TextInput } from "@/components/text-input";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useCreateUpstreamCredential,
   useUpdateUpstreamCredential,
@@ -40,11 +41,14 @@ import {
   validateSecret,
   validateUsername,
 } from "./credentials-model";
-import { credentialsMessages as t } from "./credentials.messages";
+import {
+  useCredentialsMessages,
+  type CredentialsMessages,
+} from "./credentials.messages";
 
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
-const secretLabel = (scheme: CredentialScheme) =>
+const secretLabel = (t: CredentialsMessages, scheme: CredentialScheme) =>
   scheme === "basic"
     ? t.secretLabelBasic
     : scheme === "bearer"
@@ -52,18 +56,27 @@ const secretLabel = (scheme: CredentialScheme) =>
       : t.secretLabelRaw;
 
 /**
- * A server refusal on the field it names. The wording is ours: the server's messages never carry the value, but a
- * secret's error is still replaced by our own text (SEC-07).
+ * A server refusal on the field it names: the failure title, then why. The wording is ours: the server's messages never
+ * carry the value, but a secret's error is still replaced by our own text.
  */
 function serverError(
   error: unknown,
-  failed: (reason: string) => string,
+  title: string,
+  t: CredentialsMessages,
+  reasonOf: (error: unknown) => string,
 ): { message: ReactNode; fields?: FormErrors } {
-  if (!(error instanceof APIError))
-    return { message: failed(t.reasonFallback) };
+  const failed = (reason: string) => (
+    <>
+      {title} {reason}
+    </>
+  );
+  if (!(error instanceof APIError)) return { message: failed(reasonOf(error)) };
   if (error.status === 404) return { message: failed(t.editGone) };
   if (error.status === 409)
-    return { message: failed(error.message), fields: { name: t.nameTaken } };
+    return {
+      message: failed(reasonOf(error)),
+      fields: { name: t.nameTaken },
+    };
   if (error.status === 422 && error.details?.length) {
     const fields: Record<string, ReactNode> = {};
     for (const d of error.details) {
@@ -89,21 +102,21 @@ function serverError(
       }
     }
     return {
-      message: failed(error.message),
+      message: failed(reasonOf(error)),
       ...(Object.keys(fields).length ? { fields } : {}),
     };
   }
-  return { message: failed(error.message || t.reasonFallback) };
+  return { message: failed(reasonOf(error)) };
 }
 
-const problemText = {
+const problemText = (t: CredentialsMessages) => ({
   name: (p: "required" | "too-long") =>
     p === "required" ? t.nameRequired : t.nameTooLong(NAME_MAX),
   username: (p: "required" | "too-long") =>
     p === "required" ? t.usernameRequired : t.usernameTooLong(USERNAME_MAX),
   secret: (p: "required" | "too-long") =>
     p === "required" ? t.secretRequired : t.secretTooLong(SECRET_MAX),
-};
+});
 
 function SchemeSelect({
   value,
@@ -112,6 +125,7 @@ function SchemeSelect({
   value: CredentialScheme;
   onChange: (next: CredentialScheme) => void;
 }) {
+  const t = useCredentialsMessages();
   return (
     <CreateEditField name="scheme" required>
       <FieldLabel>{t.schemeLabel}</FieldLabel>
@@ -145,7 +159,7 @@ export interface CreateCredentialDialogProps {
   onCreated: (created: UpstreamCredential) => void;
 }
 
-/** Add: five controls at most (CEF-01), so a dialog. The secret is a masked entry and is sent once, then dropped. */
+/** Add: five controls at most, so a dialog. The secret is a masked entry and is sent once, then dropped. */
 export function CreateCredentialDialog({
   open,
   onOpenChange,
@@ -153,6 +167,10 @@ export function CreateCredentialDialog({
   tenantName,
   onCreated,
 }: CreateCredentialDialogProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
+  const problem = problemText(t);
+  const reasonOf = (e: unknown) => errorCopy(e).reason;
   const create = useCreateUpstreamCredential(tenantId);
   const [scheme, setScheme] = useState<CredentialScheme>("bearer");
   const created = useRef<UpstreamCredential | null>(null);
@@ -160,13 +178,13 @@ export function CreateCredentialDialog({
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
     const name = validateName(text(values.get("name")));
-    if (name) errors.name = problemText.name(name);
+    if (name) errors.name = problem.name(name);
     if (validateDescription(text(values.get("description"))))
       errors.description = t.descriptionTooLong(DESCRIPTION_MAX);
     const username = validateUsername(scheme, text(values.get("username")));
-    if (username) errors.username = problemText.username(username);
+    if (username) errors.username = problem.username(username);
     const secret = validateSecret(text(values.get("secret")));
-    if (secret) errors.secret = problemText.secret(secret);
+    if (secret) errors.secret = problem.secret(secret);
     return errors;
   };
 
@@ -186,7 +204,10 @@ export function CreateCredentialDialog({
       created.current = row;
       return { ok: true, message: t.added(row.name) };
     } catch (error) {
-      return { ok: false, error: serverError(error, t.addFailed) };
+      return {
+        ok: false,
+        error: serverError(error, t.addFailed, t, reasonOf),
+      };
     }
   };
 
@@ -237,7 +258,7 @@ export function CreateCredentialDialog({
       ) : null}
 
       <CreateEditField name="secret" required>
-        <FieldLabel>{secretLabel(scheme)}</FieldLabel>
+        <FieldLabel>{secretLabel(t, scheme)}</FieldLabel>
         <SecretInput name="secret" />
         <FieldDescription>{t.secretHelp}</FieldDescription>
       </CreateEditField>
@@ -261,6 +282,10 @@ export function EditCredentialDialog({
   onClose,
   onSaved,
 }: EditCredentialDialogProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
+  const problem = problemText(t);
+  const reasonOf = (e: unknown) => errorCopy(e).reason;
   const update = useUpdateUpstreamCredential(tenantId);
   const [scheme, setScheme] = useState<CredentialScheme>(credential.scheme);
   const saved = useRef<UpstreamCredential | null>(null);
@@ -268,11 +293,11 @@ export function EditCredentialDialog({
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
     const name = validateName(text(values.get("name")));
-    if (name) errors.name = problemText.name(name);
+    if (name) errors.name = problem.name(name);
     if (validateDescription(text(values.get("description"))))
       errors.description = t.descriptionTooLong(DESCRIPTION_MAX);
     const username = validateUsername(scheme, text(values.get("username")));
-    if (username) errors.username = problemText.username(username);
+    if (username) errors.username = problem.username(username);
     return errors;
   };
 
@@ -294,7 +319,10 @@ export function EditCredentialDialog({
       saved.current = row;
       return { ok: true, message: t.edited(row.name) };
     } catch (error) {
-      return { ok: false, error: serverError(error, t.editFailed) };
+      return {
+        ok: false,
+        error: serverError(error, t.editFailed, t, reasonOf),
+      };
     }
   };
 
@@ -377,12 +405,16 @@ export function RotateSecretDialog({
   onClose,
   onRotated,
 }: RotateSecretDialogProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
+  const problem = problemText(t);
+  const reasonOf = (e: unknown) => errorCopy(e).reason;
   const update = useUpdateUpstreamCredential(tenantId);
   const done = useRef<UpstreamCredential | null>(null);
 
   const validate = (values: FormData): FormErrors => {
-    const problem = validateSecret(text(values.get("secret")));
-    return problem ? { secret: problemText.secret(problem) } : {};
+    const found = validateSecret(text(values.get("secret")));
+    return found ? { secret: problem.secret(found) } : {};
   };
 
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
@@ -393,7 +425,10 @@ export function RotateSecretDialog({
       });
       return { ok: true, message: t.rotated(credential.name) };
     } catch (error) {
-      return { ok: false, error: serverError(error, t.rotateFailed) };
+      return {
+        ok: false,
+        error: serverError(error, t.rotateFailed, t, reasonOf),
+      };
     }
   };
 

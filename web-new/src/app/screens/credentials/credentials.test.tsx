@@ -193,7 +193,8 @@ afterEach(() => {
   toast.clear();
 });
 
-const table = () => screen.findByRole("table", { name: "Credentials" });
+const table = () =>
+  screen.findByRole("table", { name: "Upstream credentials" });
 const rowOf = (t: HTMLElement, name: string) =>
   within(t)
     .getByText(name, { selector: "a" })
@@ -246,15 +247,15 @@ describe("Credentials: list", () => {
     // A removed mirror still counts (the server refuses the delete), and its link shows it.
     const ghcr = rowOf(t, "ghcr-token");
     expect(
-      within(ghcr).getByRole("link", { name: "Old index (removed)" }),
+      within(ghcr).getByRole("link", { name: "Old index, removed" }),
     ).toHaveAttribute(
       "href",
       "/dashboard-new/registry/mirrors?mirror=old&state=removed",
     );
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Not used");
-    expect(rowOf(t, "cargo-key")).toHaveTextContent("Raw header");
+    expect(rowOf(t, "cargo-key")).toHaveTextContent("Raw");
     expect(hub.querySelector('[data-slot="timestamp"]')).not.toBeNull();
-    expect(document.title).toBe("Credentials | kurra");
+    expect(document.title).toBe("Upstream credentials | kurra");
   });
 
   it("reads the credentials and every state of the mirrors, and no secret field exists in the response handling", async () => {
@@ -290,8 +291,12 @@ describe("Credentials: list", () => {
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
-    expect(within(t).getAllByText("Requires upstreams:read").length).toBe(3);
-    expect(screen.queryByRole("button", { name: /^Use(:|$)/ })).toBeNull();
+    expect(
+      within(t).getAllByText("Needs the upstreams:read permission.").length,
+    ).toBe(3);
+    expect(
+      screen.queryByRole("button", { name: /^Mirror use(:|$)/ }),
+    ).toBeNull();
   });
 
   it("has no axe violations", async () => {
@@ -312,7 +317,9 @@ describe("Credentials: search and filters", () => {
     const { user } = renderPage(admin, {}, { search: spy });
     await table();
     await screen.findByText("Docker Hub");
-    const box = screen.getByRole("searchbox", { name: "Search credentials" });
+    const box = screen.getByRole("searchbox", {
+      name: "Search upstream credentials",
+    });
     await user.type(box, "ci-bot");
     await waitFor(() =>
       expect(spy).toHaveBeenLastCalledWith(
@@ -337,7 +344,7 @@ describe("Credentials: search and filters", () => {
     renderPage(admin, { use: "unused" });
     await waitFor(async () => expect(await rowNames()).toEqual(["cargo-key"]));
     expect(
-      screen.getByRole("button", { name: /Use: Not used/ }),
+      screen.getByRole("button", { name: /Mirror use: Not used/ }),
     ).toBeInTheDocument();
   });
 
@@ -345,7 +352,7 @@ describe("Credentials: search and filters", () => {
     stubRegistriesApi(world());
     renderPage(admin, { q: "zzz" });
     expect(
-      await screen.findByText("No credentials match these filters"),
+      await screen.findByText("No matching upstream credentials"),
     ).toBeInTheDocument();
   });
 
@@ -366,9 +373,11 @@ describe("Credentials: states", () => {
   it("shows the first-run empty state with an Add action", async () => {
     stubRegistriesApi(world({ credentials: [], registries: [] }));
     renderPage();
-    expect(await screen.findByText("No credentials yet")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Add credential" }).length,
+      await screen.findByText("No upstream credentials yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Add upstream credential" }).length,
     ).toBeGreaterThan(0);
   });
 
@@ -376,7 +385,7 @@ describe("Credentials: states", () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
-      await screen.findByText("You can't view credentials"),
+      await screen.findByText("You can’t view upstream credentials"),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("upstream-credentials"))).toBe(
       false,
@@ -387,7 +396,7 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world({ credsStatus: 403 }));
     renderPage();
     expect(
-      await screen.findByText("You can't view credentials"),
+      await screen.findByText("You can’t view upstream credentials"),
     ).toBeInTheDocument();
   });
 
@@ -395,11 +404,13 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world({ credsStatus: 500 }));
     renderPage();
     expect(
-      await screen.findByText("Couldn't load the credentials.", undefined, {
+      await screen.findByText("Couldn’t load upstream credentials", undefined, {
         timeout: 5000,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the list and warns when the mirrors cannot be read", async () => {
@@ -407,7 +418,7 @@ describe("Credentials: states", () => {
     renderPage();
     expect(
       await screen.findByText(
-        /Couldn't load which mirrors use each credential/,
+        /Couldn’t load which mirrors use each upstream credential/,
         undefined,
         {
           timeout: 5000,
@@ -421,7 +432,7 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world());
     const { user } = renderPage(viewer);
     await screen.findByText("hub-login");
-    const add = screen.getByRole("button", { name: "Add credential" });
+    const add = screen.getByRole("button", { name: "Add upstream credential" });
     expect(add).toHaveAttribute("aria-disabled", "true");
     await user.click(add);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -429,9 +440,9 @@ describe("Credentials: states", () => {
       screen.getByRole("button", { name: "Actions for cargo-key" }),
     );
     for (const item of [
-      "Edit credential",
+      "Edit upstream credential",
       "Rotate secret",
-      "Delete credential",
+      "Delete upstream credential",
     ])
       expect(
         await screen.findByRole("menuitem", { name: item }),
@@ -442,7 +453,7 @@ describe("Credentials: states", () => {
     stubRegistriesApi(world());
     renderPage(admin, { credential: "gone" });
     expect(
-      await screen.findByText("That credential doesn't exist"),
+      await screen.findByText("Upstream credential not found"),
     ).toBeInTheDocument();
   });
 });
@@ -460,7 +471,7 @@ describe("Credentials: detail drawer", () => {
     expect(drawer).toHaveTextContent("Basic");
     expect(drawer).toHaveTextContent("ci-bot");
     expect(drawer).toHaveTextContent("Docker Hub pulls");
-    expect(drawer).toHaveTextContent("Write-only");
+    expect(drawer).toHaveTextContent("write-only");
     await waitFor(() => expect(drawer).toHaveTextContent("Extra index"));
     expect(
       within(drawer).getByRole("link", { name: "Corp npm" }),
@@ -476,18 +487,26 @@ describe("Credentials: detail drawer", () => {
     stubRegistriesApi(world());
     renderPage(admin, { credential: "cr3" });
     const drawer = await screen.findByRole("dialog", { name: "cargo-key" });
-    await waitFor(() => expect(drawer).toHaveTextContent("No mirror uses it"));
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent(
+        "No mirror uses this upstream credential",
+      ),
+    );
   });
 });
 
 describe("Credentials: add", () => {
   const openAdd = async (user: User) => {
     await screen.findByText("hub-login");
-    await user.click(screen.getByRole("button", { name: "Add credential" }));
-    return screen.findByRole("dialog", { name: "Add credential" });
+    await user.click(
+      screen.getByRole("button", { name: "Add upstream credential" }),
+    );
+    return screen.findByRole("dialog", { name: "Add upstream credential" });
   };
   const submit = (user: User, dialog: HTMLElement) =>
-    user.click(within(dialog).getByRole("button", { name: "Add credential" }));
+    user.click(
+      within(dialog).getByRole("button", { name: "Add upstream credential" }),
+    );
   const secretBox = (dialog: HTMLElement) =>
     dialog.querySelector('input[name="secret"]') as HTMLInputElement;
 
@@ -520,7 +539,9 @@ describe("Credentials: add", () => {
         expect.objectContaining({ credential: "cr-new", new: undefined }),
       ),
     );
-    expect(await screen.findByText("Added npm-ci")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Upstream credential npm-ci added"),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole("dialog", { name: "npm-ci" }),
     ).toBeInTheDocument();
@@ -535,7 +556,7 @@ describe("Credentials: add", () => {
     const dialog = await openAdd(user);
     expect(within(dialog).queryByLabelText(/^Username/)).toBeNull();
     await user.type(within(dialog).getByLabelText(/^Name/), "pypi-basic");
-    await user.click(within(dialog).getByRole("combobox", { name: /^Scheme/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
     await user.click(await screen.findByRole("option", { name: "Basic" }));
     await user.type(within(dialog).getByLabelText(/^Username/), "svc");
     await user.click(secretBox(dialog));
@@ -564,7 +585,7 @@ describe("Credentials: add", () => {
     expect(within(dialog).getAllByText("Enter the secret.")).not.toHaveLength(
       0,
     );
-    await user.click(within(dialog).getByRole("combobox", { name: /^Scheme/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
     await user.click(await screen.findByRole("option", { name: "Basic" }));
     await user.type(within(dialog).getByLabelText(/^Name/), "x");
     await user.click(secretBox(dialog));
@@ -572,11 +593,11 @@ describe("Credentials: add", () => {
     await submit(user, dialog);
     expect(
       await within(dialog).findAllByText(
-        "Enter the username for Basic sign-in.",
+        "Enter a username. The Basic type needs one.",
       ),
     ).not.toHaveLength(0);
     expect(
-      within(dialog).getAllByText(/Use at most 8,192 characters/).length,
+      within(dialog).getAllByText(/Use 8,192 characters or fewer/).length,
     ).toBeGreaterThan(0);
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/upstream-credentials"),
@@ -603,11 +624,11 @@ describe("Credentials: add", () => {
     await submit(user, dialog);
     expect(
       await within(dialog).findAllByText(
-        "A credential with this name already exists.",
+        "An upstream credential with this name already exists. Choose another name.",
       ),
     ).not.toHaveLength(0);
     expect(
-      screen.getByRole("dialog", { name: "Add credential" }),
+      screen.getByRole("dialog", { name: "Add upstream credential" }),
     ).toBeInTheDocument();
   });
 
@@ -630,7 +651,7 @@ describe("Credentials: add", () => {
     await user.paste(SECRET);
     await submit(user, dialog);
     expect(
-      await within(dialog).findAllByText("Use at most 8,192 characters."),
+      await within(dialog).findAllByText("Use 8,192 characters or fewer."),
     ).not.toHaveLength(0);
   });
 });
@@ -639,7 +660,7 @@ describe("Credentials: edit", () => {
   it("changes only what changed", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage();
-    await openMenu(user, "ghcr-token", "Edit credential");
+    await openMenu(user, "ghcr-token", "Edit upstream credential");
     const dialog = await screen.findByRole("dialog", {
       name: "Edit ghcr-token",
     });
@@ -657,7 +678,7 @@ describe("Credentials: edit", () => {
         calls(fn, "PATCH", "/api/v1/tenants/t1/upstream-credentials/cr2"),
       ).toEqual([{ name: "ghcr-prod" }]),
     );
-    expect(await screen.findByText("Saved ghcr-prod")).toBeInTheDocument();
+    expect(await screen.findByText("ghcr-prod saved")).toBeInTheDocument();
   });
 
   it("switching to Basic needs a username, and switching away clears it", async () => {
@@ -665,7 +686,7 @@ describe("Credentials: edit", () => {
     const first = renderPage(admin, { edit: "cr2" });
     let dialog = await screen.findByRole("dialog", { name: "Edit ghcr-token" });
     await first.user.click(
-      within(dialog).getByRole("combobox", { name: /^Scheme/ }),
+      within(dialog).getByRole("combobox", { name: /^Type/ }),
     );
     await first.user.click(
       await screen.findByRole("option", { name: "Basic" }),
@@ -675,7 +696,7 @@ describe("Credentials: edit", () => {
     );
     expect(
       await within(dialog).findAllByText(
-        "Enter the username for Basic sign-in.",
+        "Enter a username. The Basic type needs one.",
       ),
     ).not.toHaveLength(0);
     await first.user.type(within(dialog).getByLabelText(/^Username/), "robot");
@@ -691,7 +712,7 @@ describe("Credentials: edit", () => {
 
     const { user } = renderPage(admin, { edit: "cr1" });
     dialog = await screen.findByRole("dialog", { name: "Edit hub-login" });
-    await user.click(within(dialog).getByRole("combobox", { name: /^Scheme/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
     await user.click(await screen.findByRole("option", { name: "Bearer" }));
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
@@ -727,7 +748,7 @@ describe("Credentials: edit", () => {
     );
     expect(
       await within(dialog).findAllByText(
-        "A credential with this name already exists.",
+        "An upstream credential with this name already exists. Choose another name.",
       ),
     ).not.toHaveLength(0);
   });
@@ -739,11 +760,11 @@ describe("Credentials: rotate secret", () => {
     const { user } = renderPage();
     await openMenu(user, "hub-login", "Rotate secret");
     const dialog = await screen.findByRole("dialog", {
-      name: "Rotate the secret of hub-login",
+      name: "Rotate secret for hub-login",
     });
     await waitFor(() => expect(dialog).toHaveTextContent("3 mirrors"));
-    expect(dialog).toHaveTextContent("can't be recovered");
-    expect(dialog).toHaveTextContent("Recorded in the audit log");
+    expect(dialog).toHaveTextContent("can’t be recovered");
+    expect(dialog).toHaveTextContent("recorded in the audit log");
     const box = dialog.querySelector(
       'input[name="secret"]',
     ) as HTMLInputElement;
@@ -759,7 +780,7 @@ describe("Credentials: rotate secret", () => {
       ).toEqual([{ secret: SECRET2 }]),
     );
     expect(
-      await screen.findByText("Rotated the secret of hub-login"),
+      await screen.findByText("Secret rotated for hub-login"),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expectNoSecret(SECRET2);
@@ -769,7 +790,7 @@ describe("Credentials: rotate secret", () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { rotate: "cr3" });
     const dialog = await screen.findByRole("dialog", {
-      name: "Rotate the secret of cargo-key",
+      name: "Rotate secret for cargo-key",
     });
     const submit = within(dialog).getByRole("button", {
       name: "Rotate secret",
@@ -793,7 +814,7 @@ describe("Credentials: rotate secret", () => {
     );
     const { user } = renderPage(admin, { rotate: "cr3" });
     const dialog = await screen.findByRole("dialog", {
-      name: "Rotate the secret of cargo-key",
+      name: "Rotate secret for cargo-key",
     });
     const box = dialog.querySelector(
       'input[name="secret"]',
@@ -804,7 +825,7 @@ describe("Credentials: rotate secret", () => {
       within(dialog).getByRole("button", { name: "Rotate secret" }),
     );
     expect(
-      (await within(dialog).findAllByText(/Couldn't rotate the secret/)).length,
+      (await within(dialog).findAllByText(/Couldn’t rotate the secret/)).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(new RegExp(SECRET2))).toBeNull();
   });
@@ -814,17 +835,19 @@ describe("Credentials: delete", () => {
   it("deletes an unused credential after typing its name", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage();
-    await openMenu(user, "cargo-key", "Delete credential");
+    await openMenu(user, "cargo-key", "Delete upstream credential");
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("cargo-key");
-    expect(dialog).toHaveTextContent("No mirror uses it");
+    expect(dialog).toHaveTextContent("No mirror uses this upstream credential");
     const confirm = within(dialog).getByRole("button", {
-      name: "Delete credential",
+      name: "Delete upstream credential",
     });
     expect(confirm).toHaveAttribute("aria-disabled", "true");
     await user.type(within(dialog).getByRole("textbox"), "cargo-key");
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete credential" }),
+      within(dialog).getByRole("button", {
+        name: "Delete upstream credential",
+      }),
     );
     await waitFor(() =>
       expect(
@@ -836,18 +859,20 @@ describe("Credentials: delete", () => {
         ),
       ).toBe(true),
     );
-    expect(await screen.findByText("Deleted cargo-key")).toBeInTheDocument();
+    expect(await screen.findByText("cargo-key deleted")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("cargo-key")).toBeNull());
   });
 
   it("refuses a credential a mirror uses, lists the mirrors with links, and sends no delete", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage();
-    await openMenu(user, "ghcr-token", "Delete credential");
+    await openMenu(user, "ghcr-token", "Delete upstream credential");
     const dialog = await screen.findByRole("dialog", {
-      name: "ghcr-token is in use",
+      name: "Can’t delete ghcr-token",
     });
-    expect(dialog).toHaveTextContent("1 mirror uses it");
+    expect(dialog).toHaveTextContent(
+      "1 mirror still uses this upstream credential",
+    );
     expect(
       within(dialog).getByRole("link", { name: "Old index" }),
     ).toHaveAttribute(
@@ -858,7 +883,9 @@ describe("Credentials: delete", () => {
     expect(dialog).toHaveTextContent("Removed mirrors count too");
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     expect(
-      within(dialog).queryByRole("button", { name: "Delete credential" }),
+      within(dialog).queryByRole("button", {
+        name: "Delete upstream credential",
+      }),
     ).toBeNull();
     expect(
       fn.mock.calls.some(([, i]) => (i as RequestInit)?.method === "DELETE"),
@@ -868,16 +895,20 @@ describe("Credentials: delete", () => {
   it("turns the server's 409 into the same list when the usage was not known", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(blind);
-    await openMenu(user, "hub-login", "Delete credential");
+    await openMenu(user, "hub-login", "Delete upstream credential");
     const dialog = await screen.findByRole("alertdialog");
     await user.type(within(dialog).getByRole("textbox"), "hub-login");
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete credential" }),
+      within(dialog).getByRole("button", {
+        name: "Delete upstream credential",
+      }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "hub-login is in use",
+      name: "Can’t delete hub-login",
     });
-    expect(blocked).toHaveTextContent("3 mirrors use it");
+    expect(blocked).toHaveTextContent(
+      "3 mirrors still use this upstream credential",
+    );
     // This person cannot read the mirrors, so only the ids the server named are shown.
     expect(blocked).toHaveTextContent("hub");
     expect(blocked).toHaveTextContent("corp");
@@ -888,14 +919,16 @@ describe("Credentials: delete", () => {
       world({ credDeleteError: () => failure(500, "internal_error", "boom") }),
     );
     const { user } = renderPage();
-    await openMenu(user, "cargo-key", "Delete credential");
+    await openMenu(user, "cargo-key", "Delete upstream credential");
     const dialog = await screen.findByRole("alertdialog");
     await user.type(within(dialog).getByRole("textbox"), "cargo-key");
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete credential" }),
+      within(dialog).getByRole("button", {
+        name: "Delete upstream credential",
+      }),
     );
     expect(
-      await within(dialog).findByText(/Couldn't delete cargo-key/),
+      await within(dialog).findByText(/Couldn’t delete cargo-key/),
     ).toBeInTheDocument();
   });
 
@@ -903,14 +936,22 @@ describe("Credentials: delete", () => {
     stubRegistriesApi(world());
     const { user } = renderPage(admin, { credential: "cr3" });
     const drawer = await screen.findByRole("dialog", { name: "cargo-key" });
-    await waitFor(() => expect(drawer).toHaveTextContent("No mirror uses it"));
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent(
+        "No mirror uses this upstream credential",
+      ),
+    );
     await user.click(
-      within(drawer).getByRole("button", { name: "Delete credential" }),
+      within(drawer).getByRole("button", {
+        name: "Delete upstream credential",
+      }),
     );
     const dialog = await screen.findByRole("alertdialog");
     await user.type(within(dialog).getByRole("textbox"), "cargo-key");
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete credential" }),
+      within(dialog).getByRole("button", {
+        name: "Delete upstream credential",
+      }),
     );
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "cargo-key" })).toBeNull(),

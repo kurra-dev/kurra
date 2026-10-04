@@ -27,7 +27,7 @@ import {
   mirrorUseLabel,
   type MirrorUse,
 } from "./credentials-model";
-import { credentialsMessages as t } from "./credentials.messages";
+import { useCredentialsMessages } from "./credentials.messages";
 import { VerifyPanel, type VerifyCandidate } from "./verify-panel";
 
 export interface CredentialDrawerProps {
@@ -53,9 +53,9 @@ export interface CredentialDrawerProps {
 }
 
 /**
- * One credential, inspected beside the list (a non-modal inspector at 1280 and wider, DRW-08): how it signs in, what it is
- * for, and the mirrors that use it. There is no secret here and no entry for one (SEC-11: a secret field never lives in a
- * drawer): Rotate secret opens a dialog.
+ * One credential, inspected beside the list (a non-modal inspector at 1280 and wider): how it signs in, what it is
+ * for, and the mirrors that use it. There is no secret here and no entry for one, because a secret field never lives in
+ * a drawer: Rotate secret opens a dialog.
  */
 export function CredentialDrawer({
   credential,
@@ -74,6 +74,7 @@ export function CredentialDrawer({
   onRotate,
   onDelete,
 }: CredentialDrawerProps) {
+  const t = useCredentialsMessages();
   const gate = canWrite ? {} : { unavailable: { reason: t.needsWrite } };
   return (
     <Drawer

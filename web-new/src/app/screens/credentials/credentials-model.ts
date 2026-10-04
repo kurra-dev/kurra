@@ -19,11 +19,13 @@ export const SECRET_MAX = 8192;
 
 export const SCHEMES: readonly CredentialScheme[] = ["basic", "bearer", "raw"];
 
+/* eslint-disable lingui/no-unlocalized-strings -- the three type names are HTTP authentication vocabulary, shown as written */
 export const SCHEME_LABEL: Record<CredentialScheme, string> = {
   basic: "Basic",
   bearer: "Bearer",
-  raw: "Raw header",
+  raw: "Raw",
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /**
  * A mirror that references a credential. The server's usage carries only the id and the state; the name and ecosystem are

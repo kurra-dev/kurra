@@ -6,13 +6,17 @@ import { Radio, RadioGroup, RadioGroupLabel } from "@/components/radio";
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useVerifyUpstreamCredential } from "../../lib/queries/registries";
 import { Timestamp } from "../../lib/timestamp";
 import type {
   UpstreamCredential,
   VerifyCredentialResult,
 } from "../../lib/types-registries";
-import { credentialsMessages as t } from "./credentials.messages";
+import {
+  useCredentialsMessages,
+  type CredentialsMessages,
+} from "./credentials.messages";
 
 /** An active mirror a check can run against. */
 export interface VerifyCandidate {
@@ -36,13 +40,17 @@ type Outcome =
   | { kind: "error"; message: string };
 
 /** Our wording for a failed call: the server's own sentence is only shown for a completed check. */
-function errorMessage(error: unknown): string {
+function errorMessage(
+  error: unknown,
+  t: CredentialsMessages,
+  fallback: (error: unknown) => string,
+): string {
   if (error instanceof APIError) {
     if (error.status === 429) return t.verifyTooSoon;
     if (error.status === 404) return t.verifyGone;
     if (error.status === 422) return t.verifyNotMirror;
   }
-  return t.verifyFailed;
+  return fallback(error);
 }
 
 /**
@@ -58,6 +66,8 @@ export function VerifyPanel({
   canWrite,
   zone,
 }: VerifyPanelProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
   const announce = useAnnounce();
   const verify = useVerifyUpstreamCredential(tenantId);
   const [picked, setPicked] = useState<string | null>(null);
@@ -90,7 +100,7 @@ export function VerifyPanel({
           );
         },
         onError: (error) => {
-          const message = errorMessage(error);
+          const message = errorMessage(error, t, (e) => errorCopy(e).reason);
           setOutcome({ kind: "error", message });
           announce(t.verifyAnnounceFail(subject, message), {
             politeness: "polite",
@@ -138,9 +148,12 @@ export function VerifyPanel({
           result={outcome.result}
           mirror={outcome.mirror}
           zone={zone}
+          t={t}
         />
       ) : outcome?.kind === "error" ? (
-        <InlineAlert tone="error">{outcome.message}</InlineAlert>
+        <InlineAlert tone="error" title={t.verifyFailedTitle}>
+          {outcome.message}
+        </InlineAlert>
       ) : null}
     </div>
   );
@@ -150,10 +163,12 @@ function VerifyResult({
   result,
   mirror,
   zone,
+  t,
 }: {
   result: VerifyCredentialResult;
   mirror: string;
   zone: string;
+  t: CredentialsMessages;
 }) {
   const tone = result.ok ? "success" : result.reachable ? "warning" : "error";
   const title = result.ok
