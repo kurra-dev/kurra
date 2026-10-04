@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { toast } from "@/components/toast";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -17,7 +18,7 @@ import {
   MAX_ROWS_PER_GROUP,
   MAX_SETTING_GROUPS,
   SettingsInheritance,
-  settingsInheritanceMessages,
+  useSettingsInheritanceMessages,
   type NavigationBlocker,
 } from "./index";
 
@@ -37,7 +38,7 @@ const row = (label: string) => {
 };
 const actionsIn = (el: HTMLElement) => ({
   override: within(el).queryByRole("button", { name: /^Override / }),
-  reset: within(el).queryByRole("button", { name: "Reset to inherited" }),
+  reset: within(el).queryByRole("button", { name: "Reset to inherited value" }),
 });
 
 describe("settings-inheritance", () => {
@@ -68,7 +69,7 @@ describe("settings-inheritance", () => {
     const onCompareChange = vi.fn();
     const { user, unmount } = setup({ onCompareChange });
     const toggle = screen.getByRole("button", {
-      name: "Compare with Organization",
+      name: "Compare with organization",
     });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await user.click(toggle);
@@ -78,7 +79,7 @@ describe("settings-inheritance", () => {
     const spy = vi.fn();
     const { user: u2 } = setup({ compare: false, onCompareChange: spy });
     await u2.click(
-      screen.getByRole("button", { name: "Compare with Organization" }),
+      screen.getByRole("button", { name: "Compare with organization" }),
     );
     expect(spy).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -102,7 +103,7 @@ describe("settings-inheritance", () => {
       if (kind === "inherited") {
         expect(override).not.toBeNull();
         expect(
-          within(el).getByText("Inherited from Organization"),
+          within(el).getByText("Inherited from organization"),
         ).toBeVisible();
       } else if (kind === "overridden") {
         expect(reset).not.toBeNull();
@@ -110,7 +111,7 @@ describe("settings-inheritance", () => {
       } else {
         expect(override).toBeNull();
         expect(reset).toBeNull();
-        expect(within(el).getByText("Set by Organization")).toBeVisible();
+        expect(within(el).getByText("Set by organization")).toBeVisible();
       }
     }
   });
@@ -118,7 +119,7 @@ describe("settings-inheritance", () => {
   it("V5 SIH-02 [unit] Override pre-fills the inherited value and moves focus into the control; overridden shows the Organization value", async () => {
     const { user } = setup();
     const el = row("retention");
-    expect(within(el).getByText("Organization: 90 days")).toBeVisible();
+    expect(within(el).getByText("Organization value: 90 days")).toBeVisible();
     const age = row("min-age");
     await user.click(
       within(age).getByRole("button", { name: "Override Minimum package age" }),
@@ -129,8 +130,8 @@ describe("settings-inheritance", () => {
     expect(input).toHaveValue("7");
     expect(input).not.toHaveAttribute("readonly");
     await waitFor(() => expect(input).toHaveFocus());
-    expect(within(age).getByText("Overridden (unsaved)")).toBeVisible();
-    expect(within(age).getByText("Organization: 7 days")).toBeVisible();
+    expect(within(age).getByText("Overridden, unsaved")).toBeVisible();
+    expect(within(age).getByText("Organization value: 7 days")).toBeVisible();
     expect(screen.getByText("Unsaved changes")).toBeVisible();
   });
 
@@ -145,7 +146,7 @@ describe("settings-inheritance", () => {
     expect(
       within(el).getByRole("button", { name: "Override Minimum package age" }),
     ).toHaveFocus();
-    const chip = within(el).getByText("Inherited from Organization");
+    const chip = within(el).getByText("Inherited from organization");
     expect(chip).not.toHaveAttribute("tabindex");
   });
 
@@ -196,7 +197,7 @@ describe("settings-inheritance", () => {
       await screen.findByText("The settings could not be saved. Try again."),
     ).toBeVisible();
     expect(input).toHaveValue("45");
-    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(input).toHaveValue("30");
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
@@ -244,12 +245,12 @@ describe("settings-inheritance", () => {
     const { user } = setup();
     const el = row("retention");
     await user.click(
-      within(el).getByRole("button", { name: "Reset to inherited" }),
+      within(el).getByRole("button", { name: "Reset to inherited value" }),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     const region = await screen.findByText(
-      "Reset Cache retention to inherited",
+      "Cache retention reset to inherited value",
     );
     expect(region).toBeVisible();
     const after = row("retention");
@@ -259,7 +260,7 @@ describe("settings-inheritance", () => {
       ).toHaveFocus(),
     );
     expect(
-      within(after).getByText("Inherited from Organization"),
+      within(after).getByText("Inherited from organization"),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
@@ -290,15 +291,15 @@ describe("settings-inheritance", () => {
     );
     await user.click(
       within(row("retention")).getByRole("button", {
-        name: "Reset to inherited",
+        name: "Reset to inherited value",
       }),
     );
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(onReset).toHaveBeenCalledWith("retention");
-    await screen.findByText("Reset Cache retention to inherited");
+    await screen.findByText("Cache retention reset to inherited value");
     // announceReset is false: the row's own live announcement does not exist (one message, one announcer).
     expect(
-      screen.queryByText("Reset to inherited: 90 days"),
+      screen.queryByText("Reset to inherited value: 90 days"),
     ).not.toBeInTheDocument();
   });
 
@@ -320,12 +321,12 @@ describe("settings-inheritance", () => {
       within(el).getByRole("button", { name: "Override Minimum package age" }),
     );
     await user.click(
-      within(el).getByRole("button", { name: "Reset to inherited" }),
+      within(el).getByRole("button", { name: "Reset to inherited value" }),
     );
     expect(onReset).not.toHaveBeenCalled();
-    expect(within(el).getByText("Inherited from Organization")).toBeVisible();
+    expect(within(el).getByText("Inherited from organization")).toBeVisible();
     expect(
-      screen.queryByText(/^Reset .+ to inherited$/),
+      screen.queryByText(/ reset to inherited value$/),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
@@ -333,7 +334,7 @@ describe("settings-inheritance", () => {
   it("V9 SIH-07 [axe][visual] a locked row is shown read-only with a lock chip, not hidden", async () => {
     const { container } = setup();
     const el = row("ecosystems");
-    expect(within(el).getByText("Set by Organization")).toBeVisible();
+    expect(within(el).getByText("Set by organization")).toBeVisible();
     expect(within(el).getByRole("textbox")).toHaveAttribute(
       "aria-readonly",
       "true",
@@ -352,7 +353,7 @@ describe("settings-inheritance", () => {
       name: "Override Minimum package age",
     });
     const reset = within(row("retention")).getByRole("button", {
-      name: "Reset to inherited",
+      name: "Reset to inherited value",
     });
     for (const b of [override, reset]) {
       expect(b).toHaveAttribute("aria-disabled", "true");
@@ -361,17 +362,17 @@ describe("settings-inheritance", () => {
     }
     await user.click(override);
     expect(
-      within(row("min-age")).getByText("Inherited from Organization"),
+      within(row("min-age")).getByText("Inherited from organization"),
     ).toBeVisible();
     await user.click(reset);
     expect(
-      screen.queryByText("Reset Cache retention to inherited"),
+      screen.queryByText("Cache retention reset to inherited value"),
     ).not.toBeInTheDocument();
     expect(
       await screen.findAllByText("Requires settings:write"),
     ).not.toHaveLength(0);
     expect(
-      within(row("ecosystems")).getByText("Set by Organization"),
+      within(row("ecosystems")).getByText("Set by organization"),
     ).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -379,7 +380,7 @@ describe("settings-inheritance", () => {
   it("V11 SIH-05 [visual] the toggle adds a Table with four columns and a caption; changed rows show Overridden", async () => {
     const { user } = setup();
     await user.click(
-      screen.getByRole("button", { name: "Compare with Organization" }),
+      screen.getByRole("button", { name: "Compare with organization" }),
     );
     const table = screen.getByRole("table", {
       name: "Effective settings for platform-team",
@@ -388,7 +389,7 @@ describe("settings-inheritance", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((h) => h.textContent),
-    ).toEqual(["Setting", "Organization", "Tenant (effective)", "Source"]);
+    ).toEqual(["Setting", "Organization", "Effective in tenant", "Source"]);
     const changed = within(table).getByRole("row", { name: /Cache retention/ });
     expect(within(changed).getByText("Overridden")).toBeInTheDocument();
     expect(within(changed).getByText(/90 days/)).toBeInTheDocument();
@@ -424,12 +425,12 @@ describe("settings-inheritance", () => {
     setup({ organization: true });
     expect(screen.getByText("Organization acme")).toBeVisible();
     expect(
-      screen.getAllByText("Applies to 6 tenants, 2 override").length,
+      screen.getAllByText("Applies to 6 tenants, 2 overrides").length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByText("Inherited from Organization")).toBeNull();
+    expect(screen.queryByText("Inherited from organization")).toBeNull();
     expect(screen.queryByText("Overridden")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Compare with Organization" }),
+      screen.queryByRole("button", { name: "Compare with organization" }),
     ).toBeNull();
     expect(document.querySelector("form")).toHaveAttribute(
       "data-variant",
@@ -494,12 +495,42 @@ describe("settings-inheritance", () => {
   });
 
   it("V3 CC-36 [unit] default copy matches the contract", () => {
-    expect(settingsInheritanceMessages.resetToast("Cache retention")).toBe(
-      "Reset Cache retention to inherited",
+    let m!: ReturnType<typeof useSettingsInheritanceMessages>;
+    function Probe() {
+      m = useSettingsInheritanceMessages();
+      return null;
+    }
+    renderWithProviders(<Probe />);
+    expect(m.resetToast("Cache retention")).toBe(
+      "Cache retention reset to inherited value",
     );
-    expect(settingsInheritanceMessages.appliesTo(6, 2)).toBe(
-      "Applies to 6 tenants, 2 override",
-    );
+    expect(m.appliesTo(6, 2)).toBe("Applies to 6 tenants, 2 overrides");
+    expect(m.appliesTo(1, 1)).toBe("Applies to 1 tenant, 1 override");
     void act;
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container, user } = renderWithProviders(<Demo defaultCompare />, {
+      toast: true,
+      locale: "en-XA",
+    });
+    await screen.findByRole("form");
+    await user.click(
+      within(row("min-age")).getByRole("button", {
+        name: /Minimum package age/,
+      }),
+    );
+    expect(
+      untranslatedText(container, {
+        // Demo fixture: setting names, help text, values and the scope chip.
+        allow: [
+          /^(Block critical advisories|Action on high advisories|Advisory score threshold|Minimum package age|Allowed ecosystems|Block unlicensed packages|Cache retention|Storage limit|Monthly download limit)$/,
+          /advisor|Quarantined|Blocked|cached|Cached|SPDX|Requests|npm, PyPI/,
+          /^Tenant |^Organization /,
+          /^(Settings|Policies|Usage and entitlements)$|^Effective settings for |^Inherited from Organization\. Choose/,
+          /^[0-9]+ (days|GB)|^Block$|^Quarantine$|^Allow$|^On$|^Off$/,
+        ],
+      }),
+    ).toEqual([]);
   });
 });
