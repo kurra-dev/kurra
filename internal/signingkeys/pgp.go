@@ -11,6 +11,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 	pgperrors "github.com/ProtonMail/go-crypto/openpgp/errors"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 )
@@ -280,7 +281,9 @@ func VerifyDetachedReader(keys []Key, data io.Reader, sig []byte) (Verified, err
 	return verifyDetachedAt(time.Now(), keys, data, sig)
 }
 
-func verifyDetachedAt(now time.Time, keys []Key, data io.Reader, sig []byte) (Verified, error) {
+// loadRing reads the registered keys that are not revoked, and maps each
+// primary fingerprint back to its registered key.
+func loadRing(keys []Key) (openpgp.EntityList, map[string]Key) {
 	var ring openpgp.EntityList
 	byPrimary := map[string]Key{}
 	for _, k := range keys {
@@ -294,6 +297,50 @@ func verifyDetachedAt(now time.Time, keys []Key, data io.Reader, sig []byte) (Ve
 		ring = append(ring, es[0])
 		byPrimary[fingerprintHex(es[0].PrimaryKey)] = k
 	}
+	return ring, byPrimary
+}
+
+// ErrNotClearSigned is returned by VerifyClearSigned for a document that is
+// not exactly one cleartext signed message.
+var ErrNotClearSigned = errors.New("signingkeys: not a single cleartext signed message")
+
+// VerifyClearSigned checks a cleartext signed document (apt's InRelease)
+// against the registered keys and returns the signed text and the key it
+// verified against. The document must start with the signed message header
+// and end with its signature: text before or after the block is refused, as
+// apt refuses it, so nothing unsigned can ride along. The returned text has
+// its dash escaping removed and trailing whitespace of each line stripped,
+// which is what the signature covers; compare it with the original document
+// through those same rules, not byte for byte. The same key and hash
+// policy as VerifyDetached applies.
+func VerifyClearSigned(keys []Key, document []byte) (text []byte, v Verified, err error) {
+	return verifyClearSignedAt(time.Now(), keys, document)
+}
+
+func verifyClearSignedAt(now time.Time, keys []Key, document []byte) ([]byte, Verified, error) {
+	ring, byPrimary := loadRing(keys)
+	if len(ring) == 0 {
+		return nil, Verified{}, ErrUnknownSign
+	}
+	if !bytes.HasPrefix(document, []byte("-----BEGIN PGP SIGNED MESSAGE-----")) {
+		return nil, Verified{}, fmt.Errorf("%w: it does not start with a signed message block", ErrNotClearSigned)
+	}
+	block, rest := clearsign.Decode(document)
+	if block == nil {
+		return nil, Verified{}, fmt.Errorf("%w: no signed message block", ErrNotClearSigned)
+	}
+	if len(bytes.TrimSpace(rest)) != 0 {
+		return nil, Verified{}, fmt.Errorf("%w: text follows the signature", ErrNotClearSigned)
+	}
+	v, err := verifyReader(now, ring, byPrimary, bytes.NewReader(block.Bytes), block.ArmoredSignature.Body)
+	if err != nil {
+		return nil, Verified{}, err
+	}
+	return block.Plaintext, v, nil
+}
+
+func verifyDetachedAt(now time.Time, keys []Key, data io.Reader, sig []byte) (Verified, error) {
+	ring, byPrimary := loadRing(keys)
 	if len(ring) == 0 {
 		return Verified{}, ErrUnknownSign
 	}
@@ -306,7 +353,11 @@ func verifyDetachedAt(now time.Time, keys []Key, data io.Reader, sig []byte) (Ve
 		}
 		body = block.Body
 	}
+	return verifyReader(now, ring, byPrimary, data, body)
+}
 
+// verifyReader checks the binary signature in sig over data against ring.
+func verifyReader(now time.Time, ring openpgp.EntityList, byPrimary map[string]Key, data, body io.Reader) (Verified, error) {
 	s, signer, err := openpgp.VerifyDetachedSignature(ring, data, body, &packet.Config{Time: func() time.Time { return now }})
 	switch {
 	case errors.Is(err, pgperrors.ErrKeyRevoked):
