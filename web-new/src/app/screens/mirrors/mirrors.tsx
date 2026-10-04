@@ -30,6 +30,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { useEntitlements } from "../../lib/queries/shell";
 import {
@@ -53,7 +54,7 @@ import {
   clientUrl,
   credentialsById,
 } from "../registry-common/registry-model";
-import { registryCommonMessages as common } from "../registry-common/registry-common.messages";
+import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { mirrorColumns } from "./columns";
 import { MirrorDrawer } from "./mirror-drawer";
@@ -70,7 +71,7 @@ import {
   type MirrorsSearch,
   type SortKey,
 } from "./mirrors-state";
-import { mirrorsMessages as t } from "./mirrors.messages";
+import { MIRRORS_ROUTE_KEY, useMirrorsMessages } from "./mirrors.messages";
 
 export interface MirrorsProps {
   /** The URL's params: search, filters, sort, the open mirror, the edit and Add dialogs. */
@@ -85,10 +86,6 @@ export interface MirrorsProps {
   settingsHref: string;
 }
 
-const STATE_OPTIONS: FilterOption[] = (
-  ["active", "removed", "purged"] as const
-).map((value) => ({ value, label: t.stateOptions[value] }));
-
 /**
  * Registry > Mirrors: every upstream registry this tenant pulls through and caches (any ecosystem) as one ledger, with the
  * credential each uses. A row opens in an inspector drawer; Add and Edit are dialogs; Remove is a soft delete with a restore
@@ -100,9 +97,20 @@ export function Mirrors({
   credentialsHref,
   settingsHref,
 }: MirrorsProps) {
+  const t = useMirrorsMessages();
+  const common = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const announce = useAnnounce();
+  const stateOptions: FilterOption[] = useMemo(
+    () =>
+      (["active", "removed", "purged"] as const).map((value) => ({
+        value,
+        label: t.stateOptions[value],
+      })),
+    [t],
+  );
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has(PERM.read);
   const canAdmin = has(PERM.admin);
@@ -133,7 +141,7 @@ export function Mirrors({
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   const selectedId = search.mirror;
   const creating = search.new !== undefined;
@@ -230,7 +238,7 @@ export function Mirrors({
         key: "mirrors:count",
       });
     lastCount.current = key;
-  }, [status, filtered.length, applied, announce]);
+  }, [status, filtered.length, applied, announce, t]);
 
   const copyAddress = async (row: Registry) => {
     try {
@@ -251,9 +259,7 @@ export function Mirrors({
           row.display_name,
           error instanceof APIError && error.status === 409
             ? common.restoreExpired
-            : error instanceof Error && error.message
-              ? error.message
-              : common.reasonFallback,
+            : describe(error).reason,
         ),
       );
     }
@@ -262,6 +268,7 @@ export function Mirrors({
   const columns = useMemo(
     () =>
       mirrorColumns({
+        messages: t,
         zone: iana,
         now,
         canAdmin,
@@ -276,7 +283,7 @@ export function Mirrors({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iana, now, canAdmin, canHardDelete, credentialMap, origin],
+    [iana, now, canAdmin, canHardDelete, credentialMap, origin, t],
   );
 
   const selected = selectedId
@@ -388,7 +395,7 @@ export function Mirrors({
               <FilterMulti
                 badge={false}
                 label={t.filterState}
-                options={STATE_OPTIONS}
+                options={stateOptions}
                 value={asList(value)}
                 onValueChange={onValueChange}
               />
@@ -409,9 +416,7 @@ export function Mirrors({
         {data.failed.length > 0 && !data.allFailed ? (
           <InlineAlert tone="warning" insertion="dynamic">
             <span>
-              {t.partialError(
-                data.failed.map((f) => t.stateOptions[f.state]).join(", "),
-              )}
+              {t.partialError(data.failed.map((f) => t.stateOptions[f.state]))}
             </span>{" "}
             <Button onClick={data.refetch}>{t.retry}</Button>
           </InlineAlert>
@@ -448,7 +453,10 @@ export function Mirrors({
           {...(status === "error"
             ? {
                 status: "error" as const,
-                error: { message: t.loadError, onRetry: data.refetch },
+                error: {
+                  message: t.loadError(describe(data.failed[0]?.error).reason),
+                  onRetry: data.refetch,
+                },
               }
             : { status })}
           refreshing={data.isFetching && !data.isPending}
@@ -462,7 +470,7 @@ export function Mirrors({
 
   return (
     <div data-slot="mirrors" className="flex min-w-0 flex-col gap-4">
-      <PageHeader variant="list" routeKey={t.routeKey}>
+      <PageHeader variant="list" routeKey={MIRRORS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
           {t.description(me.tenant.name)}
