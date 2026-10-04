@@ -5,5 +5,5 @@ export type {
   BulkBarProps,
   BulkSelection,
 } from "./bulk-bar.types";
-export { bulkBarMessages } from "./bulk-bar.messages";
+export { useBulkBarMessages } from "./bulk-bar.messages";
 export type { BulkBarMessages } from "./bulk-bar.messages";
