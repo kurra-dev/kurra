@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 import "./loading-indicator.css";
 import {
-  loadingIndicatorMessages,
+  useLoadingIndicatorMessages,
   type LoadingIndicatorMessages,
 } from "./loading-indicator.messages";
 import {
@@ -158,7 +158,7 @@ export function LoadingProgress(props: LoadingProgressProps) {
     valueText?: string;
     resultHint?: ReactNode;
   };
-  const m = { ...loadingIndicatorMessages, ...messageOverrides };
+  const m = { ...useLoadingIndicatorMessages(), ...messageOverrides };
   const id = useId();
   const labelId = `${id}-label`;
   const complete = status === "complete";
@@ -290,7 +290,7 @@ const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 1],
 ];
 
-const formatter = relativeTimeFormat({ style: "narrow", numeric: "auto" });
+const formatter = relativeTimeFormat({ style: "long", numeric: "auto" });
 
 function relativeTime(then: number, now: number): string {
   const seconds = Math.round((then - now) / 1000);
@@ -308,7 +308,7 @@ export function RefreshIndicator({
   ref,
   ...rest
 }: RefreshIndicatorProps) {
-  const m = { ...loadingIndicatorMessages, ...messageOverrides };
+  const m = { ...useLoadingIndicatorMessages(), ...messageOverrides };
   const [mountedAt] = useState(() => Date.now());
   const relative = relativeTime(Date.parse(updatedAt), now ?? mountedAt);
   return (
