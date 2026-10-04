@@ -383,3 +383,183 @@ msgstr ""
 #: src/app/layout/layout.messages.ts
 msgid "navigation.theme-to-light"
 msgstr ""
+
+#. In a result row. The placeholder is a relative time such as 5 minutes ago.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.accessed-ago"
+msgstr ""
+
+#. Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.accessed-exact"
+msgstr ""
+
+#. In a result row: the package was last requested less than a minute ago.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.accessed-just-now"
+msgstr ""
+
+#. Shown after the last page of results has loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.all-loaded"
+msgstr ""
+
+#. Button on narrow screens that leaves the package details and shows the results again.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.back-to-results"
+msgstr ""
+
+#. Button that empties the search field, including any ecosystem choices written in it. Clear is a verb; filters is a noun.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.clear-search"
+msgstr ""
+
+#. Button that opens the tenant’s bucket settings.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.bucket-action"
+msgstr ""
+
+#. Body of the missing bucket warning. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.bucket-body"
+msgstr ""
+
+#. Title of a warning on the first-use page. A bucket is the object storage where cached packages are kept.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.bucket-title"
+msgstr ""
+
+#. Error in the first-use checklist when checking the tenant’s registries, tokens or bucket fails. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.load-error"
+msgstr ""
+
+#. Announced to screen readers after a search finishes with results.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.count-announcement"
+msgstr ""
+
+#. Accessible name of the region that shows the selected package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.detail-label"
+msgstr ""
+
+#. Shown in the ecosystem menu when no ecosystem is selected, so results come from every ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.ecosystem-any"
+msgstr ""
+
+#. Visible caption before the ecosystem menu above the results. Ecosystem is the kind of registry, such as npm or PyPI.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.ecosystem-filter"
+msgstr ""
+
+#. Body when a search finds nothing. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.empty-description"
+msgstr ""
+
+#. Title when a search finds nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.empty-title"
+msgstr ""
+
+#. Title of the error shown when the package search fails. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.error-title"
+msgstr ""
+
+#. Accessible name of the ecosystem choices that narrow the search. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.filters-label"
+msgstr ""
+
+#. Button that loads the next page of search results.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.load-more"
+msgstr ""
+
+#. Label of the load more button while the next page loads.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.loading-more"
+msgstr ""
+
+#. Hidden heading of the page where you search the packages a tenant has cached.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.page-title"
+msgstr ""
+
+#. Instruction under the search field before anything is searched.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.prompt"
+msgstr ""
+
+#. Count of packages above the results.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.result-count"
+msgstr ""
+
+#. Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.result-count-more"
+msgstr ""
+
+#. Accessible name of the list of search results and of the region that holds it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.results-label"
+msgstr ""
+
+#. Accessible name of the package search field.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.search-label"
+msgstr ""
+
+#. Placeholder of the search field. ecosystem:npm is query syntax typed as shown and must not be translated. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.search-placeholder"
+msgstr ""
+
+#. Placeholder of the search field, used when the longer one doesn’t fit.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.search-placeholder-short"
+msgstr ""
+
+#. Status line while search results load.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.searching"
+msgstr ""
+
+#. Number of cached versions of a package, in a result row.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.version-count"
+msgstr ""

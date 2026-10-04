@@ -31,6 +31,72 @@ msgstr ""
 msgid "anchored-overlay.back"
 msgstr ""
 
+#. Screen reader text on an avatar whose image is still loading.
+#. js-lingui-explicit-id
+#: src/components/avatar/avatar.messages.ts
+msgid "avatar.loading"
+msgstr ""
+
+#. Names the kind of an avatar that stands for an automated caller, not a person. Read before its name, for example Machine identity, github-actions.
+#. js-lingui-explicit-id
+#: src/components/avatar/avatar.messages.ts
+msgid "avatar.machine-kind"
+msgstr ""
+
+#. Accessible name of the control that reveals hidden avatars. The label is a plural noun supplied by the screen, for example Show 3 more members.
+#. js-lingui-explicit-id
+#: src/components/avatar/avatar.messages.ts
+msgid "avatar.more-label"
+msgstr ""
+
+#. Visible count of hidden avatars in a stack, for example +3. Hidden from screen readers.
+#. js-lingui-explicit-id
+#: src/components/avatar/avatar.messages.ts
+msgid "avatar.more-text"
+msgstr ""
+
+#. Accessible name for the avatar of a person who is no longer a member.
+#. js-lingui-explicit-id
+#: src/components/avatar/avatar.messages.ts
+msgid "avatar.removed-member"
+msgstr ""
+
+#. Read by screen readers while a small status label, called a badge, is loading.
+#. js-lingui-explicit-id
+#: src/components/badge/badge.messages.ts
+msgid "badge.loading-label"
+msgstr ""
+
+#. Lead words of a banner about something that needs the reader to act before they can continue, followed by a period.
+#. js-lingui-explicit-id
+#: src/components/banner/banner.messages.ts
+msgid "banner.critical-label"
+msgstr ""
+
+#. Accessible name of the button that closes a banner. The placeholder is the banner's short name, for example Dismiss storage notice.
+#. js-lingui-explicit-id
+#: src/components/banner/banner.messages.ts
+msgid "banner.dismiss-label"
+msgstr ""
+
+#. Lead word of an informational banner, followed by a period. Also read by screen readers.
+#. js-lingui-explicit-id
+#: src/components/banner/banner.messages.ts
+msgid "banner.info-label"
+msgstr ""
+
+#. Link at the end of a banner that shows the other messages that were merged into it, for example 3 more.
+#. js-lingui-explicit-id
+#: src/components/banner/banner.messages.ts
+msgid "banner.more-label"
+msgstr ""
+
+#. Lead word of a warning banner, followed by a period. Also read by screen readers.
+#. js-lingui-explicit-id
+#: src/components/banner/banner.messages.ts
+msgid "banner.warning-label"
+msgstr ""
+
 #. Accessible name of the navigation that shows where the current page sits in the site, from the top level down to the page. Singular, a noun.
 #. js-lingui-explicit-id
 #: src/components/breadcrumbs/breadcrumbs.messages.ts
@@ -91,6 +157,138 @@ msgstr ""
 msgid "bulk-bar.selected-count"
 msgstr ""
 
+#. Screen reader text on a card whose content is still loading. Generic, because the card doesn't know what it will show.
+#. js-lingui-explicit-id
+#: src/components/card/card.messages.ts
+msgid "card.loading"
+msgstr ""
+
+#. Explains why a card can't be used. The feature name comes first. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/components/card/card.messages.ts
+msgid "card.locked-reason"
+msgstr ""
+
+#. Line on a card for a feature that needs the Enterprise plan. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/components/card/card.messages.ts
+msgid "card.locked-text"
+msgstr ""
+
+#. Screen reader text on a choice card that is currently selected.
+#. js-lingui-explicit-id
+#: src/components/card/card.messages.ts
+msgid "card.selected"
+msgstr ""
+
+#. Column heading in the data table of a stacked bar chart for the column that holds the bar itself.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.bar-header"
+msgstr ""
+
+#. Column heading in the data table for the x axis values, for example days or ecosystems.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.category-header"
+msgstr ""
+
+#. Title shown in place of a chart that has no data to plot.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.empty"
+msgstr ""
+
+#. Hint under the no data title. The range is the time period the chart covers.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.empty-description"
+msgstr ""
+
+#. Shown in a chart or its table where a series has no number.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.no-value"
+msgstr ""
+
+#. Caption note when the chart's last day has not finished, so its numbers are still growing.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.partial-note"
+msgstr ""
+
+#. Screen reader description of a whole chart. The series part is one sentence per series, already written.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.plot-summary"
+msgstr ""
+
+#. Announced when the reader moves to a point in a chart. The category is a day or a name, and the list part gives each series with its value.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.point-readout"
+msgstr ""
+
+#. One series and its value at the chart point the reader is on, for example Requests 179,000.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.point-value"
+msgstr ""
+
+#. Button that repeats a chart load that failed.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.retry"
+msgstr ""
+
+#. Screen reader summary of one line or bar series in a chart, with its lowest, highest and most recent values.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.series-summary"
+msgstr ""
+
+#. Legend button that shows or hides one series in a chart. The label is the series name, for example Show Cache hits. Show is a verb.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.series-toggle"
+msgstr ""
+
+#. Accessible name of a tiny trend line with no axes. It gives the lowest, highest and most recent values.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.sparkline"
+msgstr ""
+
+#. Accessible name of the table that holds a chart's numbers.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.table-summary"
+msgstr ""
+
+#. Legend entry for the Allowed decision in a stacked bar chart. It names the fill style so color isn't the only cue.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.verdict-allowed"
+msgstr ""
+
+#. Legend entry for the Blocked decision in a stacked bar chart. It names the fill style so color isn't the only cue.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.verdict-blocked"
+msgstr ""
+
+#. Legend entry for the Quarantined decision in a stacked bar chart. It names the fill style so color isn't the only cue.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.verdict-quarantined"
+msgstr ""
+
+#. Button that shows the numbers behind a chart as a table. View is a verb.
+#. js-lingui-explicit-id
+#: src/components/chart-container/chart-container.messages.ts
+msgid "chart-container.view-as-table"
+msgstr ""
+
 #. Accessible name of the table header checkbox that selects every row on the current page of results.
 #. js-lingui-explicit-id
 #: src/components/checkbox/checkbox.messages.ts
@@ -101,6 +299,72 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/checkbox/checkbox.messages.ts
 msgid "checkbox.select-row-label"
+msgstr ""
+
+#. Text of a chip that marks a value set by the organization, which a tenant cannot change.
+#. js-lingui-explicit-id
+#: src/components/chip-scoped-label/chip-scoped-label.messages.ts
+msgid "chip-scoped-label.inherited-label"
+msgstr ""
+
+#. Read by screen readers while a chip is loading.
+#. js-lingui-explicit-id
+#: src/components/chip-scoped-label/chip-scoped-label.messages.ts
+msgid "chip-scoped-label.loading-label"
+msgstr ""
+
+#. Accessible name of the button that lists the chips that do not fit, for example Show 4 more. The button shows only a plus sign and the number.
+#. js-lingui-explicit-id
+#: src/components/chip-scoped-label/chip-scoped-label.messages.ts
+msgid "chip-scoped-label.overflow-label"
+msgstr ""
+
+#. Accessible name of the pop-up that lists every chip in a group, including the ones that did not fit.
+#. js-lingui-explicit-id
+#: src/components/chip-scoped-label/chip-scoped-label.messages.ts
+msgid "chip-scoped-label.overflow-popover-label"
+msgstr ""
+
+#. Read by screen readers between a chip's key and its value, for example scope: read.
+#. js-lingui-explicit-id
+#: src/components/chip-scoped-label/chip-scoped-label.messages.ts
+msgid "chip-scoped-label.scoped-separator"
+msgstr ""
+
+#. Accessible name of the button that copies a code block. Copy is a verb. The label is the block's name, often a file name such as .npmrc.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.copy"
+msgstr ""
+
+#. Accessible name of the menu button that holds the code block's extra actions.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.more-actions"
+msgstr ""
+
+#. Accessible name of the scrollable region that holds the code. The label is the block's name, often a file name such as .npmrc.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.region"
+msgstr ""
+
+#. Button that repeats a code block load that failed.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.retry"
+msgstr ""
+
+#. Toggle that wraps long lines of code instead of scrolling sideways. Wrap is a verb.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.wrap"
+msgstr ""
+
+#. Short visible label of the wrap lines toggle in a narrow header. Wrap is a verb.
+#. js-lingui-explicit-id
+#: src/components/code-block/code-block.messages.ts
+msgid "code-block.wrap-short"
 msgstr ""
 
 #. Accessible name of the button that empties a search field. Clear is a verb. The field name is the field label, for example Package.
@@ -337,6 +601,18 @@ msgstr ""
 msgid "copy-control.shortcut-other"
 msgstr ""
 
+#. Read by screen readers while the number on a badge is loading.
+#. js-lingui-explicit-id
+#: src/components/count-badge/count-badge.messages.ts
+msgid "count-badge.loading-label"
+msgstr ""
+
+#. Read by screen readers after a number on a badge that marks items that need a person to look at them, for example 5 need attention.
+#. js-lingui-explicit-id
+#: src/components/count-badge/count-badge.messages.ts
+msgid "count-badge.needs-attention"
+msgstr ""
+
 #. Screen reader only name of the column that holds row actions.
 #. js-lingui-explicit-id
 #: src/components/data-grid/data-grid.messages.ts
@@ -475,6 +751,12 @@ msgstr ""
 msgid "data-grid.selected-rows"
 msgstr ""
 
+#. Screen reader text for a detail that has no value. Sighted readers see a dash.
+#. js-lingui-explicit-id
+#: src/components/description-list/description-list.messages.ts
+msgid "description-list.empty-value"
+msgstr ""
+
 #. Button that closes the confirmation dialog without carrying out the action.
 #. js-lingui-explicit-id
 #: src/components/destructive-confirm/destructive-confirm.messages.ts
@@ -529,6 +811,108 @@ msgstr ""
 msgid "dialog.close-label"
 msgstr ""
 
+#. Screen reader text before a line that was added. Added is past tense.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.added"
+msgstr ""
+
+#. A value that was added, for example added, 4.17.22. Lowercase because it follows the item's name.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.change-added"
+msgstr ""
+
+#. A value that was removed, for example removed, 4.17.21. Lowercase because it follows the item's name.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.change-removed"
+msgstr ""
+
+#. A value that changed, for example 4.17.21 to 4.17.22. Both are versions or values.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.change-updated"
+msgstr ""
+
+#. Count of added and removed lines, for example +12 -4. The plus and minus signs are the usual diff notation.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.diffstat"
+msgstr ""
+
+#. Heading of the side of a comparison that holds the value a tenant gets from its organization.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.inherited"
+msgstr ""
+
+#. Screen reader text while a comparison of two versions loads.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.loading"
+msgstr ""
+
+#. Names the new side of a comparison when it has no label. Fits into No differences between the old version and the new version.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.new-fallback"
+msgstr ""
+
+#. Shown when two versions are identical. Each label is a version name or the fallback text for an unnamed side.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.no-differences"
+msgstr ""
+
+#. Names the old side of a comparison when it has no label. Fits into No differences between the old version and the new version.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.old-fallback"
+msgstr ""
+
+#. Heading of the side of a comparison that holds the value set for one tenant instead of the inherited one.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.override"
+msgstr ""
+
+#. Screen reader text before a line that was removed. Removed is past tense.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.removed"
+msgstr ""
+
+#. Button that repeats a comparison that failed to load.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.retry"
+msgstr ""
+
+#. Button that expands a collapsed run of lines that didn't change, for example Show 20 unchanged lines.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.show-unchanged"
+msgstr ""
+
+#. Option that shows the old and new text side by side. Split is an adjective.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.split"
+msgstr ""
+
+#. Option that shows the old and new text in one column. Unified is an adjective.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.unified"
+msgstr ""
+
+#. Accessible name of the control that switches between the split and unified layouts of a comparison of two versions.
+#. js-lingui-explicit-id
+#: src/components/diff-view/diff-view.messages.ts
+msgid "diff-view.view"
+msgstr ""
+
 #. Accessible name of the icon button in a drawer header that closes the drawer.
 #. js-lingui-explicit-id
 #: src/components/drawer/drawer.messages.ts
@@ -569,6 +953,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/dropdown-menu/dropdown-menu.messages.ts
 msgid "dropdown-menu.row-actions-label"
+msgstr ""
+
+#. Screen reader text on an ecosystem tile whose name is still loading.
+#. js-lingui-explicit-id
+#: src/components/ecosystem-tile/ecosystem-tile.messages.ts
+msgid "ecosystem-tile.loading"
+msgstr ""
+
+#. Says which plan unlocks a feature, for example Requires Enterprise. The placeholder is a plan name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/components/empty-state/empty-state.messages.ts
+msgid "empty-state.locked-chip"
+msgstr ""
+
+#. Announced to screen readers when a search or filter returns nothing.
+#. js-lingui-explicit-id
+#: src/components/empty-state/empty-state.messages.ts
+msgid "empty-state.no-results-announcement"
 msgstr ""
 
 #. Shown beside the label of a form field that can be left empty.
@@ -695,6 +1097,372 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/filter-bulk/filter-bulk.messages.ts
 msgid "filter-bulk.undo-label"
+msgstr ""
+
+#. Next step when a setup action is unavailable because the permission is missing. Admin is a role name.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.ask-admin"
+msgstr ""
+
+#. Status of a completed setup step. A period and a short summary of what was done may follow it.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.done-label"
+msgstr ""
+
+#. Label before the address that package managers use to reach kurra. kurra is a product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.endpoint-label"
+msgstr ""
+
+#. Banner shown once the first package has been stored by kurra. Cached means stored in the tenant's bucket.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.first-package-cached"
+msgstr ""
+
+#. Menu button that lists the package managers that do not fit in the tab bar.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.more-label"
+msgstr ""
+
+#. Shown on the second setup step while the first step is not done. The same text, without the period, is the reason on the unavailable button.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.needs.create-token"
+msgstr ""
+
+#. Shown on the third setup step while the second step is not done. A sentence follows it that says what the step does.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.needs.point-client"
+msgstr ""
+
+#. Heading of the setup checklist shown before the first install.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.panel-title"
+msgstr ""
+
+#. Progress through the setup checklist, for example 1 of 3 steps done.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.progress"
+msgstr ""
+
+#. Says which permission a setup action needs. The placeholder is a permission key such as registries:admin and stays untranslated.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.requires"
+msgstr ""
+
+#. Description of the first setup step. Keep it under 90 characters. npmjs and PyPI are product names.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-description.add-upstream"
+msgstr ""
+
+#. Description of the second setup step. Keep it under 90 characters. CI means continuous integration.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-description.create-token"
+msgstr ""
+
+#. Description of the third setup step, shown with commands for each package manager.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-description.point-client"
+msgstr ""
+
+#. Title of the first setup step and the label of its button. A mirror is a registry that caches packages from an upstream.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-title.add-upstream"
+msgstr ""
+
+#. Title of the second setup step and the label of its button. A token lets a client or CI job authenticate to kurra.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-title.create-token"
+msgstr ""
+
+#. Title of the third setup step. The step shows commands that point a package manager at kurra.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.step-title.point-client"
+msgstr ""
+
+#. Tip on the last setup step. Usage is the name of a page that counts requests per ecosystem.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.verify-hint"
+msgstr ""
+
+#. Link shown on the completed second step. It opens the tokens list.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.view-tokens"
+msgstr ""
+
+#. Link shown on the completed first step. It opens the registries list.
+#. js-lingui-explicit-id
+#: src/components/first-run-empty/first-run-empty.messages.ts
+msgid "first-run-empty.view-upstreams"
+msgstr ""
+
+#. Link in a notification that opens the Activity page, where the decision was recorded. Activity is the name of the page.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.activity-link"
+msgstr ""
+
+#. Explains why the Allow and Block buttons can't be used yet: the reason field is empty.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.add-reason-first"
+msgstr ""
+
+#. How long a version has been quarantined. The age is a duration such as 3 days.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.age-in-quarantine"
+msgstr ""
+
+#. Button that sets a manual Allow decision on the selected package version. Allow is a verb.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.allow"
+msgstr ""
+
+#. Notification after the person allowed a package version. The name and version identify the package version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.allowed-toast"
+msgstr ""
+
+#. Link or button on a version's page that returns to the list of quarantined versions.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.back"
+msgstr ""
+
+#. Button that sets a manual Block decision on the selected package version. Block is a verb.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.block"
+msgstr ""
+
+#. Notification after the person blocked a package version. The name and version identify the package version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.blocked-toast"
+msgstr ""
+
+#. Table column heading for how long the version has been quarantined.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.column-age"
+msgstr ""
+
+#. Table column heading for the decision kurra made about the version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.column-decision"
+msgstr ""
+
+#. Table column heading for the package ecosystem, such as npm or PyPI.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.column-ecosystem"
+msgstr ""
+
+#. Table column heading for the package name.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.column-package"
+msgstr ""
+
+#. Table column heading for the package version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.column-version"
+msgstr ""
+
+#. Error when someone else set a decision on the same version first. The first part is that person's name or email address.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.conflict"
+msgstr ""
+
+#. Error when saving a decision failed.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.decide-failed"
+msgstr ""
+
+#. Accessible name of the region that shows the selected package version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.detail"
+msgstr ""
+
+#. Label for the package ecosystem, such as npm or PyPI.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.ecosystem"
+msgstr ""
+
+#. Explains the empty list of quarantined package versions.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.empty-description"
+msgstr ""
+
+#. Title shown when no package version is quarantined.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.empty-title"
+msgstr ""
+
+#. Heading of the facts shown about a quarantined version, such as the advisory that caused it.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.evidence"
+msgstr ""
+
+#. Shown in place of a comparison when the package has no earlier version to compare the quarantined version with.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.no-earlier-version"
+msgstr ""
+
+#. Heading above the list of quarantined package versions, next to a count. Quarantined is a decision kurra makes about a version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.queue-heading"
+msgstr ""
+
+#. Accessible name of the list or table of package versions that are quarantined.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.queue-label"
+msgstr ""
+
+#. Label of the field where the person explains a decision they set. The reason is recorded with the decision.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-label"
+msgstr ""
+
+#. Second sentence of the helper text under the reason field. The number is the minimum length of the reason.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-min-length"
+msgstr ""
+
+#. Placeholder in the reason field while the Allow decision is chosen.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-placeholder-allow"
+msgstr ""
+
+#. Placeholder in the reason field while the Block decision is chosen.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-placeholder-block"
+msgstr ""
+
+#. First sentence of the helper text under the reason field. The field must be filled in.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-required"
+msgstr ""
+
+#. Error under the reason field when the reason is too short.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.reason-too-short"
+msgstr ""
+
+#. Says how many quarantined versions are still in the list after a decision. Follows a sentence about the decision just made.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.remaining"
+msgstr ""
+
+#. Name of the dialog that lists the keyboard shortcuts.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.shortcuts"
+msgstr ""
+
+#. Accessible name of the status icon in the decision column. Quarantined is a decision.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.status-quarantined"
+msgstr ""
+
+#. Hint beside the decision buttons about the keyboard shortcut that sets the chosen decision. Ctrl and Cmd are key names.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.submit-hint"
+msgstr ""
+
+#. Label for the tenant that owns the registry. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.tenant"
+msgstr ""
+
+#. Button in a notification that reverses the decision just made. Undo is a verb.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.undo"
+msgstr ""
+
+#. Announced to screen readers after the person reversed a decision. The name and version identify the package version.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.undone"
+msgstr ""
+
+#. Label for the external registry the version came from. Upstream is a noun.
+#. js-lingui-explicit-id
+#: src/components/governance-review/governance-review.messages.ts
+msgid "governance-review.upstream"
+msgstr ""
+
+#. Accessible name of the button that closes an inline message. The button shows only an icon.
+#. js-lingui-explicit-id
+#: src/components/inline-alert/inline-alert.messages.ts
+msgid "inline-alert.dismiss-label"
+msgstr ""
+
+#. Read by screen readers before the text of an error message, followed by a colon.
+#. js-lingui-explicit-id
+#: src/components/inline-alert/inline-alert.messages.ts
+msgid "inline-alert.error-label"
+msgstr ""
+
+#. Read by screen readers before the text of an informational message, followed by a colon.
+#. js-lingui-explicit-id
+#: src/components/inline-alert/inline-alert.messages.ts
+msgid "inline-alert.info-label"
+msgstr ""
+
+#. Read by screen readers before the text of a message that reports something went well, followed by a colon.
+#. js-lingui-explicit-id
+#: src/components/inline-alert/inline-alert.messages.ts
+msgid "inline-alert.success-label"
+msgstr ""
+
+#. Read by screen readers before the text of a warning, followed by a colon.
+#. js-lingui-explicit-id
+#: src/components/inline-alert/inline-alert.messages.ts
+msgid "inline-alert.warning-label"
 msgstr ""
 
 #. Screen reader name of the down arrow key, shown as an icon in a keyboard shortcut.
@@ -1045,6 +1813,150 @@ msgstr ""
 msgid "list.retry-label"
 msgstr ""
 
+#. Status shown and announced when a background job finishes and the caller gives no text of its own.
+#. js-lingui-explicit-id
+#: src/components/loading-indicator/loading-indicator.messages.ts
+msgid "loading-indicator.done-label"
+msgstr ""
+
+#. Says when data was last refreshed. The placeholder is a relative time that is already translated, for example 2 minutes ago, or now.
+#. js-lingui-explicit-id
+#: src/components/loading-indicator/loading-indicator.messages.ts
+msgid "loading-indicator.updated-label"
+msgstr ""
+
+#. Button that copies the lines the reader selected. Copy is a verb.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.copy"
+msgstr ""
+
+#. Button that downloads the log as it was received. Download is a verb.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.download"
+msgstr ""
+
+#. Shown when the log has no lines.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.empty"
+msgstr ""
+
+#. Toggle that keeps the view at the newest line as lines arrive. Follow is a verb.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.follow"
+msgstr ""
+
+#. Status shown while the view stays at the newest line as lines arrive.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.following"
+msgstr ""
+
+#. Abbreviation of Error, a log level, in a narrow column. Keep to 3 characters, uppercase.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.level-error"
+msgstr ""
+
+#. Abbreviation of Info, an informational log level, in a narrow column. Keep to 3 characters, uppercase.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.level-info"
+msgstr ""
+
+#. Abbreviation of Debug, the lowest log level, in a narrow column. Keep to 3 characters, uppercase.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.level-neutral"
+msgstr ""
+
+#. Log level for a step that succeeded, in a narrow column. Keep to 3 characters, uppercase.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.level-success"
+msgstr ""
+
+#. Abbreviation of Warning, a log level, in a narrow column. Keep to 3 characters, uppercase.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.level-warning"
+msgstr ""
+
+#. How many lines the log holds.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.line-count"
+msgstr ""
+
+#. Screen reader text while the log loads.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.loading"
+msgstr ""
+
+#. Which search match is current and how many there are, for example 3 of 12.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.match-count"
+msgstr ""
+
+#. Accessible name of the menu button that holds the log toolbar's extra actions.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.more-actions"
+msgstr ""
+
+#. Button that jumps to lines that arrived while the reader was looking at older ones, for example 12 new lines.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.new-lines"
+msgstr ""
+
+#. Status shown while the view stays where it is although new lines arrive.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.paused"
+msgstr ""
+
+#. Replaces a secret that the viewer hides in a line. Keep the square brackets.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.redacted"
+msgstr ""
+
+#. Button that reconnects a log stream that failed.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.retry"
+msgstr ""
+
+#. Accessible name of the box that searches the log lines.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.search"
+msgstr ""
+
+#. Announced to screen readers when new lines arrive, for example 3 new lines.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.summary-announcement"
+msgstr ""
+
+#. Toggle that decides whether copied lines start with their time.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.timestamps"
+msgstr ""
+
+#. Toggle that wraps long lines instead of scrolling sideways. Wrap is a verb.
+#. js-lingui-explicit-id
+#: src/components/log-viewer/log-viewer.messages.ts
+msgid "log-viewer.wrap"
+msgstr ""
+
 #. Button in the options list that unchecks every chosen option. Clear is a verb.
 #. js-lingui-explicit-id
 #: src/components/multi-select/multi-select.messages.ts
@@ -1183,6 +2095,42 @@ msgstr ""
 msgid "numeric-stepper.invalid-number"
 msgstr ""
 
+#. Accessible name of the compact bar that replaces the page header after the reader scrolls down.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.condensed-landmark"
+msgstr ""
+
+#. Accessible name of the menu button that holds the page header's extra actions.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.more-actions"
+msgstr ""
+
+#. Screen reader text for the chip that stands for badges that don't fit, for example 2 more.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.overflow-chip"
+msgstr ""
+
+#. Button that repeats a page load that failed.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.retry"
+msgstr ""
+
+#. Button that collapses an expanded page description.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.show-less"
+msgstr ""
+
+#. Button that expands a clipped page description to its full text.
+#. js-lingui-explicit-id
+#: src/components/page-header/page-header.messages.ts
+msgid "page-header.show-more"
+msgstr ""
+
 #. Shown when the last page has been reached and the total isn't known.
 #. js-lingui-explicit-id
 #: src/components/pagination/pagination.messages.ts
@@ -1309,10 +2257,166 @@ msgstr ""
 msgid "popover.retry-label"
 msgstr ""
 
+#. Status shown when usage is close to the limit the plan sets.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.approaching"
+msgstr ""
+
+#. Value read by screen readers for a job whose progress is not known.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.in-progress"
+msgstr ""
+
+#. Announced to screen readers when a job finishes. The placeholder is the job's name, for example SBOM export.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.job-done"
+msgstr ""
+
+#. Announced to screen readers when a job fails. The placeholder is the job's name, for example SBOM export.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.job-failed"
+msgstr ""
+
+#. Announced to screen readers when a job starts. The placeholder is the job's name, for example SBOM export.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.job-started"
+msgstr ""
+
+#. How far a job has got, for example 5 of 10. The placeholders are already formatted.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.job-value-text"
+msgstr ""
+
+#. How far a job has got, with a unit, for example 5 of 10 files. The placeholders are already formatted.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.job-value-text-unit"
+msgstr ""
+
+#. Announced to screen readers when usage crosses a warning level. The first placeholder is what is counted, for example Requests. The second is a whole number, for example 83.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.limit-percent-announcement"
+msgstr ""
+
+#. Announced to screen readers when usage reaches the limit. The placeholder is what is counted, for example Requests.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.limit-reached-announcement"
+msgstr ""
+
+#. Shown beside a usage count when the plan sets no cap on it.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.no-limit"
+msgstr ""
+
+#. Status shown when usage has reached the limit the plan sets.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.reached"
+msgstr ""
+
+#. Button that starts a job again after it failed.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.retry-label"
+msgstr ""
+
+#. Value read by screen readers for a job that failed and has no progress to report.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.spoken-failed"
+msgstr ""
+
+#. Value read by screen readers for a job that failed part way. The placeholder is the visible value, for example 5 of 10 files.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.spoken-failed-value"
+msgstr ""
+
+#. Value read by screen readers for a progress bar. The first placeholder is the visible value, for example 42 of 50 GB. The second is a whole number, for example 84.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.spoken-value"
+msgstr ""
+
+#. How much of a limit is used, for example 840 of 1,000. The placeholders are already formatted.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.value-text"
+msgstr ""
+
+#. How much of a limit is used, with a unit, for example 42 of 50 GB. The placeholders are already formatted.
+#. js-lingui-explicit-id
+#: src/components/progress-meter/progress-meter.messages.ts
+msgid "progress-meter.value-text-unit"
+msgstr ""
+
+#. Accessible name of a section's toggle when the section has no title text. The section is expanded.
+#. js-lingui-explicit-id
+#: src/components/section-header/section-header.messages.ts
+msgid "section-header.collapse"
+msgstr ""
+
+#. Accessible name of a section's toggle when the section has no title text. The section is collapsed.
+#. js-lingui-explicit-id
+#: src/components/section-header/section-header.messages.ts
+msgid "section-header.expand"
+msgstr ""
+
+#. Accessible name of the menu button that holds a section's extra actions.
+#. js-lingui-explicit-id
+#: src/components/section-header/section-header.messages.ts
+msgid "section-header.more-actions"
+msgstr ""
+
 #. Accessible name of a segment that shows a count, and its text when the control collapses into a menu, for example Quarantined, 12.
 #. js-lingui-explicit-id
 #: src/components/segmented-control/segmented-control.messages.ts
 msgid "segmented-control.label-with-count"
+msgstr ""
+
+#. Severity of an advisory, the highest level.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.critical"
+msgstr ""
+
+#. Severity of an advisory, the second highest level.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.high"
+msgstr ""
+
+#. Severity of an advisory, the lowest level. Short for information.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.info"
+msgstr ""
+
+#. Severity of an advisory, the second lowest level.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.low"
+msgstr ""
+
+#. Severity of an advisory, the middle level. Advisory sources call it moderate.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.moderate"
+msgstr ""
+
+#. Shown when an advisory has no severity or one kurra does not recognize.
+#. js-lingui-explicit-id
+#: src/components/severity-pill/severity-pill.messages.ts
+msgid "severity-pill.unknown"
 msgstr ""
 
 #. Accessible name of the top bar button that opens the menu with profile settings and sign out.
@@ -1451,6 +2555,102 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/shell/shell.messages.ts
 msgid "shell.tenant-heading"
+msgstr ""
+
+#. Announced to screen readers when a region finishes loading. The placeholder is the region's name, for example Registries.
+#. js-lingui-explicit-id
+#: src/components/skeleton/skeleton.messages.ts
+msgid "skeleton.loaded-announcement"
+msgstr ""
+
+#. Announced to screen readers when a table or list finishes loading. The first placeholder is the region's name, for example Registries. The number is how many rows loaded.
+#. js-lingui-explicit-id
+#: src/components/skeleton/skeleton.messages.ts
+msgid "skeleton.loaded-announcement-rows"
+msgstr ""
+
+#. Screen reader text for a fall in a count. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-down-count"
+msgstr ""
+
+#. Screen reader text for a fall in a statistic. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-down-percent"
+msgstr ""
+
+#. Screen reader text for a fall in a percentage, in percentage points. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-down-points"
+msgstr ""
+
+#. Screen reader text when a count didn't change. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-flat-count"
+msgstr ""
+
+#. Screen reader text when a statistic didn't change. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-flat-percent"
+msgstr ""
+
+#. Screen reader text when a percentage didn't change, in percentage points. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-flat-points"
+msgstr ""
+
+#. Screen reader text for a rise in a count. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-up-count"
+msgstr ""
+
+#. Screen reader text for a rise in a statistic. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-up-percent"
+msgstr ""
+
+#. Screen reader text for a rise in a percentage, in percentage points. The period is a comparison such as versus previous 7 days.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.delta-up-points"
+msgstr ""
+
+#. Shown in a statistic tile when its number failed to load.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.error"
+msgstr ""
+
+#. Completes Updated when a statistic was refreshed less than a minute ago. Lowercase because it follows Updated.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.just-now"
+msgstr ""
+
+#. Unit shown after a change in a percentage, for example +0.6 points.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.points-suffix"
+msgstr ""
+
+#. Button in a statistic tile that repeats a failed load.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.retry"
+msgstr ""
+
+#. How long ago a statistic was refreshed, for example Updated 4 minutes ago.
+#. js-lingui-explicit-id
+#: src/components/stat-tile/stat-tile.messages.ts
+msgid "stat-tile.updated"
 msgstr ""
 
 #. Shown beside a switch that is turned off. Short, because it sits next to the switch.
@@ -1651,6 +2851,18 @@ msgstr ""
 msgid "tag-input.status-text"
 msgstr ""
 
+#. Read by screen readers while a tag is loading.
+#. js-lingui-explicit-id
+#: src/components/tag/tag.messages.ts
+msgid "tag.loading-label"
+msgstr ""
+
+#. Accessible name of the button that takes a tag off a list or a filter. The placeholder is the tag's text, for example Remove npm. The button shows only an icon.
+#. js-lingui-explicit-id
+#: src/components/tag/tag.messages.ts
+msgid "tag.remove-label"
+msgstr ""
+
 #. Counter under a text box: characters typed so far, then the limit, for example 400 of 500 characters.
 #. js-lingui-explicit-id
 #: src/components/textarea/textarea.messages.ts
@@ -1667,6 +2879,120 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/textarea/textarea.messages.ts
 msgid "textarea.over-limit"
+msgstr ""
+
+#. Button that shows or hides the extra details of an event.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.details"
+msgstr ""
+
+#. Shown when there are no events to list.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.empty"
+msgstr ""
+
+#. One event in the activity timeline. The actor is a person or system, the verb is past tense, and the object is a package or credential name.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.tsx
+msgid "timeline.event"
+msgstr ""
+
+#. Accessible name of an event's details. Actor is a person or system, verb is past tense, and object is a package or credential.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.event-label"
+msgstr ""
+
+#. Accessible name of an event's details. Actor is a person or system, verb is past tense, object is a package or credential, and the last part is the decision.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.event-label-verdict"
+msgstr ""
+
+#. One event in the activity timeline. The first word names the kind of actor, a CI job's own identity, then its name. The verb is past tense and the object is a package or credential name.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.tsx
+msgid "timeline.event-workload"
+msgstr ""
+
+#. Age of an event that happened less than a minute ago.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.just-now"
+msgstr ""
+
+#. Button that loads the next older events.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.load-more"
+msgstr ""
+
+#. Screen reader text while the list of events loads.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.loading"
+msgstr ""
+
+#. Button that repeats a failed load of the events.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.retry"
+msgstr ""
+
+#. Heading above the events that happened today.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.today"
+msgstr ""
+
+#. A decision on a package version, read after the event description by screen readers.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.verdict-allowed"
+msgstr ""
+
+#. A decision on a package version, read after the event description by screen readers.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.verdict-blocked"
+msgstr ""
+
+#. A decision on a package version, read after the event description by screen readers.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.verdict-quarantined"
+msgstr ""
+
+#. Names the kind of actor when a CI job's own identity did something. A name follows it, for example Workload identity ci-deploy.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.workload-identity"
+msgstr ""
+
+#. Heading above the events that happened yesterday.
+#. js-lingui-explicit-id
+#: src/components/timeline/timeline.messages.ts
+msgid "timeline.yesterday"
+msgstr ""
+
+#. Shown in a notification when the button on another notification, such as Undo, fails.
+#. js-lingui-explicit-id
+#: src/components/toast/toast.messages.ts
+msgid "toast.action-failed"
+msgstr ""
+
+#. Accessible name of the button that closes a notification. The button shows only an icon.
+#. js-lingui-explicit-id
+#: src/components/toast/toast.messages.ts
+msgid "toast.dismiss-label"
+msgstr ""
+
+#. Accessible name of the area where short notifications appear.
+#. js-lingui-explicit-id
+#: src/components/toast/toast.messages.ts
+msgid "toast.region-label"
 msgstr ""
 
 #. Accessible name of the list of filters that are currently applied. Filter is a noun.
@@ -1739,6 +3065,42 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/components/tree-view/tree-view.messages.ts
 msgid "tree-view.retry-label"
+msgstr ""
+
+#. A decision about a package version: nothing stopped it. It does not mean the package is safe.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.allowed"
+msgstr ""
+
+#. A decision about a package version: kurra refuses to serve it.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.blocked"
+msgstr ""
+
+#. Read by screen readers where a package version has no decision to show. Sighted readers see a dash.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.empty-label"
+msgstr ""
+
+#. Read by screen readers while a decision is loading.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.loading-label"
+msgstr ""
+
+#. A decision about a package version: kurra holds it back.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.quarantined"
+msgstr ""
+
+#. Read by screen readers between the decision and the reason that follows it, for example Blocked: advisory GHSA-xxxx-xxxx-xxxx.
+#. js-lingui-explicit-id
+#: src/components/verdict-pill/verdict-pill.messages.ts
+msgid "verdict-pill.reason-separator"
 msgstr ""
 
 #. Button that returns to the previous step.

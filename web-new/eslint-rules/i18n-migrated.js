@@ -48,6 +48,10 @@ export const i18nMigrated = [
   "src/components/tree-view/**/*.{ts,tsx}",
   // feedback and status
   "src/components/{empty-state,first-run-empty,inline-alert,banner,toast,inline-validation,loading-indicator,skeleton,progress-meter,count-badge,verdict-pill,severity-pill,badge,tag,chip-scoped-label}/**/*.{ts,tsx}",
+  // display and layout components
+  "src/components/{page-header,section-header,card,avatar,description-list,stat-tile,ecosystem-tile,code-block,timeline,log-viewer,diff-view,chart-container,governance-review}/**/*.{ts,tsx}",
+  // screens
+  "src/app/screens/package-browser/**/*.{ts,tsx}",
   // basic form controls
   "src/components/{field,textarea,number-input,numeric-stepper,combobox,multi-select,checkbox,switch,tag-input,affix-input}/**/*.{ts,tsx}",
 ];
