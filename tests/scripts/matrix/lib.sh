@@ -8,7 +8,7 @@
 # PASS/FAIL line per check. Exits non-zero if any check failed.
 #
 # Reaching kurra: one throwaway holder container (kurra-matrix-ns-<run>)
-# runs socat, forwarding localhost:8080/8081/9000 to host.docker.internal.
+# runs socat, forwarding localhost:8080/9000 to host.docker.internal.
 # Client containers join its network namespace, so https://localhost:8080
 # validates against the dev-tls cert for real (no verification skipped)
 # and the S3 redirects kurra issues (localhost:9000) resolve too.
@@ -28,11 +28,9 @@ MX_STACK="${MX_STACK:-isolated}"
 MX_STATE="${MX_STATE:-${TMPDIR:-/tmp}/kurra-matrix}"
 if [ "$MX_STACK" = dev ]; then
   MX_HOST_API=8080
-  MX_HOST_OCI=8081
   MX_TOKEN_FILE="${MX_ROOT}/.dev-admin-token"
 else
   MX_HOST_API="${MX_PORT_API:-18080}"
-  MX_HOST_OCI="${MX_PORT_OCI:-18081}"
   MX_TOKEN_FILE="${MX_STATE}/admin-token"
 fi
 # Inside client containers kurra is always https://localhost:8080 (the
@@ -121,7 +119,6 @@ mx_init() {
   docker run -d --name "$MX_NS" --label "kurra-matrix=${MX_RUN}" \
     --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
       socat TCP-LISTEN:8080,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_API}"' &
-      socat TCP-LISTEN:8081,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_OCI}"' &
       socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
       wait' >/dev/null
   local i

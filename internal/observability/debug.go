@@ -6,9 +6,8 @@ import (
 )
 
 // NewDebugMux builds the handler for kurra's optional debug/metrics
-// listener — see internal/config.Config.MetricsAddr's doc comment, which
-// mirrors Config.OCIAddr's "optional second http.Server, off by default"
-// pattern. Serves Prometheus-format metrics at /metrics (nothing
+// listener — see internal/config.Config.MetricsAddr's doc comment: an
+// optional second http.Server, off by default. Serves Prometheus-format metrics at /metrics (nothing
 // registered there when providers.MetricsHandler is nil, i.e. metrics are
 // disabled — a request just 404s) and Go's stdlib pprof profiles under
 // /debug/pprof/*.

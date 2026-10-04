@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // fakeMetadataAdapter is a fakeAdapter that also implements
@@ -100,12 +100,12 @@ func TestGatewayFetchMetadataLive_NonMetadataAdapterErrors(t *testing.T) {
 
 func TestGatewayFetchMetadataLive_UsesConfiguredCredential(t *testing.T) {
 	gw := newTestGatewayForMetadata(t)
-	creds := newFakeCredentialStore()
-	creds.set("t1", "npm", "", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "npm-token"})
-	gw.Credentials = creds
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "npm-token"})
+	gw.UpstreamCredentials = creds
 
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm", body: `{"name":"left-pad"}`}}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
 	statusCode, body, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err != nil {
@@ -241,15 +241,17 @@ func TestGatewayFetchMetadataLive_NonOKNotCached(t *testing.T) {
 // tenancy isolation cache.storageKey already applies to cached artifacts.
 func TestGatewayFetchMetadataLive_TenantsDoNotShareCacheOrCredential(t *testing.T) {
 	gw := newTestGatewayForMetadata(t)
-	creds := newFakeCredentialStore()
-	creds.set("t1", "npm", "", credential.Resolved{Credential: credential.Credential{Scheme: "bearer"}, Secret: "t1-token"})
-	gw.Credentials = creds
+	creds := newFakeUpstreamCredentials()
+	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "t1-token"})
+	gw.UpstreamCredentials = creds
 
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm"}}
 	adapter.enqueue(registry.MetadataResult{StatusCode: http.StatusOK, Body: []byte("t1-body"), ETag: `"v1"`})
 	adapter.enqueue(registry.MetadataResult{StatusCode: http.StatusOK, Body: []byte("t2-body"), ETag: `"v1"`})
 
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad"}
+	// Each tenant's own mirror: t1's references a credential, t2's none.
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", RegistryID: "r1", UpstreamCredentialID: "c1"}
+	artT2 := registry.Artifact{Ecosystem: "npm", Name: "left-pad", RegistryID: "r1"}
 
 	_, body1, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err != nil {
@@ -262,7 +264,7 @@ func TestGatewayFetchMetadataLive_TenantsDoNotShareCacheOrCredential(t *testing.
 	// t2 has no configured credential and no cached ETag for this
 	// package, even though t1 just fetched it — must fetch anonymously
 	// and unconditionally, not inherit t1's state.
-	_, body2, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t2"}, art, adapter)
+	_, body2, _, err := gw.FetchMetadataLive(context.Background(), auth.Principal{TenantID: "t2"}, artT2, adapter)
 	if err != nil {
 		t.Fatalf("t2 fetch: %v", err)
 	}

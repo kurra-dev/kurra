@@ -49,10 +49,12 @@ A mirror takes `"kind":"mirror"` and an `"upstream_url"` (for example
 throwaway registry `deploy/docker-compose.dev.yml` starts). Pulls go through the
 cache; pushes are refused with `405` `UNSUPPORTED`.
 
-## Not yet moved to registry hostnames
+## Local dev stack
 
-`example/run.sh`, `tests/scripts/functional-docker.sh`, the functional
-conformance scripts and `cmd/devseed` still assume the older dev-stack flow (a
-`docker` upstream row on `localhost:8081`). That flow no longer routes Docker
-traffic, so they need the dev stack's registry listener and a hostname that the
-Docker daemon resolves to loopback before they work again.
+`make dev-up` starts the registry listener on `:8443` under
+`KURRA_REGISTRY_BASE_DOMAIN` (`kurra.test`) and `cmd/devseed` creates the Docker
+mirror registries `local-dev` (the throwaway registry the stack starts on
+`:5001`), `ghcr`, `quay` and `registry-k8s-io`, besides the default Docker Hub
+mirror every tenant gets. The Docker daemon has to resolve
+`<slug>.kurra.test` to the machine running the stack and trust the stack's
+certificate; the real-client matrix above does both in containers.

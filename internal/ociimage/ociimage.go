@@ -37,8 +37,8 @@ var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // digest — the only shape kurra's own storage/cache-key/filesystem-path
 // construction ever safely handles. A manifest/index descriptor's
 // "digest" field is attacker-controlled (it comes straight off an
-// upstream registry's response, or, for a hostname-routed OCI mirror,
-// potentially a tenant-hostile one — see internal/upstream), so this must
+// upstream registry's response, or, for a mirror registry,
+// potentially a tenant-hostile one — see internal/registries), so this must
 // be checked before the value is trusted for anything beyond opaque
 // storage/comparison.
 func ValidDigest(digest string) bool {
@@ -124,7 +124,7 @@ type HistoryEntry struct {
 // the upstream serving it was configured with. A single upstream (e.g.
 // ghcr.io) can serve both container images and Helm charts under
 // different repo paths on the same hostname, so the upstream/tenant's
-// static Ecosystem ("docker"/"helm" — see upstream.Upstream's doc) is
+// static Ecosystem ("docker"/"helm") is
 // only ever a routing/rate-limit/storage-partition label, never proof of
 // what a specific manifest's config blob actually contains. See
 // maybeRecordOCIConfigMetadata, the one place this decides anything.

@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
@@ -21,14 +20,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
-
-// failingCredentialStore stands in for a credential store whose lookup
-// fails (DB down, decrypt or KMS error).
-type failingCredentialStore struct{ *fakeCredentialStore }
-
-func (failingCredentialStore) GetCredential(ctx context.Context, tenantID, ecosystem, upstreamID string) (credential.Resolved, error) {
-	return credential.Resolved{}, errors.New("credential: decrypt: cipher: message authentication failed")
-}
 
 // failingUpstreamCredentials is an upstream credential store whose lookup
 // fails.
@@ -73,8 +64,6 @@ func serveMaven(deps Deps, upstreamURL, credentialID, path string) *httptest.Res
 // TestCredentialLookupError_FailsClosed covers that a configured credential
 // that can't be resolved fails the request with no upstream request.
 func TestCredentialLookupError_FailsClosed(t *testing.T) {
-	failing := failingCredentialStore{newFakeCredentialStore()}
-
 	t.Run("maven artifact", func(t *testing.T) {
 		srv, calls := countingUpstream(t)
 		rec := serveMaven(mavenCredentialDeps(srv.Client()), srv.URL, "cred1", "com/acme/lib/1.0/lib-1.0.jar")
@@ -110,12 +99,13 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 		adapter.Scheme = "http"
 		adapter.Client = srv.Client()
 		gw := cache.New(registry.NewManager(), nil)
-		gw.Credentials = failing
+		gw.UpstreamCredentials = failingUpstreamCredentials{}
 		deps := Deps{Gateway: gw}
 
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil))
 		withTestPrincipal(c)
+		c.Set(ociMirrorContextKey, ociMirror{upstreamID: "up1", registryID: "up1", credentialID: "cred1", ecosystem: "docker"})
 		ociProxyGetAuthenticated(c, deps, adapter, "docker", "up1", "library/alpine", "manifests/latest")
 		c.Writer.WriteHeaderNow()
 		assertCredentialFailure(t, rec, calls)

@@ -17,9 +17,8 @@ answers `404` for a registry hostname.
 
 Hosted Helm registries are served by the same listener and dispatch (their
 charts are OCI artifacts in the same engine), with the Helm permissions and
-rules described in [docs/helm](../helm/README.md). Helm mirrors created through
-the older upstreams API still use the per-upstream hostname routing
-(`api.NewHostRouter`).
+rules described in [docs/helm](../helm/README.md), and so are Helm OCI
+mirrors.
 
 **In this folder:** [flows.md](flows.md) · [data-model.md](data-model.md)
 · [api.md](api.md) · [auth.md](auth.md).
@@ -354,9 +353,8 @@ credential budget or a setting.
   [Namespace and trust](#namespace-and-trust)).
 - Garbage collection has no dry run: it deletes what it finds on each run.
 - The `/v2/_catalog` listing is not served.
-- Per-upstream IP allowlists and token scopes, and SBOM generation's use of the
-  mirror's upstream credential, still key on the older upstream rows: they do
-  not apply to Docker mirror registries yet.
+- SBOM generation fetches layers of a mirror anonymously: it does not use the
+  mirror's upstream credential yet.
 - The shared anonymous budget is keyed by upstream host, not by egress address:
   a deployment with several egress addresses shares one record across them.
 - A tag `HEAD` on a mirror is a conditional `GET` of the manifest upstream, not

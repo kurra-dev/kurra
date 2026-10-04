@@ -72,9 +72,8 @@ repositories that hold the digest are unaffected:
 A mirror's cache entries and its catalog and image-metadata rows are keyed by
 the mirror registry's id. The `upstream_id` columns of `cached_artifacts`,
 `oci_image_tags`, `oci_manifest_entries`, `oci_image_config_history` and
-`oci_helm_chart_metadata` hold that id for a Docker mirror (and the id of an
-upstream row for a Helm mirror), so they carry no foreign key to
-`oci_upstreams`. Cache entries are stored under
+`oci_helm_chart_metadata` hold that id for a Docker or Helm OCI mirror, and
+carry no foreign key to it. Cache entries are stored under
 `registry.Artifact{Ecosystem:"docker", UpstreamID:<registry id>,
 RegistryID:<registry id>, Name:<repository>,
 Path:"manifests/"+digest or "blobs/"+digest}.CacheKey()`, which names the id
@@ -89,7 +88,7 @@ short-lived, best-effort cache of Docker Hub's own signal. A mirror registry
 with an upstream credential is keyed by
 `"dockerhub-quota:credential:" + credentialID`; one without by
 `"dockerhub-quota:anonymous:" + upstreamHost`, shared across tenants, because
-the anonymous limit is per egress address. Anything else (Helm upstream rows)
+the anonymous limit is per egress address. Anything else
 keeps `"dockerhub-quota:" + tenantID + ":" + upstreamHost`. A lookup failure
 fails open. The upstream rate-limit bucket follows the same split: per
 `upstreamHost#credentialID` for a credentialed mirror, per upstream host
@@ -111,5 +110,4 @@ it in any registry of the tenant, because a purge deletes the row).
 
 Removing a registry hides it; purging it deletes everything under
 `<registry id>/` in the tenant's bucket and, through the registry purge hook,
-every `oci_*` row of the registry. The rows of the older `oci_upstreams` table
-and its hostname claims remain for Helm.
+every `oci_*` row of the registry.

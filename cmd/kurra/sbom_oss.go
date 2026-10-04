@@ -16,7 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/ociimage"
-	"github.com/kurra-dev/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // newSBOMExtension is nil in the OSS build — automatic SBOM generation is
@@ -28,7 +28,7 @@ func newSBOMExtension(
 	jobqueuePool *pgxpool.Pool,
 	gateway *cache.Gateway,
 	ociImages ociimage.Store,
-	upstreams upstream.Store,
+	registryStore registries.Store,
 	entitlementChecker entitlement.Checker,
 	tp trace.TracerProvider,
 	logger *slog.Logger,

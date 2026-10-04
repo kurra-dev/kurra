@@ -24,9 +24,6 @@ Docker registries are created and managed with the registries API, under
 | `GET`/`DELETE` | `/ever-hosted?ecosystem=docker[&name=&confirm=]` | `registries:admin`. Lists the repositories ever pushed to a hosted registry of the tenant, or releases one: `409` while a manifest of it remains unless `confirm=true`. Not license gated. |
 | `POST` | `/upstream-credentials` | A shared upstream credential a mirror references; secrets are never returned. |
 
-`POST /upstreams` no longer creates Docker mirrors (`422`); it remains for Helm
-([docs/helm](../helm/api.md)).
-
 ## Wire protocol (`Host` = `<slug>.<registry base domain>`)
 
 Served at the root of the registry's host, for both kinds unless noted:

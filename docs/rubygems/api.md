@@ -60,9 +60,10 @@ version it named (`hosted.publish`, `hosted.delete`, `hosted.refused`).
 
 Registries: `/api/v1/tenants/{tenantID}/registries` with
 `{"ecosystem":"rubygems","kind":"hosted"|"mirror","slug":"..."}`. Outbound
-credentials: `/api/v1/tenants/{tenantID}/credentials` with
-`{"ecosystem":"rubygems","scheme":"raw","secret":"<token>"}`: see
-`internal/credential`. Purging a removed registry deletes its gem rows and its
+credentials: a shared upstream credential,
+`/api/v1/tenants/{tenantID}/upstream-credentials` with
+`{"name":"...","scheme":"raw","secret":"<token>"}`, that a mirror references by
+`upstream_credential_id`: see `internal/upstreamcred`. Purging a removed registry deletes its gem rows and its
 content under the registry's storage prefix; the tombstones stay.
 
 Removing, restoring and purging hosted content are admin routes under

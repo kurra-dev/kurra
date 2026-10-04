@@ -18,8 +18,8 @@ follow-through.
 
 Each of PyPI/Maven/NuGet/Cargo/Go modules/Terraform (modules)/Composer/RPM/RubyGems also has
 a **"Publish flow"** section — a tenant using kurra as the *origin* for
-its own artifacts, not just a mirror. That's an enterprise-only
-capability (`entitlement.FeaturePrivateRegistry`), so it needs
+its own artifacts, not just a mirror. That needs a license with the
+hosted-registry feature (`entitlement.FeatureHostedRegistry`), so it needs
 `make dev-up-ee` running instead of the plain `make dev-up` above (see
 "Prerequisites" below) — the scripted equivalents are a separate
 aggregate for the same reason: `make test-functional-publish` (or
@@ -99,8 +99,8 @@ make db-reset
 ```
 
 For a "Publish flow" section specifically, use `make dev-up-ee` instead
-of `make run`/`make dev-up` — it needs the enterprise build and a
-license with `private_registry` in its feature set, which `dev-up-ee`
+of `make run`/`make dev-up` — it needs the enterprise build (the license
+checker) and a license with `hosted_registry` in its feature set, which `dev-up-ee`
 mints locally (see `make/Makefile.enterprise.mk`'s `license-generate`
 target). It runs the same `cmd/devseed` fixture-seeding as `make dev-up`
 on the same `https://localhost:8080`, so nothing else below changes.

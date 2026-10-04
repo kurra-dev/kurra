@@ -63,7 +63,7 @@ RUN apk upgrade --no-cache
 # reads no path it doesn't already need world-readable access to
 # (KURRA_TLS_CERT_FILE/KEY_FILE, KURRA_LICENSE_FILE — always bind-
 # mounted read-only), and binds only unprivileged ports (:8080, and
-# optionally :8081/:9090 via KURRA_OCI_ADDR/KURRA_METRICS_ADDR) — so
+# optionally :8443/:9090 via KURRA_REGISTRY_LISTEN_ADDR/KURRA_METRICS_ADDR) — so
 # there's no reason to run as root. A fixed uid/gid (not
 # --system-generated) so a Kubernetes securityContext can pin
 # runAsUser/runAsGroup to the same value the image already uses,

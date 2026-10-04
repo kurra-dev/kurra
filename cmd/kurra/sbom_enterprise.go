@@ -21,7 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/ociimage"
-	"github.com/kurra-dev/kurra/internal/upstream"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // newSBOMExtension wires up automatic SBOM generation for docker/helm
@@ -47,7 +47,7 @@ func newSBOMExtension(
 	jobqueuePool *pgxpool.Pool,
 	gateway *cache.Gateway,
 	ociImages ociimage.Store,
-	upstreams upstream.Store,
+	registryStore registries.Store,
 	entitlementChecker entitlement.Checker,
 	tp trace.TracerProvider,
 	logger *slog.Logger,
@@ -56,11 +56,11 @@ func newSBOMExtension(
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sbom.Worker{
-		Store:     store,
-		OCIImages: ociImages,
-		Upstreams: upstreams,
-		Gateway:   gateway,
-		Tracer:    tp.Tracer("kurra/sbom"),
+		Store:      store,
+		OCIImages:  ociImages,
+		Registries: registryStore,
+		Gateway:    gateway,
+		Tracer:     tp.Tracer("kurra/sbom"),
 	})
 
 	client, err := jobqueue.New(jobqueuePool, workers, nil, tp, logger, &sbom.ErrorHandler{Store: store})

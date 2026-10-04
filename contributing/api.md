@@ -41,11 +41,11 @@ body, query parameter — is `snake_case`. This is non-negotiable and applies
 uniformly in both directions; a request/response pair that disagrees on
 casing is a bug, not a style choice.
 
-This holds for request DTOs (`createTenantRequest`, `createUpstreamRequest`,
-etc. in `admin.go` all use explicit `json:"..."` tags) and, as of the
-2026-09-07 migration, for responses too: domain types like
-`tenancy.Tenant`, `auth.Token`, `usage.Counters`, `upstream.Upstream`, and
-`credential.Credential` all carry `json:"snake_case"` tags on every
+This holds for request DTOs (`createTenantRequest`,
+`createUpstreamCredentialRequest`, etc. all use explicit `json:"..."` tags)
+and for responses too: domain types like
+`tenancy.Tenant`, `auth.Token`, `usage.Counters`, `registries.Registry`, and
+`upstreamcred.Credential` all carry `json:"snake_case"` tags on every
 exported field, so `c.JSON(200, token)` serializes as
 `{"id":"...","tenant_id":"...","created_at":"..."}`, not Go's PascalCase
 default. Every other type that ever crosses `c.JSON` — across
@@ -53,23 +53,22 @@ default. Every other type that ever crosses `c.JSON` — across
 rule: tags directly on the domain struct in the common case, or on a
 dedicated response type in `internal/api` only when the wire shape must
 genuinely diverge from the domain type (a field to omit, rename, or
-compute) rather than as a default. `credential.Credential` vs
-`credential.Resolved` is the existing precedent for "wire-safe type
+compute) rather than as a default. `upstreamcred.Credential` vs
+`upstreamcred.Resolved` is the existing precedent for "wire-safe type
 without the sensitive field" — that separation is correct and should be
 kept, just with tags added.
 
 ## 2. URL structure
 
 - Resources are plural nouns: `/tenants`, `/tokens`,
-  `/upstreams`, `/credentials`. No verbs in a path (`/tokens/revoke` is
-  wrong; `DELETE /tokens/:token_id` is right).
+  `/registries`, `/upstream-credentials`. No verbs in a path
+  (`/tokens/revoke` is wrong; `DELETE /tokens/:token_id` is right).
 - Nest only to express real ownership, and stop at one level of nesting
   past the admin group's own `/tenants/:tenant_id` /
-  `/organizations/:org_id`: `/tenants/:tenant_id/upstreams`, not
-  `/tenants/:tenant_id/upstreams/:upstream_id/credentials` — a credential
-  belongs to a tenant (optionally scoped to an upstream via a body field,
-  as `createCredentialRequest.upstream_id` already does), not to the
-  upstream's own path.
+  `/organizations/:org_id`: `/tenants/:tenant_id/registries`, not
+  `/tenants/:tenant_id/registries/:registry_id/credentials` — a credential
+  belongs to a tenant (a mirror references it through a body field,
+  `upstream_credential_id`), not to the registry's own path.
 - A tenant-owned singleton with no natural collection uses a singular,
   unindexed path with `GET`/`PUT`/`DELETE` — `bucket.go`'s
   `/tenants/:tenant_id/bucket` is the model to copy for any future
@@ -220,15 +219,15 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   `created`, or `created_ts`), RFC 3339, UTC, e.g.
   `"2026-09-01T12:00:00Z"`. Go's default `time.Time` JSON marshaling
   already produces this — just make sure the field has the right tag.
-- **Secrets are write-only.** A field like `credential.Resolved`'s
+- **Secrets are write-only.** A field like `upstreamcred.Resolved`'s
   decrypted secret is accepted on create/update requests and never
-  appears in any response, ever — `credential.Credential` already omits it
+  appears in any response, ever — `upstreamcred.Credential` already omits it
   by having a separate type; keep that pattern for any future
   secret-bearing resource rather than a same-type field with
   `json:"-"` that's easy to accidentally reverse.
 - **Enums** are lowercase `snake_case` strings on the wire
   (`"read_only"`, `"security_manager"`, `"bearer"`) — not the Go constant
-  name, not an integer. `tenancy.Role`/`createCredentialRequest.Scheme`
+  name, not an integer. `tenancy.Role`/`createUpstreamCredentialRequest.Scheme`
   already do this correctly; keep it the default for any new enum-shaped
   field.
   **Exception:** a permission key (`GET /permissions`, and the
@@ -266,7 +265,7 @@ value is additive and doesn't need a version bump.
 ## 9. Pagination and filtering (for the next list endpoint)
 
 No endpoint needs this yet — every list today is naturally small
-(a tenant's own upstreams/credentials). The first one that doesn't stay
+(a tenant's own registries/credentials). The first one that doesn't stay
 small (`GET .../usage` growing per-day rows, for instance) adopts this
 shape rather than inventing its own:
 

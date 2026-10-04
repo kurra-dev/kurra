@@ -7,7 +7,7 @@
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
 # The shared dev stack is never touched; only its rustfs (:9000) is reused
-# as blob storage. Ports: API/TLS 18080, Helm OCI 18081, registry hostnames 18443
+# as blob storage. Ports: API/TLS 18080, registry hostnames 18443
 # (<slug>.kurra.test: Terraform, Docker and Helm OCI). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
 # publish limits (and the OCI blob, Helm chart, RPM and apt upload limits) are 1 MiB so the oversize checks need only a 2 MiB body.
 # The per-tenant request rate limit is raised: the OCI conformance suite sends
@@ -27,7 +27,6 @@ PG="kurra-matrix-pg"
 APP="kurra-matrix-kurra"
 REG="kurra-matrix-registry"
 API_PORT="${MX_PORT_API:-18080}"
-OCI_PORT="${MX_PORT_OCI:-18081}"
 REG_PORT="${MX_PORT_REGISTRY:-15001}"
 # The registry listener: hostname-addressed registries (Terraform) are served
 # at <slug>.kurra.test on this port, over TLS with a throwaway wildcard
@@ -103,10 +102,10 @@ up() {
   # Same settings as deploy/docker-compose.dev.yml's kurra-ee service.
   docker run -d --name "$APP" --network "$NET" --label kurra-matrix=stack \
     --add-host host.docker.internal:host-gateway \
-    -p "${API_PORT}:8080" -p "${OCI_PORT}:8081" -p "${HOSTREG_PORT}:8443" \
+    -p "${API_PORT}:8080" -p "${HOSTREG_PORT}:8443" \
     -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${MX_STATE}/license:/dev-license/license:ro" \
     -v "${MX_STATE}/registry-tls:/registry-certs:ro" \
-    -e KURRA_ADDR=:8080 -e KURRA_OCI_ADDR=:8081 \
+    -e KURRA_ADDR=:8080 \
     -e "KURRA_REGISTRY_BASE_DOMAIN=${HOSTREG_DOMAIN}" -e KURRA_REGISTRY_LISTEN_ADDR=:8443 \
     -e KURRA_REGISTRY_TLS_CERT_FILE=/registry-certs/cert.pem -e KURRA_REGISTRY_TLS_KEY_FILE=/registry-certs/key.pem \
     -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
@@ -164,7 +163,7 @@ up() {
   docker tag hello-world:latest "localhost:${REG_PORT}/library/hello-world:latest"
   docker push -q "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
   docker rmi "localhost:${REG_PORT}/library/hello-world:latest" >/dev/null
-  echo "matrix stack up: https://localhost:${API_PORT} (oci :${OCI_PORT}, registry hostnames :${HOSTREG_PORT})"
+  echo "matrix stack up: https://localhost:${API_PORT} (registry hostnames :${HOSTREG_PORT})"
 }
 
 down() {

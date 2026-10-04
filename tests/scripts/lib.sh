@@ -16,7 +16,6 @@ set -euo pipefail
 
 export KURRA_TOKEN="${KURRA_TOKEN:-$(cat "$(git rev-parse --show-toplevel)/.dev-admin-token" 2>/dev/null || true)}"
 export KURRA_BASE_URL="${KURRA_BASE_URL:-https://localhost:8080}"
-export KURRA_OCI_URL="${KURRA_OCI_URL:-http://localhost:8081}"
 
 repo_root() {
   git rev-parse --show-toplevel

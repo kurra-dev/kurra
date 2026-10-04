@@ -347,10 +347,6 @@ helm install web upstream/web
   checked and a `warning` when they were cached without a check. The console and
   the artifact lists do not show it.
 
-A mirror created through the older upstreams API (`POST /upstreams`,
-`"ecosystem": "helm"`) is routed by the `Host` of its upstream row and is
-not a registry; the registries model is the way to create one.
-
 ## Missing features / known gaps
 
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an

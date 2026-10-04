@@ -42,7 +42,7 @@ var notAvailableAttestations = notAvailable{Status: "not_available", Reason: "no
 // consistent with but doesn't import to avoid pulling every adapter
 // package into this one just for a display string). docker/helm/apt/
 // composer/rpm aren't here: each tenant points those at its own
-// configured upstream host (RegistryOCIMirrors/Upstreams), so there's no
+// mirror registry's upstream host, so there's no
 // single registry name to give. terraform isn't here either — its own sub-case
 // messaging in terraformAttestationStatus already explains itself.
 var registryDisplayName = map[string]string{
@@ -158,8 +158,8 @@ type artifactSummary struct {
 	LastAccessedAt time.Time `json:"last_accessed_at"`
 	DownloadCount  int64     `json:"download_count"`
 	// Upstream is where the artifact was fetched from; omitted when
-	// unknown (an ecosystem with no fixed upstream, or a since-deleted
-	// upstream row). See artifactUpstream.
+	// unknown (an ecosystem with no fixed upstream, or a since-removed
+	// mirror registry). See artifactUpstream.
 	Upstream *artifactUpstream `json:"upstream,omitempty"`
 } //@name ArtifactSummary
 

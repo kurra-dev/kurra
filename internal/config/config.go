@@ -40,19 +40,6 @@ type Config struct {
 	BootstrapTokenFile string
 	BootstrapTokenTTL  time.Duration
 
-	// OCIAddr, if set, starts a second, TLS-independent listener serving
-	// only the Helm OCI distribution-spec API (api.NewHostRouter with no
-	// non-OCI fallback) — always plain HTTP, regardless of
-	// TLSCertFile/TLSKeyFile. Local-dev-only scaffolding: NewHostRouter
-	// dispatches purely on the Host header with the port stripped, so a
-	// tenant's Helm upstream and kurra's own general API can never share
-	// one hostname on one listener; local dev has only "localhost" to
-	// work with, so `helm registry login` needs this second port.
-	// Docker registries do not use it: they are served on their registry
-	// hostnames by the registry listener (RegistryListenAddr).
-	// Empty (the default) disables it entirely.
-	OCIAddr string
-
 	// URLSigningKey authenticates upstream URLs kurra embeds into its
 	// own rewritten routes (currently just Terraform's archive routes) as
 	// its own, so a client can't substitute an arbitrary URL — see
@@ -431,20 +418,20 @@ type Config struct {
 	// consulted when TracingEnabled is true.
 	TraceSampleRatio float64
 
-	// MetricsAddr, if set, starts a third listener (mirroring OCIAddr's
-	// pattern exactly — its own http.Server, off by default) serving
+	// MetricsAddr, if set, starts a further listener (its own http.Server,
+	// off by default) serving
 	// Prometheus-format metrics at /metrics and Go's stdlib pprof profiles
 	// at /debug/pprof/* — see internal/observability.NewDebugMux. Both
 	// leak internal operational detail the way /healthz's minimal
 	// {"status":"ok"} deliberately doesn't, and neither is authenticated,
-	// so this is deliberately a separate address from Addr/OCIAddr — bind
+	// so this is deliberately a separate address from Addr — bind
 	// it to a private/internal-only interface, not a publicly reachable
 	// one. Empty (the default) disables both entirely; every existing
 	// deployment is unaffected.
 	MetricsAddr string
 
-	// RiverUIAddr, if set, starts a fourth listener (same off-by-default,
-	// dedicated-http.Server pattern as OCIAddr/MetricsAddr) serving
+	// RiverUIAddr, if set, starts a further listener (same off-by-default,
+	// dedicated-http.Server pattern as MetricsAddr) serving
 	// riverui — https://github.com/riverqueue/riverui — unauthenticated,
 	// over internal/jobqueue's River-backed job queue. Local-dev/testing
 	// scaffolding only: unlike MetricsAddr (which at least only leaks
@@ -543,11 +530,9 @@ const (
 	DefaultHelmMaxChartBytes int64 = 100 << 20
 )
 
-// OCI (Docker/Helm) upstreams are no longer operator-configured here — a
-// SaaS customer defines their own, per-tenant, via the admin API and
-// internal/upstream's database-backed store, dispatched by hostname (see
-// internal/api's NewHostRouter). What used to be KURRA_OCI_MIRRORS is
-// superseded by that; see the architecture doc.
+// OCI (Docker/Helm) mirrors are not operator-configured here — a tenant
+// defines its own via the registries admin API, dispatched by hostname (see
+// internal/api's NewOCIHostHandler); see the architecture doc.
 
 // Load reads configuration from environment variables, applying defaults
 // suitable for local development.
@@ -558,7 +543,6 @@ func Load() Config {
 		DatabaseURL:   getEnv("KURRA_DATABASE_URL", "postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable"),
 		TLSCertFile:   getEnv("KURRA_TLS_CERT_FILE", ""),
 		TLSKeyFile:    getEnv("KURRA_TLS_KEY_FILE", ""),
-		OCIAddr:       getEnv("KURRA_OCI_ADDR", ""),
 		URLSigningKey: getEnv("KURRA_URL_SIGNING_KEY", ""),
 		// Defaults mirror internal/cache's own
 		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate

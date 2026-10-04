@@ -20,7 +20,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
-	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/ociimage"
@@ -37,7 +36,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
-	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -310,10 +308,10 @@ type OrgAccessChecker interface {
 }
 
 // UpstreamAccessChecker optionally restricts which principal/source IP
-// combinations may reach a tenant-configured upstream, beyond ordinary
+// combinations may reach a mirror registry, beyond ordinary
 // tenant-role gating — see Deps.UpstreamAccess's doc. nil (the OSS
-// default) means every request that already passed RequireHostTenant is
-// allowed, unchanged from today.
+// default) means every request that already passed the tenant check is
+// allowed.
 type UpstreamAccessChecker interface {
 	Allowed(ctx context.Context, upstreamID string, principal auth.Principal, remoteIP net.IP) (bool, error)
 }
@@ -380,11 +378,8 @@ type Deps struct {
 	Tokens             auth.TokenStore
 	Tenancy            tenancy.Store
 	Org                org.Store
-	Upstreams          upstream.Store
-	Credentials        credential.Store
 	// UpstreamCredentials is the named, encrypted credential object
-	// mirror registries reference (internal/upstreamcred), as opposed to
-	// Credentials above, the per-ecosystem credential.
+	// mirror registries reference (internal/upstreamcred).
 	UpstreamCredentials upstreamcred.Store
 	// Registries backs the registries admin API (internal/registries).
 	// Nil leaves those routes unable to serve; cmd/kurra always wires it.
@@ -894,11 +889,10 @@ func NewRouter(deps Deps) http.Handler {
 	// registerRPMRoutes.
 	registerRPMRoutes(engine, deps)
 
-	// Docker/OCI + Helm are NOT here — see oci.go's NewHostRouter doc
-	// comment. Real OCI clients only ever address "<host>/v2/..." with no
-	// path prefix, so tenant-configured upstreams are dispatched by Host
-	// header ahead of this engine (wired up in cmd/kurra/main.go), not
-	// a route on it.
+	// Docker/OCI + Helm OCI are NOT here — see oci_host.go's
+	// NewOCIHostHandler doc comment. Real OCI clients only ever address
+	// "<host>/v2/..." with no path prefix, so their registries are served
+	// by the registry hostname listener, not a route on this engine.
 
 	// Terraform (providers + modules) is served per registry hostname by
 	// NewTerraformHostHandler, not on this engine: discovery is fixed at
@@ -1060,21 +1054,9 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/settings", RequireAdminPermission(rbac.PermissionSettingsRead), getTenantSettingsHandler(deps))
 	tenants.PUT("/settings", RequireAdminPermission(rbac.PermissionSettingsWrite), putTenantSettingsHandler(deps))
 
-	// Tenant-configured OCI upstreams — CRUD only; dispatch is
-	// hostname-based via NewHostRouter, not a route on this engine.
-	tenants.POST("/upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createUpstreamHandler(deps))
-	tenants.GET("/upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listUpstreamsHandler(deps))
-	tenants.DELETE("/upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteUpstreamHandler(deps))
-
-	// Tenant-configured upstream credentials — outbound auth kurra
-	// attaches to a fetch instead of always going anonymous. See
-	// internal/credential and the architecture doc.
-	tenants.POST("/credentials", RequireAdminPermission(rbac.PermissionCredentialsWrite), createCredentialHandler(deps))
-	tenants.GET("/credentials", RequireAdminPermission(rbac.PermissionCredentialsRead), listCredentialsHandler(deps))
-	tenants.DELETE("/credentials/:credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), deleteCredentialHandler(deps))
-
-	// Named upstream credentials that mirror registries reference — see
-	// internal/upstreamcred. Same permissions as /credentials above.
+	// Named upstream credentials that mirror registries reference — outbound
+	// auth kurra attaches to a fetch instead of always going anonymous. See
+	// internal/upstreamcred.
 	tenants.POST("/upstream-credentials", RequireAdminPermission(rbac.PermissionCredentialsWrite), createUpstreamCredentialHandler(deps))
 	tenants.GET("/upstream-credentials", RequireAdminPermission(rbac.PermissionCredentialsRead), listUpstreamCredentialsHandler(deps))
 	tenants.GET("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsRead), getUpstreamCredentialHandler(deps))

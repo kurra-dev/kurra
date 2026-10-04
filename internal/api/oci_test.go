@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +20,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/netguard"
-	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -30,7 +28,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/tenancy"
-	"github.com/kurra-dev/kurra/internal/upstream"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -171,11 +168,11 @@ func serveOCIMirrorOf(t *testing.T, upstreamURL string, req *http.Request) *http
 	SetAllowPrivateUpstreams(true)
 	t.Cleanup(func() { SetAllowPrivateUpstreams(false) })
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamURL, "http://")}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamURL, "http://")}
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
 	rec := httptest.NewRecorder()
-	ociTestHostRouter(deps).ServeHTTP(rec, req)
+	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -325,10 +322,10 @@ func TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed(t *testin
 	defer upstreamSrv.Close()
 
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{
 		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	for _, path := range []string{"/v2/library/alpine/manifests/latest", "/v2/library/alpine/tags/list"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -346,7 +343,7 @@ func TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed(t *testin
 	}
 }
 
-// --- NewHostRouter (hostname dispatch) + full handler ---------------------
+// --- OCI host handler (hostname dispatch) + full handler ------------------
 
 // fakeOCITokenStore accepts exactly one plaintext token and resolves it to
 // a fixed principal; anything else fails verification.
@@ -448,123 +445,29 @@ func stubOCIAdapterFactory(t *testing.T, a registry.Adapter) {
 	t.Cleanup(func() { ociAdapterFactory = orig })
 }
 
-// fakeUpstreamStore is an in-memory upstream.Store, keyed by hostname.
-type fakeUpstreamStore struct {
-	byHostname map[string]upstream.Upstream
-	nextID     int
+// ociTestUpstream is a mirror the OCI tests serve on a hostname.
+type ociTestUpstream struct {
+	ID           string
+	TenantID     string
+	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
+	Ecosystem    string // "docker" or "helm"
 }
 
-func newFakeUpstreamStore() *fakeUpstreamStore {
-	return &fakeUpstreamStore{byHostname: make(map[string]upstream.Upstream)}
+// ociTestMirrors holds the mirrors the OCI tests serve, keyed by hostname.
+type ociTestMirrors struct {
+	byHostname map[string]ociTestUpstream
 }
 
-func (f *fakeUpstreamStore) CreateUpstream(ctx context.Context, tenantID, name, hostname, upstreamHost, ecosystem string) (upstream.Upstream, error) {
-	f.nextID++
-	u := upstream.Upstream{
-		ID: fmt.Sprintf("u%d", f.nextID), TenantID: tenantID, Name: name, Hostname: hostname,
-		UpstreamHost: upstreamHost, Ecosystem: ecosystem,
-		// Strictly increasing, distinct per row — same reasoning as
-		// internal/catalog/postgres tests seeding CachedAt: keyset
-		// pagination's ORDER BY needs a real, non-tied sequence, which
-		// time.Now() can't guarantee across a fast creation loop.
-		CreatedAt: time.Unix(int64(f.nextID), 0),
-	}
-	f.byHostname[hostname] = u
-	return u, nil
+func newOCITestMirrors() *ociTestMirrors {
+	return &ociTestMirrors{byHostname: make(map[string]ociTestUpstream)}
 }
 
-func (f *fakeUpstreamStore) GetUpstreamByHostname(ctx context.Context, hostname string) (upstream.Upstream, error) {
-	u, ok := f.byHostname[hostname]
-	if !ok {
-		return upstream.Upstream{}, upstream.ErrNotFound
-	}
-	return u, nil
-}
-
-func (f *fakeUpstreamStore) GetUpstream(ctx context.Context, tenantID, id string) (upstream.Upstream, error) {
-	for _, u := range f.byHostname {
-		if u.ID == id && u.TenantID == tenantID {
-			return u, nil
-		}
-	}
-	return upstream.Upstream{}, upstream.ErrNotFound
-}
-
-// ListUpstreams keyset-paginates by (created_at, id) — the in-memory
-// mirror of upstream/postgres.Store.ListUpstreams's real query, so a
-// handler test exercising pagination against this fake gets the same
-// contract it'd get against Postgres.
-func (f *fakeUpstreamStore) ListUpstreams(ctx context.Context, tenantID string, filter upstream.ListFilter) (upstream.UpstreamPage, error) {
-	var all []upstream.Upstream
-	for _, u := range f.byHostname {
-		if u.TenantID == tenantID {
-			all = append(all, u)
-		}
-	}
-	sort.Slice(all, func(i, j int) bool {
-		if !all[i].CreatedAt.Equal(all[j].CreatedAt) {
-			return all[i].CreatedAt.Before(all[j].CreatedAt)
-		}
-		return all[i].ID < all[j].ID
-	})
-
-	if filter.Cursor != "" {
-		fields, err := pagination.Decode(filter.Cursor, 2)
-		if err != nil {
-			return upstream.UpstreamPage{}, err
-		}
-		createdAt, err := time.Parse(time.RFC3339Nano, fields[0])
-		if err != nil {
-			return upstream.UpstreamPage{}, pagination.ErrInvalidCursor
-		}
-		id := fields[1]
-		idx := 0
-		for idx < len(all) && (all[idx].CreatedAt.Before(createdAt) ||
-			(all[idx].CreatedAt.Equal(createdAt) && all[idx].ID <= id)) {
-			idx++
-		}
-		all = all[idx:]
-	}
-
-	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
-	hasMore := len(all) > limit
-	if hasMore {
-		all = all[:limit]
-	}
-	page := upstream.UpstreamPage{Records: all, HasMore: hasMore}
-	if hasMore {
-		last := all[len(all)-1]
-		page.NextCursor = pagination.Encode(last.CreatedAt.Format(time.RFC3339Nano), last.ID)
-	}
-	return page, nil
-}
-
-func (f *fakeUpstreamStore) CountUpstreams(ctx context.Context, tenantID string) (int, error) {
-	n := 0
-	for _, u := range f.byHostname {
-		if u.TenantID == tenantID {
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (f *fakeUpstreamStore) DeleteUpstream(ctx context.Context, tenantID, id string) error {
-	for hostname, u := range f.byHostname {
-		if u.ID == id && u.TenantID == tenantID {
-			delete(f.byHostname, hostname)
-			return nil
-		}
-	}
-	return upstream.ErrNotFound
-}
-
-func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore) {
+func newOCITestDeps(t *testing.T) (Deps, *ociTestMirrors, *fakeOCIUsageStore) {
 	t.Helper()
 	store := memstore.New()
 	reg := registry.NewManager()
 	usageStore := &fakeOCIUsageStore{}
-	upstreams := newFakeUpstreamStore()
+	upstreams := newOCITestMirrors()
 
 	deps := Deps{
 		Registry: reg,
@@ -574,7 +477,6 @@ func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore)
 			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
-		Upstreams:            upstreams,
 		Usage:                usageStore,
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
@@ -582,38 +484,40 @@ func newOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore, *fakeOCIUsageStore)
 	return deps, upstreams, usageStore
 }
 
-// ociTestHostRouter serves the fake upstream store's rows the way the server
-// does: a Docker row is a mirror registry on its hostname, reached through
-// NewOCIHostHandler as the registry hostname listener would hand it over, and
-// a Helm row goes through NewHostRouter.
-func ociTestHostRouter(deps Deps) http.Handler {
-	legacy := NewHostRouter(deps, http.NotFoundHandler())
-	docker := NewOCIHostHandler(deps)
+// ociTestHostRouter serves the test mirrors the way the server does: each is a
+// mirror registry on its hostname, reached through NewOCIHostHandler as the
+// registry hostname listener would hand it over.
+func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
+	handler := NewOCIHostHandler(deps)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		up, err := deps.Upstreams.GetUpstreamByHostname(r.Context(), host)
-		if err != nil || up.Ecosystem != registries.Docker {
-			legacy.ServeHTTP(w, r)
+		up, ok := mirrors.byHostname[host]
+		if !ok {
+			http.NotFound(w, r)
 			return
 		}
+		ecosystem := up.Ecosystem
+		if ecosystem == "" {
+			ecosystem = registries.Docker
+		}
 		reg := registries.Registry{
-			ID: up.ID, TenantID: up.TenantID, Ecosystem: registries.Docker, Kind: registries.KindMirror,
+			ID: up.ID, TenantID: up.TenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
 			Slug: "mirror", Hostname: host, UpstreamURL: ociUpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
 		}
-		docker.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))
+		handler.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))
 	})
 }
 
-func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
+func TestOCIHostMirror_BlobCachedOnSecondRequest(t *testing.T) {
 	deps, upstreams, usageStore := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	do := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
@@ -640,20 +544,20 @@ func TestNewHostRouter_BlobCachedOnSecondRequest(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_BlobGet_RejectsMalformedDigest is a regression test
+// TestOCIHostMirror_BlobGet_RejectsMalformedDigest is a regression test
 // for the path-traversal fix (Finding 7,
 // the 2026-09-22 security audit): the blob GET route never
 // validated its ref was an actual "sha256:<64 hex>" digest before this
 // fix, even though it's documented as "always digest-addressed" — a
 // traversal-shaped ref must now be rejected with 400, before ever
 // reaching the adapter (so it never becomes part of a storage key).
-func TestNewHostRouter_BlobGet_RejectsMalformedDigest(t *testing.T) {
+func TestOCIHostMirror_BlobGet_RejectsMalformedDigest(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	cases := []string{
 		"evil:..%2f..%2f..%2fetc%2fpasswd",
@@ -678,19 +582,19 @@ func TestNewHostRouter_BlobGet_RejectsMalformedDigest(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest is
-// TestNewHostRouter_BlobGet_RejectsMalformedDigest's manifest-route
+// TestOCIHostMirror_ManifestGetByDigest_RejectsMalformedDigest is
+// TestOCIHostMirror_BlobGet_RejectsMalformedDigest's manifest-route
 // sibling — OCIIsDigest only checks for a ":" (the tag grammar's own
 // exclusion of it), not that what follows is a well-formed digest, so a
 // ":"-containing traversal-shaped ref used to be routed into the
 // cacheable digest path unvalidated.
-func TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) {
+func TestOCIHostMirror_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/evil:..%2f..%2f..%2fetc%2fpasswd", nil)
 	req.Host = "mirror.test"
@@ -706,15 +610,15 @@ func TestNewHostRouter_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) 
 	}
 }
 
-// TestNewHostRouter_RejectsInvalidRepoNameAndTag covers that the
+// TestOCIHostMirror_RejectsInvalidRepoNameAndTag covers that the
 // repository name and tag must match the distribution-spec grammar before
 // either reaches the upstream URL or a storage key.
-func TestNewHostRouter_RejectsInvalidRepoNameAndTag(t *testing.T) {
+func TestOCIHostMirror_RejectsInvalidRepoNameAndTag(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	digest := "sha256:" + strings.Repeat("a", 64)
 	cases := []struct {
@@ -775,17 +679,17 @@ func TestNewHostRouter_RejectsInvalidRepoNameAndTag(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_ArtifactCarriesUpstreamID checks that the resolved
-// upstream row's ID reaches the served registry.Artifact — cache.Gateway
+// TestOCIHostMirror_ArtifactCarriesUpstreamID checks that the resolved
+// mirror registry's ID reaches the served registry.Artifact — cache.Gateway
 // needs it to keep two different upstreams' cache entries and credential
 // lookups apart (see internal/registry.Artifact.UpstreamID's doc comment).
-func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
+func TestOCIHostMirror_ArtifactCarriesUpstreamID(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{ID: "up-123", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{ID: "up-123", TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -800,13 +704,13 @@ func TestNewHostRouter_ArtifactCarriesUpstreamID(t *testing.T) {
 	}
 }
 
-func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
+func TestOCIHostMirror_ManifestByDigestCached(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "helm", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["helm-mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
+	upstreams.byHostname["helm-mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/"+ociDigestOf(`{"schemaVersion":2}`), nil)
 	req.Host = "helm-mirror.test"
@@ -825,20 +729,20 @@ func TestNewHostRouter_ManifestByDigestCached(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody is the fix
+// TestOCIHostMirror_ManifestByDigestSetsContentTypeFromBody is the fix
 // this test guards: serveArtifactWithAdapter's unbuffered io.Copy never
 // set Content-Type at all for the cached manifest path, which a real
 // docker/OCI client rejects the pull over ("unsupported manifest media
 // type"). ociManifestGetHandler now sniffs the manifest's own declared
 // mediaType and serves that instead.
-func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
+func TestOCIHostMirror_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	body := `{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","config":{"mediaType":"application/vnd.docker.container.image.v1+json"}}`
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: body}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 	wantDigest := ociDigestOf(body)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+wantDigest, nil)
 	req.Host = "mirror.test"
@@ -857,17 +761,17 @@ func TestNewHostRouter_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	}
 }
 
-func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
-	// The whole point of NewHostRouter: a real client addresses
+func TestOCIHostMirror_ProbeReachableAtRoot(t *testing.T) {
+	// The whole point of hostname dispatch: a real client addresses
 	// "<host>/v2/" directly, with no path prefix. UpstreamHost points at
 	// an address nothing listens on — the probe must never actually
 	// depend on reaching it (see ociMirrorHandler's OCIKindProbe case
 	// doc): once kurra's own auth passes, 200 every time, regardless of
 	// whether the mirrored upstream is itself reachable right now.
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "127.0.0.1:0"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "127.0.0.1:0"}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
 	req.Host = "mirror.test"
@@ -880,57 +784,10 @@ func TestNewHostRouter_ProbeReachableAtRoot(t *testing.T) {
 	}
 }
 
-// A Docker upstream row is not routed any more: Docker registries are served
-// on their registry hostnames, and only Helm upstreams are matched here.
-func TestNewHostRouter_IgnoresDockerUpstreams(t *testing.T) {
-	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	upstreams.byHostname["charts.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "helm", UpstreamHost: "ghcr.io"}
-	fellThrough := 0
-	router := NewHostRouter(deps, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fellThrough++
-		w.WriteHeader(http.StatusNotFound)
-	}))
-
-	for host, wantFallthrough := range map[string]bool{"mirror.test": true, "charts.test": false} {
-		before := fellThrough
-		req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
-		req.Host = host
-		router.ServeHTTP(httptest.NewRecorder(), req)
-		if got := fellThrough > before; got != wantFallthrough {
-			t.Errorf("%s: fell through = %v, want %v", host, got, wantFallthrough)
-		}
-	}
-}
-
-func TestNewHostRouter_UnmatchedHostFallsThrough(t *testing.T) {
-	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-
-	fallbackHit := false
-	fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fallbackHit = true
-		w.WriteHeader(http.StatusTeapot)
-	})
-	router := NewHostRouter(deps, fallback)
-
-	req := httptest.NewRequest(http.MethodGet, "/npm/left-pad", nil)
-	req.Host = "unrelated.example"
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if !fallbackHit {
-		t.Fatal("expected an unrelated Host to fall through to fallback")
-	}
-	if rec.Code != http.StatusTeapot {
-		t.Fatalf("status = %d, want fallback's 418", rec.Code)
-	}
-}
-
 func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
@@ -948,8 +805,8 @@ func TestWithOCIAuth_RejectsMissingToken(t *testing.T) {
 func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
@@ -964,8 +821,8 @@ func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 
 func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
@@ -991,8 +848,8 @@ func TestWithOCIAuth_RejectsInvalidBasicPassword(t *testing.T) {
 // Host-header routing resolved to it.
 func TestWithOCIAuth_RejectsCrossTenantToken(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t2", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t2", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
@@ -1051,8 +908,8 @@ func TestOCIChallenge_RepoRequestIncludesScope(t *testing.T) {
 
 func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
 	req.Host = "mirror.test"
@@ -1070,8 +927,8 @@ func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 
 func TestOCITokenHandler_RejectsMissingCredential(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
 	req.Host = "mirror.test"
@@ -1094,8 +951,8 @@ func TestOCITokenHandler_RejectsMissingCredential(t *testing.T) {
 func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"})
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	// 1. Unauthenticated probe — expect a distribution-spec challenge.
 	probeReq := httptest.NewRequest(http.MethodGet, "/v2/", nil)
@@ -1195,10 +1052,10 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 	defer upstreamSrv.Close()
 
 	deps, upstreams, _ := newOCITestDeps(t)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{
 		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	tagsReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	tagsReq.Host = "mirror.test"
@@ -1229,7 +1086,7 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 // package) with catalog.Recorder, so one fake can back both Deps.Catalog
 // (the admin lookup) and Gateway.Catalog (populate's/PopulateFromBytes's
 // own RecordCache) — letting a test drive a real tag-addressed manifest
-// fetch through NewHostRouter and then verify the resulting catalog row
+// fetch through the OCI host handler and then verify the resulting catalog row
 // through the real lookupArtifactHandler, not a Gateway-internal
 // assertion.
 type fakeOCICatalog struct {
@@ -1273,10 +1130,10 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Blocklist = &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{
 		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
@@ -1304,8 +1161,8 @@ func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
@@ -1330,7 +1187,7 @@ func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 // had no Governance section because artifacts/lookup 404ed for it —
 // ociProxyGetAuthenticated's tag-resolution branch recorded the tag/
 // manifest-tag store rows but never wrote a catalog row at all. Drives a
-// real tag-addressed manifest GET through NewHostRouter, then calls the
+// real tag-addressed manifest GET through the OCI host handler, then calls the
 // real lookupArtifactHandler the console's artifact-detail page actually
 // hits, exactly the way a browser would after the pull.
 func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testing.T) {
@@ -1351,10 +1208,10 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 	fakeCatalog := newFakeOCICatalog()
 	deps.Catalog = fakeCatalog
 	deps.Gateway.Catalog = fakeCatalog
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{
 		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
@@ -1454,7 +1311,7 @@ func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string
 // (the RBAC model review), HasPermission fails closed
 // with no resolver, so OCIRequirePush's oci:push check would otherwise
 // deny every push request here regardless of the token's role.
-func pushOCITestDeps(t *testing.T) (Deps, *fakeUpstreamStore) {
+func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Tokens = &fakeOCITokenStore{
@@ -1473,7 +1330,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	store := newPresigningMemStore()
 	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
@@ -1482,7 +1339,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 		t.Fatalf("PutDirect: %v", err)
 	}
 
-	router := ociTestHostRouter(deps)
+	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
 	req.Header.Set("Authorization", "Bearer cg_test")
@@ -1511,18 +1368,18 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	}
 }
 
-// TestNewHostRouter_MirrorRefusesPush covers that a mirror accepts
+// TestOCIHostMirror_MirrorRefusesPush covers that a mirror accepts
 // no pushes. Every write answers 405 UNSUPPORTED, issues no Location (in
 // particular no 307 to a presigned PUT into the mirror's cache key space)
 // and writes nothing, even for a principal allowed to push.
-func TestNewHostRouter_MirrorRefusesPush(t *testing.T) {
+func TestOCIHostMirror_MirrorRefusesPush(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	store := newPresigningMemStore()
 	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
-	upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-	router := ociTestHostRouter(deps)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	router := ociTestHostRouter(deps, upstreams)
 
 	body := "blob-bytes"
 	digest := "sha256:" + sha256Hex(body)
@@ -1574,7 +1431,7 @@ func (f *fakeOCITokenStore) LastUsedForUsers(ctx context.Context, tenantID strin
 	return nil, nil
 }
 
-func TestNewHostRouter_HeadManifestAndBlob(t *testing.T) {
+func TestOCIHostMirror_HeadManifestAndBlob(t *testing.T) {
 	manifest := `{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}`
 	manifestDigest, blobDigest := ociDigestOf(manifest), ociDigestOf("blob-bytes")
 	cases := []struct {
@@ -1591,8 +1448,8 @@ func TestNewHostRouter_HeadManifestAndBlob(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			deps, upstreams, _ := newOCITestDeps(t)
 			stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: tc.body})
-			upstreams.byHostname["mirror.test"] = upstream.Upstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
-			router := ociTestHostRouter(deps)
+			upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+			router := ociTestHostRouter(deps, upstreams)
 
 			req := httptest.NewRequest(http.MethodHead, tc.path, nil)
 			req.Host = "mirror.test"

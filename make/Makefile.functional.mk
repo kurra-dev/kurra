@@ -10,11 +10,12 @@
 # targets don't start the stack themselves (CI's functional.yml does;
 # locally, bring it up once and re-run any target below against it as
 # you iterate). The `*-publish` targets further down are the exception:
-# publishing a tenant's own artifacts is enterprise-only, so they need
-# `make dev-up-ee` instead — see their own section's comment below.
+# publishing a tenant's own artifacts needs a license with the
+# hosted-registry feature, so they need `make dev-up-ee` instead — see
+# their own section's comment below.
 
 .PHONY: test-functional
-test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-docker test-functional-helm test-functional-terraform test-functional-apt test-functional-composer test-functional-rpm test-functional-rubygems test-functional-conformance ## Run every scripted ecosystem functional test
+test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-terraform test-functional-apt test-functional-composer test-functional-rpm test-functional-rubygems test-functional-conformance ## Run every scripted ecosystem functional test
 
 .PHONY: test-functional-npm
 test-functional-npm: ## npm install + cache-hit through kurra (tests/npm)
@@ -39,14 +40,6 @@ test-functional-cargo: ## Cargo sparse-index cache-hit through kurra (tests/carg
 .PHONY: test-functional-maven
 test-functional-maven: ## Maven artifact cache-hit through kurra (tests/maven, curl — see script header)
 	./tests/scripts/functional-maven.sh
-
-.PHONY: test-functional-docker
-test-functional-docker: ## docker pull cache-hit through kurra's local throwaway registry (tests/docker)
-	./tests/scripts/functional-docker.sh
-
-.PHONY: test-functional-helm
-test-functional-helm: ## helm pull (OCI) cache-hit through kurra against ghcr.io (tests/helm)
-	./tests/scripts/functional-helm.sh
 
 .PHONY: test-functional-terraform
 test-functional-terraform: ## terraform init provider-archive cache-hit through kurra (tests/terraform)
@@ -83,7 +76,8 @@ test-functional-conformance-cache: ## Cold miss doesn't move cache_hit_count, re
 	./tests/scripts/functional-conformance-cache.sh
 
 # Publish-flow tests — a tenant's own artifacts, kurra as origin rather
-# than a mirror. Enterprise-only (entitlement.FeaturePrivateRegistry):
+# than a mirror. Needs a license with the hosted-registry feature
+# (entitlement.FeatureHostedRegistry):
 # needs `make dev-up-ee` running (not the OSS `make dev-up` the targets
 # above use), so these are a separate aggregate, not part of plain
 # `test-functional`. Terraform *provider* publish isn't implemented (see

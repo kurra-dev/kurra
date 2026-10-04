@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // artifactUpstream is where a cached artifact was fetched from, on the
@@ -14,8 +15,8 @@ import (
 // well_known is true when the source is a public registry kurra knows by
 // host (see wellKnownHosts, and fixedUpstreams for the ecosystems with one
 // built-in upstream); name is then the registry's own name, not something a
-// tenant typed. Otherwise the source is a tenant-configured upstream: name
-// is its configured name and id, when set, is its upstream row.
+// tenant typed. Otherwise the source is a tenant-configured mirror: name
+// is its configured name and id, when set, is its registry.
 type artifactUpstream struct {
 	ID        string `json:"id,omitempty"`
 	Name      string `json:"name"`
@@ -39,7 +40,7 @@ var fixedUpstreams = map[string]knownRegistry{
 }
 
 // wellKnownHosts: public registries recognized when a tenant's own
-// upstream row (docker/helm/composer) points straight at them.
+// mirror registry points straight at them.
 var wellKnownHosts = map[string]knownRegistry{
 	"registry-1.docker.io": {"Docker Hub", "registry-1.docker.io"},
 	"index.docker.io":      {"Docker Hub", "registry-1.docker.io"},
@@ -77,7 +78,7 @@ func newArtifactUpstreamResolver(deps Deps, tenantID string) *artifactUpstreamRe
 }
 
 // resolve returns nil when the source is unknown (unsupported ecosystem, or
-// an upstream row since deleted); the field is then omitted.
+// a mirror registry since removed); the field is then omitted.
 func (r *artifactUpstreamResolver) resolve(ctx context.Context, rec catalog.Record) *artifactUpstream {
 	key := rec.Ecosystem + "|" + rec.UpstreamID
 	if v, ok := r.memo[key]; ok {
@@ -91,18 +92,10 @@ func (r *artifactUpstreamResolver) resolve(ctx context.Context, rec catalog.Reco
 func (r *artifactUpstreamResolver) lookup(ctx context.Context, rec catalog.Record) *artifactUpstream {
 	d, t := r.deps, r.tenantID
 	if rec.UpstreamID != "" {
-		switch rec.Ecosystem {
-		case "docker", "helm":
-			// A Docker mirror is a registry: its id is what the row carries.
-			if rec.Ecosystem == "docker" && d.Registries != nil {
-				if reg, err := d.Registries.Get(ctx, t, rec.UpstreamID); err == nil {
-					return upstreamFor(reg.ID, reg.DisplayName, reg.UpstreamURL)
-				}
-			}
-			if d.Upstreams != nil {
-				if u, err := d.Upstreams.GetUpstream(ctx, t, rec.UpstreamID); err == nil {
-					return upstreamFor(u.ID, u.Name, u.UpstreamHost)
-				}
+		// A mirror registry's cached rows carry the registry's id.
+		if d.Registries != nil {
+			if reg, err := d.Registries.Get(ctx, t, rec.UpstreamID); err == nil && reg.Kind == registries.KindMirror {
+				return upstreamFor(reg.ID, reg.DisplayName, reg.UpstreamURL)
 			}
 		}
 		return nil

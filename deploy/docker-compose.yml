@@ -95,14 +95,9 @@ services:
     command: ["s3", "mb", "s3://${KURRA_S3_BUCKET}", "--region", "${KURRA_S3_REGION}"]
     restart: "no"
 
-  # kurra itself: one process, one listener. Unlike
-  # deploy/docker-compose.dev.yml, there's no second KURRA_OCI_ADDR
-  # listener here — that's local-dev-only scaffolding to work around
-  # "localhost" having to serve both kurra's general API and a tenant's
-  # OCI upstream on one hostname (Config.OCIAddr's doc comment); a real
-  # deployment's OCI upstream has its own real DNS hostname, sharing this
-  # one :8080 listener with everything else, so KURRA_OCI_ADDR stays
-  # unset and no second port is published.
+  # kurra itself: one process, one listener. Hostname-addressed registries
+  # (Docker, Helm OCI, Terraform) need KURRA_REGISTRY_BASE_DOMAIN and
+  # KURRA_REGISTRY_LISTEN_ADDR set, and a second published port for it.
   kurra:
     image: ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest}
     env_file:

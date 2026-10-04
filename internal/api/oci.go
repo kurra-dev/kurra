@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,7 +13,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
-	"github.com/kurra-dev/kurra/internal/upstream"
 )
 
 // WithOCIAuth accepts either a bearer token (kurra's own clients) or
@@ -112,104 +109,6 @@ func ociChallenge(c *gin.Context) string {
 	default:
 		return challenge
 	}
-}
-
-// upstreamCacheTTL bounds how stale a hostname→upstream lookup can be —
-// short enough that a newly created/deleted upstream (internal/api's admin
-// endpoints) takes effect quickly, long enough to spare a DB round trip on
-// every OCI request. Not a full invalidation design; that isn't needed yet.
-const upstreamCacheTTL = 30 * time.Second
-
-// upstreamCache is a short-TTL read-through cache over upstream.Store.
-type upstreamCache struct {
-	store upstream.Store
-
-	mu      sync.Mutex
-	entries map[string]cachedUpstream
-}
-
-type cachedUpstream struct {
-	upstream  upstream.Upstream
-	found     bool
-	expiresAt time.Time
-}
-
-func newUpstreamCache(store upstream.Store) *upstreamCache {
-	return &upstreamCache{store: store, entries: make(map[string]cachedUpstream)}
-}
-
-func (c *upstreamCache) get(ctx context.Context, hostname string) (upstream.Upstream, bool) {
-	c.mu.Lock()
-	entry, ok := c.entries[hostname]
-	c.mu.Unlock()
-	if ok && time.Now().Before(entry.expiresAt) {
-		return entry.upstream, entry.found
-	}
-
-	up, err := c.store.GetUpstreamByHostname(ctx, hostname)
-	found := err == nil
-	if err != nil && !errors.Is(err, upstream.ErrNotFound) {
-		slog.ErrorContext(ctx, "upstream lookup failed", "hostname", hostname, "err", err)
-	}
-
-	c.mu.Lock()
-	c.entries[hostname] = cachedUpstream{upstream: up, found: found, expiresAt: time.Now().Add(upstreamCacheTTL)}
-	c.mu.Unlock()
-
-	return up, found
-}
-
-// NewHostRouter wraps fallback with hostname-dispatched Helm OCI routing: a
-// request whose Host header matches a tenant-configured upstream.Store
-// hostname of a Helm upstream is served the OCI distribution-spec API for
-// it directly. Anything else falls through to fallback untouched.
-//
-// Docker registries and hosted Helm registries are not routed here: they are
-// registries of the registry model, reached on their registry hostname
-// through the shared hostname listener (NewOCIHostHandler), so a Docker
-// upstream row is ignored.
-func NewHostRouter(deps Deps, fallback http.Handler) http.Handler {
-	// nil in a caller/test that doesn't populate the corresponding store —
-	// matching cache.Gateway.Buckets' own "nil means this feature isn't
-	// wired up" convention (see storageresolver.go) rather than requiring
-	// every caller to populate a store it doesn't use.
-	var upstreams *upstreamCache
-	if deps.Upstreams != nil {
-		upstreams = newUpstreamCache(deps.Upstreams)
-	}
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-
-		if upstreams != nil {
-			if up, ok := upstreams.get(r.Context(), host); ok && up.Ecosystem != registries.Docker {
-				ociEngine(deps, up).ServeHTTP(w, r)
-				return
-			}
-		}
-		fallback.ServeHTTP(w, r)
-	})
-}
-
-// ociEngine builds a throwaway gin engine serving exactly one resolved
-// upstream's OCI mirror route. Built fresh per request because the
-// resolved upstream (and therefore the handler closure) varies by Host,
-// unlike every route on the main engine, which is fixed at startup — gin
-// has no public API for handing an already-built *gin.Context a handler
-// chain directly, so routing it through a real (if disposable) engine is
-// the straightforward way to get gin's normal request lifecycle, header
-// flush included, without duplicating that plumbing here.
-func ociEngine(deps Deps, up upstream.Upstream) *gin.Engine {
-	engine := gin.New()
-	// Same chain/ordering as the main engine (router.go's NewRouter) — OCI-
-	// mirrored traffic gets traced/logged the same way as everything else.
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
-	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), RequireHostTenant(up.TenantID), RequireUpstreamAccess(deps, up.ID), TenantRateLimit(deps),
-		ociMirrorHandler(ociMirror{upstreamID: up.ID, ecosystem: up.Ecosystem, host: up.UpstreamHost}, deps))
-	return engine
 }
 
 // ociMirror is the mirror an OCI mirror handler serves.
@@ -373,7 +272,7 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 		switch parsed.Kind {
 		case OCIKindProbe:
 			// Answered locally, not proxied upstream. By the time this
-			// runs, WithOCIAuth + RequireHostTenant have already
+			// runs, WithOCIAuth + ociSameTenant have already
 			// verified the caller against kurra itself — which is all
 			// this endpoint is meant to confirm: "am I, the registry
 			// this client is talking to, reachable and did it accept my
