@@ -63,8 +63,10 @@ describe("nav table", () => {
   });
 
   it("links to the same path under /dashboard/ until an item is implemented (Activity is)", () => {
+    const tokens = NAV_ITEMS.find((i) => i.id === "access.tokens");
+    expect(tokens && hrefFor(tokens)).toBe("/dashboard/access/tokens");
     const members = NAV_ITEMS.find((i) => i.id === "access.members");
-    expect(members && hrefFor(members)).toBe("/dashboard/access/users");
+    expect(members && hrefFor(members)).toBe("/dashboard-new/access/users");
     expect(hrefFor({ path: "/registry/mirrors", implemented: true })).toBe(
       "/dashboard-new/registry/mirrors",
     );
@@ -74,6 +76,7 @@ describe("nav table", () => {
       "registry.mirrors",
       "registry.hosted",
       "registry.credentials",
+      "access.members",
       "access.roles",
       "governance",
       "compliance.advisories",

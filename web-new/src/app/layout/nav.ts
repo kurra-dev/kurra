@@ -98,7 +98,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "access",
     label: "Members",
     path: "/access/users",
-    implemented: false,
+    implemented: true,
     count: "members",
     keywords: ["users"],
   },

@@ -1,0 +1,153 @@
+import { useMemo } from "react";
+
+import { Badge } from "@/components/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRowActionsTrigger,
+} from "@/components/dropdown-menu";
+import { Icon } from "@/components/icon";
+import { InlineAlert } from "@/components/inline-alert";
+import {
+  SectionHeader,
+  SectionHeaderCount,
+  SectionHeaderDescription,
+  SectionHeaderTitle,
+} from "@/components/section-header";
+import { Table, type TableColumn } from "@/components/table";
+
+import { Timestamp } from "../../lib/timestamp";
+import type { MemberInvite, TenantUser } from "../../lib/types-members";
+import { inviteExpired } from "./members-model";
+import { membersMessages as t } from "./members.messages";
+
+export interface InvitesSectionProps {
+  invites: readonly MemberInvite[];
+  status: "loading" | "ready" | "error";
+  members: readonly TenantUser[];
+  zone: string;
+  canWrite: boolean;
+  onRetry: () => void;
+  onRevoke: (invite: MemberInvite) => void;
+}
+
+/** The pending GitHub invites: live pre-authorizations, each used up by that login's first sign-in. */
+export function InvitesSection({
+  invites,
+  status,
+  members,
+  zone,
+  canWrite,
+  onRetry,
+  onRevoke,
+}: InvitesSectionProps) {
+  const now = Date.now();
+  const columns = useMemo<readonly TableColumn<MemberInvite>[]>(
+    () => [
+      {
+        id: "login",
+        header: t.colLogin,
+        priority: 1,
+        identity: true,
+        minWidth: 180,
+        mono: true,
+        cell: (i) => i.github_login,
+      },
+      {
+        id: "role",
+        header: t.colRole,
+        priority: 1,
+        minWidth: 140,
+        cell: (i) => <Badge>{i.role}</Badge>,
+      },
+      {
+        id: "by",
+        header: t.colInvitedBy,
+        priority: 3,
+        minWidth: 180,
+        truncate: "end",
+        cell: (i) =>
+          members.find((m) => m.id === i.invited_by)?.email ?? (
+            <span className="text-fg-muted">{t.inviterUnknown}</span>
+          ),
+      },
+      {
+        id: "expires",
+        header: t.colExpires,
+        priority: 2,
+        width: 170,
+        cell: (i) =>
+          inviteExpired(i, now) ? (
+            <span className="text-fg-muted">{t.expired}</span>
+          ) : (
+            <Timestamp iso={i.expires_at} timeZone={zone} format="date-long" />
+          ),
+      },
+      {
+        id: "actions",
+        header: t.colActions,
+        kind: "actions",
+        priority: 1,
+        width: 56,
+        cell: (i) => (
+          <DropdownMenu>
+            <DropdownMenuRowActionsTrigger rowName={i.github_login} />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="danger"
+                icon={<Icon name="delete" size={16} />}
+                {...(canWrite ? {} : { unavailable: { reason: t.needsWrite } })}
+                onSelect={() => onRevoke(i)}
+              >
+                {t.revokeInvite}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
+      },
+    ],
+    [members, zone, canWrite, onRevoke, now],
+  );
+
+  if (status === "ready" && invites.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="members-invites-heading"
+      data-slot="members-invites"
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <SectionHeader>
+        <SectionHeaderTitle id="members-invites-heading">
+          {t.invitesHeading}
+          <SectionHeaderCount
+            value={status === "ready" ? invites.length : null}
+          />
+        </SectionHeaderTitle>
+        <SectionHeaderDescription>
+          {t.invitesDescription}
+        </SectionHeaderDescription>
+      </SectionHeader>
+      {status === "error" ? (
+        <InlineAlert
+          tone="error"
+          insertion="dynamic"
+          action={{ label: t.retry, onClick: onRetry }}
+        >
+          {t.invitesError}
+        </InlineAlert>
+      ) : (
+        <Table
+          variant="ledger"
+          aria-label={t.invitesLabel}
+          columns={columns}
+          rows={invites}
+          getRowLabel={(i) => i.github_login}
+          status={status}
+          scroll="self"
+          className="max-h-80 isolate"
+        />
+      )}
+    </section>
+  );
+}
