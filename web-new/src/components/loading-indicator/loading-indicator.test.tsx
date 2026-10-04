@@ -1,10 +1,17 @@
-import { createRef, type ReactElement } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 
 import { AnnounceContext, useDelayedFlag, type Announce } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -12,9 +19,15 @@ import {
   LoadingProgress,
   RefreshIndicator,
   Spinner,
-  loadingIndicatorMessages,
+  useLoadingIndicatorMessages,
   useBusyState,
 } from "./index";
+
+// The components read their copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 import source from "./loading-indicator.tsx?raw";
 import variantsSource from "./loading-indicator.variants.ts?raw";
 
@@ -352,7 +365,7 @@ describe("V8 LDG-07 completion announcement", () => {
   it("V8 LDG-07 [unit] falls back to the Done message; announceCompletion false is silent", () => {
     const say = vi.fn();
     render(withAnnounce(say, job({ status: "complete" } as object)));
-    expect(say.mock.calls[0]![0]).toBe(loadingIndicatorMessages.doneLabel);
+    expect(say.mock.calls[0]![0]).toBe("Complete");
     const quiet = vi.fn();
     render(
       withAnnounce(
@@ -433,7 +446,7 @@ describe("V10 LDG-09 RefreshIndicator", () => {
     const { container, rerender } = render(
       <RefreshIndicator refreshing={false} {...props} />,
     );
-    expect(screen.getByText("Updated 2m ago")).toBeInTheDocument();
+    expect(screen.getByText("Updated 2 minutes ago")).toBeInTheDocument();
     const time = container.querySelector("time")!;
     expect(time).toHaveAttribute("datetime", "2026-09-29T11:58:00Z");
     expect(time).toHaveAttribute("title", "2026-09-29T11:58:00Z");
@@ -460,9 +473,9 @@ describe("V10 LDG-09 RefreshIndicator", () => {
       return t;
     };
     expect(text("2026-09-29T12:00:00Z")).toBe("Updated now");
-    expect(text("2026-09-29T11:59:30Z")).toBe("Updated 30s ago");
-    expect(text("2026-09-29T09:00:00Z")).toBe("Updated 3h ago");
-    expect(text("2026-09-27T12:00:00Z")).toBe("Updated 2d ago");
+    expect(text("2026-09-29T11:59:30Z")).toBe("Updated 30 seconds ago");
+    expect(text("2026-09-29T09:00:00Z")).toBe("Updated 3 hours ago");
+    expect(text("2026-09-27T12:00:00Z")).toBe("Updated 2 days ago");
   });
 });
 
@@ -555,7 +568,39 @@ describe("V13 CC-36 CC-45", () => {
     );
     expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(say.mock.calls[0]![0]).toBe("Finished");
-    expect(screen.getByText("Refreshed 2m ago")).toBeInTheDocument();
+    expect(screen.getByText("Refreshed 2 minutes ago")).toBeInTheDocument();
+  });
+
+  it("V13 CC-36 [unit] the default copy reads in English", () => {
+    const { result } = renderHook(() => useLoadingIndicatorMessages(), {
+      wrapper: i18n,
+    });
+    expect(result.current.doneLabel).toBe("Complete");
+    expect(result.current.updatedLabel("now")).toBe("Updated now");
+  });
+
+  it("V13 CC-36 [unit] every word comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        {job({
+          label: "Fixture job",
+          status: "complete",
+          announceCompletion: false,
+        } as object)}
+        <RefreshIndicator
+          refreshing={false}
+          updatedAt="2026-09-29T11:58:00Z"
+          now={Date.parse("2026-09-29T12:00:00Z")}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("progressbar", { hidden: true });
+    expect(
+      untranslatedText(container, {
+        allow: ["Fixture job", /^2026-09-29T11:58:00Z$/],
+      }),
+    ).toEqual([]);
   });
 
   it("V13 CC-45 [axe] spinner with a label and the refresh indicator pass axe", async () => {
