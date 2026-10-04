@@ -157,9 +157,9 @@ type Config struct {
 	TenantBucketsRequired bool
 
 	// AllowPrivateUpstreams, when true, lets a tenant-configured outbound
-	// fetch target (OCI upstream_host, apt upstream_base, npm's
-	// npm_upstream_url setting) resolve to a loopback/link-local/
-	// private/unspecified/multicast address — otherwise rejected at
+	// fetch target (a mirror registry's upstream URL) resolve to a
+	// loopback/link-local/private/unspecified/multicast address —
+	// otherwise rejected at
 	// write time (api.IsSafeUpstreamHost) as an SSRF vector, since a
 	// self-signup multi-tenant SaaS tenant is not an automatically-
 	// trusted actor and a real deployment's own infrastructure

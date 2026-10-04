@@ -303,10 +303,9 @@ back or a cache-miss fetch is even attempted.
 
 Setting `npm_advisory_quarantine_block_first_pull: true` closes that
 gap: on a cache-miss verdict lookup (`Store.GetVerdict` reports nothing
-computed yet), `Checker.Check` (the check keys off the tenant-level
-`npm_upstream_url` setting, which no longer selects a mirror's upstream: a
-mirror's own `upstream_url` does, so this inline check does not yet follow
-it) calls
+computed yet), `Checker.Check` (which skips a mirror whose `upstream_url` is
+not the public npm registry, since the shared advisory data does not apply
+to it) calls
 `internal/advisory.Resolver.Resolve` for just this one pair inline,
 under `KURRA_ADVISORY_SYNC_CHECK_TIMEOUT` (default 3s, unmeasured), then
 feeds the result straight into `Evaluator.Evaluate`, gating *this*

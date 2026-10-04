@@ -139,14 +139,13 @@ func TestNpmSecurity_BodyTooLargeReturns413(t *testing.T) {
 	}
 }
 
-// TestNpmSecurity_UsesTenantConfiguredUpstream checks a tenant with
-// npm_upstream_url configured hits that URL, not the public default.
+// TestNpmSecurity_UsesTenantConfiguredUpstream checks a mirror of a private
+// upstream hits that URL, not the public default.
 func TestNpmSecurity_UsesTenantConfiguredUpstream(t *testing.T) {
 	// npmUpstream (the public default, registry.npmjs.org) isn't
 	// reachable/mockable here, so this test's real assertion is that the
 	// private upstream below — not the default — is the one that answers
-	// the request at all: resolveNpmAdapter only returns an adapter
-	// pointed at private.URL when npm_upstream_url resolution is working.
+	// the request at all.
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/-/npm/v1/security/advisories/bulk" {
 			http.NotFound(w, r)

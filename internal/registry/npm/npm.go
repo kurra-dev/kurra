@@ -18,6 +18,13 @@ import (
 
 const defaultUpstream = "https://registry.npmjs.org"
 
+// IsPublicUpstream reports whether upstream is the public npm registry. An
+// empty upstream counts as public: it is what an artifact built without a
+// mirror carries.
+func IsPublicUpstream(upstream string) bool {
+	return upstream == "" || strings.EqualFold(strings.TrimRight(upstream, "/"), defaultUpstream)
+}
+
 // Adapter fetches tarballs from an upstream npm registry.
 type Adapter struct {
 	Upstream string

@@ -503,12 +503,10 @@ type Deps struct {
 	// doc. nil (the default) means every npm audit call live-proxies
 	// uncached, unchanged from before this existed — same posture as
 	// Catalog/OCIImages above. Even when non-nil, it's only ever
-	// consulted for a tenant resolved to the shared default npm
-	// upstream — a tenant with their own npm_upstream_url configured
-	// always takes the uncached live-proxy path instead, licensed or
-	// not, since a private upstream's advisory data isn't safe to fold
-	// into this shared cache. See resolveNpmAdapter and
-	// proxyNpmSecurity's doc.
+	// consulted for a mirror of the public npm registry — a mirror of
+	// any other upstream always takes the uncached live-proxy path,
+	// since a private upstream's advisory data isn't safe to fold into
+	// this shared cache. See proxyNpmSecurity's doc.
 	Advisory *advisory.Resolver
 
 	// OSV backs the generic, ecosystem-agnostic vulnerability check in

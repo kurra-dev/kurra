@@ -10,15 +10,13 @@ import (
 
 // validateSeverityFloors rejects a tenant settings write that would set
 // one of tenancy's severityFloorKeys below the organization's floor for
-// that key — writing a 422 and returning false if so, same shape as
-// validateUpstreamOverrideSettings (ssrf_guard.go). Without this, the
+// that key — writing a 422 and returning false if so. Without this, the
 // browser's own SeveritySelect can't be the only place this is
 // enforced: an API caller writing directly would get a silent no-op
 // instead (floorMergeSeverity pulls the value back up to the floor on
 // every subsequent read/evaluation anyway) with nothing telling them
 // their write didn't stick — see tenancy.ValidateSeverityFloors' own
-// doc. Fails open — skips validation, same posture as
-// IsDefaultNpmUpstream's settings-lookup error handling — when the
+// doc. Fails open — skips validation — when the
 // tenant or its organization can't be resolved, rather than blocking an
 // otherwise-valid write over a lookup hiccup unrelated to what the
 // caller is trying to do. Tenant-side only: there's no floor above an

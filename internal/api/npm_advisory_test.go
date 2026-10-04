@@ -97,9 +97,8 @@ func (c *countingFetchBatch) callCount() int {
 // npmAdvisoryTestDeps builds a Deps with deps.Advisory wired against
 // store and fetch — no real HTTP upstream involved, since
 // proxyNpmSecurityCached never touches deps.Registry/deps.Gateway's
-// adapter at all (see proxyNpmSecurity's doc). settings, when non-nil,
-// is wired the same way npmSecurityTestDeps wires a tenant's
-// npm_upstream_url — used here to exercise the private-upstream-bypass
+// adapter at all (see proxyNpmSecurity's doc). upstreamURL, when set, is
+// the mirror's upstream — used here to exercise the private-upstream-bypass
 // case.
 func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, upstreamURL string) Deps {
 	reg := registry.NewManager()
@@ -202,8 +201,8 @@ func TestNpmSecurity_CachedPath_AuditsQuick(t *testing.T) {
 }
 
 // TestNpmSecurity_PrivateUpstreamBypassesCacheEntirely checks (b) from
-// this task's required test list: a tenant with npm_upstream_url
-// configured still bypasses the shared advisory cache entirely — no
+// this task's required test list: a mirror of a private upstream
+// still bypasses the shared advisory cache entirely — no
 // Store reads/writes, live-proxied straight to the private upstream —
 // even though deps.Advisory is configured.
 func TestNpmSecurity_PrivateUpstreamBypassesCacheEntirely(t *testing.T) {

@@ -995,9 +995,6 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateUpstreamOverrideSettings(c, orgID, req.Settings) {
-			return
-		}
 		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) {
 			return
 		}
@@ -1276,9 +1273,6 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		var req settingsRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-		if !validateUpstreamOverrideSettings(c, PrincipalFrom(c).OrganizationID, req.Settings) {
 			return
 		}
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
