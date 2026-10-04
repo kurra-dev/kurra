@@ -174,7 +174,7 @@ test.describe("settings-inheritance states", () => {
       await expect(
         el
           .locator('[data-slot="chip"]')
-          .filter({ hasText: "Overridden (unsaved)" }),
+          .filter({ hasText: "Overridden, unsaved" }),
       ).toBeVisible();
       const bar = page.locator('[data-slot="form-layout-footer"]');
       await expect(bar).toBeVisible();
@@ -284,9 +284,9 @@ test.describe("settings-inheritance states", () => {
       await page.emulateMedia(emulate);
       await open(page, "compare");
       for (const [id, word] of [
-        ["min-age", "Inherited from Organization"],
+        ["min-age", "Inherited from organization"],
         ["retention", "Overridden"],
-        ["ecosystems", "Set by Organization"],
+        ["ecosystems", "Set by organization"],
       ] as const) {
         const chip = row(page, id).locator('[data-slot="chip"]').last();
         await expect(chip).toContainText(word);
@@ -370,13 +370,13 @@ test.describe("settings-inheritance flows", () => {
     await expect(page.getByText("Unsaved changes")).toBeVisible();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(el.getByText("Overridden", { exact: true })).toBeVisible();
-    await expect(el.getByText("Organization: 500 GB")).toBeVisible();
+    await expect(el.getByText("Organization value: 500 GB")).toBeVisible();
     await el.getByRole("button", { name: "Reset to inherited" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
       page
         .locator('[data-slot="toast-message"]')
-        .filter({ hasText: "Reset Storage limit to inherited" }),
+        .filter({ hasText: "Storage limit reset to inherited value" }),
     ).toBeVisible();
     await expect(
       el.getByRole("button", { name: "Override Storage limit" }),
@@ -412,7 +412,7 @@ test.describe("settings-inheritance flows", () => {
   }) => {
     await open(page, "tenant-page", { content: 960 });
     await page
-      .getByRole("button", { name: "Compare with Organization" })
+      .getByRole("button", { name: "Compare with organization" })
       .click();
     const table = page.getByRole("table", {
       name: "Effective settings for platform-team",
