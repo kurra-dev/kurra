@@ -1,8 +1,10 @@
-import { createRef, useState } from "react";
+import { createRef, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 import { mockResizeObserver } from "@/test/resize-observer";
 
@@ -13,7 +15,7 @@ import {
   TabsList,
   TabsTrigger,
   partitionTabs,
-  tabsMessages,
+  useTabsMessages,
   tabsVariants,
   type TabItem,
   type TabsPageProps,
@@ -430,7 +432,7 @@ describe("Tabs", () => {
       expect(a.querySelector('[data-slot="count-badge"]')).toBeNull();
     }
     expect(
-      screen.getByRole("link", { name: "Governance, 5 need review" }),
+      screen.getByRole("link", { name: "Governance, 5 need attention" }),
     ).toBeVisible();
     expect(warned(/Governance tab only/)).toBe(false);
     expect(await axe(container)).toHaveNoViolations();
@@ -660,11 +662,54 @@ describe("Tabs", () => {
     expect(screen.getByRole("button", { name: "Mehr, 2" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Tenants (4)" })).toBeVisible();
     ro.restore();
-    expect(tabsMessages.moreLabel(1)).toBe("More, 1 tab");
-    expect(tabsMessages.moreLabel(2)).toBe("More, 2 tabs");
-    expect(tabsMessages.attentionName("Governance", 1)).toBe(
-      "Governance, 1 needs review",
+  });
+
+  it("V16 CC-36 [unit]: the default names are plural aware", () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AppProviders>{children}</AppProviders>
     );
+    const { result } = renderHook(() => useTabsMessages(), { wrapper });
+    const m = result.current;
+    expect(m.moreLabel(1)).toBe("More, 1 tab");
+    expect(m.moreLabel(2)).toBe("More, 2 tabs");
+    expect(m.attentionName("Governance", 1)).toBe(
+      "Governance, 1 needs attention",
+    );
+    expect(m.attentionName("Governance", 5)).toBe(
+      "Governance, 5 need attention",
+    );
+  });
+
+  it("V16 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Tabs
+        aria-label="Tenant"
+        current="a"
+        items={[
+          { id: "a", label: "Settings", href: "/a", count: 3 },
+          {
+            id: "governance",
+            label: "Governance",
+            href: "/b",
+            count: 5,
+            attention: true,
+          },
+          { id: "c", label: "Audit", href: "/c", locked: {} },
+        ]}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("link");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Tenant",
+          /^(Settings|Governance|Audit)(, \d+)?$/,
+          // Drawn by the count badge, which has its own copy.
+          "need review",
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V17 CC-45 [axe]: no violations by default, with More open, unavailable and locked", async () => {
