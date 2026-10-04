@@ -15,6 +15,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	gosemver "golang.org/x/mod/semver"
 
+	"github.com/kurra-dev/kurra/internal/apkversion"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -88,6 +89,11 @@ func CanonicalVersion(ecosystem, version string) (string, error) {
 		return rpmVersion(version)
 	case registries.Docker:
 		return ociDigest(version)
+	case registries.Apk:
+		if !apkversion.Valid(version) {
+			return "", invalid("not an apk version")
+		}
+		return apkversion.Canonical(version), nil
 	}
 	return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidVersion, ecosystem)
 }

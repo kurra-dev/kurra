@@ -25,6 +25,7 @@ const (
 	Terraform = "terraform"
 	Apt       = "apt"
 	RPM       = "rpm"
+	Apk       = "apk"
 	Docker    = "docker"
 	Helm      = "helm"
 )
@@ -34,7 +35,7 @@ const (
 // package keeps them in step.
 var Ecosystems = []string{
 	NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer,
-	Terraform, Apt, RPM, Docker, Helm,
+	Terraform, Apt, RPM, Apk, Docker, Helm,
 }
 
 // Kind is what a registry is.

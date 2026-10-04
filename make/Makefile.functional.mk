@@ -15,7 +15,7 @@
 # their own section's comment below.
 
 .PHONY: test-functional
-test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-terraform test-functional-apt test-functional-composer test-functional-rpm test-functional-rubygems test-functional-conformance ## Run every scripted ecosystem functional test
+test-functional: test-functional-npm test-functional-pypi test-functional-nuget test-functional-gomod test-functional-cargo test-functional-maven test-functional-terraform test-functional-apt test-functional-apk test-functional-composer test-functional-rpm test-functional-rubygems test-functional-conformance ## Run every scripted ecosystem functional test
 
 .PHONY: test-functional-npm
 test-functional-npm: ## npm install + cache-hit through kurra (tests/npm)
@@ -48,6 +48,10 @@ test-functional-terraform: ## terraform init provider-archive cache-hit through 
 .PHONY: test-functional-apt
 test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus mirror registry create and remove (tests/apt, curl — see script header)
 	./tests/scripts/functional-apt.sh
+
+.PHONY: test-functional-apk
+test-functional-apk: ## apk (Alpine repo format) index + package cache-hit through kurra with the real apk client, plus mirror registry create and remove (tests/apk — see script header)
+	./tests/scripts/functional-apk.sh
 
 .PHONY: test-functional-composer
 test-functional-composer: ## Composer p2 metadata + dist cache-hit through kurra, plus mirror registry admin CRUD (tests/composer, curl — see script header)

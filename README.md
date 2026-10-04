@@ -15,13 +15,15 @@ modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
 (Debian/Ubuntu/PPAs/vendor repos), has since been added: pull-through
 mirrors and hosted registries whose Release files the tenant signs; see
 [`docs/apt/README.md`](docs/apt/README.md).
-Composer/PHP, RPM/yum and RubyGems have since followed, each with
+Composer/PHP, RPM/yum, RubyGems and Alpine apk have since followed, each with
 pull-through mirrors and hosted registries (hosted registries are in the open-source
 build; creating and publishing to one needs a license that includes the
 hosted-registry feature); see
 [`docs/composer/README.md`](docs/composer/README.md),
-[`docs/rpm/README.md`](docs/rpm/README.md) and
-[`docs/rubygems/README.md`](docs/rubygems/README.md).
+[`docs/rpm/README.md`](docs/rpm/README.md),
+[`docs/rubygems/README.md`](docs/rubygems/README.md) and
+[`docs/apk/README.md`](docs/apk/README.md) (apk-tools v2 format; ADB is not
+supported yet).
 Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
 modules, Cargo's auth scheme is unverified against a real client) — don't
 assume any of them is production-ready as-is. Security scanning

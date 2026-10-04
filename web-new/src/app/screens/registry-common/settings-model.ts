@@ -1,5 +1,5 @@
 // The per-ecosystem settings the pages edit (internal/registries/settings.go). Other keys of a registry's settings (apt
-// architectures, origin and label, Helm chart_hosts) are carried through untouched: PATCH replaces the whole object.
+// architectures, origin and label, apk branches, repositories and architectures, Helm chart_hosts) are carried through untouched: PATCH replaces the whole object.
 import type { Registry, RegistryKind } from "../../lib/types-registries";
 
 export interface SettingOption {
@@ -115,6 +115,8 @@ export function settingFields(
       ];
     case "rpm":
       return [signing("repomd.xml")];
+    case "apk":
+      return [signing("APKINDEX")];
     case "apt":
       return [
         signing("Release file"),

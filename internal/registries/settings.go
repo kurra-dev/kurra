@@ -525,6 +525,154 @@ func validateAptSettings(kind Kind, settings map[string]any) error {
 	return nil
 }
 
+// Settings of an apk registry. signing is SettingSigning, as for RPM: with
+// tenant signing a generated APKINDEX is served only once the tenant uploads
+// a signature of it. A list left empty or unset on a mirror serves anything.
+const (
+	// SettingApkBranches lists the Alpine branches (v3.20, edge) a mirror
+	// serves.
+	SettingApkBranches = "branches"
+	// SettingApkRepositories lists the repositories (main, community) a
+	// mirror serves, or the ones a hosted registry has.
+	SettingApkRepositories = "repositories"
+	// SettingApkArchitectures lists the architectures a mirror serves, or a
+	// hosted registry accepts and indexes.
+	SettingApkArchitectures = "architectures"
+)
+
+// Bounds and defaults of the apk settings.
+const (
+	MaxApkListEntries = 32
+	// DefaultApkRepository is the repository a hosted registry has when
+	// repositories is unset.
+	DefaultApkRepository = "main"
+)
+
+// DefaultApkArchitectures are the architectures a hosted registry accepts
+// when architectures is unset.
+var DefaultApkArchitectures = []string{"x86_64", "aarch64"}
+
+var (
+	apkArchitecture = regexp.MustCompile(`^[a-z0-9_]{1,31}$`)
+	apkName         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+)
+
+// ApkSigning is the signing mode in settings, none when unset.
+func ApkSigning(settings map[string]any) string { return RPMSigning(settings) }
+
+// ApkBranches is the branch allowlist in settings, nil (any) when unset.
+func ApkBranches(settings map[string]any) []string {
+	return stringList(settings[SettingApkBranches])
+}
+
+// ApkMirrorRepositories is a mirror's repository allowlist, nil (any) when
+// unset.
+func ApkMirrorRepositories(settings map[string]any) []string {
+	return stringList(settings[SettingApkRepositories])
+}
+
+// ApkMirrorArchitectures is a mirror's architecture allowlist, nil (any) when
+// unset.
+func ApkMirrorArchitectures(settings map[string]any) []string {
+	return stringList(settings[SettingApkArchitectures])
+}
+
+// ApkHostedRepositories is the repositories of a hosted registry, main when
+// unset.
+func ApkHostedRepositories(settings map[string]any) []string {
+	if l := stringList(settings[SettingApkRepositories]); len(l) > 0 {
+		return l
+	}
+	return []string{DefaultApkRepository}
+}
+
+// ApkHostedArchitectures is the architectures a hosted registry accepts,
+// DefaultApkArchitectures when unset.
+func ApkHostedArchitectures(settings map[string]any) []string {
+	if l := stringList(settings[SettingApkArchitectures]); len(l) > 0 {
+		return l
+	}
+	return slices.Clone(DefaultApkArchitectures)
+}
+
+// stringList reads a list of strings from a settings value.
+func stringList(v any) []string {
+	var out []string
+	switch list := v.(type) {
+	case []string:
+		out = append(out, list...)
+	case []any:
+		for _, a := range list {
+			if s, ok := a.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// validateStringList checks value is a list of at most MaxApkListEntries
+// entries that each match pattern.
+func validateStringList(key string, value any, pattern *regexp.Regexp, what, example string) error {
+	var list []string
+	switch v := value.(type) {
+	case []string:
+		list = v
+	case []any:
+		for _, a := range v {
+			s, ok := a.(string)
+			if !ok {
+				return &SettingsError{Key: key, Message: "must be a list of " + what}
+			}
+			list = append(list, s)
+		}
+	default:
+		return &SettingsError{Key: key, Message: "must be a list of " + what}
+	}
+	if len(list) > MaxApkListEntries {
+		return &SettingsError{Key: key, Message: fmt.Sprintf("lists more than %d entries", MaxApkListEntries)}
+	}
+	for _, s := range list {
+		if !pattern.MatchString(s) {
+			return &SettingsError{Key: key, Message: "must hold only lowercase " + what + " such as " + example}
+		}
+	}
+	return nil
+}
+
+func validateApkSettings(kind Kind, settings map[string]any) error {
+	for key, value := range settings {
+		switch key {
+		case SettingSigning:
+			if kind != KindHosted {
+				return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+			}
+			if m, ok := value.(string); !ok || (m != SigningNone && m != SigningTenant) {
+				return &SettingsError{Key: key, Message: "must be one of " + SigningNone + ", " + SigningTenant}
+			}
+		case SettingApkBranches:
+			if kind != KindMirror {
+				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+			}
+			if err := validateStringList(key, value, apkName, "branch names", "v3.20 or edge"); err != nil {
+				return err
+			}
+		case SettingApkRepositories:
+			if err := validateStringList(key, value, apkName, "repository names", "main or community"); err != nil {
+				return err
+			}
+		case SettingApkArchitectures:
+			if err := validateStringList(key, value, apkArchitecture, "architecture names", "x86_64 or aarch64"); err != nil {
+				return err
+			}
+		default:
+			return &SettingsError{Key: key, Message: "is not a setting of an apk registry; they are " + SettingApkRepositories + " and " +
+				SettingApkArchitectures + ", " + SettingApkBranches + " (mirrors) and " + SettingSigning + " (hosted)"}
+		}
+	}
+	return nil
+}
+
 // SettingsError is a settings object the registry's ecosystem and kind do not
 // accept.
 type SettingsError struct {
@@ -550,6 +698,8 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 		return validateRPMSettings(kind, settings)
 	case Apt:
 		return validateAptSettings(kind, settings)
+	case Apk:
+		return validateApkSettings(kind, settings)
 	case PyPI:
 	default:
 		return nil

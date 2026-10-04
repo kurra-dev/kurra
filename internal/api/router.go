@@ -254,6 +254,15 @@ type AptHosted interface {
 	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
 }
 
+// ApkHosted serves the apk registries of kind hosted — see Deps.ApkHosted's
+// doc. apkHandler dispatches every request for one to ServePath, which answers
+// from what was uploaded to the registry, a miss being a 404 and never a
+// fall-through to a mirror. served is false for a path that is none of those,
+// which the caller answers with a 404.
+type ApkHosted interface {
+	ServePath(c *gin.Context, reg registries.Registry, repoRelativePath string) (served bool)
+}
+
 // RubyGemsHosted serves the RubyGems registries of kind hosted — see
 // Deps.RubyGemsHosted's doc. ServeVersions, ServeNames, ServeInfo and
 // ServeGemFile answer a GET for the resolved registry reg from what was pushed
@@ -602,6 +611,10 @@ type Deps struct {
 	// don't exercise hosted registries) a hosted registry answers 404.
 	AptHosted AptHosted
 
+	// ApkHosted serves the apk registries of kind hosted under
+	// /apk/<slug>/. When nil a hosted registry answers 404.
+	ApkHosted ApkHosted
+
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
@@ -888,6 +901,10 @@ func NewRouter(deps Deps) http.Handler {
 	// RPM/yum — registry-addressed under /rpm/<slug>/; see
 	// registerRPMRoutes.
 	registerRPMRoutes(engine, deps)
+
+	// Alpine apk — registry-addressed under /apk/<slug>/; see
+	// registerApkRoutes.
+	registerApkRoutes(engine, deps)
 
 	// Docker/OCI + Helm OCI are NOT here — see oci_host.go's
 	// NewOCIHostHandler doc comment. Real OCI clients only ever address

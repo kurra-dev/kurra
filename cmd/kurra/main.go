@@ -99,6 +99,8 @@
 // @tag.description			Cargo registry protocol: sparse index and downloads, publish, yank and unyank, and crate owner management.
 // @tag.name					apt
 // @tag.description			Debian/Ubuntu APT archive layout: `InRelease`, `Packages` indexes and `.deb` downloads, either proxied from a mirror registry's upstream or served from a hosted registry, which holds the `.deb` files a tenant uploaded and the indexes and Release files generated from them (signed by the tenant, never by kurra).
+// @tag.name					apk
+// @tag.description			Alpine Linux apk repository layout: `APKINDEX.tar.gz` and `.apk` downloads under `{branch}/{repository}/{architecture}/`, proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					composer
 // @tag.description			Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a mirror registry's upstream or served from a hosted registry.
 // @tag.name					rpm
@@ -111,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -149,6 +151,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/apkhosted"
+	"github.com/kurra-dev/kurra/internal/apkpackage"
+	apkpackagepg "github.com/kurra-dev/kurra/internal/apkpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/apthosted"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	aptpackagepg "github.com/kurra-dev/kurra/internal/aptpackage/postgres"
@@ -719,6 +724,7 @@ func main() {
 	mavenPackages := mavenpackagepg.New(database)
 	rpmPackages := rpmpackagepg.New(database)
 	aptPackages := aptpackagepg.New(database)
+	apkPackages := apkpackagepg.New(database)
 	terraformModules := terraformpackagepg.New(database)
 	terraformProviders := terraformpackagepg.NewProviders(database)
 	ociMeta := ociregistrypg.New(database)
@@ -730,6 +736,7 @@ func main() {
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
 		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
 		rpmpackage.NewPurgeHook(rpmPackages), aptpackage.NewPurgeHook(aptPackages),
+		apkpackage.NewPurgeHook(apkPackages),
 		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
 	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
@@ -748,7 +755,7 @@ func main() {
 	// while, so a mirror's cache does not grow without bound. A mirror
 	// fetches an evicted file again, so there is no entitlement check.
 	stopMirrorCachePrune, err := newMirrorCachePruneExtension(ctx, jobqueuePool, catalogStore, gateway.TenantStorage,
-		aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
+		append(aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), apkCachePruneRules(cfg.ApkIndexCacheIdle, cfg.ApkPackageCacheIdle)...), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
 	if err != nil {
 		log.Fatalf("wire mirror cache prune: %v", err)
 	}
@@ -864,6 +871,7 @@ func main() {
 			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
 			registries.RPM:      &rpmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
 			registries.Apt:      &apthosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
+			registries.Apk:      &apkhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
 			// A Terraform address carries its registry's host, so there is no
 			// name to ask a mirror about; reserving a namespace still warns.
 			registries.Terraform: reservations.NoProbe{},
@@ -1259,6 +1267,41 @@ func main() {
 		aptHosted.RegisterRoutes(admin, d.Registries)
 	}
 
+	// A tenant's own hosted apk registries. Uploads and signature activation
+	// check the hosted-registry entitlement per request; reads never do. apk
+	// has no push protocol, so the write side is an admin-API route.
+	apkHosted := &apkhosted.Handler{
+		Store:          apkPackages,
+		Gateway:        gateway,
+		Usage:          usageStore,
+		Keys:           signingkeyspg.New(database),
+		Entitlement:    entitlementChecker,
+		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
+		Reservations:   reservationStore,
+		EverHosted:     mirrorDenier,
+		Guardrail:      guardrail,
+		MaxUploadBytes: cfg.PublishLimits.Apk,
+	}
+	everHostedPurgeCheck[registries.Apk] = apkHosted
+	hostedNameFinders[registries.Apk] = apkHosted
+
+	// Deletes the .apk files of hosted apk registries that no package
+	// references. No entitlement check.
+	stopApkReaper, err := newApkReaperExtension(ctx, jobqueuePool, apkPackages, gateway.TenantStorage, auditLogger, cfg.ApkPoolGrace, cfg.ApkReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire apk pool reaper: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := stopApkReaper(stopCtx); err != nil {
+			slog.Error("apk pool reaper job queue client stop timed out", "err", err)
+		}
+	}()
+	extendApkRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
+		apkHosted.RegisterRoutes(admin, d.Registries)
+	}
+
 	// A tenant's own pushed gems. Pushes check the hosted-registry
 	// entitlement per request. `gem push` is a real client protocol, so
 	// there are no admin routes to extend.
@@ -1584,6 +1627,7 @@ func main() {
 		ComposerHosted:   composerHosted,
 		RPMHosted:        rpmHosted,
 		AptHosted:        aptHosted,
+		ApkHosted:        apkHosted,
 		RubyGemsHosted:   rubygemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,
@@ -1628,6 +1672,7 @@ func main() {
 			extendComposerRoutes,
 			extendRPMRoutes,
 			extendAptRoutes,
+			extendApkRoutes,
 			extendNetAllowlistRoutes,
 			extendAuditExportRoutes,
 			extendWorkloadIdentityRoutes,
