@@ -82,6 +82,12 @@ func newDNFClient(t *testing.T, e *env) *dnfClient {
 func (c *dnfClient) run(slug, repoOptions, script string) (string, error) {
 	c.t.Helper()
 	repo := fmt.Sprintf("[kurra]\nname=kurra\nbaseurl=http://%s/rpm/%s/\nusername=x\npassword=%s\n%s", c.host, slug, tokenMember, repoOptions)
+	return c.runRaw(repo, script)
+}
+
+// runRaw is run with the whole contents of the .repo file.
+func (c *dnfClient) runRaw(repo, script string) (string, error) {
+	c.t.Helper()
 	full := "cat > /etc/yum.repos.d/kurra.repo <<'REPO'\n" + repo + "REPO\n" + script
 	cmd := exec.Command("docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway", "fedora:latest", "bash", "-c", full)
 	var out bytes.Buffer
