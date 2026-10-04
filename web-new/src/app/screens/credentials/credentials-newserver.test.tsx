@@ -186,7 +186,8 @@ afterEach(() => {
   toast.clear();
 });
 
-const table = () => screen.findByRole("table", { name: "Credentials" });
+const table = () =>
+  screen.findByRole("table", { name: "Upstream credentials" });
 const rowNames = async () => {
   const t = await table();
   return within(t)
@@ -212,7 +213,7 @@ describe("Credentials on a newer server: usage from the credential", () => {
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Not used");
     // A removed mirror is not in the active list: a short id and its state, still counted.
     expect(rowOf(t, "ghcr-token")).toHaveTextContent("Mirror old-inde");
-    expect(rowOf(t, "ghcr-token")).toHaveTextContent("(removed)");
+    expect(rowOf(t, "ghcr-token")).toHaveTextContent(", removed");
     const listed = urls(fn).filter(
       (u) => u.includes("/registries") || u.includes("upstream-credentials"),
     );
@@ -230,9 +231,11 @@ describe("Credentials on a newer server: usage from the credential", () => {
     const t = await table();
     await waitFor(async () => expect(await rowNames()).toEqual(["cargo-key"]));
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
-    expect(within(t).queryByText("Requires upstreams:read")).toBeNull();
     expect(
-      screen.getByRole("button", { name: /Use: Not used/ }),
+      within(t).queryByText("Needs the upstreams:read permission."),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Mirror use: Not used/ }),
     ).toBeInTheDocument();
   });
 
@@ -259,7 +262,7 @@ describe("Credentials on a newer server: rotation and last use", () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { credential: "cr1" });
     const drawer = await screen.findByRole("dialog", { name: "hub-login" });
-    await waitFor(() => expect(drawer).toHaveTextContent("Secret rotated"));
+    await waitFor(() => expect(drawer).toHaveTextContent("Secret last set"));
     expect(drawer).toHaveTextContent("Last used");
     expect(drawer).not.toHaveTextContent("Never used");
     first.unmount();
@@ -268,7 +271,7 @@ describe("Credentials on a newer server: rotation and last use", () => {
     renderPage(admin, { credential: "cr3" });
     const other = await screen.findByRole("dialog", { name: "cargo-key" });
     await waitFor(() => expect(other).toHaveTextContent("Never used"));
-    expect(other).toHaveTextContent("Secret rotated");
+    expect(other).toHaveTextContent("Secret last set");
   });
 
   it("an older server shows neither, and no Verify", async () => {
@@ -287,10 +290,12 @@ describe("Credentials on a newer server: rotation and last use", () => {
     renderPage(admin, { credential: "cr1" });
     const drawer = await screen.findByRole("dialog", { name: "hub-login" });
     await waitFor(() => expect(drawer).toHaveTextContent("Docker Hub"));
-    expect(drawer).not.toHaveTextContent("Secret rotated");
+    expect(drawer).not.toHaveTextContent("Secret last set");
     expect(drawer).not.toHaveTextContent("Last used");
     expect(
-      within(drawer).queryByRole("button", { name: "Verify credential" }),
+      within(drawer).queryByRole("button", {
+        name: "Verify upstream credential",
+      }),
     ).toBeNull();
   });
 
@@ -298,11 +303,13 @@ describe("Credentials on a newer server: rotation and last use", () => {
     stubRegistriesApi(world());
     const { user } = renderPage(admin, { rotate: "cr2" });
     const dialog = await screen.findByRole("dialog", {
-      name: /Rotate the secret of ghcr-token/,
+      name: /Rotate secret for ghcr-token/,
     });
     // Only a removed mirror references it: nothing fetches with it.
     await waitFor(() =>
-      expect(dialog).toHaveTextContent("No mirror uses it yet"),
+      expect(dialog).toHaveTextContent(
+        "No mirror uses this upstream credential yet",
+      ),
     );
     void user;
   });
@@ -320,17 +327,19 @@ describe("Credentials on a newer server: verify", () => {
     const { user, drawer } = await openDrawer("cr1", "hub-login");
     // Two active mirrors use it: the person picks one.
     const group = await within(drawer).findByRole("radiogroup", {
-      name: "Mirror to check",
+      name: "Mirror to verify against",
     });
     expect(within(group).getAllByRole("radio")).toHaveLength(2);
     await user.click(within(group).getByRole("radio", { name: "Corp npm" }));
     await user.click(
-      within(drawer).getByRole("button", { name: "Verify credential" }),
+      within(drawer).getByRole("button", {
+        name: "Verify upstream credential",
+      }),
     );
     expect(
-      await within(drawer).findByText("The upstream accepted the credential"),
+      await within(drawer).findByText("Upstream accepted the request"),
     ).toBeInTheDocument();
-    expect(drawer).toHaveTextContent("HTTP 200");
+    expect(drawer).toHaveTextContent("HTTP status 200");
     expect(drawer).toHaveTextContent("Corp npm");
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/upstream-credentials/cr1/verify"),
@@ -353,15 +362,15 @@ describe("Credentials on a newer server: verify", () => {
     );
     const { user, drawer } = await openDrawer("cr1", "hub-login");
     await user.click(
-      await within(drawer).findByRole("button", { name: "Verify credential" }),
+      await within(drawer).findByRole("button", {
+        name: "Verify upstream credential",
+      }),
     );
     expect(
-      await within(drawer).findByText(
-        "The upstream did not accept the credential",
-      ),
+      await within(drawer).findByText("Upstream credential not confirmed"),
     ).toBeInTheDocument();
     expect(drawer).toHaveTextContent("The upstream rejected the credential.");
-    expect(drawer).toHaveTextContent("HTTP 401");
+    expect(drawer).toHaveTextContent("HTTP status 401");
   });
 
   it("says when the upstream could not be reached", async () => {
@@ -379,12 +388,14 @@ describe("Credentials on a newer server: verify", () => {
     );
     const { user, drawer } = await openDrawer("cr1", "hub-login");
     await user.click(
-      await within(drawer).findByRole("button", { name: "Verify credential" }),
+      await within(drawer).findByRole("button", {
+        name: "Verify upstream credential",
+      }),
     );
     expect(
-      await within(drawer).findByText("Couldn't reach the upstream"),
+      await within(drawer).findByText("Couldn’t reach the upstream"),
     ).toBeInTheDocument();
-    expect(drawer).not.toHaveTextContent(/HTTP \d/);
+    expect(drawer).not.toHaveTextContent(/HTTP status \d/);
   });
 
   it("uses our own wording for a refusal, never the server's text", async () => {
@@ -396,10 +407,12 @@ describe("Credentials on a newer server: verify", () => {
     );
     const { user, drawer } = await openDrawer("cr1", "hub-login");
     await user.click(
-      await within(drawer).findByRole("button", { name: "Verify credential" }),
+      await within(drawer).findByRole("button", {
+        name: "Verify upstream credential",
+      }),
     );
     expect(
-      await within(drawer).findByText(/Checked a moment ago/),
+      await within(drawer).findByText(/was verified a moment ago/),
     ).toBeInTheDocument();
     expect(drawer).not.toHaveTextContent("10.0.0.5");
   });
@@ -408,15 +421,17 @@ describe("Credentials on a newer server: verify", () => {
     const fn = stubRegistriesApi(world());
     const { user, drawer } = await openDrawer("cr3", "cargo-key");
     const group = await within(drawer).findByRole("radiogroup", {
-      name: "Mirror to check",
+      name: "Mirror to verify against",
     });
     // The three active mirrors; the removed one is not offered.
     expect(within(group).getAllByRole("radio")).toHaveLength(3);
     await user.click(within(group).getByRole("radio", { name: "Debian" }));
     await user.click(
-      within(drawer).getByRole("button", { name: "Verify credential" }),
+      within(drawer).getByRole("button", {
+        name: "Verify upstream credential",
+      }),
     );
-    await within(drawer).findByText("The upstream accepted the credential");
+    await within(drawer).findByText("Upstream accepted the request");
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/upstream-credentials/cr3/verify"),
     ).toEqual([{ registry_id: "deb" }]);
@@ -426,7 +441,7 @@ describe("Credentials on a newer server: verify", () => {
     const fn = stubRegistriesApi(world());
     const { drawer } = await openDrawer("cr1", "hub-login", viewer);
     const button = await within(drawer).findByRole("button", {
-      name: "Verify credential",
+      name: "Verify upstream credential",
     });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(
@@ -438,7 +453,7 @@ describe("Credentials on a newer server: verify", () => {
     stubRegistriesApi(world());
     const { drawer } = await openDrawer("cr3", "cargo-key", blind);
     const button = await within(drawer).findByRole("button", {
-      name: "Verify credential",
+      name: "Verify upstream credential",
     });
     expect(button).toHaveAttribute("aria-disabled", "true");
   });
@@ -466,12 +481,16 @@ describe("Credentials on a newer server: server filters and paging", () => {
     const { user } = renderPage();
     await screen.findByText("alpha");
     expect(await rowNames()).toEqual(["alpha", "bravo"]);
-    expect(screen.getByText("Showing 2 of 5 credentials")).toBeInTheDocument();
+    expect(
+      screen.getByText("Showing 2 of 5 upstream credentials"),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(async () =>
       expect(await rowNames()).toEqual(["alpha", "bravo", "charlie", "delta"]),
     );
-    expect(screen.getByText("Showing 4 of 5 credentials")).toBeInTheDocument();
+    expect(
+      screen.getByText("Showing 4 of 5 upstream credentials"),
+    ).toBeInTheDocument();
     expect(urls(fn).filter((u) => u.includes("upstream-credentials"))).toEqual([
       "/api/v1/tenants/t1/upstream-credentials?limit=200",
       "/api/v1/tenants/t1/upstream-credentials?limit=200&cursor=bravo",
@@ -496,7 +515,7 @@ describe("Credentials on a newer server: server filters and paging", () => {
       expect(await rowNames()).toEqual(["charlie", "echo"]),
     );
     expect(
-      screen.getByRole("searchbox", { name: "Search credentials" }),
+      screen.getByRole("searchbox", { name: "Search upstream credentials" }),
     ).toHaveAttribute("placeholder", "Search name or description");
     void user;
   });
@@ -524,7 +543,7 @@ describe("Credentials on a newer server: server filters and paging", () => {
     const drawer = await screen.findByRole("dialog", { name: "echo" });
     expect(drawer).toBeInTheDocument();
     expect(urls(fn)).toContain("/api/v1/tenants/t1/upstream-credentials/m4");
-    expect(screen.queryByText("That credential doesn't exist")).toBeNull();
+    expect(screen.queryByText("Upstream credential not found")).toBeNull();
   });
 
   it("an older server (no total) is read to the end and filtered here", async () => {
@@ -532,7 +551,7 @@ describe("Credentials on a newer server: server filters and paging", () => {
     const { user } = renderPage();
     await screen.findByText("hub-login");
     await user.type(
-      screen.getByRole("searchbox", { name: "Search credentials" }),
+      screen.getByRole("searchbox", { name: "Search upstream credentials" }),
       "ci-bot",
     );
     await waitFor(async () => expect(await rowNames()).toEqual(["hub-login"]));
@@ -555,12 +574,16 @@ describe("Credentials on a newer server: delete", () => {
       }),
     );
     await user.click(
-      await screen.findByRole("menuitem", { name: "Delete credential" }),
+      await screen.findByRole("menuitem", {
+        name: "Delete upstream credential",
+      }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "hub-login is in use",
+      name: "Can’t delete hub-login",
     });
-    expect(blocked).toHaveTextContent("2 mirrors use it");
+    expect(blocked).toHaveTextContent(
+      "2 mirrors still use this upstream credential",
+    );
     expect(
       calls(fn, "DELETE", "/api/v1/tenants/t1/upstream-credentials/cr1"),
     ).toEqual([]);
@@ -579,10 +602,12 @@ describe("Credentials on a newer server: delete", () => {
       }),
     );
     await user.click(
-      await screen.findByRole("menuitem", { name: "Delete credential" }),
+      await screen.findByRole("menuitem", {
+        name: "Delete upstream credential",
+      }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "ghcr-token is in use",
+      name: "Can’t delete ghcr-token",
     });
     expect(blocked).toHaveTextContent(
       "(removed|Removed)".replace("|", "") ? "Removed" : "",
