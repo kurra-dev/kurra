@@ -1062,6 +1062,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsRead), getUpstreamCredentialHandler(deps))
 	tenants.PATCH("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), updateUpstreamCredentialHandler(deps))
 	tenants.DELETE("/upstream-credentials/:upstream_credential_id", RequireAdminPermission(rbac.PermissionCredentialsWrite), deleteUpstreamCredentialHandler(deps))
+	tenants.POST("/upstream-credentials/:upstream_credential_id/verify", RequireAdminPermission(rbac.PermissionCredentialsWrite), verifyUpstreamCredentialHandler(deps))
 
 	// A tenant's mirror and hosted registries — see internal/registries.
 	// Reads use upstreams:read, the permission that gates listing a

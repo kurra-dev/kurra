@@ -1243,7 +1243,16 @@ func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
 	}
-	return toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
+	cred, err := toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
+	if err != nil {
+		return nil, err
+	}
+	// Best effort and debounced inside the store: no database write on the
+	// hot path, and never a reason to fail the fetch.
+	if rec, ok := g.UpstreamCredentials.(upstreamcred.UsageRecorder); ok {
+		rec.MarkUsed(principal.TenantID, art.UpstreamCredentialID)
+	}
+	return cred, nil
 }
 
 func toRegistryCredential(scheme, username, secret string) (*registry.Credential, error) {
