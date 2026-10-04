@@ -8,5 +8,5 @@ export type {
 } from "./file-upload";
 export { fileUploadVariants } from "./file-upload.variants";
 export type { FileUploadVariants } from "./file-upload.variants";
-export { fileUploadMessages } from "./file-upload.messages";
+export { useFileUploadMessages } from "./file-upload.messages";
 export type { FileUploadMessages } from "./file-upload.messages";
