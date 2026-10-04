@@ -9,7 +9,7 @@ import {
   ComboboxItem,
 } from "@/components/combobox";
 
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import { MIN_SEARCH, visibleItems, type PickerItem } from "./picker-items";
 
 function LongPicker({
@@ -107,6 +107,7 @@ export function VersionRow({
   /** Extra controls after the picker (the Platform select). */
   children?: React.ReactNode;
 }) {
+  const t = usePackageDetailMessages();
   const id = useId();
   return (
     <div

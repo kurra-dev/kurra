@@ -2,7 +2,7 @@ import { DescriptionListItem } from "@/components/description-list";
 import { Link } from "@/components/link";
 
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import {
   sourcePackageUrl,
   upstreamConfigUrl,
@@ -21,15 +21,11 @@ export function SourceLink({
   upstream?: ArtifactUpstream;
   version?: string;
 }) {
+  const t = usePackageDetailMessages();
   const href = sourcePackageUrl(ecosystem, name, upstream, version);
   if (!href || !upstream) return null;
   return (
-    <Link
-      href={href}
-      external
-      data-slot="source-link"
-      aria-label={t.viewOnSource(name, upstream.name)}
-    >
+    <Link href={href} external data-slot="source-link">
       {t.viewOn(upstream.name)}
     </Link>
   );
@@ -56,6 +52,7 @@ export function UpstreamFact({
   version?: string;
   ready?: boolean;
 }) {
+  const t = usePackageDetailMessages();
   if (!ready) return <DescriptionListItem term={t.upstream} />;
   if (!upstream) {
     return (
@@ -73,11 +70,11 @@ export function UpstreamFact({
     <DescriptionListItem term={t.upstream}>
       <span data-slot="upstream-source" data-well-known={upstream.well_known}>
         {source ? (
-          <Link href={source} external aria-label={t.viewOnSource(name, label)}>
+          <Link href={source} external aria-label={t.packagePageName(label)}>
             {label}
           </Link>
         ) : config ? (
-          <Link href={config} aria-label={t.openMirror(upstream.name)}>
+          <Link href={config} aria-label={t.mirrorName(label)}>
             {label}
           </Link>
         ) : (
@@ -86,8 +83,8 @@ export function UpstreamFact({
         {source && config ? (
           <>
             {" "}
-            <Link href={config} aria-label={t.openMirror(upstream.name)}>
-              {t.openMirrorShort}
+            <Link href={config} aria-label={t.mirrorShortName(upstream.name)}>
+              {t.mirrorShort}
             </Link>
           </>
         ) : null}

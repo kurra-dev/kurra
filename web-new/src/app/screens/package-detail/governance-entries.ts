@@ -1,5 +1,8 @@
 import type { GovernanceStatus } from "../../lib/types-package-detail";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import type {
+  DecisionScope,
+  PackageDetailMessages,
+} from "./package-detail.messages";
 
 export type GovernanceAction = "block" | "quarantine" | "escalate" | "clear";
 
@@ -11,21 +14,32 @@ export interface GovernanceEntry {
   icon: "attention" | "octagon-stop" | "warning" | "undo";
 }
 
-/** The Actions-menu entries the current verdict allows. Automated decisions have nothing to clear. */
+/** The chip on the decision row: only a stored manual decision or an automatic decision earns one, never the default. */
+export function governanceKind(
+  source: GovernanceStatus["source"],
+  t: Pick<PackageDetailMessages, "kindManual" | "kindAutomatic">,
+): string | undefined {
+  if (source === "manual") return t.kindManual;
+  if (source === "automated") return t.kindAutomatic;
+  return undefined;
+}
+
+/** The Actions-menu entries the current decision allows. Automatic decisions have nothing to clear. */
 export function governanceEntries(
   g: GovernanceStatus,
-  noun: string,
+  scope: DecisionScope,
+  t: Pick<PackageDetailMessages, "quarantineMenu" | "blockMenu" | "clearMenu">,
 ): GovernanceEntry[] {
   if (g.decision === "allow") {
     return [
       {
         action: "quarantine",
-        label: t.quarantineMenu(noun),
+        label: t.quarantineMenu(scope),
         icon: "attention",
       },
       {
         action: "block",
-        label: t.blockMenu(noun),
+        label: t.blockMenu(scope),
         danger: true,
         icon: "octagon-stop",
       },
@@ -35,11 +49,11 @@ export function governanceEntries(
   if (g.decision === "quarantine")
     entries.push({
       action: "escalate",
-      label: t.govEscalate,
+      label: t.blockMenu(scope),
       danger: true,
       icon: "warning",
     });
   if (g.source === "manual")
-    entries.push({ action: "clear", label: t.govClear, icon: "undo" });
+    entries.push({ action: "clear", label: t.clearMenu, icon: "undo" });
   return entries;
 }

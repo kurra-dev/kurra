@@ -16,7 +16,7 @@ import type {
   Decision,
 } from "../../lib/types-package-detail";
 import { ecosystemName, tileProps } from "./ecosystem";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import type { GovernanceAction, GovernanceEntry } from "./governance-entries";
 import { DecisionPill } from "./trust";
 import { SourceLink } from "./upstream-links";
@@ -114,6 +114,7 @@ function ActionsMenu({
   onGovernance,
   governanceUnavailable,
 }: HeaderActions) {
+  const t = usePackageDetailMessages();
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text);
     toast.success(t.copied);
@@ -140,7 +141,7 @@ function ActionsMenu({
           }
           onSelect={onDownload}
         >
-          {downloading ? t.downloadPreparing : t.download}
+          {downloading ? t.downloadPreparing : t.downloadFile}
         </DropdownMenuItem>
         {installCommand ? (
           <DropdownMenuItem
@@ -154,7 +155,7 @@ function ActionsMenu({
           icon={<Icon name="copy" size={16} />}
           onSelect={() => copy(window.location.href)}
         >
-          {t.copyPermalink}
+          {t.copyPageLink}
         </DropdownMenuItem>
         {governance.length > 0 ? <DropdownMenuSeparator /> : null}
         {governance.map((entry) => (

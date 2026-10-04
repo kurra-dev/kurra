@@ -17,7 +17,7 @@ import { EMPTY_VALUE, truncateMiddle } from "@/hooks";
 import { useFormat } from "@/lib/i18n";
 
 import { RelativeTime } from "../package-browser/relative-time";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 
 /** A dated fact: a coarse relative time, the exact UTC instant in the tooltip. */
 export function Time({ iso }: { iso?: string }) {
@@ -97,14 +97,11 @@ export function Section({
   );
 }
 
-/** "Not yet available" reasons the API reports honestly (never a fabricated clean result). Plain text, so a page of
- * them does not trip the three-alerts-per-view rule. */
+/** What kurra doesn't know, stated as such (never a fabricated clean result). Plain text, so a page of them does not
+ * trip the three-alerts-per-view rule. */
 export function Unavailable({ children }: { children: ReactNode }) {
   return (
     <p data-slot="unavailable" className="m-0 text-body text-fg-muted">
-      <strong className="text-body-strong text-fg-default">
-        {t.notAvailable}
-      </strong>{" "}
       {children}
     </p>
   );
@@ -159,14 +156,16 @@ export function FactItem({
 }: {
   term: string;
   value?: string;
+  /** Lowercase name of the value, for the copy button's name. No copy button without it. */
   noun?: string;
   tail?: number;
   /** What Copy puts on the clipboard when it is not the displayed text. */
   copyValue?: string;
 }) {
+  const t = usePackageDetailMessages();
   if (!value) return <DescriptionListItem term={term} />;
   const copy = noun
-    ? { value: copyValue ?? value, label: `Copy ${noun.toLowerCase()}` }
+    ? { value: copyValue ?? value, label: t.copyLabel(noun) }
     : undefined;
   return (
     <DescriptionListItem
@@ -213,9 +212,10 @@ export function RowDownloadButton({
   loading?: boolean;
   onClick: () => void;
 }) {
+  const t = usePackageDetailMessages();
   return (
     <IconButton
-      aria-label={t.downloadFile(file)}
+      aria-label={t.downloadFileName(file)}
       loading={loading}
       onClick={onClick}
     >

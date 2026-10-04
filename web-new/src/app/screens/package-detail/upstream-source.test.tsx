@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+
+import { renderWithProviders } from "@/test/render";
 
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
 import { UpstreamFact, SourceLink } from "./upstream-links";
@@ -129,7 +131,7 @@ describe("upstream config and label", () => {
 
 describe("UpstreamFact and SourceLink", () => {
   const fact = (eco: string, upstream?: ArtifactUpstream) =>
-    render(
+    renderWithProviders(
       <dl>
         <UpstreamFact
           ecosystem={eco}
@@ -141,7 +143,9 @@ describe("UpstreamFact and SourceLink", () => {
     );
   it("well-known: name and host, external link to the package page", () => {
     fact("npm", wk("registry.npmjs.org", "npm Registry"));
-    const a = screen.getByRole("link", { name: /left-pad on npm Registry/ });
+    const a = screen.getByRole("link", {
+      name: /^npm Registry \(registry\.npmjs\.org\), package page/,
+    });
     expect(a).toHaveAttribute("href", "https://www.npmjs.com/package/left-pad");
     expect(a).toHaveAttribute("target", "_blank");
     expect(a.getAttribute("rel")).toContain("noopener");
@@ -149,7 +153,9 @@ describe("UpstreamFact and SourceLink", () => {
   });
   it("custom: configured name and host, linked to its mirror", () => {
     fact("npm", custom);
-    const a = screen.getByRole("link", { name: /Open mirror Corp mirror/ });
+    const a = screen.getByRole("link", {
+      name: /^Corp mirror \(npm\.corp\.example\), open mirror/,
+    });
     expect(a).toHaveAttribute(
       "href",
       `/dashboard-new/registry/mirrors?mirror=${custom.id}`,
@@ -157,15 +163,16 @@ describe("UpstreamFact and SourceLink", () => {
     expect(a).not.toHaveAttribute("target");
     expect(a).toHaveTextContent("Corp mirror (npm.corp.example)");
   });
-  it("a mirror of a public registry: the package page and an Open mirror link", () => {
+  it("a mirror of a public registry: the package page and a Mirror link", () => {
     fact("docker", { ...wk("registry-1.docker.io", "Docker Hub"), id: "m9" });
     expect(
-      screen.getByRole("link", { name: /left-pad on Docker Hub/ }),
+      screen.getByRole("link", {
+        name: /^Docker Hub \(registry-1\.docker\.io\), package page/,
+      }),
     ).toHaveAttribute("href", "https://hub.docker.com/_/left-pad");
-    expect(screen.getByRole("link", { name: /Open mirror Docker Hub/ })).toHaveAttribute(
-      "href",
-      "/dashboard-new/registry/mirrors?mirror=m9",
-    );
+    expect(
+      screen.getByRole("link", { name: /^Mirror: Docker Hub/ }),
+    ).toHaveAttribute("href", "/dashboard-new/registry/mirrors?mirror=m9");
   });
   it("missing: says so, no link", () => {
     fact("npm", undefined);
@@ -173,18 +180,20 @@ describe("UpstreamFact and SourceLink", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
   it("header link opens in a new tab and is absent without a package page", () => {
-    const { unmount } = render(
+    const { unmount } = renderWithProviders(
       <SourceLink
         ecosystem="pypi"
         name="requests"
         upstream={wk("pypi.org", "PyPI")}
       />,
     );
-    const a = screen.getByRole("link", { name: /requests on PyPI/ });
+    const a = screen.getByRole("link", { name: /^View on PyPI/ });
     expect(a).toHaveAttribute("href", "https://pypi.org/project/requests/");
     expect(a).toHaveAttribute("target", "_blank");
     unmount();
-    render(<SourceLink ecosystem="apt" name="curl" upstream={wk("x")} />);
+    renderWithProviders(
+      <SourceLink ecosystem="apt" name="curl" upstream={wk("x")} />,
+    );
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

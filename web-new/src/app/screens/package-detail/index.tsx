@@ -14,6 +14,7 @@ import { SkeletonPanel, SkeletonRegion } from "@/components/skeleton";
 import { toast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useDownloadArtifact } from "../../lib/queries/package-detail";
 import { genericBody, multiFileBody, ociBody, type Body } from "./branches";
 import {
@@ -31,11 +32,11 @@ import {
   versionLabel,
 } from "./format";
 import { PackageHeader, type HeaderActions } from "./header";
-import { packageDetailMessages as t } from "./package-detail.messages";
+import { usePackageDetailMessages } from "./package-detail.messages";
 import { GovernanceDialogs } from "./governance-actions";
 import { governanceEntries, type GovernanceAction } from "./governance-entries";
 import { TrustSection } from "./trust";
-import { usePackageDetail } from "./use-package-detail";
+import { UNKNOWN_PYPI, usePackageDetail } from "./use-package-detail";
 import type { PickerItem } from "./picker-items";
 import { Picker, VersionRow } from "./version-controls";
 
@@ -75,6 +76,8 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 export function PackageDetailPane(props: PackageDetailPaneProps) {
+  const t = usePackageDetailMessages();
+  const apiError = useApiErrorCopy();
   const m = usePackageDetail(props);
   const download = useDownloadArtifact(m.tenantID);
   const [govAction, setGovAction] = useState<GovernanceAction | null>(null);
@@ -91,10 +94,10 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (result.status === "ok") {
             window.open(result.url, "_blank", "noopener,noreferrer");
           } else {
-            toast.error(result.reason);
+            toast.error(t.downloadUnavailable);
           }
         },
-        onError: (err) => toast.error(t.downloadFailed((err as Error).message)),
+        onError: () => toast.error(t.downloadFailed),
       },
     );
 
@@ -105,9 +108,10 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         <InlineAlert
           tone="error"
           insertion="dynamic"
+          title={t.loadErrorTitle}
           action={{ label: t.retry, onClick: () => void m.versions.refetch() }}
         >
-          {t.loadError}
+          {apiError(m.versions.error).reason}
         </InlineAlert>
       </Shell>
     );
@@ -153,13 +157,16 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     versionRow = (
       <VersionRow
         label={t.versionLabel}
-        items={m.pypiVersions.map((v) => ({ key: v, label: v }))}
+        items={m.pypiVersions.map((v) => ({
+          key: v,
+          label: v === UNKNOWN_PYPI ? t.unknownVersion : v,
+        }))}
         value={m.selectedPyPIVersion}
         placeholder={t.selectVersion}
         disabled={m.pypiVersions.length === 0}
         onSelect={(v) => {
           const first = m.pypiRows.find(
-            (r) => (r.parsed.version || "(unknown)") === v,
+            (r) => (r.parsed.version || UNKNOWN_PYPI) === v,
           );
           if (first) m.applySelection(first.version, first.path);
         }}
@@ -189,16 +196,22 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         ecosystem === "terraform"
           ? inGroup.filter((r) => r.platform).length
           : inGroup.length;
-      const label = rowVersion(ecosystem, name, v) || versionLabel(v);
-      const noun = ecosystem === "terraform" ? t.terraformPlatforms : t.files;
+      const label =
+        rowVersion(ecosystem, name, v) ||
+        versionLabel(v, t.unspecifiedPlatform);
       return {
         key,
-        label: count > 1 ? t.filesCount(label, count, noun) : label,
+        label:
+          count > 1
+            ? ecosystem === "terraform"
+              ? t.versionWithPlatforms(label, count)
+              : t.versionWithFiles(label, count)
+            : label,
       };
     });
     const platformItems: PickerItem[] = m.platformRows.map((v) => ({
       key: selectionKey(v.version, v.path),
-      label: platformLabel(v),
+      label: platformLabel(v, t.unspecifiedPlatform),
     }));
     versionRow = (
       <VersionRow
@@ -240,7 +253,11 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       name={a?.name ?? name}
       ecosystem={m.displayEcosystem}
       upstream={m.upstream}
-      version={selected ? rowVersion(ecosystem, name, selected) || undefined : undefined}
+      version={
+        selected
+          ? rowVersion(ecosystem, name, selected) || undefined
+          : undefined
+      }
       decision={a?.governance.decision}
       reasons={a?.governance.reasons}
       actions={actions}
@@ -279,19 +296,20 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           <InlineAlert
             tone="error"
             insertion="dynamic"
+            title={t.loadErrorTitle}
             action={{
               label: t.retry,
               onClick: () => void m.artifact.refetch(),
             }}
           >
-            {t.loadError}
+            {apiError(m.artifact.error).reason}
           </InlineAlert>
         ) : (
           <EmptyState
             variant="no-results"
             level={3}
-            title={t.artifactNotCachedTitle}
-            description={t.artifactNotCachedBody}
+            title={t.selectionNotCachedTitle}
+            description={t.selectionNotCachedBody}
           />
         )}
       </Shell>
@@ -302,7 +320,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
   const installVersion = m.isNpm
     ? npmVersionFromFilename(name, lastPathSegment(selected.path))
     : m.isPyPI
-      ? m.selectedPyPIVersion === "(unknown)"
+      ? m.selectedPyPIVersion === UNKNOWN_PYPI
         ? ""
         : m.selectedPyPIVersion
       : m.currentTag?.tag || a?.version || "";
@@ -322,7 +340,8 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     governance: a
       ? governanceEntries(
           a.governance,
-          (selected.version ?? "") === "" ? t.scopePackage : t.scopeVersion,
+          (selected.version ?? "") === "" ? "package" : "version",
+          t,
         )
       : [],
     onGovernance: setGovAction,
@@ -339,10 +358,10 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       : undefined,
   };
   const body: Body = m.isMultiFile
-    ? multiFileBody(m, a, rowDownload)
+    ? multiFileBody(m, a, rowDownload, t)
     : m.isOCI
-      ? ociBody(m, a)
-      : genericBody(m, a, rowDownload);
+      ? ociBody(m, a, t)
+      : genericBody(m, a, rowDownload, t);
 
   return (
     <Shell>
