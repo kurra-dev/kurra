@@ -17,6 +17,7 @@ import {
 } from "./combobox.variants";
 
 function Ends() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxField");
   const showClear = ctx.value !== null && !ctx.disabled && !ctx.unavailable;
   const label = ctx.messages.clearLabel(ctx.fieldName);
@@ -66,6 +67,7 @@ export function ComboboxField({
   ref,
   ...props
 }: ComboboxFieldProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const ctx = useCombobox("ComboboxField");
   const merged = useMergedRef<HTMLDivElement>(
     ref,

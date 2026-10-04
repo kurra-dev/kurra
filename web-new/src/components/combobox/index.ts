@@ -11,7 +11,7 @@ export {
 export { ComboboxGroup, ComboboxItem } from "./combobox.item";
 export { comboboxVariants } from "./combobox.variants";
 export type { ComboboxVariants } from "./combobox.variants";
-export { comboboxMessages } from "./combobox.messages";
+export { useComboboxMessages } from "./combobox.messages";
 export type { ComboboxMessages } from "./combobox.messages";
 export type {
   ComboboxProps,
