@@ -539,7 +539,7 @@ describe("wizard host (FMD-04, FMD-05, FMD-06, FMD-08)", () => {
 
   it("V6 FMD-04 [unit] Back keeps typed values, Next validates and the step follows value and onValueChange", async () => {
     const { user } = renderWithProviders(<WizardScene />);
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Next step" }));
     expect(
       await screen.findByRole("heading", { name: "Connection" }),
     ).toBeVisible();
@@ -548,7 +548,7 @@ describe("wizard host (FMD-04, FMD-05, FMD-06, FMD-08)", () => {
     await user.clear(url);
     await user.type(url, "http://insecure.example");
     // Next validates: the step does not advance on an invalid value.
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Next step" }));
     expect(screen.getByRole("heading", { name: "Connection" })).toBeVisible();
     await user.clear(url);
     await user.type(url, "https://registry.example.com");
@@ -556,7 +556,7 @@ describe("wizard host (FMD-04, FMD-05, FMD-06, FMD-08)", () => {
     expect(
       await screen.findByRole("heading", { name: "Ecosystem" }),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Next step" }));
     expect(screen.getByRole("textbox", { name: /Upstream URL/ })).toHaveValue(
       "https://registry.example.com",
     );
@@ -568,15 +568,15 @@ describe("wizard host (FMD-04, FMD-05, FMD-06, FMD-08)", () => {
     expect(screen.getByRole("heading", { name: "Review" })).toBeVisible();
   });
 
-  it("V7 FMD-06 [unit] earlier steps say Continue and Back; the last step names a verb plus object", async () => {
+  it("V7 FMD-06 [unit] earlier steps say Next step and Back; the last step names a verb plus object", async () => {
     const { user } = renderWithProviders(<WizardScene />);
-    expect(screen.getByRole("button", { name: "Continue" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Next step" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next step" }));
+    await user.click(screen.getByRole("button", { name: "Next step" }));
     expect(screen.getByRole("heading", { name: "Review" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Add upstream" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next step" })).toBeNull();
   });
 
   it("V9 FMD-08 [unit] the wizard names the Tenant on its review step", async () => {

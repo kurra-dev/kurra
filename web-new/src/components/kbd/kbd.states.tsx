@@ -134,7 +134,7 @@ export const states = defineStates([
     render: () => (
       <Fixture>
         <span className={btnPrimary} role="button" tabIndex={0}>
-          Approve
+          Allow
           <Kbd shortcut="governance.approve" variant="on-brand" />
         </span>
       </Fixture>
@@ -151,7 +151,7 @@ export const states = defineStates([
           tabIndex={0}
           aria-disabled="true"
         >
-          Approve
+          Allow
           <Kbd
             shortcut="governance.approve"
             variant="on-brand"
@@ -183,7 +183,7 @@ export const states = defineStates([
       <Fixture>
         <div className="flex flex-wrap items-center gap-4">
           <span className={btnPrimary} role="button" tabIndex={0}>
-            Approve
+            Allow
             <Kbd shortcut="governance.approve" variant="on-brand" />
           </span>
           <span className={btnSecondary} role="button" tabIndex={0}>
@@ -236,7 +236,7 @@ export const states = defineStates([
               <Kbd shortcut="nav.go-registry" usage="reference" size="lg" />
             </div>
             <div className={row}>
-              <span>Choose Approve and move to the reason</span>
+              <span>Choose Allow and move to the reason</span>
               <Kbd shortcut="governance.approve" usage="reference" size="lg" />
             </div>
           </div>

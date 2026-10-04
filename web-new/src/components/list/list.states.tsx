@@ -23,7 +23,7 @@ const btnBase =
   "inline-flex items-center justify-center gap-2 min-h-control px-pad rounded-control border whitespace-nowrap text-body-medium";
 const ghostBtn = `${btnBase} border-transparent bg-transparent text-fg-muted hover:bg-bg-subtle hover:text-fg-default`;
 const unavailableBtn = `${btnBase} border-dashed border-border-disabled bg-bg-disabled text-fg-disabled`;
-type Verdict = "allowed" | "quarantined" | "blocked" | "scanning";
+type Verdict = "allowed" | "quarantined" | "blocked";
 
 function Review({ disabled }: { disabled?: boolean }) {
   return (
@@ -32,7 +32,7 @@ function Review({ disabled }: { disabled?: boolean }) {
       className={disabled ? unavailableBtn : ghostBtn}
       {...(disabled ? { "aria-disabled": true } : {})}
     >
-      Review
+      Allow
     </button>
   );
 }
@@ -130,7 +130,7 @@ function EmptyStand() {
         <Icon name="check" size={48} />
       </span>
       <b className="text-body-strong text-fg-default">
-        No versions awaiting review
+        No quarantined versions
       </b>
       <span>Quarantined versions appear here.</span>
     </div>
@@ -166,7 +166,7 @@ function Lifecycle() {
         </button>
       </div>
       <List
-        aria-label="Needs review"
+        aria-label="Quarantined packages"
         {...({ status } as { status: "loading" })}
         skeletonRows={3 + added}
       >
@@ -213,9 +213,9 @@ const queue = [
     id: "library/postgres",
     name: "library/postgres",
     version: "16.4",
-    verdict: "scanning",
-    word: "Scanning",
-    reason: "queued · dockerhub",
+    verdict: "allowed",
+    word: "Allowed",
+    reason: "no advisories found · dockerhub",
     meta: "just now",
   },
 ] as const satisfies readonly Omit<RowProps, "disabled">[];
@@ -227,13 +227,13 @@ export const states = defineStates([
     interaction: "hover",
     widths: WIDTHS,
     mask: MASK,
-    // The specimen puts a Review button inside each selectable row (contract section 8, one trailing
+    // The specimen puts an Allow button inside each selectable row (contract section 8, one trailing
     // action). A button inside role=option is what nested-interactive flags; see the handoff notes.
     axeDisable: ["nested-interactive"],
     render: () => (
       <FocusOnMount id="library/postgres">
         <List
-          aria-label="Needs review, 4 items"
+          aria-label="Quarantined packages, 4 items"
           selectionMode="single"
           selected={["event-stream"]}
         >
@@ -254,7 +254,7 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     render: () => (
-      <List aria-label="Needs review, 2 items">
+      <List aria-label="Quarantined packages, 2 items">
         <Row
           id="lodash-es"
           name="lodash-es"
@@ -285,14 +285,14 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     render: () => (
-      <List aria-label="Recent verdict changes">
+      <List aria-label="Recent decisions">
         <Row
           id="requests"
           name="requests"
           version="2.32.3"
           verdict="allowed"
           word="Allowed"
-          reason="approved by Ada Okafor"
+          reason="allowed by Ada Okafor"
           meta="5m ago"
           data-visual-target=""
         />
@@ -325,7 +325,7 @@ export const states = defineStates([
     render: () => (
       <HoldReady ms={450}>
         <List
-          aria-label="Needs review"
+          aria-label="Quarantined packages"
           status="loading"
           skeletonRows={3}
           items={[]}
@@ -340,7 +340,7 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     render: () => (
-      <List aria-label="Needs review, 0 items" empty={<EmptyStand />}>
+      <List aria-label="Quarantined packages, 0 items" empty={<EmptyStand />}>
         {null}
       </List>
     ),
@@ -351,7 +351,7 @@ export const states = defineStates([
     label: "plain list, wide container",
     visual: false,
     render: () => (
-      <List aria-label="Needs review, 3 items">
+      <List aria-label="Quarantined packages, 3 items">
         {queue.slice(0, 3).map((r) => (
           <Row key={r.id} {...r} />
         ))}
@@ -363,7 +363,7 @@ export const states = defineStates([
     label: "truncation",
     visual: false,
     render: () => (
-      <List aria-label="Recent verdict changes">
+      <List aria-label="Recent decisions">
         <ListItem
           id="long"
           secondary="a second line that is far too long to fit on one line at this width, so it ends with an ellipsis"
@@ -379,7 +379,7 @@ export const states = defineStates([
     label: "single-line with action",
     visual: false,
     render: () => (
-      <List aria-label="Recent verdict changes" variant="single-line">
+      <List aria-label="Recent decisions" variant="single-line">
         <ListItem id="a" meta="2h ago" action={<Review />}>
           lodash-es 4.17.22
         </ListItem>
@@ -430,7 +430,7 @@ export const states = defineStates([
     label: "second line with facts",
     visual: false,
     render: () => (
-      <List aria-label="Needs review, 1 item">
+      <List aria-label="Quarantined packages, 1 item">
         <ListItem
           id="f"
           secondary={[
@@ -451,7 +451,7 @@ export const states = defineStates([
     label: "single-line variant",
     visual: false,
     render: () => (
-      <List aria-label="Recent verdict changes" variant="single-line">
+      <List aria-label="Recent decisions" variant="single-line">
         <ListItem id="a" meta="2h ago">
           lodash-es 4.17.22
         </ListItem>
@@ -483,10 +483,10 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <List
-        aria-label="Needs review"
+        aria-label="Quarantined packages"
         status="error"
         error={{
-          message: "Could not load the review queue.",
+          message: "Could not load quarantined versions.",
           onRetry: () => {},
         }}
         items={[]}

@@ -28,7 +28,6 @@ import {
 import {
   DataGrid,
   DataGridColumnChooser,
-  gridMessages,
   useDataGrid,
   type GridColumn,
   type GridRange,
@@ -181,7 +180,7 @@ describe("data-grid", () => {
         <Selection selectionMode="multiple" onSelectedChange={onChange} />,
       );
       await user.click(
-        screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+        screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
       );
       expect(onChange).toHaveBeenLastCalledWith(["row-0"]);
       expect(screen.getAllByRole("row")[1]).toHaveAttribute(
@@ -198,7 +197,7 @@ describe("data-grid", () => {
         />,
       );
       await view.user.click(
-        screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+        screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
       );
       expect(onControlled).toHaveBeenLastCalledWith(["row-0"]);
       expect(screen.getAllByRole("row")[1]).toHaveAttribute(
@@ -602,7 +601,7 @@ describe("data-grid", () => {
       expect(screen.queryByRole("button", { name: "Columns" })).toBeNull();
     });
 
-    it("locks priority 1 with aria-disabled and offers Reset only when different", async () => {
+    it("locks priority 1 with aria-disabled and offers Reset columns only when different", async () => {
       const { user } = renderWithProviders(<Selection columns={wide} />);
       await user.click(screen.getByRole("button", { name: "Columns" }));
       const locked = await screen.findByRole("checkbox", {
@@ -610,15 +609,15 @@ describe("data-grid", () => {
       });
       expect(locked).toHaveAttribute("aria-disabled", "true");
       expect(
-        screen.queryByRole("button", { name: "Reset to default" }),
+        screen.queryByRole("button", { name: "Reset columns" }),
       ).toBeNull();
       await user.click(screen.getByRole("checkbox", { name: "Column 3" }));
       const reset = await screen.findByRole("button", {
-        name: "Reset to default",
+        name: "Reset columns",
       });
       await user.click(reset);
       expect(
-        screen.queryByRole("button", { name: "Reset to default" }),
+        screen.queryByRole("button", { name: "Reset columns" }),
       ).toBeNull();
       expect(screen.getAllByRole("columnheader")).toHaveLength(10);
     });
@@ -982,7 +981,7 @@ describe("data-grid", () => {
       ).toHaveTextContent("No rows to show");
     });
 
-    it("renders the error with Retry", async () => {
+    it("renders the error with Try again", async () => {
       const onRetry = vi.fn();
       const { user } = renderWithProviders(
         <Selection
@@ -992,7 +991,7 @@ describe("data-grid", () => {
         />,
       );
       expect(screen.getByText("Could not load activity.")).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Retry" }));
+      await user.click(screen.getByRole("button", { name: "Try again" }));
       expect(onRetry).toHaveBeenCalled();
     });
   });
@@ -1091,7 +1090,7 @@ describe("data-grid", () => {
       await view.user.clear(input);
       await view.user.type(input, "changed");
       await view.user.click(
-        within(dialog).getByRole("button", { name: "Save" }),
+        within(dialog).getByRole("button", { name: "Save changes" }),
       );
       expect(onCommit).toHaveBeenCalledWith(
         { rowId: "f0", columnId: "value" },
@@ -1272,11 +1271,11 @@ describe("data-grid", () => {
       container.querySelector('[data-slot="data-grid-status"]'),
     ).toBeNull();
     await user.click(
-      screen.getAllByRole("checkbox", { name: /Select version/ })[0]!,
+      screen.getAllByRole("checkbox", { name: /Select artifact/ })[0]!,
     );
     expect(
       container.querySelector('[data-slot="data-grid-status"]'),
-    ).toHaveTextContent("1 row selected");
+    ).toHaveTextContent("1 selected");
   });
 
   it("V7 GRD-04: dragging a header onto another reorders the columns", () => {
@@ -1409,12 +1408,14 @@ describe("data-grid", () => {
   });
 
   it("exposes the default messages", () => {
-    expect(gridMessages.chooserLabel).toBe("Columns");
-    expect(gridMessages.statusStrip(3, 2)).toBe(
-      "3 rows selected, 2 columns hidden",
+    const { container } = renderWithProviders(
+      <Selection
+        selectionMode="multiple"
+        defaultSelected={[many[0]!.id, many[1]!.id, many[2]!.id]}
+      />,
     );
-    expect(gridMessages.matrixCellLabel("Auditor", "governance:read")).toBe(
-      "Auditor, governance:read",
-    );
+    expect(
+      container.querySelector('[data-slot="data-grid-status"]'),
+    ).toHaveTextContent("3 selected");
   });
 });

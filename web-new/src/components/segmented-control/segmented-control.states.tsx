@@ -45,7 +45,7 @@ export const states = defineStates([
     widths: WIDTHS,
     render: () => (
       <SegmentedControl
-        aria-label="Filter by verdict"
+        aria-label="Filter by decision"
         options={[withCounts[0], withCounts[1], withCounts[2], withCounts[3]]}
       />
     ),
@@ -58,7 +58,7 @@ export const states = defineStates([
     render: () => (
       <Target>
         <SegmentedControl
-          aria-label="Filter by verdict"
+          aria-label="Filter by decision"
           options={[verdicts[0], verdicts[1], verdicts[2], verdicts[3]]}
         />
       </Target>
@@ -72,7 +72,7 @@ export const states = defineStates([
     render: () => (
       <Target>
         <SegmentedControl
-          aria-label="Filter by verdict"
+          aria-label="Filter by decision"
           options={[verdicts[0], verdicts[1], verdicts[2], verdicts[3]]}
         />
       </Target>

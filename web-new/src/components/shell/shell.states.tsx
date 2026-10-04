@@ -31,7 +31,7 @@ import {
   fixtureSectionsNoCompliance,
 } from "./shell.fixtures";
 import { useFlyoutIntent } from "./shell.intent";
-import { shellMessages } from "./shell.messages";
+import { useShellMessages } from "./shell.messages";
 import { locateCurrent, visibleSections } from "./shell.model";
 import {
   ShellFooter,
@@ -138,6 +138,7 @@ function PartHost({
   searchCurrent?: boolean;
   target?: string;
 }) {
+  const shellMessages = useShellMessages();
   const visible = useMemo(() => visibleSections(sections), [sections]);
   const located = useMemo(
     () => locateCurrent(visible, current),
@@ -165,7 +166,7 @@ function PartHost({
       focusSearch: () => {},
       onLinkActivate: () => {},
     }),
-    [visible, located, searchCurrent, expanded],
+    [visible, located, searchCurrent, expanded, shellMessages],
   );
   const host = useRef<HTMLDivElement>(null);
   // Children may remount once (the anchored overlay settles its presentation), so the mark follows the DOM.
@@ -267,6 +268,7 @@ function RailCell() {
 // The scope popover is drawn in flow: the surface wears the real popover skin (an anchored popover, rounded-dialog on
 // bg-raised with the menu shadow) and holds the real lists.
 function ScopePopover() {
+  const shellMessages = useShellMessages();
   return (
     <div
       role="dialog"

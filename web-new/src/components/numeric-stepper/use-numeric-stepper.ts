@@ -11,7 +11,7 @@ import {
 import { useControllableState } from "@/hooks";
 
 import {
-  numericStepperMessages,
+  useNumericStepperMessages,
   type NumericStepperMessages,
 } from "./numeric-stepper.messages";
 
@@ -57,12 +57,13 @@ export function useNumericStepper({
   messages,
   inactive = false,
 }: UseNumericStepperOptions) {
-  const msg = { ...numericStepperMessages, ...messages };
+  const msg = { ...useNumericStepperMessages(), ...messages };
   const [value, setValue] = useControllableState<number | null>({
     value: valueProp,
     defaultValue,
     fallback: null,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "NumericStepper value",
   });
   const [text, setTextState] = useState(() => format(value));
@@ -259,6 +260,7 @@ export function useNumericStepper({
   };
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- developer-facing console errors, never shown to people */
 export const spanProblem = (min: number, max: number): string | null => {
   if (!Number.isInteger(min) || !Number.isInteger(max))
     return `NumericStepper needs whole-number min and max (got ${min} and ${max}); use Number input for fractions (STP-01).`;
@@ -268,3 +270,4 @@ export const spanProblem = (min: number, max: number): string | null => {
     return `NumericStepper needs max above min (got ${min} and ${max}) (STP-02).`;
   return null;
 };
+/* eslint-enable lingui/no-unlocalized-strings */

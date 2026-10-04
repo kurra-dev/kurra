@@ -22,5 +22,5 @@ export type {
 } from "./popover";
 export { popoverContentVariants } from "./popover.variants";
 export type { PopoverContentVariants } from "./popover.variants";
-export { popoverMessages } from "./popover.messages";
+export { usePopoverMessages } from "./popover.messages";
 export type { PopoverMessages } from "./popover.messages";

@@ -15,6 +15,7 @@ import {
 
 /** Logo, close, Search, the sections and the footer: the content of the drawer (also drawn static in the states). */
 export function ShellDrawerBody() {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("Drawer");
   const { messages } = ctx;
   return (

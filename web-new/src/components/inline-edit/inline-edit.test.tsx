@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { InlineEdit, InlineEditProvider, inlineEditVariants } from "./index";
@@ -371,7 +372,7 @@ describe("InlineEdit", () => {
     expect(field()).toHaveFocus();
     await waitFor(() =>
       expect(polite()).toHaveTextContent(
-        "Save or cancel the field you are editing first",
+        "Save or cancel your current edit first.",
       ),
     );
   });
@@ -562,7 +563,7 @@ describe("InlineEdit", () => {
     await user.click(pencil());
     await user.keyboard("platform-engineering{Enter}");
     await waitFor(() =>
-      expect(polite()).toHaveTextContent("Saved platform-engineering"),
+      expect(polite()).toHaveTextContent("Saved as platform-engineering"),
     );
   });
 
@@ -638,5 +639,20 @@ describe("InlineEdit", () => {
     );
     await user.click(pencil());
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container, user } = renderWithProviders(
+      <InlineEdit label="tenant name" defaultValue="platform-team" />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button", { name: /./ });
+    expect(
+      untranslatedText(container, { allow: ["platform-team", "tenant name"] }),
+    ).toEqual([]);
+    await user.click(screen.getByRole("button"));
+    expect(
+      untranslatedText(container, { allow: ["platform-team", "tenant name"] }),
+    ).toEqual([]);
   });
 });

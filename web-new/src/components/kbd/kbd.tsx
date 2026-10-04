@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 import { Icon } from "@/components/icon";
 
-import { kbdMessages, type KbdMessages } from "./kbd.messages";
+import { useKbdMessages, type KbdMessages } from "./kbd.messages";
 import {
   hintBase,
   hintHide,
@@ -176,6 +176,7 @@ export function Kbd({
   ...rest
 }: KbdProps) {
   const ctx = useKbdContext();
+  const defaults = useKbdMessages();
   const binding = useKbdBinding(shortcut);
   const [el, setEl] = useState<HTMLSpanElement | null>(null);
   const mergedRef = useMergedRef<HTMLSpanElement>(ref, setEl);
@@ -200,7 +201,7 @@ export function Kbd({
   }, [visible, usage, ctx, el]);
 
   if (!visible || !binding) return null;
-  const msg = { ...kbdMessages, ...messages };
+  const msg = { ...defaults, ...messages };
   const chip = kbdVariants({ variant, size });
   return (
     <span

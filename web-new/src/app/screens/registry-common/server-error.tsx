@@ -4,8 +4,14 @@ import type { FormErrors } from "@/components/create-edit-form";
 import { Link } from "@/components/link";
 
 import { APIError } from "../../lib/api";
-import { createMessages as m } from "./create-copy";
+import type { CreateMessages } from "./create-copy";
 import { isPrivateNetworkRefusal } from "./registry-model";
+
+export interface ServerErrorCopy {
+  m: CreateMessages;
+  /** Why a failure happened and what to do, from `useApiErrorCopy()`. */
+  reasonOf: (error: unknown) => string;
+}
 
 /**
  * A server refusal of a create or an update, on the field it names: a `409` is the slug, a `422`'s details are their fields (the
@@ -16,19 +22,13 @@ export function serverError(
   error: unknown,
   failed: (reason: string) => string,
   allowlistHref: string | undefined,
+  { m, reasonOf }: ServerErrorCopy,
 ): { message: ReactNode; fields?: FormErrors } {
-  if (!(error instanceof APIError))
-    return {
-      message: failed(
-        error instanceof Error && error.message
-          ? error.message
-          : m.reasonFallback,
-      ),
-    };
+  if (!(error instanceof APIError)) return { message: failed(reasonOf(error)) };
   if (error.status === 409)
-    return { message: failed(error.message), fields: { slug: m.slugTaken } };
+    return { message: failed(reasonOf(error)), fields: { slug: m.slugTaken } };
   if (error.status === 403 && error.code === "quota_exceeded")
-    return { message: m.quota(error.message) };
+    return { message: reasonOf(error) };
   if (error.status === 422 && error.details?.length) {
     const fields: Record<string, ReactNode> = {};
     for (const d of error.details) {
@@ -56,14 +56,15 @@ export function serverError(
         case "ecosystem":
         case "slug":
         case "display_name":
+          // The server's own text for the field: English only, so it has no catalog entry.
           fields[d.field] = d.message;
           break;
       }
     }
     return {
-      message: failed(error.message),
+      message: failed(reasonOf(error)),
       ...(Object.keys(fields).length ? { fields } : {}),
     };
   }
-  return { message: failed(error.message || m.reasonFallback) };
+  return { message: failed(reasonOf(error)) };
 }

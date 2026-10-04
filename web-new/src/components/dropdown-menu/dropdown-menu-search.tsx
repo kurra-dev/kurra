@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the strings here are component names for dev errors and key names, not copy */
 import { useEffect, useLayoutEffect, type KeyboardEvent } from "react";
 
 import { useAnnounce, useControllableState } from "@/hooks";

@@ -11,11 +11,12 @@ import {
 import { Table, type TableColumn } from "@/components/table";
 import { useAnnounce } from "@/hooks";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useMyActivity } from "../../lib/queries/account";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyActivityEvent } from "../../lib/types-account";
 import { formatAuditAction } from "../activity/format";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 import { PeriodFilter } from "../activity/filters";
 import {
   isDefaultPeriod,
@@ -56,6 +57,8 @@ export function MyActivitySection({
   zonePreference: string;
   onZoneChange: (zone: string) => void;
 }) {
+  const t = useAccountMessages();
+  const errorCopy = useApiErrorCopy();
   const announce = useAnnounce();
   const [action, setAction] = useState(ALL);
   // The same default as Organization > Activity: the last 24 hours, a relative window anchored to the moment its
@@ -151,7 +154,7 @@ export function MyActivitySection({
       });
     }
     lastPages.current = pages;
-  }, [pages, activity.data, announce]);
+  }, [pages, activity.data, announce, t]);
 
   return (
     <Section
@@ -169,7 +172,12 @@ export function MyActivitySection({
           ? {
               status,
               error: {
-                message: t.activityError,
+                message: (
+                  <>
+                    <b>{t.activityErrorTitle}</b>{" "}
+                    {errorCopy(activity.error).reason}
+                  </>
+                ),
                 onRetry: () => void activity.refetch(),
               },
             }

@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { normalizeSearchQuery } from "./search-field.query";
 import {
-  searchFieldMessages,
+  useSearchFieldMessages,
   type SearchFieldMessages,
 } from "./search-field.messages";
 import {
@@ -110,7 +110,7 @@ export function SearchField({
   onChange,
   ...rest
 }: SearchFieldProps) {
-  const msg = { ...searchFieldMessages, ...messages };
+  const msg = { ...useSearchFieldMessages(), ...messages };
   const announce = useAnnounce();
   const modalCount = useOpenModalCount();
   const modalRef = useRef(modalCount);
@@ -125,6 +125,7 @@ export function SearchField({
     defaultValue: defaultQuery,
     fallback: "",
     onChange: onQueryChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "SearchField query",
   });
 
@@ -324,7 +325,7 @@ export function SearchTrigger({
   ref,
   ...rest
 }: SearchTriggerProps): ReactNode {
-  const msg = { ...searchFieldMessages, ...messages };
+  const msg = { ...useSearchFieldMessages(), ...messages };
   const keyShortcuts = useAriaKeyShortcuts(SHORTCUT_ID);
   return (
     <button

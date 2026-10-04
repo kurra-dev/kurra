@@ -39,7 +39,7 @@ import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  settingsInheritanceMessages,
+  useSettingsInheritanceMessages,
   type SettingsInheritanceMessages,
 } from "./settings-inheritance.messages";
 import type {
@@ -176,7 +176,7 @@ function Row({ setting }: { setting: SettingDefinition }) {
         overrideLabel: m.overrideAction,
         overrideName: m.overrideActionLabel,
         resetLabel: m.resetAction,
-        inheritedReason: m.lockedReason,
+        inheritedReason: m.inheritedReason,
         unsavedLabel: m.unsavedChanges,
       }}
     >
@@ -399,9 +399,10 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     ref,
     ...rest
   } = props;
+  const defaultMessages = useSettingsInheritanceMessages();
   const m = useMemo(
-    () => ({ ...settingsInheritanceMessages, ...messages }),
-    [messages],
+    () => ({ ...defaultMessages, ...messages }),
+    [defaultMessages, messages],
   );
   const toast = useToast();
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -415,6 +416,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     defaultValue: defaultCompare,
     fallback: false,
     onChange: onCompareChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "SettingsInheritance compare",
   });
   const [, rethrow] = useState();

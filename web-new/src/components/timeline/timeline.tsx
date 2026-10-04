@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import {
   useCallback,
   useEffect,
@@ -30,7 +31,10 @@ import { cn } from "@/lib/utils";
 
 import "./timeline.css";
 import { dayKey, dayLabel, relativeTime } from "./timeline.format";
-import { timelineMessages, type TimelineMessages } from "./timeline.messages";
+import {
+  useTimelineMessages,
+  type TimelineMessages,
+} from "./timeline.messages";
 
 export type TimelineActor =
   | { kind: "person"; name: string }
@@ -42,7 +46,7 @@ export type TimelineEvent = {
   /** ISO 8601 UTC with Z. */
   time: string;
   actor: TimelineActor;
-  /** Past tense: approved, blocked, quarantined, created, revoked. */
+  /** Past tense: pulled, blocked, quarantined, created, revoked. */
   verb: string;
   /** Rendered in mono (G-40): a package coordinate, a tenant or a credential. */
   object: string;
@@ -78,7 +82,6 @@ const verdictColor: Record<Verdict, string> = {
   allowed: "text-verdict-allow",
   quarantined: "text-verdict-quarantine",
   blocked: "text-verdict-block",
-  scanning: "text-verdict-scan",
 };
 
 const TICK_MS = 60_000;
@@ -121,10 +124,13 @@ function EventRow({ event, last, open, flash, now, m, onToggle }: RowProps) {
   const panelId = useId();
   const { verdict, details } = event;
   const hasDetails = details !== undefined && details !== null;
+  const { verb, object } = event;
+  const actor = event.actor.name;
+  const workloadLabel = m.workloadIdentityLabel;
   const actorName =
     event.actor.kind === "workload-identity"
-      ? `${m.workloadIdentityLabel} ${event.actor.name}`
-      : event.actor.name;
+      ? `${workloadLabel} ${actor}`
+      : actor;
   return (
     <li
       data-slot="timeline-event"
@@ -157,22 +163,33 @@ function EventRow({ event, last, open, flash, now, m, onToggle }: RowProps) {
           >
             <span>
               {event.actor.kind === "workload-identity" ? (
-                <>
-                  {`${m.workloadIdentityLabel} `}
-                  <span className="font-mono tabular-nums">
-                    {event.actor.name}
+                <Trans
+                  id="timeline.event-workload"
+                  comment="One event in the activity timeline. The first word names the kind of actor, a CI job's own identity, then its name. The verb is past tense and the object is a package or credential name."
+                >
+                  {workloadLabel}{" "}
+                  <span className="font-mono tabular-nums">{actor}</span> {verb}{" "}
+                  <span
+                    data-slot="timeline-object"
+                    className="font-mono tabular-nums"
+                  >
+                    {object}
                   </span>
-                  {` ${event.verb} `}
-                </>
+                </Trans>
               ) : (
-                `${event.actor.name} ${event.verb} `
+                <Trans
+                  id="timeline.event"
+                  comment="One event in the activity timeline. The actor is a person or system, the verb is past tense, and the object is a package or credential name."
+                >
+                  {actor} {verb}{" "}
+                  <span
+                    data-slot="timeline-object"
+                    className="font-mono tabular-nums"
+                  >
+                    {object}
+                  </span>
+                </Trans>
               )}
-              <span
-                data-slot="timeline-object"
-                className="font-mono tabular-nums"
-              >
-                {event.object}
-              </span>
             </span>
             {verdict ? (
               <VerdictPill
@@ -288,7 +305,7 @@ export function Timeline(props: TimelineProps) {
     ref,
     ...rest
   } = props;
-  const m = { ...timelineMessages, ...messages };
+  const m = { ...useTimelineMessages(), ...messages };
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
   const now = useNow(nowProp);
@@ -301,6 +318,7 @@ export function Timeline(props: TimelineProps) {
     defaultValue: defaultExpanded,
     fallback: [],
     onChange: onExpandedChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "Timeline expanded",
   });
   const toggle = useCallback(

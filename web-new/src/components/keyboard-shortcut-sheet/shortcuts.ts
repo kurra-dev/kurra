@@ -1,10 +1,8 @@
+/* eslint-disable lingui/no-unlocalized-strings -- key names and developer diagnostics only; the text people read is in the messages hook and the inventory */
 import { warnOnce } from "@/hooks";
 import type { KbdBinding, KbdKey, KbdNamedKey } from "@/components/kbd";
 
-import {
-  keyboardShortcutSheetMessages,
-  type KeyboardShortcutSheetMessages,
-} from "./keyboard-shortcut-sheet.messages";
+import type { KeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 import type {
   ShortcutAccess,
   ShortcutBinding,
@@ -255,7 +253,7 @@ export type SnapshotInput = {
   page: string | null;
   pageLabels: Readonly<Record<string, string>>;
   access: (requires: string) => ShortcutAccess;
-  messages?: KeyboardShortcutSheetMessages;
+  messages: KeyboardShortcutSheetMessages;
 };
 
 function groupLabel(
@@ -327,7 +325,7 @@ function groupsOf(
 
 /** Rows come only from the catalog (KSH-02): current page plus global, other pages apart. */
 export function buildSnapshot(input: SnapshotInput): ShortcutRegistrySnapshot {
-  const m = input.messages ?? keyboardShortcutSheetMessages;
+  const m = input.messages;
   const { defs, page } = input;
   const inView = defs.filter(
     (d) => d.scope === "global" || (page !== null && d.scope.page === page),

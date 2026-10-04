@@ -15,7 +15,7 @@ import { useDelayedFlag, warnOnce } from "@/hooks";
 import type { Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { tagMessages, type TagMessages } from "./tag.messages";
+import { useTagMessages, type TagMessages } from "./tag.messages";
 import { tagRemove, tagVariants, type TagVariants } from "./tag.variants";
 
 export type TagVariant = NonNullable<TagVariants["variant"]>;
@@ -60,7 +60,7 @@ export function Tag({
   ref,
   ...rest
 }: TagProps) {
-  const m = { ...tagMessages, ...messages };
+  const m = { ...useTagMessages(), ...messages };
   const shown = useDelayedFlag(loading);
   const blocked = unavailable !== undefined && !disabled;
 

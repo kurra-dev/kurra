@@ -1,6 +1,6 @@
 export { DateTimePicker } from "./datetime-picker";
 export { dateTimePickerVariants } from "./datetime-picker.variants";
-export { datetimePickerMessages } from "./datetime-picker.messages";
+export { useDatetimePickerMessages } from "./datetime-picker.messages";
 export type {
   DateTimeExpiryPresetId,
   DateTimeInvalid,

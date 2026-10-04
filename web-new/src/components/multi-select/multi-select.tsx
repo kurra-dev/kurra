@@ -25,10 +25,11 @@ import {
   useUnavailable,
   warnOnce,
 } from "@/hooks";
+import { useFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { MultiSelectContext } from "./multi-select.context";
-import { multiSelectMessages } from "./multi-select.messages";
+import { useMultiSelectMessages } from "./multi-select.messages";
 import { MultiSelectPopup } from "./multi-select.popup";
 import type {
   MultiSelectProps,
@@ -101,7 +102,8 @@ export function MultiSelect(props: MultiSelectProps) {
   } = props;
   const field = useFieldContext();
   const announce = useAnnounce();
-  const messages = { ...multiSelectMessages, ...messageOverrides };
+  const format = useFormat();
+  const messages = { ...useMultiSelectMessages(), ...messageOverrides };
   const disabled = disabledProp ?? field?.disabled ?? false;
   const required = requiredProp ?? field?.required ?? false;
   const invalid = invalidProp ?? field?.invalid ?? false;
@@ -113,6 +115,7 @@ export function MultiSelect(props: MultiSelectProps) {
     defaultValue,
     fallback: EMPTY,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "MultiSelect value",
   });
   const [isOpen, setIsOpen] = useControllableState<boolean>({
@@ -120,6 +123,7 @@ export function MultiSelect(props: MultiSelectProps) {
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "MultiSelect open",
   });
   const [q, setQ] = useControllableState<string>({
@@ -127,6 +131,7 @@ export function MultiSelect(props: MultiSelectProps) {
     defaultValue: defaultQuery,
     fallback: "",
     onChange: onQueryChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "MultiSelect query",
   });
 
@@ -347,7 +352,7 @@ export function MultiSelect(props: MultiSelectProps) {
         {...attrs.attrs}
         title={
           summary && count > 0
-            ? chips.map((o) => o.label).join(", ")
+            ? format.list(chips.map((o) => o.label))
             : undefined
         }
         className={cn(triggerClass, summary && summaryTriggerClass)}

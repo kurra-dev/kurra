@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Field, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Switch, switchMessages, switchVariants } from "./index";
+import { Switch, switchVariants } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -439,8 +440,17 @@ describe("Switch", () => {
       </Switch>,
     );
     expect(document.body).toHaveTextContent("Desactivada");
-    expect(switchMessages.onText).toBe("On");
-    expect(switchMessages.pendingAnnouncement).toBe("Saving");
+  });
+
+  it("V15 CC-36 [unit] the default state text comes from the catalog", async () => {
+    const { container } = renderWithProviders(<Switch>Scan</Switch>, {
+      locale: "en-XA",
+    });
+    await screen.findByRole("switch");
+    expect(
+      container.querySelector('[data-slot="switch-state"]'),
+    ).toBeInTheDocument();
+    expect(untranslatedText(container, { allow: ["Scan"] })).toEqual([]);
   });
 
   it("V16 CC-45 [axe] no violations: default, on, pending, unavailable, icon-only, description", async () => {

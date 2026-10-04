@@ -38,5 +38,5 @@ export type {
 } from "./form-layout.context";
 export { formLayoutVariants } from "./form-layout.variants";
 export type { FormLayoutVariants } from "./form-layout.variants";
-export { formLayoutMessages } from "./form-layout.messages";
+export { useFormLayoutMessages } from "./form-layout.messages";
 export type { FormLayoutMessages } from "./form-layout.messages";

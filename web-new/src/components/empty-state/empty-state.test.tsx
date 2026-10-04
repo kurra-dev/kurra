@@ -1,11 +1,13 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { EmptyState, emptyStateMessages } from "./index";
+import { EmptyState, useEmptyStateMessages } from "./index";
 import { states } from "./empty-state.states";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -92,7 +94,39 @@ describe("EmptyState", () => {
       />,
     );
     expect(container).toHaveTextContent("Needs Enterprise");
-    expect(emptyStateMessages.noResultsAnnouncement).toBe("0 results");
+  });
+
+  it("CC-36: the default copy reads in English", () => {
+    const { result } = renderHook(() => useEmptyStateMessages(), {
+      wrapper: AppProviders,
+    });
+    expect(result.current.noResultsAnnouncement).toBe("0 results");
+    expect(result.current.lockedChip("Enterprise")).toBe("Requires Enterprise");
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <EmptyState
+        variant="locked"
+        title="Fixture title"
+        description="Fixture description here."
+        feature="Fixture feature"
+        licenseNeed="Fixture plan"
+        action={{ label: "Fixture action", href: "/plans" }}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("heading");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Fixture title",
+          "Fixture description here.",
+          "Fixture action",
+          "Fixture feature",
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V3 EMP-01 [visual]: glyph, heading, one sentence and at most one action", () => {
@@ -276,6 +310,15 @@ describe("EmptyState", () => {
     );
     await user.click(button);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("V9 EMP-07: the no-permission variant renders without an action", () => {
+    renderWithProviders(<EmptyState variant="no-permission" {...base} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: base.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(base.description)).toBeInTheDocument();
   });
 
   it("V9 EMP-07: the no-permission action is a secondary button", () => {

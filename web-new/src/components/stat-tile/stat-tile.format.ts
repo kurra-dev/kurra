@@ -14,6 +14,13 @@ const oneDecimal = numberFormat({
   maximumFractionDigits: 1,
 });
 
+const percentText = numberFormat({
+  style: "unit",
+  unit: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 
 function bytes(n: number): string {
@@ -34,7 +41,7 @@ export function formatStat(
   format: StatFormat,
   compact: boolean,
 ): string {
-  if (format === "percent") return `${oneDecimal.format(value)}%`;
+  if (format === "percent") return percentText.format(value);
   if (format === "bytes") return bytes(value);
   return compact ? compactCount.format(value) : exactCount.format(value);
 }
@@ -42,17 +49,23 @@ export function formatStat(
 /** The full figure for the tooltip (STT-01). */
 export const exactStat = (value: number) => exactCount.format(value);
 
-/** Sign (hyphen-minus, as the specimen), number and unit text of a delta. */
+/** Sign (hyphen-minus, as the specimen), number and unit text of a delta. `pointsWord` is the localized unit for points. */
 export function formatDelta(
   value: number,
   unit: StatDeltaUnit,
+  pointsWord: string,
 ): { text: string; number: string } {
   const abs = Math.abs(value);
   const number =
     unit === "count" ? exactCount.format(abs) : oneDecimal.format(abs);
   const sign = value > 0 ? "+" : value < 0 ? "-" : "";
-  const suffix = unit === "percent" ? "%" : unit === "points" ? " pts" : "";
-  return { text: `${sign}${number}${suffix}`, number };
+  const body =
+    unit === "percent"
+      ? percentText.format(abs)
+      : unit === "points"
+        ? `${number} ${pointsWord}`
+        : number;
+  return { text: `${sign}${body}`, number };
 }
 
 export function relativeAge(

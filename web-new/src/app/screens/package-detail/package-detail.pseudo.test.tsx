@@ -1,0 +1,435 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithProviders } from "@/test/render";
+import { untranslatedText } from "@/test/pseudo";
+
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import { PackageDetailPane } from ".";
+
+const me: Me = {
+  user_id: "u1",
+  role: "admin",
+  permissions: ["governance:write", "sbom:retry"],
+  tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
+  organization: { id: "o1", name: "Org" },
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const NOW = new Date().toISOString();
+const SHA = "a".repeat(64);
+
+const entitlements = (on: boolean) => ({
+  artifact_governance: on,
+  sbom: on,
+  typosquat_detection: on,
+  advisory_quarantine: on,
+  slsa_provenance: on,
+});
+
+const summary = (over: Record<string, unknown>) => ({
+  ecosystem: "npm",
+  name: "lodash",
+  version: "",
+  path: "lodash/-/lodash-4.17.21.tgz",
+  size_bytes: 2048,
+  cached_at: NOW,
+  last_accessed_at: NOW,
+  download_count: 3,
+  ...over,
+});
+
+const detail = (over: Record<string, unknown>) => ({
+  ...summary({}),
+  checksums: { sha256: SHA, sha1: "b".repeat(40), sri: "sha512-abc" },
+  vulnerabilities: { status: "not_checked", reason: "server text" },
+  attestations: {
+    kind: "not_available",
+    status: "not_available",
+    reason: "server text",
+  },
+  governance: { decision: "allow", source: "allow" },
+  upstream: {
+    name: "npm Registry",
+    host: "registry.npmjs.org",
+    well_known: true,
+  },
+  ...over,
+});
+
+interface World {
+  ecosystem: string;
+  name: string;
+  versions?: unknown[];
+  tags?: unknown[];
+  lookup?: unknown;
+  manifest?: unknown[];
+  sbom?: unknown;
+  on?: boolean;
+  versionsStatus?: number;
+}
+
+function stubApi(w: World) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input, "http://x");
+      const p = url.pathname;
+      if (p.endsWith("/artifacts/versions"))
+        return w.versionsStatus
+          ? json(
+              { error: { code: "internal_error", message: "boom" } },
+              w.versionsStatus,
+            )
+          : json({ data: w.versions ?? [], meta: { has_more: false } });
+      if (p.endsWith("/artifacts/lookup"))
+        return json(w.lookup ?? {}, w.lookup ? 200 : 404);
+      if (p.endsWith("/oci-images/tags")) return json({ data: w.tags ?? [] });
+      if (p.endsWith("/oci-images/manifest"))
+        return json({ data: w.manifest ?? [] });
+      if (p.endsWith("/oci-images/history")) return json({ data: [] });
+      if (p.endsWith("/oci-images/chart-metadata"))
+        return json({ found: false, data: {} });
+      if (p.endsWith("/sbom"))
+        return json(w.sbom ?? { status: "not_available" });
+      if (p.endsWith("/security/advisory-quarantine"))
+        return json({
+          data: [
+            {
+              ecosystem: "npm",
+              name: "lodash",
+              version: "4.17.21",
+              decision: "quarantine",
+              matched_advisory_ids: ["GHSA-aaaa-bbbb-cccc"],
+              evaluated_at: NOW,
+            },
+          ],
+        });
+      if (p.endsWith("/entitlements")) return json(entitlements(w.on ?? true));
+      return json({}, 404);
+    }),
+  );
+}
+
+function renderPane(w: World) {
+  stubApi(w);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <AuthProvider me={me}>
+        <PackageDetailPane ecosystem={w.ecosystem} name={w.name} />
+      </AuthProvider>
+    </QueryClientProvider>,
+    { locale: "en-XA" },
+  );
+}
+
+// Data the screen shows verbatim: names, versions, hosts, advisory text and reasons the server wrote. The decision
+// and severity pills, the alert's tone label, the ecosystem tile name and the relative-time tooltip are shared
+// components with their own copy.
+const allow = [
+  "Quarantined",
+  "Allowed",
+  "High",
+  "Error:",
+  "Terraform",
+  "Docker",
+  "HashiCorp",
+  /^[A-Z][a-z]{2} \d{1,2}, \d{4}/,
+  /^lodash/,
+  /^npm Registry/,
+  /^Acme/,
+  /^Prototype pollution/,
+  /^Reported upstream/,
+  /^GHSA/,
+  /^CycloneDX/,
+  /^linux\/amd64/,
+  /^nginx/,
+  /^latest$/,
+  /^hashicorp\/random/,
+  /^terraform-provider-random/,
+  /^registry\.terraform\.io/,
+  /^SHA256SUMS/,
+  /ago$/,
+  /^just now$/,
+  /^in /,
+];
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("package detail under the pseudo-locale", () => {
+  it("an npm package with a manual quarantine, an advisory and the trust ledger", async () => {
+    const { container } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [summary({})],
+      lookup: detail({
+        governance: {
+          decision: "quarantine",
+          source: "manual",
+          reasons: ["Reported upstream"],
+        },
+        vulnerabilities: {
+          status: "checked",
+          checked_at: NOW,
+          advisories: [
+            {
+              id: "GHSA-aaaa-bbbb-cccc",
+              title: "Prototype pollution",
+              severity: "high",
+              url: "https://example.com/advisory",
+            },
+          ],
+        },
+        reputation: {
+          status: "evaluated",
+          decision: "quarantine",
+          source: "automated_detector",
+          reasons: ["Reported upstream"],
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    await waitFor(() =>
+      expect(document.querySelector("#trust-panel")).not.toBeNull(),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector("#advisory-quarantine-panel"),
+      ).toHaveTextContent(/[À-ÿ]/),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("the actions menu and a decision dialog", async () => {
+    const { user } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [summary({})],
+      lookup: detail({}),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    const actions = await waitFor(() => {
+      const found = screen
+        .getAllByRole("button")
+        .find((b) => b.getAttribute("aria-haspopup") === "menu");
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await user.click(actions);
+    const items = await screen.findAllByRole("menuitem");
+    expect(untranslatedText(document.body, { allow })).toEqual([]);
+    await user.click(items[items.length - 1]!);
+    await screen.findByRole("dialog");
+    expect(untranslatedText(document.body, { allow })).toEqual([]);
+  });
+
+  it("the clear dialog for a manual decision", async () => {
+    const { user } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [summary({})],
+      lookup: detail({
+        governance: {
+          decision: "quarantine",
+          source: "manual",
+          reasons: ["Reported upstream"],
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    const actions = await waitFor(() => {
+      const found = screen
+        .getAllByRole("button")
+        .find((b) => b.getAttribute("aria-haspopup") === "menu");
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await user.click(actions);
+    const items = await screen.findAllByRole("menuitem");
+    await user.click(items[items.length - 1]!);
+    await screen.findByRole("alertdialog");
+    expect(untranslatedText(document.body, { allow })).toEqual([]);
+  });
+
+  it("a package with no plan features shows the locked rows in the catalog", async () => {
+    const { container } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      on: false,
+      versions: [summary({})],
+      lookup: detail({
+        reputation: {
+          status: "error",
+          reason: "server text",
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    await waitFor(() =>
+      expect(document.querySelector("#reputation-panel")).not.toBeNull(),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelectorAll('a[href="https://kurra.dev/pricing"]').length,
+      ).toBeGreaterThan(0),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a Docker image with layers and an SBOM", async () => {
+    const digest = "sha256:" + "c".repeat(64);
+    const { container } = renderPane({
+      ecosystem: "docker",
+      name: "nginx",
+      versions: [],
+      tags: [
+        {
+          tag: "latest",
+          manifest_digest: digest,
+          media_type: "application/vnd.oci.image.manifest.v1+json",
+          resolved_at: NOW,
+        },
+      ],
+      manifest: [
+        {
+          role: "config",
+          position: 0,
+          digest,
+          media_type: "x/y",
+          size_bytes: 10,
+        },
+        {
+          role: "layer",
+          position: 1,
+          digest: "sha256:" + "d".repeat(64),
+          media_type: "x/y",
+          size_bytes: 20,
+        },
+      ],
+      sbom: {
+        status: "ready",
+        format: "CycloneDX",
+        size_bytes: 4096,
+        generated_at: NOW,
+      },
+    });
+    await screen.findByRole("heading", { name: "nginx" });
+    await screen.findByRole("table");
+    await waitFor(() => expect(document.body.textContent).toMatch(/CycloneDX/));
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a failed SBOM for a person who can retry", async () => {
+    const digest = "sha256:" + "c".repeat(64);
+    const { container } = renderPane({
+      ecosystem: "docker",
+      name: "nginx",
+      tags: [
+        {
+          tag: "latest",
+          manifest_digest: digest,
+          media_type: "application/vnd.oci.image.manifest.v1+json",
+          resolved_at: NOW,
+        },
+      ],
+      manifest: [
+        {
+          role: "config",
+          position: 0,
+          digest,
+          media_type: "x/y",
+          size_bytes: 10,
+        },
+      ],
+      sbom: { status: "failed" },
+    });
+    await screen.findByRole("heading", { name: "nginx" });
+    await waitFor(() => expect(document.body.textContent).toMatch(/Ƒàĩĺēď/));
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a Terraform provider with platforms and a verified signature", async () => {
+    const { container } = renderPane({
+      ecosystem: "terraform",
+      name: "providers/hashicorp/random",
+      versions: [
+        summary({
+          ecosystem: "terraform",
+          name: "providers/hashicorp/random",
+          version: "3.6.0",
+          path: "https://registry.terraform.io/terraform-provider-random_3.6.0_linux_amd64.zip",
+          platform: "linux_amd64",
+        }),
+        summary({
+          ecosystem: "terraform",
+          name: "providers/hashicorp/random",
+          version: "3.6.0",
+          path: "https://registry.terraform.io/terraform-provider-random_3.6.0_SHA256SUMS",
+        }),
+      ],
+      lookup: detail({
+        ecosystem: "terraform",
+        name: "providers/hashicorp/random",
+        version: "3.6.0",
+        attestations: {
+          kind: "terraform_gpg_signature",
+          status: "verified",
+          reason: "server text",
+          verified_at: NOW,
+          signing_key: {
+            key_id: "34365D9472D7468F",
+            fingerprint: "C874011F0AB405110D02105534365D9472D7468F",
+            name: "HashiCorp",
+            created_at: NOW,
+          },
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "providers/hashicorp/random" });
+    await screen.findByRole("table");
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/34365D9472D7468F/),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a load failure and a package with nothing cached use the catalog", async () => {
+    const failed = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versionsStatus: 500,
+    });
+    // The versions query retries a server fault twice with backoff before it settles.
+    await waitFor(
+      () =>
+        expect(
+          failed.container.querySelector("[data-slot=inline-alert]"),
+        ).not.toBeNull(),
+      { timeout: 8000 },
+    );
+    expect(untranslatedText(failed.container, { allow })).toEqual([]);
+    failed.unmount();
+
+    const empty = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [],
+    });
+    await waitFor(() =>
+      expect(
+        empty.container.querySelector("[data-slot=empty-state]"),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(empty.container, { allow })).toEqual([]);
+  }, 15000);
+});

@@ -31,6 +31,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { OLD_APP_BASE } from "../../layout/nav";
 import { useBucket } from "../../lib/queries/packages";
@@ -50,7 +51,7 @@ import {
   PurgeRegistryDialog,
   RemoveRegistryDialog,
 } from "../registry-common/lifecycle-dialogs";
-import { registryCommonMessages as common } from "../registry-common/registry-common.messages";
+import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { PERM, clientUrl } from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
@@ -69,7 +70,7 @@ import {
   type HostedSearch,
   type SortKey,
 } from "./hosted-state";
-import { hostedMessages as t } from "./hosted.messages";
+import { useHostedMessages } from "./hosted.messages";
 
 export interface HostedProps {
   /** The URL's params: tab, search, filters, sort, the open registry, the edit and Create dialogs. */
@@ -81,10 +82,6 @@ export interface HostedProps {
   ) => void;
 }
 
-const STATE_OPTIONS: FilterOption[] = (
-  ["active", "removed", "purged"] as const
-).map((value) => ({ value, label: t.stateOptions[value] }));
-
 /**
  * Registry > Hosted: the registries this tenant publishes to (kurra is the origin) and the ever-hosted names its mirrors
  * refuse to serve. Two sections as tabs so only one self-scrolling ledger is on screen. Creating needs registries:admin and a
@@ -92,6 +89,9 @@ const STATE_OPTIONS: FilterOption[] = (
  * ./README.md.
  */
 export function Hosted({ search, onSearchChange }: HostedProps) {
+  const common = useRegistryCommonMessages();
+  const t = useHostedMessages();
+  const apiError = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const announce = useAnnounce();
@@ -127,14 +127,23 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
   const noBucket =
     bucket.error instanceof APIError && bucket.error.status === 404;
 
-  // Before the header's own effect checks the title (PGH-05).
+  // Before the header's own effect checks the title.
   useLayoutEffect(() => {
     const previous = document.title;
     document.title = t.documentTitle;
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
+
+  const stateOptions: FilterOption[] = useMemo(
+    () =>
+      (["active", "removed", "purged"] as const).map((value) => ({
+        value,
+        label: t.stateOptions[value],
+      })),
+    [t.stateOptions],
+  );
 
   const tab = search.tab === "names" ? "names" : "registries";
   const selectedId = search.registry;
@@ -239,7 +248,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
         key: "hosted:count",
       });
     lastCount.current = key;
-  }, [status, tab, filtered.length, applied, announce]);
+  }, [status, tab, filtered.length, applied, announce, t]);
 
   const copyAddress = async (row: Registry) => {
     try {
@@ -260,9 +269,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
           row.display_name,
           error instanceof APIError && error.status === 409
             ? common.restoreExpired
-            : error instanceof Error && error.message
-              ? error.message
-              : common.reasonFallback,
+            : apiError(error).reason,
         ),
       );
     }
@@ -271,6 +278,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
   const columns = useMemo(
     () =>
       hostedColumns({
+        messages: t,
         zone: iana,
         now,
         origin,
@@ -285,7 +293,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iana, now, origin, canAdmin, canHardDelete],
+    [t, iana, now, origin, canAdmin, canHardDelete],
   );
 
   const selected = selectedId
@@ -380,7 +388,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
             <FilterMulti
               badge={false}
               label={t.filterState}
-              options={STATE_OPTIONS}
+              options={stateOptions}
               value={asList(value)}
               onValueChange={onValueChange}
             />
@@ -401,9 +409,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
       {data.failed.length > 0 && !data.allFailed ? (
         <InlineAlert tone="warning" insertion="dynamic">
           <span>
-            {t.partialError(
-              data.failed.map((f) => t.stateOptions[f.state]).join(", "),
-            )}
+            {t.partialError(data.failed.map((f) => t.stateOptions[f.state]))}
           </span>{" "}
           <Button onClick={data.refetch}>{t.retry}</Button>
         </InlineAlert>
@@ -440,7 +446,10 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
         {...(status === "error"
           ? {
               status: "error" as const,
-              error: { message: t.loadError, onRetry: data.refetch },
+              error: {
+                message: t.loadError(apiError(data.failed[0]?.error).reason),
+                onRetry: data.refetch,
+              },
             }
           : { status })}
         refreshing={data.isFetching && !data.isPending}
@@ -459,11 +468,6 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else {
@@ -526,7 +530,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
           {t.description(me.tenant.name)}
         </PageHeaderDescription>
         {!forbidden ? (
-          // The first-use empty state carries its own primary Create: the header's steps back to secondary (EMP-02).
+          // The first-use empty state carries its own primary Create: the header's steps back to secondary.
           <PageHeaderActions
             {...(firstUse
               ? { secondary: [addAction] }

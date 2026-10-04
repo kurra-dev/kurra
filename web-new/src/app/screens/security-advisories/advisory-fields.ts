@@ -1,5 +1,4 @@
 import type { RowAdvisory } from "../../lib/types-advisories";
-import { advisoriesMessages as t } from "./advisories.messages";
 
 export interface AdvisoryId {
   id: string;
@@ -34,23 +33,29 @@ export function advisoryIds(a: RowAdvisory): AdvisoryId[] {
 
 const COMPARATOR = /(>=|<=|>|<|=)\s*([^\s,|]+)/g;
 
+/** Joins alternative ranges into one phrase. The page passes a locale-aware list formatter. */
+export type JoinRanges = (ranges: string[]) => string;
+
 /** `>=1.0.0 <1.11.1 || >=2.0.0 <2.1.0` as `>= 1.0.0, < 1.11.1 or >= 2.0.0, < 2.1.0`; a range it cannot read is shown as given. */
-export function formatRange(range: string | undefined): string | undefined {
+export function formatRange(
+  range: string | undefined,
+  join: JoinRanges,
+): string | undefined {
   const raw = range?.trim();
   if (!raw) return undefined;
   const sets = raw.split("||").map((part) => {
     const found = [...part.matchAll(COMPARATOR)].map((m) => `${m[1]} ${m[2]}`);
     return found.length > 0 ? found.join(", ") : part.trim();
   });
-  return sets.filter(Boolean).join(t.advRangeOr);
+  return join(sets.filter(Boolean));
 }
 
 /**
  * The version that fixes the advisory: the source's patched range when it gives one, else the exclusive upper bound
  * of a single affected range (`<1.11.1` is fixed in 1.11.1). A range with several parts has no single fixed version.
  */
-export function fixedIn(a: RowAdvisory): string | undefined {
-  const patched = formatRange(a.patched_versions);
+export function fixedIn(a: RowAdvisory, join: JoinRanges): string | undefined {
+  const patched = formatRange(a.patched_versions, join);
   if (patched) return patched;
   const vulnerable = a.vulnerable_versions?.trim();
   if (!vulnerable || vulnerable.includes("||")) return undefined;

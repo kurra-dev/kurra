@@ -9,7 +9,7 @@ import {
   type DateTimeRange,
 } from "@/components/datetime-picker";
 
-import { activityMessages as t } from "./activity.messages";
+import { useActivityMessages } from "./activity.messages";
 import type { PeriodPreset, PeriodState } from "./activity-state";
 import type { FilterOption } from "./filter-options";
 
@@ -46,6 +46,7 @@ export function PeriodFilter({
   zone: string;
   onZoneChange: (zone: string) => void;
 }) {
+  const t = useActivityMessages();
   const presetId: DateTimePresetId =
     state.kind === "preset"
       ? (`last-${state.id}` as DateTimePresetId)
@@ -112,6 +113,7 @@ export function FilterMulti({
   /** The count beside the label; off where the toolbar's own width (200px per filter) has no room for it. */
   badge?: boolean;
 }) {
+  const t = useActivityMessages();
   return (
     <div
       data-slot="activity-filter"

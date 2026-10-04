@@ -64,7 +64,7 @@ export const states = defineStates([
       <InlineAlert
         tone="error"
         title="Connection test failed"
-        action={{ label: "Retry test", onClick: noop }}
+        action={{ label: "Try again", onClick: noop }}
       >
         npmjs did not answer within 10 s. Check the URL and credential.
       </InlineAlert>
@@ -102,7 +102,7 @@ export const states = defineStates([
         <InlineAlert
           tone="error"
           title="Connection test failed"
-          action={{ label: "Retry test", onClick: noop }}
+          action={{ label: "Try again", onClick: noop }}
         >
           npmjs did not answer within 10 s.
         </InlineAlert>
@@ -119,7 +119,7 @@ export const states = defineStates([
         tone="error"
         insertion="after-action"
         title="Connection test failed"
-        action={{ label: "Retry test", onClick: noop }}
+        action={{ label: "Try again", onClick: noop }}
       >
         npmjs did not answer within 10 s.
       </InlineAlert>
@@ -144,7 +144,7 @@ export const states = defineStates([
         <InlineAlert
           tone="error"
           title="Connection test failed"
-          action={{ label: "Retry test", onClick: noop }}
+          action={{ label: "Try again", onClick: noop }}
         >
           npmjs did not answer within 10 s.
         </InlineAlert>
@@ -161,7 +161,7 @@ export const states = defineStates([
           tone="error"
           insertion="after-action"
           title="Connection test failed"
-          action={{ label: "Retry test", onClick: noop }}
+          action={{ label: "Try again", onClick: noop }}
         >
           npmjs did not answer within 10 s. Check the URL and the credential for
           platform-team, then retry.

@@ -1,14 +1,14 @@
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 
 import { Field, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   NumericStepper,
-  numericStepperMessages,
   numericStepperVariants,
   useNumericStepper,
 } from "./index";
@@ -208,7 +208,7 @@ describe("numeric-stepper", () => {
     expect(text()).toBe("1");
     expect(dec()).toHaveFocus();
     const hint = hintEl()!;
-    expect(hint).toHaveTextContent("Minimum is 1");
+    expect(hint).toHaveTextContent("The minimum is 1.");
     expect(input().getAttribute("aria-describedby")).toContain(hint.id);
     expect(inc()).not.toHaveAttribute("aria-disabled");
     expect(await axe(container)).toHaveNoViolations();
@@ -219,7 +219,7 @@ describe("numeric-stepper", () => {
     renderWithProviders(<Basic defaultValue={90} />);
     expect(inc()).toHaveAttribute("aria-disabled", "true");
     expect(dec()).not.toHaveAttribute("aria-disabled");
-    expect(hintEl()).toHaveTextContent("Maximum is 90");
+    expect(hintEl()).toHaveTextContent("The maximum is 90.");
   });
 
   it("V6 STP-04 [unit] holding Increase repeats first at 400 ms, then 10 a second, never above max", () => {
@@ -485,7 +485,14 @@ describe("numeric-stepper", () => {
       text: "0",
       message: "Between 1 and 90",
     });
-    expect(numericStepperMessages.atMaximum(90)).toBe("Maximum is 90");
+  });
+
+  it("V14 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(<Basic defaultValue={1} />, {
+      locale: "en-XA",
+    });
+    await waitFor(() => expect(hintEl()?.textContent).not.toContain("minimum"));
+    expect(untranslatedText(container, { allow: [LABEL] })).toEqual([]);
   });
 
   it("V14 CC-45 [axe] no violations by default, invalid and with a described-by", async () => {

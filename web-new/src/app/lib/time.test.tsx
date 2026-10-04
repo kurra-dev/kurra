@@ -1,3 +1,4 @@
+import { i18n } from "@lingui/core";
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -57,6 +58,27 @@ describe("formatInstant", () => {
     expect(
       formatInstant(iso, { timeZone: "UTC", format: "[at] HH:mm, dd MMM" }),
     ).toBe("at 12:34, 29 Sep");
+  });
+
+  it("draws the month name and the day period in the active locale", () => {
+    try {
+      i18n.loadAndActivate({ locale: "fr", messages: {} });
+      expect(
+        formatInstant(iso, { timeZone: "UTC", format: "dd MMM yyyy" }),
+      ).toBe("29 sept. 2026");
+      i18n.loadAndActivate({ locale: "de", messages: {} });
+      expect(
+        formatInstant("2026-09-29T15:05:00Z", {
+          timeZone: "UTC",
+          format: "hh:mm a",
+        }),
+      ).toBe("03:05 PM");
+    } finally {
+      i18n.loadAndActivate({ locale: "en", messages: {} });
+    }
+    expect(formatInstant(iso, { timeZone: "UTC", format: "dd MMM yyyy" })).toBe(
+      "29 Sep 2026",
+    );
   });
 
   it("gives the en dash for an unparseable instant", () => {

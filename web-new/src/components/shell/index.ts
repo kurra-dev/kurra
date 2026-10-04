@@ -6,7 +6,7 @@ export {
   SECTION_ORDER,
   SHELL_SHORTCUTS,
 } from "./shell.model";
-export { shellMessages } from "./shell.messages";
+export { useShellMessages } from "./shell.messages";
 export type {
   ShellAccountData,
   ShellAccountItem,

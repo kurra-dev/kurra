@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery fixture data, not product copy */
 import { useEffect, useState } from "react";
 
 import { StatStrip, StatTile } from "./index";

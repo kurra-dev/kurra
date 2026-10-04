@@ -16,12 +16,12 @@ import {
 import { useToast } from "@/components/toast";
 import { useControllableState, useMergedRef } from "@/hooks";
 
-import { destructiveConfirmMessages } from "./destructive-confirm.messages";
+import { useDestructiveConfirmMessages } from "./destructive-confirm.messages";
 import type {
   DestructiveConfirmProps,
   DestructiveConfirmTriggerProps,
 } from "./destructive-confirm.types";
-import { destructiveDialogProps } from "./destructive-confirm.props";
+import { useDestructiveDialogProps } from "./destructive-confirm.props";
 
 type TriggerContext = {
   unavailable?: { reason: ReactNode };
@@ -57,13 +57,14 @@ export function DestructiveConfirm({
   messages,
   children,
 }: DestructiveConfirmProps) {
-  const m = { ...destructiveConfirmMessages, ...messages };
+  const m = { ...useDestructiveConfirmMessages(), ...messages };
   const toast = useToast();
   const [isOpen, setOpen] = useControllableState<boolean>({
     value: open,
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer warning label, not shown to people
     name: "DestructiveConfirm open",
   });
   const [error, setError] = useState<ReactNode>(null);
@@ -92,7 +93,7 @@ export function DestructiveConfirm({
   }, [submitting, isOpen]);
 
   const shared = { verb, objectType, objectName, scope, description, effects };
-  const derived = destructiveDialogProps(
+  const derived = useDestructiveDialogProps(
     { ...shared, safeAlternative, impact, forceTyped, confirmPhrase, messages },
     {
       error,

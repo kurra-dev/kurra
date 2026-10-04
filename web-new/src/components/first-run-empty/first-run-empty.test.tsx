@@ -1,9 +1,11 @@
 import { createRef, type ReactElement } from "react";
-import { screen, within, act } from "@testing-library/react";
+import { screen, within, act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { CLIENTS, Demo } from "./first-run-empty.states";
@@ -11,7 +13,7 @@ import {
   FirstRunEmpty,
   deriveFirstRunSteps,
   deriveFirstRunView,
-  firstRunEmptyMessages,
+  useFirstRunEmptyMessages,
   selectFirstRunClients,
   type FirstRunEmptyProps,
   type FirstRunProgress,
@@ -95,11 +97,15 @@ describe("FirstRunEmpty", () => {
     expect(items).toHaveLength(3);
     expect(
       items.map((li) => within(li).getByRole("heading").textContent),
-    ).toEqual(["Add upstream", "Create token", "Point your client"]);
+    ).toEqual(["Create mirror", "Create token", "Connect your client"]);
+  });
+
+  it("FRE-01: every default step description is at most 90 characters", () => {
+    const { result } = renderHook(() => useFirstRunEmptyMessages(), {
+      wrapper: AppProviders,
+    });
     for (const id of ["add-upstream", "create-token", "point-client"] as const)
-      expect(
-        firstRunEmptyMessages.stepDescription(id).length,
-      ).toBeLessThanOrEqual(90);
+      expect(result.current.stepDescription(id).length).toBeLessThanOrEqual(90);
   });
 
   it("V4 FRE-03 [unit]: deriveFirstRunSteps follows the truth table; done shows Done, the summary and the link", () => {
@@ -119,11 +125,13 @@ describe("FirstRunEmpty", () => {
     expect(first).toHaveAttribute("data-state", "complete");
     expect(first).toHaveTextContent("Done. npmjs added.");
     expect(
-      within(first).getByRole("link", { name: "View upstreams" }),
+      within(first).getByRole("link", { name: "View registries" }),
     ).toHaveAttribute("href", "#c-first-run-empty");
     expect(screen.getByRole("link", { name: "View tokens" })).toBeVisible();
     expect(
-      screen.getByText(firstRunEmptyMessages.verifyHint),
+      screen.getByText(
+        "Run one install through kurra. The request shows in Usage.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -158,13 +166,13 @@ describe("FirstRunEmpty", () => {
     expect(locked).toHaveFocus();
     expect(locked).toHaveAttribute("aria-disabled", "true");
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Needs an upstream",
+      "Create a mirror first",
     );
     await user.keyboard("{Enter}");
     await user.keyboard(" ");
     await user.click(locked);
     expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.getByText("Needs an upstream.")).toBeVisible();
+    expect(screen.getByText("Create a mirror first.")).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -200,9 +208,13 @@ describe("FirstRunEmpty", () => {
         }}
       />,
     );
-    expect(screen.getAllByText("Requires upstreams:write")[0]).toBeVisible();
-    expect(screen.getByText("Ask an organization admin")).toBeVisible();
-    const add = screen.getByRole("button", { name: "Add upstream" });
+    expect(
+      screen.getAllByText("Needs the upstreams:write permission.")[0],
+    ).toBeVisible();
+    expect(
+      screen.getByText("Ask an admin to grant the permission."),
+    ).toBeVisible();
+    const add = screen.getByRole("button", { name: "Create mirror" });
     expect(add).toHaveAttribute("aria-disabled", "true");
     await user.click(add);
     expect(onSelect).not.toHaveBeenCalled();
@@ -228,7 +240,7 @@ describe("FirstRunEmpty", () => {
     expect(root).toHaveAttribute("data-variant", "compact");
     const banner = container.querySelector('[data-slot="banner"]')!;
     expect(banner).toHaveAttribute("data-tone", "info");
-    expect(banner).toHaveTextContent("Your first package was cached");
+    expect(banner).toHaveTextContent("Your first package was cached.");
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("button", { name: /skip|dismiss/i })).toBeNull();
   });
@@ -274,7 +286,7 @@ describe("FirstRunEmpty", () => {
       "PyPI",
       "Go",
       "Cargo",
-      "OCI (Docker)",
+      "Docker",
       "Terraform",
     ]);
     expect(all.more).toHaveLength(CLIENTS.length - 6);
@@ -332,7 +344,7 @@ describe("FirstRunEmpty", () => {
     expect(scope).toHaveClass("text-mono-small");
     const endpoint = screen.getByText("https://kurra.example.com");
     expect(endpoint).toHaveClass("text-mono-small");
-    expect(screen.getByText("Tenant endpoint")).toBeVisible();
+    expect(screen.getByText("kurra address")).toBeVisible();
   });
 
   it("V13 FRE-08 [visual]: no image, no role or animation on a glyph; only aria-hidden glyphs", () => {
@@ -362,7 +374,9 @@ describe("FirstRunEmpty", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Create token" }));
-    const heading = screen.getByRole("heading", { name: "Point your client" });
+    const heading = screen.getByRole("heading", {
+      name: "Connect your client",
+    });
     expect(heading).toHaveFocus();
     expect(heading).toHaveAttribute("tabindex", "-1");
   });
@@ -378,7 +392,7 @@ describe("FirstRunEmpty", () => {
     expect(announce).not.toHaveBeenCalled();
     act(() => rerender(wrap(P(1, 0, 0))));
     expect(announce).toHaveBeenCalledWith(
-      "1 of 3 done",
+      "1 of 3 steps done",
       expect.objectContaining({ politeness: "polite" }),
     );
   });
@@ -458,9 +472,34 @@ describe("FirstRunEmpty", () => {
     renderWithProviders(<Demo progress={P(0, 0, 0)} />);
     expect(
       screen.getByText(
-        "Needs a token. Commands below use your tenant endpoint.",
+        "Create a token first. Run the command for your package manager.",
       ),
     ).toBeVisible();
+  });
+
+  it("CC-36: every word and accessible name comes from the catalog", async () => {
+    const view = renderWithProviders(<Demo progress={P(1, 0, 0)} />, {
+      locale: "en-XA",
+    });
+    await screen.findByRole("list");
+    expect(
+      untranslatedText(view.container, {
+        allow: [
+          /^Tenant platform-team$/,
+          /^https:\/\/kurra\.example\.com$/,
+          /^npm config set /,
+          // The code block's own copy; it moves to the catalog with its owner.
+          /^Copy( |$)/,
+          /^Copied$/,
+          /^npm$/,
+          /^PyPI$/,
+          /^Go$/,
+          /^Cargo$/,
+          /^Terraform$/,
+          /^Docker$/,
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("FirstRunEmpty is usable without a wrapper element beyond the root", () => {

@@ -25,7 +25,7 @@ import {
   useDescriptionList,
 } from "./description-list.context";
 import {
-  descriptionListMessages,
+  useDescriptionListMessages,
   type DescriptionListMessages,
 } from "./description-list.messages";
 import {
@@ -64,7 +64,7 @@ export function DescriptionList({
   ...rest
 }: DescriptionListProps) {
   const loading = status === "loading";
-  const m = { ...descriptionListMessages, ...messages };
+  const m = { ...useDescriptionListMessages(), ...messages };
   const ctx = useMemo(
     () => ({ variant: variant ?? "inline", loading, messages: m }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -219,7 +219,8 @@ export function DescriptionListItem(props: DescriptionListItemProps) {
   };
   const ctx = useDescriptionList();
   const variant = ctx?.variant ?? "inline";
-  const m = ctx?.messages ?? descriptionListMessages;
+  const defaults = useDescriptionListMessages();
+  const m = ctx?.messages ?? defaults;
   const detailsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {

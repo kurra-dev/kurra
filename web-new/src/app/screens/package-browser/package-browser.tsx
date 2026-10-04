@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "../../lib/auth";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
-  PACKAGE_QUALIFIERS,
   parsePackageQuery,
   selectedEcosystems,
   toggleEcosystemQualifier,
+  usePackageQualifiers,
 } from "../../lib/search-query";
 import { PackageDetailPane } from "../package-detail";
 import {
@@ -21,7 +21,7 @@ import {
 } from "./browser-state";
 import { UnselectedPane } from "./cold-start";
 import { EcosystemFilterSelect, EcosystemFilters } from "./ecosystem-filters";
-import { packageBrowserMessages as t } from "./package-browser.messages";
+import { usePackageBrowserMessages } from "./package-browser.messages";
 import { useFittingPlaceholder } from "./fit-placeholder";
 import { ResultsList } from "./results-list";
 
@@ -56,6 +56,8 @@ export function PackageBrowser({
   onVersionChange,
 }: PackageBrowserProps) {
   const { me } = useAuth();
+  const t = usePackageBrowserMessages();
+  const qualifiers = usePackageQualifiers();
   const announce = useAnnounce();
 
   // The text is the single source of truth: the pills are derived from it and a click rewrites it. A deep
@@ -136,7 +138,7 @@ export function PackageBrowser({
       variant="section"
       aria-label={t.searchLabel}
       name="q"
-      qualifiers={PACKAGE_QUALIFIERS}
+      qualifiers={qualifiers}
       placeholder={placeholder}
       defaultValue={text}
       onValueChange={(q) => {
@@ -189,6 +191,7 @@ export function PackageBrowser({
         <ResultsList
           results={results}
           status={status}
+          error={packages.error}
           onRetry={() => void packages.refetch()}
           selectedId={selectedId}
           onSelect={(p) => onSelect?.(p)}

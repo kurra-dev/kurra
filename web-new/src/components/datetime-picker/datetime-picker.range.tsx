@@ -141,6 +141,7 @@ export function RangePicker(props: Props) {
     defaultValue: value === undefined ? initial : undefined,
     fallback: { from: null, to: null },
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker value",
   });
   const [isOpen, setOpen] = useControllableState<boolean>({
@@ -148,6 +149,7 @@ export function RangePicker(props: Props) {
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker open",
   });
   const [preset, setPreset] = useControllableState<DateTimePresetId | null>({
@@ -158,6 +160,7 @@ export function RangePicker(props: Props) {
         : undefined,
     fallback: null,
     onChange: onPresetChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "DateTimePicker preset",
   });
 

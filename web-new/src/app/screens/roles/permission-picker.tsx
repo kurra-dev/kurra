@@ -8,7 +8,7 @@ import { Icon } from "@/components/icon";
 import { TextInput, TextInputAdornment } from "@/components/text-input";
 
 import { filterGroups, type PermissionGroup } from "./roles-model";
-import { rolesMessages as t } from "./roles.messages";
+import { useRolesMessages } from "./roles.messages";
 
 export interface PermissionPickerProps {
   /** The whole assignable catalog, grouped by resource. */
@@ -37,6 +37,7 @@ export function PermissionPicker({
   onChange,
   notHeld,
 }: PermissionPickerProps) {
+  const t = useRolesMessages();
   const [query, setQuery] = useState("");
   const visible = filterGroups(groups, query);
   const set = (keys: readonly string[], on: boolean) => {
@@ -116,6 +117,7 @@ function Group({
   onToggleGroup: (on: boolean) => void;
   onToggle: (key: string, on: boolean) => void;
 }) {
+  const t = useRolesMessages();
   const picked = group.items.filter((i) => selected.has(i.key)).length;
   const pickedShown = visibleKeys.filter((k) => selected.has(k)).length;
   const allShown = visibleKeys.length > 0 && pickedShown === visibleKeys.length;
@@ -155,7 +157,7 @@ function Group({
               onCheckedChange={(on) => onToggle(item.key, on)}
               description={
                 notHeld?.has(item.key)
-                  ? `${item.description} ${t.notHeldNote}`
+                  ? t.notHeldDescription(item.description)
                   : item.description
               }
             >

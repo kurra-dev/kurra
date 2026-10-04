@@ -1,7 +1,6 @@
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { formatUtcTimestamp } from "@/hooks";
 
-import { activityMessages as t } from "./activity.messages";
 import { formatAuditAction } from "./format";
 
 /** A row of the table: the API gives events no id, so one is made from the event itself plus its place in the page. */
@@ -40,13 +39,17 @@ export function toRows(
 export const actorLabel = (row: ActivityRow) =>
   row.actorName ?? (row.event.actor || undefined);
 
-export const tenantLabel = (row: ActivityRow) =>
+/** The tenant's name, its id when the name is unknown, or the given label for an organization-level event. */
+export const tenantLabel = (row: ActivityRow, organizationLevel: string) =>
   row.event.tenant_id
     ? (row.tenantName ?? row.event.tenant_id)
-    : t.organizationLevel;
+    : organizationLevel;
 
-export const rowLabel = (row: ActivityRow) =>
-  t.rowLabel(
+export const rowLabel = (
+  row: ActivityRow,
+  label: (action: string, when: string) => string,
+) =>
+  label(
     formatAuditAction(row.event.action),
     formatUtcTimestamp(row.event.created_at),
   );

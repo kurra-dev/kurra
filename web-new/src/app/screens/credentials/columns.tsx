@@ -18,12 +18,14 @@ import {
   mirrorUseLabel,
   type UsageMap,
 } from "./credentials-model";
-import { credentialsMessages as t } from "./credentials.messages";
+import type { CredentialsMessages } from "./credentials.messages";
 
 export type { UsageMap };
 export type UsageReason = "permission" | "error" | "pending" | null;
 
 export interface ColumnOptions {
+  /** The screen's copy in the active locale. */
+  messages: CredentialsMessages;
   zone: string;
   canWrite: boolean;
   /** The server sends `secret_rotated_at` and `last_used_at`: the two optional columns exist. */
@@ -60,6 +62,7 @@ const SHOWN = 2;
 
 /** Name (identity), then how it signs in, who uses it, and when it was made and last changed. */
 export function credentialColumns({
+  messages: t,
   zone,
   canWrite,
   showRotation,
@@ -143,7 +146,11 @@ export function credentialColumns({
             {list.slice(0, SHOWN).map((m) => {
               const label = mirrorUseLabel(m, t.mirrorFallback);
               const text =
-                m.state === "active" ? label : `${label} (${m.state})`;
+                m.state === "active"
+                  ? label
+                  : m.state === "removed"
+                    ? t.mirrorNameRemoved(label)
+                    : t.mirrorNamePurged(label);
               return canOpenMirrors ? (
                 <Link key={m.id} href={mirrorLink(mirrorsPath, m)} truncate>
                   {text}
@@ -157,7 +164,7 @@ export function credentialColumns({
             {more > 0 ? (
               <Link
                 href={`?credential=${encodeURIComponent(c.id)}`}
-                aria-label={t.moreMirrorsLabel(list.length, c.name)}
+                aria-label={t.moreMirrorsLabel(more, c.name)}
                 onClick={(event) => {
                   if (!PLAIN_CLICK(event)) return;
                   event.preventDefault();

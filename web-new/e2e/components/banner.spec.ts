@@ -177,7 +177,7 @@ test.describe("banner browser behavior", () => {
   }) => {
     await openState(page, { slug: "banner", stateId: "warning-dismissible" });
     await page.keyboard.press("Tab");
-    const action = page.getByRole("button", { name: "View license" });
+    const action = page.getByRole("button", { name: "View kurra license" });
     await expect(action).toBeFocused();
     const width = () =>
       action.evaluate((el) => getComputedStyle(el).outlineWidth);
@@ -186,7 +186,7 @@ test.describe("banner browser behavior", () => {
     expect(await width()).toBe("3px");
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("button", { name: "Dismiss license expiry" }),
+      page.getByRole("button", { name: "Dismiss kurra license expiry" }),
     ).toBeFocused();
   });
 

@@ -1,4 +1,18 @@
+import { dateTimeFormat } from "@/lib/i18n";
+
 import type { TimelineMessages } from "./timeline.messages";
+
+const dayThisYear = dateTimeFormat({
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const dayOtherYear = dateTimeFormat({
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 const DAY_MS = 86_400_000;
 
@@ -37,10 +51,5 @@ export function dayLabel(
   const d = new Date(`${key}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return key;
   const sameYear = key.slice(0, 4) === today.slice(0, 4);
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-    timeZone: "UTC",
-  }).format(d);
+  return (sameYear ? dayThisYear : dayOtherYear).format(d);
 }

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
@@ -19,15 +20,16 @@ import {
 import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useUpdateRegistry } from "../../lib/queries/registries";
 import type {
   Registry,
   UpdateRegistryInput,
   UpstreamCredential,
 } from "../../lib/types-registries";
-import { createMessages as cm } from "./create-copy";
+import { useCreateMessages } from "./create-copy";
 import { serverError } from "./server-error";
-import { editMessages as m } from "./edit-copy";
+import { useEditMessages } from "./edit-copy";
 import {
   NAME_MAX,
   credentialLabel,
@@ -78,6 +80,9 @@ export function EditRegistryDialog({
   onSaved,
 }: EditRegistryDialogProps) {
   const update = useUpdateRegistry(tenantId);
+  const m = useEditMessages();
+  const cm = useCreateMessages();
+  const describe = useApiErrorCopy();
   const [saved, setSaved] = useState<Registry | null>(null);
   const mirror = registry.kind === "mirror";
   const fields = settingFields(
@@ -150,7 +155,13 @@ export function EditRegistryDialog({
       setSaved(row);
       return { ok: true, message: m.saved(row.display_name) };
     } catch (error) {
-      return { ok: false, error: serverError(error, m.failed, allowlistHref) };
+      return {
+        ok: false,
+        error: serverError(error, m.failed, allowlistHref, {
+          m: cm,
+          reasonOf: (e) => describe(e).reason,
+        }),
+      };
     }
   };
 
@@ -215,7 +226,14 @@ export function EditRegistryDialog({
             </Select>
             <FieldDescription>
               {credentials === undefined ? (
-                m.credentialHidden
+                <Trans
+                  id="registry-common.edit.credential-hidden"
+                  comment="Helper text of the upstream credential field when the person can’t list upstream credentials. The code part is a permission key, shown as written."
+                >
+                  Listing upstream credentials requires the{" "}
+                  <code className="text-mono">credentials:read</code>{" "}
+                  permission, so you can’t change the upstream credential here.
+                </Trans>
               ) : (
                 <>
                   {m.credentialHelp}{" "}

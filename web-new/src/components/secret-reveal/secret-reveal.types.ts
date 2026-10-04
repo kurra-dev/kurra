@@ -37,6 +37,10 @@ export type SecretRevealMessages = {
   fieldLabel: (kind: SecretRevealKind) => string;
   noun: (kind: SecretRevealKind) => string;
   fieldMaskedName: (kind: SecretRevealKind) => string;
+  /** Accessible names of the Reveal, Hide and Copy buttons. Each starts with its visible text. */
+  revealName: (kind: SecretRevealKind) => string;
+  hideName: (kind: SecretRevealKind) => string;
+  copyName: (kind: SecretRevealKind) => string;
   snippetsLabel: string;
   snippetNote: string;
 };

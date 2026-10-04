@@ -29,7 +29,7 @@ import {
   CardNestingContext,
   useCardGroup,
 } from "./card-context";
-import { cardMessages, type CardMessages } from "./card.messages";
+import { useCardMessages, type CardMessages } from "./card.messages";
 import type { CardGroupProps, CardProps } from "./card.types";
 import {
   cardDescriptionClass,
@@ -117,7 +117,7 @@ export function Card(props: CardProps) {
     ...rest
   } = props as Loose;
 
-  const msg = { ...cardMessages, ...messages };
+  const msg = { ...useCardMessages(), ...messages };
   const group = useCardGroup();
   const nested = useContext(CardNestingContext);
   const own = useRef<HTMLElement | null>(null);
@@ -369,6 +369,7 @@ export function CardGroup({
       : undefined,
     fallback: null,
     onChange: onValueChange as ((v: string | null) => void) | undefined,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "CardGroup value",
   });
 

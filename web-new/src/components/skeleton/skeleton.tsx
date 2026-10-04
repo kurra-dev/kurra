@@ -10,7 +10,10 @@ import {
 import { AnnounceContext, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { skeletonMessages, type SkeletonMessages } from "./skeleton.messages";
+import {
+  useSkeletonMessages,
+  type SkeletonMessages,
+} from "./skeleton.messages";
 import {
   TEXT_LINE_WIDTHS,
   skeletonVariants,
@@ -325,6 +328,7 @@ export function SkeletonRegion({
   const loading = status === "loading";
   const { busy, showSkeleton, timedOut } = useSkeleton({ loading, timeout });
   const announce = useContext(AnnounceContext);
+  const defaults = useSkeletonMessages();
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
 
@@ -357,9 +361,9 @@ export function SkeletonRegion({
       );
       return;
     }
-    const m = { ...skeletonMessages, ...messages };
+    const m = { ...defaults, ...messages };
     announce(m.loadedAnnouncement(label, rowCount), { politeness: "polite" });
-  }, [status, userInitiated, label, rowCount, messages, announce]);
+  }, [status, userInitiated, label, rowCount, messages, announce, defaults]);
 
   const failed = status === "error" || timedOut;
   const content = failed ? errorContent : showSkeleton ? shape : children;

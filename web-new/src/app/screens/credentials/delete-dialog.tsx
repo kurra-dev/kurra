@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -20,6 +21,7 @@ import { useToast } from "@/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   registryKeys,
   useRemoveUpstreamCredential,
@@ -30,16 +32,13 @@ import {
   mirrorUseLabel,
   type MirrorUse,
 } from "./credentials-model";
-import { credentialsMessages as t } from "./credentials.messages";
+import { useCredentialsMessages } from "./credentials.messages";
 
 /** A mirror that blocks the delete: what is known of it (name when this person can see it, state when the credential says), else just the id the server named. */
 export interface Blocker {
   id: string;
   mirror?: MirrorUse;
 }
-
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : t.reasonFallback;
 
 /** The registry ids a 409 names (`details[{field: "registry_id", message: <id>}]`). */
 function blockerIds(error: unknown): string[] | null {
@@ -65,8 +64,8 @@ export interface DeleteCredentialDialogProps {
 }
 
 /**
- * Delete is refused while a mirror uses the credential, so the dialog is one of two things: a typed confirmation (G-57,
- * G-58: it discards a secret for good) when nothing is known to use it, or a refusal that lists the mirrors with links.
+ * Delete is refused while a mirror uses the credential, so the dialog is one of two things: a typed confirmation (it
+ * discards a secret for good) when nothing is known to use it, or a refusal that lists the mirrors with links.
  * A server 409 (a usage list that was stale or hidden) turns the first into the second.
  */
 export function DeleteCredentialDialog({
@@ -80,6 +79,8 @@ export function DeleteCredentialDialog({
   onClose,
   onDone,
 }: DeleteCredentialDialogProps) {
+  const t = useCredentialsMessages();
+  const errorCopy = useApiErrorCopy();
   const toast = useToast();
   const client = useQueryClient();
   const remove = useRemoveUpstreamCredential(tenantId);
@@ -113,11 +114,14 @@ export function DeleteCredentialDialog({
       title={t.deleteTitle(name)}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
       effect={
-        <>
-          {t.deleteEffectBefore}
-          <ConfirmName className="font-semibold">{name}</ConfirmName>
-          {t.deleteEffectAfter}
-        </>
+        <Trans
+          id="credentials.delete-effect"
+          comment="Effect line of the delete confirmation. The placeholder is the name of the upstream credential, shown in bold."
+        >
+          This permanently deletes the upstream credential{" "}
+          <ConfirmName className="font-semibold">{name}</ConfirmName> and
+          discards its secret.
+        </Trans>
       }
       consequences={[
         usedBy === undefined
@@ -166,12 +170,12 @@ export function DeleteCredentialDialog({
           return;
         }
         setError(
-          t.deleteFailed(
-            name,
-            e instanceof APIError && e.status === 404
+          <>
+            {t.deleteFailed(name)}{" "}
+            {e instanceof APIError && e.status === 404
               ? t.deleteGone
-              : reasonOf(e),
-          ),
+              : errorCopy(e).reason}
+          </>,
         );
       }}
       onConfirm={async () => {
@@ -198,6 +202,7 @@ function BlockedDialog({
   mirrorsPath: string;
   onClose: () => void;
 }) {
+  const t = useCredentialsMessages();
   const removedToo = blockers.some(
     (b) => b.mirror && b.mirror.state !== "active",
   );

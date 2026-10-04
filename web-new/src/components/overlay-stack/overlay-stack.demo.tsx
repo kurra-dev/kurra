@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery scene with fixture text, not product copy */
 import { createPortal } from "react-dom";
 import { useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";

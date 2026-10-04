@@ -1,10 +1,17 @@
-import { createRef, useState, type ReactNode } from "react";
+import { createRef, useState, type ReactElement, type ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  render as renderPlain,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import { AnnounceContext, type Announce } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
 import { axe } from "@/test/render";
 
 import {
@@ -18,9 +25,15 @@ import {
   SkeletonRegion,
   SkeletonTableRows,
   SkeletonText,
-  skeletonMessages,
+  useSkeletonMessages,
   useSkeleton,
 } from "./index";
+
+// The region reads its copy from the catalog, so every render needs the i18n provider.
+const i18n = ({ children }: { children?: ReactNode }) => (
+  <I18nProvider syncDocument={false}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: i18n });
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -92,15 +105,13 @@ describe("SkeletonRegion", () => {
   });
 
   it("V2 CC-36: messages override the announcement; default copy is plural aware", () => {
-    expect(skeletonMessages.loadedAnnouncement("Upstreams")).toBe(
-      "Upstreams loaded",
-    );
-    expect(skeletonMessages.loadedAnnouncement("Upstreams", 5)).toBe(
-      "Upstreams loaded, 5 rows",
-    );
-    expect(skeletonMessages.loadedAnnouncement("Members", 1)).toBe(
-      "Members loaded, 1 row",
-    );
+    const { result } = renderHook(() => useSkeletonMessages(), {
+      wrapper: i18n,
+    });
+    const say = result.current.loadedAnnouncement;
+    expect(say("Upstreams")).toBe("Upstreams loaded");
+    expect(say("Upstreams", 5)).toBe("Upstreams loaded, 5 rows");
+    expect(say("Members", 1)).toBe("Members loaded, 1 row");
     const spy = vi.fn();
     const { rerender } = render(
       withAnnounce(
@@ -121,6 +132,26 @@ describe("SkeletonRegion", () => {
       ),
     );
     expect(spy).toHaveBeenCalledWith("Klaar", { politeness: "polite" });
+  });
+
+  it("V2 CC-36: the loaded announcement comes from the catalog", async () => {
+    vi.useRealTimers();
+    const spy = vi.fn();
+    const wrapper = ({ children }: { children?: ReactNode }) => (
+      <I18nProvider locale="en-XA" syncDocument={false}>
+        {withAnnounce(spy, children)}
+      </I18nProvider>
+    );
+    const { container, rerender } = renderPlain(<Region status="loading" />, {
+      wrapper,
+    });
+    await waitFor(() => expect(region(container)).not.toBeNull());
+    rerender(<Region status="ready" />);
+    await screen.findByText("content");
+    expect(spy).toHaveBeenCalledTimes(1);
+    // The pseudo-locale puts accents on every translated word, so plain ASCII would be hardcoded English.
+    // eslint-disable-next-line no-control-regex -- checks for any non-ASCII character
+    expect(spy.mock.calls[0]![0]).toMatch(/[^\u0000-\u007f]/);
   });
 
   it("V3 SKL-01 [unit]: data at 100ms never renders blocks", () => {

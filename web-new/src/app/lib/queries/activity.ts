@@ -1,5 +1,6 @@
 // Organization Activity queries. Endpoints and keys follow web/src/lib (api.organizations.activity, queries/org-activity.ts).
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { t } from "@lingui/core/macro";
 
 import { APIError, request, unwrap } from "../api";
 import type {
@@ -119,7 +120,17 @@ async function fetchMerged(
 ): Promise<MergedActivityPage> {
   const streams = streamsOf(scope);
   if (streams.length > MAX_STREAMS)
-    throw new APIError(400, "too_many_filters", "Too many filter combinations");
+    throw new APIError(
+      400,
+      "too_many_filters",
+      t({
+        id: "app-lib-rest.activity-too-many-filters",
+        message:
+          "Too many filter combinations are selected. Choose fewer values.",
+        comment:
+          "Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can’t combine more than 24 combinations at once.",
+      }),
+    );
   const pages = await Promise.all(
     streams.map((f) => activityApi.activity(orgID, f, { limit })),
   );

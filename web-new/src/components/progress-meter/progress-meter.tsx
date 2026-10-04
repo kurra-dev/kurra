@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { floorPercent, fillRatio, quotaState } from "./progress-meter.math";
 import type { QuotaState } from "./progress-meter.math";
 import {
-  progressMessages,
+  useProgressMessages,
   type ProgressMessages,
 } from "./progress-meter.messages";
 import {
@@ -256,7 +256,7 @@ export function QuotaMeter({
 }: QuotaMeterProps) {
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
-  const m = { ...progressMessages, ...messageOverrides };
+  const m = { ...useProgressMessages(), ...messageOverrides };
   const id = useId();
   const labelId = `${id}-label`;
   const animated = useAnimateAfterMount();
@@ -377,7 +377,7 @@ export function ProgressBar(props: ProgressBarProps) {
   };
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(own, ref);
-  const m = { ...progressMessages, ...messageOverrides };
+  const m = { ...useProgressMessages(), ...messageOverrides };
   const id = useId();
   const labelId = `${id}-label`;
   const animated = useAnimateAfterMount();

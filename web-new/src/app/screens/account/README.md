@@ -16,14 +16,14 @@ console keeps its own.
 | Profile         | Read name, username, role, user id (copy), organization, current tenant            | `GET /me` (already loaded by the shell)               |
 | Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)             | none: this browser's storage (see below)              |
 | Personal tokens | List (all tenants of the organization), create by name (secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`       |
-| Sessions        | List, sign out one other session, sign out all other sessions                      | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
+| Sessions        | List, revoke one other session, revoke all other sessions                          | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
 | Recent activity | Newest first, one action filter, cursor "Load more"                                | `GET /me/activity` (`action`, `cursor`, `limit`)      |
 
 No permission gates any of it: every route is self service and open to any role (`internal/api/me_self_service.go`), so the
 page renders for a viewer. There is nothing to hide, and no permission empty state.
 
-Kept from web/: every action above, the "This session" mark, no sign out for the current session (the server answers 403; the
-account menu's Sign out is the way), the personal-token rule "no role to pick, it carries your own permissions" (in the
+Kept from web/: every action above, the "This session" mark, no revoke for the current session (the server answers 403; the
+account menu's Sign out is the way to end it), the personal-token rule "no role to pick, it carries your own permissions" (in the
 section description), the secret shown exactly once.
 
 New: Appearance (theme and time zone already existed in this app as an account-menu toggle and a per-page control on
@@ -57,8 +57,8 @@ its description, at most one ghost action (SCH-03):
    next step is `secret-reveal` (masked, Reveal, Copy, acknowledge before Done, dismiss guard). Revoke is a `confirm-dialog`
    (CFM): one click when the token has not been used in the last 24 hours, typed name when it has (G-58 uses
    `credentialLastUsedAt`). Tokens are listed across every tenant of the organization with the tenant name (the API does this).
-4. **Sessions**: `table` (registry). One sign out is immediate with a toast (it only ever affects the person; nothing to undo
-   but signing in again); "Sign out other sessions" is a one-click `confirm-dialog`, shown only when there is another session.
+4. **Sessions**: `table` (registry). Revoking one session is immediate with a toast (it only ever affects the person; nothing to undo
+   but signing in again); "Revoke other sessions" is a one-click `confirm-dialog`, shown only when there is another session.
    The device is "Chrome on macOS" from the raw User-Agent (`user-agent.ts`, ported from web/; unknown strings show raw).
 5. **Recent activity**: `table` (ledger) with a filter in its toolbar (a radio `dropdown-menu`: the options are the API's
    `available_actions`, any count, so not a Select), a filtered-empty and a first-use empty state, and "Load more" (the feed has
@@ -69,12 +69,12 @@ redraws them at once (one `useTimeZonePreference` in the page, resolved once and
 
 ## States
 
-Loading: each table's own skeleton. Error: each table's error row with Retry (one automatic retry for a 5xx, none for a 4xx).
+Loading: each table's own skeleton. Error: each table's error row with Try again (one automatic retry for a 5xx, none for a 4xx).
 Empty: tokens (first use, with the Create action), sessions (no data), activity (first use, or "no activity for this action"
 with Clear filters). Sessions 404: the server has no session store (the routes are only mounted with one), so the section shows
 "Sessions are not available" instead of an error. Mutation errors: token create keeps the dialog open and shows the server's
-message at the form; revoke and sign-out-all keep their confirmation open with an inline error; a single sign out toasts the
-error. Success: toast (`Created token ...`, `Revoked token ...`, `Signed out ...`); secrets are never in a toast, announcement or
+message at the form; revoking all other sessions keeps its confirmation open with an inline error; revoking one session toasts the
+error. Success: toast (`Created token ...`, `Revoked token ...`, `Revoked session ...`); secrets are never in a toast, announcement or
 the DOM while masked.
 
 ## Theme and time zone live in this browser
@@ -100,7 +100,7 @@ There is no per-person preference in the API, so both are `localStorage` (`kurra
 `account.tsx` (page, layout, zone state), `section.tsx`, `profile.tsx`, `appearance.tsx`, `tokens.tsx`, `sessions.tsx`,
 `my-activity.tsx`, `user-agent.ts`, `account.messages.ts` (all copy); `lib/queries/account.ts`, `lib/types-account.ts`.
 Tests: `account.test.tsx` (mocked API: load, theme, zone, create with validation and secret, create failure, revoke, typed
-revoke, revoke failure, list error and retry, sessions, sign out, 404, activity filter and load more, axe),
+revoke, revoke failure, list error and retry, sessions, revoke, 404, activity filter and load more, axe),
 `user-agent.test.ts`, `layout/theme.test.tsx`; `e2e/app/account.spec.ts` with `e2e/app/fixtures/account.ts` (mocked API).
 
 ## Bounded tables (how each list paginates, and why)

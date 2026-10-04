@@ -15,16 +15,14 @@ import { TextInput } from "@/components/text-input";
 import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useReservations,
   useReserveName,
   useUnreserveName,
 } from "../../lib/queries/hosted";
 import type { Registry } from "../../lib/types-registries";
-import { hostedMessages as t } from "./hosted.messages";
-
-const reasonOf = (e: unknown) =>
-  e instanceof Error && e.message ? e.message : t.reasonFallback;
+import { useHostedMessages } from "./hosted.messages";
 
 /**
  * A hosted registry's reserved names (registries:admin). With strict mode on this is the list of names that can be published at
@@ -41,6 +39,8 @@ export function ReservationsSection({
   canAdmin: boolean;
   licensed: boolean | undefined;
 }) {
+  const t = useHostedMessages();
+  const apiError = useApiErrorCopy();
   const toast = useToast();
   const active = registry.state === "active";
   const list = useReservations(tenantId, registry.id, canAdmin);
@@ -49,9 +49,11 @@ export function ReservationsSection({
   const [pattern, setPattern] = useState("");
   const [override, setOverride] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title: string; reason: string } | null>(
+    null,
+  );
   const [warnings, setWarnings] = useState<string[]>([]);
-  // Arms the field's error (FLD-04): shown from the first submit.
+  // Arms the field's error: shown from the first submit.
   const [submitted, setSubmitted] = useState(false);
 
   const rows = list.data?.data ?? [];
@@ -79,13 +81,23 @@ export function ReservationsSection({
       setOverride(false);
       setSubmitted(false);
     } catch (e) {
-      if (
+      const onPattern =
         e instanceof APIError &&
-        ((e.status === 422 && e.details?.some((d) => d.field === "pattern")) ||
-          (e.status === 409 && e.details?.some((d) => d.field === "pattern")))
-      )
-        setFieldError(e.message);
-      else setError(t.reserveAddFailed(reasonOf(e)));
+        (e.status === 422 || e.status === 409) &&
+        e.details?.find((d) => d.field === "pattern");
+      if (e instanceof APIError && onPattern) {
+        const summary =
+          e.status === 409 ? t.reservePatternOverlap : t.reservePatternInvalid;
+        setFieldError(
+          e.message
+            ? `${summary} ${t.reservePatternDetail(e.message)}`
+            : summary,
+        );
+      } else
+        setError({
+          title: t.reserveAddFailedTitle,
+          reason: apiError(e).reason,
+        });
     }
   };
 
@@ -95,7 +107,10 @@ export function ReservationsSection({
       await unreserve.mutateAsync(id);
       toast.success(t.reserveRemoved(value));
     } catch (e) {
-      setError(t.reserveRemoveFailed(value, reasonOf(e)));
+      setError({
+        title: t.reserveRemoveFailedTitle,
+        reason: apiError(e).reason,
+      });
     }
   };
 
@@ -107,7 +122,7 @@ export function ReservationsSection({
   else if (list.isError)
     body = (
       <InlineAlert tone="error" insertion="dynamic">
-        <span>{t.reserveLoadError}</span>{" "}
+        <span>{t.reserveLoadError(apiError(list.error).reason)}</span>{" "}
         <Button onClick={() => void list.refetch()}>{t.retry}</Button>
       </InlineAlert>
     );
@@ -192,7 +207,7 @@ export function ReservationsSection({
           <InlineAlert
             tone="warning"
             insertion="dynamic"
-            title={t.reserveWarnings}
+            title={t.reserveWarnings(warnings.length)}
           >
             <ul className="m-0 grid list-none gap-1 p-0">
               {warnings.map((w) => (
@@ -202,8 +217,8 @@ export function ReservationsSection({
           </InlineAlert>
         ) : null}
         {error ? (
-          <InlineAlert tone="error" insertion="dynamic">
-            {error}
+          <InlineAlert tone="error" insertion="dynamic" title={error.title}>
+            {error.reason}
           </InlineAlert>
         ) : null}
       </>

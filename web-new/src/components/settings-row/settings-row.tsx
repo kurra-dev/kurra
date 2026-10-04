@@ -33,7 +33,7 @@ import {
   type Extras,
 } from "./settings-row.context";
 import {
-  settingsRowMessages,
+  useSettingsRowMessages,
   type SettingsRowMessages,
 } from "./settings-row.messages";
 import {
@@ -115,6 +115,7 @@ export function SettingsRowLabel({
   ref,
   ...props
 }: SettingsRowLabelProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name in a developer error
   const ctx = useRowContext("SettingsRowLabel");
   return (
     <label
@@ -136,6 +137,7 @@ export function SettingsRowDescription({
   ref,
   ...props
 }: SettingsRowDescriptionProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name in a developer error
   const ctx = useRowContext("SettingsRowDescription");
   const Comp = asChild ? Slot : "p";
   return (
@@ -156,6 +158,7 @@ export function SettingsRowControl({
   ref,
   ...props
 }: SettingsRowControlProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name in a developer error
   const ctx = useRowContext("SettingsRowControl");
   const extra = useContext(ControlExtras);
   const render = {
@@ -187,6 +190,7 @@ export function SettingsRowMessage({
   ref,
   ...props
 }: SettingsRowMessageProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name in a developer error
   const ctx = useRowContext("SettingsRowMessage");
   return (
     <div
@@ -271,7 +275,7 @@ export function SettingsRow(props: SettingsRowProps) {
     descriptionId: `${uid}-description`,
     messageId: `${uid}-message`,
   };
-  const m = { ...settingsRowMessages, ...messages };
+  const m = { ...useSettingsRowMessages(), ...messages };
   const announce = useContext(AnnounceContext);
   const group = useContext(GroupContext);
   const own = useRef<HTMLDivElement>(null);

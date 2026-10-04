@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -18,6 +19,7 @@ import { StickyScope } from "@/components/sticky-regions";
 import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useCreateRole,
@@ -35,7 +37,7 @@ import { RoleForm } from "./role-form";
 import { RoleList } from "./role-list";
 import { hasServerCounts, sortRoles } from "./roles-model";
 import type { RolesSearch } from "./roles-state";
-import { rolesMessages as t } from "./roles.messages";
+import { ROLES_ROUTE_KEY, useRolesMessages } from "./roles.messages";
 
 export interface RolesProps {
   /** The router's blocker for the form page's unsaved-changes guard. */
@@ -50,8 +52,6 @@ export interface RolesProps {
 }
 
 const statusOf = (e: unknown) => (e instanceof APIError ? e.status : 0);
-const reasonOf = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : "Try again.";
 
 /**
  * Access > Roles: the five system roles and the tenant's own custom roles as a master list and a detail pane. System
@@ -63,6 +63,8 @@ export function Roles({
   onSearchChange,
   navigationBlocker,
 }: RolesProps) {
+  const t = useRolesMessages();
+  const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const has = (p: string) => me.permissions.includes(p);
@@ -70,6 +72,7 @@ export function Roles({
   const canWrite = has("roles:write");
   const canCount = has("users:read");
   const tenantID = me.tenant.id;
+  const tenantName = me.tenant.name;
   const entitlements = useEntitlements(me.organization.id);
   const licensed = entitlements.data?.custom_roles === true;
   const active = canRead && licensed;
@@ -86,6 +89,7 @@ export function Roles({
   const remove = useDeleteRole(tenantID);
   const [zone] = useTimeZonePreference();
   const [deleting, setDeleting] = useState<RoleRecord | null>(null);
+  const roleName = deleting?.name ?? "";
   const [deleteError, setDeleteError] = useState<ReactNode>(null);
 
   const listStatus = statusOf(roles.error);
@@ -129,13 +133,14 @@ export function Roles({
       : t.createTitle
     : t.pageTitle;
   // Before the header's own effect checks the title (PGH-05).
+  const documentTitle = t.documentTitle(heading);
   useLayoutEffect(() => {
     const previous = document.title;
-    document.title = t.documentTitle(heading);
+    document.title = documentTitle;
     return () => {
       document.title = previous;
     };
-  }, [heading]);
+  }, [documentTitle]);
 
   let body: ReactNode;
   if (forbidden) {
@@ -145,11 +150,6 @@ export function Roles({
         level={2}
         title={t.noPermissionTitle}
         description={t.noPermissionDescription}
-        action={{
-          label: t.noPermissionAction,
-          onSelect: () => undefined,
-          unavailable: { reason: t.noPermissionReason },
-        }}
       />
     );
   } else if (locked) {
@@ -167,7 +167,8 @@ export function Roles({
   } else if (entitlements.isError) {
     body = (
       <InlineAlert tone="error" insertion="dynamic">
-        <span>{t.entitlementError}</span>{" "}
+        <strong>{t.entitlementError}.</strong>{" "}
+        <span>{apiCopy(entitlements.error).reason}</span>{" "}
         <Button onClick={() => void entitlements.refetch()}>{t.retry}</Button>
       </InlineAlert>
     );
@@ -175,9 +176,8 @@ export function Roles({
     const failed = roles.isError ? roles : catalog;
     body = (
       <InlineAlert tone="error" insertion="dynamic">
-        <span>
-          {t.loadError}. {reasonOf(failed.error)}
-        </span>{" "}
+        <strong>{t.loadError}.</strong>{" "}
+        <span>{apiCopy(failed.error).reason}</span>{" "}
         <Button onClick={() => void failed.refetch()}>{t.retry}</Button>
       </InlineAlert>
     );
@@ -266,7 +266,10 @@ export function Roles({
 
   return (
     <div data-slot="roles" className="flex min-w-0 flex-col gap-4">
-      <PageHeader variant={showForm ? "object" : "list"} routeKey={t.routeKey}>
+      <PageHeader
+        variant={showForm ? "object" : "list"}
+        routeKey={ROLES_ROUTE_KEY}
+      >
         <PageHeaderTitle>{heading}</PageHeaderTitle>
         <PageHeaderDescription>
           {showForm
@@ -295,16 +298,17 @@ export function Roles({
           onOpenChange={(open) => {
             if (!open) setDeleting(null);
           }}
-          title={t.deleteTitle(deleting.name)}
-          scope={<Chip>{t.deleteScope(me.tenant.name)}</Chip>}
+          title={t.deleteTitle}
+          scope={<Chip>{t.tenantScope(me.tenant.name)}</Chip>}
           effect={
-            <>
-              {t.deleteEffectBefore}
-              <ConfirmName className="font-semibold">
-                {deleting.name}
-              </ConfirmName>
-              {t.deleteEffectAfter}
-            </>
+            <Trans
+              id="roles.delete-effect"
+              comment="Body of the delete confirmation. The bold element is the role name. Deleting a role can’t be undone."
+            >
+              This permanently deletes the role{" "}
+              <ConfirmName className="font-semibold">{roleName}</ConfirmName>{" "}
+              from {tenantName}. You can’t undo this.
+            </Trans>
           }
           consequences={[t.deleteConsequence]}
           confirmLabel={t.deleteConfirm}
@@ -325,7 +329,7 @@ export function Roles({
             setDeleteError(
               error instanceof APIError && error.status === 409
                 ? t.deleteInUseServer
-                : t.deleteFailed(deleting.name, reasonOf(error)),
+                : t.deleteFailed(deleting.name, apiCopy(error).reason),
             )
           }
           onConfirm={async () => {

@@ -18,7 +18,7 @@ import {
 import { collectItems, findContent, type ItemInfo } from "./combobox.collect";
 import { ComboboxContext, type ComboboxContextValue } from "./combobox.context";
 import { refocus } from "./combobox.focus";
-import { comboboxMessages } from "./combobox.messages";
+import { useComboboxMessages } from "./combobox.messages";
 import { matchesQuery } from "./combobox.match";
 import type { ComboboxProps } from "./combobox.types";
 
@@ -78,7 +78,7 @@ export function Combobox(props: ComboboxProps) {
   } = props;
   const field = useFieldContext();
   const announce = useAnnounce();
-  const messages = { ...comboboxMessages, ...messageOverrides };
+  const messages = { ...useComboboxMessages(), ...messageOverrides };
   const disabled = disabledProp ?? field?.disabled ?? false;
   const required = requiredProp ?? field?.required ?? false;
   const blocked = disabled || !!unavailable;
@@ -94,6 +94,7 @@ export function Combobox(props: ComboboxProps) {
     defaultValue,
     fallback: null,
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Combobox value",
   });
   const start = value ?? defaultValue ?? null;
@@ -103,6 +104,7 @@ export function Combobox(props: ComboboxProps) {
       defaultQuery ?? (start !== null ? (labels.current.get(start) ?? "") : ""),
     fallback: "",
     onChange: onQueryChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Combobox query",
   });
   const [isOpen, setIsOpen] = useControllableState<boolean>({
@@ -110,6 +112,7 @@ export function Combobox(props: ComboboxProps) {
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Combobox open",
   });
   const [typed, setTyped] = useState(false);

@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- the strings here are component names for dev errors and key names, not copy */
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
   useCallback,
@@ -47,7 +48,7 @@ import {
   type MenuContext,
   type OpenIntent,
 } from "./dropdown-menu-context";
-import { dropdownMenuMessages } from "./dropdown-menu.messages";
+import { useDropdownMenuMessages } from "./dropdown-menu.messages";
 import {
   analyzeMenu,
   markPart,
@@ -154,7 +155,7 @@ export function DropdownMenu({
   // R-01, MNU-11: coarse always; xs only for more than 4 items.
   const sheet = presentation === "sheet" && (coarse || analysis.items > 4);
 
-  const copy = { ...dropdownMenuMessages, ...messages };
+  const copy = { ...useDropdownMenuMessages(), ...messages };
   const base = {
     messages: copy,
     open: isOpen,

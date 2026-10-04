@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { ToolbarApplied } from "./toolbar.applied";
 import { ToolbarPartCtx, type ToolbarPartContext } from "./toolbar.context";
 import { FiltersDrawer, type DrawerFilter } from "./toolbar.drawer";
-import { toolbarMessages } from "./toolbar.messages";
+import { useToolbarMessages } from "./toolbar.messages";
 import { ToolbarMore } from "./toolbar.more";
 import {
   ToolbarAction,
@@ -121,7 +121,8 @@ export function Toolbar({
   ref,
   ...rest
 }: ToolbarProps): ReactNode {
-  const msg = { ...toolbarMessages, ...messages };
+  const defaultMessages = useToolbarMessages();
+  const msg = { ...defaultMessages, ...messages };
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef<HTMLDivElement>(own, ref);
   const width = useOwnWidth(own);

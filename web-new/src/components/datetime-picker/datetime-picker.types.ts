@@ -44,12 +44,13 @@ export type DateTimePickerMessages = {
   monthHeading: (isoMonth: string) => string;
   appliedAnnouncement: (summary: string) => string;
   invalidFormat: (expected: string) => string;
-  endBeforeStart: (example: string) => string;
-  endInFuture: (example: string) => string;
-  notInFuture: (example: string) => string;
+  /** `example` is a date and time that would pass; `zone` is the zone's short name, for example "UTC". */
+  endBeforeStart: (example: string, zone: string) => string;
+  endInFuture: (example: string, zone: string) => string;
+  notInFuture: (example: string, zone: string) => string;
   beyondRetention: (days: number) => string;
-  beforeMin: (min: string) => string;
-  afterMax: (max: string) => string;
+  beforeMin: (min: string, zone: string) => string;
+  afterMax: (max: string, zone: string) => string;
   relativeHint: (relative: string) => string;
 };
 

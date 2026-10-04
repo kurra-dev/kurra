@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext, type Announce } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -20,7 +21,6 @@ import {
   WizardSummary,
   WIZARD_SUMMARY,
   useWizard,
-  wizardMessages,
   type WizardContinueResult,
   type WizardProps,
   type WizardStepData,
@@ -121,7 +121,7 @@ function setup(over: Over = {}) {
 }
 
 const cont = () =>
-  screen.getByRole("button", { name: /^(Continue|Finish setup)$/ });
+  screen.getByRole("button", { name: /^(Next step|Finish setup)$/ });
 const items = () =>
   screen
     .getAllByRole("listitem")
@@ -155,10 +155,10 @@ describe("Wizard", () => {
     expect(root.dataset.density).toBe("comfortable");
   });
 
-  it("V2 WIZ-01 [axe][unit] an ol named Progress with one aria-current step; more than 5 steps warn", async () => {
+  it("V2 WIZ-01 [axe][unit] an ol named Step progress with one aria-current step; more than 5 steps warn", async () => {
     const view = setup();
     const { container } = view;
-    const list = screen.getByRole("list", { name: "Progress" });
+    const list = screen.getByRole("list", { name: "Step progress" });
     expect(list.tagName).toBe("OL");
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     expect(container.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
@@ -249,7 +249,7 @@ describe("Wizard", () => {
     expect(error).toHaveAttribute("aria-current", "step");
     expect(
       screen.getByRole("listitem", {
-        name: "Step 3, Point your client, Skipped",
+        name: "Step 3, Point your client, skipped",
       }),
     ).toBeInTheDocument();
     const nodes = [
@@ -316,7 +316,7 @@ describe("Wizard", () => {
       "data-variant",
       "secondary",
     );
-    expect(cont()).toHaveTextContent("Continue");
+    expect(cont()).toHaveTextContent("Next step");
     expect(cont()).toHaveAttribute("data-variant", "primary");
     expect(document.querySelectorAll('[data-variant="primary"]')).toHaveLength(
       1,
@@ -399,7 +399,9 @@ describe("Wizard", () => {
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("list", { name: "Progress" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Step progress" }),
+    ).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(300));
     expect(cont()).toHaveAttribute("aria-busy", "true");
     await act(async () => {
@@ -512,11 +514,11 @@ describe("Wizard", () => {
         </>
       ),
     });
-    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip step" })).toBeNull();
     expect(warned(/optional step/)).toBe(true);
     expect(screen.getByText("Optional")).toBeInTheDocument();
     await user.click(cont());
-    const skip = screen.getByRole("button", { name: "Skip" });
+    const skip = screen.getByRole("button", { name: "Skip step" });
     expect(skip).toHaveAttribute("data-variant", "ghost");
     await user.click(skip);
     expect(
@@ -572,7 +574,7 @@ describe("Wizard", () => {
       screen.getByRole("heading", { name: "Setup complete" }),
     ).toHaveFocus();
     expect(
-      screen.queryByRole("button", { name: /Back|Continue|Finish/ }),
+      screen.queryByRole("button", { name: /Back|Next step|Finish/ }),
     ).toBeNull();
   });
 
@@ -636,9 +638,36 @@ describe("Wizard", () => {
       "aria-valuetext",
       "Paso 2 de 3: Create token",
     );
-    expect(wizardMessages.hasErrorsName("Create token")).toBe(
-      "Create token, has errors",
+  });
+
+  it("pseudo-locale: the stepper, footer buttons and compact progress have no untranslated text", async () => {
+    const { container } = renderWithProviders(
+      <Flow
+        value="token"
+        skip
+        cancel
+        steps={[
+          { id: "upstream", label: "Add upstream", outcome: "complete" },
+          { id: "token", label: "Create token", optional: true },
+          { id: "client", label: "Point your client" },
+        ]}
+      />,
+      { locale: "en-XA" },
     );
+    await screen.findByRole("list");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "Add upstream",
+          "Create token",
+          "Point your client",
+          "Upstream name",
+          "Token name",
+          "Setup complete",
+          "Finish setup",
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V17 CC-45 [axe] every part renders without console.error and passes axe on each step", async () => {

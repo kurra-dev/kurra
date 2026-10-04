@@ -176,6 +176,7 @@ export function KeyboardShortcutSheetPanel({
   messages: KeyboardShortcutSheetMessages;
   children?: ReactNode;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const reg = useRegistryValue("KeyboardShortcutSheet");
   const snapshot = useSnapshotWith(m);
   const { defs, access, platform } = reg;

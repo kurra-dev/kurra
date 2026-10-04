@@ -77,25 +77,25 @@ page `h1` (the page has a visually hidden "Search" one); start at `h2`.
   (no dev warning). Once results show, the toggles give way to the Ecosystem multi-select.
 - The results list is compact density (G-20: Packages is a data surface), two-line rows at 52px.
 - Loading: "Searching" and the skeleton both wait 300ms (G-62); the count line keeps its height. Errors show a fixed
-  friendly message with Retry and never the server text; the packages queries retry once after 400ms, never a 4xx.
+  friendly message with Try again and never the server text; the packages queries retry once after 400ms, never a 4xx.
 - The count line says "N packages" ("N+" while more pages exist); the empty state explains the package may not be
   cached yet and never echoes the query.
 - Rows are options in a single-select `List` (arrows move focus, Enter or click opens), not links: no
   middle-click or open-in-new-tab.
-- No verdict pill on rows: the search API returns no verdict and a call per row is not acceptable (see below).
+- No decision pill on rows: the search API returns no decision and a call per row is not acceptable (see below).
 - The cold start shows whenever nothing is cached (web/ also required zero credentials).
 
-## Backend needed for risk-scannable rows
+## Backend needed for rows that show risk
 
 `GET /tenants/{id}/artifacts` returns one `PackageSummary` per (ecosystem, name): `ecosystem`, `name`,
 `version_count`, `last_accessed_at`, `download_count` (the summed cache-hit count, so not a client pull count, and
-left unused). It has no verdict, no vulnerability or advisory count and no upstream/source registry, and the only
+left unused). It has no decision, no vulnerability or advisory count and no upstream/source registry, and the only
 places those exist are per-artifact (`ArtifactDetail`: `vulnerabilities`, `governance`). Showing them on rows would
 need N requests, which we do not do. Needed on `PackageSummary` (internal/api/artifacts.go, from the catalog
 aggregate):
 
-- `verdict`: the worst governance decision across the package's cached versions (`allow` | `warn` | `block` |
-  `pending`), so rows can render the verdict pill.
+- `decision`: the most restrictive decision across the package's cached versions (`allow` | `quarantine` | `block`), so
+  rows can render the decision pill.
 - `advisory_count` (or `vulnerability_count`): distinct advisories across cached versions, plus ideally
   `max_severity`, for a small count badge with accessible text.
 - `upstreams`: the distinct upstream names the cached versions came from (or `upstream` when singular), shown as

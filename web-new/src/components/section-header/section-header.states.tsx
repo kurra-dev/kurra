@@ -42,8 +42,8 @@ const compare: SectionHeaderAction = {
   onSelect: noop,
 };
 const reviewAll: SectionHeaderAction = {
-  id: "review",
-  label: "Review all",
+  id: "open",
+  label: "Open all",
   onSelect: noop,
 };
 const filter: SectionHeaderAction = {
@@ -125,7 +125,9 @@ export const states = defineStates([
     render: () => (
       <Panel>
         <SectionHeader variant="strip">
-          <SectionHeaderTitle level={3}>Needs review</SectionHeaderTitle>
+          <SectionHeaderTitle level={3}>
+            Quarantined packages
+          </SectionHeaderTitle>
           <SectionHeaderCount value={5} />
           <SectionHeaderActions
             actions={[reviewAll, filter]}
@@ -134,7 +136,7 @@ export const states = defineStates([
         </SectionHeader>
         <div className="grid gap-2 p-4 text-body text-fg-muted">
           <div className="flex items-center gap-3 text-fg-default">
-            {/* Scaffold row: a 16px mark stands in for the verdict glyph, which is masked anyway. */}
+            {/* Scaffold row: a 16px mark stands in for the decision glyph, which is masked anyway. */}
             <Icon name="warning" size={16} />
             <span className="font-mono tabular-nums">lodash-es 4.17.22</span>
             <span className="text-fg-muted">
@@ -184,9 +186,7 @@ export const states = defineStates([
     render: () => (
       <Panel>
         <SectionHeader variant="strip">
-          <SectionHeaderTitle level={3}>
-            Recent verdict changes
-          </SectionHeaderTitle>
+          <SectionHeaderTitle level={3}>Recent decisions</SectionHeaderTitle>
           <SectionHeaderCount value={null} />
         </SectionHeader>
       </Panel>

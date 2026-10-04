@@ -34,6 +34,7 @@ export function DataGridColumnList({
 }: {
   messages?: Partial<GridMessages>;
 }) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const g = useDataGridInternal("DataGridColumnChooser");
   const m = { ...g.messages, ...messages };
   const ordered = orderColumns(g.columns as readonly AnyColumn[], g.order);
@@ -127,6 +128,7 @@ export function DataGridColumnList({
 
 /** The trigger and popover; the grid's own automatic chooser and a consumer-placed one share it. */
 export function ChooserPopover({ messages, ...props }: ChooserProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const g = useDataGridInternal("DataGridColumnChooser");
   const m = { ...g.messages, ...messages };
   return (
@@ -159,6 +161,7 @@ export function ChooserPopover({ messages, ...props }: ChooserProps) {
 
 /** Choose, order and reset columns (GRD-05); a popover at the menu layer. */
 export function DataGridColumnChooser(props: ChooserProps) {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- component name for a developer error
   const { registerChooser } = useDataGridInternal("DataGridColumnChooser");
   useEffect(() => registerChooser(), [registerChooser]);
   return <ChooserPopover {...props} />;

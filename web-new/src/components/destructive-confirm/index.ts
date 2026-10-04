@@ -6,7 +6,7 @@ export {
   matchesTypedName,
   requiresTypedName,
 } from "./destructive-confirm.logic";
-export { destructiveConfirmMessages } from "./destructive-confirm.messages";
+export { useDestructiveConfirmMessages } from "./destructive-confirm.messages";
 export type { DestructiveConfirmMessages } from "./destructive-confirm.messages";
 export type {
   AuditEntryDraft,

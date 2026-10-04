@@ -6,14 +6,9 @@ import { formatNumber } from "@/lib/i18n";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
-import { advisoriesMessages as t } from "./advisories.messages";
+import type { AdvisoriesMessages } from "./advisories.messages";
 import { DecisionCell } from "./decision-pill";
-import {
-  coordinate,
-  packageHref,
-  severityLabel,
-  type AdvisoryRow,
-} from "./rows";
+import { coordinate, packageHref, type AdvisoryRow } from "./rows";
 
 export type ReasonsOf = (row: AdvisoryRow) => readonly string[] | undefined;
 
@@ -22,6 +17,7 @@ export type ReasonsOf = (row: AdvisoryRow) => readonly string[] | undefined;
  * router navigation; the href stays a real link (new tab, copy address).
  */
 export function advisoryColumns(
+  t: AdvisoriesMessages,
   onOpen: (href: string) => void,
   reasonsOf: ReasonsOf,
 ): readonly TableColumn<AdvisoryRow>[] {
@@ -96,7 +92,9 @@ export function advisoryColumns(
         <DecisionCell
           decision={r.row.decision}
           reasons={reasonsOf(r)}
-          fallbackReason={t.fallbackReason(severityLabel(r.row.worst_severity))}
+          fallbackReason={t.fallbackReason(
+            t.severityLabel(r.row.worst_severity),
+          )}
         />
       ),
     },

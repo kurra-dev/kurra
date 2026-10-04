@@ -31,7 +31,7 @@ import {
 import { RegistryStatusIcon } from "../registry-common/registry-status";
 import { statusText } from "../registry-common/status-text";
 import { NATIVE_PUBLISH, snippetTabs } from "../registry-common/snippets";
-import { hostedMessages as t } from "./hosted.messages";
+import { useHostedMessages } from "./hosted.messages";
 import { ReservationsSection } from "./reservations-section";
 
 export interface HostedDrawerProps {
@@ -56,7 +56,7 @@ export interface HostedDrawerProps {
 }
 
 /**
- * One hosted registry, inspected beside the list (DRW-08): where to publish and install (per-ecosystem snippets), the guard
+ * One hosted registry, inspected beside the list: where to publish and install (per-ecosystem snippets), the guard
  * rules (strict mode and reserved names), where its content is stored, and its lifecycle. Edit, Remove, Restore and Purge are
  * here and in the row menu.
  */
@@ -77,6 +77,7 @@ export function HostedDrawer({
   onRestore,
   onPurge,
 }: HostedDrawerProps) {
+  const t = useHostedMessages();
   const url = clientUrl(registry, origin);
   const settings = settingEntries(registry);
   const restorable = isRestorable(registry, now);

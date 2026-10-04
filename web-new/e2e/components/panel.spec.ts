@@ -151,12 +151,12 @@ test.describe("panel browser behavior", () => {
     const header = page.locator(HEADER);
     await expect(header.locator('[data-slot="count-badge"]')).toHaveText("5");
     const actions = header.locator('[data-slot="panel-actions"] > *');
-    // Filters, the overflow trigger (shown under 720 only) and Review all
+    // Filters, the overflow trigger (shown under 720 only) and Open all
     expect(
       await header.getByRole("button", { name: "Filters" }).isVisible(),
     ).toBe(true);
     expect(
-      await header.getByRole("button", { name: "Review all" }).isVisible(),
+      await header.getByRole("button", { name: "Open all" }).isVisible(),
     ).toBe(true);
     expect(await actions.count()).toBe(3);
     const root = await page.locator(ROOT).evaluate((el) => ({
@@ -234,7 +234,7 @@ test.describe("panel browser behavior", () => {
       const header = page.locator(HEADER);
       const filters = header.getByRole("button", { name: "Filters" });
       const more = header.getByRole("button", { name: "More actions" });
-      const primary = header.getByRole("button", { name: "Review all" });
+      const primary = header.getByRole("button", { name: "Open all" });
       if (vp < 720) {
         await expect(filters, `Filters hidden at ${vp}`).toBeHidden();
         await expect(more, `overflow shown at ${vp}`).toBeVisible();
@@ -573,10 +573,7 @@ test.describe("panel browser behavior", () => {
       const f = await box(page, '[data-slot="panel-footer"]');
       expect(h.height).toBeGreaterThanOrEqual(52);
       expect(f.height).toBe(52);
-      const primary = await box(
-        page,
-        `${HEADER} button:has-text("Review all")`,
-      );
+      const primary = await box(page, `${HEADER} button:has-text("Open all")`);
       expect(primary.height).toBeGreaterThanOrEqual(44);
     });
   });

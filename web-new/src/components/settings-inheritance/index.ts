@@ -22,4 +22,4 @@ export type {
   SettingsResetResult,
   SettingsSaveResult,
 } from "./settings-inheritance.types";
-export { settingsInheritanceMessages } from "./settings-inheritance.messages";
+export { useSettingsInheritanceMessages } from "./settings-inheritance.messages";

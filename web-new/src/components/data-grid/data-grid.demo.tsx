@@ -80,7 +80,7 @@ export const ACTIVITY: ActivityRow[] = [
   {
     id: "a1",
     time: "2026-09-29 14:02",
-    action: "version.approve lodash-es 4.17.22",
+    action: "artifact.governance_clear lodash-es 4.17.22",
     result: "allowed",
     ip: "10.4.2.17",
   },
@@ -154,7 +154,7 @@ export function manyActivity(count: number): ActivityRow[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `row-${i}`,
     time: `2026-09-29 ${String(Math.floor(i / 60) % 24).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`,
-    action: `version.approve package-${i} 1.0.${i}`,
+    action: `artifact.governance_clear package-${i} 1.0.${i}`,
     result: i % 5 === 0 ? ("blocked" as const) : ("allowed" as const),
     ip: `10.0.${Math.floor(i / 250)}.${i % 250}`,
   }));

@@ -586,7 +586,7 @@ test.describe("drawer browser behavior", () => {
       page.getByRole("complementary", { name: "react 19.1.0" }),
     ).toBeVisible();
     // One Tab past the last control leaves the panel: the inspector never traps.
-    await page.getByRole("button", { name: "Approve version" }).focus();
+    await page.getByRole("button", { name: "Allow version" }).focus();
     await page.keyboard.press("Tab");
     expect(
       await page.evaluate(
@@ -594,7 +594,7 @@ test.describe("drawer browser behavior", () => {
       ),
     ).toBe(false);
     // A tooltip on Close would take the first Escape (one overlay per Escape), so Escape from the footer.
-    await page.getByRole("button", { name: "Approve version" }).focus();
+    await page.getByRole("button", { name: "Allow version" }).focus();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("complementary")).toHaveCount(0);
     await expect(

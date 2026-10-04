@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- gallery demo content, not product copy */
 import { useState, type ReactNode } from "react";
 
 import { Icon } from "../icon";
@@ -61,7 +62,7 @@ export function RowMenu({
       <DropdownMenuRowActionsTrigger rowName={rowName} />
       <DropdownMenuContent align="end">
         <DropdownMenuItem icon={<Icon name="check" size={16} />}>
-          Approve version
+          Allow version
         </DropdownMenuItem>
         <DropdownMenuItem icon={<Icon name="close" size={16} />}>
           Block version
@@ -159,7 +160,7 @@ export function ViewScene() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem>Copy digest</DropdownMenuItem>
-          <DropdownMenuItem>Approve version</DropdownMenuItem>
+          <DropdownMenuItem>Allow version</DropdownMenuItem>
           <DropdownMenuItem>Block version</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -174,7 +175,7 @@ const ECOSYSTEMS = [
   "Go",
   "Cargo",
   "NuGet",
-  "OCI (Docker)",
+  "Docker",
   "Helm",
   "Terraform",
   "apt",
@@ -212,7 +213,7 @@ export function TruncateScene() {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem>
-          Approve every quarantined version published by the platform team this
+          Allow every quarantined version published by the platform team this
           week
         </DropdownMenuItem>
         <DropdownMenuItem>Copy digest</DropdownMenuItem>
@@ -231,7 +232,7 @@ export function PairScene() {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem>Approve version</DropdownMenuItem>
+          <DropdownMenuItem>Allow version</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
@@ -265,7 +266,7 @@ export function DialogScene() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem>Approve version</DropdownMenuItem>
+              <DropdownMenuItem>Allow version</DropdownMenuItem>
               <DropdownMenuItem>Block version</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -16,6 +16,7 @@ import { ModalLayer, ModalLayerContent } from "@/components/overlay-stack";
 import { OverlayRefusalError } from "@/components/overlay-stack";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -30,7 +31,6 @@ import {
   DrawerSurface,
   DrawerTitle,
   DrawerTrigger,
-  drawerMessages,
   useDrawer,
   type DrawerContentProps,
   type DrawerVariant,
@@ -1095,13 +1095,31 @@ describe("accessibility and parity", () => {
   });
 
   it("V13 CC-36 [unit]: messages override the close label; the defaults are exported", async () => {
-    expect(drawerMessages).toEqual({
-      closeLabel: "Close",
-      openAsPageLabel: "Open as page",
-    });
     renderWithProviders(<Demo open messages={{ closeLabel: "Fermer" }} />);
     await panel();
     expect(screen.getByRole("button", { name: "Fermer" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open as page" }),
+    ).toBeInTheDocument();
+  });
+
+  it("pseudo-locale: the open drawer has no untranslated text", async () => {
+    renderWithProviders(<Demo open />, { locale: "en-XA" });
+    const el = await panel();
+    await waitFor(() =>
+      expect(
+        untranslatedText(el, {
+          allow: [
+            "Tenant platform-team",
+            "lodash-es 4.17.22",
+            "Compliance, Governance.",
+            /^Field( \d)?$/,
+            "Cancel",
+            "Approve version",
+          ],
+        }),
+      ).toEqual([]),
+    );
   });
 
   it("forwards native handlers: onPointerDownOutside and onInteractOutside run before the guard", async () => {

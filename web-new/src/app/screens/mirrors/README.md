@@ -22,7 +22,7 @@ manages) or **hosted** (kurra is the origin; see Registry > Hosted).
 - **Addressing is decided by the server** from the ecosystem: `path` (served at `<base>/<ecosystem>/<slug>/`) for everything except Docker,
   Terraform and OCI Helm (`settings.oci = true`), which are `hostname` (served at `https://<slug>.<registry base domain>`, the full host in
   `hostname`). A deployment without a registry base domain refuses a hostname-addressed registry with `422` on field `ecosystem`.
-- **Default mirrors.** Every tenant is given a mirror of each ecosystem's public upstream (`seed_key`: npm, PyPI, Maven Central, NuGet, Go proxy,
+- **Default mirrors.** Every tenant is given a mirror of each ecosystem's public upstream (`seed_key`: npm, PyPI, Maven Central, NuGet, Go module proxy,
   crates.io, RubyGems, Packagist, Docker Hub, Terraform Registry). They are ordinary rows: they can be edited and removed, and a removed
   default is never recreated. There is no default for apt, rpm, apk or helm. This replaces the old "built-in registries" table.
 - **Identity is immutable.** `slug`, `ecosystem`, `kind`, `addressing` and `hostname` cannot change (`422` if sent on PATCH) because lockfiles
@@ -42,7 +42,7 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
   on the same field with a different message. There is **no quota on mirrors** any more (`max_upstreams` no longer applies to this endpoint);
   `403 quota_exceeded` happens only for hosted registries.
 - `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed, not
-  scanned or held by policy; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
+  checked or held by policy; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror
   `merge_pruned_versions` (bool) and `chart_hosts` (up to 32 hosts). Anything else is `422 settings.<key>`.
 
@@ -139,8 +139,8 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
 - **Remove** is a soft delete: a typed confirm (it cuts clients off at once, G-57) that states the effect, the restore window in days ("You can restore it
   for 30 days from now. After that its stored content is purged"), that the slug stays taken, and the client impact. **Restore** is one action with a
   toast (409 "retention ended" is explained). **Purge** (hard delete) is a typed confirm saying it cannot be undone and what stays.
-- **States**: loading skeleton; every list failing: the table's error with Retry; one state failing: the rows that loaded stay, with a warning above and
-  Retry; empty tenant: first-use state with Add; no match: Clear filters; no `upstreams:read` (or a `403`): the no-permission state with the reason and
+- **States**: loading skeleton; every list failing: the table's error with Try again; one state failing: the rows that loaded stay, with a warning and
+  Try again; empty tenant: first-use state with Add; no match: Clear filters; no `upstreams:read` (or a `403`): the no-permission state with the reason and
   no request; read-only: everything visible, mutating actions unavailable. A refetch keeps the rows and sets the table `aria-busy`.
 - **Announcements**: the table's own count line; the result count after a filter change is announced once, politely; toasts for created, saved, removed,
   restored and purged are raised by their dialogs or the page once.

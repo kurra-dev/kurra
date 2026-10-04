@@ -20,7 +20,9 @@ import {
   type ShellScopeChange,
 } from "@/components/shell";
 import { useToast } from "@/components/toast";
+import { useLocale } from "@/lib/i18n";
 
+import { useApiErrorCopy } from "../lib/api-error-copy";
 import { signOut, useAuth } from "../lib/auth";
 import {
   shellApi,
@@ -39,10 +41,12 @@ import {
   currentNavId,
   hrefFor,
   isLocked,
+  labelOf,
   lockedReason,
   searchHref,
   type NavAccess,
 } from "./nav";
+import { useLayoutMessages } from "./layout.messages";
 import { routeSearchKey } from "./search-focus";
 import { AppCommandPalette } from "./palette";
 import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
@@ -60,10 +64,11 @@ const PROFILE_HREF = `${APP_BASE}/account`;
 
 // The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
 function Logo() {
+  const m = useLayoutMessages();
   return (
     <AppLink
       href={searchHref}
-      aria-label="kurra home"
+      aria-label={m.logoLabel}
       className="grid size-7 flex-none place-items-center rounded-control bg-brand text-on-brand no-underline [font:600_14px/1_var(--font-mono)]"
     >
       k
@@ -131,6 +136,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const m = useLayoutMessages();
+  const errorCopy = useApiErrorCopy();
+  const { locale } = useLocale();
   const navigateToHref = useNavigateToHref();
   const pathname = useLocation({ select: (l) => l.pathname });
   const { theme, toggleTheme } = useTheme();
@@ -150,9 +158,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
     access,
     menu.visibility,
   );
+  // Labels resolve against the active locale when built, so a locale change must rebuild them.
   const sections = useMemo(
     () => buildSections(access, counts),
-    [access, counts],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [access, counts, locale],
   );
   const current = currentNavId(pathname);
   const navigate = useCallback(
@@ -171,20 +181,29 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [me, organizations.data, tenants.data],
   );
 
-  // Licence-locked items keep their link (the page shows its own locked view) and draw the lock (G-52).
+  // Items locked by the plan keep their link (the page shows its own locked view) and draw the lock (G-52).
   const locked = useMemo(
     () =>
       new Map(
         NAV_ITEMS.filter((i) => isLocked(i, access)).map((i) => [
           hrefFor(i),
-          { label: i.label, reason: lockedReason(i) ?? "Locked." },
+          {
+            label: labelOf(i.label),
+            reason: lockedReason(i) ?? m.lockedName(labelOf(i.label)),
+          },
         ]),
       ),
-    [access],
+    [access, m],
   );
   const renderLink = useCallback<ShellRenderLink>(
     (props) => <AppLink {...props} locked={locked.get(props.href)} />,
     [locked],
+  );
+
+  // The docs link opens the API reference and the help button lists the keyboard shortcuts.
+  const shellMessages = useMemo(
+    () => ({ docsLabel: m.docsLabel, helpLabel: m.helpLabel }),
+    [m],
   );
 
   const switching = useRef(false);
@@ -204,7 +223,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           });
           const next = pickTenantForOrg(mine, me.tenant.slug);
           if (!next) {
-            toast.error("You have no tenant in that organization.");
+            toast.error(m.noTenantInOrganization);
             switching.current = false;
             return;
           }
@@ -224,14 +243,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
         );
       } catch (error) {
         switching.current = false;
-        toast.error(
-          error instanceof Error && error.message
-            ? error.message
-            : "Could not switch tenant.",
-        );
+        toast.error(m.switchTenantFailed(errorCopy(error).reason));
       }
     },
-    [me, current, queryClient, toast],
+    [me, current, queryClient, toast, m, errorCopy],
   );
 
   const account = useMemo<ShellAccountData>(
@@ -241,27 +256,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
       items: [
         {
           id: "profile",
-          label: "Profile settings",
+          label: m.accountItem,
           icon: "settings",
           href: PROFILE_HREF,
         },
         {
           id: "theme",
-          label:
-            theme === "dark" ? "Switch to light mode" : "Switch to dark mode",
+          label: theme === "dark" ? m.themeToLight : m.themeToDark,
           icon: theme === "dark" ? "sun" : "moon",
           onSelect: toggleTheme,
         },
         {
           id: "sign-out",
-          label: "Sign out",
+          label: m.signOut,
           icon: "sign-out",
           separatorBefore: true,
           onSelect: () => void signOut(queryClient),
         },
       ],
     }),
-    [me, theme, toggleTheme, queryClient],
+    [me, theme, toggleTheme, queryClient, m],
   );
 
   return (
@@ -285,6 +299,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         onNavigate={navigate}
         onOpenCommandPalette={() => setPaletteOpen(true)}
         onScopeChange={onScopeChange}
+        messages={shellMessages}
       >
         {children}
       </Shell>

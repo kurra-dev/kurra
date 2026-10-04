@@ -21,16 +21,10 @@ import { useAnnounce } from "@/hooks";
 
 import { useTheme, type ThemePreference } from "../../layout/theme";
 import { browserTimeZone } from "../../lib/time";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 
 const MAX_ZONE_ROWS = 50;
 const noop = () => undefined;
-
-const THEMES: readonly { value: ThemePreference; label: string }[] = [
-  { value: "light", label: t.themeLight },
-  { value: "dark", label: t.themeDark },
-  { value: "system", label: t.themeSystem },
-];
 
 /**
  * The two per-browser preferences. Both apply the moment they change, so there is no Save button and no unsaved
@@ -44,8 +38,14 @@ export function Appearance({
   zone: string;
   onZoneChange: (zone: string) => void;
 }) {
+  const t = useAccountMessages();
   const announce = useAnnounce();
   const { preference, setPreference } = useTheme();
+  const THEMES: readonly { value: ThemePreference; label: string }[] = [
+    { value: "light", label: t.themeLight },
+    { value: "dark", label: t.themeDark },
+    { value: "system", label: t.themeSystem },
+  ];
   const zoneName = (value: string) =>
     value === "local"
       ? t.zoneLocalLabel(browserTimeZone())
@@ -70,7 +70,7 @@ export function Appearance({
           keywords: [z.replaceAll("_", " ")],
         })),
     ],
-    [],
+    [t],
   );
   const [query, setQuery] = useState("");
   // Under two characters the list is unfiltered, as the combobox expects of a remote list.

@@ -18,7 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { segmentedMessages } from "./segmented-control.messages";
+import { useSegmentedMessages } from "./segmented-control.messages";
 import type {
   SegmentedIconOption,
   SegmentedControlProps,
@@ -160,7 +160,7 @@ export function SegmentedControl({
   onKeyDown,
   ...rest
 }: SegmentedControlProps) {
-  const msg = { ...segmentedMessages, ...messages };
+  const msg = { ...useSegmentedMessages(), ...messages };
   const list = options as readonly SegmentedOption[];
   const id = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -170,6 +170,7 @@ export function SegmentedControl({
     defaultValue,
     fallback: list[0]?.value ?? "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- a name for dev errors, not copy
     name: "SegmentedControl value",
   });
 

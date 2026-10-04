@@ -14,7 +14,6 @@ import {
   ChevronRight,
   ChevronUp,
   CircleCheck,
-  CircleDashed,
   CircleSlash,
   Clock,
   Copy,
@@ -114,7 +113,7 @@ export type SectionIconName =
 
 export type IconName = UiIconName | SectionIconName;
 
-export type IconVerdict = "allowed" | "quarantined" | "blocked" | "scanning";
+export type IconVerdict = "allowed" | "quarantined" | "blocked";
 
 export type RegistryEntry = {
   component: LucideIcon;
@@ -215,5 +214,4 @@ export const VERDICT_REGISTRY: Record<IconVerdict, RegistryEntry> = {
   allowed: { component: CircleCheck, meaning: "Allowed verdict" },
   quarantined: { component: SquarePause, meaning: "Quarantined verdict" },
   blocked: { component: CircleSlash, meaning: "Blocked verdict" },
-  scanning: { component: CircleDashed, meaning: "Scanning verdict" },
 };

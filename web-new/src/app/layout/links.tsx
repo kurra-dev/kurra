@@ -5,6 +5,7 @@ import type { ShellLinkRenderProps } from "@/components/shell";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 
+import { useLayoutMessages } from "./layout.messages";
 import { isAppHref, useNavigateToHref } from "./navigate";
 
 const plainClick = (e: MouseEvent) =>
@@ -18,13 +19,14 @@ export function AppLink({
   ...rest
 }: ShellLinkRenderProps & { locked?: { label: string; reason: string } }) {
   const navigate = useNavigateToHref();
+  const m = useLayoutMessages();
   const anchor = (
     <a
       {...rest}
       className={cn("no-underline", rest.className)}
       href={href}
       data-locked={locked ? "true" : undefined}
-      aria-label={locked ? `${locked.label}, locked` : rest["aria-label"]}
+      aria-label={locked ? m.lockedName(locked.label) : rest["aria-label"]}
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented || !plainClick(event)) return;
@@ -35,7 +37,7 @@ export function AppLink({
       }}
     >
       {locked ? (
-        // A licence-locked destination stays reachable (its page shows the locked state, G-52): lock glyph
+        // A destination locked by the plan stays reachable (its page shows the locked state, G-52): lock glyph
         // before the label, as the tab does, and the reason in a tooltip.
         <span className="inline-flex items-center gap-1.5">
           <Icon name="lock" size={12} />

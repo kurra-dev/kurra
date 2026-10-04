@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { FileUpload, formatFileSize, type UploadFile } from "./index";
@@ -51,7 +52,7 @@ const LIMIT = 200_000_000;
 const ui = (props: Partial<Parameters<typeof FileUpload>[0]> = {}) => (
   <FileUpload accept={TYPES} maxSize={LIMIT} {...(props as object)} />
 );
-const input = () => screen.getByLabelText("Upload package") as HTMLInputElement;
+const input = () => screen.getByLabelText("Upload files") as HTMLInputElement;
 const zone = (c: HTMLElement) =>
   c.querySelector('[data-slot="file-upload-zone"]') as HTMLElement;
 const items = () => screen.queryAllByRole("listitem");
@@ -73,7 +74,7 @@ const entry = (id: string, name: string, size = 1000): UploadFile => ({
 });
 
 describe("FileUpload", () => {
-  it("V1 UPL-01 [keyboard][axe] the zone is one tab stop named Upload package, Browse is present", async () => {
+  it("V1 UPL-01 [keyboard][axe] the zone is one tab stop named Upload files, Browse is present", async () => {
     const { container, user } = renderWithProviders(
       <>
         <button type="button">before</button>
@@ -113,7 +114,7 @@ describe("FileUpload", () => {
     renderWithProviders(ui({ onFilesChange }));
     expect(
       screen.getByText(
-        "Accepts .tgz, .whl, .nupkg, .crate and .jar up to 200 MB",
+        "Accepts .tgz, .whl, .nupkg, .crate, and .jar files up to 200 MB.",
       ),
     ).toBeVisible();
     expect(items()).toHaveLength(0);
@@ -141,16 +142,16 @@ describe("FileUpload", () => {
     ]);
     expect(onFilesChange).not.toHaveBeenCalled();
     expect(
-      screen.getByText("File is 240 MB. The limit is 200 MB."),
+      screen.getByText("The file is 240 MB. The limit is 200 MB."),
     ).toBeVisible();
     expect(
       screen.getByText(
-        "This file type is not accepted. Use .tgz, .whl, .nupkg, .crate or .jar.",
+        "This file type isn’t accepted. Use .tgz, .whl, .nupkg, .crate, or .jar.",
       ),
     ).toBeVisible();
     expect(
       screen.getByText(
-        "Only 20 files can be added. Remove a file to add another.",
+        "You can add up to 20 files. Remove a file to add another.",
       ),
     ).toBeVisible();
     for (const name of ["bigmodel-9.0.0.jar", "notes.zip", "pkg-21.tgz"]) {
@@ -189,18 +190,18 @@ describe("FileUpload", () => {
     ).toBe(true);
   });
 
-  it("V5 UPL-03 [unit] dragenter sets data-dragging and Release to add; dragleave and drop clear it", () => {
+  it("V5 UPL-03 [unit] dragenter sets data-dragging and Drop to add files; dragleave and drop clear it", () => {
     const { container } = renderWithProviders(ui());
     const root = container.querySelector('[data-slot="file-upload"]')!;
     expect(root).not.toHaveAttribute("data-dragging");
-    expect(screen.getByText("Drop a file here or")).not.toHaveAttribute(
+    expect(screen.getByText("Drop files here")).not.toHaveAttribute(
       "aria-hidden",
     );
     fireEvent.dragEnter(zone(container), { dataTransfer: { files: [] } });
     expect(root).toHaveAttribute("data-dragging");
     expect(
       screen
-        .getAllByText("Release to add")
+        .getAllByText("Drop to add files")
         .some((el) => !el.hasAttribute("aria-hidden")),
     ).toBe(true);
     fireEvent.dragLeave(zone(container));
@@ -351,7 +352,7 @@ describe("FileUpload", () => {
     const said = () => announce.mock.calls.map((c) => c[0] as string);
     expect(said()).toContain("Added left-pad-1.3.0.tgz");
     expect(said()).toContain(
-      "bigmodel-9.0.0.jar failed. File is 240 MB. The limit is 200 MB.",
+      "Couldn’t upload bigmodel-9.0.0.jar. The file is 240 MB. The limit is 200 MB.",
     );
     cleanup();
     announce.mockClear();
@@ -376,7 +377,9 @@ describe("FileUpload", () => {
         }),
       ),
     );
-    expect(said()).toContain("left-pad-1.3.0.tgz failed. Connection lost.");
+    expect(said()).toContain(
+      "Couldn’t upload left-pad-1.3.0.tgz. Connection lost.",
+    );
     void rerender;
   });
 
@@ -605,7 +608,7 @@ describe("FileUpload", () => {
         />
       </>,
     );
-    pick(screen.getAllByLabelText("Upload package")[0] as HTMLInputElement, [
+    pick(screen.getAllByLabelText("Upload files")[0] as HTMLInputElement, [
       fakeFile("x.zip", 1),
     ]);
     expect(await axe(container)).toHaveNoViolations();
@@ -643,5 +646,26 @@ describe("FileUpload", () => {
     expect(formatFileSize(240_000_000)).toBe("240 MB");
     expect(formatFileSize(200_000_000)).toBe("200 MB");
     expect(formatFileSize(3_500_000_000)).toBe("3.5 GB");
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      ui({
+        defaultFiles: [entry("a", "a.tgz", 84_000)],
+        uploads: { a: { status: "done" } },
+      }),
+      { locale: "en-XA" },
+    );
+    await screen.findByLabelText(/./, { selector: "input" });
+    pick(container.querySelector("input")!, [
+      fakeFile("bigmodel-9.0.0.jar", 240_000_000),
+      fakeFile("notes.zip", 10),
+    ]);
+    expect(
+      untranslatedText(container, {
+        // File names and the file sizes and units are data, not copy.
+        allow: [/^[\w.-]+\.(tgz|jar|zip)$/, /^[0-9.]+ (B|KB|MB|GB)$/],
+      }),
+    ).toEqual([]);
   });
 });

@@ -1,7 +1,9 @@
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
@@ -148,6 +150,7 @@ function renderPolicies(
   me: Me = admin,
   search: PoliciesSearch = {},
   onSearchChange: (p: Partial<PoliciesSearch>) => void = () => undefined,
+  locale?: string,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -158,7 +161,7 @@ function renderPolicies(
         <Policies search={search} onSearchChange={onSearchChange} />
       </AuthProvider>
     </QueryClientProvider>,
-    { toast: true },
+    { toast: true, ...(locale ? { locale } : {}) },
   );
 }
 
@@ -208,10 +211,10 @@ describe("Policies (tenant level)", () => {
     expect(
       screen.getByRole("heading", { name: "Ecosystem access" }),
     ).toBeTruthy();
-    expect(row("Allow go").getAttribute("data-setting-kind")).toBe(
+    expect(row("Go access").getAttribute("data-setting-kind")).toBe(
       "overridden",
     );
-    expect(row("Allow npm").getAttribute("data-setting-kind")).toBe(
+    expect(row("npm access").getAttribute("data-setting-kind")).toBe(
       "inherited",
     );
     expect(
@@ -223,7 +226,7 @@ describe("Policies (tenant level)", () => {
     const fn = stubApi({ tenantSettings: { keep: 1 } });
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm advisories: auto-quarantine");
+    const r = row("npm: advisory check");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -236,7 +239,7 @@ describe("Policies (tenant level)", () => {
       npm_advisory_quarantine_severity: "high",
       npm_advisory_block_severity: "critical",
     });
-    expect(await screen.findByText("Policy saved")).toBeTruthy();
+    expect(await screen.findByText("Settings saved")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
@@ -246,11 +249,11 @@ describe("Policies (tenant level)", () => {
     });
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm advisories: auto-quarantine");
+    const r = row("npm: advisory check");
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText("Weaken enforcement?")).toBeTruthy();
+    expect(within(dialog).getByText("Save looser settings?")).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: /Cancel/ }));
     expect(
       await screen.findByText("Not saved. Your changes are still here."),
@@ -260,7 +263,7 @@ describe("Policies (tenant level)", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const again = await screen.findByRole("alertdialog");
     await user.click(
-      within(again).getByRole("button", { name: "Save weaker policy" }),
+      within(again).getByRole("button", { name: "Save looser settings" }),
     );
     await waitFor(() =>
       expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
@@ -277,7 +280,7 @@ describe("Policies (tenant level)", () => {
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
     await user.click(
-      within(row("Allow go")).getByRole("button", { name: /Reset/ }),
+      within(row("Go access")).getByRole("button", { name: /Reset/ }),
     );
     await waitFor(() =>
       expect(puts(fn, "/api/v1/tenants/t1/settings")).toEqual([{ keep: 1 }]),
@@ -295,7 +298,7 @@ describe("Policies (tenant level)", () => {
     stubApi({ putStatus: 422 });
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("Allow pypi");
+    const r = row("PyPI access");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -312,7 +315,7 @@ describe("Policies (tenant level)", () => {
     renderPolicies(viewer);
     await screen.findByRole("heading", { name: /npm advisories/ });
     expect(screen.queryByRole("radio", { name: "Organization" })).toBeNull();
-    const override = within(row("Allow npm")).getByRole("button", {
+    const override = within(row("npm access")).getByRole("button", {
       name: /Override/,
     });
     expect(override.getAttribute("aria-disabled")).toBe("true");
@@ -342,7 +345,7 @@ describe("Policies (tenant level)", () => {
           "/api/v1/organizations/o1/tenants",
       ),
     ).toBe(false);
-    const r = row("npm advisories: auto-quarantine");
+    const r = row("npm: advisory check");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -365,9 +368,9 @@ describe("Policies (tenant level)", () => {
       permissions: ["governance:read", "settings:read", "settings:write"],
     });
     await screen.findByRole("heading", { name: /npm advisories/ });
-    expect(screen.getAllByText(/could not be read/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/can’t be read/).length).toBeGreaterThan(0);
     expect(
-      within(row("Allow npm"))
+      within(row("npm access"))
         .getByRole("button", { name: /Override/ })
         .getAttribute("aria-disabled"),
     ).toBe("true");
@@ -376,7 +379,9 @@ describe("Policies (tenant level)", () => {
   it("explains a missing settings:read instead of loading", async () => {
     const fn = stubApi();
     renderPolicies({ ...viewer, permissions: ["governance:read"] });
-    expect(await screen.findByText("You cannot view policy")).toBeTruthy();
+    expect(
+      await screen.findByText("You can’t view these settings"),
+    ).toBeTruthy();
     expect(fn).not.toHaveBeenCalledWith(
       expect.stringContaining("/settings"),
       expect.anything(),
@@ -387,7 +392,7 @@ describe("Policies (tenant level)", () => {
     stubApi({ tenantsStatus: 500 });
     renderPolicies();
     expect(
-      await screen.findByText(/Policy could not be loaded/, undefined, {
+      await screen.findByText(/Couldn’t load settings/, undefined, {
         timeout: 4000,
       }),
     ).toBeTruthy();
@@ -398,7 +403,7 @@ describe("Policies (tenant level)", () => {
     stubApi({ advisoryEntitled: false });
     renderPolicies();
     expect(
-      await screen.findByText("Vulnerability enforcement is not in your plan"),
+      await screen.findByText("Advisory checks aren’t in your plan"),
     ).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: /npm advisories/ }),
@@ -432,7 +437,7 @@ describe("Policies (organization level)", () => {
     });
     const { user } = renderPolicies(admin, { level: "organization" });
     await screen.findByRole("heading", { name: "Ecosystem access" });
-    const r = row("Allow go");
+    const r = row("Go access");
     expect(
       within(r).getByText(/Applies to 2 tenants, 1 override/),
     ).toBeTruthy();
@@ -440,7 +445,7 @@ describe("Policies (organization level)", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(
-      within(dialog).getByText("Change organization policy?"),
+      within(dialog).getByText("Save organization settings?"),
     ).toBeTruthy();
     expect(within(dialog).getByText(/apply to 2 tenants/)).toBeTruthy();
     await user.type(within(dialog).getByRole("textbox"), "Acme");
@@ -460,5 +465,79 @@ describe("Policies (organization level)", () => {
     renderPolicies(viewer, { level: "organization" });
     await screen.findByRole("heading", { name: /npm advisories/ });
     expect(screen.queryByRole("radio", { name: /Organization/ })).toBeNull();
+  });
+});
+
+describe("Policies (pseudo-locale)", () => {
+  // Fixture names, plus text that the settings-inheritance component draws with its own messages.
+  const allow = [
+    /^platform-team$/,
+    /^Acme$/,
+    /^Tenant platform-team$/,
+    /^Compare with Organization$/,
+    /^Inherited from Organization$/,
+    /^Override$/,
+    /^Applies to \d+ tenants?, \d+ overrides?$/,
+  ];
+  const settled = (container: HTMLElement) =>
+    waitFor(() =>
+      expect(container.querySelector("[data-setting]")).not.toBeNull(),
+    );
+
+  it("has no untranslated text at tenant level", async () => {
+    stubApi({ orgSettings: { npm_advisory_quarantine_severity: "moderate" } });
+    const { container } = renderPolicies(admin, {}, undefined, "en-XA");
+    await settled(container);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text at organization level", async () => {
+    stubApi();
+    const { container } = renderPolicies(
+      admin,
+      { level: "organization" },
+      undefined,
+      "en-XA",
+    );
+    await settled(container);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the locked, read-only and no-permission states", async () => {
+    stubApi({ advisoryEntitled: false });
+    const locked = renderPolicies(viewer, {}, undefined, "en-XA");
+    await settled(locked.container);
+    expect(untranslatedText(locked.container, { allow })).toEqual([]);
+    locked.unmount();
+
+    const denied = renderPolicies(
+      { ...viewer, permissions: ["governance:read"] },
+      {},
+      undefined,
+      "en-XA",
+    );
+    await waitFor(() =>
+      expect(denied.container.querySelector('[data-slot="policies"] h2')),
+    );
+    expect(untranslatedText(denied.container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the looser settings confirmation", async () => {
+    stubApi({ tenantSettings: { npm_advisory_quarantine_enabled: true } });
+    const { container, user } = renderPolicies(admin, {}, undefined, "en-XA");
+    await settled(container);
+    const toggle = container.querySelector(
+      '[data-setting="npm.enabled"] [role="switch"]',
+    );
+    expect(toggle).not.toBeNull();
+    await user.click(toggle!);
+    // The button name is pseudo-localized here, so read it from the active catalog.
+    await user.click(
+      screen.getByRole("button", {
+        name: i18n._("settings-inheritance.save-label"),
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
   });
 });

@@ -1,3 +1,5 @@
+import { Trans } from "@lingui/react/macro";
+
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { CodeBlock } from "@/components/code-block";
@@ -36,7 +38,7 @@ import { statusText } from "../registry-common/status-text";
 import { snippetTabs } from "../registry-common/snippets";
 import { AllowlistSection } from "./allowlist-section";
 import { settingEntries } from "./mirrors-model";
-import { mirrorsMessages as t } from "./mirrors.messages";
+import { useMirrorsMessages } from "./mirrors.messages";
 
 export interface MirrorDrawerProps {
   registry: Registry;
@@ -86,6 +88,7 @@ export function MirrorDrawer({
   onRestore,
   onPurge,
 }: MirrorDrawerProps) {
+  const t = useMirrorsMessages();
   const url = clientUrl(registry, origin);
   const settings = settingEntries(registry);
   const restorable = isRestorable(registry, now);
@@ -240,8 +243,13 @@ export function MirrorDrawer({
                   <Timestamp iso={registry.deleted_at} timeZone={zone} />
                   {end && registry.state === "removed" ? (
                     <span className="ml-2 text-small text-fg-muted">
-                      {t.restorableUntil}{" "}
-                      <Timestamp iso={end.toISOString()} timeZone={zone} />
+                      <Trans
+                        id="mirrors.restorable-until"
+                        comment="Next to the removal time in the details panel. The placeholder slot is the time when the mirror stops being restorable."
+                      >
+                        Restorable until{" "}
+                        <Timestamp iso={end.toISOString()} timeZone={zone} />
+                      </Trans>
                     </span>
                   ) : null}
                 </DescriptionListItem>

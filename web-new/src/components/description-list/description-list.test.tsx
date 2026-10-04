@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   DescriptionList,
   DescriptionListGroup,
   DescriptionListItem,
-  descriptionListMessages,
 } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -183,13 +183,22 @@ describe("DescriptionList", () => {
     );
     const dds = container.querySelectorAll("dd");
     for (const dd of dds) {
-      expect(dd.textContent).toBe(
-        `–${descriptionListMessages.emptyValueLabel}`,
-      );
+      expect(dd.textContent).toBe("–No value");
       expect(within(dd).getByText("–")).toHaveAttribute("aria-hidden", "true");
       expect(within(dd).getByText("–").className).toContain("text-fg-subtle");
       expect(within(dd).getByText("No value").className).toContain("sr-only");
     }
+  });
+
+  it("V5 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <DescriptionList>
+        <DescriptionListItem term="Notes" />
+      </DescriptionList>,
+      { locale: "en-XA" },
+    );
+    await screen.findByText("–");
+    expect(untranslatedText(container, { allow: ["Notes"] })).toEqual([]);
   });
 
   it("V6 DSC-06 [unit]: warns for a button or input in a value; copy and links are fine", () => {
@@ -218,7 +227,7 @@ describe("DescriptionList", () => {
     expect(warns).toHaveBeenCalledWith(expect.stringContaining("DSC-06"));
   });
 
-  it("V7 G-51 [unit]: inherited adds the Inherited from Organization chip beside the value", () => {
+  it("V7 G-51 [unit]: inherited adds the Inherited from organization chip beside the value", () => {
     const { container } = renderWithProviders(
       <DescriptionList>
         <DescriptionListItem term="Proxy timeout" inherited>
@@ -229,7 +238,7 @@ describe("DescriptionList", () => {
     );
     const dds = container.querySelectorAll("dd");
     expect(
-      within(dds[0] as HTMLElement).getByText(/Inherited from Organization/),
+      within(dds[0] as HTMLElement).getByText(/Inherited from organization/),
     ).toBeInTheDocument();
     expect(within(dds[1] as HTMLElement).queryByText(/Inherited/)).toBeNull();
   });

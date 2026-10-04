@@ -44,7 +44,7 @@ import {
   DrawerRootContext,
   type ContentCtx,
 } from "./drawer.context";
-import { drawerMessages } from "./drawer.messages";
+import { useDrawerMessages } from "./drawer.messages";
 import type {
   DrawerBodyProps,
   DrawerCloseProps,
@@ -97,6 +97,7 @@ export function Drawer({
     defaultValue: defaultOpen,
     fallback: false,
     onChange: onOpenChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer warning label, not shown to people
     name: "Drawer open",
   });
   const wide = useMediaQuery(WIDE);
@@ -296,7 +297,7 @@ export function DrawerContent({
   const inspector = !root.effectiveModal;
   const switching = useContext(SwitchContext);
   const size = sizeProp ?? "md";
-  const m = { ...drawerMessages, ...messages };
+  const m = { ...useDrawerMessages(), ...messages };
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const [descriptionId, setDescriptionId] = useState("");
   const registerDescription = useCallback(
@@ -580,9 +581,10 @@ export function DrawerHeader({
   ...rest
 }: DrawerHeaderProps) {
   const ctx = useContext(DrawerContentContext);
+  const fallback = useDrawerMessages();
   const close = (
     <IconButton
-      aria-label={ctx.closeLabel}
+      aria-label={ctx.live ? ctx.closeLabel : fallback.closeLabel}
       data-drawer-part="close"
       className="shrink-0"
     >
@@ -723,6 +725,7 @@ export function DrawerPageLink({
   ...rest
 }: DrawerPageLinkProps) {
   const ctx = useContext(DrawerContentContext);
+  const fallback = useDrawerMessages();
   if (asChild) {
     return (
       <Link
@@ -737,7 +740,7 @@ export function DrawerPageLink({
   }
   return (
     <Link href={href ?? ""} {...rest} className={cn(coarse, rest.className)}>
-      {children ?? ctx.openAsPageLabel}
+      {children ?? (ctx.live ? ctx.openAsPageLabel : fallback.openAsPageLabel)}
     </Link>
   );
 }

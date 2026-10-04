@@ -5,9 +5,8 @@ import { Skeleton } from "@/components/skeleton";
 import { useDelayedFlag, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import "./verdict-pill.css";
 import {
-  defaultVerdictMessages,
+  useVerdictMessages,
   type Verdict,
   type VerdictPillMessages,
 } from "./verdict-pill.messages";
@@ -25,7 +24,7 @@ type PillBase = Omit<
 > & {
   verdict: Verdict;
   loading?: boolean;
-  /** Renders the en dash for an unknown verdict (G-44). */
+  /** Renders the en dash when there is no decision to show (G-44). */
   empty?: boolean;
   messages?: Partial<Omit<VerdictPillMessages, "labels">> & {
     labels?: Partial<VerdictPillMessages["labels"]>;
@@ -34,7 +33,7 @@ type PillBase = Omit<
 
 type ReasonRequired =
   | { verdict: "quarantined" | "blocked"; reason: ReactNode }
-  | { verdict: "allowed" | "scanning"; reason?: ReactNode };
+  | { verdict: "allowed"; reason?: ReactNode };
 
 export type VerdictPillProps = PillBase &
   (
@@ -55,7 +54,7 @@ export type VerdictReasonProps = ComponentProps<"span">;
 
 const EN_DASH = "–";
 const GLYPH_SELECTOR =
-  "svg.lucide-circle-check, svg.lucide-square-pause, svg.lucide-circle-slash, svg.lucide-circle-dashed";
+  "svg.lucide-circle-check, svg.lucide-square-pause, svg.lucide-circle-slash";
 const ROW_SELECTOR = '[role="row"], li, article';
 
 const isPresent = (node: ReactNode) =>
@@ -109,11 +108,13 @@ export function VerdictPill(props: VerdictPillProps) {
   const shown = useDelayedFlag(loading);
   const busy = loading || shown;
 
+  const defaults = useVerdictMessages();
   const m = {
-    ...defaultVerdictMessages,
+    ...defaults,
     ...messages,
-    labels: { ...defaultVerdictMessages.labels, ...messages?.labels },
+    labels: { ...defaults.labels, ...messages?.labels },
   };
+  const noDecision = empty;
   const text = m.labels[verdict];
   const hasReason = isPresent(reason);
   const needsReason =
@@ -123,17 +124,17 @@ export function VerdictPill(props: VerdictPillProps) {
   useEffect(() => {
     // TRE-08: a tree keeps the reason in its details area, so a pill in a treeitem carries none.
     if (own.current?.closest('[role="treeitem"]')) return;
-    if (needsReason && !hasReason && !busy && !empty) {
+    if (needsReason && !hasReason && !busy && !noDecision) {
       warnOnce(
         `verdict-pill-reason-${verdict}`,
         `A ${text} verdict pill needs a reason beside it (VDP-04).`,
       );
     }
-  }, [needsReason, hasReason, busy, empty, verdict, text]);
+  }, [needsReason, hasReason, busy, noDecision, verdict, text]);
 
   useEffect(() => {
     const el = own.current;
-    if (!el || busy || empty || variant === "attention") return;
+    if (!el || busy || noDecision || variant === "attention") return;
     // An expanded tree parent's `li` holds its children's pills; the tree draws one pill per row.
     if (el.closest('[role="treeitem"]')) return;
     const row = el.closest(ROW_SELECTOR);
@@ -180,7 +181,7 @@ export function VerdictPill(props: VerdictPillProps) {
     );
   }
 
-  if (empty) {
+  if (noDecision) {
     return (
       <span
         {...common}
@@ -205,15 +206,7 @@ export function VerdictPill(props: VerdictPillProps) {
         aria-label={text}
         className={cn(verdictPillVariants({ variant, verdict }), className)}
       >
-        <VerdictIcon
-          verdict={verdict}
-          size={16}
-          className={
-            verdict === "scanning"
-              ? "animate-[vdp-rotate_2.4s_linear_infinite] motion-reduce:animate-none"
-              : undefined
-          }
-        />
+        <VerdictIcon verdict={verdict} size={16} />
       </span>
     );
   }
@@ -229,15 +222,7 @@ export function VerdictPill(props: VerdictPillProps) {
       {variant === "attention" ? (
         glyph
       ) : (
-        <VerdictIcon
-          verdict={verdict}
-          size={size}
-          className={
-            verdict === "scanning"
-              ? "animate-[vdp-rotate_2.4s_linear_infinite] motion-reduce:animate-none"
-              : undefined
-          }
-        />
+        <VerdictIcon verdict={verdict} size={size} />
       )}
       <span data-slot="verdict-pill-label">
         {variant === "attention" ? label : text}

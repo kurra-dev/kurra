@@ -7,7 +7,7 @@ import { Link } from "@/components/link";
 import { cn } from "@/lib/utils";
 
 import { requiresTypedName } from "./destructive-confirm.logic";
-import { destructiveConfirmMessages } from "./destructive-confirm.messages";
+import { useDestructiveConfirmMessages } from "./destructive-confirm.messages";
 import type { DestructiveConfirmProps } from "./destructive-confirm.types";
 import {
   effectGlyphClass,
@@ -17,8 +17,8 @@ import {
   sizeClass,
 } from "./destructive-confirm.variants";
 
-/** Pure. The `confirm-dialog` props this pattern derives from its own props (mode, copy, effect lines). */
-export function destructiveDialogProps(
+/** The `confirm-dialog` props this pattern derives from its own props (mode, copy, effect lines). */
+export function useDestructiveDialogProps(
   props: Pick<
     DestructiveConfirmProps,
     | "verb"
@@ -35,7 +35,7 @@ export function destructiveDialogProps(
   >,
   extra: { error?: ReactNode; onSafeAlternative?: () => void } = {},
 ) {
-  const m = { ...destructiveConfirmMessages, ...props.messages };
+  const m = { ...useDestructiveConfirmMessages(), ...props.messages };
   const typed = props.forceTyped === true || requiresTypedName(props.impact);
   const phrase = props.confirmPhrase ?? props.objectName;
   const alternative = props.safeAlternative;

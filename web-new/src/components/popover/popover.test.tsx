@@ -10,6 +10,7 @@ import {
 import type userEvent from "@testing-library/user-event";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { Button } from "../button";
@@ -222,6 +223,28 @@ describe("escape hatches", () => {
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+
+  it("pseudo-locale: the close name and the retry button have no untranslated text", async () => {
+    const { user } = renderWithProviders(
+      <Fixture
+        close
+        body={{
+          status: "error",
+          error: { message: "Could not load", onRetry: () => {} },
+        }}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button", { name: "Scopes" });
+    await open(user);
+    await waitFor(() =>
+      expect(
+        untranslatedText(surface()!, {
+          allow: ["Scopes on ci-deploy", "Could not load"],
+        }),
+      ).toEqual([]),
+    );
   });
 });
 

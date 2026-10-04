@@ -3,16 +3,18 @@ import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext } from "@/hooks";
+import { AppProviders } from "@/lib/app-providers";
 import { resetWarnOnce } from "@/hooks/dev";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   PAGINATION_PARAMS,
   Pagination,
-  paginationMessages,
   parsePageSize,
   usePageSize,
+  usePaginationMessages,
   type PaginationProps,
 } from "./index";
 
@@ -473,7 +475,29 @@ describe("Pagination", () => {
     expect(
       screen.getByRole("option", { name: "25 lignes" }),
     ).toBeInTheDocument();
-    expect(paginationMessages.pageSizeOption(100)).toBe("100 per page");
+  });
+
+  it("V14 CC-36 [unit]: the default copy follows the active locale", () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AppProviders>{children}</AppProviders>
+    );
+    const { result } = renderHook(() => usePaginationMessages(), { wrapper });
+    expect(result.current.pageSizeOption(100)).toBe("100 per page");
+    expect(result.current.rangeWithTotal(1, 25, 1204)).toBe("1 to 25 of 1,204");
+  });
+
+  it("V14 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <h2 id="results" tabIndex={-1}>
+          Results
+        </h2>
+        <Pagination {...base} />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("navigation");
+    expect(untranslatedText(container, { allow: ["Results"] })).toEqual([]);
   });
 
   it("V14 CC-36 [unit]: aria-label overrides the nav name", () => {

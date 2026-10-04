@@ -29,7 +29,7 @@ import {
   type FieldContext,
   type FieldInternals,
 } from "./field.context";
-import { fieldMessages, type FieldMessages } from "./field.messages";
+import { useFieldMessages, type FieldMessages } from "./field.messages";
 import {
   fieldDescriptionVariants,
   fieldLabelVariants,
@@ -116,6 +116,7 @@ export function Field(props: FieldProps) {
   const nested = useContext(FieldCtx);
   const form = useContext(FieldFormCtx);
   const announce = useAnnounce();
+  const defaultMessages = useFieldMessages();
   const submitted = form?.submitted ?? false;
   const busy = form?.busy ?? false;
   const validating = status === "validating";
@@ -195,7 +196,7 @@ export function Field(props: FieldProps) {
       messageId,
       descriptionVisible: !showMessage,
       optionalMarker: optional
-        ? (messages?.optionalMarker ?? fieldMessages.optionalMarker)
+        ? (messages?.optionalMarker ?? defaultMessages.optionalMarker)
         : null,
       registerDescription,
     }),
@@ -206,6 +207,7 @@ export function Field(props: FieldProps) {
       showMessage,
       optional,
       messages?.optionalMarker,
+      defaultMessages.optionalMarker,
       registerDescription,
     ],
   );

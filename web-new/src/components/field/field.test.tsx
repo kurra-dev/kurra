@@ -4,11 +4,13 @@ import {
   type ComponentProps,
   type ReactElement,
 } from "react";
-import { act, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { I18nProvider } from "@/lib/i18n";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -17,7 +19,6 @@ import {
   FieldFormScope,
   FieldLabel,
   FieldScope,
-  fieldMessages,
   useFieldContext,
   type FieldContext,
 } from "./index";
@@ -25,7 +26,9 @@ import {
 // Several renders per case: the shared providers are single-instance, so give Field a no-op announcer.
 const renderBare = (ui: ReactElement) =>
   renderWithProviders(
-    <AnnounceContext value={() => {}}>{ui}</AnnounceContext>,
+    <I18nProvider>
+      <AnnounceContext value={() => {}}>{ui}</AnnounceContext>
+    </I18nProvider>,
     {
       providers: false,
     },
@@ -465,7 +468,22 @@ describe("field", () => {
       </Field>,
     );
     expect(slot(container, "field-optional").textContent).toBe("Facultatif");
-    expect(fieldMessages.optionalMarker).toBe("Optional");
+  });
+
+  it("shows Optional by default and takes it from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Field optional>
+        <FieldLabel>Message</FieldLabel>
+        <Ctl />
+      </Field>,
+      { locale: "en-XA" },
+    );
+    await waitFor(() =>
+      expect(slot(container, "field-optional").textContent).not.toBe(
+        "Optional",
+      ),
+    );
+    expect(untranslatedText(container, { allow: ["Message"] })).toEqual([]);
   });
 
   it("V15 CC-45 [axe] default, error, disabled, validating, group, check-row", async () => {

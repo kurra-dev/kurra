@@ -176,10 +176,10 @@ test.describe("secret-input browser behavior", () => {
     const input = page.getByLabel("Access token for npmjs");
     await input.fill("npm_0123456789abcdef");
     expect((await box.boundingBox())!.height).toBe(h0);
-    await page.getByRole("button", { name: "Show credential" }).click();
+    await page.getByRole("button", { name: "Show value" }).click();
     await expect(page.getByText("Visible")).toBeVisible();
     expect((await box.boundingBox())!.height).toBe(h0);
-    await page.getByRole("button", { name: "Clear credential" }).click();
+    await page.getByRole("button", { name: "Clear value" }).click();
     expect((await box.boundingBox())!.height).toBe(h0);
   });
 
@@ -188,7 +188,7 @@ test.describe("secret-input browser behavior", () => {
   }) => {
     await page.emulateMedia({ forcedColors: "active" });
     await openState(page, { slug: SLUG, stateId: "entry-revealed" });
-    const toggle = page.getByRole("button", { name: "Hide credential" });
+    const toggle = page.getByRole("button", { name: "Hide value" });
     await expect(toggle).toBeVisible();
     const stroke = await toggle
       .locator("svg")
@@ -214,7 +214,7 @@ test.describe("secret-input browser behavior", () => {
       page.locator('[data-slot="secret-input-hint"] svg'),
     ).toBeVisible();
     await openState(page, { slug: SLUG, stateId: "stored" });
-    await expect(page.getByText("Set", { exact: true })).toBeVisible();
+    await expect(page.getByText("Stored", { exact: true })).toBeVisible();
     await page.emulateMedia({ forcedColors: "none", contrast: "more" });
     await openState(page, { slug: SLUG, stateId: "entry-revealed" });
     await expect(page.getByText("Visible")).toBeVisible();
@@ -252,10 +252,10 @@ test.describe("secret-input browser behavior", () => {
     await openCoarse(page, "live");
     await page.getByLabel("Access token for npmjs").fill("npm_0123456789ab");
     const t = (await page
-      .getByRole("button", { name: "Show credential" })
+      .getByRole("button", { name: "Show value" })
       .boundingBox())!;
     const c = (await page
-      .getByRole("button", { name: "Clear credential" })
+      .getByRole("button", { name: "Clear value" })
       .boundingBox())!;
     for (const b of [t, c]) {
       expect(b.width).toBeGreaterThanOrEqual(44);

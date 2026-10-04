@@ -7,15 +7,16 @@ import { Link } from "@/components/link";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemName } from "../package-detail/ecosystem";
 import { packageHref } from "./columns";
-import { governanceMessages as t } from "./governance.messages";
+import { useGovernanceMessages } from "./governance.messages";
 import {
   isAutomated,
   setByLabel,
   type GovernanceRow,
 } from "./governance-state";
 
-/** The expanded row: every field of the override whole (the reason is clipped in the table), and the way to the package. */
+/** The expanded row: every field of the decision, and the way to the package. */
 export function RowDetail({ row, zone }: { row: GovernanceRow; zone: string }) {
+  const t = useGovernanceMessages();
   return (
     <DescriptionList variant="grid" density="compact">
       <DescriptionListItem
@@ -31,11 +32,15 @@ export function RowDetail({ row, zone }: { row: GovernanceRow; zone: string }) {
       <DescriptionListItem term={t.detailScope}>
         {row.version ? t.detailScopeOne(row.version) : t.detailScopeAll}
       </DescriptionListItem>
-      <DescriptionListItem term={t.detailSource}>
-        {isAutomated(row) ? t.sourceAutomated : t.sourceManual}
+      <DescriptionListItem term={t.detailEffect}>
+        {isAutomated(row)
+          ? t.effectBlockNoSetter
+          : row.decision === "quarantine"
+            ? t.effectQuarantine
+            : t.effectBlock}
       </DescriptionListItem>
       <DescriptionListItem term={t.detailSetBy}>
-        {setByLabel(row) || t.automated}
+        {setByLabel(row) || t.notRecorded}
       </DescriptionListItem>
       <DescriptionListItem term={t.detailSetAt}>
         <Timestamp iso={row.set_at} timeZone={zone} />

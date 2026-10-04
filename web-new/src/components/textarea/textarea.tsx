@@ -26,7 +26,10 @@ import {
 } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { textareaMessages, type TextareaMessages } from "./textarea.messages";
+import {
+  useTextareaMessages,
+  type TextareaMessages,
+} from "./textarea.messages";
 import type { FieldControlProps, ValidationOutcome } from "./textarea.types";
 import { counterVariants, textareaVariants } from "./textarea.variants";
 
@@ -190,6 +193,7 @@ export function TextareaControl({
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Textarea value",
   });
   const [el, setEl] = useState<HTMLTextAreaElement | null>(null);
@@ -356,13 +360,14 @@ export function TextareaInternal({
   loading,
   ...props
 }: TextareaProps & { countOverride?: number }): ReactNode {
-  const messages = { ...textareaMessages, ...messagesProp };
+  const messages = { ...useTextareaMessages(), ...messagesProp };
   const counterId = useId();
   const [value, setValue] = useControllableState<string>({
     value: valueProp,
     defaultValue,
     fallback: "",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing state name in dev warnings
     name: "Textarea value",
   });
   const showSpinner = useDelayedFlag(loading === true);

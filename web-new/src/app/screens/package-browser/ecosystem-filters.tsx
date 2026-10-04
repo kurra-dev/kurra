@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { PACKAGE_SEARCH_ECOSYSTEMS } from "../../lib/types-packages";
 import { ecosystemLabel } from "./ecosystem-map";
 import { EcosystemGlyphTile } from "./ecosystems";
-import { packageBrowserMessages } from "./package-browser.messages";
+import { usePackageBrowserMessages } from "./package-browser.messages";
 
 /**
  * The ecosystem facets: a view over the `ecosystem:` qualifiers in the query text (`active` is derived from it, a click rewrites it).
@@ -22,9 +22,10 @@ export function EcosystemFilters({
   onToggle: (ecosystem: string) => void;
   className?: string;
 }) {
+  const m = usePackageBrowserMessages();
   return (
     <ul
-      aria-label={packageBrowserMessages.filtersLabel}
+      aria-label={m.filtersLabel}
       className={cn(
         "m-0 flex list-none flex-wrap justify-center gap-2 p-0",
         className,
@@ -64,7 +65,7 @@ export function EcosystemFilterSelect({
   onChange: (toggle: readonly string[]) => void;
   className?: string;
 }) {
-  const m = packageBrowserMessages;
+  const m = usePackageBrowserMessages();
   return (
     <div
       data-slot="package-browser-ecosystem-filter"

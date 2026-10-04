@@ -211,7 +211,7 @@ export const states = defineStates([
         <div className={one}>
           <LoadingProgress
             variant="indeterminate"
-            label="Re-scanning cached packages for platform-team"
+            label="Rechecking cached packages for platform-team"
             resultHint="Runs in the background. Results appear in Activity."
           />
         </div>
@@ -332,7 +332,7 @@ export const states = defineStates([
         <div className={one}>
           <LoadingProgress
             variant="indeterminate"
-            label="Re-scanning cached packages for platform-team"
+            label="Rechecking cached packages for platform-team"
             resultHint="Runs in the background. Results appear in Activity."
           />
         </div>
@@ -395,7 +395,7 @@ export const states = defineStates([
         />
         <LoadingProgress
           variant="indeterminate"
-          label="Re-scanning cached packages for platform-team"
+          label="Rechecking cached packages for platform-team"
           resultHint="Runs in the background. Results appear in Activity."
         />
       </div>

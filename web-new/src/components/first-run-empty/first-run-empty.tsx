@@ -25,7 +25,7 @@ import {
   PanelBody,
   PanelHeader,
   PanelTitle,
-  panelMessages,
+  usePanelMessages,
 } from "@/components/panel";
 import { Skeleton } from "@/components/skeleton";
 import {
@@ -39,7 +39,7 @@ import { useAnnounce, useControllableState, useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
-  firstRunEmptyMessages,
+  useFirstRunEmptyMessages,
   type FirstRunEmptyMessages,
 } from "./first-run-empty.messages";
 import {
@@ -159,7 +159,11 @@ export function FirstRunEmpty({
   ...rest
 }: FirstRunEmptyProps) {
   void _onError;
-  const text: FirstRunEmptyMessages = { ...firstRunEmptyMessages, ...messages };
+  const panelMessages = usePanelMessages();
+  const text: FirstRunEmptyMessages = {
+    ...useFirstRunEmptyMessages(),
+    ...messages,
+  };
   const progressText = useRef(text.progress);
   progressText.current = text.progress;
   const announce = useAnnounce();
@@ -198,6 +202,7 @@ export function FirstRunEmpty({
     defaultValue: defaultClient,
     fallback: usable[0]?.ecosystem ?? null,
     onChange: onClientChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in console warnings
     name: "FirstRunEmpty client",
   });
   const active = usable.find((c) => c.ecosystem === selected) ?? usable[0];

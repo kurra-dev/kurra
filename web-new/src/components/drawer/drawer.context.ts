@@ -24,8 +24,8 @@ export const DrawerContentContext = createContext<ContentCtx>({
   inspector: false,
   size: "md",
   registerDescription: () => undefined,
-  closeLabel: "Close",
-  openAsPageLabel: "Open as page",
+  closeLabel: "",
+  openAsPageLabel: "",
 });
 
 export type DrawerContext = {

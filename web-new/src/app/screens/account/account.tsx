@@ -9,7 +9,7 @@ import {
 } from "@/components/page-header";
 
 import { useTimeZonePreference } from "../../lib/use-time-zone";
-import { accountMessages as t } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 import { Appearance } from "./appearance";
 import { MyActivitySection } from "./my-activity";
 import { Profile } from "./profile";
@@ -17,13 +17,7 @@ import { Section } from "./section";
 import { SessionsSection } from "./sessions";
 import { TokensSection } from "./tokens";
 
-const SECTIONS = [
-  { id: "profile", label: t.sectionProfile },
-  { id: "appearance", label: t.sectionAppearance },
-  { id: "tokens", label: t.sectionTokens },
-  { id: "sessions", label: t.sectionSessions },
-  { id: "activity", label: t.sectionActivity },
-] as const;
+const ROUTE_KEY = "account";
 
 /**
  * The signed-in person's own account: profile, appearance, personal tokens, browser sessions and recent activity.
@@ -32,6 +26,14 @@ const SECTIONS = [
  * self service. See ./README.md.
  */
 export function Account() {
+  const t = useAccountMessages();
+  const SECTIONS = [
+    { id: "profile", label: t.sectionProfile },
+    { id: "appearance", label: t.sectionAppearance },
+    { id: "tokens", label: t.sectionTokens },
+    { id: "sessions", label: t.sectionSessions },
+    { id: "activity", label: t.sectionActivity },
+  ] as const;
   const [zone, setZone] = useTimeZonePreference();
   const iana = resolveZone(zone);
 
@@ -42,11 +44,11 @@ export function Account() {
     return () => {
       document.title = previous;
     };
-  }, []);
+  }, [t.documentTitle]);
 
   return (
     <div data-slot="account" className="flex min-w-0 flex-col gap-4 pb-24">
-      <PageHeader variant="list" routeKey={t.routeKey}>
+      <PageHeader variant="list" routeKey={ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>{t.description}</PageHeaderDescription>
       </PageHeader>

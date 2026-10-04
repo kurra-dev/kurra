@@ -16,5 +16,5 @@ export type {
   FirstRunStepsState,
   FirstRunView,
 } from "./first-run-empty.model";
-export { firstRunEmptyMessages } from "./first-run-empty.messages";
+export { useFirstRunEmptyMessages } from "./first-run-empty.messages";
 export type { FirstRunEmptyMessages } from "./first-run-empty.messages";

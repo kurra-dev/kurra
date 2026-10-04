@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EcosystemTile } from "@/components/ecosystem-tile";
 import { VerdictPill } from "@/components/verdict-pill";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Card, CardGroup, cardMessages, cardVariants } from "./index";
+import { Card, CardGroup, cardVariants } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -246,7 +247,7 @@ describe("card", () => {
     expect(on).toHaveAttribute("aria-checked", "true");
     expect(on).toHaveAttribute("data-selected");
     expect(on.querySelector("svg")).toBeTruthy();
-    const text = screen.getByText(cardMessages.selectedText);
+    const text = screen.getByText("Selected");
     expect(text).toHaveClass("sr-only");
     expect(radios()[1]!.textContent).not.toContain("Selected");
     expect(radios()[1]).not.toHaveAttribute("data-selected");
@@ -365,13 +366,13 @@ describe("card", () => {
       />,
     );
     const a = screen.getByRole("link", { name: "SAML mapping" });
-    expect(a).toHaveTextContent("Enterprise");
+    expect(a).toHaveTextContent("Requires Enterprise");
     expect(a).toHaveAttribute("aria-disabled", "true");
     expect(a.querySelector("svg")).toBeTruthy();
     await user.tab();
     expect(a).toHaveFocus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "SAML mapping requires Enterprise",
+      "SAML mapping requires Enterprise.",
     );
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -386,7 +387,7 @@ describe("card", () => {
       />,
     );
     expect(screen.getByText("Docker Hub")).toHaveClass("sr-only");
-    expect(screen.getByText("Enterprise")).toBeVisible();
+    expect(screen.getByText("Requires Enterprise")).toBeVisible();
   });
 
   it("V8 CC-42 [unit] loading shows the skeleton after 300 ms, holds 500 ms, box reserved", () => {
@@ -484,7 +485,35 @@ describe("card", () => {
     );
     expect(screen.getByText("Pro")).toBeTruthy();
     expect(screen.getByText("Chosen")).toBeTruthy();
-    expect(cardMessages.lockedReason("X")).toBe("X requires Enterprise");
+  });
+
+  it("V11 CC-36 [unit] every word and accessible name comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <>
+        <Card
+          href="/saml"
+          title="SAML mapping"
+          locked={{ feature: "SAML mapping" }}
+        />
+        <Picker defaultValue="npm" />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("radio");
+    expect(
+      untranslatedText(container, {
+        allow: [
+          "SAML mapping",
+          "SAML mapping, Requires Enterprise",
+          "Ecosystem",
+          "npm",
+          "PyPI",
+          "Go",
+          /fixed upstream$/,
+          "Module proxy",
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("V11 CC-45 [unit] the leading tile is hidden from the accessible name", () => {

@@ -1,8 +1,13 @@
+/* eslint-disable lingui/no-unlocalized-strings -- browser and operating system names are product names, and the regular expressions match raw header text */
 /**
  * A raw User-Agent header as a short "Browser on OS" label. Not a parser: a browser or OS it does not recognise
- * falls back to the raw string rather than a guess (ported from web/src/lib/user-agent.ts).
+ * falls back to the raw string rather than a guess. The phrase joining the two comes from the caller.
  */
-export function describeUserAgent(ua: string, unknown = "Unknown device") {
+export function describeUserAgent(
+  ua: string,
+  unknown: string,
+  join: (browser: string, os: string) => string,
+) {
   if (!ua) return unknown;
 
   let browser: string | null = null;
@@ -21,6 +26,6 @@ export function describeUserAgent(ua: string, unknown = "Unknown device") {
   else if (/android/i.test(ua)) os = "Android";
   else if (/linux/i.test(ua)) os = "Linux";
 
-  if (browser && os) return `${browser} on ${os}`;
+  if (browser && os) return join(browser, os);
   return browser ?? os ?? ua;
 }
