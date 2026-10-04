@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { Link, linkMessages, linkVariants, type LinkProps } from "./index";
+import { Link, linkVariants, type LinkProps } from "./index";
 
 let errors: ReturnType<typeof vi.spyOn>;
 let warns: ReturnType<typeof vi.spyOn>;
@@ -306,7 +307,17 @@ describe("Link", () => {
     expect(
       link(container).querySelector('[data-slot="link-external-text"]'),
     ).toHaveTextContent("abre en otra pestana");
-    expect(linkMessages.opensInNewTab).toBe("opens in a new tab");
+  });
+
+  it("V12 CC-36 [unit]: every word comes from the catalog", async () => {
+    const { container } = renderWithProviders(
+      <Link href="/x" external>
+        Docs
+      </Link>,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("link");
+    expect(untranslatedText(container, { allow: ["Docs"] })).toEqual([]);
   });
 
   it("V13 CC-45 [axe]: every variant, external and unavailable have no violations", async () => {

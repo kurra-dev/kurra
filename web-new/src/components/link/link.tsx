@@ -18,7 +18,7 @@ import { useMergedRef, useUnavailable, warnOnce } from "@/hooks";
 import type { Unavailable } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { linkMessages, type LinkMessages } from "./link.messages";
+import { useLinkMessages, type LinkMessages } from "./link.messages";
 import { linkTruncate, linkVariants, type LinkVariants } from "./link.variants";
 
 export type { Unavailable };
@@ -65,7 +65,8 @@ export function Link({
   const mergedRef = useMergedRef<HTMLAnchorElement>(own, ref);
   const { blocked, attrs, block } = useUnavailable(unavailable);
   const opensNew = external === true || target === "_blank";
-  const text = messages?.opensInNewTab ?? linkMessages.opensInNewTab;
+  const defaults = useLinkMessages();
+  const text = messages?.opensInNewTab ?? defaults.opensInNewTab;
 
   useEffect(() => {
     if (href === undefined && !asChild) return;
