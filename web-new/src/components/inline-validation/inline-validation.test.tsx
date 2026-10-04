@@ -3,17 +3,29 @@ import { renderHook, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
+import { AppProviders } from "@/lib/app-providers";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
   ERROR_SUMMARY_THRESHOLD,
   InlineValidation,
+  useInlineValidationMessages,
   focusFirstInvalidControl,
   needsErrorSummary,
   shouldValidate,
   useValidationTiming,
   type ValidationEvent,
 } from "./index";
+
+// The component has no default copy of its own: the caller's text renders as given.
+describe("InlineValidation copy", () => {
+  it("has no default messages", () => {
+    const { result } = renderHook(() => useInlineValidationMessages(), {
+      wrapper: AppProviders,
+    });
+    expect(result.current).toEqual({});
+  });
+});
 
 // Several renders per case: the shared providers are single-instance, and this component needs none.
 const renderBare = (ui: ReactElement) =>

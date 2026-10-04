@@ -1,4 +1,8 @@
-// No default copy: every string is consumer content (VAL-04).
+import { useMemo } from "react";
+
 export type InlineValidationMessages = Record<never, never>;
 
-export const inlineValidationMessages: InlineValidationMessages = {};
+/** The component has no default copy: every string is the caller's, and the caller translates it. */
+export function useInlineValidationMessages(): InlineValidationMessages {
+  return useMemo(() => ({}), []);
+}
