@@ -17,7 +17,7 @@ import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { buildRows, countChanges, squares, type Row } from "./diff-view.logic";
-import { diffViewMessages } from "./diff-view.messages";
+import { useDiffViewMessages } from "./diff-view.messages";
 import type {
   DiffChange,
   DiffLine,
@@ -379,7 +379,7 @@ export function DiffView(props: DiffViewProps) {
     "aria-labelledby": ariaLabelledby,
     ...rest
   } = props;
-  const msg = { ...diffViewMessages, ...messages };
+  const msg = { ...useDiffViewMessages(), ...messages };
   const own = useRef<HTMLDivElement | null>(null);
   const regionRef = useRef<HTMLDivElement | null>(null);
   const merged = useMergedRef<HTMLDivElement>(ref, own);
@@ -388,6 +388,7 @@ export function DiffView(props: DiffViewProps) {
     defaultValue,
     fallback: "split",
     onChange: onValueChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- name used in a developer warning
     name: "DiffView value",
   });
   const [width, setWidth] = useState<number | null>(null);
