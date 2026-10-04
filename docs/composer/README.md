@@ -487,9 +487,6 @@ it.
   kurra and its deny list), inline `packages` and `includes` in a Satis-style
   `packages.json`, and the `filter` URL of Composer 2.10's malware filtering
   (it calls the upstream directly).
-- **The tenant "composer upstream" rows are not used any more.** A mirror is
-  served from its registry; `POST .../composer-upstreams` still exists and
-  refuses `kind: "published"`, but no row of that table answers a request.
 - Only a package zip is accepted; there is no VCS or `composer archive`
   integration, and a hosted registry exposes no search endpoint.
 - A mirror proxies neither the upstream's `list` nor its `search`: they are

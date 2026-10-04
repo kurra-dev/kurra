@@ -342,11 +342,6 @@ different priority dnf5 takes it from the one with the lower number (verified
 with the hosted repository ahead of a mirror). Whether an obsoleting package in
 a lower-priority repository still applies has not been verified.
 
-The older per-tenant `rpm_upstreams` rows (`POST .../rpm-upstreams`) no
-longer answer requests: `/rpm` is served from registries only. A new
-upstream of kind `published` is refused (422): hosted packages belong to a
-hosted registry.
-
 ## What dnf does with a repository
 
 Observed with dnf5 in `fedora:latest` against kurra (the Go tests in

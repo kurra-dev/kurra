@@ -469,14 +469,6 @@ The live-proxied files are bounded too: `Release`, `InRelease` and
 revalidation and the stale copy is limited to 512 MiB in all, with no single
 document larger than a quarter of that kept.
 
-### Older configured upstreams
-
-A configured upstream (`internal/aptupstream`, `POST .../apt-upstreams`) is
-still served: a slug that names no registry is looked up among them, and they are
-proxied the older way, without the checks above. A slug that names one of the
-tenant's registries is always served from the registry, so a registry's slug
-shadows a configured upstream of the same slug. Create mirrors as registries.
-
 ## Missing features / known gaps
 
 - **Index files are not collected.** The generated index files of snapshots

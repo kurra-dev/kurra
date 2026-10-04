@@ -10,6 +10,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/registries"
+	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/uptrace/bun"
@@ -102,8 +104,15 @@ func TestCountsSource_Counts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	if _, err := tenancyStore.CreateTenant(t.Context(), organization.ID, "Telemetry Counts Tenant", uniqueSlug(t)+"-tenant"); err != nil {
+	tenant, err := tenancyStore.CreateTenant(t.Context(), organization.ID, "Telemetry Counts Tenant", uniqueSlug(t)+"-tenant")
+	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
+	}
+	if _, err := registriespg.New(database, "").Create(t.Context(), registries.Registry{
+		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		Slug: "counted", DisplayName: "counted", UpstreamURL: "https://registry.example.test",
+	}); err != nil {
+		t.Fatalf("Create mirror registry: %v", err)
 	}
 
 	after, err := source.Counts(t.Context())
@@ -118,6 +127,9 @@ func TestCountsSource_Counts(t *testing.T) {
 	}
 	if after.TenantCount < before.TenantCount+1 {
 		t.Errorf("TenantCount = %d, want at least %d", after.TenantCount, before.TenantCount+1)
+	}
+	if after.UpstreamCount < before.UpstreamCount+1 {
+		t.Errorf("UpstreamCount = %d, want at least %d", after.UpstreamCount, before.UpstreamCount+1)
 	}
 }
 

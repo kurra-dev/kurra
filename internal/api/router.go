@@ -15,13 +15,11 @@ import (
 
 	"github.com/kurra-dev/kurra/docs/openapi"
 	"github.com/kurra-dev/kurra/internal/advisory"
-	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
-	"github.com/kurra-dev/kurra/internal/composerupstream"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
@@ -34,7 +32,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/reservations"
-	"github.com/kurra-dev/kurra/internal/rpmupstream"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -384,34 +381,7 @@ type Deps struct {
 	Tenancy            tenancy.Store
 	Org                org.Store
 	Upstreams          upstream.Store
-	// AptUpstreams is a tenant's configured apt repository upstreams
-	// (Debian main, security updates, a PPA, a vendor repo, ...) — apt's
-	// own multi-upstream store, path-slug addressed rather than
-	// hostname-claimed like Upstreams above (apt's sources.list URI has
-	// no forced-addressing constraint requiring a dedicated hostname per
-	// upstream). Unlike the enterprise-gated *PublishExtension fields
-	// below, this is unconditionally wired — apt pull-through, like
-	// every other ecosystem's, is a base-tier capability. See
-	// internal/aptupstream and the apt ecosystem design.
-	AptUpstreams aptupstream.Store
-	// ComposerUpstreams is a tenant's configured Composer repository
-	// upstreams (Packagist itself, a private Packagist instance, a
-	// Satis-generated static repo, ...) — Composer's own multi-upstream
-	// store, path-slug addressed like AptUpstreams above, for the same
-	// "no forced-addressing constraint requiring a dedicated hostname"
-	// reason. Unconditionally wired, same base-tier posture as
-	// AptUpstreams. See internal/composerupstream and
-	// docs/composer/README.md.
-	ComposerUpstreams composerupstream.Store
-	// RPMUpstreams is a tenant's configured yum/dnf repository upstreams
-	// (EPEL, Fedora, CentOS/RHEL, a vendor repo, ...) — RPM's own
-	// multi-upstream store, path-slug addressed like AptUpstreams above,
-	// for the same "no forced-addressing constraint requiring a
-	// dedicated hostname" reason. Unconditionally wired, same base-tier
-	// posture as AptUpstreams. See internal/rpmupstream and
-	// docs/rpm/README.md.
-	RPMUpstreams rpmupstream.Store
-	Credentials  credential.Store
+	Credentials        credential.Store
 	// UpstreamCredentials is the named, encrypted credential object
 	// mirror registries reference (internal/upstreamcred), as opposed to
 	// Credentials above, the per-ecosystem credential.
@@ -1095,37 +1065,6 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createUpstreamHandler(deps))
 	tenants.GET("/upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listUpstreamsHandler(deps))
 	tenants.DELETE("/upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteUpstreamHandler(deps))
-
-	// Tenant-configured apt upstreams — CRUD only, same
-	// rbac.PermissionUpstreamsRead/Write as OCI's own upstreams above (one
-	// concept, applied to a second ecosystem). Dispatch is path-slug-based
-	// on the existing /apt/*path route (apt.go's aptHandler), not a
-	// separate engine the way OCI's hostname dispatch needs — see
-	// the apt ecosystem design. Under its own "/apt-upstreams" prefix
-	// to avoid colliding with OCI's "/upstreams" resource.
-	tenants.POST("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createAptUpstreamHandler(deps))
-	tenants.GET("/apt-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listAptUpstreamsHandler(deps))
-	tenants.DELETE("/apt-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteAptUpstreamHandler(deps))
-
-	// Tenant-configured Composer upstreams — CRUD only, same shape as
-	// apt-upstreams immediately above (one concept, applied to a third
-	// ecosystem). Dispatch is path-slug-based on the existing
-	// /composer/*path route (composer.go's composerHandler), not a
-	// separate engine. Under its own "/composer-upstreams" prefix to
-	// avoid colliding with OCI's "/upstreams" resource.
-	tenants.POST("/composer-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createComposerUpstreamHandler(deps))
-	tenants.GET("/composer-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listComposerUpstreamsHandler(deps))
-	tenants.DELETE("/composer-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteComposerUpstreamHandler(deps))
-
-	// Tenant-configured RPM upstreams — CRUD only, same shape as
-	// apt-upstreams/composer-upstreams above (one concept, applied to a
-	// fourth ecosystem). Dispatch is path-slug-based on the existing
-	// /rpm/*path route (rpm.go's rpmHandler), not a separate engine.
-	// Under its own "/rpm-upstreams" prefix to avoid colliding with
-	// OCI's "/upstreams" resource.
-	tenants.POST("/rpm-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsWrite), createRPMUpstreamHandler(deps))
-	tenants.GET("/rpm-upstreams", RequireAdminPermission(rbac.PermissionUpstreamsRead), listRPMUpstreamsHandler(deps))
-	tenants.DELETE("/rpm-upstreams/:upstream_id", RequireAdminPermission(rbac.PermissionUpstreamsWrite), deleteRPMUpstreamHandler(deps))
 
 	// Tenant-configured upstream credentials — outbound auth kurra
 	// attaches to a fetch instead of always going anonymous. See

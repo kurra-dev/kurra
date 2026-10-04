@@ -109,46 +109,32 @@ exclusively while they decide which files nothing references and delete them.
 
 ```mermaid
 erDiagram
-    TENANTS ||--o{ APT_UPSTREAMS : owns
-    TENANTS ||--o{ UPSTREAM_CREDENTIALS : "may configure, per upstream"
+    TENANTS ||--o{ REGISTRIES : owns
+    TENANTS ||--o{ REGISTRY_CREDENTIALS : "may configure"
+    REGISTRY_CREDENTIALS ||--o{ REGISTRIES : "referenced by mirrors"
 
-    APT_UPSTREAMS {
-        uuid id PK
-        uuid tenant_id FK
-        text name
-        text slug UK "unique per tenant, not global — matched against the request path"
-        text upstream_base "the real repo's base URL, e.g. https://deb.debian.org/debian"
-        timestamptz created_at
-    }
-    UPSTREAM_CREDENTIALS {
+    REGISTRIES {
         uuid id PK
         uuid tenant_id FK
         text ecosystem "apt"
-        text upstream_id "scoped to one apt_upstreams row, unlike the fixed-upstream ecosystems"
+        text kind "mirror"
+        text slug UK "unique per tenant and ecosystem — matched against the request path"
+        text upstream_url "the real repo's base URL, e.g. https://deb.debian.org/debian"
+        uuid upstream_credential_id FK "optional"
+    }
+    REGISTRY_CREDENTIALS {
+        uuid id PK
+        uuid tenant_id FK
         text scheme "bearer / basic / raw"
-        bytea secret_encrypted "AES-256-GCM"
+        bytea secret_ciphertext "AES-256-GCM"
     }
 ```
 
-`apt_upstreams` is deliberately a separate table/package
-(`internal/aptupstream`) from `oci_upstreams` (`internal/upstream`), not a
-generalization of it. The two structural differences from `oci_upstreams`:
-
-- **No `registry_hostname_claims` row.** apt is dispatched by URL path
-  segment, not by matching the request's `Host` header, so a plain
-  `UNIQUE (tenant_id, slug)` constraint on `apt_upstreams` itself is enough.
-- **`upstream_credentials.upstream_id` has no DB-level FK at all**: one column
-  can't FK to two different tables. It is polymorphic: `apt_upstreams.id` or
-  `oci_upstreams.id` depending on `ecosystem`, with referential integrity
-  enforced at the application layer via `internal/credential`'s own
-  `(tenant_id, ecosystem, upstream_id)`-scoped lookups (an orphaned row is
-  inert, never matched by ecosystem). Deleting an upstream no longer
-  cascade-deletes its credential at the DB level: both delete handlers do it
-  explicitly (`deleteOrphanedUpstreamCredential`, best-effort, logged not
-  fatal).
-
 A mirror *registry* (`registries` row of kind `mirror`) has no table of its
-own: its upstream URL and credential reference are columns of `registries`.
+own: its upstream URL and credential reference are columns of `registries`;
+the credential is a shared object (`registry_credentials`) that many mirrors
+may reference. Dispatch is by URL path segment, not by the request's `Host`
+header, so a slug is unique per tenant and ecosystem.
 What a mirror caches is tracked in `cached_artifacts` (one row per stored file,
 with its last access), which the eviction job reads through the index on
 `(ecosystem, last_accessed_at)`; only rows whose storage key lies under a
@@ -159,8 +145,8 @@ Cached bytes live in `storage.Store`, keyed by
 parsed>, Version:<version, if parsed>, Path:<full dists/... or pool/...
 path>}.CacheKey()`; a mirror registry's keys sit under the registry's prefix.
 
-`UpstreamID` (or `RegistryID`) is what lets two tenants', or one tenant's
-several, apt upstreams share the `"apt"` ecosystem label without colliding in
+`RegistryID` is what lets two tenants', or one tenant's
+several, apt mirrors share the `"apt"` ecosystem label without colliding in
 storage or in the per-upstream rate limiter
 (`internal/registry/apt.Adapter.UpstreamHost()` implements
 `cache.upstreamHoster` for exactly this reason).

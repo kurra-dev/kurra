@@ -44,20 +44,15 @@ import (
 
 	"github.com/uptrace/bun"
 
-	aptupstreampg "github.com/kurra-dev/kurra/internal/aptupstream/postgres"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
-	"github.com/kurra-dev/kurra/internal/composerupstream"
-	composerupstreampg "github.com/kurra-dev/kurra/internal/composerupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/devlogin"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
-	"github.com/kurra-dev/kurra/internal/rpmupstream"
-	rpmupstreampg "github.com/kurra-dev/kurra/internal/rpmupstream/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	upstreampg "github.com/kurra-dev/kurra/internal/upstream/postgres"
@@ -198,22 +193,7 @@ func main() {
 		}
 	}
 
-	aptUpstreamStore := aptupstreampg.New(database)
-	if _, err := aptUpstreamStore.CreateUpstream(ctx, tenant.ID, "Debian bookworm", "debian", "https://deb.debian.org/debian"); err != nil {
-		log.Fatalf("create apt upstream: %v", err)
-	}
-
-	composerUpstreamStore := composerupstreampg.New(database)
-	if _, err := composerUpstreamStore.CreateUpstream(ctx, tenant.ID, "Packagist", "packagist", "https://repo.packagist.org", composerupstream.KindMirror); err != nil {
-		log.Fatalf("create composer upstream: %v", err)
-	}
-
-	rpmUpstreamStore := rpmupstreampg.New(database)
-	if _, err := rpmUpstreamStore.CreateUpstream(ctx, tenant.ID, "EPEL 9", "epel", "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64", rpmupstream.KindMirror); err != nil {
-		log.Fatalf("create rpm upstream: %v", err)
-	}
-
-	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, docker upstreams, apt upstream, composer upstream, rpm upstream, dev login user, and a github invite",
+	slog.Info("devseed: seeded default organization/tenant, admin token, tenant bucket, docker upstreams, dev login user, and a github invite",
 		"organization_id", organization.ID,
 		"tenant_id", tenant.ID,
 		"admin_token", token.Plaintext,

@@ -1,31 +1,34 @@
 # apt cache test
 
 Validates kurra's apt (Debian repository format) pull-through cache
-(`internal/registry/apt`, `internal/api/apt.go`) and its tenant-configured
-upstream admin API (`internal/aptupstream`). See
+(`internal/registry/apt`, `internal/api/apt.go`) and its mirror registries,
+created through the registries admin API. See
 [docs/apt/README.md](../../docs/apt/README.md) for the full design.
 
-The curl walkthrough below is a manual check against a configured upstream.
+The curl walkthrough below is a manual check against a mirror registry.
 The checks with a real `apt-get` (Debian 12 and 13 containers) live with the
 code, see "Real-client checks" below.
 
 Unlike every fixed-upstream ecosystem's own test folder, apt has no
-single default upstream to mirror — a tenant must configure at least one
-(`internal/aptupstream`) before any pull-through request resolves. See
-"Local dev stack" below for how that's handled without a manual step.
+single default upstream to mirror — a tenant must create at least one mirror
+registry before any pull-through request resolves. See "Mirror registry"
+below.
 
 See `../README.md` first for how to start the server and get a token.
 
-## Local dev stack (recommended)
+## Mirror registry
 
-`make setup-dev` (once) then `make dev-up` seeds a `debian` apt upstream
-pointed at the real `https://deb.debian.org/debian` mirror
-(`cmd/devseed`, same "no copy-pasted token, no manual admin-API call"
-convenience Docker/OCI's well-known upstreams already get) — no
-credential configured on it, so only Debian's public/anonymous surface
-is reachable through it, which is all a public mirror needs anyway.
+Create a `debian` mirror pointed at `https://deb.debian.org/debian`, with no
+credential, so only Debian's public/anonymous surface is reachable through
+it, which is all a public mirror needs anyway. `<tenant-id>` is from
+bootstrap:
 
 ```sh
+curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"ecosystem":"apt","kind":"mirror","slug":"debian","upstream_url":"https://deb.debian.org/debian"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+
 curl -sk -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
   https://localhost:8080/apt/debian/dists/bookworm/InRelease
 ```
@@ -86,55 +89,37 @@ with `CacheHitCount >= 1` (the pool/by-hash requests above; the
 live-proxied `InRelease`/`Packages.gz` requests don't count toward this,
 same as every other ecosystem's metadata path).
 
-## Admin API — configuring your own upstream
+## Admin API — configuring another mirror
 
-The `debian` upstream above is pre-seeded; configuring an additional one
-(a second suite, a private vendor repo, ...) is a plain admin-API call,
-`<tenant-id>` from bootstrap:
+Another mirror (a second suite, a private vendor repo, ...) is another
+registry:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"name":"Docker apt repo","slug":"docker-apt","upstream_base":"https://download.docker.com/linux/ubuntu"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/apt-upstreams
-# -> 201, a real apt_upstreams row
+  -d '{"ecosystem":"apt","kind":"mirror","slug":"docker-apt","upstream_url":"https://download.docker.com/linux/ubuntu"}' \
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+# -> 201
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
   https://localhost:8080/apt/docker-apt/dists/jammy/InRelease
 # -> 200, immediately usable, no separate activation step
-
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/apt-upstreams
-# -> lists both "debian" and "docker-apt"
 ```
 
-A private upstream needing auth gets a credential scoped to that one
-upstream row (`upstream_id` required, unlike the 7 fixed-upstream
-ecosystems):
+A private upstream needing auth references a shared upstream credential
+(`POST .../upstream-credentials`) through `upstream_credential_id` on the
+registry; the secret is never returned by the API.
 
-```sh
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"ecosystem":"apt","upstream_id":"<upstream-id-from-create>","scheme":"basic","username":"deploy","secret":"vendor-token"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/credentials
-# -> 201
-```
-
-Deleting the upstream also deletes its credential (best-effort, see
-[docs/apt/data-model.md](../../docs/apt/data-model.md)):
+Removing the registry stops pull-through at once:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/apt-upstreams/<upstream-id>
+  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>
 # -> 204
-
-curl -sk -H "Authorization: Bearer $KURRA_TOKEN" \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/credentials
-# -> the credential set above is gone too
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
   https://localhost:8080/apt/docker-apt/dists/jammy/InRelease
-# -> 404 "unknown apt upstream"
+# -> 404 "registry not found"
 ```
 
 ## Publish flow

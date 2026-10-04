@@ -14,7 +14,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/aptupstream"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -466,45 +465,16 @@ func TestCreateOrgTenantHandler_EntitlementOverridesMaxTenants(t *testing.T) {
 	}
 }
 
-// TestCreateOrgTenantHandler_SeedsDefaultAptUpstream confirms the new
-// tenant gets its own "debian"-slug apt upstream automatically — see
-// seedDefaultUpstreams' doc for why apt (tenant-scoped slug) is safe to
-// auto-seed here while the OCI well-known upstreams devseed also seeds
-// (globally unique hostname) deliberately aren't.
-func TestCreateOrgTenantHandler_SeedsDefaultAptUpstream(t *testing.T) {
-	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
-	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
-	aptUpstreams := newFakeAptUpstreamStore()
-	deps := Deps{Org: orgStore, Tenancy: tenancyStore, AptUpstreams: aptUpstreams}
-
-	c, rec := newCreateOrgTenantRequest("org1")
-	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	createOrgTenantHandler(deps)(c)
-
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
-	}
-	page, err := aptUpstreams.ListUpstreams(context.Background(), "new-tenant", aptupstream.ListFilter{})
-	if err != nil {
-		t.Fatalf("ListUpstreams: %v", err)
-	}
-	if len(page.Records) != 1 || page.Records[0].Slug != "debian" {
-		t.Fatalf("got apt upstreams %+v, want exactly one with slug \"debian\"", page.Records)
-	}
-}
-
 // TestCreateOrgTenantHandler_SeedFailureDoesNotFailCreation confirms a
 // seeding error is swallowed (logged, not surfaced) — the tenant itself
-// was already committed, so a convenience upstream failing shouldn't
+// was already committed, so a convenience mirror failing shouldn't
 // turn a successful creation into a 500 for the caller.
 func TestCreateOrgTenantHandler_SeedFailureDoesNotFailCreation(t *testing.T) {
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
-	aptUpstreams := newFakeAptUpstreamStore()
-	// Pre-seed the exact slug seedDefaultUpstreams will try to create,
-	// so its CreateUpstream call errors (ErrSlugTaken).
-	aptUpstreams.set("new-tenant", "debian", aptupstream.Upstream{ID: "existing"})
-	deps := Deps{Org: orgStore, Tenancy: tenancyStore, AptUpstreams: aptUpstreams}
+	regs := newFakeRegistryStore()
+	regs.failWith = errors.New("store unavailable")
+	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Registries: regs}
 
 	c, rec := newCreateOrgTenantRequest("org1")
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})

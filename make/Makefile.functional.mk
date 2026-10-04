@@ -53,7 +53,7 @@ test-functional-terraform: ## terraform init provider-archive cache-hit through 
 	./tests/scripts/functional-terraform.sh
 
 .PHONY: test-functional-apt
-test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus upstream admin CRUD (tests/apt, curl — see script header)
+test-functional-apt: ## apt (Debian repo format) cache-hit through kurra, plus mirror registry create and remove (tests/apt, curl — see script header)
 	./tests/scripts/functional-apt.sh
 
 .PHONY: test-functional-composer

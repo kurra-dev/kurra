@@ -167,29 +167,6 @@ definitions:
           type: string
         type: array
     type: object
-  AptUpstream:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream within its
-          tenant's own apt routes: GET /apt/{slug}/dists/... . Unique per
-          tenant, not global.
-        type: string
-      tenant_id:
-        type: string
-      upstream_base:
-        description: |-
-          UpstreamBase is the real repository's base URL, e.g.
-          "https://deb.debian.org/debian". dists/ and pool/ are resolved
-          relative to this.
-        type: string
-    type: object
   ArtifactDetail:
     properties:
       attestations:
@@ -658,65 +635,6 @@ definitions:
       version:
         type: string
     type: object
-  ComposerUpstream:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      kind:
-        description: |-
-          Kind is KindMirror. KindPublished is a leftover of rows created
-          before hosted packages moved to hosted registries
-          (internal/registries); new ones are refused. The /composer routes are
-          served from registries now, so no row of either kind answers requests.
-        type: string
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream within its
-          tenant's own composer routes: GET /composer/{slug}/packages.json .
-          Unique per tenant, not global.
-        type: string
-      tenant_id:
-        type: string
-      upstream_base:
-        description: |-
-          UpstreamBase is the real repository's base URL, e.g.
-          "https://repo.packagist.org". packages.json and p2/... are
-          resolved relative to this.
-        type: string
-    type: object
-  CreateAptUpstreamRequest:
-    properties:
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream:
-          GET /apt/{slug}/... . Unique per tenant, not global.
-        type: string
-      upstream_base:
-        type: string
-    type: object
-  CreateComposerUpstreamRequest:
-    properties:
-      kind:
-        description: |-
-          Kind is "mirror" (the default, when omitted). "published" is refused:
-          hosted packages belong to a hosted registry.
-        type: string
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream:
-          GET /composer/{slug}/... . Unique per tenant, not global.
-        type: string
-      upstream_base:
-        type: string
-    type: object
   CreateCredentialRequest:
     properties:
       ecosystem:
@@ -730,10 +648,9 @@ definitions:
         description: |-
           UpstreamID scopes this credential to one tenant-configured
           upstream: an upstream created via POST .../upstreams for
-          "docker"/"helm", or via POST .../apt-upstreams for "apt".
-          Required for those three ecosystems, and must be left empty for
-          every other ecosystem, which has a single fixed upstream per
-          tenant.
+          "docker"/"helm". Required for those ecosystems, and must be left
+          empty for every other ecosystem, which has a single fixed upstream
+          per tenant.
         type: string
       username:
         type: string
@@ -763,23 +680,6 @@ definitions:
       description:
         type: string
       prefix:
-        type: string
-    type: object
-  CreateRPMUpstreamRequest:
-    properties:
-      kind:
-        description: |-
-          Kind is "mirror" (the default, when omitted). "published" is refused:
-          hosted packages belong to a hosted registry.
-        type: string
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream:
-          GET /rpm/{slug}/... . Unique per tenant, not global.
-        type: string
-      upstream_base:
         type: string
     type: object
   CreateRegistryRequest:
@@ -1900,36 +1800,6 @@ definitions:
         items:
           type: string
         type: array
-    type: object
-  RPMUpstream:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      kind:
-        description: |-
-          Kind is KindMirror. KindPublished is a leftover of rows created
-          before hosted packages moved to hosted registries
-          (internal/registries); new ones are refused. The /rpm routes are
-          served from registries now, so no row of either kind answers requests.
-        type: string
-      name:
-        type: string
-      slug:
-        description: |-
-          Slug is the URL path segment identifying this upstream within its
-          tenant's own rpm routes: GET /rpm/{slug}/repodata/repomd.xml .
-          Unique per tenant, not global.
-        type: string
-      tenant_id:
-        type: string
-      upstream_base:
-        description: |-
-          UpstreamBase is the real repository's base URL, e.g.
-          "https://download.fedoraproject.org/pub/epel/9/Everything/x86_64".
-          repodata/ and package paths are resolved relative to this.
-        type: string
     type: object
   Registry:
     properties:
@@ -4960,120 +4830,6 @@ paths:
       summary: Rename a tenant
       tags:
       - tenants
-  /api/v1/tenants/{tenant_id}/apt-upstreams:
-    get:
-      description: Requires the `read_only` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/AptUpstream'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List apt upstreams
-      tags:
-      - upstreams
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Apt upstream
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateAptUpstreamRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/AptUpstream'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: slug already in use for this tenant'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad name/slug/upstream_base'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create an apt upstream
-      tags:
-      - upstreams
-  /api/v1/tenants/{tenant_id}/apt-upstreams/{upstream_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Apt upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an apt upstream
-      tags:
-      - upstreams
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
       description: Requires the `read_only` role on `tenant_id`. One row per (ecosystem,
@@ -5964,120 +5720,6 @@ paths:
       summary: Test the tenant's configured S3-compatible bucket
       tags:
       - storage
-  /api/v1/tenants/{tenant_id}/composer-upstreams:
-    get:
-      description: Requires the `read_only` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/ComposerUpstream'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List composer upstreams
-      tags:
-      - upstreams
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Composer upstream
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateComposerUpstreamRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/ComposerUpstream'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: slug already in use for this tenant'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad name/slug/upstream_base'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create a composer upstream
-      tags:
-      - upstreams
-  /api/v1/tenants/{tenant_id}/composer-upstreams/{upstream_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Composer upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete a composer upstream
-      tags:
-      - upstreams
   /api/v1/tenants/{tenant_id}/credentials:
     get:
       description: Requires the `read_only` role on `tenant_id`. Secrets are never
@@ -12241,120 +11883,6 @@ paths:
       tags:
       - custom-roles
       - enterprise
-  /api/v1/tenants/{tenant_id}/rpm-upstreams:
-    get:
-      description: Requires the `read_only` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/RPMUpstream'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List rpm upstreams
-      tags:
-      - upstreams
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: RPM upstream
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateRPMUpstreamRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/RPMUpstream'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: slug already in use for this tenant'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad name/slug/upstream_base'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create an rpm upstream
-      tags:
-      - upstreams
-  /api/v1/tenants/{tenant_id}/rpm-upstreams/{upstream_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: RPM upstream ID
-        in: path
-        name: upstream_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an rpm upstream
-      tags:
-      - upstreams
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-
@@ -17850,10 +17378,11 @@ tags:
   name: apt
 - description: 'Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json`
     provider index, and dist downloads (often third-party, e.g. GitHub) proxied from
-    a configured, tenant-specific Composer upstream.'
+    a mirror registry''s upstream or served from a hosted registry.'
   name: composer
 - description: 'yum/dnf repository layout: `repodata/repomd.xml` and its indexed files,
-    plus `.rpm` downloads, proxied from a configured, tenant-specific RPM upstream.'
+    plus `.rpm` downloads, proxied from a mirror registry''s upstream or served from
+    a hosted registry.'
   name: rpm
 - description: 'RubyGems compact-index protocol under `/rubygems/{slug}/`: `versions`,
     `names`, per-gem `info/{name}` and `.gem` downloads, served by a mirror of rubygems.org

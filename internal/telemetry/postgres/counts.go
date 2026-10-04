@@ -11,9 +11,8 @@ import (
 
 // CountsSource resolves the point-in-time organization/tenant/upstream
 // counts telemetry.Reporter reports once a day. Deliberately not
-// layered through internal/org.Store/internal/upstream.Store — neither
-// exposes a deployment-wide count today (org.Store has none at all;
-// upstream.Store.CountUpstreams is per-tenant), and adding one to either
+// layered through internal/org.Store or internal/registries.Store —
+// neither exposes a deployment-wide count today, and adding one to either
 // stable, widely-used interface for a single once-daily aggregate read
 // would be a bigger change than this number is worth. tenancy.Store
 // already has a deployment-wide CountTenants, reused directly; the
@@ -46,13 +45,10 @@ func (c *CountsSource) Counts(ctx context.Context) (telemetry.Counts, error) {
 		return telemetry.Counts{}, err
 	}
 
-	// oci_upstreams/apt_upstreams are hard-deleted (ON DELETE CASCADE off
-	// their parent tenant, no soft-delete column), so a plain COUNT(*)
-	// across both — kurra's two independent multi-upstream tables — is
-	// the deployment-wide upstream count with no extra filtering needed.
+	// A mirror registry is an upstream; a removed one no longer counts.
 	var upstreamCount int
 	if err := c.db.NewRaw(
-		"SELECT (SELECT COUNT(*) FROM oci_upstreams) + (SELECT COUNT(*) FROM apt_upstreams)",
+		"SELECT COUNT(*) FROM registries WHERE kind = 'mirror' AND state = 'active'",
 	).Scan(ctx, &upstreamCount); err != nil {
 		return telemetry.Counts{}, err
 	}
