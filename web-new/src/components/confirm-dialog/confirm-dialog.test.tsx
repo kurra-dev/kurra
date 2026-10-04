@@ -306,7 +306,7 @@ describe("focus and keyboard", () => {
     const help = document.getElementById(
       confirm.getAttribute("aria-describedby")!.split(" ")[0]!,
     );
-    expect(help).toHaveTextContent("Enter the name exactly as shown: npmjs.");
+    expect(help).toHaveTextContent("Enter npmjs exactly as shown.");
     confirm.focus();
     expect(confirm).toHaveFocus();
     await user.click(confirm);
@@ -411,11 +411,11 @@ describe("matching, async and copy", () => {
     expect(polite().textContent).toBe("");
     await user.type(field(), "s");
     expect(confirmBtn()).not.toHaveAttribute("aria-disabled");
-    expect(screen.getByText("Name matches")).toBeInTheDocument();
-    await waitFor(() => expect(polite().textContent).toBe("Name matches"));
+    expect(screen.getByText("Matches")).toBeInTheDocument();
+    await waitFor(() => expect(polite().textContent).toBe("Matches"));
     await user.type(field(), "x");
     await user.type(field(), "{Backspace}");
-    await waitFor(() => expect(polite().textContent).toBe("Name matches"));
+    await waitFor(() => expect(polite().textContent).toBe("Matches"));
   });
 
   it("V10 CFM-09 CC-23(6) [unit]: a rejected confirm keeps the dialog open and the typed value, calls onError", async () => {

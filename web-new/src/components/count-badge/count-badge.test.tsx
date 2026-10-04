@@ -111,7 +111,7 @@ describe("CountBadge", () => {
       </nav>,
     );
     expect(
-      screen.getByRole("link", { name: "Governance 5 need attention" }),
+      screen.getByRole("link", { name: "Governance 5 quarantined" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Versions 84" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Activity 1,204" })).toBeVisible();
@@ -143,13 +143,13 @@ describe("CountBadge", () => {
     expect(typeOnly).toBeTypeOf("function");
   });
 
-  it("V7 CNT-03 CNT-04: attention has glyph, number and need attention; neutral never uses verdict tokens", () => {
+  it("V7 CNT-03 CNT-04: attention has glyph, number and quarantined; neutral never uses verdict tokens", () => {
     const { container, rerender } = render(
       <CountBadge variant="attention" count={5} />,
     );
     const b = badge(container);
     expect(b.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(b).toHaveTextContent("5 need attention");
+    expect(b).toHaveTextContent("5 quarantined");
     expect(b.className).toContain("text-verdict-quarantine");
     rerender(<CountBadge count={5} />);
     const n = badge(container);
@@ -163,10 +163,10 @@ describe("CountBadge", () => {
     );
     const b = badge(container);
     expect(b.querySelector("svg")).toBeNull();
-    expect(b).toHaveTextContent("5 need attention");
+    expect(b).toHaveTextContent("5 quarantined");
     expect(b.querySelector(".sr-only")).not.toBeNull();
     expect(b.className).toContain("size-[7px]");
-    expect(b.textContent).toBe("5 need attention");
+    expect(b.textContent).toBe("5 quarantined");
   });
 
   it("V8 CC-42: loading waits 300ms, holds 500ms, reserves the box", () => {
@@ -250,7 +250,7 @@ describe("CountBadge", () => {
       wrapper: i18n,
     });
     expect(result.current.exactCount(1204)).toBe("1,204");
-    expect(result.current.needsReviewLabel).toBe("need attention");
+    expect(result.current.needsReviewLabel).toBe("quarantined");
   });
 
   it("CC-36: every word and accessible name comes from the catalog", async () => {

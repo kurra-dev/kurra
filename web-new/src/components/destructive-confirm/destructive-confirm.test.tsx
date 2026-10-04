@@ -265,7 +265,7 @@ describe("mode, keyboard and focus", () => {
       />,
     );
     await openIt(user, "Delete tokens");
-    expect(screen.getByText("Type delete 12 tokens to confirm")).toBeVisible();
+    expect(field()).toHaveAccessibleName("Type delete 12 tokens to confirm");
     await user.type(field(), "delete 12 tokens");
     expect(confirmBtn("Delete tokens")).not.toHaveAttribute("aria-disabled");
   });
@@ -304,14 +304,14 @@ describe("mode, keyboard and focus", () => {
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   });
 
-  it("V8 G-65 [unit]: Name matches is announced once, politely", async () => {
+  it("V8 G-65 [unit]: Matches is announced once, politely", async () => {
     const { user } = renderWithProviders(<Page />);
     await openIt(user);
     await user.type(field(), "npmj");
     expect(polite().textContent).toBe("");
     await user.type(field(), "s");
-    expect(screen.getByText("Name matches")).toBeInTheDocument();
-    await waitFor(() => expect(polite().textContent).toBe("Name matches"));
+    expect(screen.getByText("Matches")).toBeInTheDocument();
+    await waitFor(() => expect(polite().textContent).toBe("Matches"));
     // One announcer: the dialog adds no second live region for the match.
     expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
   });

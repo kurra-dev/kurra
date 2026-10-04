@@ -45,11 +45,11 @@ export function useTabsMessages(): TabsMessages {
         t({
           id: "tabs.attention-name",
           message: `${{ label }}, ${plural(count, {
-            one: "# needs attention",
-            other: "# need attention",
+            one: "# quarantined",
+            other: "# quarantined",
           })}`,
           comment:
-            "Accessible name of a tab whose count is highlighted because it holds items that need a person’s attention, for example Governance, 5 need attention. Starts with the visible label.",
+            "Accessible name of a tab whose highlighted count is of quarantined package versions, for example Governance, 5 quarantined. Starts with the visible label.",
         }),
       lockedName: (label) =>
         t({

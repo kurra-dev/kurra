@@ -432,7 +432,7 @@ describe("Tabs", () => {
       expect(a.querySelector('[data-slot="count-badge"]')).toBeNull();
     }
     expect(
-      screen.getByRole("link", { name: "Governance, 5 need attention" }),
+      screen.getByRole("link", { name: "Governance, 5 quarantined" }),
     ).toBeVisible();
     expect(warned(/Governance tab only/)).toBe(false);
     expect(await axe(container)).toHaveNoViolations();
@@ -672,12 +672,8 @@ describe("Tabs", () => {
     const m = result.current;
     expect(m.moreLabel(1)).toBe("More, 1 tab");
     expect(m.moreLabel(2)).toBe("More, 2 tabs");
-    expect(m.attentionName("Governance", 1)).toBe(
-      "Governance, 1 needs attention",
-    );
-    expect(m.attentionName("Governance", 5)).toBe(
-      "Governance, 5 need attention",
-    );
+    expect(m.attentionName("Governance", 1)).toBe("Governance, 1 quarantined");
+    expect(m.attentionName("Governance", 5)).toBe("Governance, 5 quarantined");
   });
 
   it("V16 CC-36 [unit]: every word and accessible name comes from the catalog", async () => {

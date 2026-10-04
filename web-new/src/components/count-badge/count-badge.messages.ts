@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useFormat } from "@/lib/i18n";
 
 export type CountBadgeMessages = {
-  /** Read after the number on an attention badge, for example "5 need attention". */
+  /** Read after the number on an attention badge, for example "5 quarantined". */
   needsReviewLabel: string;
   exactCount: (count: number) => string;
   loadingLabel: string;
@@ -18,9 +18,9 @@ export function useCountBadgeMessages(): CountBadgeMessages {
     () => ({
       needsReviewLabel: t({
         id: "count-badge.needs-attention",
-        message: "need attention",
+        message: "quarantined",
         comment:
-          "Read by screen readers after a number on a badge that marks items that need a person to look at them, for example 5 need attention.",
+          "Read by screen readers after a number on a badge that counts quarantined package versions, for example 5 quarantined. Lowercase, no number.",
       }),
       exactCount: (count) => format.number(count),
       loadingLabel: t({
