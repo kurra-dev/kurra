@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "../../lib/auth";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
-  PACKAGE_QUALIFIERS,
   parsePackageQuery,
   selectedEcosystems,
   toggleEcosystemQualifier,
+  usePackageQualifiers,
 } from "../../lib/search-query";
 import { PackageDetailPane } from "../package-detail";
 import {
@@ -57,6 +57,7 @@ export function PackageBrowser({
 }: PackageBrowserProps) {
   const { me } = useAuth();
   const t = usePackageBrowserMessages();
+  const qualifiers = usePackageQualifiers();
   const announce = useAnnounce();
 
   // The text is the single source of truth: the pills are derived from it and a click rewrites it. A deep
@@ -137,7 +138,7 @@ export function PackageBrowser({
       variant="section"
       aria-label={t.searchLabel}
       name="q"
-      qualifiers={PACKAGE_QUALIFIERS}
+      qualifiers={qualifiers}
       placeholder={placeholder}
       defaultValue={text}
       onValueChange={(q) => {
