@@ -482,7 +482,19 @@ locally.
   tenant key (and refusing an unsigned package), the failure modes of an
   unreadable repository and resuming a download. These run as Go tests
   in `internal/rpmhosted` when docker and the image are present locally.
-  **Still unverified:** yum on non-Fedora distributions and zypper.
+- **Real-client matrix.** `make test-clients-rpm` (see `tests/README.md`)
+  drives dnf5 (`fedora:latest`) and dnf4 with `yum` (`rockylinux:9`), each in a
+  fresh container, against three hosted registries (one with tenant signing) and
+  two mirrors of a throwaway repository: install by name and pinned, upgrade,
+  repoquery, an rpm 6 package, a file dependency between hosted packages,
+  duplicate uploads, strict mode, the warning for an obsoleted reserved name,
+  removal and restore (and the signed listing that outlives a removal),
+  `repo_gpgcheck=1` after the tenant signs, independent names in two registries,
+  the mirror credential reaching only the repository's own host (never the host
+  a package is redirected to, never the client's token), the 403 on every mirror
+  for a name a hosted registry published (a cached package included, as dnf5
+  and yum print it), and the oversize 413.
+  **Still unverified:** zypper.
 - Removal is not time-driven: a removed package stays until an administrator
   purges it, and there is no job that purges after the retention period.
 - Removal takes a single package; there is no call that removes every
