@@ -1,4 +1,7 @@
 // Pure rules for Access > Roles: permission grouping by resource, filtering, diffs, advisory checks, name validation.
+import { i18n, type MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
 
 /**
@@ -30,45 +33,62 @@ export const SYSTEM_ROLE_ORDER = [
   "auditor",
 ] as const;
 
-/** What each system role is for (the catalog has no text for roles). Unknown names show their API description. */
-export const SYSTEM_ROLE_BLURB: Readonly<Record<string, string>> = {
-  admin: "Full tenant configuration.",
-  security_manager: "Governance overrides and SBOM retry.",
-  member: "Day-to-day use; can create their own token.",
-  read_only: "Sees everything, changes nothing.",
-  auditor: "Compliance visibility, including governance history.",
-};
-
-const RESOURCE_LABELS: Readonly<Record<string, string>> = {
-  artifacts: "Artifacts",
-  audit: "Audit log",
-  bucket: "Storage bucket",
-  cargo: "Cargo",
-  composer_packages: "Composer packages",
-  credentials: "Credentials",
-  go_modules: "Go modules",
-  governance: "Governance",
-  helm_registries: "Helm registries",
-  license_policy: "License policy",
-  maven: "Maven",
-  npm: "npm",
-  nuget: "NuGet",
-  oci: "OCI",
-  oci_images: "OCI images",
-  provenance: "Provenance",
-  pypi: "PyPI",
-  roles: "Roles",
-  rpm_packages: "RPM packages",
-  rubygems: "RubyGems",
-  sbom: "SBOM",
-  sessions: "Sessions",
-  settings: "Settings",
-  terraform_modules: "Terraform modules",
-  tokens: "Tokens",
-  upstream_access: "Upstream access",
-  upstreams: "Upstreams",
-  usage: "Usage",
-  users: "Users",
+// Group and resource names are descriptors resolved when a group is built, so they follow the active locale.
+const RESOURCE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
+  artifacts: msg({ id: "roles.resource.artifacts", message: "Packages" }),
+  audit: msg({ id: "roles.resource.audit", message: "Audit log" }),
+  bucket: msg({ id: "roles.resource.bucket", message: "Storage bucket" }),
+  cargo: msg({ id: "roles.resource.cargo", message: "Cargo" }),
+  composer_packages: msg({
+    id: "roles.resource.composer-packages",
+    message: "Composer packages",
+  }),
+  credentials: msg({
+    id: "roles.resource.credentials",
+    message: "Upstream credentials",
+  }),
+  go_modules: msg({ id: "roles.resource.go-modules", message: "Go modules" }),
+  governance: msg({ id: "roles.resource.governance", message: "Governance" }),
+  helm_registries: msg({
+    id: "roles.resource.helm-registries",
+    message: "Helm registries",
+  }),
+  license_policy: msg({
+    id: "roles.resource.license-policy",
+    message: "License policy",
+  }),
+  maven: msg({ id: "roles.resource.maven", message: "Maven" }),
+  npm: msg({ id: "roles.resource.npm", message: "npm" }),
+  nuget: msg({ id: "roles.resource.nuget", message: "NuGet" }),
+  oci: msg({ id: "roles.resource.oci", message: "Docker" }),
+  oci_images: msg({
+    id: "roles.resource.oci-images",
+    message: "Docker images",
+  }),
+  provenance: msg({ id: "roles.resource.provenance", message: "Provenance" }),
+  pypi: msg({ id: "roles.resource.pypi", message: "PyPI" }),
+  roles: msg({ id: "roles.resource.roles", message: "Roles" }),
+  rpm_packages: msg({
+    id: "roles.resource.rpm-packages",
+    message: "RPM packages",
+  }),
+  rubygems: msg({ id: "roles.resource.rubygems", message: "RubyGems" }),
+  sbom: msg({ id: "roles.resource.sbom", message: "SBOM" }),
+  sessions: msg({ id: "roles.resource.sessions", message: "Sessions" }),
+  settings: msg({ id: "roles.resource.settings", message: "Settings" }),
+  terraform_modules: msg({
+    id: "roles.resource.terraform-modules",
+    message: "Terraform modules",
+  }),
+  tokens: msg({ id: "roles.resource.tokens", message: "Tokens" }),
+  upstream_access: msg({
+    id: "roles.resource.upstream-access",
+    message: "Upstream access",
+  }),
+  upstreams: msg({ id: "roles.resource.upstreams", message: "Registries" }),
+  registries: msg({ id: "roles.resource.registries", message: "Registries" }),
+  usage: msg({ id: "roles.resource.usage", message: "Usage" }),
+  users: msg({ id: "roles.resource.users", message: "Members" }),
 };
 
 export const resourceOf = (key: string): string => key.split(":")[0] ?? key;
@@ -76,9 +96,12 @@ export const resourceOf = (key: string): string => key.split(":")[0] ?? key;
 export const actionOf = (key: string): string =>
   key.split(":").slice(1).join(":");
 
+// A resource with no entry above is named from its key (a key the catalog gained after this list).
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const resourceLabel = (resource: string): string =>
-  RESOURCE_LABELS[resource] ?? capitalize(resource.replace(/_/g, " "));
+export const resourceLabel = (resource: string): string => {
+  const known = RESOURCE_LABELS[resource];
+  return known ? i18n._(known) : capitalize(resource.replace(/_/g, " "));
+};
 
 export interface PermissionItem {
   key: string;
@@ -98,22 +121,37 @@ export interface PermissionGroup {
  */
 const CURATED: ReadonlyArray<{
   id: string;
-  label: string;
+  label: MessageDescriptor;
   resources: readonly string[];
 }> = [
   {
     id: "identity",
-    label: "Identity & access",
+    label: msg({
+      id: "roles.group.identity",
+      message: "Identity and access",
+      comment:
+        "Name of a group of permissions about members, sessions, tokens and roles.",
+    }),
     resources: ["users", "sessions", "tokens", "roles"],
   },
   {
     id: "upstreams",
-    label: "Upstreams & credentials",
+    label: msg({
+      id: "roles.group.registries",
+      message: "Registries and upstream credentials",
+      comment:
+        "Name of a group of permissions about registries, upstream credentials and upstream access. The permission keys in it still use the older word upstreams.",
+    }),
     resources: ["upstreams", "credentials", "upstream_access"],
   },
   {
     id: "artifacts",
-    label: "Artifacts & publishing",
+    label: msg({
+      id: "roles.group.packages",
+      message: "Packages and publishing",
+      comment:
+        "Name of a group of permissions about reading and publishing packages.",
+    }),
     resources: [
       "artifacts",
       "oci_images",
@@ -133,17 +171,30 @@ const CURATED: ReadonlyArray<{
   },
   {
     id: "governance",
-    label: "Governance & SBOM",
+    label: msg({
+      id: "roles.group.governance",
+      message: "Governance and SBOM",
+      comment:
+        "Name of a group of permissions about governance, SBOMs, provenance, license policy and the audit log. SBOM means software bill of materials.",
+    }),
     resources: ["governance", "sbom", "provenance", "license_policy", "audit"],
   },
   {
     id: "helm",
-    label: "Helm registries",
+    label: msg({
+      id: "roles.group.helm",
+      message: "Helm registries",
+      comment: "Name of a group of permissions about Helm registries.",
+    }),
     resources: ["helm_registries"],
   },
   {
     id: "organization",
-    label: "Organization",
+    label: msg({
+      id: "roles.group.organization",
+      message: "Organization",
+      comment: "Name of a group of permissions about usage and settings.",
+    }),
     resources: ["usage", "settings"],
   },
 ];
@@ -159,7 +210,7 @@ function build(items: PermissionItem[]): PermissionGroup[] {
     const id = c === -1 ? resource : CURATED[c]!.id;
     const group = groups.get(id) ?? {
       resource: id,
-      label: c === -1 ? resourceLabel(resource) : CURATED[c]!.label,
+      label: c === -1 ? resourceLabel(resource) : i18n._(CURATED[c]!.label),
       items: [],
     };
     group.items.push(item);
@@ -310,14 +361,21 @@ export function sortRoles(roles: readonly RoleRecord[]): {
   };
 }
 
-/** The role search: name, description, the system blurb, and the permission keys the role grants. */
-export function matchesRole(role: RoleRecord, query: string): boolean {
+/**
+ * The role search: name, description, the permission keys the role grants, and `shown` (the display name and summary
+ * the screen writes for a system role).
+ */
+export function matchesRole(
+  role: RoleRecord,
+  query: string,
+  shown: readonly (string | undefined)[] = [],
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return (
     role.name.toLowerCase().includes(q) ||
     (role.description ?? "").toLowerCase().includes(q) ||
-    (SYSTEM_ROLE_BLURB[role.name] ?? "").toLowerCase().includes(q) ||
+    shown.some((s) => (s ?? "").toLowerCase().includes(q)) ||
     role.permissions.some((k) => k.toLowerCase().includes(q))
   );
 }

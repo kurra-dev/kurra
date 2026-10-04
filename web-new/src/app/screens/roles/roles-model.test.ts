@@ -1,3 +1,4 @@
+import { i18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
@@ -15,6 +16,9 @@ import {
   validateName,
   writesWithoutRead,
 } from "./roles-model";
+
+// The model resolves group names through the global i18n, which the app activates at startup.
+i18n.loadAndActivate({ locale: "en", messages: {} });
 
 const p = (key: string, description = `${key} sentence`): PermissionInfo => ({
   key,
@@ -48,9 +52,9 @@ describe("groupCatalog", () => {
       p("mystery:read"),
     ]);
     expect(groups.map((g) => g.label)).toEqual([
-      "Identity & access",
-      "Upstreams & credentials",
-      "Artifacts & publishing",
+      "Identity and access",
+      "Registries and upstream credentials",
+      "Packages and publishing",
       "Helm registries",
       "Mystery",
     ]);
@@ -79,7 +83,7 @@ describe("groupGranted", () => {
   it("shows only what the role holds, and keeps a key the catalog lacks", () => {
     const groups = groupGranted(["artifacts:read", "mystery:read"], catalog);
     expect(groups.map((g) => g.resource)).toEqual(["artifacts", "mystery"]);
-    expect(groups[0]?.label).toBe("Artifacts & publishing");
+    expect(groups[0]?.label).toBe("Packages and publishing");
     expect(groups[1]?.items[0]?.description).toBe("");
   });
 });
@@ -159,9 +163,15 @@ describe("sortRoles and matchesRole", () => {
     expect(system.map((r) => r.name)).toEqual(["admin", "auditor"]);
     expect(custom.map((r) => r.name)).toEqual(["alpha", "zeta"]);
   });
-  it("searches name, description and the system blurb", () => {
+  it("searches name, description and the text shown for a system role", () => {
     expect(matchesRole(rows[3]!, "releases")).toBe(true);
-    expect(matchesRole(rows[2]!, "full tenant")).toBe(true);
+    expect(
+      matchesRole(rows[2]!, "every permission", [
+        "Admin",
+        "Every permission in the tenant.",
+      ]),
+    ).toBe(true);
+    expect(matchesRole(rows[2]!, "every permission")).toBe(false);
     expect(matchesRole(rows[0]!, "alpha")).toBe(false);
   });
 });

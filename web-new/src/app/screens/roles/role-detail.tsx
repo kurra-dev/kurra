@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
@@ -28,14 +28,8 @@ import type { MemberCounts } from "../../lib/queries/roles";
 import { Timestamp } from "../../lib/timestamp";
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
 import { PermissionGroups } from "./permission-groups";
-import {
-  filterGroups,
-  groupGranted,
-  isInUse,
-  roleUsage,
-  SYSTEM_ROLE_BLURB,
-} from "./roles-model";
-import { rolesMessages as t } from "./roles.messages";
+import { filterGroups, groupGranted, isInUse, roleUsage } from "./roles-model";
+import { useRolesMessages } from "./roles.messages";
 
 export interface RoleDetailProps {
   role: RoleRecord;
@@ -67,10 +61,9 @@ export function RoleDetail({
   onDuplicate,
   onDelete,
 }: RoleDetailProps) {
-  const groups = useMemo(
-    () => groupGranted(role.permissions, catalog),
-    [role.permissions, catalog],
-  );
+  const t = useRolesMessages();
+  // Group names are resolved here, so they follow the active locale.
+  const groups = groupGranted(role.permissions, catalog);
   const matched = filterGroups(groups, query);
   const filtering = query.trim() !== "" && matched.length > 0;
   const shown = filtering ? matched : groups;
@@ -79,7 +72,7 @@ export function RoleDetail({
   const inUse = isInUse(usage);
   const noWrite = (reason: string) => (canWrite ? undefined : { reason });
   const blurb = role.is_system
-    ? (SYSTEM_ROLE_BLURB[role.name] ?? role.description)
+    ? (t.systemBlurb(role.name) ?? role.description)
     : role.description;
 
   return (
@@ -87,7 +80,7 @@ export function RoleDetail({
       <PanelHeader>
         <PanelTitle>
           <span className="flex flex-wrap items-center gap-2">
-            {role.name}
+            {t.roleName(role)}
             <Badge>{role.is_system ? t.systemTag : t.customTag}</Badge>
           </span>
         </PanelTitle>
@@ -138,9 +131,17 @@ export function RoleDetail({
           ) : null}
           <DescriptionList>
             <DescriptionListItem term={t.members}>
-              {members === undefined
-                ? t.membersUnknown
-                : t.memberCount(members, usage.atLeast)}
+              {members === undefined ? (
+                <Trans
+                  id="roles.members-unknown"
+                  comment="Shown instead of the member count when the person can’t view members. The code element is a permission key and stays unchanged."
+                >
+                  Not shown. Viewing members needs the <code>users:read</code>{" "}
+                  permission.
+                </Trans>
+              ) : (
+                t.memberCount(members, usage.atLeast)
+              )}
             </DescriptionListItem>
             {tokens === undefined ? null : (
               <DescriptionListItem term={t.tokens}>
