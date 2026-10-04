@@ -136,7 +136,7 @@ test.describe("file-upload container and pointer (P1)", () => {
 
 test.describe("file-upload drag over (P2, P3)", () => {
   for (const theme of ["light", "dark"] as const) {
-    test(`P2 UPL-03 [visual]: a real drag over the zone gives a solid --brand edge, the tint fill and Release to add, height unchanged (${theme})`, async ({
+    test(`P2 UPL-03 [visual]: a real drag over the zone gives a solid --brand edge, the tint fill and Drop to add files, height unchanged (${theme})`, async ({
       page,
     }) => {
       await open(page, "idle", { theme });
@@ -161,7 +161,7 @@ test.describe("file-upload drag over (P2, P3)", () => {
       expect(over.bg).toBe(await token(page, "--brand-tint"));
       await expect(
         page
-          .getByText("Release to add")
+          .getByText("Drop to add files")
           .and(page.locator(":not([aria-hidden])")),
       ).toBeVisible();
       const after = await zone(page).boundingBox();
@@ -413,7 +413,7 @@ test.describe("file-upload forced colors, contrast, motion (P8, P10)", () => {
     });
     expect(over.style).toBe("solid");
     expect(over.color).not.toBe(idle.color);
-    await expect(page.getByText("Release to add").first()).toBeVisible();
+    await expect(page.getByText("Drop to add files").first()).toBeVisible();
     await page.keyboard.press("Tab");
     const ring = await zone(page).evaluate(
       (el) => getComputedStyle(el).outlineStyle,

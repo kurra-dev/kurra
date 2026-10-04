@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 
 import { formatFileSize } from "./file-upload.format";
 import {
-  fileUploadMessages,
+  useFileUploadMessages,
   type FileUploadMessages,
 } from "./file-upload.messages";
 import { fileUploadVariants, zoneVariants } from "./file-upload.variants";
@@ -151,7 +151,7 @@ export function FileUpload(props: FileUploadProps) {
     "aria-labelledby": ariaLabelledby,
     ...rest
   } = props as FileUploadProps & { maxFiles?: number };
-  const m = { ...fileUploadMessages, ...overrides };
+  const m = { ...useFileUploadMessages(), ...overrides };
   const announce = useAnnounce();
   const inputRef = useRef<HTMLInputElement>(null);
   const merged = useMergedRef<HTMLInputElement>(inputRef, ref);
@@ -177,6 +177,7 @@ export function FileUpload(props: FileUploadProps) {
     defaultValue: defaultFiles,
     fallback: [],
     onChange: onFilesChange,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
     name: "FileUpload files",
   });
   const [rejected, setRejected] = useState<readonly Rejected[]>([]);
@@ -709,7 +710,7 @@ function FileRow({
         </span>
       ) : (
         <span className="text-small-tabular text-fg-muted">
-          {done ? `${m.doneLabel}, ${sizeText}` : sizeText}
+          {done ? m.doneLabel(sizeText) : sizeText}
         </span>
       )}
       <span className="flex items-center">
