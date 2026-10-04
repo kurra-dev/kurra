@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -203,9 +204,12 @@ func newRPMMirrorEnv(t *testing.T) *rpmMirrorEnv {
 	return env
 }
 
-func (e *rpmMirrorEnv) do(method, path string) *httptest.ResponseRecorder {
+func (e *rpmMirrorEnv) do(method, path string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.SetBasicAuth("kurra", "cg_test")
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
 	rec := httptest.NewRecorder()
 	NewRouter(e.deps).ServeHTTP(rec, req)
 	return rec
@@ -418,10 +422,50 @@ func TestRPMMirror_UnknownRoutesAndBadPaths(t *testing.T) {
 	}
 }
 
-func TestRPMMirror_HeadIsNotAllowed(t *testing.T) {
+// A package or a checksum-named file is not fetched into the cache to answer a
+// HEAD, so that is a 405; the live-proxied metadata answers HEAD with the
+// headers of the GET and no body.
+func TestRPMMirror_HeadOnlyForLiveMetadata(t *testing.T) {
 	env := newRPMMirrorEnv(t)
-	if rec := env.do(http.MethodHead, "/rpm/mirror-a/repodata/repomd.xml"); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
+	if rec := env.do(http.MethodHead, "/rpm/mirror-a/"+rpmBashPath); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("HEAD package: status = %d, want 405", rec.Code)
+	}
+	get := env.get("/rpm/mirror-a/repodata/repomd.xml")
+	rec := env.do(http.MethodHead, "/rpm/mirror-a/repodata/repomd.xml")
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+		t.Fatalf("HEAD repomd.xml: status = %d, body %d bytes", rec.Code, rec.Body.Len())
+	}
+	if rec.Header().Get("ETag") == "" || rec.Header().Get("ETag") != get.Header().Get("ETag") {
+		t.Errorf("HEAD ETag = %q, GET ETag = %q", rec.Header().Get("ETag"), get.Header().Get("ETag"))
+	}
+	if rec.Header().Get("Content-Length") != strconv.Itoa(get.Body.Len()) {
+		t.Errorf("HEAD Content-Length = %q, GET body is %d bytes", rec.Header().Get("Content-Length"), get.Body.Len())
+	}
+}
+
+// repomd.xml revalidates with its ETag (a 304 without a body) and answers a
+// Range with the slice; metalink and mirrorlist are not served.
+func TestRPMMirror_MetadataValidatorsAndRange(t *testing.T) {
+	env := newRPMMirrorEnv(t)
+	get := env.get("/rpm/mirror-a/repodata/repomd.xml")
+	etag := get.Header().Get("ETag")
+	if get.Code != http.StatusOK || etag == "" {
+		t.Fatalf("GET repomd.xml: status = %d, ETag %q", get.Code, etag)
+	}
+
+	if rec := env.do(http.MethodGet, "/rpm/mirror-a/repodata/repomd.xml", "If-None-Match", etag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("If-None-Match: status = %d, body %d bytes, want an empty 304", rec.Code, rec.Body.Len())
+	}
+
+	rec := env.do(http.MethodGet, "/rpm/mirror-a/repodata/repomd.xml", "Range", "bytes=0-4")
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != get.Body.String()[:5] {
+		t.Fatalf("Range: status = %d, body %q", rec.Code, rec.Body.String())
+	}
+
+	for _, path := range []string{"/rpm/mirror-a/metalink", "/rpm/mirror-a/mirrorlist", "/rpm/mirror-a/repodata/repomd.xml.metalink"} {
+		if rec := env.get(path); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: status = %d, want 404", path, rec.Code)
+		}
 	}
 }
 

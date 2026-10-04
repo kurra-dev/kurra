@@ -114,6 +114,13 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // @Description	repodata/{sha256}-{primary,filelists,other}.xml.gz files and
 // @Description	Packages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;
 // @Description	with tenant signing nothing is served until the first signature is accepted.
+// @Description	A hosted registry answers HEAD, conditional requests (If-None-Match,
+// @Description	If-Modified-Since) and Range for all of them: repomd.xml, its signature and the
+// @Description	key carry an ETag (the sha256 of the bytes) and Last-Modified, a package's ETag
+// @Description	is its content digest. A mirror's live-proxied metadata answers HEAD,
+// @Description	If-None-Match and Range from the fetched copy; its packages and checksum-named
+// @Description	files answer GET only (HEAD is a 405) and ignore Range, sending the whole file.
+// @Description	No metalink or mirrorlist is served: use baseurl.
 // @Description	A mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/
 // @Description	file without a sha256 in its name (never cached for good, served stale when the
 // @Description	upstream is down), and serves repodata/{sha256}-* files (verified against the
@@ -131,7 +138,7 @@ func rpmParsePackageFilename(path string) (name, version string, ok bool) {
 // @Failure		400	{string}	string	"invalid rpm path"
 // @Failure		403	{string}	string	"package reserved by a hosted registry, or rpm disabled for the tenant"
 // @Failure		404	{string}	string	"unknown registry, unrecognized route, or the upstream has no such file"
-// @Failure		405	{string}	string	"HEAD on a mirror"
+// @Failure		405	{string}	string	"HEAD on a mirror's package or checksum-named metadata file"
 // @Failure		429	{string}	string	"the upstream is rate limiting kurra"
 // @Failure		502	{string}	string	"upstream or storage unavailable, or its credential could not be resolved"
 // @Router			/rpm/{slug}/{path} [get]
@@ -149,11 +156,6 @@ func rpmHandler(deps Deps) gin.HandlerFunc {
 			if deps.RPMHosted == nil || !deps.RPMHosted.ServePath(c, reg, rest) {
 				c.String(http.StatusNotFound, "unknown rpm route")
 			}
-			return
-		}
-		if c.Request.Method == http.MethodHead {
-			c.Header("Allow", "GET")
-			c.String(http.StatusMethodNotAllowed, "a mirror serves GET requests only")
 			return
 		}
 		serveRPMMirror(c, deps, reg, rest)

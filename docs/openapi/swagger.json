@@ -17259,7 +17259,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/\nfile without a sha256 in its name (never cached for good, served stale when the\nupstream is down), and serves repodata/{sha256}-* files (verified against the\nname) and package files cache-through, stored under the registry's own prefix.\nA package that a hosted registry of the organisation reserves, or the tenant has\never hosted, is a 403, also when it is cached; the repository metadata is\npassed through untouched, so a client that lists the package still gets the 403\nwhen it downloads it. That covers the package's own name and any name it\nprovides or obsoletes.",
+                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA hosted registry answers HEAD, conditional requests (If-None-Match,\nIf-Modified-Since) and Range for all of them: repomd.xml, its signature and the\nkey carry an ETag (the sha256 of the bytes) and Last-Modified, a package's ETag\nis its content digest. A mirror's live-proxied metadata answers HEAD,\nIf-None-Match and Range from the fetched copy; its packages and checksum-named\nfiles answer GET only (HEAD is a 405) and ignore Range, sending the whole file.\nNo metalink or mirrorlist is served: use baseurl.\nA mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/\nfile without a sha256 in its name (never cached for good, served stale when the\nupstream is down), and serves repodata/{sha256}-* files (verified against the\nname) and package files cache-through, stored under the registry's own prefix.\nA package that a hosted registry of the organisation reserves, or the tenant has\never hosted, is a 403, also when it is cached; the repository metadata is\npassed through untouched, so a client that lists the package still gets the 403\nwhen it downloads it. That covers the package's own name and any name it\nprovides or obsoletes.",
                 "tags": [
                     "rpm"
                 ],
@@ -17306,7 +17306,7 @@
                         }
                     },
                     "405": {
-                        "description": "HEAD on a mirror",
+                        "description": "HEAD on a mirror's package or checksum-named metadata file",
                         "schema": {
                             "type": "string"
                         }
@@ -17331,7 +17331,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/\nfile without a sha256 in its name (never cached for good, served stale when the\nupstream is down), and serves repodata/{sha256}-* files (verified against the\nname) and package files cache-through, stored under the registry's own prefix.\nA package that a hosted registry of the organisation reserves, or the tenant has\never hosted, is a 403, also when it is cached; the repository metadata is\npassed through untouched, so a client that lists the package still gets the 403\nwhen it downloads it. That covers the package's own name and any name it\nprovides or obsoletes.",
+                "description": "path is the repository-relative path after the registry slug. A hosted\nregistry answers repodata/repomd.xml (with ETag), repodata/repomd.xml.asc and\nrepodata/repomd.xml.key (with tenant signing), the checksum-named\nrepodata/{sha256}-{primary,filelists,other}.xml.gz files and\nPackages/{name}-{version}-{release}.{arch}.rpm from what was uploaded to it;\nwith tenant signing nothing is served until the first signature is accepted.\nA hosted registry answers HEAD, conditional requests (If-None-Match,\nIf-Modified-Since) and Range for all of them: repomd.xml, its signature and the\nkey carry an ETag (the sha256 of the bytes) and Last-Modified, a package's ETag\nis its content digest. A mirror's live-proxied metadata answers HEAD,\nIf-None-Match and Range from the fetched copy; its packages and checksum-named\nfiles answer GET only (HEAD is a 405) and ignore Range, sending the whole file.\nNo metalink or mirrorlist is served: use baseurl.\nA mirror live-proxies repodata/repomd.xml, .asc and .key and every repodata/\nfile without a sha256 in its name (never cached for good, served stale when the\nupstream is down), and serves repodata/{sha256}-* files (verified against the\nname) and package files cache-through, stored under the registry's own prefix.\nA package that a hosted registry of the organisation reserves, or the tenant has\never hosted, is a 403, also when it is cached; the repository metadata is\npassed through untouched, so a client that lists the package still gets the 403\nwhen it downloads it. That covers the package's own name and any name it\nprovides or obsoletes.",
                 "tags": [
                     "rpm"
                 ],
@@ -17378,7 +17378,7 @@
                         }
                     },
                     "405": {
-                        "description": "HEAD on a mirror",
+                        "description": "HEAD on a mirror's package or checksum-named metadata file",
                         "schema": {
                             "type": "string"
                         }

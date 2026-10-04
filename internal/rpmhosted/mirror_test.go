@@ -45,7 +45,8 @@ func TestMirrorServesItsOwnUpstream(t *testing.T) {
 	if rec := e.getMember("/rpm/" + mirrorSlug + "/Packages/missing-1.0-1.noarch.rpm"); rec.Code != http.StatusBadGateway && rec.Code != http.StatusNotFound {
 		t.Fatalf("missing upstream file: status = %d", rec.Code)
 	}
-	req := httptest.NewRequest(http.MethodHead, "/rpm/"+mirrorSlug+"/repodata/repomd.xml", nil)
+	// A package is not fetched into the cache to answer a HEAD.
+	req := httptest.NewRequest(http.MethodHead, "/rpm/"+mirrorSlug+"/Packages/up-1.0-1.noarch.rpm", nil)
 	req.SetBasicAuth("t", tokenMember)
 	requireStatus(t, serve(e.router, req), http.StatusMethodNotAllowed)
 	// Another tenant has no such registry.
