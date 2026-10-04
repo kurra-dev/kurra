@@ -54,6 +54,17 @@ export const i18nMigrated = [
   "src/components/{search-field,query-input,secret-input,secret-reveal,code-input,file-upload,datetime-picker,inline-edit,form-layout,create-edit-form,settings-row,settings-inheritance}/**/*.{ts,tsx}",
   // screens
   "src/app/screens/package-browser/**/*.{ts,tsx}",
+  "src/app/screens/package-detail/**/*.{ts,tsx}",
+  "src/app/screens/registry-common/**/*.{ts,tsx}",
+  "src/app/screens/mirrors/**/*.{ts,tsx}",
+  "src/app/screens/hosted/**/*.{ts,tsx}",
+  "src/app/screens/roles/**/*.{ts,tsx}",
+  "src/app/screens/account/**/*.{ts,tsx}",
+  "src/app/screens/governance/**/*.{ts,tsx}",
+  "src/app/screens/policies/**/*.{ts,tsx}",
+  "src/app/lib/search-query.ts",
+  "src/app/lib/cvss.ts",
+  "src/app/lib/queries/activity.ts",
   // basic form controls
   "src/components/{field,textarea,number-input,numeric-stepper,combobox,multi-select,checkbox,switch,tag-input,affix-input}/**/*.{ts,tsx}",
 ];

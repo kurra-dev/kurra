@@ -576,7 +576,7 @@ describe("Hosted: create", () => {
     await second.user.type(within(dialog).getByLabelText(/^Slug/), "fresh");
     await submit(second.user, dialog);
     expect(
-      await within(dialog).findByText(/Your plan limit is reached/),
+      await within(dialog).findByText(/Your plan doesn’t include this/),
     ).toBeInTheDocument();
   });
 
@@ -893,7 +893,7 @@ describe("Hosted: edit", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await within(dialog).findByText(/Your plan limit is reached/),
+      await within(dialog).findByText(/Your plan doesn’t include this/),
     ).toBeInTheDocument();
   });
 });
