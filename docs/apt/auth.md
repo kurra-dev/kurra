@@ -55,6 +55,30 @@ organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
 Registering signing keys needs `registries:admin`.
 
+## Pinning, and what a denied package looks like
+
+A mirror refuses a package whose name a hosted registry of the organization
+reserves (or the tenant has ever hosted) with a 403, but the repository's
+`Release` and `Packages` files are signed by the upstream and cannot be edited,
+so the package stays listed. apt then prefers it when its version is the
+highest, asks for it, gets the 403 and aborts the whole `apt-get install` with
+exit status 100. Pin the name to the repository that should supply it, so apt
+never asks the mirror:
+
+```
+# /etc/apt/preferences.d/corp
+Package: acme-agent
+Pin: release o=corp
+Pin-Priority: 1001
+```
+
+`o=` is the `Origin` of the hosted registry's `Release` file, which is its
+slug unless the `origin` setting says otherwise. Do not pin by `origin <host>`
+(it matches every registry on the kurra host) and do not try to tell two
+mirrors of one distribution apart by `Origin` (each carries its upstream's).
+`Package: acme-*` covers a reservation with a trailing `*`. See
+[README.md](README.md) for the full behaviour.
+
 ## Outbound credential of a mirror
 
 A tenant can configure an outbound credential **per apt upstream**
@@ -64,7 +88,11 @@ public Debian/Ubuntu mirror needs none; a private vendor repo might need Basic,
 bearer, or a raw header: the tenant picks `Scheme` when configuring the
 credential. The credential is attached on the cache-through path (pool files,
 by-hash index files) and on the live-proxied `InRelease`/`Release`/`Packages`
-path, so there is no metadata-versus-content credential gap.
+path, so there is no metadata-versus-content credential gap. A mirror whose
+credential cannot be resolved makes no request at all (502), and the credential
+is not sent when the upstream redirects to another origin. A mirror with no
+credential fetches anonymously, and not even the client's own token is passed
+on.
 
 ## Deleting an upstream also deletes its credential
 

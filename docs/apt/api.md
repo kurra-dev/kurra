@@ -119,10 +119,20 @@ and architectures, and a package under any path but its own.
 
 | `rest` shape | Cached? | Notes |
 |---|---|---|
-| `dists/{suite}/{InRelease,Release,Release.gpg}` | no | Live-proxied, byte-for-byte, through `FetchMetadataLive`. The GPG trust root: never touched, never verified. |
-| `dists/{suite}/{component}/binary-{arch}/Packages[.gz\|.xz]` | no | Live-proxied through `FetchMetadataLive`, ETag-conditional against upstream. |
-| `dists/.../binary-{arch}/by-hash/{algo}/{hash}` | yes | Cache-through: content-addressed, so safe to cache even though it serves the same bytes as the logical `Packages` path above. |
-| `pool/{component}/{a}/{pkg}/{pkg}_{version}_{arch}.deb` | yes | Cache-through; `Name`/`Version` parsed from the filename (`pkg_version_arch.deb`: Debian policy forbids `_` in either, so splitting on it is unambiguous). |
+| `dists/{suite}/{InRelease,Release,Release.gpg}` | no | Live-proxied, byte-for-byte, with the registry's credential. The GPG trust root: never touched, never verified. Read up to 16 MiB. |
+| `dists/{suite}/{component}/binary-{arch}/Packages[.gz\|.xz]`, `Sources*`, `Contents-*`, `Translation-*`, and every other file of `dists/` that is not by-hash | no | Live-proxied, byte-for-byte, up to 256 MiB. Served stale (`X-Kurra-Stale: true`, `Warning: 110`) when the upstream fails or throttles; the upstream's `Retry-After` is passed on with its 429 or 503. `HEAD`, `If-None-Match` and `Range` are answered from the fetched copy. |
+| `dists/.../by-hash/SHA256/{hash}`, `.../SHA512/{hash}` | yes | Cache-through, stored under the registry's prefix only after the bytes hash to `{hash}` (else a 502 and nothing stored). `SHA1`, `MD5Sum` and a `{hash}` that is not lowercase hex of the right length are a 404. `GET` only. |
+| `pool/.../{name}_{version}_{arch}.deb` (and `.udeb`, `.ddeb`) | yes | Cache-through after the deny check (403 for a name a hosted registry reserves or the tenant has hosted; see [README.md](README.md)). `GET` only. |
+| `pool/.../*.dsc`, `*.tar.*`, `*.diff.gz`, `*.buildinfo`, `*.changes` | yes | Cache-through after the deny check on the source package name before the first `_`. |
+| `./InRelease`, `./Packages`, `./{file}.deb` (a flat repository) | as above | The leading `./` is cleaned away before the upstream is asked. Release and index files at any depth are live-proxied, packages and source files cached. |
+
+Errors are plain text: 400 for an invalid path (`..`, backslash, space, `?`,
+`#`, `%`), 403 for a denied package or a tenant that disabled apt, 404 for an
+unknown registry, an unrecognised path or an upstream 404 or 410, 405 for a
+`HEAD` on a cached kind of file, 429 or 503 with `Retry-After` while the
+upstream throttles, and 502 when the upstream or the storage is unavailable,
+the registry's credential cannot be resolved (no request is made without it),
+the upstream refused kurra's credential, or by-hash bytes failed the check.
 
 A 404 ("registry not found" or "unknown apt upstream") is returned if `{slug}`
 matches neither one of the authenticated tenant's own apt registries nor one of

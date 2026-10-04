@@ -192,25 +192,116 @@ ever-hosted routes are the registry routes shared by every ecosystem.
 ## Mirrors
 
 A mirror registry (`kind: mirror`, with `upstream_url` and an optional shared
-upstream credential) and a configured upstream (`internal/aptupstream`,
-`POST .../apt-upstreams`) are served the same way:
+upstream credential) is served from its own registry row: the upstream URL,
+the credential and the cache all belong to that registry, so two mirrors of
+one tenant never share a file, a credential or a rate-limit budget. The
+`upstream_url` is the repository root a `sources.list` line would name
+(`https://deb.debian.org/debian`, a vendor's `https://download.example.com/apt`);
+the request path after `/apt/{slug}/` is appended to it.
 
-- `dists/{suite}/{InRelease,Release,Release.gpg}` and the logical
-  `dists/.../binary-{arch}/Packages[.gz|.xz]` are live-proxied through
-  `cache.Gateway.FetchMetadataLive`, never durably cached, byte for byte.
-  This is the trust root a real apt client verifies; kurra is not a party to
-  that verification: no signing, no re-signing, no verification.
-- `dists/.../by-hash/{algo}/{hash}` and `pool/{component}/{a}/{pkg}/
-  {pkg}_{version}_{arch}.deb` are cache-through, immutable once published.
-  A mirror registry's files are stored under the registry's own prefix and
-  fetched with the registry's own credential.
-- A tenant can configure several upstreams at once (Debian, security
-  updates, a PPA, a vendor repo), each with an outbound credential
-  (`internal/credential`, `ecosystem:"apt"` + `upstream_id`).
+The path a client builds from its `sources.list` line already lies under
+`/apt/{slug}/`, and so does every `Filename:` in a `Packages` index (it is
+relative to the same base), so nothing in the upstream's bytes is rewritten:
+`Release`, `InRelease`, `Release.gpg` and the indexes are signed upstream bytes
+kurra could not change if it wanted to.
 
-A slug that names one of the tenant's registries is always served from the
-registry, so a hosted registry's slug shadows a configured upstream of the
-same slug. Choose different slugs.
+| What | How it is served |
+|---|---|
+| `Release`, `InRelease`, `Release.gpg`, `Packages*`, `Sources*`, `Contents-*`, `Translation-*` and every other file of `dists/` that is not by-hash | Live-proxied, byte for byte, with the registry's credential. Never cached for good. Served stale when the upstream fails or throttles, and answered with the upstream's own `Retry-After` while it throttles. An upstream 404 or 410 is a 404; a 401 or 403 is a 502 (kurra's credential was refused, not the client's token). |
+| `dists/.../by-hash/SHA256/{hash}` and `.../SHA512/{hash}` | Cached under the registry's own prefix, and only after the bytes hash to the name in the path: a mirror that is mid-sync, or a proxy that truncates a body, cannot leave a file in the cache that every client would then reject. `SHA1` and `MD5Sum` directories are a 404: apt asks for the strongest digest the `Release` file lists, and they cannot be verified here. |
+| `pool/.../*.deb`, `.udeb`, `.ddeb`, and source files (`.dsc`, `*.tar.*`, `*.diff.gz`, `.buildinfo`, `.changes`) | Cached under the registry's own prefix, after the deny check below. |
+| Flat repositories | A line `deb https://kurra/apt/{slug}/ ./` makes apt ask for `./InRelease` and `./Packages` literally; kurra cleans the path, so the upstream sees `InRelease` and `Packages`. The index files at any depth, and the packages beside them, are served like their `dists/` and `pool/` counterparts. |
+| Anything else (`pool/.../README`, an arbitrary file name, a bare `dists/`) | 404, with no request to the upstream. A path with `..`, a backslash, a space, `?`, `#` or `%` is a 400. |
+
+Live-proxied files answer `HEAD`, `If-None-Match` (an ETag of the bytes) and
+`Range` from the fetched copy. Packages and by-hash files answer `GET` only: a
+`HEAD` is a 405, because answering it would mean fetching the file into the
+cache, and `Range` is ignored (the whole file is sent with a 200). apt uses
+neither.
+
+Characters Debian uses in names (`+`, `~`, `:`) reach the upstream as written.
+
+### The deny list
+
+A package a hosted registry of the organization reserves, or the tenant has
+ever hosted, is a **403** on download, also when a copy is cached. This is how
+a mirror is kept from serving a name that exists in the tenant's own
+repositories, the dependency-confusion defence.
+
+- The name in the file name is checked first, before any cache or upstream
+  access (for source files, the source package name before the first `_`).
+- A file name proves little: a package can be filed under any name, and dpkg
+  goes by the package's own control data. So when any name at all is denied for
+  the tenant, a `.deb`'s control file is read as well, and the package is
+  refused when its `Package` field or any name it `Provides` is denied. A
+  package that is already cached is read from the cache; one that is not is
+  peeked at on the upstream, the first few kilobytes of it, and fetched into the
+  cache only when it is allowed, so a denied package is never stored. A package
+  that cannot be read while a name is denied is a 502, never served unchecked.
+  With nothing denied there is no extra read.
+- The lookup is per tenant and fails closed: if the reservations cannot be
+  read, the download is a 502.
+- `Replaces`, `Conflicts` and `Breaks` are not consulted: they do not cause
+  apt to install a package.
+
+**The listing itself cannot be filtered.** `Release`, `InRelease` and `Packages`
+are signed upstream bytes, so a denied name stays listed: a client that has the
+listing sees the package, and gets the 403 only when it downloads it. apt
+reports `403 Forbidden` for the file and aborts the whole `apt-get install`
+transaction with exit status 100, other packages in it included. `apt-get
+update` is unaffected.
+
+**Pin the name to the repository that should supply it.** That is the defence
+that keeps apt from asking the mirror at all; the 403 is the backstop. Verified
+with real apt: with a hosted registry offering `kurra-hello 1.0-1` and a mirror
+whose upstream lists `kurra-hello 9.0-1`, apt picks the higher version and the
+install aborts on the 403, but with
+
+```
+# /etc/apt/preferences.d/corp
+Package: kurra-hello
+Pin: release o=corp
+Pin-Priority: 1001
+```
+
+it installs the hosted package and never asks the mirror. A hosted registry's
+`Origin` is its slug unless the `origin` setting says otherwise, so a pin on it
+is stable. `Pin: origin <host>` matches every registry on the kurra host, and a
+mirror carries its upstream's own `Origin` and `Label`, so two mirrors of one
+distribution cannot be told apart by release; pin the hosted registry, not the
+mirror. Pin a whole prefix (`Package: acme-*`) to cover names reserved with a
+pattern. An unpinned denied name aborts the entire install, not only that
+package.
+
+### Cache growth
+
+The files of a mirror's cache are kept under its registry prefix and evicted
+when nobody has fetched them for a while, by a periodic job that checks no
+license (an evicted file is fetched from the upstream again when it is next
+asked for, so eviction costs a request and never serves a wrong file):
+
+| Setting | Default | |
+|---|---|---|
+| `KURRA_APT_BYHASH_IDLE` | 72h | A by-hash index file is replaced with every change to the repository, and apt asks for the new one once it has the new `Release`; the old ones go quickly. |
+| `KURRA_APT_CACHE_IDLE` | 720h | A package or source file. |
+| `KURRA_MIRROR_CACHE_PRUNE_INTERVAL` | 6h | How often the job runs. |
+
+A period of `0` keeps that kind of file forever. A hosted registry's files are
+its content and are never evicted.
+
+The live-proxied files are bounded too: `Release`, `InRelease` and
+`Release.gpg` are read up to 16 MiB, any other live-proxied file up to 256 MiB
+(a larger answer is a 502), and the in-memory copy that gives conditional
+revalidation and the stale copy is limited to 512 MiB in all, with no single
+document larger than a quarter of that kept.
+
+### Older configured upstreams
+
+A configured upstream (`internal/aptupstream`, `POST .../apt-upstreams`) is
+still served: a slug that names no registry is looked up among them, and they are
+proxied the older way, without the checks above. A slug that names one of the
+tenant's registries is always served from the registry, so a registry's slug
+shadows a configured upstream of the same slug. Create mirrors as registries.
 
 ## Missing features / known gaps
 
@@ -221,10 +312,22 @@ same slug. Choose different slugs.
   that are no longer served by hash stay in the registry's prefix until the
   registry is purged. A refused upload (a duplicate, an older version) can
   leave its `.deb` there too, unreferenced.
-- **Mirrors do not refuse names a hosted registry of the tenant holds.** The
-  deny list that stops a mirror serving a name the tenant hosts is not
-  applied to apt mirrors yet, and an upload is not checked against the
-  packages an apt mirror lists.
+- **An upload is not checked against the packages an apt mirror lists.** A
+  mirror refuses to serve a name the tenant hosts (above), but publishing a
+  name that a mirror's upstream already offers is not warned about.
+- **Pool files are not checked against the index.** A by-hash file is verified
+  against its name; a package is not compared with the size and checksum its
+  `Packages` entry gives, because a mirror does not know which suites a client
+  uses. apt verifies every download against the signed index itself, so a
+  client never installs wrong bytes, but a wrong file cached from a faulty
+  upstream stays cached until it goes unused for `KURRA_APT_CACHE_IDLE`.
+- **The deny check does not read `Packages` stanzas.** It trusts the package's
+  own control data, which is what dpkg installs; an upstream that lists a
+  different `Package` or `Provides` in its signed index than the `.deb`
+  carries is not caught.
+- **Live-proxied files are held in memory**, up to the bounds above, rather
+  than streamed; a large index that apt fetches without by-hash (a repository
+  with no `Acquire-By-Hash`) costs that memory per request in flight.
 - **No `apt-config` generator** for `sources.list`, `auth.conf` and pinning;
   write them by hand as shown in [auth.md](auth.md).
 - **No `Contents-*`, `Translation-*`, `dep11` or `*.pdiff` files** in a hosted
