@@ -84,9 +84,22 @@ For a mirror registry:
 
 | `rest` shape | Cached? | Notes |
 |---|---|---|
-| `repodata/repomd.xml`, `repodata/repomd.xml.asc` | no | Live-proxied, byte-for-byte, through `FetchMetadataLive`. The GPG trust root: never touched, never verified. |
-| any other `repodata/...` file (e.g. `repodata/{sha256}-primary.xml.xz`) | yes | Cache-through: checksum-named, so immutable once published. |
-| anything else (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
+| `repodata/repomd.xml`, `repodata/repomd.xml.asc`, `repodata/repomd.xml.key` | no | Live-proxied, byte-for-byte, served stale when the upstream is down. The GPG trust root: never touched, never verified. |
+| `repodata/{sha256}-{name}` (the checksum is 64 hex digits) | yes | Cache-through, stored only if the bytes hash to the checksum in the name; otherwise a 502 and nothing is stored. |
+| any other file directly under `repodata/` (no sha256 in the name) | no | Live-proxied like `repomd.xml`: such a file can change in place. |
+| `*.rpm`, `*.drpm` (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through, after the deny check below; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
+| anything else, or a path with `..`, `\`, `%`, a space or an empty segment | no | 404, or 400 for the unsafe characters; the upstream is not contacted. |
+
+A package a hosted registry of the organisation reserves, or the tenant has
+ever hosted, is a `403` (plain text) before any cache or upstream access.
+Names checked: the package name in the file name, and, from the repository's
+package listing, the package's name, what it provides and what it obsoletes.
+Repository metadata is never filtered. See the README.
+
+Errors: an upstream `404`/`410` is a `404`; an upstream `401`/`403` or any
+other failure is a `502`; an upstream `429`/`503` is answered with its
+`Retry-After`; an unresolvable credential is a `502`; rpm disabled for the
+tenant is a `403`.
 
 `HEAD` on a mirror is a 405. An unknown or removed slug, and a slug of
 another tenant, is a 404 (`registry not found`).

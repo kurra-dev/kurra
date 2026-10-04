@@ -142,28 +142,98 @@ cannot be bypassed by a tenant's own repodata.
 
 ## Mirror registries
 
-A mirror registry proxies one upstream (`upstream_url`, SSRF-validated, and
-an optional shared upstream credential):
+A mirror registry proxies one upstream: `upstream_url` is the repository
+root (the directory that holds `repodata/`), validated against the
+organisation's private-network rules, and an optional shared upstream
+credential. A mirror's address is `/rpm/{slug}/`, so a `baseurl` is
+`https://kurra.example.com/rpm/{slug}/`. There are no default RPM mirrors: a
+tenant creates the ones it wants (for example EPEL,
+`https://mirror.example/pub/epel/9/Everything/x86_64`).
 
-- `repodata/repomd.xml` and `repodata/repomd.xml.asc` are live-proxied
-  through `cache.Gateway.FetchMetadataLive` and never cached: the trust
-  root a real client verifies is passed through exactly as upstream sent
-  it. kurra is not a party to that verification.
-- Every other `repodata/` file and every `.rpm` is cache-through, immutable
-  once published (the checksum in the file name makes the index files safe
-  to cache), stored under the registry's own prefix.
-- `.rpm` file names are parsed lexically for `Name`/`Version` on the
-  catalog side: `name-version-release.arch.rpm`, split from the right (arch
-  after the last `.`, then release after the last `-`, then version after
-  the next `-`). RPM packaging policy forbids `-` in version and release,
-  so the split is unambiguous.
-- A mirror answers `GET` only (`HEAD` is a 405). The credential of the
-  registry is attached on both the cache-through and the live-proxied
-  paths; a missing or unreadable credential is a 502.
-- Mirrors do not yet refuse names a hosted registry reserves or the tenant
-  has ever hosted, and there are no default RPM mirrors: a tenant creates
-  the ones it wants (for example EPEL,
-  `https://download.fedoraproject.org/pub/epel/9/Everything/x86_64`).
+- **Repository metadata is relayed untouched.** `repodata/repomd.xml`, its
+  detached signature `repodata/repomd.xml.asc` and the public key
+  `repodata/repomd.xml.key` are live-proxied and never stored: the
+  signature covers the exact bytes and names the checksums of every other
+  file, so kurra is not a party to that verification and never rewrites,
+  filters or re-signs any of it. There is nothing to rewrite either: the
+  `location` of a package in the metadata is relative to the `baseurl` the
+  client already uses.
+- **Files named by a checksum** (`repodata/{sha256}-primary.xml.zst`, the
+  default of `createrepo_c`) are immutable. They are cached under the
+  registry's own prefix, and only after their bytes hash to the checksum in
+  their name; bytes that do not are a 502 and nothing is stored. A
+  `repodata/` file whose name has no sha256 in it (a repository made with
+  `--simple-md-filenames`, or one using a sha1 or sha512 name) can change in
+  place, so it is live-proxied like `repomd.xml` instead of being kept.
+- **Packages** (`.rpm`, and the `.drpm` delta packages) are cached under the
+  registry's own prefix, so removing the registry removes its cache and two
+  mirrors never share a copy. Any other path, a path with `..`, a backslash,
+  a space or a percent sign, and `repodata/` subdirectories are refused
+  without a request to the upstream.
+- **Stale metadata.** When the upstream is down, times out or throttles,
+  the last good copy of a live-proxied file is served with a `Warning: 110`,
+  `Age` and `X-Kurra-Stale: true`, so a short upstream outage does not fail
+  every client's `makecache`. `repomd.xml` and its signature are cached
+  separately: while the upstream is down they are both the last good ones,
+  but a refresh that reaches the upstream between the two requests can pair
+  a new `repomd.xml` with an older signature until the next refresh. A
+  throttling upstream (429 or 503) is answered with its `Retry-After`, and
+  kurra stays away from it until then.
+- **Statuses.** An upstream 404 or 410 is a 404 (dnf treats it as it does a
+  502). An upstream 401 or 403 is a 502, so a client does not conclude that
+  its own kurra token is bad: it is kurra's credential that was refused. A
+  credential that is configured but cannot be resolved is a 502 before any
+  request is made; kurra never falls back to an anonymous fetch. With rpm
+  disabled for the tenant, repository metadata is a 403 like packages.
+- **Credentials.** The registry's credential (Basic, bearer or a raw
+  `Authorization` value) goes to the upstream's own origin only; a redirect
+  to another host (a redirector such as `download.fedoraproject.org` that
+  points at one of its mirrors) is followed without it. Client-certificate
+  upstreams are not supported.
+- A mirror answers `GET` only (`HEAD` is a 405; dnf sends none).
+
+### Names a hosted registry owns
+
+A package a hosted registry of the organisation reserves, or the tenant has
+ever published to a hosted registry, is a **403** on a mirror, plain text,
+before any cache or upstream access, so a copy cached earlier is not served
+either. The check is made on every name a client can be given the package
+for:
+
+- the package name in the file name (`name-version-release.arch.rpm`, split
+  from the right: arch after the last `.`, release after the last `-`,
+  version after the next `-`; packaging policy forbids `-` in version and
+  release, so the split is unambiguous; a delta rpm is checked under every
+  dash-delimited prefix of its file name);
+- and, from the repository's own package listing (the `primary` file that
+  `repomd.xml` names), the package's name, everything it **provides** and
+  everything it **obsoletes**. dnf installs a package that provides a name it
+  is asked for, and prefers one that obsoletes it, so a mirrored package that
+  provides or obsoletes a reserved name is refused, and so is one whose file
+  name differs from the name in its metadata. This is deliberately
+  conservative: a legitimate package that provides a name a hosted registry
+  reserves is refused too.
+
+The listing is read only when the tenant has something reserved or hosted, is
+fetched through the same credential and cache, is read in bounded memory
+(gzip, zstd, xz or bzip2, at most 1 GiB uncompressed) and the set of refused
+files it yields is reused for 30 seconds: a reservation made meanwhile takes
+effect for provides and obsoletes within that time, and for a package's own
+file name at once. A listing that cannot be read while something is denied
+makes the package a 502 rather than letting it through. Repository metadata
+itself is never filtered, and a metadata request is never refused.
+
+**What a client sees.** The metadata still lists the refused package, so dnf
+can select it and then gets the 403: it retries, then **aborts the
+transaction**; it does not fall through to another repository. The defence
+that keeps a client from asking at all is client-side: give the hosted
+registry's repository a lower `priority=` number than the mirror (lower
+wins), so a name both can satisfy resolves to the hosted one. A 403, 404 or
+502 on `repomd.xml` or `primary` fails the run under dnf's default
+`skip_if_unavailable=False`; a distribution that sets it to `True` drops the
+repository silently instead. The behaviour when the same package is in two
+repositories of different priority, and whether an obsoleting package in a
+lower-priority repository still applies, have not been verified.
 
 The older per-tenant `rpm_upstreams` rows (`POST .../rpm-upstreams`) no
 longer answer requests: `/rpm` is served from registries only. A new
@@ -179,9 +249,13 @@ hosted registry.
   in `internal/rpmhosted` when docker and the image are present locally.
   **Still unverified:** yum on non-Fedora distributions and zypper.
 - **Removal, retention, restore and the namespace controls** (reserved
-  names, strict mode, the ever-hosted record, the deny list on mirrors) are
-  not in place for hosted RPM registries yet; the schema carries the
-  package states and tombstones they need.
+  names, strict mode, the ever-hosted record) are not in place for hosted
+  RPM registries yet; the schema carries the package states and tombstones
+  they need. The deny list on mirrors is described above.
+- A package's own RPM header is not compared with the repository's package
+  listing when it is cached: a mirrored file is refused by the file name and
+  the listing, not by the name inside its bytes. A mirrored package is not
+  checked against the checksum the listing records for it.
 - **Repodata is regenerated whole** from the ready packages on each
   upload: the cost grows with the registry. Per-package fragments and a
   debounced job are the follow-up for very large registries.
@@ -191,6 +265,9 @@ hosted registry.
 - A mirror's `upstream_url` served through a redirecting host
   (`download.fedoraproject.org` 302s to a mirror) works because the
   adapter's HTTP client follows redirects, but which mirror answers is not
-  controlled by kurra.
+  controlled by kurra, and each request is redirected on its own: the
+  metadata files and the files they name can come from mirrors at different
+  revisions. Name a concrete mirror as the `upstream_url` for a repository
+  that changes often.
 - No repository index or directory listing beyond `repodata/` and package
   paths.

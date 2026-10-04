@@ -16,16 +16,46 @@ sequenceDiagram
     TS-->>CG: Principal
     CG->>RR: resolve (tenant, "rpm", "epel")
     RR-->>CG: Registry{ID, Kind:"mirror", UpstreamURL, UpstreamCredentialID}
-    CG->>CG: rpm.New(UpstreamURL), adapter built per request
-    CG->>GW: FetchMetadataLive(artifact scoped to the registry, adapter)
+    CG->>CG: rpm.NewForUpstream(UpstreamURL), adapter built per request
+    CG->>GW: FetchMetadataLiveThrottled(artifact scoped to the registry, adapter)
     GW->>Up: GET /repodata/repomd.xml (with the registry's credential)
-    Up-->>GW: repomd.xml bytes
-    GW-->>CG: bytes, relayed verbatim, no cache write
+    Up-->>GW: repomd.xml bytes (or an outage: the last good copy, marked stale)
+    GW-->>CG: bytes, relayed verbatim, no durable copy
     CG-->>Dnf: 200
 ```
 
-`repodata/repomd.xml.asc` follows the identical shape. Neither ever reaches
-`storage.Store`.
+`repodata/repomd.xml.asc`, `repodata/repomd.xml.key` and any `repodata/` file
+without a sha256 in its name follow the identical shape. None of them ever
+reaches `storage.Store`.
+
+## Mirror: a package is checked against the deny list, then served from the cache
+
+```mermaid
+sequenceDiagram
+    participant Dnf as dnf
+    participant CG as kurra
+    participant DN as reservations.Denier
+    participant GW as cache.Gateway
+    participant Up as upstream
+
+    Dnf->>CG: GET /rpm/epel/Packages/e/evil-1-1.noarch.rpm
+    CG->>DN: MirrorDenied(rpm, name from the file name)
+    DN-->>CG: not denied
+    CG->>DN: MirrorDenyFilter(rpm): is any name denied?
+    opt something is denied (set reused for 30 s)
+        CG->>GW: repomd.xml, then the primary file it names
+        GW->>Up: (cache-through for a sha256-named primary)
+        CG->>CG: stream primary: name, provides, obsoletes of each package
+        CG->>CG: locations whose names are denied
+    end
+    alt this file's location is denied
+        CG-->>Dnf: 403 (dnf aborts the transaction)
+    else
+        CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+        GW-->>CG: bytes (from storage, or fetched and stored)
+        CG-->>Dnf: 200 .rpm bytes
+    end
+```
 
 ## Mirror: checksum-named repodata and packages are cache-through
 
@@ -45,6 +75,7 @@ sequenceDiagram
         GW->>GW: resolve the registry's shared credential (fail closed)
         GW->>Up: GET /Packages/g/gpgverify-1-1.el9.noarch.rpm
         Up-->>GW: .rpm bytes
+        GW->>GW: for a sha256-named repodata file, the bytes must hash to the name
         GW->>GW: write under the registry's prefix
     end
     CG-->>Dnf: 200 .rpm bytes
