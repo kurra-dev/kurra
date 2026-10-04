@@ -56,7 +56,7 @@ test.describe("signed-in render", () => {
     const expected: Record<string, string> = {
       Mirrors: "/dashboard-new/registry/mirrors",
       Hosted: "/dashboard-new/registry/hosted",
-      Credentials: "/dashboard-new/registry/credentials",
+      "Upstream credentials": "/dashboard-new/registry/credentials",
       Members: "/dashboard/access/users",
       Tokens: "/dashboard/access/tokens",
       Permissions: "/dashboard/access/rbac",
@@ -67,18 +67,17 @@ test.describe("signed-in render", () => {
       Settings: "/dashboard/organization/settings",
       Tenants: "/dashboard/organization/tenants",
       Activity: "/dashboard-new/organization/activity",
-      "Usage & entitlements": "/dashboard/organization/usage",
+      "Usage and plan": "/dashboard/organization/usage",
     };
     for (const [label, href] of Object.entries(expected)) {
       await expect(
         nav.getByRole("link", { name: new RegExp(`^${label}`) }),
       ).toHaveAttribute("href", href);
     }
-    // Registry's own "Access" tab (the heading of the section is a button, so the link is unambiguous).
-    await expect(nav.getByRole("link", { name: /^Access/ })).toHaveAttribute(
-      "href",
-      "/dashboard/registry/access",
-    );
+    // Registry access, the page that limits who can use a mirror.
+    await expect(
+      nav.getByRole("link", { name: /^Registry access/ }),
+    ).toHaveAttribute("href", "/dashboard/registry/access");
     // Search (current page) and Activity are the router links into the new app.
     const search = nav.getByRole("link", { name: /^Search/ });
     await expect(search).toHaveAttribute("href", "/dashboard-new/packages");
@@ -95,18 +94,18 @@ test.describe("signed-in render", () => {
       "4",
     );
     await expect(nav.getByRole("link", { name: /^Hosted/ })).toContainText("1");
-    await expect(nav.getByRole("link", { name: /^Credentials/ })).toContainText(
-      "2",
-    );
+    await expect(
+      nav.getByRole("link", { name: /^Upstream credentials/ }),
+    ).toContainText("2");
     await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
       "24",
     );
     await expect(nav.getByRole("link", { name: /^Tenants/ })).toContainText(
       "3",
     );
-    // Two Quarantined overrides need review; the Blocked one does not count.
+    // Two quarantine decisions are set; the block decision does not count.
     await expect(
-      nav.getByRole("link", { name: "Governance, 2 need review" }),
+      nav.getByRole("link", { name: "Governance, 2 quarantined" }),
     ).toBeVisible();
     // Tokens spans two server pages: the total is not known from the first page, so no count is shown
     // (the cursor is never followed for a menu badge).
@@ -136,9 +135,9 @@ test.describe("gating", () => {
     await expect(nav.getByRole("link", { name: /^Governance/ })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: /^Tenants/ })).toHaveCount(0);
-    // Usage & entitlements needs no permission, so Organization is never empty.
+    // Usage and plan needs no permission, so Organization is never empty.
     await expect(
-      nav.getByRole("link", { name: "Usage & entitlements" }),
+      nav.getByRole("link", { name: "Usage and plan" }),
     ).toBeVisible();
   });
 
@@ -147,24 +146,24 @@ test.describe("gating", () => {
   }) => {
     await open(page, { entitlements: entitlementsCore });
     const nav = menu(page);
-    for (const [label, feature] of [
-      ["Governance", "Artifact governance"],
-      ["Roles", "Custom roles"],
-      ["Access", "Advanced RBAC"],
+    for (const [label, reason] of [
+      ["Governance", "Governance requires the Enterprise plan."],
+      ["Roles", "Custom roles require the Enterprise plan."],
+      ["Registry access", "Registry access requires the Enterprise plan."],
     ] as const) {
-      const link = nav.getByRole("link", { name: `${label}, locked` });
+      const link = nav.getByRole("link", {
+        name: `${label}, requires Enterprise`,
+      });
       await expect(link).toHaveAttribute("data-locked", "true");
       await expect(link.locator("svg")).toHaveCount(1); // the lock glyph
       await link.hover();
-      await expect(page.getByRole("tooltip")).toHaveText(
-        `${feature} is not included in this plan.`,
-      );
+      await expect(page.getByRole("tooltip")).toHaveText(reason);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("tooltip")).toHaveCount(0);
     }
     // Still a link to the page (which shows the locked state).
     await expect(
-      nav.getByRole("link", { name: "Governance, locked" }),
+      nav.getByRole("link", { name: "Governance, requires Enterprise" }),
     ).toHaveAttribute("href", "/dashboard-new/compliance/governance");
     // Unlocked items carry no lock.
     await expect(
@@ -177,9 +176,9 @@ test.describe("gating", () => {
     await expect(
       menu(page).getByRole("link", { name: /^Roles/ }),
     ).not.toHaveAttribute("data-locked", "true");
-    await expect(menu(page).getByRole("link", { name: /locked/ })).toHaveCount(
-      0,
-    );
+    await expect(
+      menu(page).getByRole("link", { name: /requires Enterprise/ }),
+    ).toHaveCount(0);
   });
 });
 
@@ -194,7 +193,7 @@ test.describe("network", () => {
     });
     await open(page);
     await expect(
-      menu(page).getByRole("link", { name: "Governance, 2 need review" }),
+      menu(page).getByRole("link", { name: "Governance, 2 quarantined" }),
     ).toBeVisible();
     const before = paths.filter((p) =>
       p.endsWith("/artifacts/governance"),
@@ -276,10 +275,12 @@ test.describe("scope switcher", () => {
     await open(page);
     await page
       .getByRole("button", {
-        name: "Organization Acme Corp, Tenant platform-team",
+        name: "Organization Acme Corp, tenant platform-team",
       })
       .click();
-    const pop = page.getByRole("dialog", { name: "Switch scope" });
+    const pop = page.getByRole("dialog", {
+      name: "Switch organization or tenant",
+    });
     await expect(
       pop.getByRole("listbox", { name: "Organization" }).getByRole("option"),
     ).toHaveText(["Acme Corp", "Globex"]);
@@ -354,13 +355,13 @@ test.describe("account", () => {
     expect(logout!["x-kurra-session"]).toBe("1");
   });
 
-  test("the account menu holds Profile settings, the theme item and Sign out, and no Billing or Create organization", async ({
+  test("the account menu holds Account, the theme item and Sign out, and no Billing or Create organization", async ({
     page,
   }) => {
     await open(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Profile settings" }),
+      page.getByRole("menuitem", { name: "Account", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("menuitem", { name: "Sign out" }),
@@ -373,15 +374,15 @@ test.describe("account", () => {
     ).toHaveCount(0);
   });
 
-  test("profile settings opens this app's Account page; the theme item flips and persists", async ({
+  test("the Account item opens this app's Account page; the theme item flips and persists", async ({
     page,
   }) => {
     await open(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Profile settings" }),
+      page.getByRole("menuitem", { name: "Account", exact: true }),
     ).toHaveAttribute("href", "/dashboard-new/account");
-    await page.getByRole("menuitem", { name: "Switch to dark mode" }).click();
+    await page.getByRole("menuitem", { name: "Switch to dark theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await page.evaluate(() => localStorage.getItem("kurra-theme"))).toBe(
       "dark",
@@ -456,14 +457,14 @@ test.describe("keyboard", () => {
     await expect(page.getByRole("option", { name: /react/ })).toHaveCount(0);
   });
 
-  test("? and the Help control open the shortcut sheet", async ({ page }) => {
+  test("? and the help button open the shortcut sheet", async ({ page }) => {
     await open(page);
     await page.keyboard.press("?");
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
-    await page.getByRole("button", { name: "Help" }).click();
+    await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
     await expect(sheet).toBeVisible();
   });
 
