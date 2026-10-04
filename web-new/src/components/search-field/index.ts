@@ -7,6 +7,6 @@ export type {
 export { normalizeSearchQuery, foldSearchQuery } from "./search-field.query";
 export { searchFieldVariants } from "./search-field.variants";
 export type { SearchFieldVariants } from "./search-field.variants";
-export { searchFieldMessages } from "./search-field.messages";
+export { useSearchFieldMessages } from "./search-field.messages";
 export type { SearchFieldMessages } from "./search-field.messages";
 export type SearchFieldVariant = "section" | "filter";
