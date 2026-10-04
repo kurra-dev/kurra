@@ -50,7 +50,7 @@ import {
   PurgeRegistryDialog,
   RemoveRegistryDialog,
 } from "../registry-common/lifecycle-dialogs";
-import { registryCommonMessages as common } from "../registry-common/registry-common.messages";
+import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { PERM, clientUrl } from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
@@ -92,6 +92,7 @@ const STATE_OPTIONS: FilterOption[] = (
  * ./README.md.
  */
 export function Hosted({ search, onSearchChange }: HostedProps) {
+  const common = useRegistryCommonMessages();
   const { me } = useAuth();
   const toast = useToast();
   const announce = useAnnounce();

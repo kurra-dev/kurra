@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { CHOICES, choiceById, choiceIdOf } from "./choices";
 import {
@@ -138,10 +139,29 @@ describe("lifecycle", () => {
     expect(
       credentialLabel({ ...c, scheme: "bearer", username: undefined }),
     ).toBe("ci (Bearer)");
+    expect(credentialLabel({ ...c, scheme: "raw", username: undefined })).toBe(
+      "ci (Raw)",
+    );
   });
 });
 
+// The copy in these helpers resolves against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
+
 describe("settings", () => {
+  it("says on the fetch mode that Direct skips scanning and policy", () => {
+    const [mode] = settingFields("docker", "mirror", {});
+    if (mode?.type !== "select") throw new Error("expected a select");
+    expect(mode.label).toBe("Fetch mode");
+    expect(mode.options.map((o) => o.label)).toEqual([
+      "Cache first (default)",
+      "Direct (skips scanning and policy)",
+    ]);
+    expect(mode.help).toMatch(/skips scanning and policy/);
+  });
+
   it("offers per-ecosystem fields by kind", () => {
     const keys = (eco: string, kind: "mirror" | "hosted", s = {}) =>
       settingFields(eco, kind, s).map((f) => f.key);

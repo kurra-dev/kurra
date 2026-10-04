@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { HOSTABLE, snippetTabs } from "./snippets";
 import { reg } from "./registries-stub";
+
+// The tab names resolve against the active locale.
+beforeAll(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 const origin = "https://k.test";
 const ctx = (over: Parameters<typeof reg>[0]) => ({

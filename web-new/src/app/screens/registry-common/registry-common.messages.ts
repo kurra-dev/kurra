@@ -1,87 +1,186 @@
-import { formatNumber } from "@/lib/i18n";
+import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
+import { plural } from "@lingui/core/macro";
 
-// Copy shared by Registry > Mirrors and Registry > Hosted. `noun` is "mirror" or "hosted registry". No literal text lives in
-// the components.
+// Copy shared by Registry > Mirrors and Registry > Hosted. `noun` is "mirror" or "hosted registry".
 export type Noun = "mirror" | "hosted registry";
 
-const plural = (n: number, one: string, many: string) =>
-  `${formatNumber(n)} ${n === 1 ? one : many}`;
+export function useRegistryCommonMessages() {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      /** Fallback reason when an error carries nothing readable. */
+      reasonFallback: t({
+        id: "registry-common.reason-fallback",
+        message: "Something went wrong. Try again.",
+        comment:
+          "Closing sentence of a failure message when the cause is unknown.",
+      }),
+      scope: (tenant: string) =>
+        t({
+          id: "registry-common.scope",
+          message: `Tenant ${tenant}`,
+          comment:
+            "Chip in a dialog header that names the tenant the registry belongs to. The placeholder is the tenant name.",
+        }),
 
-export const registryCommonMessages = {
-  reasonFallback: "Try again.",
-  scope: (tenant: string) => `Tenant ${tenant}`,
-  needsAdmin: "Requires registries:admin",
-  needsHardDelete: "Requires registries:hard_delete",
-  needsRead: "Requires upstreams:read",
-  retentionDays: (n: number) => plural(n, "day", "days"),
+      // Remove (kept until retention ends, can be restored).
+      removeTitle: (name: string) =>
+        t({
+          id: "registry-common.remove-title",
+          message: `Remove ${name}?`,
+          comment:
+            "Heading of the dialog that removes a registry. The placeholder is the registry name.",
+        }),
+      removeConsequenceRestore: (days: number) =>
+        t({
+          id: "registry-common.remove-consequence-restore",
+          message: plural(days, {
+            one: "You can restore it for # day. After that, kurra purges its stored content permanently.",
+            other:
+              "You can restore it for # days. After that, kurra purges its stored content permanently.",
+          }),
+          comment:
+            "Consequence line in the remove dialog. The number is the registry’s retention period in days.",
+        }),
+      removeConsequenceSlug: (slug: string) =>
+        t({
+          id: "registry-common.remove-consequence-slug",
+          message: `The slug ${slug} stays taken. kurra never reuses a slug, even after a purge.`,
+          comment:
+            "Consequence line in the remove dialog. A slug is the short name in a registry’s address.",
+        }),
+      removeClientImpact: (url: string) =>
+        t({
+          id: "registry-common.remove-client-impact",
+          message: `Requests to ${url} fail until you restore it.`,
+          comment:
+            "Consequence line in the remove dialog. The placeholder is the address clients use.",
+        }),
+      removeConfirm: (noun: Noun) =>
+        noun === "mirror"
+          ? t({
+              id: "registry-common.remove-confirm-mirror",
+              message: "Remove mirror",
+              comment:
+                "Button that confirms removing a mirror. Verb and object.",
+            })
+          : t({
+              id: "registry-common.remove-confirm-hosted",
+              message: "Remove hosted registry",
+              comment:
+                "Button that confirms removing a hosted registry. Verb and object.",
+            }),
+      removeFailed: (name: string, reason: string) =>
+        t({
+          id: "registry-common.remove-failed",
+          message: `Couldn’t remove ${name}. ${reason}`,
+          comment:
+            "Error in the remove dialog. The first placeholder is the registry name, the second a sentence that says why and what to do.",
+        }),
+      removed: (name: string, days: number) =>
+        `${t({
+          id: "registry-common.removed",
+          message: `Removed ${name}.`,
+          comment:
+            "First sentence of the notification after a registry is removed. The placeholder is the registry name. A second sentence about restoring follows it.",
+        })} ${t({
+          id: "registry-common.removed-restore-window",
+          message: plural(days, {
+            one: "You can restore it for # day.",
+            other: "You can restore it for # days.",
+          }),
+          comment:
+            "Second sentence of the notification after a registry is removed. The number is the registry’s retention period in days.",
+        })}`,
 
-  // Lifecycle state.
-  stateActive: "Active",
-  stateRemoved: "Removed",
-  statePurged: "Purged",
-  removedUntil: "Restorable until",
-  retentionEnded: "Retention ended: awaiting purge",
-  purgePending: "Purged: content delete unfinished",
-  statusAttention: (state: string, warning: string) => `${state}. ${warning}`,
-  statusRemovedDetail: (days: number) =>
-    `Removed. ${plural(days, "day", "days")} left to restore.`,
-  statusExpiredDetail:
-    "Removed. The retention period has ended and the content is due to be purged.",
-  statusPurgedDetail: "Purged. The content is gone and cannot be restored.",
+      // Restore.
+      restored: (name: string) =>
+        t({
+          id: "registry-common.restored",
+          message: `Restored ${name}`,
+          comment: "Notification after a removed registry is restored.",
+        }),
+      restoreFailed: (name: string, reason: string) =>
+        t({
+          id: "registry-common.restore-failed",
+          message: `Couldn’t restore ${name}. ${reason}`,
+          comment:
+            "Notification when a restore fails. The first placeholder is the registry name, the second a sentence that says why.",
+        }),
+      restoreExpired: t({
+        id: "registry-common.restore-expired",
+        message: "Retention has ended, so this registry can’t be restored.",
+        comment:
+          "Reason a restore fails when the retention period of a removed registry is over.",
+      }),
 
-  // Remove (soft delete).
-  removeAction: (noun: Noun) => `Remove ${noun}`,
-  removeTitle: (name: string) => `Remove ${name}?`,
-  removeEffectBefore: (noun: Noun) => `This removes the ${noun} `,
-  removeEffectAfter: ". It stops serving at once.",
-  removeConsequenceRestore: (days: number) =>
-    `You can restore it for ${plural(days, "day", "days")} from now. After that its stored content is purged for good.`,
-  removeConsequenceSlug: (slug: string) =>
-    `The slug ${slug} stays taken: slugs are never reused, even after a purge.`,
-  removeClientImpact: (url: string) =>
-    `Requests to ${url} fail until it is restored.`,
-  removeConfirm: (noun: Noun) => `Remove ${noun}`,
-  removeFailed: (name: string, reason: string) =>
-    `Couldn't remove ${name}. ${reason}`,
-  removed: (name: string, days: number) =>
-    `Removed ${name}. Restorable for ${plural(days, "day", "days")}.`,
+      // Purge (permanent).
+      purgeTitle: (name: string) =>
+        t({
+          id: "registry-common.purge-title",
+          message: `Purge ${name}?`,
+          comment:
+            "Heading of the dialog that permanently deletes a registry’s stored content. The placeholder is the registry name.",
+        }),
+      purgeConsequenceSlug: (slug: string) =>
+        t({
+          id: "registry-common.purge-consequence-slug",
+          message: `The registry stays listed as purged, and the slug ${slug} stays taken.`,
+          comment:
+            "Consequence line in the purge dialog. A slug is the short name in a registry’s address.",
+        }),
+      purgeConsequenceHosted: t({
+        id: "registry-common.purge-consequence-hosted",
+        message:
+          "Every package published to it is deleted. Its names stay on the previously published names, so mirrors keep refusing them until you release them.",
+        comment:
+          "Consequence line in the purge dialog for a hosted registry. Previously published names guard against dependency confusion.",
+      }),
+      purgeConsequenceMirror: t({
+        id: "registry-common.purge-consequence-mirror",
+        message: "Every package cached from the upstream is deleted.",
+        comment:
+          "Consequence line in the purge dialog for a mirror. The upstream is the external registry the mirror fetches from.",
+      }),
+      purgeClientImpact: (url: string) =>
+        t({
+          id: "registry-common.purge-client-impact",
+          message: `${url} no longer serves anything.`,
+          comment:
+            "Consequence line in the purge dialog. The placeholder is the address clients use.",
+        }),
+      purgeConfirm: t({
+        id: "registry-common.purge-confirm",
+        message: "Purge content",
+        comment:
+          "Button that confirms permanently deleting a registry’s stored content. Verb and object.",
+      }),
+      purgeFailed: (name: string, reason: string) =>
+        t({
+          id: "registry-common.purge-failed",
+          message: `Couldn’t purge ${name}. ${reason}`,
+          comment:
+            "Error in the purge dialog. The first placeholder is the registry name, the second a sentence that says why.",
+        }),
+      purged: (name: string) =>
+        t({
+          id: "registry-common.purged",
+          message: `Purged ${name}`,
+          comment: "Notification after a registry’s content is purged.",
+        }),
+      purgeNotSupported: t({
+        id: "registry-common.purge-not-supported",
+        message:
+          "The storage behind this deployment can’t delete a registry’s content, so nothing was purged.",
+        comment:
+          "Reason a purge fails when the storage backend has no delete support.",
+      }),
+    }),
+    [t],
+  );
+}
 
-  // Restore.
-  restoreAction: "Restore",
-  restoreNow: (name: string) => `Restore ${name}`,
-  restored: (name: string) => `Restored ${name}`,
-  restoreFailed: (name: string, reason: string) =>
-    `Couldn't restore ${name}. ${reason}`,
-  restoreExpired: "The retention period has ended, so it can't be restored.",
-  restoreUnavailable: "Its retention period has ended.",
-
-  // Purge (hard delete).
-  purgeAction: "Purge content",
-  purgeTitle: (name: string) => `Purge ${name}?`,
-  purgeEffectBefore: "This permanently deletes everything stored for ",
-  purgeEffectAfter: ". It cannot be undone and it cannot be restored.",
-  purgeConsequenceSlug: (slug: string) =>
-    `The slug ${slug} stays taken. The registry row is kept as a purged record.`,
-  purgeConsequenceHosted:
-    "Every package published to it is deleted. Its names stay in the ever-hosted list, so mirrors keep refusing them until you release them.",
-  purgeConsequenceMirror:
-    "Everything cached from the upstream is deleted. Nothing is lost that the upstream still serves.",
-  purgeClientImpact: (url: string) => `${url} no longer serves anything.`,
-  purgeConfirm: "Purge content",
-  purgeFailed: (name: string, reason: string) =>
-    `Couldn't purge ${name}. ${reason}`,
-  purged: (name: string) => `Purged ${name}`,
-  purgeNotSupported:
-    "This deployment's storage can't delete a registry's content by prefix.",
-
-  // Copy.
-  copyFailed: "Couldn't copy. Select the text and copy it by hand.",
-  copiedAddress: "Copied the address",
-
-  // Retention.
-  retentionLabel: "Retention",
-  retentionUnit: "days",
-  retentionHelp: (noun: Noun) =>
-    `How long a removed ${noun} stays restorable, from 1 to 3650 days. After that its content is purged. Default 30.`,
-  retentionInvalid: "Enter a whole number of days from 1 to 3650.",
-} as const;
+export type RegistryCommonMessages = ReturnType<
+  typeof useRegistryCommonMessages
+>;
