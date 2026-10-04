@@ -11,10 +11,11 @@ import {
 import { Field, FieldLabel } from "@/components/field";
 import { mockMatchMedia } from "@/test/match-media";
 import { mockResizeObserver } from "@/test/resize-observer";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { DateTimePicker, type DateTimePickerProps } from "./index";
-import { datetimePickerMessages } from "./datetime-picker.messages";
+import { useDatetimePickerMessages } from "./datetime-picker.messages";
 import {
   fmtDateTime,
   instantProblem,
@@ -285,7 +286,7 @@ describe("V5 DTP-02 parse on blur, text kept, expected format stated", () => {
       target: "single",
       text: "2026-13-40",
       reason: "format",
-      message: "Enter a date as YYYY-MM-DD HH:mm.",
+      message: "Enter a date in the format YYYY-MM-DD HH:mm.",
     });
   });
   it("clearing the text reports null", async () => {
@@ -328,8 +329,8 @@ describe("V6 DTP-04 range presets", () => {
     await view.user.click(
       await screen.findByRole("button", { name: "Custom" }),
     );
-    await view.user.click(day("1 September 2026"));
-    await view.user.click(day("3 September 2026"));
+    await view.user.click(day("September 1, 2026"));
+    await view.user.click(day("September 3, 2026"));
     expect(onValueChange).not.toHaveBeenCalled();
     await view.user.click(screen.getByRole("button", { name: "Apply" }));
     expect(onValueChange).toHaveBeenCalledTimes(1);
@@ -346,7 +347,7 @@ describe("V6 DTP-04 range presets", () => {
       .getAllByRole("button")
       .map((b) => b.textContent);
     expect(names).toEqual([
-      "Last 1 hour",
+      "Last hour",
       "Last 24 hours",
       "Last 7 days",
       "Last 30 days",
@@ -379,7 +380,7 @@ describe("V7 DTP-05 range validation states the limit", () => {
     const view = await openRange({ onInvalidInput });
     await typeRange(view.user, "2026-09-25 00:00", "2026-09-24 00:00");
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "End must be after start. Try 2026-09-26 00:00 UTC.",
+      "The end must be after the start. For example, 2026-09-26 00:00 UTC.",
     );
     expect(onInvalidInput).toHaveBeenLastCalledWith(
       expect.objectContaining({ target: "end", reason: "order" }),
@@ -390,14 +391,14 @@ describe("V7 DTP-05 range validation states the limit", () => {
     const view = await openRange();
     await typeRange(view.user, "2026-09-28 00:00", "2026-10-01 00:00");
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "End can't be in the future. Try 2026-09-29 14:30 UTC.",
+      "The end can’t be in the future. For example, 2026-09-29 14:30 UTC.",
     );
   });
   it("span over maxRangeDays", async () => {
     const view = await openRange({ maxRangeDays: 90 });
     await typeRange(view.user, "2026-05-01 00:00", "2026-09-01 00:00");
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "Range can't exceed 90 days.",
+      "The range can’t be longer than 90 days.",
     );
   });
   it("a valid range commits", async () => {
@@ -430,8 +431,8 @@ describe("V9 DTP-08 day names and blocked days", () => {
   it("names each day with the full date; blocked days keep aria-disabled, stay focusable and do nothing", async () => {
     const onValueChange = vi.fn();
     const view = await openRange({ onValueChange });
-    expect(day("29 September 2026")).toHaveAttribute("aria-current", "date");
-    const blocked = day("30 September 2026");
+    expect(day("September 29, 2026")).toHaveAttribute("aria-current", "date");
+    const blocked = day("September 30, 2026");
     expect(blocked).toHaveAttribute("aria-disabled", "true");
     expect(blocked).not.toBeDisabled();
     await view.user.click(blocked);
@@ -444,8 +445,8 @@ describe("V9 DTP-08 day names and blocked days", () => {
   });
   it("single with allow future blocks the past", async () => {
     await openSingle({ allow: "future" });
-    expect(day("28 September 2026")).toHaveAttribute("aria-disabled", "true");
-    expect(day("30 September 2026")).not.toHaveAttribute("aria-disabled");
+    expect(day("September 28, 2026")).toHaveAttribute("aria-disabled", "true");
+    expect(day("September 30, 2026")).not.toHaveAttribute("aria-disabled");
   });
   it("axe: closed, open single, open range, invalid, unavailable", async () => {
     const closed = renderWithProviders(
@@ -472,30 +473,30 @@ describe("V9 DTP-08 day names and blocked days", () => {
 describe("V10 DTP-07 keyboard map", () => {
   it("focus opens on today, then arrows, Home, End, PageUp, PageDown, Shift+PageUp, Shift+PageDown, Enter", async () => {
     const view = await openSingle();
-    await waitFor(() => expect(focusedName()).toBe("29 September 2026"));
+    await waitFor(() => expect(focusedName()).toBe("September 29, 2026"));
     await view.user.keyboard("{ArrowLeft}");
-    expect(focusedName()).toBe("28 September 2026");
+    expect(focusedName()).toBe("September 28, 2026");
     await view.user.keyboard("{ArrowRight}");
-    expect(focusedName()).toBe("29 September 2026");
+    expect(focusedName()).toBe("September 29, 2026");
     await view.user.keyboard("{ArrowUp}");
-    expect(focusedName()).toBe("22 September 2026");
+    expect(focusedName()).toBe("September 22, 2026");
     await view.user.keyboard("{ArrowDown}");
-    expect(focusedName()).toBe("29 September 2026");
+    expect(focusedName()).toBe("September 29, 2026");
     await view.user.keyboard("{Home}");
-    expect(focusedName()).toBe("28 September 2026");
+    expect(focusedName()).toBe("September 28, 2026");
     await view.user.keyboard("{End}");
-    expect(focusedName()).toBe("4 October 2026");
+    expect(focusedName()).toBe("October 4, 2026");
     await view.user.keyboard("{PageUp}");
-    await waitFor(() => expect(focusedName()).toBe("4 September 2026"));
+    await waitFor(() => expect(focusedName()).toBe("September 4, 2026"));
     expect(heading()).toBe("September 2026");
     await view.user.keyboard("{PageDown}");
-    await waitFor(() => expect(focusedName()).toBe("4 October 2026"));
+    await waitFor(() => expect(focusedName()).toBe("October 4, 2026"));
     await view.user.keyboard("{Shift>}{PageUp}{/Shift}");
-    await waitFor(() => expect(focusedName()).toBe("4 October 2025"));
+    await waitFor(() => expect(focusedName()).toBe("October 4, 2025"));
     await view.user.keyboard("{Shift>}{PageDown}{/Shift}");
-    await waitFor(() => expect(focusedName()).toBe("4 October 2026"));
+    await waitFor(() => expect(focusedName()).toBe("October 4, 2026"));
     await view.user.keyboard("{Enter}");
-    expect(day("4 October 2026").closest("td")).toHaveAttribute(
+    expect(day("October 4, 2026").closest("td")).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -503,7 +504,7 @@ describe("V10 DTP-07 keyboard map", () => {
   it("Escape closes, discards the draft and returns focus to the field", async () => {
     const onValueChange = vi.fn();
     const view = await openSingle({ onValueChange });
-    await waitFor(() => expect(focusedName()).toBe("29 September 2026"));
+    await waitFor(() => expect(focusedName()).toBe("September 29, 2026"));
     await view.user.keyboard("{Enter}");
     await view.user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -515,11 +516,11 @@ describe("V10 DTP-07 keyboard map", () => {
 describe("V11 DTP-07 Shift+Arrow is disabled", () => {
   it("leaves the focused date and the month unchanged", async () => {
     const view = await openSingle();
-    await waitFor(() => expect(focusedName()).toBe("29 September 2026"));
+    await waitFor(() => expect(focusedName()).toBe("September 29, 2026"));
     const before = heading();
     for (const key of ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]) {
       await view.user.keyboard(`{Shift>}{${key}}{/Shift}`);
-      expect(focusedName()).toBe("29 September 2026");
+      expect(focusedName()).toBe("September 29, 2026");
       expect(heading()).toBe(before);
     }
   });
@@ -564,7 +565,7 @@ describe("V13 DTP-11 no seconds, no AM or PM, one minute step", () => {
   it("Apply commits the day and the time; date granularity hides the time", async () => {
     const onValueChange = vi.fn();
     const view = await openSingle({ onValueChange });
-    await view.user.click(day("1 October 2026"));
+    await view.user.click(day("October 1, 2026"));
     const time = within(dialog()).getByRole("textbox", { name: "Time" });
     await view.user.clear(time);
     await view.user.type(time, "08:15");
@@ -606,7 +607,7 @@ describe("V14 DTP-10 expiry presets and the relative hint", () => {
     expect(onInvalidInput).toHaveBeenCalledWith(
       expect.objectContaining({
         reason: "past",
-        message: "Choose a time after now. Try 2026-09-30 14:30 UTC.",
+        message: "Choose a time after now. For example, 2026-09-30 14:30 UTC.",
       }),
     );
   });
@@ -784,19 +785,54 @@ describe("V19 CC-36 CC-45 messages, field integration, no console.error", () => 
   });
   it("logs no console.error over a full open, pick, apply cycle", async () => {
     const view = await openSingle();
-    await view.user.click(day("1 October 2026"));
+    await view.user.click(day("October 1, 2026"));
     await view.user.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(errors).not.toHaveBeenCalled();
   });
   it("default messages carry the contract copy", () => {
-    const m = datetimePickerMessages;
+    let m!: ReturnType<typeof useDatetimePickerMessages>;
+    function Probe() {
+      m = useDatetimePickerMessages();
+      return null;
+    }
+    renderWithProviders(<Probe />);
     expect(m.presetLabel("last-24h")).toBe("Last 24 hours");
     expect(m.presetLabel("in-30d")).toBe("In 30 days");
-    expect(m.dayLabel("2026-09-29")).toBe("29 September 2026");
+    expect(m.dayLabel("2026-09-29")).toBe("September 29, 2026");
     expect(m.monthHeading("2026-09")).toBe("September 2026");
-    expect(m.endInFuture("x")).toBe("End can't be in the future. Try x UTC.");
+    expect(m.endInFuture("x", "UTC")).toBe(
+      "The end can’t be in the future. For example, x UTC.",
+    );
+    expect(m.beyondRetention(1)).toBe("The range can’t be longer than 1 day.");
     expect(fmtDateTime(NOW.getTime())).toBe("2026-09-29 14:30");
+  });
+
+  it("every word and accessible name comes from the catalog", async () => {
+    const { container, user } = renderWithProviders(
+      range({ timeZones: ["utc", "local", "Pacific/Auckland"] }),
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("button", { name: /Period/ });
+    await user.click(screen.getByRole("button", { name: /Period/ }));
+    await screen.findByRole("dialog");
+    expect(
+      untranslatedText(document.body, {
+        // Fixture labels; dates and month headings come from the locale formatter (not the catalog);
+        // the weekday headings are drawn by the calendar library in English.
+        allow: [
+          "Period",
+          /^Period: /,
+          /^[A-Za-z]+ \d{4}$/,
+          /^[A-Za-z]+ \d{1,2}, \d{4}$/,
+          /^(Mo|Tu|We|Th|Fr|Sa|Su)$/,
+          /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/,
+          "Pacific/Auckland",
+          /^Local \(/,
+        ],
+      }),
+    ).toEqual([]);
+    void container;
   });
 });
 
@@ -821,7 +857,7 @@ describe("Cancel discards the draft", () => {
   it("Cancel closes without a change", async () => {
     const onValueChange = vi.fn();
     const view = await openSingle({ onValueChange });
-    await view.user.click(day("1 October 2026"));
+    await view.user.click(day("October 1, 2026"));
     await view.user.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onValueChange).not.toHaveBeenCalled();
@@ -876,7 +912,7 @@ describe("CC-20 data-* mirrors and CC-27 attributes", () => {
   it("range: Escape returns focus to the trigger", async () => {
     const view = await openRange();
     // Focus opens on the first selected day of the default Last 24 hours.
-    await waitFor(() => expect(focusedName()).toBe("28 September 2026"));
+    await waitFor(() => expect(focusedName()).toBe("September 28, 2026"));
     await view.user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() =>
@@ -919,9 +955,9 @@ describe("DTP-05 min and max", () => {
       min: "2026-10-10T00:00:00.000Z",
       max: "2026-10-20T00:00:00.000Z",
     });
-    expect(day("9 October 2026")).toHaveAttribute("aria-disabled", "true");
-    expect(day("10 October 2026")).not.toHaveAttribute("aria-disabled");
-    expect(day("21 October 2026")).toHaveAttribute("aria-disabled", "true");
+    expect(day("October 9, 2026")).toHaveAttribute("aria-disabled", "true");
+    expect(day("October 10, 2026")).not.toHaveAttribute("aria-disabled");
+    expect(day("October 21, 2026")).toHaveAttribute("aria-disabled", "true");
   });
 });
 
@@ -929,8 +965,8 @@ describe("Range selection in the grid", () => {
   it("picks a start, then an end, and swaps a backwards pick", async () => {
     const onValueChange = vi.fn();
     const view = await openRange({ onValueChange });
-    await view.user.click(day("10 September 2026"));
-    await view.user.click(day("5 September 2026"));
+    await view.user.click(day("September 10, 2026"));
+    await view.user.click(day("September 5, 2026"));
     expect(within(dialog()).getByLabelText("Start")).toHaveValue(
       "2026-09-05 00:00",
     );
@@ -946,8 +982,8 @@ describe("Range selection in the grid", () => {
   it("holds a picked end on today to now when only the past is allowed", async () => {
     const onValueChange = vi.fn();
     const view = await openRange({ onValueChange });
-    await view.user.click(day("28 September 2026"));
-    await view.user.click(day("29 September 2026"));
+    await view.user.click(day("September 28, 2026"));
+    await view.user.click(day("September 29, 2026"));
     await view.user.click(screen.getByRole("button", { name: "Apply" }));
     expect(onValueChange).toHaveBeenCalledWith({
       from: "2026-09-28T00:00:00.000Z",
@@ -968,7 +1004,7 @@ describe("Range selection in the grid", () => {
     await view.user.paste("2026-07-04 10:00");
     await view.user.tab();
     await waitFor(() => expect(heading()).toBe("July 2026"));
-    expect(day("4 July 2026").closest("td")).toHaveAttribute(
+    expect(day("July 4, 2026").closest("td")).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -990,7 +1026,7 @@ describe("Range selection in the grid", () => {
       }),
     );
     expect(within(dialog()).getByRole("alert")).toHaveTextContent(
-      "Enter a date as YYYY-MM-DD HH:mm.",
+      "Enter a date in the format YYYY-MM-DD HH:mm.",
     );
   });
 });
@@ -1097,7 +1133,9 @@ describe("time zones (additive API: timeZone, defaultTimeZone, onTimeZoneChange,
     );
     expect(onValueChange).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(document.body.textContent).toContain(`Time zone ${AKL}`),
+      expect(document.body.textContent).toContain(
+        `Time zone changed to ${AKL}`,
+      ),
     );
     await view.user.click(screen.getByRole("button", { name: "Apply" }));
     expect(onValueChange).toHaveBeenLastCalledWith(RANGE);
@@ -1144,11 +1182,11 @@ describe("time zones (additive API: timeZone, defaultTimeZone, onTimeZoneChange,
   it("blocks the day after now in the zone's wall clock, not in UTC", async () => {
     // 14:30Z on 2026-09-29 is already 2026-09-30 03:30 in Auckland: the 30th is today there.
     await openRange({ defaultValue: RANGE, timeZone: AKL });
-    expect(day("30 September 2026")).not.toHaveAttribute(
+    expect(day("September 30, 2026")).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
-    expect(day("1 October 2026")).toHaveAttribute("aria-disabled", "true");
+    expect(day("October 1, 2026")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("has no axe violations with the zone control open", async () => {

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import {
-  datetimePickerMessages,
+  useDatetimePickerMessages,
   FORMAT_HINT,
   FORMAT_HINT_DATE,
 } from "./datetime-picker.messages";
@@ -44,9 +44,10 @@ export function useShared(
     maxRangeDays,
     granularity,
   } = props;
+  const defaults = useDatetimePickerMessages();
   const messages = useMemo<DateTimePickerMessages>(
-    () => ({ ...datetimePickerMessages, ...overrides }),
-    [overrides],
+    () => ({ ...defaults, ...overrides }),
+    [defaults, overrides],
   );
   const dateOnly = granularity === "date";
   // Limits are in the zone's wall clock, like every other value the calendar sees.
@@ -75,8 +76,7 @@ export function problemMessage(
   startMs?: number,
   zoneLabel = "UTC",
 ): string {
-  const text = problemText(reason, m, l, dateOnly, startMs);
-  return zoneLabel === "UTC" ? text : text.replace(/ UTC\./, ` ${zoneLabel}.`);
+  return problemText(reason, m, l, dateOnly, startMs, zoneLabel);
 }
 
 function problemText(
@@ -84,7 +84,8 @@ function problemText(
   m: DateTimePickerMessages,
   l: Limits,
   dateOnly: boolean,
-  startMs?: number,
+  startMs: number | undefined,
+  zone: string,
 ): string {
   const now = floorMinute(l.nowMs);
   switch (reason) {
@@ -96,17 +97,20 @@ function problemText(
         start + DAY,
         l.allow === "past" ? now : start + DAY,
       );
-      return m.endBeforeStart(fmtDateTime(Math.max(example, start + 60_000)));
+      return m.endBeforeStart(
+        fmtDateTime(Math.max(example, start + 60_000)),
+        zone,
+      );
     }
     case "future":
-      return m.endInFuture(fmtDateTime(now));
+      return m.endInFuture(fmtDateTime(now), zone);
     case "past":
-      return m.notInFuture(fmtDateTime(now + DAY));
+      return m.notInFuture(fmtDateTime(now + DAY), zone);
     case "retention":
       return m.beyondRetention(l.maxRangeDays ?? 0);
     case "min":
-      return m.beforeMin(fmtDateTime(l.min ?? 0));
+      return m.beforeMin(fmtDateTime(l.min ?? 0), zone);
     case "max":
-      return m.afterMax(fmtDateTime(l.max ?? 0));
+      return m.afterMax(fmtDateTime(l.max ?? 0), zone);
   }
 }

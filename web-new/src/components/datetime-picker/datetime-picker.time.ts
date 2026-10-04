@@ -1,3 +1,5 @@
+import { dateTimeFormat } from "@/lib/i18n";
+
 import type {
   DateTimeInvalid,
   DateTimePresetId,
@@ -27,12 +29,12 @@ export function fmtTime(ms: number): string {
 export const fmtDateTime = (ms: number) => `${fmtDate(ms)} ${fmtTime(ms)}`;
 /** MM-DD in UTC. */
 export const fmtMonthDay = (ms: number) => fmtDate(ms).slice(5);
-const shortDay = new Intl.DateTimeFormat("en-US", {
+const shortDay = dateTimeFormat({
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
-export const fmtShortDay = (ms: number) => shortDay.format(new Date(ms));
+export const fmtShortDay = (ms: number) => shortDay.format(ms);
 
 /** Parses an ISO instant; null when absent or not a real instant. */
 export function readIso(iso: UtcTimestamp | null | undefined): number | null {
