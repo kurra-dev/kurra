@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- test probe, not a module of the app */
+/* eslint-disable lingui/no-unlocalized-strings -- browser-test probe with sample content, not product copy */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
