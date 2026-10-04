@@ -13,6 +13,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import {
@@ -24,7 +25,6 @@ import {
 import {
   COMMAND_PALETTE_SHORTCUTS,
   CommandPalette,
-  commandPaletteMessages,
   groupCommandResults,
   type CommandAction,
   type CommandDestination,
@@ -486,7 +486,7 @@ describe("command-palette", () => {
       '[data-slot="command-palette-empty"]',
     )!;
     expect(empty).toHaveTextContent(
-      "No results for lodashh. Try a package name, or go to Search.",
+      "No results for lodashh. Try a different term.",
     );
     // The search row is an option, so the popup stays a listbox.
     expect(screen.getByRole("listbox")).toBeInTheDocument();
@@ -528,7 +528,7 @@ describe("command-palette", () => {
       return el!;
     });
     expect(alert).toHaveTextContent(
-      "Package search is unavailable. Go to and Actions still work.",
+      "Couldn’t search packages. You can still go to pages and run actions.",
     );
     expect(option(/Upstreams/)).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Go to" })).toBeInTheDocument();
@@ -701,7 +701,7 @@ describe("command-palette", () => {
         goToLabel: "Gehe zu",
         placeholder: "Suchen",
         resultCount: (n) => `${n} Treffer`,
-        noResults: (q) => `Nichts fuer ${q}`,
+        noResults: (q) => `Nichts fuer ${q}.`,
         noResultsHint: "Anderer Begriff.",
       },
     });
@@ -715,7 +715,46 @@ describe("command-palette", () => {
     expect(
       document.querySelector('[data-slot="command-palette-empty"]'),
     ).toHaveTextContent("Nichts fuer zzzz. Anderer Begriff.");
-    expect(commandPaletteMessages.dialogLabel).toBe("Command palette");
+  });
+
+  it("V17 CC-36 [unit] every word and accessible name comes from the catalog, in the list, the empty state and the error", async () => {
+    const { container, user } = renderWithProviders(
+      <CommandPalette
+        defaultOpen
+        tenant="platform-team"
+        destinations={destinations}
+        recent={recent}
+        actions={actions}
+        searchPackages={() => Promise.reject(new Error("down"))}
+        searchPageHref={(q) => `/search?q=${q}`}
+        onSelect={() => {}}
+      />,
+      { locale: "en-XA" },
+    );
+    await screen.findByRole("combobox");
+    // Fixture data only: destination, action and recent labels come from the caller.
+    // The key names are the Kbd component's own copy, and the alert prefix is the InlineAlert's.
+    const allow = [
+      "Error:",
+      "Up",
+      "Down",
+      "Enter",
+      ...[...destinations, ...recent, ...actions].flatMap((item) => [
+        item.label,
+        item.context ?? "",
+        "unavailable" in item ? (item.unavailable?.reason ?? "") : "",
+      ]),
+    ];
+    const check = () => untranslatedText(document.body, { allow });
+    expect(check()).toEqual([]);
+    await user.type(screen.getByRole("combobox"), "zzzz");
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="command-palette-empty"]'),
+      ).not.toBeNull(),
+    );
+    expect(check()).toEqual([]);
+    expect(container).toBeDefined();
   });
 
   it("V18 CC-45 [axe] jest-axe in empty, typing, unavailable, loading, error and no-results states; controlled and uncontrolled parity", async () => {

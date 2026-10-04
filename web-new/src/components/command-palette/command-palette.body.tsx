@@ -265,7 +265,7 @@ function NoResults({
     </div>
   );
 }
-const SENTENCE = ". ";
+const SENTENCE = " ";
 
 function Footer({
   tenant,
