@@ -80,6 +80,41 @@ export interface UpstreamCredential {
   username?: string;
   created_at: string;
   updated_at: string;
+  /**
+   * The fields below come from newer servers and are absent on older ones (feature-detect by presence, never by version).
+   * When the secret was last set; a rename does not move it.
+   */
+  secret_rotated_at?: string;
+  /** When a real upstream fetch last applied it (to the minute); absent until the first use. */
+  last_used_at?: string;
+  /** Every registry referencing it, in any state (removed and purged ones still block a delete). */
+  registries?: CredentialRegistryRef[];
+  /** How many of `registries` are active. */
+  used_by_count?: number;
+}
+
+/** A registry that references a credential: its id and lifecycle state, nothing more. */
+export interface CredentialRegistryRef {
+  id: string;
+  state: RegistryState;
+}
+
+/** The page metadata of GET .../upstream-credentials. `total` (the filtered count) only exists on newer servers. */
+export interface CredentialListMeta {
+  has_more?: boolean;
+  next_cursor?: string;
+  total?: number;
+}
+
+/** The result of POST .../upstream-credentials/{id}/verify: always a 200, `ok` says whether the upstream accepted it. */
+export interface VerifyCredentialResult {
+  ok: boolean;
+  /** The upstream's HTTP status; absent when it was not reached. */
+  status?: number;
+  reachable: boolean;
+  /** A fixed sentence from the server: never the secret, the URL or a raw network error. */
+  message: string;
+  checked_at: string;
 }
 
 /** The body of POST .../upstream-credentials. `secret` is write-only. */

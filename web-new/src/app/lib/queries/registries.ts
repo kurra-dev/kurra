@@ -1,7 +1,10 @@
 // Registries queries, shared by Registry > Mirrors and Registry > Hosted. One endpoint covers every ecosystem and both
 // kinds (internal/api/registries.go): the list is filtered by `kind` and `state` on the server and read to the last page
 // (200 a page, a bounded number of pages) so nothing past the default page of 50 is hidden.
+import { useEffect } from "react";
 import {
+  keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
@@ -11,6 +14,7 @@ import {
 import { APIError, request } from "../api";
 import type {
   CreateRegistryInput,
+  CredentialListMeta,
   Registry,
   RegistryKind,
   RegistryState,
@@ -18,6 +22,7 @@ import type {
   UpdateRegistryInput,
   UpdateUpstreamCredentialInput,
   UpstreamCredential,
+  VerifyCredentialResult,
 } from "../types-registries";
 
 const PAGE_LIMIT = 200; // pagination.MaxLimit
@@ -104,6 +109,40 @@ export const registriesApi = {
       tenantPath(tenantId, `upstream-credentials/${encodeURIComponent(id)}`),
       input,
     ),
+  /** One page. `q` and `scheme` are filters of newer servers (an older one ignores them and returns everything). */
+  credentialsPage: (
+    tenantId: string,
+    o: {
+      cursor?: string;
+      limit: number;
+      q?: string;
+      scheme?: readonly string[];
+    },
+  ) => {
+    const params = new URLSearchParams({ limit: String(o.limit) });
+    if (o.cursor) params.set("cursor", o.cursor);
+    if (o.q) params.set("q", o.q);
+    for (const s of o.scheme ?? []) params.append("scheme", s);
+    return request<{ data: UpstreamCredential[]; meta?: CredentialListMeta }>(
+      "GET",
+      tenantPath(tenantId, `upstream-credentials?${params.toString()}`),
+    );
+  },
+  credential: (tenantId: string, id: string) =>
+    request<UpstreamCredential>(
+      "GET",
+      tenantPath(tenantId, `upstream-credentials/${encodeURIComponent(id)}`),
+    ),
+  /** Probes a mirror's upstream with the credential applied. A 200 even when the probe fails (`ok: false`). */
+  verifyCredential: (tenantId: string, id: string, registryId: string) =>
+    request<VerifyCredentialResult>(
+      "POST",
+      tenantPath(
+        tenantId,
+        `upstream-credentials/${encodeURIComponent(id)}/verify`,
+      ),
+      { registry_id: registryId },
+    ),
   /** A 409 while any registry (removed ones too) references it; its details carry the registry ids. */
   removeCredential: (tenantId: string, id: string) =>
     request<void>(
@@ -168,6 +207,128 @@ export function useUpstreamCredentials(tenantId: string, enabled: boolean) {
     enabled,
     staleTime: STALE,
     retry: retryServerError,
+  });
+}
+
+/** The ledger's page size (pagination.MaxLimit) and the bound on pages read in one go. */
+export const LEDGER_PAGE = 200;
+export const LEDGER_MAX_PAGES = 10;
+
+export interface LedgerFilter {
+  q?: string;
+  scheme: readonly string[];
+}
+
+/**
+ * The Credentials ledger. A newer server answers with `meta.total`: when the list needs more than one page (`has_more`) it is
+ * "paged": q and scheme are sent to the server (keyset on name), "Load more" reads the next page, and `needsAll` (a sort or a
+ * client-side filter that needs every row) reads the rest. When everything fits in one page, or the server is older (no
+ * `total`: it ignores filters), the whole list is read, bounded, and filtered here, exactly as before.
+ */
+export function useCredentialsLedger(
+  tenantId: string,
+  enabled: boolean,
+  filter: LedgerFilter,
+  needsAll: boolean,
+) {
+  const page = (o: { q?: string; scheme?: readonly string[] }) => ({
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      registriesApi.credentialsPage(tenantId, {
+        cursor: pageParam,
+        limit: LEDGER_PAGE,
+        ...o,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: { meta?: CredentialListMeta }) =>
+      last.meta?.has_more && last.meta.next_cursor
+        ? last.meta.next_cursor
+        : undefined,
+    staleTime: STALE,
+    retry: retryServerError,
+  });
+
+  const base = useInfiniteQuery({
+    queryKey: [...registryKeys.credentials(tenantId), "ledger"] as const,
+    enabled,
+    ...page({}),
+  });
+  const first = base.data?.pages[0]?.meta;
+  const supportsFilters = typeof first?.total === "number";
+  const paged = supportsFilters && first?.has_more === true;
+
+  const q = filter.q?.trim() || undefined;
+  const scheme = [...filter.scheme].sort();
+  const filterActive = paged && (q !== undefined || scheme.length > 0);
+  const filtered = useInfiniteQuery({
+    queryKey: [
+      ...registryKeys.credentials(tenantId),
+      "ledger",
+      { q: q ?? null, scheme },
+    ] as const,
+    enabled: enabled && filterActive,
+    placeholderData: keepPreviousData,
+    ...page({ q, scheme }),
+  });
+  const active = filterActive ? filtered : base;
+
+  // An older server (no total) has no way to filter or page: read everything, as the list always did.
+  const readAll = !supportsFilters || (paged && needsAll);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = active;
+  const loaded = active.data?.pages.length ?? 0;
+  useEffect(() => {
+    if (
+      readAll &&
+      hasNextPage &&
+      !isFetchingNextPage &&
+      loaded < LEDGER_MAX_PAGES
+    )
+      void fetchNextPage();
+  }, [readAll, hasNextPage, isFetchingNextPage, loaded, fetchNextPage]);
+
+  const pages = active.data?.pages ?? [];
+  return {
+    rows: pages.flatMap((p) => p.data),
+    /** The filtered count, when the server says it. */
+    total: pages.at(-1)?.meta?.total,
+    /** Paged mode: filters go to the server and more pages can be loaded. */
+    paged,
+    filterActive,
+    hasMore: Boolean(hasNextPage),
+    loadMore: () => void fetchNextPage(),
+    isFetchingNextPage,
+    isPending: base.isPending || (filterActive && filtered.isPending),
+    isError: active.isError,
+    error: active.error,
+    isSuccess: base.isSuccess,
+    isFetching: base.isFetching || (filterActive && filtered.isFetching),
+    refetch: () => {
+      void base.refetch();
+      if (filterActive) void filtered.refetch();
+    },
+  };
+}
+
+/** One credential by id: for a deep link to one the loaded pages do not hold. */
+export function useUpstreamCredential(
+  tenantId: string,
+  id: string | undefined,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [...registryKeys.credentials(tenantId), "one", id] as const,
+    queryFn: () => registriesApi.credential(tenantId, id!),
+    enabled: enabled && Boolean(id),
+    staleTime: STALE,
+    retry: retryServerError,
+  });
+}
+
+/** Verify: a probe, not a change. The result belongs to the caller; nothing is cached and no list is refreshed. */
+export function useVerifyUpstreamCredential(tenantId: string) {
+  return useMutation({
+    mutationFn: (v: { id: string; registryId: string }) =>
+      registriesApi.verifyCredential(tenantId, v.id, v.registryId),
+    gcTime: 0,
   });
 }
 
