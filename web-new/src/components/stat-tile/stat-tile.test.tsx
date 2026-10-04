@@ -1,13 +1,15 @@
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render as rtlRender, screen } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
 import { formatUtcTimestamp } from "@/hooks";
+import { I18nProvider } from "@/lib/i18n";
 import { mockMatchMedia } from "@/test/match-media";
+import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
-import { StatStrip, StatTile, statTileMessages } from "./index";
+import { StatStrip, StatTile } from "./index";
 import { SparkStandIn } from "./stat-tile.spark";
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -24,6 +26,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// For a second render in a test that already mounted the shared providers: the locale only.
+const render = (ui: React.ReactElement) =>
+  rtlRender(ui, { wrapper: I18nProvider });
 const P = "vs previous 7 days";
 const tile = (c: HTMLElement) =>
   c.querySelector<HTMLElement>('[data-slot="stat-tile"]')!;
@@ -210,7 +215,7 @@ describe("V6 STT-02 [axe] delta", () => {
     expect(delta).toHaveTextContent("+4.2%");
     expect(delta).toHaveTextContent(P);
     expect(delta.querySelector(".sr-only")).toHaveTextContent(
-      "up 4.2 percent versus previous 7 days",
+      "Up 4.2 percent versus previous 7 days",
     );
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -225,7 +230,7 @@ describe("V6 STT-02 [axe] delta", () => {
     const delta = () => slot(container, "stat-tile-delta")!;
     expect(delta()).toHaveTextContent("-3");
     expect(delta().querySelector(".sr-only")).toHaveTextContent(
-      "down 3 versus previous 7 days",
+      "Down 3 versus previous 7 days",
     );
     rerender(
       <StatTile
@@ -235,7 +240,7 @@ describe("V6 STT-02 [axe] delta", () => {
         delta={{ value: 0.6, unit: "points", period: P }}
       />,
     );
-    expect(delta()).toHaveTextContent("+0.6 pts");
+    expect(delta()).toHaveTextContent("+0.6 points");
     rerender(
       <StatTile
         label="Requests"
@@ -273,7 +278,7 @@ describe("V7 STT-03 [lint] no verdict or brand color on value or delta", () => {
 });
 
 describe("V8 part 6 [unit] stale", () => {
-  it("V8 updatedAt shows Updated 4m ago (fake time) and the absolute time in a tooltip", async () => {
+  it("V8 updatedAt shows Updated 4 minutes ago (fake time) and the absolute time in a tooltip", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-29T10:14:07Z"));
     const at = "2026-09-29T10:10:02Z";
@@ -281,7 +286,7 @@ describe("V8 part 6 [unit] stale", () => {
       <StatTile label="Blocked" value={0} updatedAt={at} />,
     );
     const updated = slot(container, "stat-tile-updated")!;
-    expect(updated).toHaveTextContent("Updated 4m ago");
+    expect(updated).toHaveTextContent("Updated 4 minutes ago");
     await user.hover(updated);
     expect(
       await screen.findByRole("tooltip", {}, { timeout: 2000 }),
@@ -295,9 +300,9 @@ describe("V8 part 6 [unit] stale", () => {
     );
     expect(container).toHaveTextContent("Updated just now");
     rerender(<StatTile label="B" value={0} updatedAt="2026-09-29T07:00:00Z" />);
-    expect(container).toHaveTextContent("Updated 3h ago");
+    expect(container).toHaveTextContent("Updated 3 hours ago");
     rerender(<StatTile label="B" value={0} updatedAt="2026-09-27T10:00:00Z" />);
-    expect(container).toHaveTextContent("Updated 2d ago");
+    expect(container).toHaveTextContent("Updated 2 days ago");
   });
 });
 
@@ -325,11 +330,11 @@ describe("G-22 G-43 no hover-only information", () => {
     const { container } = renderWithProviders(
       <StatTile label="B" value={0} updatedAt="2026-09-29T10:10:02Z" />,
     );
-    expect(container).toHaveTextContent("Updated 4m ago");
+    expect(container).toHaveTextContent("Updated 4 minutes ago");
     act(() => void vi.advanceTimersByTime(60_000));
-    expect(container).toHaveTextContent("Updated 5m ago");
+    expect(container).toHaveTextContent("Updated 5 minutes ago");
     act(() => void vi.advanceTimersByTime(60 * 60_000));
-    expect(container).toHaveTextContent("Updated 1h ago");
+    expect(container).toHaveTextContent("Updated 1 hour ago");
     expect(
       document.querySelector("[data-slot=live-region-polite]"),
     ).toBeEmptyDOMElement();
@@ -388,10 +393,36 @@ describe("V9 STT-07 [unit] loading and error", () => {
         error={{ onRetry }}
       />,
     );
-    expect(screen.getByText(statTileMessages.errorMessage)).toBeInTheDocument();
+    expect(screen.getByText("Couldn’t load this value")).toBeInTheDocument();
     expect(screen.getByText("–")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+  it("V9 CC-36 every word and accessible name comes from the catalog", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-29T10:14:07Z"));
+    const { container } = renderWithProviders(
+      <>
+        <StatTile
+          label="Requests"
+          value={1204311}
+          compact
+          delta={{ value: 0.6, unit: "points", period: P }}
+          updatedAt="2026-09-29T10:10:02Z"
+        />
+        <StatTile
+          label="Errors"
+          value={null}
+          status="error"
+          error={{ onRetry: () => undefined }}
+        />
+      </>,
+      { locale: "en-XA" },
+    );
+    await screen.findAllByRole("group");
+    expect(
+      untranslatedText(container, { allow: ["Requests", "Errors", P] }),
+    ).toEqual([]);
   });
   it("V9 an error can carry its own message", () => {
     renderWithProviders(
