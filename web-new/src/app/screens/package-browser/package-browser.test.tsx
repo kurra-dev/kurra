@@ -7,7 +7,6 @@ import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
-import { packageBrowserMessages } from "./package-browser.messages";
 import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
 
 // The browser tests cover the browser; the real pane (own queries) has its own tests. A stand-in that prints
@@ -119,7 +118,7 @@ async function pickEcosystem(
   label: string,
 ) {
   await user.click(
-    screen.getByRole("combobox", { name: packageBrowserMessages.filtersLabel }),
+    screen.getByRole("combobox", { name: "Filter by ecosystem" }),
   );
   const options = await screen.findAllByRole("option");
   await user.click(options.find((o) => o.textContent === label)!);
@@ -161,7 +160,9 @@ describe("unselected", () => {
     stubApi();
     renderBrowser();
     expect(
-      await screen.findByText(/Search for a package, or pick an ecosystem/),
+      await screen.findByText(
+        /Search for a package by name, or select an ecosystem/,
+      ),
     ).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "npm" })).toHaveAttribute(
       "aria-pressed",
@@ -173,7 +174,9 @@ describe("unselected", () => {
   it("does not search until something is typed or picked", async () => {
     const fn = stubApi();
     renderBrowser();
-    await screen.findByText(/Search for a package, or pick an ecosystem/);
+    await screen.findByText(
+      /Search for a package by name, or select an ecosystem/,
+    );
     const searches = fn.mock.calls.filter(([u]) =>
       new URL(u, "http://x").searchParams.has("name"),
     );
@@ -186,7 +189,7 @@ describe("unselected", () => {
     expect(await screen.findByText("Get started")).toBeInTheDocument();
     expect(screen.getByText("0 of 3 steps done")).toBeInTheDocument();
     expect(
-      await screen.findByText("No object storage connected"),
+      await screen.findByText("No storage bucket connected"),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "npm" }),
@@ -224,7 +227,9 @@ describe("unselected", () => {
   it("has no axe violations", async () => {
     stubApi();
     const { container } = renderBrowser();
-    await screen.findByText(/Search for a package, or pick an ecosystem/);
+    await screen.findByText(
+      /Search for a package by name, or select an ecosystem/,
+    );
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -235,19 +240,21 @@ describe("results", () => {
     renderBrowser({ query: "l" });
     const option = await screen.findByRole("option", { name: /lodash/ });
     expect(within(option).getByText(/3 versions/)).toBeInTheDocument();
-    expect(within(option).getByText("just now")).toBeInTheDocument();
+    expect(
+      within(option).getByText("Last accessed just now"),
+    ).toBeInTheDocument();
     expect(screen.getByText("2 packages")).toBeInTheDocument();
     expect(screen.queryByText(/for "l"/)).toBeNull();
   });
 
-  it("shows Searching only after the 300ms loading delay (G-62)", async () => {
+  it("shows the searching status only after the 300ms loading delay", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise<Response>(() => {})),
     );
     renderBrowser({ query: "l" });
-    expect(screen.queryByText("Searching")).toBeNull();
-    expect(await screen.findByText("Searching")).toBeInTheDocument();
+    expect(screen.queryByText("Searching packages")).toBeNull();
+    expect(await screen.findByText("Searching packages")).toBeInTheDocument();
   });
 
   it("uses compact density for the list", async () => {
@@ -263,16 +270,14 @@ describe("results", () => {
     await screen.findByRole("option", { name: /lodash/ });
     expect(screen.queryByRole("button", { name: "PyPI" })).toBeNull();
     expect(
-      screen.queryByRole("list", { name: packageBrowserMessages.filtersLabel }),
+      screen.queryByRole("list", { name: "Filter by ecosystem" }),
     ).toBeNull();
     const filter = document.querySelector(
       '[data-slot="package-browser-ecosystem-filter"]',
     ) as HTMLElement;
     expect(within(filter).getByText("2")).toBeInTheDocument();
     expect(
-      within(filter).getByRole("combobox", {
-        name: packageBrowserMessages.filtersLabel,
-      }),
+      within(filter).getByRole("combobox", { name: "Filter by ecosystem" }),
     ).toBeInTheDocument();
   });
 
@@ -342,7 +347,9 @@ describe("results", () => {
     await pickEcosystem(user, "npm");
     expect(onQueryChange).toHaveBeenLastCalledWith(undefined);
     expect(
-      await screen.findByText(/Search for a package, or pick an ecosystem/),
+      await screen.findByText(
+        /Search for a package by name, or select an ecosystem/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -400,7 +407,9 @@ describe("results", () => {
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({ query: "nothing", onQueryChange });
     expect(await screen.findByText("No matching packages")).toBeInTheDocument();
-    expect(screen.getByText(/may not be cached yet/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/kurra lists packages it has cached/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/nothing/)).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Clear search and filters" }),
@@ -412,14 +421,12 @@ describe("results", () => {
     stubApi({ fail: true });
     renderBrowser({ query: "x" });
     expect(
-      await screen.findByText(
-        /Could not load packages\. Try again/,
-        {},
-        { timeout: 3000 },
-      ),
+      await screen.findByText("Couldn’t load packages", {}, { timeout: 3000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/boom/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
   });
 
   it("calls onSelect on click and on Enter, not on arrow keys", async () => {
@@ -468,7 +475,7 @@ describe("selected", () => {
     });
     await screen.findByTestId("detail-name");
     expect(
-      screen.queryByRole("list", { name: packageBrowserMessages.filtersLabel }),
+      screen.queryByRole("list", { name: "Filter by ecosystem" }),
     ).toBeNull();
   });
 
@@ -508,7 +515,7 @@ describe("selected", () => {
       '[data-slot="package-browser-list"]',
     ) as HTMLElement;
     const more = await within(list).findByRole("button", {
-      name: packageBrowserMessages.loadMore,
+      name: "Load more packages",
     });
     // In the list's own scroll container, after every row: nothing between the last row and the button.
     const scroller = more.closest("div.overflow-y-auto");
@@ -529,9 +536,7 @@ describe("selected", () => {
       .map((u) => u.searchParams.get("cursor"));
     expect(cursors).toEqual([null, "20"]);
     expect(
-      within(list).queryByRole("button", {
-        name: packageBrowserMessages.loadMore,
-      }),
+      within(list).queryByRole("button", { name: "Load more packages" }),
     ).toBeNull();
   });
 
