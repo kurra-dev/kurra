@@ -12,3 +12,81 @@ msgstr ""
 "Last-Translator: \n"
 "Language-Team: \n"
 "Plural-Forms: \n"
+
+#. Shown when the last page has been reached and the total isn't known.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.end-of-results"
+msgstr "End of results"
+
+#. Error shown when a page of results fails to load.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.load-error"
+msgstr "Couldn’t load the next page. Try again."
+
+#. Accessible name of the navigation that moves between pages of a list.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.nav-label"
+msgstr "Pagination"
+
+#. Button that shows the next page of results.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.next-label"
+msgstr "Next"
+
+#. Accessible name of the next page button. Contains the visible label.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.next-name"
+msgstr "Next page"
+
+#. Visible caption before the page size menu. Must be contained in the full page size label.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.page-size-caption"
+msgstr "Rows"
+
+#. Accessible name of the menu that sets how many rows each page shows.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.page-size-label"
+msgstr "Rows per page"
+
+#. Option in the page size menu, for example 25 per page.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.page-size-option"
+msgstr "{size} per page"
+
+#. Button that shows the previous page of results.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.previous-label"
+msgstr "Previous"
+
+#. Accessible name of the previous page button. Contains the visible label.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.previous-name"
+msgstr "Previous page"
+
+#. Which rows are shown and how many there are in all, for example 1 to 25 of 1,204.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.range-with-total"
+msgstr "{from} to {to} of {total}"
+
+#. Which rows are shown when the total isn't known, for example Showing 1 to 25.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.range-without-total"
+msgstr "Showing {from} to {to}"
+
+#. Announced when moving to another page deselects the selected rows.
+#. js-lingui-explicit-id
+#: src/components/pagination/pagination.messages.ts
+msgid "pagination.selection-cleared"
+msgstr "Selection cleared"

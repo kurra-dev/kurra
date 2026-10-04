@@ -5,5 +5,5 @@ export {
   parsePageSize,
   usePageSize,
 } from "./pagination.model";
-export { paginationMessages } from "./pagination.messages";
+export { usePaginationMessages } from "./pagination.messages";
 export type { PageSize, PaginationMessages } from "./pagination.messages";
