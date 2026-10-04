@@ -11,7 +11,7 @@ export {
   ShortcutRegistrationError,
 } from "./shortcuts";
 export { defaultShortcuts, defaultPageLabels } from "./shortcuts.inventory";
-export { keyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
+export { useKeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 export type { KeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 export type {
   KeyboardShortcutSheetContext,

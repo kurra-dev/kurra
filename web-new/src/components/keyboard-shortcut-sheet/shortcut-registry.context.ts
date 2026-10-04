@@ -14,7 +14,7 @@ import type {
   KbdRegistrySource,
 } from "@/components/kbd";
 
-import { keyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
+import { useKeyboardShortcutSheetMessages } from "./keyboard-shortcut-sheet.messages";
 import type {
   KeyboardShortcutSheetContext,
   ShortcutAccess,
@@ -100,13 +100,9 @@ export function platformKnown(): boolean {
   return !!(nav?.userAgentData?.platform || nav?.platform);
 }
 
-export const MODIFIER_KEYS = new Set([
-  "Shift",
-  "Control",
-  "Alt",
-  "Meta",
-  "CapsLock",
-]);
+// eslint-disable-next-line lingui/no-unlocalized-strings -- KeyboardEvent.key values, not text
+const MODIFIER_NAMES = ["Shift", "Control", "Alt", "Meta", "CapsLock"];
+export const MODIFIER_KEYS = new Set(MODIFIER_NAMES);
 
 export function makeSource(
   map: ReadonlyMap<string, KbdBinding>,
@@ -151,7 +147,7 @@ export function useSnapshotWith(
 
 /** The rows the sheet shows: current page plus global, other pages apart (KSH-02, KSH-05, KSH-06). */
 export function useShortcutRegistry(): ShortcutRegistrySnapshot {
-  return useSnapshotWith(keyboardShortcutSheetMessages);
+  return useSnapshotWith(useKeyboardShortcutSheetMessages());
 }
 
 export function useKeyboardShortcutSheet(): KeyboardShortcutSheetContext {
