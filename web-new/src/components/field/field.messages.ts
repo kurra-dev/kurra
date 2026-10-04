@@ -1,8 +1,22 @@
-// Default English copy (CC-36).
+import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
+
 export type FieldMessages = {
   optionalMarker: string;
 };
 
-export const fieldMessages: FieldMessages = {
-  optionalMarker: "Optional",
-};
+/** Default copy in the active locale. Callers override single entries through the `messages` prop. */
+export function useFieldMessages(): FieldMessages {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      optionalMarker: t({
+        id: "field.optional-marker",
+        message: "Optional",
+        comment:
+          "Shown beside the label of a form field that can be left empty.",
+      }),
+    }),
+    [t],
+  );
+}
