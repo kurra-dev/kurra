@@ -17,6 +17,30 @@ test-s3: ## Run S3-backed storage tests against dev-rustfs (requires `make dev-r
 	KURRA_TEST_S3_SECRET_ACCESS_KEY="$(DEV_S3_SECRET_ACCESS_KEY)" \
 	go test ./internal/storage/s3/...
 
+# An isolated Postgres + rustfs (deploy/docker-compose.test.yml) on their own
+# compose project and ports, so test-full can run next to a dev stack
+# without touching its data. Override the ports when two copies run at once.
+KURRA_TEST_STACK_NAME  ?= kurra-test
+KURRA_TEST_PG_PORT     ?= 25432
+KURRA_TEST_RUSTFS_PORT ?= 29000
+TEST_STACK_COMPOSE = KURRA_TEST_STACK_NAME=$(KURRA_TEST_STACK_NAME) KURRA_TEST_PG_PORT=$(KURRA_TEST_PG_PORT) \
+	KURRA_TEST_RUSTFS_PORT=$(KURRA_TEST_RUSTFS_PORT) docker compose -f deploy/docker-compose.test.yml
+
+.PHONY: test-stack-up
+test-stack-up: ## Start the isolated test Postgres + rustfs (own project name and ports; see deploy/docker-compose.test.yml)
+	$(TEST_STACK_COMPOSE) up -d --wait postgres rustfs
+	$(TEST_STACK_COMPOSE) run --rm rustfs-init >/dev/null 2>&1 || true
+
+.PHONY: test-stack-down
+test-stack-down: ## Remove the isolated test stack and its data
+	$(TEST_STACK_COMPOSE) down -v --remove-orphans
+
+.PHONY: test-full-stack
+test-full-stack: ## test-full against the isolated test stack (run `make test-stack-up` first)
+	$(MAKE) test-full \
+		DEV_DATABASE_URL="postgres://kurra:kurra@localhost:$(KURRA_TEST_PG_PORT)/kurra?sslmode=disable" \
+		DEV_S3_ENDPOINT="http://localhost:$(KURRA_TEST_RUSTFS_PORT)"
+
 OCI_CONFORMANCE_IMAGE ?= ghcr.io/opencontainers/distribution-spec/conformance:v1.1.0
 OCI_CONFORMANCE_PORT  ?= 5077
 # The registry mounts a blob without `from` from any repository of the same
