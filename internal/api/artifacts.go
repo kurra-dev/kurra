@@ -10,6 +10,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/pagination"
@@ -509,9 +510,10 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 		detail.Upstream = newArtifactUpstreamResolver(deps, tenantID).resolve(ctx, rec)
 		detail.Integrity = helmIntegrityForDetail(ctx, deps, tenantID, rec)
+		principal := PrincipalFrom(c)
 		if deps.Blocklist != nil {
 			art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path}
-			verdict, err := deps.Blocklist.Check(ctx, auth.Principal{TenantID: tenantID}, art)
+			verdict, err := deps.Blocklist.Check(ctx, principal, art)
 			if err != nil {
 				WriteInternalError(c, err, "governance check")
 				return
@@ -527,7 +529,6 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		// response — read-only visibility into plain artifact metadata
 		// stays intact for read_only callers; only this compliance-
 		// flavored sub-field is hidden.
-		principal := PrincipalFrom(c)
 		if HasPermission(principal, rbac.PermissionGovernanceRead) {
 			detail.Reputation = reputationForDetail(ctx, deps, principal, ecosystem, name, version, path)
 		}
@@ -537,7 +538,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get a presigned download URL for a cached artifact
-// @Description	Requires the `read_only` role on `tenant_id`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status "not_available" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.
+// @Description	Requires the `artifacts:read` permission and the ecosystem's pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status "not_available" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -548,6 +549,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Success		200	{object}	artifactDownloadResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller lacks the ecosystem's pull permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/download [get]
@@ -565,6 +567,17 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		ecosystem, name, version, path := c.Query("ecosystem"), c.Query("name"), c.Query("version"), c.Query("path")
 		if ecosystem == "" || name == "" || path == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
+			return
+		}
+
+		// Cached bytes are what a pull serves, so the console's download
+		// needs the ecosystem's pull permission as well as artifacts:read.
+		// Checked before the catalog lookup so a refusal reveals nothing
+		// about what is cached.
+		principal := PrincipalFrom(c)
+		pull, mapped := registryReadPermissions[ecosystem]
+		if !mapped || !HasPermission(principal, pull) {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission to download this ecosystem's artifacts")
 			return
 		}
 
@@ -595,7 +608,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// URL — checked before presigning, not after, so a decision to
 		// refuse never pays for a presign call it's about to discard.
 		if deps.Blocklist != nil {
-			verdict, err := deps.Blocklist.Check(ctx, auth.Principal{TenantID: tenantID}, art)
+			verdict, err := deps.Blocklist.Check(ctx, principal, art)
 			if err != nil {
 				WriteInternalError(c, err, "governance check")
 				return
@@ -610,7 +623,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
-		url, ok, err := deps.Gateway.PresignGet(ctx, auth.Principal{TenantID: tenantID}, art, deps.PresignTTL)
+		url, ok, err := deps.Gateway.PresignGet(ctx, principal, art, deps.PresignTTL)
 		if errors.Is(err, cache.ErrBucketNotConfigured) {
 			c.JSON(http.StatusOK, artifactDownloadResponse{
 				Status: "not_available",
@@ -628,6 +641,17 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 				Reason: "this tenant's storage backend doesn't support direct downloads (no S3-compatible bucket configured), or the artifact is no longer in storage",
 			})
 			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionArtifactDownload)
+			event.TenantID = tenantID
+			event.OrganizationID = principal.OrganizationID
+			event.Artifact = art.CacheKey()
+			event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", ecosystem, name, version, path)
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
 		}
 
 		c.JSON(http.StatusOK, artifactDownloadResponse{

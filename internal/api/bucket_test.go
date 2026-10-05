@@ -14,6 +14,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -181,6 +183,53 @@ func TestBucketHandlers_RecordAudit(t *testing.T) {
 			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionBucketDelete)
 		}
 	})
+}
+
+// A publisher's role must not configure or remove the tenant bucket; an
+// admin may.
+func TestBucketWrite_DeniedToMemberAllowedToAdmin(t *testing.T) {
+	tokens := newFakeTokenStore()
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember} {
+		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
+	}
+	auditLogger, _ := newRecordingAudit()
+	router := NewRouter(Deps{
+		Tokens:             tokens,
+		PermissionResolver: NewPermissionResolver(rbactest.NewStore(), nil),
+		Buckets:            &fakeBucketStore{byTenant: map[string]bucket.Bucket{}},
+		Audit:              auditLogger,
+
+		RateLimitTokens:             ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:         1000,
+		RateLimitDefaultBurst:       1000,
+		RateLimitDefaultConcurrency: 100,
+	})
+	put, _ := json.Marshal(putBucketRequest{
+		Bucket: "acme-cache", Region: "us-east-1", AuthMode: bucket.AuthModeStatic,
+		AccessKeyID: "AKIA...", SecretAccessKey: "secret",
+	})
+	do := func(method, token string, body []byte) int {
+		req := httptest.NewRequest(method, "/api/v1/tenants/t1/bucket", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if got := do(http.MethodPut, "tok-member", put); got != http.StatusForbidden {
+		t.Errorf("member PUT: status %d, want 403", got)
+	}
+	if got := do(http.MethodDelete, "tok-member", nil); got != http.StatusForbidden {
+		t.Errorf("member DELETE: status %d, want 403", got)
+	}
+	if got := do(http.MethodPut, "tok-admin", put); got != http.StatusOK {
+		t.Errorf("admin PUT: status %d, want 200", got)
+	}
+	if got := do(http.MethodDelete, "tok-admin", nil); got != http.StatusNoContent {
+		t.Errorf("admin DELETE: status %d, want 204", got)
+	}
 }
 
 func TestBucketTestConnectionHandler(t *testing.T) {

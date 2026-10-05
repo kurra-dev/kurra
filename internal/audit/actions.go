@@ -99,6 +99,9 @@ const (
 	ActionSessionRevoke       = "session.revoke"
 	ActionBucketSet           = "bucket.set"
 	ActionBucketDelete        = "bucket.delete"
+	// ActionArtifactDownload records a presigned download URL minted for a
+	// cached artifact through the admin API. Detail names the artifact.
+	ActionArtifactDownload = "artifact.download"
 	// ActionAuthFailure covers every rejected authentication attempt —
 	// an invalid/expired/revoked bearer token or session cookie, a failed
 	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's

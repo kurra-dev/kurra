@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -139,10 +140,15 @@ func helmHostedAvailable(c *gin.Context, deps Deps) bool {
 
 // helmRefuseMirrorWrite answers a ChartMuseum-style upload or delete to a
 // classic mirror with a 405 and reports whether it did: a mirror is a
-// read-only copy of its upstream.
+// read-only copy of its upstream. A principal without helm:push gets a 403
+// first, so it cannot tell a mirror from a hosted registry.
 func helmRefuseMirrorWrite(c *gin.Context) bool {
 	if !helmClassicMirror(RegistryFrom(c)) {
 		return false
+	}
+	if !HasPermission(PrincipalFrom(c), rbac.PermissionHelmPush) {
+		c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionHelmPush)+" permission")
+		return true
 	}
 	helmMethodNotAllowed("GET, HEAD")(c)
 	return true

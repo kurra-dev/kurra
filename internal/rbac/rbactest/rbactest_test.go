@@ -72,6 +72,15 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	if _, ok := member[string(rbac.PermissionUsersWrite)]; ok {
 		t.Error("member should not have users:write")
 	}
+	for _, p := range []rbac.Permission{
+		rbac.PermissionBucketWrite, rbac.PermissionCredentialsWrite,
+		rbac.PermissionUpstreamsWrite, rbac.PermissionHelmRegistriesWrite,
+		rbac.PermissionHelmRegistriesChartsWrite,
+	} {
+		if _, ok := member[string(p)]; ok {
+			t.Errorf("member should not have %s", p)
+		}
+	}
 
 	securityManager := get(t, "security_manager")
 	if _, ok := securityManager[string(rbac.PermissionGovernanceWrite)]; !ok {
@@ -79,6 +88,21 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	}
 	if _, ok := securityManager[string(rbac.PermissionUpstreamsWrite)]; ok {
 		t.Error("security_manager should not have upstreams:write")
+	}
+}
+
+// provenance:read is informational, so every system role holds it, as the
+// migration grants.
+func TestCatalog_ProvenanceReadHeldBroadly(t *testing.T) {
+	store := NewStore()
+	for _, role := range []string{"admin", "member", "read_only", "auditor", "security_manager"} {
+		perms, err := store.PermissionsForRole(context.Background(), role)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", role, err)
+		}
+		if _, ok := perms[string(rbac.PermissionProvenanceRead)]; !ok {
+			t.Errorf("%s should have provenance:read", role)
+		}
 	}
 }
 

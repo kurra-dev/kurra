@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -77,6 +79,10 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	// Docker is hostname-addressed, so it can never resolve by path.
 	docker := engine.Group("/docker/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Docker, "slug"))
 	docker.GET("/*path", handler)
+	// Apt has a read permission and no write permission mapped.
+	apt := engine.Group("/apt/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Apt, "slug"))
+	apt.GET("/*path", handler)
+	apt.PUT("/*path", handler)
 	e.eco = engine
 	return e
 }
@@ -252,16 +258,103 @@ func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
 // nothing beyond a valid token and no token could be limited from them.
 func TestEveryEcosystemHasAPullPermission(t *testing.T) {
 	for _, eco := range registries.Ecosystems {
-		if RegistryPermission(eco, http.MethodGet) == "" {
+		if perm, _ := RegistryPermission(eco, http.MethodGet); perm == "" {
 			t.Errorf("ecosystem %q has no pull permission", eco)
 		}
+	}
+}
+
+// Ecosystems with no write permission mapped. The list should shrink: an
+// ecosystem leaves it when it gains a wire write route, and a new ecosystem
+// must not join it.
+var ecosystemsWithoutWritePermission = map[string]string{
+	// No wire write route exists today; uploads go through the admin API.
+	registries.Apt: "no wire write route",
+	// No wire write route exists today; uploads go through the admin API.
+	registries.Apk: "no wire write route",
+}
+
+func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
+	for _, eco := range registries.Ecosystems {
+		if _, ok := registryReadPermissions[eco]; !ok {
+			t.Errorf("ecosystem %q has no entry in registryReadPermissions", eco)
+		}
+		_, hasWrite := registryWritePermissions[eco]
+		_, exempt := ecosystemsWithoutWritePermission[eco]
+		switch {
+		case !hasWrite && !exempt:
+			t.Errorf("ecosystem %q has no entry in registryWritePermissions and is not exempt", eco)
+		case hasWrite && exempt:
+			t.Errorf("ecosystem %q now has a write permission; remove it from the exemption list", eco)
+		}
+	}
+	for eco := range ecosystemsWithoutWritePermission {
+		if !isKnownEcosystem(eco) {
+			t.Errorf("exempt ecosystem %q is not a known ecosystem", eco)
+		}
+	}
+}
+
+func TestRegistryPermissionMaps_KeysAreKnownEcosystems(t *testing.T) {
+	for name, m := range map[string]map[string]rbac.Permission{
+		"registryReadPermissions":  registryReadPermissions,
+		"registryWritePermissions": registryWritePermissions,
+	} {
+		for eco := range m {
+			if !isKnownEcosystem(eco) {
+				t.Errorf("%s has a key %q that is not a known ecosystem", name, eco)
+			}
+		}
+	}
+}
+
+func TestRegistryPermissionMaps_ValuesAreRegistryScoped(t *testing.T) {
+	scoped := map[rbac.Permission]bool{}
+	for _, p := range rbac.RegistryScopedPermissions() {
+		scoped[p] = true
+	}
+	for name, m := range map[string]map[string]rbac.Permission{
+		"registryReadPermissions":  registryReadPermissions,
+		"registryWritePermissions": registryWritePermissions,
+	} {
+		for eco, p := range m {
+			if !scoped[p] {
+				t.Errorf("%s[%s] = %q, which is not in rbac.RegistryScopedPermissions()", name, eco, p)
+			}
+		}
+	}
+}
+
+func isKnownEcosystem(eco string) bool {
+	return slices.Contains(registries.Ecosystems, eco)
+}
+
+// A write on an ecosystem with no write permission mapped is refused for
+// every principal, an admin included; reads still resolve.
+func TestResolveRegistry_UnmappedWriteIsDenied(t *testing.T) {
+	e := newResolutionEnv(t)
+	e.create(t, "t1", registries.Apt, "main")
+
+	if _, exempt := ecosystemsWithoutWritePermission[registries.Apt]; !exempt {
+		t.Fatal("apt is expected to have no write permission")
+	}
+	rec := e.request(e.eco, http.MethodPut, "/apt/main/pool/x.deb", "tok-admin")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("apt PUT: status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+	var env ErrorEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error.Code != CodeForbidden {
+		t.Fatalf("apt PUT: body = %q, want a forbidden error envelope", rec.Body.String())
+	}
+	if rec := e.request(e.eco, http.MethodGet, "/apt/main/dists/x", "tok-admin"); rec.Code != http.StatusOK {
+		t.Fatalf("apt GET: status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 }
 
 func TestRegistryPermission(t *testing.T) {
 	cases := []struct {
 		eco, method string
-		want        string
+		want        string // "" means no permission is needed; deniedWrite means refused
 	}{
 		{registries.Docker, http.MethodGet, "oci:pull"},
 		{registries.Docker, http.MethodPut, "oci:push"},
@@ -278,13 +371,24 @@ func TestRegistryPermission(t *testing.T) {
 		{registries.Composer, http.MethodGet, "composer:pull"},
 		{registries.Terraform, http.MethodGet, "terraform:pull"},
 		{registries.Apt, http.MethodGet, "apt:pull"},
-		{registries.Apt, http.MethodPut, ""},
+		{registries.Apt, http.MethodPut, deniedWrite},
+		{registries.Apt, http.MethodDelete, deniedWrite},
+		{registries.Apk, http.MethodPost, deniedWrite},
 		{registries.RPM, http.MethodGet, "rpm:pull"},
 		{registries.Apk, http.MethodGet, "apk:pull"},
+		{"unknown", http.MethodGet, ""},
+		{"unknown", http.MethodPut, deniedWrite},
 	}
 	for _, tc := range cases {
-		if got := string(RegistryPermission(tc.eco, tc.method)); got != tc.want {
-			t.Errorf("RegistryPermission(%s, %s) = %q, want %q", tc.eco, tc.method, got, tc.want)
+		perm, ok := RegistryPermission(tc.eco, tc.method)
+		got := string(perm)
+		if !ok {
+			got = deniedWrite
+		}
+		if got != tc.want {
+			t.Errorf("RegistryPermission(%s, %s) = %q, ok=%v, want %q", tc.eco, tc.method, perm, ok, tc.want)
 		}
 	}
 }
+
+const deniedWrite = "denied"

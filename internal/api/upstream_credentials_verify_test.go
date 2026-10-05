@@ -295,15 +295,15 @@ func TestVerify_Gating(t *testing.T) {
 	e.regs.mu.Unlock()
 	c := e.mustCreate(t, "gated")
 
-	// credentials:write only: read_only, security_manager and auditor are refused.
-	for _, role := range []string{"read_only", "security_manager", "auditor"} {
+	// credentials:write only: member, read_only, security_manager and auditor are refused.
+	for _, role := range []string{"member", "read_only", "security_manager", "auditor"} {
 		if rec, _ := e.verify("tok-"+role, c.ID, "reg-ok"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: status %d, want 403", role, rec.Code)
 		}
 	}
-	// A member holds credentials:write.
-	if rec, res := e.verify("tok-member", c.ID, "reg-ok"); rec.Code != http.StatusOK || !res.OK {
-		t.Errorf("member: %d %s", rec.Code, rec.Body.String())
+	// An admin holds credentials:write.
+	if rec, res := e.verify("tok-admin", c.ID, "reg-ok"); rec.Code != http.StatusOK || !res.OK {
+		t.Errorf("admin: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(http.MethodPost, credsPath+"/"+c.ID+"/verify", "bogus", map[string]any{"registry_id": "reg-ok"}); rec.Code != http.StatusUnauthorized {
 		t.Errorf("bad token: %d", rec.Code)
