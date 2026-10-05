@@ -28,12 +28,16 @@ func TestSeed_IdempotentAndResolvesRoles(t *testing.T) {
 		t.Fatalf("connect: %v", err)
 	}
 	t.Cleanup(func() { _ = database.Close() })
+	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
 	rbacStore := rbacpg.New(database)
-	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	s := stores{
+		orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore,
+		addOrgMember: orgMemberWriter(database),
+	}
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	sl := slugs{defaultSlug: "pd-" + suffix, secondarySlug: "ps-" + suffix, acmeSlug: "pa-" + suffix}
@@ -75,6 +79,28 @@ func TestSeed_IdempotentAndResolvesRoles(t *testing.T) {
 	check("multi/"+sl.defaultSlug, "admin", true)
 	check("multi/"+sl.secondarySlug, "read_only", true)
 	check("acme-admin/"+sl.acmeSlug, "admin", true)
+
+	// Org-level roles exist only in an enterprise build, where the table does too.
+	wantOrgRole := func(local string, tenant string) string {
+		if s.addOrgMember == nil {
+			return ""
+		}
+		for _, g := range orgGrants {
+			if g.email == local+devlogin.PersonaEmailSuffix && tenant == map[tenantRef]string{tenantDefault: sl.defaultSlug, tenantAcme: sl.acmeSlug}[g.tenant] {
+				return string(g.role)
+			}
+		}
+		return ""
+	}
+	for key, p := range byLocalRole {
+		local, _, _ := strings.Cut(key, "/")
+		if want := wantOrgRole(local, p.TenantSlug); p.OrgRole != want {
+			t.Errorf("%s org role = %q, want %q", key, p.OrgRole, want)
+		}
+	}
+	if s.addOrgMember != nil && byLocalRole["org-auditor/"+sl.defaultSlug].OrgRole != "auditor" {
+		t.Errorf("org-auditor org role = %q, want auditor", byLocalRole["org-auditor/"+sl.defaultSlug].OrgRole)
+	}
 
 	// A persona's permissions are what its role resolves to.
 	noAccess := byLocalRole["no-access/"+sl.defaultSlug]

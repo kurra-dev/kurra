@@ -17,8 +17,8 @@ dev-up-personas: ## Start the dev stack with the persona switcher built in (devl
 	@echo "    https://localhost:5174/dashboard-new/dev-signin.html and use the persona pill (see web-new/README.md)."
 
 .PHONY: dev-personas-seed
-dev-personas-seed: ## Seed or re-sync the persona users (one per system and custom role, across two tenants and two orgs) against the running dev stack — idempotent
-	docker compose -f deploy/docker-compose.dev.yml --profile personas run --rm --no-deps devpersonas
+dev-personas-seed: ## Seed or re-sync the persona users (one per system and custom role, across two tenants and two orgs, plus enterprise org-level roles when enterprise/ is checked out) against the running dev stack — idempotent
+	KURRA_DEVPERSONAS_TAGS=$(if $(wildcard enterprise/orgrbac),enterprise) docker compose -f deploy/docker-compose.dev.yml --profile personas run --rm --no-deps devpersonas
 
 .PHONY: check-no-devlogin
 check-no-devlogin: ## Fail if the dev login/persona code is reachable from a default build or the built web-new app
