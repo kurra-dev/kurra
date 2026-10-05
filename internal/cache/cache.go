@@ -530,30 +530,41 @@ func (g *Gateway) FetchWithAdapterMode(ctx context.Context, principal auth.Princ
 }
 
 func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	mode := FetchModeCacheFirst
-	if g.Settings != nil {
-		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
-			mode = ResolveFetchMode(settings, art.Ecosystem)
-		}
-		// A lookup error falls back to the safe default rather than
-		// failing the request — same posture as a credential lookup
-		// failure in fetchUpstream.
-	}
-	return g.fetchMode(ctx, principal, art, adapter, mode)
+	return g.fetchMode(ctx, principal, art, adapter, g.tenantFetchMode(ctx, principal, art))
 }
 
-// fetchMode checks storage for key first; on a miss, it either populates
-// storage from adapter before serving (FetchModeCacheFirst) or streams
-// upstream directly while populating storage in the background
-// (FetchModeDirect) — see FetchMode's doc comment.
+// tenantFetchMode is the fetch mode principal's tenant's settings pick for
+// art. A lookup error falls back to the safe default rather than failing the
+// request — same posture as a credential lookup failure in fetchUpstream.
+func (g *Gateway) tenantFetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact) FetchMode {
+	if g.Settings != nil {
+		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
+			return ResolveFetchMode(settings, art.Ecosystem)
+		}
+	}
+	return FetchModeCacheFirst
+}
+
+// fetchMode is deliver for a caller that always wants the bytes.
+func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	d, err := g.deliver(ctx, principal, art, adapter, mode, DeliverOptions{})
+	return d.Body, d.Hit, err
+}
+
+// deliver checks storage for art first (resolveHit: governance and the
+// access record); on a miss, it either populates storage from adapter
+// before serving (FetchModeCacheFirst) or streams upstream directly while
+// populating storage in the background (FetchModeDirect) — see FetchMode's
+// doc comment. Where opts allow, a cached object is answered with a
+// presigned URL instead of its bytes; see DeliverOptions.
 //
 // FetchModeCacheFirst misses are coalesced through inflight, so N
 // simultaneous requests for the same cold artifact (e.g. a CI fleet all
 // restoring the same dependency at once) result in exactly one upstream
 // fetch — the rest wait for it to land in storage, then read it from
 // there like any other hit. FetchModeDirect deliberately does not
-// coalesce — see fetchDirect. See the architecture doc.
-func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+// coalesce — see fetchDirect.
+func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode, opts DeliverOptions) (Delivery, error) {
 	// Tags ctx with the calling principal's organization so
 	// internal/registry/transport.go's dial-time/redirect-time checks
 	// (which run on one shared *http.Client with no other per-request
@@ -569,18 +580,27 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	g.markEcosystemActive(art.Ecosystem)
 	hit, found, err := g.resolveHit(ctx, principal, art)
 	if err != nil {
-		return nil, false, err
+		return Delivery{}, err
 	}
 	store, key := hit.Store, hit.Key
 	if found {
+		if p, ok := g.presignForDelivery(ctx, store, key, hit.Size, opts); ok {
+			return Delivery{Hit: true, Redirect: &p}, nil
+		}
 		rc, err := store.Get(ctx, key)
-		return rc, true, err
+		// An object deleted between the Stat and the Get (evicted, or a
+		// failed write cleaned up) is served as the miss it now is.
+		if !errors.Is(err, storage.ErrNotFound) {
+			return Delivery{Body: rc, Hit: true}, err
+		}
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, false)
 
 	if mode == FetchModeDirect {
+		// The bytes are on their way to the client as they are stored;
+		// there is nothing to redirect to yet.
 		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
-		return rc, false, err
+		return Delivery{Body: rc}, err
 	}
 
 	// context.WithoutCancel(ctx), not ctx itself or context.Background():
@@ -599,11 +619,20 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	if err := g.inflight.Do(key, func() error {
 		return g.populate(populateCtx, store, key, principal, art, adapter)
 	}); err != nil {
-		return nil, false, err
+		return Delivery{}, err
 	}
 
+	// populate ran the gates and the object exists now, so a cache_first
+	// miss may redirect like a hit.
+	if opts.Redirect {
+		if size, ok, err := statKey(ctx, store, key); err == nil && ok {
+			if p, ok := g.presignForDelivery(ctx, store, key, size, opts); ok {
+				return Delivery{Redirect: &p}, nil
+			}
+		}
+	}
 	rc, err := store.Get(ctx, key)
-	return rc, false, err
+	return Delivery{Body: rc}, err
 }
 
 // populate fetches art from adapter and writes it to storage under key.

@@ -170,7 +170,11 @@ func serveGoMirrorContent(c *gin.Context, deps Deps, reg registries.Registry, es
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
 	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
-	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+	class := registries.RouteMetadata
+	if ext == "zip" {
+		class = registries.RouteArtifact
+	}
+	serveArtifactWithAdapter(c, deps, art, adapter, class, http.StatusNotFound, http.StatusGone)
 }
 
 // goSumDBTile matches a checksum database tile request, tile/H/L/N with N

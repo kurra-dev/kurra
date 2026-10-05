@@ -25148,7 +25148,12 @@
         "UsageCounters": {
             "type": "object",
             "properties": {
+                "bytes_redirected": {
+                    "description": "BytesRedirected are bytes clients downloaded from the tenant's storage\nafter kurra redirected them there.",
+                    "type": "integer"
+                },
                 "bytes_served": {
+                    "description": "BytesServed are bytes kurra streamed to clients.",
                     "type": "integer"
                 },
                 "cache_hit_count": {

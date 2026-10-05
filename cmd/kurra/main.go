@@ -1629,6 +1629,7 @@ func main() {
 		TenantContent:           catalogStore,
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
 		PresignTTL:              cfg.PresignTTL,
+		RedirectMinBytes:        cfg.RedirectMinBytes,
 		AllowHTTPPublicEndpoint: cfg.AllowHTTPPublicEndpoint,
 		RegistryBaseDomain:      string(registryBaseDomain),
 

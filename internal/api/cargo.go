@@ -496,7 +496,7 @@ func serveCargoMirrorDownload(c *gin.Context, deps Deps, reg registries.Registry
 		art.ExpectedSHA256 = cksum
 		adapter = adapter.WithDownload(dl)
 	}
-	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }
 
 // cargoMirrorDownloadSource finds what a not-yet-cached crate is fetched

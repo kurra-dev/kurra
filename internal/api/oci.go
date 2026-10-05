@@ -23,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
-	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // WithOCIAuth accepts either a bearer token (kurra's own clients) or
@@ -488,42 +487,30 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 			writeOCIBlobHead(c, parsed.Ref, size)
 			return
 		}
-	} else {
-		// A presigned URL is signed for GET, so a HEAD never redirects to one.
-		p, ok, err := deps.Gateway.PresignGet(ctx, principal, art, storage.PresignOptions{TTL: deps.PresignTTL, ResponseContentType: "application/octet-stream"})
-		if err != nil {
-			ociFetchError(c, deps, art, err)
-			return
-		}
-		if ok {
-			c.Header("Location", p.URL)
-			c.Header("Cache-Control", "no-store")
-			c.AbortWithStatus(http.StatusTemporaryRedirect)
-			slog.InfoContext(ctx, "artifact redirected to storage", "ecosystem", ecosystem, "name", parsed.Repo, "presign_host", p.Host)
-			usageCtx, cancel := postResponseContext(ctx)
-			defer cancel()
-			if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, max(p.Size, 0), true); err != nil {
-				slog.WarnContext(usageCtx, "usage record failed", "err", err)
-			}
-			return
-		}
 	}
 
-	var (
-		rc  io.ReadCloser
-		hit bool
-		err error
-	)
+	// The mirror's own blob_fetch_mode, when set, decides a miss; otherwise
+	// the tenant's fetch_mode does.
+	var mode *cache.FetchMode
 	m, _ := ociMirrorFrom(c)
-	if mode, set := m.blobFetch(); set {
-		rc, hit, err = deps.Gateway.FetchWithAdapterMode(ctx, principal, art, adapter, mode)
-	} else {
-		rc, hit, err = deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	if forced, set := m.blobFetch(); set {
+		mode = &forced
 	}
+	// A HEAD never redirects: a presigned URL is signed for GET.
+	opts := cache.DeliverOptions{Mode: mode}
+	if !head {
+		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact, mode)
+	}
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
 	if err != nil {
 		ociFetchError(c, deps, art, err)
 		return
 	}
+	if d.Redirect != nil {
+		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		return
+	}
+	rc, hit := d.Body, d.Hit
 	defer func() { _ = rc.Close() }()
 
 	served := false

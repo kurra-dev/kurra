@@ -373,15 +373,25 @@ func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string, fil
 // into a single richer slice, so the tests already asserting on calls
 // don't need to change shape too.
 type fakeOCIUsageStore struct {
-	calls []string
-	hits  []bool
-	sizes []int64
+	calls      []string
+	hits       []bool
+	sizes      []int64
+	redirected []bool
 }
 
 func (f *fakeOCIUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	f.calls = append(f.calls, ecosystem)
 	f.hits = append(f.hits, hit)
 	f.sizes = append(f.sizes, bytes)
+	f.redirected = append(f.redirected, false)
+	return nil
+}
+
+func (f *fakeOCIUsageStore) RecordRedirect(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
+	f.calls = append(f.calls, ecosystem)
+	f.hits = append(f.hits, hit)
+	f.sizes = append(f.sizes, bytes)
+	f.redirected = append(f.redirected, true)
 	return nil
 }
 
@@ -453,6 +463,8 @@ type ociTestUpstream struct {
 	TenantID     string
 	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
 	Ecosystem    string // "docker" or "helm"
+	// Settings are the mirror registry's settings, e.g. its delivery_mode.
+	Settings map[string]any
 }
 
 // ociTestMirrors holds the mirrors the OCI tests serve, keyed by hostname.
@@ -508,6 +520,7 @@ func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
 		reg := registries.Registry{
 			ID: up.ID, TenantID: up.TenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
 			Slug: "mirror", Hostname: host, UpstreamURL: ociUpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
+			Settings: up.Settings,
 		}
 		handler.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))
 	})
@@ -1268,11 +1281,38 @@ func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	return deps, upstreams
 }
 
-func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
+// TestOCI_BlobGet_StreamsByDefault: without a delivery_mode a cached blob
+// streams through kurra, even from storage that can presign.
+func TestOCI_BlobGet_StreamsByDefault(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
 	store := storagetest.NewPresignStore()
 	deps.Gateway.Buckets = storagetest.Shared{Store: store}
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "blob-bytes" {
+		t.Fatalf("status = %d, body %q; want 200 with the blob", rec.Code, rec.Body.String())
+	}
+	if n := len(store.Presigns()); n != 0 {
+		t.Fatalf("presign calls = %d, want none in proxy mode", n)
+	}
+}
+
+func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	store := storagetest.NewPresignStore()
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io",
+		Settings: map[string]any{registries.SettingDeliveryMode: registries.DeliveryRedirect}}
 
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
@@ -1314,6 +1354,9 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	if len(usageStore.calls) != 1 || usageStore.calls[0] != "docker" || !usageStore.hits[0] {
 		t.Fatalf("expected exactly one recorded docker cache hit, got calls=%v hits=%v", usageStore.calls, usageStore.hits)
 	}
+	if !usageStore.redirected[0] {
+		t.Fatal("a redirect was metered as bytes served, not bytes redirected")
+	}
 	if want := int64(len("blob-bytes")); usageStore.sizes[0] != want {
 		t.Fatalf("recorded size = %d, want the object's real size %d", usageStore.sizes[0], want)
 	}
@@ -1328,7 +1371,8 @@ func ociCachedBlobEnv(t *testing.T) (http.Handler, Deps, *storagetest.PresignSto
 	deps, upstreams := pushOCITestDeps(t)
 	store := storagetest.NewPresignStore()
 	deps.Gateway.Buckets = storagetest.Shared{Store: store}
-	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io",
+		Settings: map[string]any{registries.SettingDeliveryMode: registries.DeliveryRedirect}}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + ociGateBlobDigest}
 	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
 		t.Fatalf("PutDirect: %v", err)

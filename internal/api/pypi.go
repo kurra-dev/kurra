@@ -440,7 +440,17 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 	// registry removes it.
 	cacheKey := registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Path: art.Path}.CacheKey()
 	art.StorageKey = registries.StoragePrefix(reg.ID) + cacheKey
-	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound)
+	serveArtifactWithAdapter(c, deps, art, adapter, pypiRouteClass(art.Path), http.StatusNotFound)
+}
+
+// pypiRouteClass is the delivery class of a file: wheels and sdists may
+// redirect; core metadata (.metadata) and provenance always stream.
+func pypiRouteClass(path string) registries.RouteClass {
+	lower := strings.ToLower(path)
+	if strings.HasSuffix(lower, ".metadata") || strings.HasSuffix(lower, ".provenance") {
+		return registries.RouteMetadata
+	}
+	return registries.RouteArtifact
 }
 
 // pypiFileHandler serves a package file through the cache.

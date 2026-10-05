@@ -22,17 +22,27 @@ func New(database *bun.DB) *Store {
 }
 
 func (s *Store) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
+	return s.record(ctx, tenantID, ecosystem, bytes, 0, hit)
+}
+
+// RecordRedirect implements usage.RedirectRecorder.
+func (s *Store) RecordRedirect(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
+	return s.record(ctx, tenantID, ecosystem, 0, bytes, hit)
+}
+
+func (s *Store) record(ctx context.Context, tenantID, ecosystem string, served, redirected int64, hit bool) error {
 	var hitDelta int64
 	if hit {
 		hitDelta = 1
 	}
 
 	row := &usageDailyCounter{
-		TenantID:      tenantID,
-		Ecosystem:     ecosystem,
-		RequestCount:  1,
-		CacheHitCount: hitDelta,
-		BytesServed:   bytes,
+		TenantID:        tenantID,
+		Ecosystem:       ecosystem,
+		RequestCount:    1,
+		CacheHitCount:   hitDelta,
+		BytesServed:     served,
+		BytesRedirected: redirected,
 	}
 
 	// "u" is the model's bun alias (bun aliases the INSERT target), not
@@ -45,6 +55,7 @@ func (s *Store) RecordRequest(ctx context.Context, tenantID, ecosystem string, b
 		Set("request_count = u.request_count + 1").
 		Set("cache_hit_count = u.cache_hit_count + EXCLUDED.cache_hit_count").
 		Set("bytes_served = u.bytes_served + EXCLUDED.bytes_served").
+		Set("bytes_redirected = u.bytes_redirected + EXCLUDED.bytes_redirected").
 		Exec(ctx)
 	return err
 }
@@ -57,6 +68,7 @@ func (s *Store) TenantUsage(ctx context.Context, tenantID string) ([]usage.Count
 		ColumnExpr("sum(request_count) AS request_count").
 		ColumnExpr("sum(cache_hit_count) AS cache_hit_count").
 		ColumnExpr("sum(bytes_served) AS bytes_served").
+		ColumnExpr("sum(bytes_redirected) AS bytes_redirected").
 		Where("tenant_id = ?", tenantID).
 		GroupExpr("ecosystem").
 		OrderExpr("ecosystem").
@@ -68,16 +80,18 @@ func (s *Store) TenantUsage(ctx context.Context, tenantID string) ([]usage.Count
 	out := make([]usage.Counters, len(rows))
 	for i, r := range rows {
 		out[i] = usage.Counters{
-			Ecosystem:     r.Ecosystem,
-			RequestCount:  r.RequestCount,
-			CacheHitCount: r.CacheHitCount,
-			BytesServed:   r.BytesServed,
+			Ecosystem:       r.Ecosystem,
+			RequestCount:    r.RequestCount,
+			CacheHitCount:   r.CacheHitCount,
+			BytesServed:     r.BytesServed,
+			BytesRedirected: r.BytesRedirected,
 		}
 	}
 	return out, nil
 }
 
 var (
-	_ usage.Recorder = (*Store)(nil)
-	_ usage.Reader   = (*Store)(nil)
+	_ usage.Recorder         = (*Store)(nil)
+	_ usage.RedirectRecorder = (*Store)(nil)
+	_ usage.Reader           = (*Store)(nil)
 )

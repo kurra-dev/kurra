@@ -432,7 +432,7 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, reg re
 	art := npmMirrorArtifact(reg, name)
 	art.Path = tarball
 	art.StorageKey = registries.StoragePrefix(reg.ID) + art.Ecosystem + "/" + name + "/" + tarball
-	serveArtifactWithAdapter(c, deps, art, adapter)
+	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact)
 }
 
 // serveNpmMetadata serves a mirror registry's metadata GET

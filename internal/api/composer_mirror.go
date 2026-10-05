@@ -323,15 +323,22 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, deps, principal, art) {
+		return
+	}
+	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact, nil))
 	if composerDistRateLimited(c, reg, principal, err) {
 		return
 	}
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound) {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-	streamFetched(c, deps, principal, art, rc, hit)
+	if d.Redirect != nil {
+		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		return
+	}
+	defer func() { _ = d.Body.Close() }()
+	streamFetched(c, deps, principal, art, d.Body, d.Hit)
 }
 
 // composerDistRateLimited answers a download the upstream rate-limited, or
