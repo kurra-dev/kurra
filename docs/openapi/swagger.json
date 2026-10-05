@@ -136,6 +136,149 @@
                 }
             }
         },
+        "/api/v1/me/invites": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Live (unconsumed, unexpired) invites addressed to the GitHub login linked to\nthe caller's account, across organizations, minus tenants the caller already\nbelongs to. Empty when the account has no GitHub identity. Available to any\nauthenticated principal, any role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "List my pending invites",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/MyInvite"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: unattributed token",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/invites/{invite_id}/accept": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Joins the caller to the invite's tenant under its role and consumes the invite.\nAn invite to another organization creates the caller's account there, linked\nto the same GitHub identity. The session is not switched: use\nPOST /api/v1/tenants/{tenant_id}/sessions to move into the tenant. Browser\nsession only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "Accept a pending invite",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite ID",
+                        "name": "invite_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AcceptMyInviteResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: bearer token, or no verified email",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such pending invite for the caller",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/invites/{invite_id}/decline": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the invite, as an admin's revoke does; the inviter can invite again.\nBrowser session only.",
+                "tags": [
+                    "me"
+                ],
+                "summary": "Decline a pending invite",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite ID",
+                        "name": "invite_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: bearer token",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such pending invite for the caller",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/organizations/onboarding-token": {
             "post": {
                 "security": [
@@ -330,7 +473,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role: always attributed\nto the caller and scoped to their own current role; there is no way to\nrequest a different role for this token. See POST\n/api/v1/tenants/{tenant_id}/tokens for the tenant-wide, admin-only\nequivalent, which can mint a token at any role. The optional\nexpires_in_days shortens the token's life below the tenant's\neffective token_max_lifetime_days (never above it: 422); omitted, the\ntoken gets that effective value, or never expires when none is set.",
+                "description": "Available to any authenticated principal, any role: always attributed\nto the caller. The token holds only the `permissions` requested, each of\nwhich the caller must hold itself (403 permission_escalation otherwise),\nand its owner's own permissions still bound it at every request. With\n`registry_ids` it reaches only those registries and may hold only\nregistry permissions; without, every registry of the tenant. A token\nauthenticated by a bearer token (not a session) needs tokens:write to\ncreate another. See POST /api/v1/tenants/{tenant_id}/tokens for the\ntenant-wide, admin-only equivalent. Lifetime: omitted, the token lives\n90 days, or the effective token_max_lifetime_days when that is shorter;\nexpires_in_days sets it, up to that maximum when one is set (422 above it);\nnever_expires gives a token that does not expire, only while no maximum is set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -343,7 +486,7 @@
                 "summary": "Create a personal API token",
                 "parameters": [
                     {
-                        "description": "Token name and optional lifetime",
+                        "description": "Token name, permissions, optional registries and lifetime",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -365,8 +508,14 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "permission_escalation: a permission or registry the caller does not hold; forbidden: a bearer token without tokens:write",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "422": {
-                        "description": "validation_error: missing name, or expires_in_days invalid or above the maximum",
+                        "description": "validation_error: missing name or permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5567,6 +5716,859 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. Either a multipart form with the file in the\n\"apk\" part, or the raw .apk as the request body with an optional `filename` query\nparameter. `branch` (required, for example `v3.20` or `edge`) and `repositories`\n(comma separated, default `main`) are form fields or query parameters; every other\nfield is read from the package's own `.PKGINFO`. The file name, when given, must be\n`name-version.apk`. The architecture must be one the registry accepts (its\n`architectures` setting) or `noarch`, which is listed in the index of every accepted\narchitecture. When RSA signing keys are registered on the registry the package must\ncarry a signature one of them verifies, or the upload is a 422; with none registered\nthe package signature is not checked. A package already published with other\ncontent, or already listed in one of the repositories, is a 409; the same package with\nthe same content can be listed in more repositories (a promotion). With strict mode\non (the default) the package name must be covered by one of the registry's\nreservations, or the upload is a 403. A name a mirror of the tenant already lists is\na 409 unless a `registries:admin` user recorded an override. Once the package is\nlisted its name is recorded as hosted, and the tenant's mirrors stop serving it. kurra\nregenerates the APKINDEX of each repository the package is listed in: the registry\nserves it at once, or, with tenant signing, once the signature of the pending index is\nuploaded.",
+                "consumes": [
+                    "multipart/form-data",
+                    "application/vnd.apk"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload an .apk package to a hosted apk registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Branch to list the package in (or form field)",
+                        "name": "branch",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma separated repositories (default main; or form field)",
+                        "name": "repositories",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "File name of a raw upload",
+                        "name": "filename",
+                        "in": "query"
+                    },
+                    {
+                        "type": "file",
+                        "description": "The .apk file",
+                        "name": "apk",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "{ok, name, version, arch, filename, sha256, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing file or branch",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed, or strict mode is on and no reservation covers the name",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the package exists with other content or is listed already, the package was removed, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "apk file too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid .apk, file name, branch, repository or architecture, or the signature does not verify",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible:\nmarks the removed packages purged and deletes their `.apk` files from storage, unless\nanother package that is not purged has the same content. A permanent purged\ntombstone stays, so the same name and version can never be uploaded again, and a\npurged package cannot be restored. The package must be removed first (a published\npackage is a 409). Purging a purged package repeats the delete, so a purge that\nfailed part-way can be retried. Allowed whatever the license state, and on a removed\nregistry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a removed apk package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to purge",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or removed package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the package is not removed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the\npackages named by `name` and `version` (as written, revision included) in every\narchitecture. They leave every repository that listed them, so the next `APKINDEX`\nhas an index without them, and their `.apk` files answer 404 at once. A removed\npackage never reaches a mirror, and the same name and version is tombstoned for good,\nso it cannot be uploaded again. The files are kept until purged, so the package can\nbe restored within the registry's `retention_days`. Allowed whatever the license\nstate. A client that fetched the index before the removal gets a 404 for the file\nuntil it runs `apk update`. A registry with tenant signing keeps serving its last\nsigned `APKINDEX`, which still lists the package, until the tenant signs the new\nsnapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Remove an apk package from a hosted registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to remove",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or published package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/repositories/add": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries. Lists the already published package (name, version and `arch`, which\nis `noarch` or the architecture it is built for) in each named repository of\n`branch`: a promotion. A noarch package goes into the repository of every accepted\narchitecture unless `architectures` narrows it. A package already listed in one of\nthem is a 409. kurra regenerates the index of each repository.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "List a published apk package in more repositories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package and repositories",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApkMembershipRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ok, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or published package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: already listed, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package or repository",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/repositories/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`. Stops listing the package (name, version\nand `arch`) in each named repository of `branch`, so the next index lacks it and its\nfile answers 404 there. The package and its file stay, and it stays listed in the\nother repositories; use the remove call to take it out of the registry. A package\nnot listed in one of the repositories is a 404. Allowed whatever the license state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Stop listing an apk package in repositories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package and repositories",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApkMembershipRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ok, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry, or the package is not listed there",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package or repository",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Brings the removed\npackages back within the registry's `retention_days` of their removal: the `.apk`\nfiles are served again, the repositories that listed them list them again in a new\nsnapshot, and the removal tombstone is cleared. A package past its retention, or\npurged, is a 409. Allowed whatever the license state. With tenant signing the\nrepositories list it again only once the tenant signs the new snapshot.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Restore a removed apk package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package to restore",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ApkAdminResult"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: registry or package",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: not removed, retention ended, purged, or the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid package reference",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk/repositories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`. Each repository (branch, repository and\narchitecture) reports the index it serves (`active`) and, with tenant signing, the one\nwaiting for a signature (`pending`).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "List the repositories of a hosted apk registry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{repositories: [{branch, repo, arch, generation, active, pending}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk/repositories/{branch}/{repo}/{arch}/packages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`. The packages in the repository's next\nindex, removed ones left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "List the packages a repository of a hosted apk registry lists",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Branch",
+                        "name": "branch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository",
+                        "name": "repo",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Architecture",
+                        "name": "arch",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{packages: [{name, version, arch, filename, sha256, size_bytes, signature_key, published_by, created_at}]}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry or repository",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry is a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk/repositories/{branch}/{repo}/{arch}/pending-index": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`. With tenant signing, every change to a\nrepository generates an index that is not served until its signature is uploaded.\nThe body is the content segment of that index, exactly the bytes to sign (an RSA\nPKCS#1 v1.5 signature with SHA-256 or SHA-1, as `openssl dgst -sha256 -sign` makes\nit); the X-Kurra-Snapshot-Revision header names its revision. A newer change replaces\nthe pending index, so sign the latest one. kurra never signs.",
+                "produces": [
+                    "application/gzip"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Fetch the index a repository of a hosted apk registry is waiting to have signed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Branch",
+                        "name": "branch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository",
+                        "name": "repo",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Architecture",
+                        "name": "arch",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the index content segment",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry or repository, or nothing is waiting for a signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the registry does not use tenant signing",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk/repositories/{branch}/{repo}/{arch}/pending-index/signature": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries for the organization. The body is the raw signature of the pending index\ncontent segment (the bytes the pending-index call returns); `key_name` is the name\nclients know the key by, such as `corp@example.rsa.pub`, and `hash` is `sha256`\n(default) or `sha1`. kurra verifies the signature against the RSA public keys\nregistered on the registry (the ones labelled `key_name`, else any), never signs, and\non success serves the signature in front of the content segment as\nAPKINDEX.tar.gz. The optional `revision` query parameter names the revision that was\nsigned: a different pending revision, or a signature of an older index, is a 409\n`stale_pending` (a newer change replaced the one that was signed). A signature that\ndoes not verify against any registered key is a 422.",
+                "consumes": [
+                    "application/octet-stream"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "publish"
+                ],
+                "summary": "Upload the signature of a repository's pending index",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hosted apk registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Branch",
+                        "name": "branch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository",
+                        "name": "repo",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Architecture",
+                        "name": "arch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name of the signing key",
+                        "name": "key_name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "sha256 (default) or sha1",
+                        "name": "hash",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Revision of the index that was signed",
+                        "name": "revision",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{ok, repository, revision, state, signed_by}",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing signature or key_name",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: not licensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: unknown registry or repository, or nothing is waiting for a signature",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: stale_pending, or the registry does not use tenant signing",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "signature too large",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: the signature does not verify",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -11155,7 +12157,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.",
+                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.\nWith `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048\nbits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13327,7 +14329,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the caller by default, or to `user_id` (see POST .../users) when set.",
+                "description": "Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the caller by default, or to `user_id` (see POST .../users) when set.\nThe token holds the permissions of `role`, or only the `permissions` requested\nwhen given, each of which the caller must hold itself (403 permission_escalation\notherwise); its owner's own\npermissions still bound it at every request. `registry_ids` limits it to\nthose registries (registry permissions only); empty means every registry\nof the tenant. Lifetime works as on POST /api/v1/me/tokens.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -13344,7 +14349,7 @@
                         "required": true
                     },
                     {
-                        "description": "Token name/role/`user_id`",
+                        "description": "Token name, role, permissions, `user_id`, optional registries and lifetime",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -13366,8 +14371,14 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "permission_escalation: a permission, role or registry the caller does not hold",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "422": {
-                        "description": "validation_error: bad role, or `user_id` not found / not in this tenant",
+                        "description": "validation_error: bad role (or one with no permissions), unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13665,7 +14676,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any\nregistry references the credential, removed and purged ones included; the response lists\ntheir ids in `details` (`field: \"registry_id\"`, `message: <id>`). The error envelope has no\nstructured field beyond `details`, so the states are on the credential itself:\n`registries` on GET returns `{id, state}` for each.",
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Refused with 409 while any\nregistry references the credential, removed and purged ones included; the response lists\ntheir ids in `details` (`field: \"registry_id\"`, `message: \u003cid\u003e`). The error envelope has no\nstructured field beyond `details`, so the states are on the credential itself:\n`registries` on GET returns `{id, state}` for each.",
                 "produces": [
                     "application/json"
                 ],
@@ -14429,6 +15440,138 @@
                         "description": "internal_error",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/apk/{slug}/{path}": {
+            "get": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "tags": [
+                    "apk"
+                ],
+                "summary": "Alpine apk repository protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "{branch}/{repository}/{architecture}/{APKINDEX.tar.gz or name-version-rN.apk}",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "APKINDEX.tar.gz bytes, or the requested .apk",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "package reserved by a hosted registry, or apk disabled for the tenant",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, unrecognized route, or the upstream has no such file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror's package file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "the upstream is rate limiting kurra",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BasicAuth": []
+                    }
+                ],
+                "tags": [
+                    "apk"
+                ],
+                "summary": "Alpine apk repository protocol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "{branch}/{repository}/{architecture}/{APKINDEX.tar.gz or name-version-rN.apk}",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "APKINDEX.tar.gz bytes, or the requested .apk",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "package reserved by a hosted registry, or apk disabled for the tenant",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, unrecognized route, or the upstream has no such file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "405": {
+                        "description": "HEAD on a mirror's package file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "the upstream is rate limiting kurra",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable, or its credential could not be resolved",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
@@ -16703,6 +17846,9 @@
                                 },
                                 "name": {
                                     "type": "string"
+                                },
+                                "pending_invite": {
+                                    "$ref": "#/definitions/PendingInviteInfo"
                                 }
                             }
                         }
@@ -16764,6 +17910,69 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/oauth/github/onboarding/accept-invite": {
+            "post": {
+                "description": "Consumes a single-use onboarding token and joins the tenant of the\npending invite offered for its GitHub login, then signs the browser in.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "oauth"
+                ],
+                "summary": "Accept a pending invite",
+                "parameters": [
+                    {
+                        "description": "token plus the offered invite's id",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AcceptInviteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "ok": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid request body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: no verified email on the GitHub account",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: no such pending invite",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: invalid/expired/already-used token",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -19305,6 +20514,37 @@
         }
     },
     "definitions": {
+        "AcceptInviteRequest": {
+            "type": "object",
+            "properties": {
+                "invite_id": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "AcceptMyInviteResponse": {
+            "type": "object",
+            "properties": {
+                "organization_id": {
+                    "type": "string"
+                },
+                "organization_name": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "tenant_name": {
+                    "type": "string"
+                }
+            }
+        },
         "AddOrgMembershipRequest": {
             "type": "object",
             "properties": {
@@ -19332,12 +20572,20 @@
         "AddSigningKeyRequest": {
             "type": "object",
             "properties": {
+                "key_type": {
+                    "description": "KeyType is \"openpgp\" (the default) or \"rsa\".",
+                    "type": "string",
+                    "enum": [
+                        "openpgp",
+                        "rsa"
+                    ]
+                },
                 "label": {
-                    "description": "Label is a free-form name for the key(s), for example \"release\".",
+                    "description": "Label is a free-form name for the key(s), for example \"release\".\nFor an rsa key it is the key name an apk signature refers to, for\nexample \"alpine-devel@lists.alpinelinux.org-4a6a0840\".",
                     "type": "string"
                 },
                 "public_key": {
-                    "description": "PublicKey is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded. Private key material is refused.",
+                    "description": "PublicKey is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; for key_type rsa, one RSA public key as PEM\n(PKIX or PKCS#1). Private key material is refused.",
                     "type": "string"
                 }
             }
@@ -19462,7 +20710,109 @@
                 "role": {
                     "$ref": "#/definitions/TenantRole"
                 },
+                "scope": {
+                    "description": "Scope is the permission subset and registry restriction the token\nwas minted with. Populated by creation and ListTokens.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.TokenScope"
+                        }
+                    ]
+                },
                 "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "ApkAdminPackage": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "filename": {
+                    "description": "Filename is the name the package is served under.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the state the package is in now.",
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "removed",
+                        "purged"
+                    ]
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ApkAdminRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name is the package name.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is recorded on the removal tombstone.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the pkgver as written, revision included; spelling variants\nof one version name the same package.",
+                    "type": "string"
+                }
+            }
+        },
+        "ApkAdminResult": {
+            "type": "object",
+            "properties": {
+                "packages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ApkAdminPackage"
+                    }
+                },
+                "warnings": {
+                    "description": "Warnings say what the call did not change yet. A registry with tenant\nsigning keeps serving its signed indexes until the tenant signs the new\nsnapshot.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "ApkMembershipRequest": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "description": "Arch is the architecture of the package: noarch, or the one it is built\nfor.",
+                    "type": "string"
+                },
+                "architectures": {
+                    "description": "Architectures narrow a noarch package to some of the registry's\narchitectures; default all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories are the repository names; default main.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
                     "type": "string"
                 }
             }
@@ -20160,11 +21510,29 @@
             "type": "object",
             "properties": {
                 "expires_in_days": {
-                    "description": "ExpiresInDays is optional: a whole number of days, at least 1 and at\nmost the effective token_max_lifetime_days (see GET /me's\ntoken_lifetime). Omitted means that effective value, or no expiry\nwhen none is configured. A float64 so a fractional value is a 422,\nnot a 400 decode error.",
+                    "description": "ExpiresInDays is optional: a whole number of days, at least 1 and at\nmost the effective token_max_lifetime_days when one is set (see GET\n/me's token_lifetime). Omitted means the default: 90 days, or the\nmaximum when that is lower. A float64 so a fractional value is a 422,\nnot a 400 decode error.",
                     "type": "number"
                 },
                 "name": {
                     "type": "string"
+                },
+                "never_expires": {
+                    "description": "NeverExpires asks for a token that does not expire. Refused (422)\nwhile a maximum lifetime is set, and not combinable with\nexpires_in_days.",
+                    "type": "boolean"
+                },
+                "permissions": {
+                    "description": "Permissions are the permission keys the token holds: at least one,\nand none the caller does not hold itself.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_ids": {
+                    "description": "RegistryIDs limits the token to these registries, which then may only\nbe given registry permissions. Empty means every registry of the\ntenant, including ones created later.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -20276,8 +21644,29 @@
         "CreateTokenRequest": {
             "type": "object",
             "properties": {
+                "expires_in_days": {
+                    "description": "ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted\nmeans 90 days, or the maximum token lifetime when that is shorter.",
+                    "type": "number"
+                },
                 "name": {
                     "type": "string"
+                },
+                "never_expires": {
+                    "type": "boolean"
+                },
+                "permissions": {
+                    "description": "Permissions narrows the token to these permission keys, none of which\nthe caller may lack itself. Omitted, the token holds the permissions of\n`role`. Effective access is the token's permissions intersected with\nits owner's live permissions.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_ids": {
+                    "description": "RegistryIDs limits the token to these registries of the tenant, which\nthen may only be given registry permissions. Empty means every\nregistry of the tenant, including ones created later.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "role": {
                     "type": "string"
@@ -20322,6 +21711,13 @@
                     "type": "string"
                 },
                 "repository": {
+                    "type": "string"
+                },
+                "repository_id": {
+                    "description": "Optional immutable-id binding (GitHub Actions only); numeric ids.\nLeft empty, an exact-repository policy records them on first use.",
+                    "type": "string"
+                },
+                "repository_owner_id": {
                     "type": "string"
                 },
                 "role": {
@@ -20880,7 +22276,7 @@
                     "$ref": "#/definitions/MeTenant"
                 },
                 "token_lifetime": {
-                    "description": "The effective personal-token lifetime for the caller's current\ntenant (tenant setting capped by the organization's). Omitted when\nno expiry is configured, so tokens never expire and any\nexpires_in_days is accepted.",
+                    "description": "The personal-token lifetime that applies in the caller's current\ntenant (tenant setting capped by the organization's).",
                     "allOf": [
                         {
                             "$ref": "#/definitions/MeTokenLifetime"
@@ -20994,6 +22390,38 @@
                 }
             }
         },
+        "MyInvite": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invited_by_email": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "organization_name": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "tenant_name": {
+                    "type": "string"
+                }
+            }
+        },
         "MySession": {
             "type": "object",
             "properties": {
@@ -21046,6 +22474,14 @@
                 },
                 "role": {
                     "$ref": "#/definitions/TenantRole"
+                },
+                "scope": {
+                    "description": "Scope is the permission subset and registry restriction the token\nwas minted with. Populated by creation and ListTokens.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.TokenScope"
+                        }
+                    ]
                 },
                 "tenant_id": {
                     "type": "string"
@@ -21506,6 +22942,26 @@
                 }
             }
         },
+        "PendingInviteInfo": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invited_by_email": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_name": {
+                    "type": "string"
+                }
+            }
+        },
         "Permission": {
             "type": "object",
             "properties": {
@@ -21514,6 +22970,10 @@
                 },
                 "key": {
                     "type": "string"
+                },
+                "registry_scoped": {
+                    "description": "RegistryScoped is true when the permission only ever acts on one\nregistry, so a token limited to chosen registries may hold it. Set\nby the API from RegistryScopedPermissions, not stored.",
+                    "type": "boolean"
                 }
             }
         },
@@ -22529,8 +23989,22 @@
                 "code_challenge_method": {
                     "type": "string"
                 },
+                "expires_in_days": {
+                    "description": "ExpiresInDays and NeverExpires set the token's life, as on POST\n/me/tokens; omitted means the default.",
+                    "type": "number"
+                },
+                "never_expires": {
+                    "type": "boolean"
+                },
                 "redirect_uri": {
                     "type": "string"
+                },
+                "registry_ids": {
+                    "description": "RegistryIDs limits the token to these registries. A login for a\nregistry's own hostname is always limited to that registry, so\nthis only applies to a login that names none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "state": {
                     "type": "string"
@@ -22802,23 +24276,6 @@
                 }
             }
         },
-        "User": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "organization_id": {
-                    "type": "string"
-                }
-            }
-        },
         "UserListMeta": {
             "type": "object",
             "properties": {
@@ -22942,11 +24399,50 @@
                 "repository": {
                     "type": "string"
                 },
+                "repository_id": {
+                    "type": "string"
+                },
+                "repository_owner_id": {
+                    "type": "string"
+                },
                 "role": {
                     "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_kurra-dev_kurra_internal_auth.RegistryScope": {
+            "type": "string",
+            "enum": [
+                "all",
+                "selected"
+            ],
+            "x-enum-varnames": [
+                "RegistryScopeAll",
+                "RegistryScopeSelected"
+            ]
+        },
+        "github_com_kurra-dev_kurra_internal_auth.TokenScope": {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "description": "Permissions are the permission keys the token holds.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_ids": {
+                    "description": "RegistryIDs lists the registries a RegistryScopeSelected token\nreaches; must be empty under RegistryScopeAll.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
                 }
             }
         },
@@ -23171,6 +24667,10 @@
             "name": "apt"
         },
         {
+            "description": "Alpine Linux apk repository layout: `APKINDEX.tar.gz` and `.apk` downloads under `{branch}/{repository}/{architecture}/`, proxied from a mirror registry's upstream or served from a hosted registry.",
+            "name": "apk"
+        },
+        {
             "description": "Composer/Packagist protocol: `packages.json`, the v2 `p2/{vendor}/{package}.json` provider index, and dist downloads (often third-party, e.g. GitHub) proxied from a mirror registry's upstream or served from a hosted registry.",
             "name": "composer"
         },
@@ -23250,6 +24750,7 @@
                 "go",
                 "cargo",
                 "apt",
+                "apk",
                 "composer",
                 "rpm",
                 "rubygems",
