@@ -982,7 +982,7 @@ func NewRouter(deps Deps) http.Handler {
 	// ecosystem-shared counterparts — see contributing/api.md §4 for
 	// why the two can't be the same function: ecosystem adapter routes
 	// must never see kurra's own APIError envelope.
-	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), AdminTenantRateLimit(deps))
+	admin := engine.Group("/api/v1", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), registryScopeGuard, AdminTenantRateLimit(deps))
 
 	// The caller's own identity — see meHandler's doc. No
 	// RequireAdminPermission: every authenticated principal, any role,

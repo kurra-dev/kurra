@@ -455,15 +455,19 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 }
 
 // A token that may only unpublish still reads (any valid token reads).
-func TestWrite_ReadsNeedAnyValidToken(t *testing.T) {
+func TestWrite_ReadsNeedThePullPermission(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
 	publishVersions(t, router, "left-pad", "1.0.0")
-	for _, tok := range []string{"cg_test", tokenUnpublish, tokenReadOnly, tokenAdmin} {
-		for _, path := range []string{"/npm/main/left-pad", "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "/npm/main/-/package/left-pad/dist-tags"} {
+	for _, path := range []string{"/npm/main/left-pad", "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "/npm/main/-/package/left-pad/dist-tags"} {
+		for _, tok := range []string{"cg_test", tokenUnpublish, tokenReadOnly, tokenAdmin} {
 			if rec := doNpmRequest(router, http.MethodGet, path, tok, nil); rec.Code != http.StatusOK {
 				t.Fatalf("GET %s with %s: status = %d", path, tok, rec.Code)
 			}
+		}
+		// Publishing is no licence to read.
+		if rec := doNpmRequest(router, http.MethodGet, path, tokenNoPull, nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("GET %s without npm:pull: status = %d, want 403", path, rec.Code)
 		}
 	}
 	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "bogus", nil); rec.Code != http.StatusUnauthorized {

@@ -196,11 +196,12 @@ func newPyPIMirrorEnv(t *testing.T) *pypiMirrorEnv {
 	gw := cache.New(reg, memstore.New())
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
-		Registry: reg,
-		Gateway:  gw,
+		Registry:           reg,
+		Gateway:            gw,
+		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1"},
+			principal:  asMember(auth.Principal{TenantID: "t1", OrganizationID: "o1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

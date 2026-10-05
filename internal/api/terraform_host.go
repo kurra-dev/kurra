@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
@@ -45,13 +46,13 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	engine.HEAD(terraformDiscoveryPath, terraformDiscoveryHandler(deps))
 
 	authed := func(h gin.HandlerFunc) []gin.HandlerFunc {
-		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, TenantRateLimit(deps), h}
+		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, TenantRateLimit(deps), h}
 	}
 
 	// authedRead registers a document route for GET and HEAD. A hosted registry
 	// answers both; a mirror proxies the document and answers GET only.
 	authedRead := func(g *gin.RouterGroup, path string, mirror gin.HandlerFunc, hosted func(c *gin.Context, reg registries.Registry)) {
-		chain := authed(terraformByKind(deps, terraformMirrorGetOnly(mirror), hosted))
+		chain := append(authed(terraformRequirePull), terraformByKind(deps, terraformMirrorGetOnly(mirror), hosted))
 		g.GET(path, chain...)
 		g.HEAD(path, chain...)
 	}
@@ -102,7 +103,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	// The protocols define no write operation. A write method is answered
 	// with a clear 405, authenticated first so a hosted registry can audit
 	// who tried; discovery needs no token, so its 405 does not either.
-	engine.NoMethod(terraformDiscoveryMethod, withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformUnsupported(deps))
+	engine.NoMethod(terraformDiscoveryMethod, withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, terraformUnsupported(deps))
 	engine.NoRoute(terraformNotFound)
 
 	return engine
@@ -168,6 +169,15 @@ func terraformHostRegistry(c *gin.Context) {
 func terraformSameTenant(c *gin.Context) {
 	if PrincipalFrom(c).TenantID != RegistryFrom(c).TenantID {
 		terraformError(c, http.StatusForbidden, "this token does not belong to the tenant that owns this registry")
+	}
+}
+
+// terraformRequirePull refuses a token that lacks the Terraform pull
+// permission. Archive downloads authenticate by signed URL instead and carry
+// no principal to check.
+func terraformRequirePull(c *gin.Context) {
+	if !HasPermission(PrincipalFrom(c), rbac.PermissionTerraformPull) {
+		terraformError(c, http.StatusForbidden, "insufficient permission")
 	}
 }
 

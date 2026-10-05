@@ -67,7 +67,7 @@ func TestCreateToken_EscalationRule(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		tokens := &fakeMyTokenStore{}
 		deps := Deps{Tenancy: ft, RBAC: store, Tokens: tokens}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]string{"name": "n", "role": "admin"}, caller, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": "admin", "permissions": []string{"tokens:write"}}, caller, nil)
 		createTokenHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
 			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
@@ -80,7 +80,7 @@ func TestCreateToken_EscalationRule(t *testing.T) {
 	t.Run("the system admin may mint any role", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{Tenancy: ft, RBAC: store, Tokens: &fakeMyTokenStore{}}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]string{"name": "n", "role": "admin"}, principalWithRole(t, store, "admin", uidAlice), nil)
+		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": "admin", "permissions": []string{"tokens:write"}}, principalWithRole(t, store, "admin", uidAlice), nil)
 		createTokenHandler(deps)(c)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d, want 201 (%s)", rec.Code, rec.Body)
@@ -92,7 +92,7 @@ func TestCreateToken_EscalationRule(t *testing.T) {
 		ft.member(uidBob, "t1", "admin")
 		tokens := &fakeMyTokenStore{}
 		deps := Deps{Tenancy: ft, RBAC: store, Tokens: tokens}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]string{"name": "n", "role": tokenWriter.Name, "user_id": uidBob}, caller, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": tokenWriter.Name, "user_id": uidBob, "permissions": []string{"tokens:write"}}, caller, nil)
 		createTokenHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
 			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)

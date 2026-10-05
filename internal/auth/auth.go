@@ -70,6 +70,36 @@ type Principal struct {
 	// mechanism (RequireRole/RequireAdminRole are gone); Role/RoleID above
 	// are for display and resolution, not enforcement.
 	Permissions map[string]struct{}
+	// OwnerRoleID is the role_id of the token owner's live membership, the
+	// ceiling a token's own subset is intersected with. Equals RoleID for a
+	// token with no owner. Empty for a session principal.
+	OwnerRoleID string
+	// TokenPermissions is the token's own permission subset; nil for a
+	// principal not authenticated by a token.
+	TokenPermissions map[string]struct{}
+	// RegistryScope and RegistryIDs restrict which registries a token may
+	// touch. RegistryIDs is only meaningful under RegistryScopeSelected.
+	RegistryScope RegistryScope
+	RegistryIDs   map[string]struct{}
+}
+
+// RegistryScope is whether a token reaches every registry in its tenant or
+// only a chosen few.
+type RegistryScope string
+
+const (
+	RegistryScopeAll      RegistryScope = "all"
+	RegistryScopeSelected RegistryScope = "selected"
+)
+
+// TokenScope is what a token is allowed to do, chosen at creation.
+type TokenScope struct {
+	// Permissions are the permission keys the token holds.
+	Permissions   []string      `json:"permissions"`
+	RegistryScope RegistryScope `json:"registry_scope"`
+	// RegistryIDs lists the registries a RegistryScopeSelected token
+	// reaches; must be empty under RegistryScopeAll.
+	RegistryIDs []string `json:"registry_ids"`
 }
 
 // Token is an issued API token. Plaintext is only ever populated by
@@ -92,6 +122,9 @@ type Token struct {
 	// Absent for a token with no attributed user, such as the bootstrap
 	// admin token printed on a fresh deployment's first startup.
 	CreatedBy string `json:"created_by,omitempty"`
+	// Scope is the permission subset and registry restriction the token
+	// was minted with. Populated by creation and ListTokens.
+	Scope TokenScope `json:"scope"`
 } //@name ApiToken
 
 // TokenListFilter narrows ListTokens's results. Limit <= 0 means the
@@ -166,6 +199,18 @@ type TokenExpirer interface {
 	// once expiresAt has passed — the same ErrInvalidToken outcome as a
 	// revoked token, no separate error case for a caller to handle.
 	CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (Token, error)
+}
+
+// ScopedTokenCreator is implemented by a TokenStore that can mint a token
+// with an explicit TokenScope. Optional for the same reason as
+// TokenExpirer; CreateToken and CreateTokenWithExpiry snapshot the role's
+// permissions as the subset and reach every registry.
+type ScopedTokenCreator interface {
+	// CreateScopedToken mints a token holding exactly scope. expiresAt nil
+	// means the token never expires. The caller must already have checked
+	// scope against the creator's own permissions; the store only
+	// validates its shape.
+	CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope TokenScope) (Token, error)
 }
 
 // GenerateToken returns a new random plaintext token and its storage hash.

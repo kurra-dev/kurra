@@ -438,12 +438,12 @@ func TestTerraformAuthorize_RegistryLogin(t *testing.T) {
 		callHandler(c, terraformAuthorizeHandler(deps))
 		return rec.Code, rec.Body.String()
 	}
-	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RoleMember}
+	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RoleMember, Permissions: keys("terraform:pull")}
 
 	if code, body := authorize(terraformClientIDFor(hosted.Hostname), member); code != http.StatusOK {
 		t.Errorf("member of the registry's tenant: status = %d, body = %s", code, body)
 	}
-	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RoleMember}); code != http.StatusForbidden {
+	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RoleMember, Permissions: keys("terraform:pull")}); code != http.StatusForbidden {
 		t.Errorf("member of another tenant: status = %d, want 403", code)
 	}
 	if code, _ := authorize(terraformClientIDFor("nobody.registry.example.com"), member); code != http.StatusNotFound {

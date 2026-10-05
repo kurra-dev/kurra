@@ -37,11 +37,22 @@ func RegistryFrom(c *gin.Context) registries.Registry {
 	return c.MustGet(registryContextKey).(registries.Registry)
 }
 
-// registryReadPermissions are the ecosystems whose pulls have a permission of
-// their own. Every other ecosystem's reads need only a valid token.
+// registryReadPermissions are the permissions each ecosystem's pulls need.
 var registryReadPermissions = map[string]rbac.Permission{
-	registries.Docker: rbac.PermissionOCIPull,
-	registries.Helm:   rbac.PermissionHelmRead,
+	registries.Docker:    rbac.PermissionOCIPull,
+	registries.Helm:      rbac.PermissionHelmRead,
+	registries.NPM:       rbac.PermissionNPMPull,
+	registries.PyPI:      rbac.PermissionPyPIPull,
+	registries.Maven:     rbac.PermissionMavenPull,
+	registries.NuGet:     rbac.PermissionNuGetPull,
+	registries.Go:        rbac.PermissionGoPull,
+	registries.Cargo:     rbac.PermissionCargoPull,
+	registries.RubyGems:  rbac.PermissionRubyGemsPull,
+	registries.Composer:  rbac.PermissionComposerPull,
+	registries.Terraform: rbac.PermissionTerraformPull,
+	registries.Apt:       rbac.PermissionAptPull,
+	registries.RPM:       rbac.PermissionRPMPull,
+	registries.Apk:       rbac.PermissionApkPull,
 }
 
 // registryWritePermissions are the publish permissions the ecosystem routes
@@ -167,6 +178,10 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		case err != nil:
 			slog.ErrorContext(c.Request.Context(), "resolve registry", "error", err)
 			writeError(c, http.StatusInternalServerError, CodeInternalError, "internal error")
+			return
+		}
+		if !mayUseRegistry(principal, reg.ID) {
+			writeError(c, http.StatusForbidden, CodeForbidden, registryScopeDenied)
 			return
 		}
 		method := c.Request.Method

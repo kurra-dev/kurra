@@ -183,7 +183,63 @@ const (
 	PermissionOCIPull  Permission = "oci:pull"
 	PermissionHelmRead Permission = "helm:read"
 	PermissionHelmPush Permission = "helm:push"
+
+	// The pull permissions of every other ecosystem, the read counterpart of
+	// each one's publish permission. apt and apk have no publish permission
+	// of this shape, only a write one.
+	PermissionNPMPull       Permission = "npm:pull"
+	PermissionPyPIPull      Permission = "pypi:pull"
+	PermissionMavenPull     Permission = "maven:pull"
+	PermissionNuGetPull     Permission = "nuget:pull"
+	PermissionGoPull        Permission = "go:pull"
+	PermissionCargoPull     Permission = "cargo:pull"
+	PermissionRubyGemsPull  Permission = "rubygems:pull"
+	PermissionComposerPull  Permission = "composer:pull"
+	PermissionTerraformPull Permission = "terraform:pull"
+	PermissionAptPull       Permission = "apt:pull"
+	PermissionRPMPull       Permission = "rpm:pull"
+	PermissionApkPull       Permission = "apk:pull"
 )
+
+// PullPermissions are the ecosystem pull permissions added after oci:pull
+// and helm:read, in one place for the migration, the role fixtures and the
+// registry resolver.
+func PullPermissions() []Permission {
+	return []Permission{
+		PermissionNPMPull, PermissionPyPIPull, PermissionMavenPull, PermissionNuGetPull,
+		PermissionGoPull, PermissionCargoPull, PermissionRubyGemsPull, PermissionComposerPull,
+		PermissionTerraformPull, PermissionAptPull, PermissionRPMPull, PermissionApkPull,
+	}
+}
+
+// RegistryScopedPermissions are the permissions that only ever act on one
+// registry, every route that checks them identifying that registry (an
+// ecosystem route, a registry hostname, or /registries/:registry_id). A token
+// limited to chosen registries may hold only these. registries:admin and
+// registries:hard_delete are left out because they also create registries and
+// act across the tenant.
+func RegistryScopedPermissions() []Permission {
+	return append([]Permission{
+		PermissionOCIPull, PermissionHelmRead,
+		PermissionOCIPush, PermissionHelmPush,
+		PermissionNPMPublish, PermissionNPMUnpublish,
+		PermissionMavenPublish, PermissionNuGetPublish, PermissionCargoPublish,
+		PermissionPyPIPublish, PermissionRubyGemsPublish,
+		PermissionGoModulesWrite, PermissionTerraformModulesWrite, PermissionComposerPackagesWrite,
+		PermissionRPMPackagesWrite, PermissionAptPackagesWrite, PermissionApkPackagesWrite,
+	}, PullPermissions()...)
+}
+
+// IsRegistryScoped reports whether key is one of RegistryScopedPermissions',
+// checked against the raw wire string like IsOrgScoped.
+func IsRegistryScoped(key string) bool {
+	for _, p := range RegistryScopedPermissions() {
+		if string(p) == key {
+			return true
+		}
+	}
+	return false
+}
 
 // OrgScopedPermissions are the catalog keys whose route lives under
 // /organizations/:org_id — reaching across every tenant in the org, or
@@ -230,6 +286,10 @@ func IsOrgScoped(key string) bool {
 // mechanical check that this list and the DB's seeded permissions.key
 // rows agree, both directions.
 func AllPermissions() []Permission {
+	return append(allPermissionsBeforePull(), PullPermissions()...)
+}
+
+func allPermissionsBeforePull() []Permission {
 	return []Permission{
 		PermissionUsersRead,
 		PermissionUsersWrite,

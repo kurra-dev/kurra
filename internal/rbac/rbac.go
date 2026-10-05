@@ -76,6 +76,10 @@ var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped
 type PermissionInfo struct {
 	Key         string `json:"key"`
 	Description string `json:"description"`
+	// RegistryScoped is true when the permission only ever acts on one
+	// registry, so a token limited to chosen registries may hold it. Set
+	// by the API from RegistryScopedPermissions, not stored.
+	RegistryScoped bool `json:"registry_scoped"`
 } //@name Permission
 
 // Role is a named bundle of permissions — a system role (TenantID nil,

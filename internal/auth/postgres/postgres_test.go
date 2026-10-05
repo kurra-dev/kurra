@@ -302,6 +302,17 @@ func TestLastUsedForUsers(t *testing.T) {
 		t.Fatalf("CreateUser (cross-tenant): %v", err)
 	}
 
+	// A token only verifies while its owner is still a member.
+	for _, m := range []struct{ userID, tenantID string }{
+		{usedUser.ID, tenant.ID},
+		{revokedUser.ID, tenant.ID},
+		{crossTenantUser.ID, otherTenant.ID},
+	} {
+		if _, err := tenancyStore.AddMembership(ctx, m.userID, m.tenantID, tenancy.RoleAdmin); err != nil {
+			t.Fatalf("AddMembership: %v", err)
+		}
+	}
+
 	usedToken, err := tokenStore.CreateToken(ctx, tenant.ID, "used", tenancy.RoleAdmin, usedUser.ID)
 	if err != nil {
 		t.Fatalf("CreateToken (used): %v", err)

@@ -36,6 +36,13 @@ func (f *fakeMyTokenStore) CreateToken(ctx context.Context, tenantID, name strin
 	f.tokens = append(f.tokens, tok)
 	return tok, nil
 }
+func (f *fakeMyTokenStore) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
+	tok, err := f.CreateToken(ctx, tenantID, name, role, createdBy)
+	tok.ExpiresAt = expiresAt
+	tok.Scope = scope
+	f.tokens[len(f.tokens)-1] = tok
+	return tok, err
+}
 func (f *fakeMyTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
 	return auth.Principal{}, auth.ErrInvalidToken
 }
@@ -69,9 +76,10 @@ func TestCreateMyTokenHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]string{"name": "My laptop"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember,
+			Permissions: map[string]struct{}{"oci:pull": {}, "oci:push": {}}})
 
 		createMyTokenHandler(deps)(c)
 
@@ -84,6 +92,51 @@ func TestCreateMyTokenHandler(t *testing.T) {
 		got := tokens.tokens[0]
 		if got.CreatedBy != "u1" || got.Role != tenancy.RoleMember {
 			t.Fatalf("token = %+v, want created_by=u1 role=member", got)
+		}
+		if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != "oci:pull" {
+			t.Fatalf("scope = %+v, want only oci:pull (the caller also holds oci:push)", got.Scope)
+		}
+	})
+
+	t.Run("refuses a permission the caller does not hold", func(t *testing.T) {
+		tokens := &fakeMyTokenStore{}
+		rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": []string{"oci:pull", "oci:push"}})
+		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
+			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
+		}
+		if len(tokens.tokens) != 0 {
+			t.Fatal("no token may be minted on an escalation")
+		}
+	})
+
+	t.Run("requires at least one permission", func(t *testing.T) {
+		for name, perms := range map[string][]string{"none": nil, "empty": {}, "blank": {""}} {
+			tokens := &fakeMyTokenStore{}
+			rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": perms})
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("%s: status = %d body %s, want 422", name, rec.Code, rec.Body)
+			}
+			if len(tokens.tokens) != 0 {
+				t.Fatalf("%s: a token was minted", name)
+			}
+		}
+	})
+
+	t.Run("a bearer token needs tokens:write to mint another", func(t *testing.T) {
+		mint := func(perms map[string]struct{}) *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "n", "permissions": []string{"oci:pull"}}))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", TokenID: "tok-parent", Permissions: perms})
+			createMyTokenHandler(Deps{Tokens: &fakeMyTokenStore{}})(c)
+			return rec
+		}
+		if rec := mint(map[string]struct{}{"oci:pull": {}}); rec.Code != http.StatusForbidden {
+			t.Fatalf("pull-only token: status = %d, want 403", rec.Code)
+		}
+		if rec := mint(map[string]struct{}{"oci:pull": {}, "tokens:write": {}}); rec.Code != http.StatusCreated {
+			t.Fatalf("token with tokens:write: status = %d body %s, want 201", rec.Code, rec.Body)
 		}
 	})
 
@@ -491,9 +544,9 @@ func TestMySelfServiceHandlers_RecordAudit(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]string{"name": "My laptop"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember, Permissions: map[string]struct{}{"oci:pull": {}}})
 
 		createMyTokenHandler(deps)(c)
 

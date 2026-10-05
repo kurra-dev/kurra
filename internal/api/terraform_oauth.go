@@ -79,6 +79,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -270,7 +271,30 @@ type terraformAuthorizeBody struct {
 	ClientID            string `json:"client_id"`
 	CodeChallenge       string `json:"code_challenge"`
 	CodeChallengeMethod string `json:"code_challenge_method"`
+	// ExpiresInDays and NeverExpires set the token's life, as on POST
+	// /me/tokens; omitted means the default.
+	ExpiresInDays *float64 `json:"expires_in_days,omitempty"`
+	NeverExpires  bool     `json:"never_expires,omitempty"`
+	// RegistryIDs limits the token to these registries. A login for a
+	// registry's own hostname is always limited to that registry, so
+	// this only applies to a login that names none.
+	RegistryIDs []string `json:"registry_ids,omitempty"`
 } //@name TerraformAuthorizeRequest
+
+// terraformLoginPermission is the only permission a Terraform login holds: the
+// CLI downloads modules and providers and never writes.
+const terraformLoginPermission = rbac.PermissionTerraformPull
+
+// terraformLoginScope is the scope of a token minted by a Terraform login:
+// terraform:pull, on the registries chosen or on all of them when none are.
+func terraformLoginScope(registryIDs []string) auth.TokenScope {
+	scope := auth.TokenScope{Permissions: []string{string(terraformLoginPermission)}, RegistryScope: auth.RegistryScopeAll}
+	if len(registryIDs) > 0 {
+		scope.RegistryScope = auth.RegistryScopeSelected
+		scope.RegistryIDs = registryIDs
+	}
+	return scope
+}
 
 // terraformAuthorizeHandler serves POST /oauth/terraform/authorize — the
 // action web/src/routes/terraform-authorize.tsx calls once its visitor
@@ -323,12 +347,51 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 	// sends) or, harmlessly, a bearer token.
 	principal := c.MustGet(principalContextKey).(auth.Principal)
 
+	// The token this login mints holds terraform:pull and nothing else, so
+	// the approver must hold it themselves.
+	if _, ok := grantablePermissions(c, []string{string(terraformLoginPermission)}); !ok {
+		return
+	}
+
 	// A login for a registry hostname mints a token for the signed-in user's
-	// own tenant, so it is only offered when that is the registry's tenant.
+	// own tenant, so it is only offered when that is the registry's tenant,
+	// and the token is limited to that registry. Any other login may name
+	// the registries to limit it to, or none for all of them.
+	var registryIDs []string
 	if hostname, _ := terraformClientHost(req.ClientID); hostname != "" {
-		if !terraformLoginAllowed(c, deps, principal, hostname) {
+		reg, ok := terraformLoginAllowed(c, deps, principal, hostname)
+		if !ok {
 			return
 		}
+		if chosen := dedupeSorted(body.RegistryIDs); len(chosen) > 0 && (len(chosen) != 1 || chosen[0] != reg.ID) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "a login for this registry can only be limited to it",
+				FieldError{Field: "registry_ids", Message: "must be empty or this registry"})
+			return
+		}
+		if !mayUseRegistry(principal, reg.ID) {
+			WriteError(c, http.StatusForbidden, CodeForbidden, registryScopeDenied)
+			return
+		}
+		registryIDs = []string{reg.ID}
+	} else {
+		scope, ok := tokenScopeFromRequest(c, deps, principal.TenantID, []string{string(terraformLoginPermission)}, body.RegistryIDs)
+		if !ok {
+			return
+		}
+		registryIDs = scope.RegistryIDs
+	}
+
+	// Refuse a lifetime the token could not be given now, rather than at the
+	// exchange a moment later.
+	life, ok := lifetimeFromRequest(c, body.ExpiresInDays, body.NeverExpires)
+	if !ok {
+		return
+	}
+	if _, err := resolveTokenLifetime(c.Request.Context(), deps, principal.TenantID, life); err != nil {
+		if !writeLifetimeError(c, err) {
+			WriteInternalError(c, err, "terraform login lifetime")
+		}
+		return
 	}
 
 	code := signTerraformOAuthCode(terraformOAuthCode{
@@ -339,6 +402,8 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 		ClientID:      req.ClientID,
 		CodeChallenge: req.CodeChallenge,
 		ExpiresAt:     time.Now().Add(terraformOAuthCodeTTL),
+		RegistryIDs:   registryIDs,
+		Lifetime:      life,
 	})
 
 	target, err := url.Parse(req.RedirectURI)
@@ -409,7 +474,8 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		issued, err := issueUserToken(c.Request.Context(), deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID)
+		scope := terraformLoginScope(code.RegistryIDs)
+		issued, err := issueUserTokenWithLifetime(c.Request.Context(), deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID, code.Lifetime, &scope)
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "terraform oauth: mint token failed", "err", err)
 			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "failed to issue token")
@@ -424,31 +490,31 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 }
 
 // terraformLoginAllowed checks that hostname is a Terraform registry and that
-// principal belongs to its tenant. It writes the error and reports false
-// otherwise.
-func terraformLoginAllowed(c *gin.Context, deps Deps, principal auth.Principal, hostname string) bool {
+// principal belongs to its tenant, and returns the registry. It writes the
+// error and reports false otherwise.
+func terraformLoginAllowed(c *gin.Context, deps Deps, principal auth.Principal, hostname string) (registries.Registry, bool) {
 	if deps.RegistryResolver == nil {
 		WriteError(c, http.StatusBadRequest, CodeBadRequest, "registry logins are not available on this server")
-		return false
+		return registries.Registry{}, false
 	}
 	reg, err := deps.RegistryResolver.ResolveHost(c.Request.Context(), hostname)
 	switch {
 	case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
 		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
-		return false
+		return registries.Registry{}, false
 	case err != nil:
 		WriteInternalError(c, err, "resolve registry for terraform login")
-		return false
+		return registries.Registry{}, false
 	}
 	if reg.Ecosystem != registries.Terraform {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
-		return false
+		return registries.Registry{}, false
 	}
 	if reg.TenantID != principal.TenantID {
 		WriteError(c, http.StatusForbidden, CodeForbidden, "you are signed in to a different tenant than the one that owns this registry")
-		return false
+		return registries.Registry{}, false
 	}
-	return true
+	return reg, true
 }
 
 func writeTerraformOAuthError(c *gin.Context, status int, code, description string) {
@@ -476,6 +542,12 @@ type terraformOAuthCode struct {
 	CodeChallenge string
 	ExpiresAt     time.Time
 	Nonce         string
+	// RegistryIDs are the registries the token is limited to; none means
+	// every registry of the tenant.
+	RegistryIDs []string
+	// Lifetime is what the approver asked of the token's life; the zero
+	// value is the default.
+	Lifetime tokenLifetime
 }
 
 // signTerraformOAuthCode encodes c as an HMAC-signed, expiring, opaque
@@ -501,6 +573,9 @@ func signTerraformOAuthCode(c terraformOAuthCode) string {
 		"cc": {c.CodeChallenge},
 		"x":  {strconv.FormatInt(c.ExpiresAt.Unix(), 10)},
 		"n":  {c.Nonce},
+		"g":  {strings.Join(c.RegistryIDs, ",")},
+		"d":  {strconv.Itoa(c.Lifetime.Days)},
+		"nv": {strconv.FormatBool(c.Lifetime.Never)},
 	}.Encode()
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	return encoded + "." + base64.RawURLEncoding.EncodeToString(signTerraformOAuth(payload))
@@ -539,6 +614,14 @@ func parseTerraformOAuthCode(s string) (terraformOAuthCode, error) {
 		return terraformOAuthCode{}, errors.New("api: expired oauth code")
 	}
 
+	days, err := strconv.Atoi(vals.Get("d"))
+	if err != nil || days < 0 {
+		return terraformOAuthCode{}, errors.New("api: malformed oauth code lifetime")
+	}
+	var registryIDs []string
+	if g := vals.Get("g"); g != "" {
+		registryIDs = strings.Split(g, ",")
+	}
 	return terraformOAuthCode{
 		TenantID:      vals.Get("t"),
 		Role:          vals.Get("r"),
@@ -548,6 +631,8 @@ func parseTerraformOAuthCode(s string) (terraformOAuthCode, error) {
 		CodeChallenge: vals.Get("cc"),
 		ExpiresAt:     time.Unix(expiresAt, 0),
 		Nonce:         vals.Get("n"),
+		RegistryIDs:   registryIDs,
+		Lifetime:      tokenLifetime{Days: days, Never: vals.Get("nv") == "true"},
 	}, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,6 +24,8 @@ import (
 // VerifyToken lets a test round-trip-check what came out of it.
 type fakeTokenStore struct {
 	tokens map[string]auth.Principal // plaintext -> principal
+	// scoped are the tokens minted through CreateScopedToken, in order.
+	scoped []auth.Token
 }
 
 func newFakeTokenStore() *fakeTokenStore {
@@ -33,6 +36,24 @@ func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string,
 	plaintext := "cg_minted_" + tenantID + "_" + name
 	f.tokens[plaintext] = auth.Principal{TenantID: tenantID, Role: role, UserID: createdBy}
 	return auth.Token{ID: "tok_1", TenantID: tenantID, Name: name, Role: role, Plaintext: plaintext, CreatedAt: time.Now()}, nil
+}
+
+// CreateScopedToken records the scope on the principal VerifyToken returns, so
+// a test can read back what a login minted.
+func (f *fakeTokenStore) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
+	plaintext := "cg_minted_" + tenantID + "_" + name
+	ids := map[string]struct{}{}
+	for _, id := range scope.RegistryIDs {
+		ids[id] = struct{}{}
+	}
+	perms := map[string]struct{}{}
+	for _, p := range scope.Permissions {
+		perms[p] = struct{}{}
+	}
+	f.tokens[plaintext] = auth.Principal{TenantID: tenantID, Role: role, UserID: createdBy, TokenPermissions: perms, RegistryScope: scope.RegistryScope, RegistryIDs: ids}
+	tok := auth.Token{ID: "tok_1", TenantID: tenantID, Name: name, Role: role, Plaintext: plaintext, CreatedAt: time.Now(), ExpiresAt: expiresAt, Scope: scope}
+	f.scoped = append(f.scoped, tok)
+	return tok, nil
 }
 
 func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
@@ -168,13 +189,27 @@ func TestTerraformAuthzHandler_RejectsOutOfRangePort(t *testing.T) {
 // test in this file builds on.
 func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challenge string) (code, redirectURI string) {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{
+	rec := terraformAuthorizeRaw(t, Deps{}, principal, challenge, nil)
+	return terraformCodeFrom(t, rec)
+}
+
+// terraformAuthorizeRaw posts an approval for the CLI's own client with extra
+// body fields and returns the response. A principal with no permissions set
+// gets terraform:pull, which is what a signed-in member holds.
+func terraformAuthorizeRaw(t *testing.T, deps Deps, principal auth.Principal, challenge string, extra map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	if principal.Permissions == nil {
+		principal.Permissions = keys("terraform:pull")
+	}
+	fields := map[string]any{
 		"redirect_uri":          "http://localhost:10000/callback",
 		"state":                 "xyz-state",
 		"client_id":             terraformOAuthClientID,
 		"code_challenge":        challenge,
 		"code_challenge_method": "S256",
-	})
+	}
+	maps.Copy(fields, extra)
+	body, err := json.Marshal(fields)
 	if err != nil {
 		t.Fatalf("marshal request body: %v", err)
 	}
@@ -184,8 +219,12 @@ func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challeng
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, req)
 	c.Set(principalContextKey, principal)
-	callHandler(c, terraformAuthorizeHandler(Deps{}))
+	callHandler(c, terraformAuthorizeHandler(deps))
+	return rec
+}
 
+func terraformCodeFrom(t *testing.T, rec *httptest.ResponseRecorder) (code, redirectURI string) {
+	t.Helper()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("authorize status = %d, body = %s", rec.Code, rec.Body.String())
 	}

@@ -108,12 +108,38 @@ func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolv
 	if resolver == nil {
 		return
 	}
-	perms, err := resolver.PermissionsForRoleID(ctx, principal.RoleID)
+	// A token is bounded by its owner's live role, not the role it was
+	// minted under, so a downgrade reaches tokens already issued.
+	roleID := principal.RoleID
+	if principal.TokenPermissions != nil && principal.OwnerRoleID != "" {
+		roleID = principal.OwnerRoleID
+	}
+	perms, err := resolver.PermissionsForRoleID(ctx, roleID)
 	if err != nil {
-		slog.ErrorContext(ctx, "permission resolution failed", "role", principal.Role, "role_id", principal.RoleID, "err", err)
+		slog.ErrorContext(ctx, "permission resolution failed", "role", principal.Role, "role_id", roleID, "err", err)
 		return
 	}
-	principal.Permissions = perms
+	principal.Permissions = effectivePermissions(principal.TokenPermissions, perms)
+	if principal.TokenPermissions != nil && principal.RegistryScope != auth.RegistryScopeAll && principal.RegistryScope != "" {
+		principal.Permissions = onlyRegistryScoped(principal.Permissions)
+	}
+}
+
+// effectivePermissions is what a principal may do: its owner's permissions,
+// narrowed to the token's own subset when it has one. A nil subset (a
+// session, or a token store that predates scoping) leaves the owner's set
+// as it is; an empty one grants nothing.
+func effectivePermissions(subset, ceiling map[string]struct{}) map[string]struct{} {
+	if subset == nil {
+		return ceiling
+	}
+	out := make(map[string]struct{}, len(subset))
+	for p := range subset {
+		if _, ok := ceiling[p]; ok {
+			out[p] = struct{}{}
+		}
+	}
+	return out
 }
 
 // HasPermission reports whether principal's resolved permission set
@@ -197,6 +223,9 @@ func listPermissionsHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "list permissions")
 			return
+		}
+		for i := range perms {
+			perms[i].RegistryScoped = rbac.IsRegistryScoped(perms[i].Key)
 		}
 		c.JSON(http.StatusOK, gin.H{"data": perms})
 	}
