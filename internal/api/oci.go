@@ -126,9 +126,23 @@ type ociMirror struct {
 	// scope and the shared upstream credential it references, if any.
 	registryID   string
 	credentialID string
-	// blobDirect streams a layer that is not cached yet to the client while
-	// storing it, instead of storing, scanning and gating it first.
-	blobDirect bool
+	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
+	// none and the tenant's fetch_mode applies. An explicit value wins in
+	// both directions: direct streams a layer that is not cached yet while
+	// storing it; cache_first stores, scans and gates it first.
+	blobFetchMode string
+}
+
+// blobFetch is the fetch mode the mirror's own setting forces, and false
+// when it sets none.
+func (m ociMirror) blobFetch() (cache.FetchMode, bool) {
+	switch m.blobFetchMode {
+	case registries.BlobFetchDirect:
+		return cache.FetchModeDirect, true
+	case registries.BlobFetchCacheFirst:
+		return cache.FetchModeCacheFirst, true
+	}
+	return cache.FetchModeCacheFirst, false
 }
 
 const ociMirrorContextKey = "oci.mirror"
@@ -500,8 +514,9 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		hit bool
 		err error
 	)
-	if m, ok := ociMirrorFrom(c); ok && m.blobDirect {
-		rc, hit, err = deps.Gateway.FetchWithAdapterMode(ctx, principal, art, adapter, cache.FetchModeDirect)
+	m, _ := ociMirrorFrom(c)
+	if mode, set := m.blobFetch(); set {
+		rc, hit, err = deps.Gateway.FetchWithAdapterMode(ctx, principal, art, adapter, mode)
 	} else {
 		rc, hit, err = deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
 	}

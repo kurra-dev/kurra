@@ -53,6 +53,17 @@ type createRegistryRequest struct {
 	// makes its index also list cached versions the upstream no longer
 	// lists, and "chart_hosts", a list of other hosts the upstream's index may
 	// point chart downloads at; both changes are audited.
+	//
+	// Every registry accepts "delivery_mode": "proxy" (artifact bytes stream
+	// through kurra) or "redirect" (a GET for a large artifact file — a blob,
+	// wheel, tarball, jar, crate, zip, package — answers 307 to a short-lived
+	// presigned URL on the tenant's storage; metadata, checksums, HEAD and
+	// small files still stream). Without it the registry inherits the
+	// tenant's (or organization's) delivery_mode, else proxy. Redirect is
+	// refused for registries whose clients can't follow it (apk, classic
+	// Helm), and is used only when the tenant's storage can presign;
+	// delivery_capability and delivery on the response say what applies.
+	// Changes are audited.
 	Settings map[string]any `json:"settings"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
 	UpstreamURL string `json:"upstream_url"`
@@ -354,6 +365,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if created.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
 		}
+		auditDeliveryMode(c, deps, registries.Registry{}, created)
 		if created.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
 		}
@@ -608,6 +620,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			mode != registries.DockerBlobFetchMode(current.Settings) {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, updated, " blob_fetch_mode="+mode)
 		}
+		auditDeliveryMode(c, deps, current, updated)
 		if updated.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, current, updated)
 		}

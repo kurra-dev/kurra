@@ -25,6 +25,31 @@
                 }
             }
         },
+        "/api/v1/delivery-capabilities": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Any authenticated principal. For every ecosystem, kind and addressing (helm has a classic, path-addressed\nform and an OCI, hostname-addressed one): whether a registry can use delivery_mode \"redirect\", which\nroutes redirect, what always streams through kurra, and the warnings to read before choosing redirect.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List delivery capabilities",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DeliveryCapabilities"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "security": [
@@ -1885,7 +1910,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.",
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.\n\"delivery_mode\" (\"proxy\" or \"redirect\") applies to every tenant's registries that set none of their\nown, over the tenant's value. Changes are audited with the keys set.",
                 "produces": [
                     "application/json"
                 ],
@@ -1923,6 +1948,12 @@
                     },
                     "403": {
                         "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: an invalid setting value",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14507,7 +14538,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the\norganization-merged view GET returns.",
+                "description": "Requires the `settings:write` permission on `tenant_id`. Sets the tenant's own settings, not the\norganization-merged view GET returns. \"delivery_mode\" (\"proxy\" or \"redirect\") is the delivery mode\nregistries without one of their own inherit; an organization's value wins over the tenant's.\nChanges are audited with the keys set.",
                 "produces": [
                     "application/json"
                 ],
@@ -14539,6 +14570,12 @@
                     },
                     "400": {
                         "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: an invalid setting value",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -16778,6 +16815,9 @@
                             "type": "object"
                         }
                     },
+                    "307": {
+                        "description": "a module .zip GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
+                    },
                     "403": {
                         "description": "module path reserved by a hosted registry",
                         "schema": {
@@ -16831,6 +16871,9 @@
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    "307": {
+                        "description": "a module .zip GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
                     },
                     "403": {
                         "description": "module path reserved by a hosted registry",
@@ -20104,6 +20147,9 @@
                             "type": "file"
                         }
                     },
+                    "307": {
+                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
+                    },
                     "401": {
                         "description": "invalid or expired archive token",
                         "schema": {
@@ -20299,6 +20345,9 @@
                             "type": "file"
                         }
                     },
+                    "307": {
+                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
+                    },
                     "401": {
                         "description": "invalid or expired archive token",
                         "schema": {
@@ -20364,6 +20413,9 @@
                             "type": "file"
                         }
                     },
+                    "307": {
+                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
+                    },
                     "401": {
                         "description": "invalid or expired archive token",
                         "schema": {
@@ -20428,6 +20480,9 @@
                         "schema": {
                             "type": "file"
                         }
+                    },
+                    "307": {
+                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
                     },
                     "401": {
                         "description": "invalid or expired archive token",
@@ -20743,7 +20798,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,\nnever on kurra's own primary host. A mirror may 307-redirect to a presigned storage\nURL instead of streaming the blob directly; a hosted registry streams it and honors\n`Range`.",
+                "description": "Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,\nnever on kurra's own primary host. A registry whose delivery mode is redirect answers\na GET for a cached blob of at least the minimum redirect size with a 307 to a short-lived\npresigned storage URL; otherwise the blob streams through kurra. HEAD never redirects.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -20772,7 +20827,7 @@
                         }
                     },
                     "307": {
-                        "description": "redirect to a presigned storage URL"
+                        "description": "delivery mode redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
                     },
                     "404": {
                         "description": "blob not found",
@@ -22166,7 +22221,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way a hosted\nregistry has the classic repository), and, when hosted,\n\"gc_grace_hours\" and \"untagged_retention_days\". A classic Helm mirror\n(a mirror without \"oci\") accepts \"merge_pruned_versions\": true, which\nmakes its index also list cached versions the upstream no longer\nlists, and \"chart_hosts\", a list of other hosts the upstream's index may\npoint chart downloads at; both changes are audited.",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI registry\naccepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\". A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way a hosted\nregistry has the classic repository), and, when hosted,\n\"gc_grace_hours\" and \"untagged_retention_days\". A classic Helm mirror\n(a mirror without \"oci\") accepts \"merge_pruned_versions\": true, which\nmakes its index also list cached versions the upstream no longer\nlists, and \"chart_hosts\", a list of other hosts the upstream's index may\npoint chart downloads at; both changes are audited.\n\nEvery registry accepts \"delivery_mode\": \"proxy\" (artifact bytes stream\nthrough kurra) or \"redirect\" (a GET for a large artifact file — a blob,\nwheel, tarball, jar, crate, zip, package — answers 307 to a short-lived\npresigned URL on the tenant's storage; metadata, checksums, HEAD and\nsmall files still stream). Without it the registry inherits the\ntenant's (or organization's) delivery_mode, else proxy. Redirect is\nrefused for registries whose clients can't follow it (apk, classic\nHelm), and is used only when the tenant's storage can presign;\ndelivery_capability and delivery on the response say what applies.\nChanges are audited.",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -22455,6 +22510,67 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "DeliveryCapabilities": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DeliveryCapabilityEntry"
+                    }
+                }
+            }
+        },
+        "DeliveryCapability": {
+            "type": "object",
+            "properties": {
+                "always_proxied": {
+                    "description": "AlwaysProxied describes what never redirects, even in redirect mode.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "proxy_only_reason": {
+                    "type": "string"
+                },
+                "redirect": {
+                    "description": "Redirect reports whether redirect is possible at all. False means\nproxy only, for the reason in ProxyOnlyReason.",
+                    "type": "boolean"
+                },
+                "redirectable_routes": {
+                    "description": "RedirectableRoutes describes the routes that redirect in redirect\nmode; every other route of the registry always streams.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "warnings": {
+                    "description": "Warnings are what an admin should know before choosing redirect.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "DeliveryCapabilityEntry": {
+            "type": "object",
+            "properties": {
+                "addressing": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing"
+                },
+                "capability": {
+                    "$ref": "#/definitions/DeliveryCapability"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind"
                 }
             }
         },
@@ -23871,6 +23987,22 @@
                     "description": "DeletedAt is when the registry was removed; set while removed or\npurged, cleared by a restore.",
                     "type": "string"
                 },
+                "delivery": {
+                    "description": "Delivery is how the registry delivers artifact bytes: its configured\ndelivery_mode (its own, inherited from the tenant, or the proxy\ndefault) and the mode actually used. Computed on every response and\nnever stored. Read only.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RegistryDelivery"
+                        }
+                    ]
+                },
+                "delivery_capability": {
+                    "description": "DeliveryCapability is what the redirect delivery mode can do for this\necosystem and kind. Read only.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DeliveryCapability"
+                        }
+                    ]
+                },
                 "display_name": {
                     "type": "string"
                 },
@@ -23932,6 +24064,27 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "RegistryDelivery": {
+            "type": "object",
+            "properties": {
+                "effective": {
+                    "description": "Effective is what is used: Mode, unless that is redirect and the\nregistry or its storage can't, in which case proxy.",
+                    "type": "string"
+                },
+                "mode": {
+                    "description": "Mode is the configured mode: the registry's own, else the tenant's,\nelse proxy.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason explains an Effective that differs from Mode.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source says where Mode came from: registry, tenant or default.",
+                    "type": "string"
                 }
             }
         },

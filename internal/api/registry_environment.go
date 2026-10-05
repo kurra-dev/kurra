@@ -15,14 +15,23 @@ func registryEnvironment(ctx context.Context, deps Deps, tenantID string) *regis
 	if deps.Gateway == nil {
 		return nil
 	}
-	_, err := deps.Gateway.CanPresign(ctx, tenantID)
+	env := &registries.Environment{}
+	canPresign, err := deps.Gateway.CanPresign(ctx, tenantID)
 	switch {
 	case errors.Is(err, cache.ErrBucketNotConfigured):
-		return &registries.Environment{StorageConfigured: false}
 	case err != nil:
 		return nil
+	default:
+		env.StorageConfigured, env.CanPresign = true, canPresign
 	}
-	return &registries.Environment{StorageConfigured: true}
+	if deps.Gateway.Settings != nil {
+		settings, err := deps.Gateway.Settings.EffectiveSettings(ctx, tenantID)
+		if err != nil {
+			return nil
+		}
+		env.TenantSettings = settings
+	}
+	return env
 }
 
 // withEnvironment fills in the environment of every registry in regs, all of
