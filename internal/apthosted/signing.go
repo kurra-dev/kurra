@@ -74,7 +74,7 @@ func (h *Handler) pendingReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		if err := h.regenerate(ctx, reg, suite); err != nil {
 			if api.IsBucketNotConfigured(err) {
-				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 				return
 			}
 			api.WriteInternalError(c, err, "regenerate apt indexes")

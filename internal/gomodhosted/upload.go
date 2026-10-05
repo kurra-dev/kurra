@@ -421,7 +421,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 			return
 		case api.IsBucketNotConfigured(err):
-			u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
+			u.refuse(api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 			return
 		default:
 			slog.WarnContext(c.Request.Context(), "go module upload failed", "module", modulePath, "version", version, "err", err)

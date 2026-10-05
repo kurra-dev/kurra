@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rpmheader/rpmheadertest"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 func TestUpload_ThenRepodataAndPackageFile(t *testing.T) {
@@ -251,11 +252,11 @@ func TestUpload_NoBucketIs424(t *testing.T) {
 	e := newEnv(t)
 	e.gateway.Buckets = noBucketResolver{}
 	rec := e.upload(t, e.hosted, testRPM(t))
-	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 		t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 	}
 	// The failed upload left nothing claiming the name.
-	e.gateway.Buckets = nil
+	e.gateway.Buckets = storagetest.Shared{Store: e.blobs}
 	e.mustUpload(t, e.hosted, testRPM(t))
 }
 

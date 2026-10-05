@@ -38,6 +38,7 @@ import (
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -225,7 +226,7 @@ func newStack(t *testing.T) *stack {
 	})
 	deps := api.Deps{
 		Registry:             manager,
-		Gateway:              cache.New(manager, s.bucket),
+		Gateway:              cache.New(manager, storagetest.Shared{Store: s.bucket}),
 		Tokens:               tokens{"member": publisher, "readonly": reader, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

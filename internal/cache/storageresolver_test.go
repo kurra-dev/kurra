@@ -4,16 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"io"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // fakeBucketResolver is a minimal in-memory BucketResolver for tests.
@@ -36,80 +35,20 @@ func (f *fakeBucketResolver) ResolveStore(ctx context.Context, tenantID string) 
 
 var _ BucketResolver = (*fakeBucketResolver)(nil)
 
-// memStore is a minimal in-memory storage.Store + storage.Presigner, for
-// exercising Gateway.PresignGet/PresignPut without a real S3 dependency.
-// presignedURL is returned verbatim by both Presign methods, tagged with
-// the key, so tests can assert which key was actually presigned.
-type memStore struct {
-	mu   sync.Mutex
-	data map[string][]byte
-}
-
-func newMemStore() *memStore { return &memStore{data: make(map[string][]byte)} }
-
-func (m *memStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return 0, err
-	}
-	m.mu.Lock()
-	m.data[key] = b
-	m.mu.Unlock()
-	return int64(len(b)), nil
-}
-
-func (m *memStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
-	m.mu.Lock()
-	b, ok := m.data[key]
-	m.mu.Unlock()
-	if !ok {
-		return nil, storage.ErrNotFound
-	}
-	return io.NopCloser(bytes.NewReader(b)), nil
-}
-
-func (m *memStore) Exists(ctx context.Context, key string) (bool, error) {
-	m.mu.Lock()
-	_, ok := m.data[key]
-	m.mu.Unlock()
-	return ok, nil
-}
-
-func (m *memStore) Delete(ctx context.Context, key string) error {
-	m.mu.Lock()
-	delete(m.data, key)
-	m.mu.Unlock()
-	return nil
-}
-
-func (m *memStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	return fmt.Sprintf("https://example-bucket.test/get/%s", key), nil
-}
-
-func (m *memStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
-	return fmt.Sprintf("https://example-bucket.test/put/%s", key), nil
-}
-
-var (
-	_ storage.Store     = (*memStore)(nil)
-	_ storage.Presigner = (*memStore)(nil)
-)
-
+// newTestGateway returns a Gateway with an npm adapter and no bucket
+// resolver; tests set Buckets themselves.
 func newTestGateway(t *testing.T) *Gateway {
 	t.Helper()
-	store := memstore.New()
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	return New(reg, store, WithUpstreamRateLimit(0, 0))
+	return New(reg, nil, WithUpstreamRateLimit(0, 0))
 }
 
 func TestGatewayFetch_TenantBucketUsedWhenConfigured(t *testing.T) {
 	gw := newTestGateway(t)
-	tenantStore := newMemStore()
-	resolver := newFakeBucketResolver()
-	resolver.byTenant["t1"] = tenantStore
-	gw.Buckets = resolver
+	perTenant := storagetest.NewPerTenant()
+	gw.Buckets = perTenant
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
@@ -124,33 +63,40 @@ func TestGatewayFetch_TenantBucketUsedWhenConfigured(t *testing.T) {
 	}
 
 	key := storageKey(principal, art)
-	if exists, _ := tenantStore.Exists(context.Background(), key); !exists {
-		t.Fatal("expected the artifact to land in the tenant's own bucket, not Gateway.Storage")
+	if exists, _ := perTenant.For("t1").Exists(context.Background(), key); !exists {
+		t.Fatal("expected the artifact to land in the tenant's own bucket")
 	}
-	if exists, _ := gw.Storage.Exists(context.Background(), key); exists {
-		t.Fatal("expected the artifact to NOT land in the deployment-default Storage when a tenant bucket is configured")
+	if exists, _ := perTenant.For("t2").Exists(context.Background(), key); exists {
+		t.Fatal("expected another tenant's bucket to stay empty")
 	}
 }
 
-func TestGatewayFetch_NoBucketConfiguredFailsRatherThanFallingBack(t *testing.T) {
-	gw := newTestGateway(t)
-	gw.Buckets = newFakeBucketResolver() // configured, but no bucket for this tenant
-
+func TestGatewayFetch_NoBucketConfiguredFails(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
-	if !errors.Is(err, ErrBucketNotConfigured) {
-		t.Fatalf("Fetch: got %v, want ErrBucketNotConfigured", err)
+	cases := []struct {
+		name     string
+		resolver BucketResolver
+	}{
+		{"no resolver at all", nil},
+		{"a resolver with no bucket for the tenant", storagetest.None{}},
+		{"a resolver that only knows other tenants", newFakeBucketResolver()},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := newTestGateway(t)
+			gw.Buckets = tc.resolver
 
-	key := storageKey(principal, art)
-	if exists, _ := gw.Storage.Exists(context.Background(), key); exists {
-		t.Fatal("expected nothing to land in the deployment-default Storage once Buckets is configured — no silent fallback")
+			_, _, err := gw.Fetch(context.Background(), principal, art)
+			if !errors.Is(err, ErrBucketNotConfigured) {
+				t.Fatalf("Fetch: got %v, want ErrBucketNotConfigured", err)
+			}
+		})
 	}
 }
 
-func TestGatewayFetch_BucketResolveErrorFailsRatherThanFallingBack(t *testing.T) {
+func TestGatewayFetch_BucketResolveErrorFails(t *testing.T) {
 	gw := newTestGateway(t)
 	resolver := newFakeBucketResolver()
 	resolver.err = errors.New("boom")
@@ -163,19 +109,12 @@ func TestGatewayFetch_BucketResolveErrorFailsRatherThanFallingBack(t *testing.T)
 	if err == nil || errors.Is(err, ErrBucketNotConfigured) {
 		t.Fatalf("Fetch: got %v, want the wrapped resolver error (not ErrBucketNotConfigured — a lookup failure isn't the same as a real 'not configured')", err)
 	}
-
-	key := storageKey(principal, art)
-	if exists, _ := gw.Storage.Exists(context.Background(), key); exists {
-		t.Fatal("expected a resolver error to fail the request rather than falling back to the deployment-default Storage")
-	}
 }
 
 func TestGatewayPresignGet_ReturnsURLWhenCachedAndPresignerSupported(t *testing.T) {
 	gw := newTestGateway(t)
-	tenantStore := newMemStore()
-	resolver := newFakeBucketResolver()
-	resolver.byTenant["t1"] = tenantStore
-	gw.Buckets = resolver
+	tenantStore := storagetest.NewPresignStore()
+	gw.Buckets = storagetest.Shared{Store: tenantStore}
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
@@ -185,30 +124,39 @@ func TestGatewayPresignGet_ReturnsURLWhenCachedAndPresignerSupported(t *testing.
 		t.Fatalf("Put: %v", err)
 	}
 
-	url, ok, err := gw.PresignGet(context.Background(), principal, art, time.Minute)
+	opts := storage.PresignOptions{TTL: time.Minute, ResponseContentType: "application/gzip"}
+	hit, ok, err := gw.PresignGet(context.Background(), principal, art, opts)
 	if err != nil {
 		t.Fatalf("PresignGet: %v", err)
 	}
 	if !ok {
 		t.Fatal("expected ok=true")
 	}
-	want := "https://example-bucket.test/get/" + key
-	if url != want {
-		t.Fatalf("got %q, want %q", url, want)
+	if hit.URL != storagetest.URLFor(key) {
+		t.Fatalf("URL = %q, want %q", hit.URL, storagetest.URLFor(key))
+	}
+	if hit.Key != key || hit.Size != int64(len("bytes")) {
+		t.Fatalf("hit = %+v, want key %q and size %d", hit, key, len("bytes"))
+	}
+	calls := tenantStore.Presigns()
+	if len(calls) != 1 || calls[0].Key != key || calls[0].Opts != opts {
+		t.Fatalf("presign calls = %+v, want one for %q with %+v", calls, key, opts)
 	}
 }
 
 func TestGatewayPresignGet_FalseWhenStoreDoesNotPresign(t *testing.T) {
-	gw := newTestGateway(t) // Gateway.Storage is memstore — doesn't implement storage.Presigner
+	gw := newTestGateway(t)
+	store := memstore.New() // doesn't implement storage.Presigner
+	gw.Buckets = storagetest.Shared{Store: store}
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 	key := storageKey(principal, art)
-	if _, err := gw.Storage.Put(context.Background(), key, bytes.NewBufferString("bytes")); err != nil {
+	if _, err := store.Put(context.Background(), key, bytes.NewBufferString("bytes")); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 
-	_, ok, err := gw.PresignGet(context.Background(), principal, art, time.Minute)
+	_, ok, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{TTL: time.Minute})
 	if err != nil {
 		t.Fatalf("PresignGet: %v", err)
 	}
@@ -219,18 +167,132 @@ func TestGatewayPresignGet_FalseWhenStoreDoesNotPresign(t *testing.T) {
 
 func TestGatewayPresignGet_FalseWhenNotYetCached(t *testing.T) {
 	gw := newTestGateway(t)
-	resolver := newFakeBucketResolver()
-	resolver.byTenant["t1"] = newMemStore()
-	gw.Buckets = resolver
+	presigner := storagetest.NewPresignStore()
+	gw.Buckets = storagetest.Shared{Store: presigner}
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	_, ok, err := gw.PresignGet(context.Background(), principal, art, time.Minute)
+	_, ok, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{TTL: time.Minute})
 	if err != nil {
 		t.Fatalf("PresignGet: %v", err)
 	}
 	if ok {
 		t.Fatal("expected ok=false — nothing cached yet, PresignGet must not populate")
+	}
+	if n := presigner.Len(); n != 0 {
+		t.Fatalf("PresignGet populated %d objects, want none", n)
+	}
+	if calls := presigner.Presigns(); len(calls) != 0 {
+		t.Fatalf("presigned %d URLs for an object that isn't cached", len(calls))
+	}
+}
+
+func TestGatewayPresignGet_NoBucketConfigured(t *testing.T) {
+	gw := newTestGateway(t)
+	gw.Buckets = storagetest.None{}
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	if _, _, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{}); !errors.Is(err, ErrBucketNotConfigured) {
+		t.Fatalf("PresignGet: got %v, want ErrBucketNotConfigured", err)
+	}
+	if _, _, err := gw.StatHit(context.Background(), principal, art); !errors.Is(err, ErrBucketNotConfigured) {
+		t.Fatalf("StatHit: got %v, want ErrBucketNotConfigured", err)
+	}
+	if _, err := gw.CanPresign(context.Background(), "t1"); !errors.Is(err, ErrBucketNotConfigured) {
+		t.Fatalf("CanPresign: got %v, want ErrBucketNotConfigured", err)
+	}
+}
+
+// PresignGet runs the same governance gates a fetch does, so a blocked
+// artifact is never handed a URL.
+func TestGatewayPresignGet_RunsGovernance(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	block := policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged"}}
+
+	cases := []struct {
+		name  string
+		setup func(gw *Gateway)
+		check func(t *testing.T, err error)
+	}{
+		{
+			"blocklist",
+			func(gw *Gateway) { gw.Blocklist = fakeBlocklistChecker{verdict: block} },
+			func(t *testing.T, err error) {
+				var blocked *ErrArtifactBlocked
+				if !errors.As(err, &blocked) {
+					t.Fatalf("err = %v, want *ErrArtifactBlocked", err)
+				}
+			},
+		},
+		{
+			"reputation",
+			func(gw *Gateway) { gw.Reputation = fakeReputationChecker{verdict: block} },
+			func(t *testing.T, err error) {
+				var blocked *ErrReputationBlocked
+				if !errors.As(err, &blocked) {
+					t.Fatalf("err = %v, want *ErrReputationBlocked", err)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := newTestGateway(t)
+			store := storagetest.NewPresignStore()
+			gw.Buckets = storagetest.Shared{Store: store}
+			if _, err := store.Put(context.Background(), storageKey(principal, art), bytes.NewBufferString("bytes")); err != nil {
+				t.Fatalf("Put: %v", err)
+			}
+			tc.setup(gw)
+
+			hit, ok, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{TTL: time.Minute})
+			tc.check(t, err)
+			if ok || hit.URL != "" {
+				t.Fatalf("PresignGet returned a URL for a blocked artifact: %+v", hit)
+			}
+			if calls := store.Presigns(); len(calls) != 0 {
+				t.Fatalf("presigned %d URLs for a blocked artifact", len(calls))
+			}
+			if _, _, err := gw.StatHit(context.Background(), principal, art); err == nil {
+				t.Fatal("StatHit answered a blocked artifact")
+			}
+		})
+	}
+}
+
+func TestGatewayStatHit(t *testing.T) {
+	gw := newTestGateway(t)
+	store := memstore.New()
+	gw.Buckets = storagetest.Shared{Store: store}
+
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+
+	if _, found, err := gw.StatHit(context.Background(), principal, art); err != nil || found {
+		t.Fatalf("StatHit on a miss = found %v, err %v, want a clean miss", found, err)
+	}
+	if _, err := store.Put(context.Background(), storageKey(principal, art), bytes.NewBufferString("bytes")); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	size, found, err := gw.StatHit(context.Background(), principal, art)
+	if err != nil || !found || size != int64(len("bytes")) {
+		t.Fatalf("StatHit = (%d, %v, %v), want (%d, true, nil)", size, found, err, len("bytes"))
+	}
+}
+
+func TestGatewayCanPresign(t *testing.T) {
+	gw := newTestGateway(t)
+
+	gw.Buckets = storagetest.Shared{Store: storagetest.NewPresignStore()}
+	if ok, err := gw.CanPresign(context.Background(), "t1"); err != nil || !ok {
+		t.Fatalf("CanPresign on a presigning store = (%v, %v), want (true, nil)", ok, err)
+	}
+	gw.Buckets = storagetest.Shared{Store: memstore.New()}
+	if ok, err := gw.CanPresign(context.Background(), "t1"); err != nil || ok {
+		t.Fatalf("CanPresign on a plain store = (%v, %v), want (false, nil)", ok, err)
 	}
 }

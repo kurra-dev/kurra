@@ -333,6 +333,9 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 	if !checkEcosystemEnabled(c, m.deps, principal, art) || !checkReputationGate(c, m.deps, principal, art) {
 		return
 	}
+	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, m.deps, principal, art) {
+		return
+	}
 
 	rc, hit, err := m.deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, m.deps, art, err, http.StatusNotFound) {

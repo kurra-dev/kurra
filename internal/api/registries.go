@@ -357,6 +357,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if created.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
 		}
+		created.Environment = registryEnvironment(c.Request.Context(), deps, created.TenantID)
 		c.JSON(http.StatusCreated, created)
 	}
 }
@@ -450,7 +451,7 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
+			"data": withEnvironment(c.Request.Context(), deps, tenantID, page.Records),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -481,6 +482,7 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "get registry")
 			return
 		}
+		r.Environment = registryEnvironment(c.Request.Context(), deps, tenantID)
 		c.JSON(http.StatusOK, r)
 	}
 }
@@ -609,6 +611,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if updated.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, current, updated)
 		}
+		updated.Environment = registryEnvironment(c.Request.Context(), deps, updated.TenantID)
 		c.JSON(http.StatusOK, updated)
 	}
 }
@@ -730,6 +733,7 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateRegistry(deps, restored)
 		recordRegistryAudit(c, deps, audit.ActionRegistryRestore, restored, "")
+		restored.Environment = registryEnvironment(c.Request.Context(), deps, restored.TenantID)
 		c.JSON(http.StatusOK, restored)
 	}
 }

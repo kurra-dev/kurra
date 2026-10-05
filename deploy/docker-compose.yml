@@ -8,9 +8,15 @@
 # throwaway registry, jaeger, dev-tls, hardcoded dev credentials, the
 # kurra-ee service) have no equivalent here.
 #
-# Bundled as-is, named volumes: postgres:16, rustfs/rustfs. Both are a pure
-# env-var swap for a managed Postgres / real S3-or-R2-compatible store — see
-# deploy/README.md's "What's bundled vs. bring-your-own" section.
+# Bundled as-is, named volumes: postgres:16, rustfs/rustfs. Postgres is a
+# pure env-var swap for a managed Postgres; rustfs can be dropped for any
+# S3-compatible store — see deploy/README.md's "What's bundled vs.
+# bring-your-own" section.
+#
+# kurra starts without object storage. Every tenant configures its own
+# bucket after first start (console Object storage screen, or PUT
+# /api/v1/tenants/{id}/bucket); nothing works for a tenant until it has one.
+# The bundled rustfs is just storage you can register for that.
 #
 # Secrets come from deploy/.env (gitignored, never committed) — copy
 # deploy/.env.example and see deploy/README.md's Quickstart, in particular
@@ -56,18 +62,18 @@ services:
   rustfs:
     image: rustfs/rustfs:latest
     environment:
-      RUSTFS_ACCESS_KEY: ${KURRA_S3_ACCESS_KEY_ID}
-      RUSTFS_SECRET_KEY: ${KURRA_S3_SECRET_ACCESS_KEY}
-    # Published to the host, not just the compose network: kurra hands
-    # real clients (docker pull, pip, npm, terraform, ...) a presigned URL
-    # straight to this endpoint for every blob GET/PUT (a 307 redirect,
-    # never proxied through kurra itself — internal/api/oci.go and
-    # internal/config's S3Endpoint doc comment) — so KURRA_S3_ENDPOINT in
-    # your .env must be a host:port those clients can actually reach, not
-    # the in-network service name "rustfs". See deploy/README.md and
-    # deploy/.env.example's KURRA_S3_ENDPOINT comment.
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+    # kurra itself has no storage configuration: this rustfs is plain
+    # S3-compatible storage that the admin registers as a tenant's bucket
+    # after first start (console Object storage screen, or PUT
+    # /api/v1/tenants/{id}/bucket) with endpoint http://rustfs:9000 (how
+    # kurra reaches it on the compose network) and, if clients are to be
+    # sent to storage directly (a registry in redirect delivery mode), a
+    # public_endpoint they can reach over https. Port 9000 is published
+    # for that case; port 9001 is rustfs's own browser console.
     ports:
-      - "9000:9000" # S3 API — what KURRA_S3_ENDPOINT must point at
+      - "9000:9000" # S3 API
       - "9001:9001" # rustfs's own browser console (optional, for inspecting buckets)
     volumes:
       - kurra-rustfs:/data
@@ -82,17 +88,18 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # One-shot: creates the bucket kurra is configured to use, then exits.
+  # One-shot: creates the bucket (RUSTFS_BUCKET) you then register as a
+  # tenant's bucket in kurra, then exits.
   rustfs-init:
     image: amazon/aws-cli:2.36.44
     depends_on:
       rustfs:
         condition: service_healthy
     environment:
-      AWS_ACCESS_KEY_ID: ${KURRA_S3_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${KURRA_S3_SECRET_ACCESS_KEY}
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
     entrypoint: ["aws", "--endpoint-url", "http://rustfs:9000"]
-    command: ["s3", "mb", "s3://${KURRA_S3_BUCKET}", "--region", "${KURRA_S3_REGION}"]
+    command: ["s3", "mb", "s3://${RUSTFS_BUCKET}", "--region", "us-east-1"]
     restart: "no"
 
   # kurra itself: one process, one listener. Hostname-addressed registries

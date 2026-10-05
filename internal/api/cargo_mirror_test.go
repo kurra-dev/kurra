@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -139,7 +140,7 @@ func newCargoMirrorEnv(t *testing.T) *cargoMirrorEnv {
 
 	reg := registry.NewManager()
 	reg.Register(cargoreg.New())
-	gw := cache.New(reg, env.storage)
+	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry: reg,

@@ -7,8 +7,13 @@
 # Postgres (RDS/Cloud SQL/CloudNativePG) and a real object store (cloud
 # S3/GCS, or an existing MinIO tenant) as part of their platform. See
 # deploy/helm/kurra/README.md's "What's bundled vs. bring-your-own"
-# section and the Helm chart design decision 3 for the full
-# reasoning — this is a deliberate choice, not an oversight.
+# section — this is a deliberate choice, not an oversight.
+#
+# kurra starts without any object storage configured. Each tenant
+# configures its own bucket (the console's Object storage screen, or
+# PUT /api/v1/tenants/{id}/bucket) before anything can be fetched,
+# published or downloaded for that tenant; there are no storage values
+# in this chart.
 
 nameOverride: ""
 fullnameOverride: ""
@@ -162,7 +167,7 @@ secrets:
   # existing Secret by name instead. That externally-managed Secret MUST
   # define the same keys templates/secret.yaml would have created:
   # KURRA_CREDENTIAL_ENCRYPTION_KEY, KURRA_URL_SIGNING_KEY,
-  # KURRA_DATABASE_URL, KURRA_S3_ACCESS_KEY_ID, KURRA_S3_SECRET_ACCESS_KEY.
+  # KURRA_DATABASE_URL.
   # Every field below this line is ignored when existingSecret is set.
   existingSecret: ""
 
@@ -177,15 +182,6 @@ secrets:
   # Standard PostgreSQL connection string, e.g.:
   # postgres://user:password@my-postgres-host:5432/kurra?sslmode=require
   databaseURL: ""
-
-  # Static credentials for the operator-default S3-compatible bucket
-  # (see env.s3Endpoint/s3Bucket/s3Region below for the non-secret half
-  # of this config). Leave both empty to fall back to the AWS SDK's own
-  # default credential chain (e.g. an EKS IRSA role) instead of static
-  # credentials — appropriate for a real AWS S3 bucket, not for rustfs/
-  # MinIO, which need real static keys.
-  s3AccessKeyID: ""
-  s3SecretAccessKey: ""
 
 # -----------------------------------------------------------------------
 # env — named values for the well-known, commonly-set KURRA_* variables.
@@ -215,30 +211,22 @@ env:
   # time and need it to match. Leave empty otherwise.
   baseURL: ""
 
-  # KURRA_S3_ENDPOINT / KURRA_S3_BUCKET / KURRA_S3_REGION /
-  # KURRA_S3_FORCE_PATH_STYLE — the operator-default S3-compatible blob
-  # store (kurra has no local-disk storage backend — S3Bucket is
-  # required, kurra fails to start without it). Point these at your real
-  # S3/R2/MinIO/rustfs endpoint; s3ForcePathStyle is required for
-  # rustfs/MinIO, drop it (false) for a real AWS S3/R2 bucket. Static
-  # credentials for this endpoint live under secrets.s3AccessKeyID/
-  # s3SecretAccessKey above, not here.
-  s3Endpoint: ""
-  # Host presigned URLs are signed against when clients reach S3 at a
-  # different address than the pod does (in-cluster service vs ingress).
-  # Empty = s3Endpoint.
-  s3PublicEndpoint: ""
-  s3Bucket: ""
-  s3Region: "us-east-1"
-  s3ForcePathStyle: false
+  # KURRA_PRESIGN_TTL — how long a presigned storage URL stays valid (a Go
+  # duration, greater than zero and at most 7 days). Only matters for
+  # registries whose delivery mode is "redirect". Buckets that use an
+  # assumed role sign for at most 45m regardless of this value.
+  presignTTL: "15m"
 
-  # KURRA_TENANT_BUCKETS_REQUIRED — when true, every tenant MUST
-  # configure their own bucket before pull-through-cache works at all;
-  # no falling back to the s3Endpoint/s3Bucket default above. Off by
-  # default (matches kurra's own default) — turn this on for a real
-  # multi-tenant deployment where sharing one bucket across tenants
-  # would violate a customer's own data-isolation expectations.
-  tenantBucketsRequired: false
+  # KURRA_REDIRECT_MIN_BYTES — the smallest artifact, in bytes, that a
+  # registry in "redirect" delivery mode sends to storage with a 307;
+  # anything smaller is streamed through kurra. Registries in the default
+  # "proxy" delivery mode never redirect.
+  redirectMinBytes: 1048576
+
+  # KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT — lets a tenant bucket's
+  # public_endpoint use plain http instead of https. Dev/test clusters
+  # only; leave false for anything real.
+  allowHTTPPublicEndpoint: false
 
   # KURRA_ALLOW_PRIVATE_UPSTREAMS — lets a tenant-configured outbound
   # fetch target resolve to a loopback/link-local/private address.

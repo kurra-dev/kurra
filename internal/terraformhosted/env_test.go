@@ -44,6 +44,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
@@ -620,7 +621,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 		e.upstreamHits.Add(1)
 		return nil, errors.New("no upstream in tests")
 	})}})
-	e.gateway = cache.New(reg, e.blobs)
+	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,

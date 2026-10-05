@@ -1,8 +1,8 @@
 # Self-hosted deployment
 
-A production docker-compose stack for kurra: Postgres, rustfs (the
-S3-compatible blob store kurra uses everywhere — kurra has no local-disk
-storage backend), and kurra itself. For local development instead, see
+A production docker-compose stack for kurra: Postgres, rustfs (an
+S3-compatible store you register as a tenant's bucket — kurra has no
+local-disk storage backend), and kurra itself. For local development instead, see
 the repo root's [`README.md`](../README.md) and
 `deploy/docker-compose.dev.yml`.
 
@@ -31,13 +31,9 @@ Edit `.env` and fill in, at minimum:
   Terraform archive URL). There is no error until something later tries
   to use the now-broken secret.
 - `KURRA_POSTGRES_PASSWORD`
-- `KURRA_S3_ACCESS_KEY_ID` / `KURRA_S3_SECRET_ACCESS_KEY`
-- `KURRA_S3_ENDPOINT` — your server's real hostname/IP on rustfs's
-  published `9000` port, not the compose-internal `rustfs` hostname. See
-  the comment above it in `.env.example`: kurra hands real clients
-  (`docker pull`, `pip`, `npm`, `terraform`, ...) a presigned URL straight
-  to this endpoint, so it has to be reachable by them, not just by kurra
-  itself.
+- `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` — credentials for the bundled
+  rustfs storage (kurra itself does not read them; you register them as a
+  tenant bucket after first start, see "Storage").
 
 Then, from `deploy/` (so `docker compose` auto-loads `.env` from this
 directory):
@@ -86,8 +82,30 @@ targets: `make prod-up`, `make prod-down`, `make prod-pull`.
 | Piece | Bundled default | Swap for |
 |---|---|---|
 | Database | `postgres:16`, named volume | Any managed Postgres — set `KURRA_DATABASE_URL` directly on the `kurra` service and drop the `postgres` service from `docker-compose.yml`. Pure env-var change. |
-| Blob storage | `rustfs/rustfs`, named volume — the only S3-compatible backend this project has actually run against | A real S3 bucket, Cloudflare R2, or another S3-compatible managed store — set `KURRA_S3_*` to that provider's values and drop the `rustfs`/`rustfs-init`/`rustfs-init-perms` services. Pure env-var change. |
+| Blob storage | `rustfs/rustfs`, named volume — RustFS and AWS S3 are the storage backends kurra supports | An AWS S3 bucket — register it as the tenant's bucket and drop the `rustfs`/`rustfs-init`/`rustfs-init-perms` services. |
 | TLS | None bundled | See below. |
+
+## Storage
+
+kurra starts without any object storage configured, and the server reads
+no storage settings from the environment. Every tenant configures its own
+bucket before anything works for it: until then every fetch, publish and
+download for that tenant fails with HTTP 424. Configure it from the
+console's Object storage screen, or with
+`PUT /api/v1/tenants/{id}/bucket` followed by
+`POST /api/v1/tenants/{id}/bucket/test-connection`. For the bundled
+rustfs, use endpoint `http://rustfs:9000` (kurra's address for it on the
+compose network), the `RUSTFS_*` credentials and bucket from `.env`, and
+force-path-style on. kurra refuses a bucket endpoint that resolves to a
+private address unless an organization owner approves it
+(`allow_private_endpoint`, which needs the private-network allowlist
+entitlement), and a compose service name resolves to one. Add a `public_endpoint` (an https address clients can
+reach) only if a registry should send clients to storage directly.
+
+Delivery mode is a per-registry setting and defaults to `proxy`: bytes
+stream through kurra. Nothing is redirected unless a registry is set to
+`redirect`, and then only large artifact files of ecosystems whose clients
+handle it (a 307 to a short-lived presigned URL).
 
 ## TLS
 

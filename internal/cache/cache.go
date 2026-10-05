@@ -253,7 +253,6 @@ func (e *ErrUpstreamQuotaExhausted) Error() string {
 // actual pull-through cache.
 type Gateway struct {
 	Registry *registry.Manager
-	Storage  storage.Store
 
 	// inflight coalesces concurrent misses for the same storage key into
 	// one upstream fetch — see fetch's doc comment.
@@ -290,15 +289,10 @@ type Gateway struct {
 	// safe no-op; every existing caller is unaffected.
 	Counters telemetry.Counters
 
-	// Buckets resolves a tenant's own configured storage bucket (see
-	// internal/bucket), in preference to Storage, so a SaaS customer's
-	// cached artifacts land in their own S3-compatible bucket instead of
-	// kurra's shared one. Nil (the default) means every tenant uses the
-	// shared Storage, unchanged from before this existed — every existing
-	// caller/test is unaffected. Non-nil means every tenant MUST have one
-	// configured — a resolve miss or error now fails the request
-	// (ErrBucketNotConfigured) rather than silently falling back to
-	// Storage. See storageFor.
+	// Buckets resolves the tenant's own storage bucket (see internal/bucket).
+	// Every tenant must configure one: there is no shared store to fall
+	// back to, so a tenant without a bucket (or a nil Buckets) fails every
+	// storage-touching call with ErrBucketNotConfigured. See storageFor.
 	Buckets BucketResolver
 
 	// Settings resolves a tenant's effective settings, used to pick
@@ -456,13 +450,14 @@ func WithEntitlement(checker entitlement.Checker) Option {
 	}
 }
 
-// New returns a Gateway over the given registry and storage, applying any
-// options. With no WithUpstreamRateLimit option, upstream requests are
-// still rate-limited, using package defaults — see defaultUpstreamRate.
-func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
+// New returns a Gateway over the given registry, resolving each tenant's
+// store through buckets, and applies any options. With no
+// WithUpstreamRateLimit option, upstream requests are still rate-limited,
+// using package defaults — see defaultUpstreamRate.
+func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
 		Registry:  reg,
-		Storage:   store,
+		Buckets:   buckets,
 		inflight:  newSingleflightGroup(),
 		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
 		backoff:   newUpstreamBackoff(),
@@ -572,29 +567,12 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	// which preserves values) they're passed.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
-	store, err := g.storageFor(ctx, principal.TenantID)
+	hit, found, err := g.resolveHit(ctx, principal, art)
 	if err != nil {
 		return nil, false, err
 	}
-	key := storageKey(principal, art)
-
-	exists, err := store.Exists(ctx, key)
-	if err != nil {
-		return nil, false, fmt.Errorf("cache: check storage: %w", err)
-	}
-	if exists {
-		recordCacheResult(ctx, g, art.Ecosystem, true)
-		if err := g.checkReputation(ctx, principal, art); err != nil {
-			return nil, false, err
-		}
-		if err := g.checkBlocklist(ctx, principal, art); err != nil {
-			return nil, false, err
-		}
-		if g.Catalog != nil {
-			if err := g.Catalog.RecordAccess(ctx, key); err != nil {
-				recordBestEffortError(ctx, err)
-			}
-		}
+	store, key := hit.Store, hit.Key
+	if found {
 		rc, err := store.Get(ctx, key)
 		return rc, true, err
 	}

@@ -17,6 +17,13 @@ test-s3: ## Run S3-backed storage tests against dev-rustfs (requires `make dev-r
 	KURRA_TEST_S3_SECRET_ACCESS_KEY="$(DEV_S3_SECRET_ACCESS_KEY)" \
 	go test ./internal/storage/s3/...
 
+.PHONY: test-aws-s3
+test-aws-s3: ## Opt-in: storage conformance against a real AWS bucket; env KURRA_TEST_AWS_BUCKET+_REGION (required), _ROLE_ARN+_EXTERNAL_ID (assume role), _KMS_KEY_ID (SSE-KMS), _SOURCE_IP_CONDITION=1 (aws:SourceIp policy). Never run in CI
+	@if [ -z "$$KURRA_TEST_AWS_BUCKET" ] || [ -z "$$KURRA_TEST_AWS_REGION" ]; then \
+		echo "set KURRA_TEST_AWS_BUCKET and KURRA_TEST_AWS_REGION (credentials come from the AWS default chain)"; exit 1; \
+	fi
+	go test -count=1 -v -run 'TestConformance_AWS|TestAWS_' ./internal/storage/s3/
+
 # An isolated Postgres + rustfs (deploy/docker-compose.test.yml) on their own
 # compose project and ports, so test-full can run next to a dev stack
 # without touching its data. Override the ports when two copies run at once.

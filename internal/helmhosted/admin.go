@@ -140,7 +140,7 @@ func (h *Handler) chartCall(c *gin.Context, regs RegistryLookup, includeRemoved 
 	eng, err := h.oci.NewEngine(c.Request.Context(), reg)
 	switch {
 	case api.IsBucketNotConfigured(err):
-		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 		return reg, req, "", nil, false
 	case err != nil:
 		api.WriteInternalError(c, err, "helm registry engine")

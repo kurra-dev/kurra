@@ -2,59 +2,113 @@ package cache
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
-	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
-// PresignGet returns a presigned GET URL for art if it is already cached
-// under principal's tenant AND that tenant's resolved store supports
-// presigning — ok is false otherwise (the resolved backend doesn't
-// implement storage.Presigner, or art isn't cached yet), telling the
-// caller to fall back to Fetch/FetchWithMode as usual. err is non-nil
-// only for a real failure — including ErrBucketNotConfigured, which the
-// caller must not treat as "fall back", since Fetch/FetchWithMode will
-// hit the same error. Deliberately does not populate on a miss — see
-// internal/api/oci.go's blob GET handler.
-func (g *Gateway) PresignGet(ctx context.Context, principal auth.Principal, art registry.Artifact, ttl time.Duration) (url string, ok bool, err error) {
-	store, err := g.storageFor(ctx, principal.TenantID)
-	if err != nil {
-		return "", false, err
-	}
-	presigner, ok := store.(storage.Presigner)
-	if !ok {
-		return "", false, nil
-	}
-
-	key := storageKey(principal, art)
-	exists, err := store.Exists(ctx, key)
-	if err != nil || !exists {
-		return "", false, err
-	}
-
-	u, err := presigner.PresignGet(ctx, key, ttl)
-	return u, err == nil, err
+// Hit is a cached artifact that passed governance.
+type Hit struct {
+	Key   string
+	Store storage.Store
+	// Size is the object's size, or -1 when the store cannot report it
+	// without reading the object.
+	Size int64
 }
 
-// PresignPut is PresignGet's counterpart for a direct-to-bucket upload —
-// see internal/api/oci.go's blob-upload finalize handler. Does not check
-// whether art already exists: blobs are content-addressed, so an
-// overwrite is a no-op in practice.
-func (g *Gateway) PresignPut(ctx context.Context, principal auth.Principal, art registry.Artifact, ttl time.Duration, sha256Hex string) (url string, ok bool, err error) {
+// resolveHit is the one place a cached artifact is found and cleared for
+// serving, whatever happens next (streamed, redirected or answered from
+// metadata). On a hit it records the cache result, runs the reputation and
+// blocklist gates, and records the access cache pruning selects by. On a miss
+// it records nothing and returns found false with the key and store filled
+// in. A governance denial is returned as the gate's error.
+func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art registry.Artifact) (Hit, bool, error) {
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
-		return "", false, err
+		return Hit{}, false, err
+	}
+	key := storageKey(principal, art)
+	size, found, err := statKey(ctx, store, key)
+	if err != nil {
+		return Hit{}, false, fmt.Errorf("cache: check storage: %w", err)
+	}
+	hit := Hit{Key: key, Store: store, Size: size}
+	if !found {
+		return hit, false, nil
+	}
+	recordCacheResult(ctx, g, art.Ecosystem, true)
+	if err := g.checkReputation(ctx, principal, art); err != nil {
+		return Hit{}, false, err
+	}
+	if err := g.checkBlocklist(ctx, principal, art); err != nil {
+		return Hit{}, false, err
+	}
+	if g.Catalog != nil {
+		if err := g.Catalog.RecordAccess(ctx, key); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
+	return hit, true, nil
+}
+
+// statKey reports whether key exists and its size, in one request: Stat where
+// the store has it, else Exists with an unknown size (-1).
+func statKey(ctx context.Context, store storage.Store, key string) (int64, bool, error) {
+	if st, ok := store.(storage.Stater); ok {
+		info, err := st.Stat(ctx, key)
+		if errors.Is(err, storage.ErrNotFound) {
+			return -1, false, nil
+		}
+		if err != nil {
+			return -1, false, err
+		}
+		return info.Size, true, nil
+	}
+	exists, err := store.Exists(ctx, key)
+	return -1, exists, err
+}
+
+// StatHit is resolveHit for a caller that only needs the size, such as a
+// HEAD: found is false on a miss, and a governance denial is its error.
+func (g *Gateway) StatHit(ctx context.Context, principal auth.Principal, art registry.Artifact) (size int64, found bool, err error) {
+	hit, found, err := g.resolveHit(ctx, principal, art)
+	return hit.Size, found, err
+}
+
+// PresignedHit is a presigned URL for a cached artifact.
+type PresignedHit struct {
+	storage.Presigned
+	Key  string
+	Size int64
+}
+
+// PresignGet presigns art when it is cached and the tenant's store can
+// presign; ok is false otherwise, telling the caller to fetch as usual. It
+// runs resolveHit first, so governance and the access record always happen
+// before a URL is minted, and a governance denial is returned as an error
+// exactly as Fetch would return it. It does not populate on a miss.
+func (g *Gateway) PresignGet(ctx context.Context, principal auth.Principal, art registry.Artifact, opts storage.PresignOptions) (PresignedHit, bool, error) {
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return PresignedHit{}, false, err
 	}
 	presigner, ok := store.(storage.Presigner)
 	if !ok {
-		return "", false, nil
+		return PresignedHit{}, false, nil
 	}
-
-	u, err := presigner.PresignPut(ctx, storageKey(principal, art), ttl, sha256Hex)
-	return u, err == nil, err
+	hit, found, err := g.resolveHit(ctx, principal, art)
+	if err != nil || !found {
+		return PresignedHit{}, false, err
+	}
+	p, err := presigner.PresignGet(ctx, hit.Key, opts)
+	if err != nil {
+		return PresignedHit{}, false, fmt.Errorf("cache: presign: %w", err)
+	}
+	return PresignedHit{Presigned: p, Key: hit.Key, Size: hit.Size}, true, nil
 }
 
 // PutDirect writes r to storage under art's key for principal's tenant,

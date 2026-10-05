@@ -137,8 +137,6 @@ import (
 	"syscall"
 	"time"
 
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/gin-gonic/gin"
 	"github.com/riverqueue/river"
 
@@ -228,8 +226,6 @@ import (
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
-	"github.com/kurra-dev/kurra/internal/storage"
-	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -401,37 +397,6 @@ func main() {
 		log.Fatalf("migrate job queue: %v", err)
 	}
 
-	// The deployment-default blob store: always S3-compatible (local
-	// rustfs, or a single self-hosted bucket) — KURRA_S3_BUCKET is
-	// required. A tenant with their own bucket configured (see
-	// internal/bucket) uses that instead, resolved per request; this is
-	// only what's used when a tenant hasn't configured one, or as the
-	// whole deployment's blob store when no tenant buckets exist at all
-	// (the self-hosted/VPC case — see the product scope doc's portability
-	// commitment).
-	if cfg.S3Bucket == "" {
-		log.Fatalf("KURRA_S3_BUCKET is required — kurra has no local-disk storage backend")
-	}
-	s3Store, err := storages3.New(ctx, storages3.Config{
-		Bucket:          cfg.S3Bucket,
-		Region:          cfg.S3Region,
-		Endpoint:        cfg.S3Endpoint,
-		PublicEndpoint:  cfg.S3PublicEndpoint,
-		ForcePathStyle:  cfg.S3ForcePathStyle,
-		AccessKeyID:     cfg.S3AccessKeyID,
-		SecretAccessKey: cfg.S3SecretAccessKey,
-		PresignTTL:      cfg.S3PresignTTL,
-	})
-	if err != nil {
-		log.Fatalf("init S3 storage: %v", err)
-	}
-	defaultStorageInfo := api.DefaultStorageInfo{Kind: "s3", Bucket: cfg.S3Bucket, Endpoint: cfg.S3Endpoint, Region: cfg.S3Region}
-	slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
-	// Wraps the store via the Store interface boundary. Only the shared
-	// default store; a tenant's own STS-resolved bucket (internal/bucket)
-	// is not instrumented in this pass — see the architecture doc.
-	store := storage.NewInstrumentedStore(s3Store, providers.TracerProvider, providers.MeterProvider)
-
 	reg := registry.NewManager()
 	// upstreamHTTPClient replaces every adapter's own http.DefaultClient
 	// (MaxIdleConnsPerHost=2) — see the 2026-09-22 performance audit
@@ -552,9 +517,16 @@ func main() {
 	tokenStore := auth.NewInstrumentedTokenStore(authStore, providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
 	bucketStore := bucketpg.New(database)
-	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
-	// that block's own comment and bucket.Tester's doc.
-	var bucketTester bucket.Tester
+	// Storage is always the tenant's own bucket: kurra has none of its own
+	// and starts without any. The STS client for auth_mode "assume_role" is
+	// built on first use, so a deployment with no AWS presence never loads
+	// AWS configuration; such a tenant also needs KURRA_AWS_ASSUMER_ROLE_ARN
+	// (validated by PUT .../bucket, not here).
+	stsSource := &bucket.LazySTS{Region: cfg.AWSRegion}
+	bucketResolver := bucket.NewResolver(bucketStore, bucket.NewClientCache(stsSource, cfg.PresignTTL))
+	// Its own Tester, not a reuse of the resolver's clients: a connectivity
+	// probe must never share the cached per-tenant client.
+	bucketTester := bucket.NewTester(stsSource, cfg.PresignTTL)
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
 	// Organization memberships are the only source of org-scoped
@@ -632,7 +604,7 @@ func main() {
 	// its OSS/enterprise twins (see newRateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
-	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
+	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
@@ -1510,33 +1482,6 @@ func main() {
 		}()
 	}
 
-	// A tenant's own S3-compatible bucket (internal/bucket) is only
-	// resolved — and only then required, no falling back to the shared
-	// store constructed above — when KURRA_TENANT_BUCKETS_REQUIRED is
-	// set. An STS client is built either way it's needed: auth_mode
-	// "static" (any S3-compatible endpoint, a long-lived access key, no
-	// AWS account needed) never touches it, so building one costs
-	// nothing even on a deployment with no AWS presence at all;
-	// auth_mode "assume_role" additionally needs
-	// KURRA_AWS_ASSUMER_ROLE_ARN configured (validated in
-	// internal/api/bucket.go's putBucketHandler, not here — a tenant
-	// picking that mode without it configured gets a 422, not a startup
-	// failure for every other tenant on a static-only deployment).
-	if cfg.TenantBucketsRequired {
-		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion))
-		if err != nil {
-			log.Fatalf("load default AWS config for STS: %v", err)
-		}
-		stsClient := sts.NewFromConfig(awsCfg)
-		clients := bucket.NewClientCache(stsClient, cfg.TenantBucketPresignTTL)
-		gateway.Buckets = bucket.NewResolver(bucketStore, clients)
-		// Deliberately its own Tester, not a reuse of clients above — see
-		// bucket.Tester's own doc on why a connectivity probe must never
-		// share ClientCache's per-tenant cached client.
-		bucketTester = bucket.NewTester(stsClient, cfg.TenantBucketPresignTTL)
-		slog.Info("tenant-owned buckets required", "assumer_role_arn", cfg.AWSAssumerRoleARN)
-	}
-
 	// rateLimitRejections backs internal/api's checkTenantRateLimit — see
 	// its doc. Instrument construction only errors on a malformed name/
 	// unit, never at runtime, so a real error here is a programmer error,
@@ -1611,7 +1556,6 @@ func main() {
 		RBAC:               rbacStore,
 		PermissionResolver: permissionResolver,
 
-		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker
 		// wired into gateway.Blocklist below — reused here for the
 		// detail endpoint's read-only status display rather than a
@@ -1680,10 +1624,13 @@ func main() {
 			extendWorkloadIdentityRoutes,
 		),
 
-		Buckets:           bucketStore,
-		BucketTester:      bucketTester,
-		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
-		PresignTTL:        cfg.TenantBucketPresignTTL,
+		Buckets:                 bucketStore,
+		BucketTester:            bucketTester,
+		TenantContent:           catalogStore,
+		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
+		PresignTTL:              cfg.PresignTTL,
+		AllowHTTPPublicEndpoint: cfg.AllowHTTPPublicEndpoint,
+		RegistryBaseDomain:      string(registryBaseDomain),
 
 		// Per-tenant inbound limiting — see internal/api's tenantRateLimit
 		// and the architecture doc. Per-tenant policy comes from

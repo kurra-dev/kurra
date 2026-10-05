@@ -97,30 +97,13 @@ type Config struct {
 	// the enterprise build rather than through this struct — see
 	// the architecture doc's "Extending kurra" section.
 
-	// S3* configure the deployment-default blob store (internal/storage/s3)
-	// — local rustfs, or a single self-hosted bucket. S3Bucket is
-	// required: kurra has no local-disk storage backend, so cmd/kurra
-	// fails to start if it's unset. S3AccessKeyID/S3SecretAccessKey
-	// empty means the AWS SDK's own default credential chain rather than
-	// static credentials — leave them unset for anything but rustfs or a
-	// static-credential deployment. S3ForcePathStyle is required for
-	// rustfs.
-	S3Endpoint string
-	// S3PublicEndpoint is what presigned URLs are signed against when
-	// clients reach S3 at a different address than kurra does. Empty =
-	// S3Endpoint.
-	S3PublicEndpoint  string
-	S3Bucket          string
-	S3Region          string
-	S3AccessKeyID     string
-	S3SecretAccessKey string
-	S3ForcePathStyle  bool
-	S3PresignTTL      time.Duration
+	// kurra has no storage of its own: every tenant configures its own
+	// bucket (PUT /tenants/{id}/bucket), and kurra starts with none.
 
 	// AWSRegion is the region internal/bucket's shared STS client is
 	// built against — independent of each tenant's own bucket region
-	// (from their bucket config row) and of S3Region (the operator
-	// default backend's own region).
+	// (from their bucket config row). The STS client is only built once a
+	// tenant uses auth_mode "assume_role".
 	AWSRegion string
 
 	// AWSAssumerRoleARN is kurra's own IAM role ARN — the Principal a
@@ -130,24 +113,22 @@ type Config struct {
 	// internal/api/bucket.go). Empty (the default) means a tenant can't
 	// use auth_mode "assume_role" (rejected by validation) — they can
 	// still use auth_mode "static" (any S3-compatible endpoint, a
-	// long-lived access key, no AWS account needed at all) as long as
-	// TenantBucketsRequired/tenant buckets are enabled at all. STS calls
+	// long-lived access key, no AWS account needed at all). STS calls
 	// themselves use the AWS SDK's default credential chain (kurra's
 	// own compute identity, e.g. an EKS IRSA role) — there's no separate
 	// static credential to configure for this.
 	AWSAssumerRoleARN string
 
-	// TenantBucketsRequired, when true, wires cache.Gateway.Buckets so
-	// every tenant MUST configure their own bucket (auth_mode
-	// "assume_role" or "static") before pull-through-cache works at all —
-	// no falling back to the deployment's shared default Storage. Off by
-	// default: a self-hosted/single-tenant install (make dev-up, make
-	// run) works zero-config against the shared default bucket, exactly
-	// as before this existed. Turn this on for a real multi-tenant SaaS
-	// deployment where sharing kurra's own bucket across tenants would
-	// violate a customer's own data-isolation/compliance expectations —
-	// see cache.Gateway.storageFor.
-	TenantBucketsRequired bool
+	// AllowHTTPPublicEndpoint lets a tenant bucket's public_endpoint use
+	// plain http. Off by default: apt and the go command refuse an
+	// https-to-http redirect, and a presigned URL sent over http can be read
+	// on the wire. For dev and test stacks only.
+	AllowHTTPPublicEndpoint bool
+
+	// RedirectMinBytes is the smallest object a registry in redirect
+	// delivery mode sends to storage with a 307; smaller objects stream,
+	// since the extra round trip costs more than the bytes.
+	RedirectMinBytes int64
 
 	// AllowPrivateUpstreams, when true, lets a tenant-configured outbound
 	// fetch target (a mirror registry's upstream URL) resolve to a
@@ -163,12 +144,12 @@ type Config struct {
 	// this explicitly rather than the default being permissive.
 	AllowPrivateUpstreams bool
 
-	// TenantBucketPresignTTL bounds how long a presigned OCI blob GET/PUT
-	// URL (internal/api/oci.go) stays valid — long enough for a real
-	// client to complete the transfer, short enough to bound a leaked
-	// URL's blast radius. Independent of S3PresignTTL (operator-default
-	// backend only).
-	TenantBucketPresignTTL time.Duration
+	// PresignTTL bounds how long a presigned download URL stays valid: long
+	// enough for a client to start the transfer, short enough to bound a
+	// leaked URL. Greater than zero and at most 7 days, S3's own limit. A
+	// bucket reached through an assumed role signs for at most 45 minutes,
+	// the part of its one-hour session it can guarantee.
+	PresignTTL time.Duration
 
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
@@ -472,10 +453,15 @@ type Config struct {
 	loadErrs []error
 }
 
-// Validate reports every configuration value Load rejected. The server
-// refuses to start on a non-nil result.
+// Validate reports every configuration value Load rejected, and settings
+// that would make kurra misbehave. The server refuses to start on a non-nil
+// result.
 func (c Config) Validate() error {
-	return errors.Join(c.loadErrs...)
+	errs := append([]error(nil), c.loadErrs...)
+	if c.PresignTTL <= 0 || c.PresignTTL > MaxPresignTTL {
+		errs = append(errs, fmt.Errorf("KURRA_PRESIGN_TTL must be a duration greater than zero and at most %s (S3's limit), such as 15m", MaxPresignTTL))
+	}
+	return errors.Join(errs...)
 }
 
 // ParseOSVProactiveEcosystems parses a KURRA_OSV_PROACTIVE_ECOSYSTEMS value:
@@ -660,20 +646,12 @@ func Load() Config {
 			HelmChart: getEnvBytes("KURRA_HELM_MAX_CHART_BYTES", DefaultHelmMaxChartBytes),
 		},
 
-		S3Endpoint:        getEnv("KURRA_S3_ENDPOINT", ""),
-		S3PublicEndpoint:  getEnv("KURRA_S3_PUBLIC_ENDPOINT", ""),
-		S3Bucket:          getEnv("KURRA_S3_BUCKET", ""),
-		S3Region:          getEnv("KURRA_S3_REGION", "us-east-1"),
-		S3AccessKeyID:     getEnv("KURRA_S3_ACCESS_KEY_ID", ""),
-		S3SecretAccessKey: getEnv("KURRA_S3_SECRET_ACCESS_KEY", ""),
-		S3ForcePathStyle:  getEnvBool("KURRA_S3_FORCE_PATH_STYLE"),
-		S3PresignTTL:      getEnvDuration("KURRA_S3_PRESIGN_TTL", 15*time.Minute),
-
-		AWSRegion:              getEnv("KURRA_AWS_REGION", "us-east-1"),
-		AWSAssumerRoleARN:      getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
-		TenantBucketsRequired:  getEnvBool("KURRA_TENANT_BUCKETS_REQUIRED"),
-		AllowPrivateUpstreams:  getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
-		TenantBucketPresignTTL: getEnvDuration("KURRA_TENANT_BUCKET_PRESIGN_TTL", 15*time.Minute),
+		AWSRegion:               getEnv("KURRA_AWS_REGION", "us-east-1"),
+		AWSAssumerRoleARN:       getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
+		AllowPrivateUpstreams:   getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
+		PresignTTL:              getEnvDurationChecked("KURRA_PRESIGN_TTL", DefaultPresignTTL),
+		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
+		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
 		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
@@ -818,6 +796,27 @@ func getEnvBool(key string) bool {
 	}
 	return b
 }
+
+// getEnvDurationChecked is getEnvDuration, but an unparseable value is -1
+// rather than the fallback, so validation reports it instead of hiding it.
+func getEnvDurationChecked(key string, fallback time.Duration) time.Duration {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return -1
+	}
+	return d
+}
+
+// Defaults of the delivery settings.
+const (
+	DefaultPresignTTL       = 15 * time.Minute
+	MaxPresignTTL           = 7 * 24 * time.Hour
+	DefaultRedirectMinBytes = 1 << 20
+)
 
 func getEnvDuration(key string, fallback time.Duration) time.Duration {
 	v, ok := os.LookupEnv(key)

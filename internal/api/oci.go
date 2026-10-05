@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // WithOCIAuth accepts either a bearer token (kurra's own clients) or
@@ -457,30 +458,43 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 
 		ExpectedSHA256: ociExpectedSHA256(parsed.Ref),
 	})
-	head := c.Request.Method == http.MethodHead
-	// A presigned URL is signed for GET, so a HEAD never redirects to one.
-	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok && !head {
-		c.Header("Location", url)
-		c.AbortWithStatus(http.StatusTemporaryRedirect)
-		// PresignGet only succeeds when art already exists in storage (see
-		// its doc comment), so reaching here is itself a cache hit — record
-		// it, or a tenant whose blobs are always presigned (the common
-		// case once anything's cached) never shows a hit at all. bytes is
-		// 0, not the real transfer size: the whole point of presigning is
-		// that kurra never sees these bytes, so it can't count them
-		// without paying for a HEAD request purely to make this number
-		// right — see the architecture doc. Detached context: the
-		// response is already fully written, same reasoning as
-		// postResponseContext's other callers in this file.
-		usageCtx, cancel := postResponseContext(c.Request.Context())
-		defer cancel()
-		if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, 0, true); err != nil {
-			slog.WarnContext(usageCtx, "usage record failed", "err", err)
-		}
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-
 	ctx := c.Request.Context()
+	head := c.Request.Method == http.MethodHead
+	if head {
+		// A cached blob's HEAD is answered from its metadata.
+		size, found, err := deps.Gateway.StatHit(ctx, principal, art)
+		if err != nil {
+			ociFetchError(c, deps, art, err)
+			return
+		}
+		if found && size >= 0 {
+			writeOCIBlobHead(c, parsed.Ref, size)
+			return
+		}
+	} else {
+		// A presigned URL is signed for GET, so a HEAD never redirects to one.
+		p, ok, err := deps.Gateway.PresignGet(ctx, principal, art, storage.PresignOptions{TTL: deps.PresignTTL, ResponseContentType: "application/octet-stream"})
+		if err != nil {
+			ociFetchError(c, deps, art, err)
+			return
+		}
+		if ok {
+			c.Header("Location", p.URL)
+			c.Header("Cache-Control", "no-store")
+			c.AbortWithStatus(http.StatusTemporaryRedirect)
+			slog.InfoContext(ctx, "artifact redirected to storage", "ecosystem", ecosystem, "name", parsed.Repo, "presign_host", p.Host)
+			usageCtx, cancel := postResponseContext(ctx)
+			defer cancel()
+			if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, max(p.Size, 0), true); err != nil {
+				slog.WarnContext(usageCtx, "usage record failed", "err", err)
+			}
+			return
+		}
+	}
+
 	var (
 		rc  io.ReadCloser
 		hit bool
@@ -508,11 +522,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 			c.Writer.WriteHeaderNow()
 			return
 		}
-		c.Header("Content-Type", "application/octet-stream")
-		c.Header("Docker-Content-Digest", parsed.Ref)
-		c.Header("Content-Length", strconv.FormatInt(n, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
+		writeOCIBlobHead(c, parsed.Ref, n)
 		return
 	}
 	if !hit {
@@ -536,6 +546,15 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
+}
+
+// writeOCIBlobHead answers a blob HEAD with its size and digest and no body.
+func writeOCIBlobHead(c *gin.Context, digest string, size int64) {
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Docker-Content-Digest", digest)
+	c.Header("Content-Length", strconv.FormatInt(size, 10))
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
 }
 
 // ociDigestPattern matches a "sha256:<hex>" digest.

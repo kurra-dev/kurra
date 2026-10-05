@@ -106,6 +106,10 @@ const (
 	ActionSessionRevoke       = "session.revoke"
 	ActionBucketSet           = "bucket.set"
 	ActionBucketDelete        = "bucket.delete"
+	// ActionBucketRefused records a refused bucket change: a bucket another
+	// tenant uses, a different bucket once the tenant has content, or a
+	// delete while it has content. Detail names the reason.
+	ActionBucketRefused = "bucket.refused"
 	// ActionArtifactDownload records a presigned download URL minted for a
 	// cached artifact through the admin API. Detail names the artifact.
 	ActionArtifactDownload = "artifact.download"

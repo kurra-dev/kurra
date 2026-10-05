@@ -8,6 +8,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // TestCheckEcosystemEnabled_Disabled_Returns403AndNeverCallsAdapter is
@@ -18,7 +19,7 @@ import (
 func TestCheckEcosystemEnabled_Disabled_Returns403AndNeverCallsAdapter(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(poisonAdapter{t: t, name: "pypi"})
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"pypi"}}}
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
 
@@ -39,7 +40,7 @@ func TestCheckEcosystemEnabled_NotListed_StillServes(t *testing.T) {
 	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
 	reg.Register(adapter)
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"npm"}}}
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
 
@@ -61,7 +62,7 @@ func TestCheckEcosystemEnabled_NilSettings_NeverBlocks(t *testing.T) {
 	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
 	reg.Register(adapter)
-	deps := Deps{Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())
@@ -81,7 +82,7 @@ func TestCheckEcosystemEnabled_SettingsLookupError_FailsOpen(t *testing.T) {
 	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
 	reg.Register(adapter)
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Settings = fakeSettingsResolver{err: context.DeadlineExceeded}
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
 

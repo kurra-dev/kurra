@@ -166,7 +166,7 @@ func main() {
 		log.Fatalf("create github invite for %s: %v", githubInviteLogin, err)
 	}
 
-	if err := seedTenantBucket(ctx, database, cfg, tenant.ID); err != nil {
+	if err := seedTenantBucket(ctx, database, tenant.ID); err != nil {
 		log.Fatalf("seed tenant bucket: %v", err)
 	}
 
@@ -202,40 +202,56 @@ func main() {
 	)
 }
 
+// devseedBucket is the dev-only bucket devseed configures for the seeded
+// tenant, read from DEVSEED_BUCKET_* (set by deploy/docker-compose.dev.yml
+// to its own RustFS). These are devseed's settings, not the server's: kurra
+// itself has no storage of its own, and every tenant configures a bucket
+// through the bucket API, which is the store devseed writes through too.
+type devseedBucket struct {
+	Bucket, Region, Endpoint, PublicEndpoint, AccessKeyID, SecretAccessKey string
+	ForcePathStyle                                                         bool
+}
+
+func devseedBucketFromEnv() devseedBucket {
+	region := os.Getenv("DEVSEED_BUCKET_REGION")
+	if region == "" {
+		region = "us-east-1"
+	}
+	return devseedBucket{
+		Bucket:          os.Getenv("DEVSEED_BUCKET_NAME"),
+		Region:          region,
+		Endpoint:        os.Getenv("DEVSEED_BUCKET_ENDPOINT"),
+		PublicEndpoint:  os.Getenv("DEVSEED_BUCKET_PUBLIC_ENDPOINT"),
+		AccessKeyID:     os.Getenv("DEVSEED_BUCKET_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("DEVSEED_BUCKET_SECRET_ACCESS_KEY"),
+		ForcePathStyle:  os.Getenv("DEVSEED_BUCKET_FORCE_PATH_STYLE") == "true",
+	}
+}
+
 // seedTenantBucket gives the seeded tenant its own bucket, auth_mode
-// "static", pointing at the same local rustfs instance
-// deploy/docker-compose.dev.yml already runs as kurra's deployment-wide
-// default store (KURRA_S3_* — see x-kurra-common-env, which devseed's
-// own service now shares). Reusing the exact bucket/endpoint/
-// credentials the shared default already uses is deliberate, not an
-// oversight: rustfs-init only ever creates the one "kurra-dev" bucket,
-// and every write is tenant-ID-prefixed anyway (cache.storageKey), so
-// there's no isolation to lose by pointing both at the same physical
-// bucket. The point isn't a different destination — it's giving the
-// Bucket screen/admin API (internal/api/bucket.go) a real, working
-// tenant bucket to exercise locally (a real "Configured" badge, a real
-// "Test connection" round trip against real infra) without needing an
-// actual AWS account for auth_mode "assume_role". Skipped, not fatal, if
-// KURRA_S3_BUCKET isn't set — e.g. `go run ./cmd/devseed` invoked
-// directly against a bare Postgres, outside docker-compose.dev.yml.
-func seedTenantBucket(ctx context.Context, database *bun.DB, cfg config.Config, tenantID string) error {
-	if cfg.S3Bucket == "" {
-		slog.Info("devseed: KURRA_S3_BUCKET unset, skipping tenant bucket seed")
+// "static", on the dev stack's RustFS, so `make dev-up` produces a tenant
+// that can fetch and publish straight away. Skipped, not fatal, when
+// DEVSEED_BUCKET_NAME is unset — e.g. `go run ./cmd/devseed` against a bare
+// Postgres; that tenant then has no storage until an admin configures it.
+func seedTenantBucket(ctx context.Context, database *bun.DB, tenantID string) error {
+	b := devseedBucketFromEnv()
+	if b.Bucket == "" {
+		slog.Info("devseed: DEVSEED_BUCKET_NAME unset, skipping tenant bucket seed")
 		return nil
 	}
 	bucketStore := bucketpg.New(database)
 	_, err := bucketStore.SetBucket(ctx, tenantID, bucket.SetBucketParams{
-		Bucket:         cfg.S3Bucket,
-		Region:         cfg.S3Region,
+		Bucket:         b.Bucket,
+		Region:         b.Region,
 		AuthMode:       bucket.AuthModeStatic,
-		Endpoint:       cfg.S3Endpoint,
-		PublicEndpoint: cfg.S3PublicEndpoint,
+		Endpoint:       b.Endpoint,
+		PublicEndpoint: b.PublicEndpoint,
 		// Dev rustfs is a private compose address; seeded directly, so
 		// this stands in for the org-owner approval the API requires.
 		AllowPrivateEndpoint: true,
-		ForcePathStyle:       cfg.S3ForcePathStyle,
-		AccessKeyID:          cfg.S3AccessKeyID,
-		SecretAccessKey:      cfg.S3SecretAccessKey,
+		ForcePathStyle:       b.ForcePathStyle,
+		AccessKeyID:          b.AccessKeyID,
+		SecretAccessKey:      b.SecretAccessKey,
 	})
 	return err
 }

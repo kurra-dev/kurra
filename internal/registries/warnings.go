@@ -48,20 +48,29 @@ func (r Registry) credentialRecommended() bool {
 	return err == nil && IsDockerHubHost(u.Host)
 }
 
+// storageMissingWarning is shown on every registry of a tenant without a
+// bucket.
+const storageMissingWarning = "This tenant has no storage configured, so this registry can't fetch, serve or publish anything " +
+	"until an admin configures object storage."
+
 // computeWarnings lists conditions of r an admin should know about. It is
-// derived from the registry's fields and never stored.
+// derived from the registry's fields and its environment, and never stored.
 func (r Registry) computeWarnings() []string {
+	var warnings []string
+	if r.Environment != nil && !r.Environment.StorageConfigured {
+		warnings = append(warnings, storageMissingWarning)
+	}
 	if r.credentialRecommended() {
-		return []string{dockerAnonymousHubWarning}
+		return append(warnings, dockerAnonymousHubWarning)
 	}
 	if r.Ecosystem != Composer || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
-		return nil
+		return warnings
 	}
 	u, err := url.Parse(strings.TrimSpace(r.UpstreamURL))
 	if err != nil || !strings.EqualFold(u.Hostname(), packagistHost) {
-		return nil
+		return warnings
 	}
-	return []string{composerAnonymousDistWarning}
+	return append(warnings, composerAnonymousDistWarning)
 }
 
 // MarshalJSON adds the computed warnings and credential state to every

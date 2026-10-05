@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // notAvailableAttestations is this file's fixed placeholder value for
@@ -145,10 +147,14 @@ type governanceStatus struct {
 } //@name GovernanceStatus
 
 type artifactSummary struct {
-	Ecosystem string `json:"ecosystem"`
-	Name      string `json:"name"`
-	Version   string `json:"version"`
-	Path      string `json:"path"`
+	// StorageKey is the object's key in the tenant's bucket. It identifies
+	// one cached file when two mirrors of an ecosystem cached the same
+	// path: pass it as storage_key to lookup and download.
+	StorageKey string `json:"storage_key,omitempty"`
+	Ecosystem  string `json:"ecosystem"`
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	Path       string `json:"path"`
 	// Platform is a human-readable OS/arch label ("linux_amd64"). Omitted
 	// for every ecosystem but Terraform's provider archives, where more
 	// than one cached row can share ecosystem/name/version and differ
@@ -224,6 +230,7 @@ func packageRecordToSummary(r catalog.PackageSummary) packageSummary {
 
 func recordToSummary(r catalog.Record) artifactSummary {
 	return artifactSummary{
+		StorageKey:     r.StorageKey,
 		Ecosystem:      r.Ecosystem,
 		Name:           r.Name,
 		Version:        r.Version,
@@ -468,9 +475,11 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 // @Param			name		query	string	true	"Package name"
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
+// @Param			storage_key	query	string	false	"The file's storage_key, to pick one when two registries cached the same path"
 // @Success		200	{object}	artifactDetail
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: more than one registry cached this artifact; pass storage_key"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/lookup [get]
 func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
@@ -491,13 +500,8 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		rec, err := deps.Catalog.Get(ctx, tenantID, ecosystem, name, version, path)
-		if errors.Is(err, catalog.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "get artifact")
+		rec, ok := lookupCatalogRecord(c, deps, tenantID, ecosystem, name, version, path)
+		if !ok {
 			return
 		}
 
@@ -538,7 +542,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get a presigned download URL for a cached artifact
-// @Description	Requires the `artifacts:read` permission and the ecosystem's pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status "not_available" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.
+// @Description	Requires the `artifacts:read` permission and the ecosystem's pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status "not_available" (still a 200 response, with a reason) means no URL can be offered: governance blocks the artifact, the storage can't mint presigned URLs, or the object has since been evicted. A tenant without storage gets 424.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -547,10 +551,13 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 // @Param			name		query	string	true	"Package name"
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
+// @Param			storage_key	query	string	false	"The file's storage_key, to pick one when two registries cached the same path"
 // @Success		200	{object}	artifactDownloadResponse
+// @Failure		409	{object}	ErrorEnvelope	"conflict: more than one registry cached this artifact; pass storage_key"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller lacks the ecosystem's pull permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		424	{object}	ErrorEnvelope	"bucket_not_configured: this tenant has no storage configured"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/download [get]
 func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
@@ -582,53 +589,29 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		rec, err := deps.Catalog.Get(ctx, tenantID, ecosystem, name, version, path)
-		if errors.Is(err, catalog.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "get artifact")
+		rec, ok := lookupCatalogRecord(c, deps, tenantID, ecosystem, name, version, path)
+		if !ok {
 			return
 		}
 
-		// rec.UpstreamID (docker/helm only) has to ride along: it's folded
-		// into registry.Artifact.CacheKey() (see its doc), so omitting it
-		// here would presign — or fail to find — the wrong storage key for
-		// a tenant with more than one OCI upstream configured.
-		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID}
+		// The catalogued storage key is the object's real key: a mirror's
+		// key carries its registry, which the ecosystem/name/path alone
+		// can't reconstruct.
+		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
 
-		// A denylisted/isolated artifact must not be downloadable through
-		// the console either — PresignGet itself carries no governance
-		// check (it's a direct-to-storage read, same posture as
-		// GetDirect/ExistsDirect), so this is the only place a manual
-		// override can stop the console's own Download button from handing
-		// out a live URL for it. Same "not_available, not an error" shape
-		// as every other reason this response already has for refusing a
-		// URL — checked before presigning, not after, so a decision to
-		// refuse never pays for a presign call it's about to discard.
-		if deps.Blocklist != nil {
-			verdict, err := deps.Blocklist.Check(ctx, principal, art)
-			if err != nil {
-				WriteInternalError(c, err, "governance check")
-				return
-			}
-			if verdict.Decision != policy.Allow {
-				reason := "this artifact has been isolated or denylisted"
-				if len(verdict.Reasons) > 0 {
-					reason = strings.Join(verdict.Reasons, "; ")
-				}
-				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
-				return
-			}
+		// PresignGet runs the same governance gates a pull does, so an
+		// isolated, denylisted or reputation-blocked artifact gets no URL.
+		p, ok, err := deps.Gateway.PresignGet(ctx, principal, art, storage.PresignOptions{
+			TTL:                        deps.PresignTTL,
+			ResponseContentType:        storage.ContentTypeFor(path),
+			ResponseContentDisposition: attachmentDisposition(path),
+		})
+		if reason, refused := governanceRefusal(err); refused {
+			c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
+			return
 		}
-
-		url, ok, err := deps.Gateway.PresignGet(ctx, principal, art, deps.PresignTTL)
-		if errors.Is(err, cache.ErrBucketNotConfigured) {
-			c.JSON(http.StatusOK, artifactDownloadResponse{
-				Status: "not_available",
-				Reason: "no storage bucket configured for this tenant — an admin must configure one first",
-			})
+		if IsBucketNotConfigured(err) {
+			WriteError(c, BucketNotConfiguredStatus, CodeBucketNotConfigured, BucketNotConfiguredMessage)
 			return
 		}
 		if err != nil {
@@ -638,7 +621,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			c.JSON(http.StatusOK, artifactDownloadResponse{
 				Status: "not_available",
-				Reason: "this tenant's storage backend doesn't support direct downloads (no S3-compatible bucket configured), or the artifact is no longer in storage",
+				Reason: "this tenant's storage can't mint direct download links, or the artifact is no longer in storage",
 			})
 			return
 		}
@@ -654,10 +637,81 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
+		slog.InfoContext(ctx, "artifact download presigned", "ecosystem", ecosystem, "name", name, "presign_host", p.Host)
 		c.JSON(http.StatusOK, artifactDownloadResponse{
 			Status:    "ok",
-			URL:       url,
-			ExpiresAt: time.Now().Add(deps.PresignTTL),
+			URL:       p.URL,
+			ExpiresAt: p.ExpiresAt,
 		})
 	}
+}
+
+// lookupCatalogRecord finds the cached artifact a lookup or download names.
+// An optional storage_key query parameter picks one file exactly; without it,
+// a file two mirrors cached is a 409 asking for one. It writes the error
+// response and returns false when there is no single match.
+func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, version, path string) (catalog.Record, bool) {
+	ctx := c.Request.Context()
+	var (
+		rec catalog.Record
+		err error
+	)
+	if key := c.Query("storage_key"); key != "" {
+		kr, ok := deps.Catalog.(catalog.KeyReader)
+		if !ok {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+			return catalog.Record{}, false
+		}
+		rec, err = kr.GetByKey(ctx, tenantID, key)
+		if err == nil && (rec.Ecosystem != ecosystem || rec.Name != name || rec.Version != version || rec.Path != path) {
+			err = catalog.ErrNotFound
+		}
+	} else {
+		rec, err = deps.Catalog.Get(ctx, tenantID, ecosystem, name, version, path)
+	}
+	switch {
+	case errors.Is(err, catalog.ErrNotFound):
+		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+		return catalog.Record{}, false
+	case errors.Is(err, catalog.ErrAmbiguous):
+		WriteError(c, http.StatusConflict, CodeConflict, "more than one registry cached this artifact; pass storage_key to choose one")
+		return catalog.Record{}, false
+	case err != nil:
+		WriteInternalError(c, err, "get artifact")
+		return catalog.Record{}, false
+	}
+	return rec, true
+}
+
+// governanceRefusal reports whether err is a governance gate refusing an
+// artifact, with the reason to show.
+func governanceRefusal(err error) (string, bool) {
+	var blocked *cache.ErrArtifactBlocked
+	if errors.As(err, &blocked) {
+		if len(blocked.Verdict.Reasons) > 0 {
+			return strings.Join(blocked.Verdict.Reasons, "; "), true
+		}
+		return "this artifact has been isolated or denylisted", true
+	}
+	var reputation *cache.ErrReputationBlocked
+	if errors.As(err, &reputation) {
+		if len(reputation.Verdict.Reasons) > 0 {
+			return strings.Join(reputation.Verdict.Reasons, "; "), true
+		}
+		return "this artifact is blocked by name-reputation policy", true
+	}
+	return "", false
+}
+
+// attachmentDisposition is a Content-Disposition naming path's last segment,
+// so a browser saves the download under the artifact's own file name.
+func attachmentDisposition(path string) string {
+	name := path
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	if name == "" {
+		return "attachment"
+	}
+	return mime.FormatMediaType("attachment", map[string]string{"filename": name})
 }

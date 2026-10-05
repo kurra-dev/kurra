@@ -191,7 +191,7 @@ func TestPush_NoBucket(t *testing.T) {
 		router := e.router()
 		e.gateway.Buckets = noBucket{}
 		rec := push(router, hostedURL, simple(t, "Acme.Widgets", "1.0.0"), t)
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("push without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusNotFound)

@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -34,7 +35,7 @@ func newProber(t *testing.T) (*npmhosted.Prober, *fakeRegistries, *cache.Gateway
 	t.Helper()
 	reg := registry.NewManager()
 	reg.Register(npm.New())
-	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = credByID{"cred-a": "token-a", "cred-b": "token-b"}
 	regs := &fakeRegistries{}
 	return &npmhosted.Prober{Registries: regs, Gateway: gw, Client: http.DefaultClient, Timeout: time.Second}, regs, gw

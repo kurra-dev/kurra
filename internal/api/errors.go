@@ -30,6 +30,11 @@ const (
 	// per-endpoint codes": a client needs to tell it apart from a plain
 	// forbidden to point at the permission picker.
 	CodePermissionEscalation = "permission_escalation"
+	// CodeBucketNotConfigured marks a request that needs the tenant's
+	// storage when the tenant has none: 424 on data paths, 404 on the bucket
+	// resource itself. A client tells it apart to point an admin at storage
+	// configuration.
+	CodeBucketNotConfigured = "bucket_not_configured"
 )
 
 // FieldError names one field at fault in a validation_error response.

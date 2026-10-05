@@ -11,7 +11,7 @@
 # runs socat, forwarding localhost:8080/9000 to host.docker.internal.
 # Client containers join its network namespace, so https://localhost:8080
 # validates against the dev-tls cert for real (no verification skipped)
-# and the S3 redirects kurra issues (localhost:9000) resolve too.
+# and the S3 redirects kurra issues (127.0.0.1:9000) resolve too.
 #
 # Every container is named kurra-matrix-*, labelled kurra-matrix=<run>,
 # and removed on exit, as are the throwaway API token and anything a

@@ -158,7 +158,11 @@ func (e *helmMirrorEnv) do(method, slug, path string, header map[string]string) 
 
 func (e *helmMirrorEnv) storedKeys(reg registries.Registry) []string {
 	e.t.Helper()
-	ps, ok := e.deps.Gateway.Storage.(storage.PrefixStore)
+	store, err := e.deps.Gateway.TenantStorage(e.t.Context(), reg.TenantID)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ps, ok := store.(storage.PrefixStore)
 	if !ok {
 		e.t.Fatal("storage does not list prefixes")
 	}
@@ -175,7 +179,11 @@ func (e *helmMirrorEnv) storedKeys(reg registries.Registry) []string {
 
 func (e *helmMirrorEnv) sidecar(reg registries.Registry, name, version string) (helmSidecar, bool) {
 	e.t.Helper()
-	rc, err := e.deps.Gateway.Storage.Get(e.t.Context(), helmSidecarKey(reg.ID, name, version))
+	store, err := e.deps.Gateway.TenantStorage(e.t.Context(), reg.TenantID)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	rc, err := store.Get(e.t.Context(), helmSidecarKey(reg.ID, name, version))
 	if err != nil {
 		return helmSidecar{}, false
 	}

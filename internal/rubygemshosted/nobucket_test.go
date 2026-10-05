@@ -21,7 +21,7 @@ func TestPush_NoBucket_Returns424WithMessage(t *testing.T) {
 		router := e.router()
 
 		rec := push(router, hostedURL, fixture(t))
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("push without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		// The failed push left no claim behind.

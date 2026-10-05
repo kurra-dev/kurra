@@ -85,6 +85,26 @@ func writeHeadForStream(c *gin.Context, rc io.Reader) {
 	c.Writer.WriteHeaderNow()
 }
 
+// writeHeadFromStat answers a HEAD for a cached artifact from its metadata,
+// after the same governance a GET runs, without reading the object. It
+// reports false, having written nothing, on a miss or when the store can't
+// report the size, so the caller fetches instead (which also fills the
+// cache).
+func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
+	size, found, err := deps.Gateway.StatHit(c.Request.Context(), principal, art)
+	if err != nil {
+		handleFetchError(c, deps, art, err)
+		return true
+	}
+	if !found || size < 0 {
+		return false
+	}
+	c.Header("Content-Length", strconv.FormatInt(size, 10))
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
+	return true
+}
+
 // serveArtifactWithAdapter is like serveArtifact, but fetches through a
 // specific adapter rather than Registry's static ecosystem lookup — see
 // cache.Gateway.FetchWithAdapterAndMode. Upstream statuses in relay are
@@ -256,7 +276,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		return false
 	}
 	if errors.Is(err, cache.ErrBucketNotConfigured) {
-		c.String(http.StatusFailedDependency, "kurra: no storage bucket configured for this tenant — an admin must configure one before pull-through-cache works\n")
+		c.String(BucketNotConfiguredStatus, BucketNotConfiguredMessage+"\n")
 		return false
 	}
 	var blocked *cache.ErrArtifactBlocked

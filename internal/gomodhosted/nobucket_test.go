@@ -23,7 +23,7 @@ func TestUpload_NoBucket_Returns424WithMessage(t *testing.T) {
 		router := e.router()
 
 		rec := e.upload(t, router, e.hosted, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"))
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, get(router, goPath(hostedSlug, testModule+"/@v/list")), http.StatusNotFound)

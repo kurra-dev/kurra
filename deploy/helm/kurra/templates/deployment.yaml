@@ -47,18 +47,12 @@ spec:
               value: {{ .Values.env.webUIEnabled | quote }}
             - name: KURRA_BASE_URL
               value: {{ .Values.env.baseURL | quote }}
-            - name: KURRA_S3_ENDPOINT
-              value: {{ .Values.env.s3Endpoint | quote }}
-            - name: KURRA_S3_PUBLIC_ENDPOINT
-              value: {{ .Values.env.s3PublicEndpoint | quote }}
-            - name: KURRA_S3_BUCKET
-              value: {{ .Values.env.s3Bucket | quote }}
-            - name: KURRA_S3_REGION
-              value: {{ .Values.env.s3Region | quote }}
-            - name: KURRA_S3_FORCE_PATH_STYLE
-              value: {{ .Values.env.s3ForcePathStyle | quote }}
-            - name: KURRA_TENANT_BUCKETS_REQUIRED
-              value: {{ .Values.env.tenantBucketsRequired | quote }}
+            - name: KURRA_PRESIGN_TTL
+              value: {{ .Values.env.presignTTL | quote }}
+            - name: KURRA_REDIRECT_MIN_BYTES
+              value: {{ .Values.env.redirectMinBytes | int64 | quote }}
+            - name: KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT
+              value: {{ .Values.env.allowHTTPPublicEndpoint | quote }}
             - name: KURRA_ALLOW_PRIVATE_UPSTREAMS
               value: {{ .Values.env.allowPrivateUpstreams | quote }}
             - name: KURRA_TRACING_ENABLED

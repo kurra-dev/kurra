@@ -7,6 +7,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -29,7 +30,7 @@ func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 	creds := &usageRecordingCredentials{fakeUpstreamCredentials: newFakeUpstreamCredentials()}
 	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "s"})
 
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 
@@ -72,7 +73,7 @@ func TestGatewayFetch_StoreWithoutUsageRecorderStillWorks(t *testing.T) {
 	reg.Register(adapter)
 	creds := newFakeUpstreamCredentials()
 	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "raw"}, Secret: "s"})
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	art := registry.Artifact{Ecosystem: "npm", Name: "d", Version: "1.0.0", Path: "d-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art)

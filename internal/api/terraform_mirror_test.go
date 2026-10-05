@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -224,7 +225,7 @@ func newTFMirrorEnv(t *testing.T) *tfMirrorEnv {
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	manager := registry.NewManager()
-	gw := cache.New(manager, env.storage)
+	gw := cache.New(manager, storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = tfHostDeps(nil)
 	env.deps.Registry = manager

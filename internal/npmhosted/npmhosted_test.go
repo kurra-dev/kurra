@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -661,7 +662,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	packages := newFakeNpmPackageStore()
-	gw := cache.New(reg, blobs)
+	gw := cache.New(reg, storagetest.Shared{Store: blobs})
 
 	regs := &fakeRegistries{}
 	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})

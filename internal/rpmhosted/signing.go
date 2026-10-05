@@ -61,7 +61,7 @@ func (h *Handler) pendingRepomdHandler(regs RegistryLookup) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		if err := h.regenerate(ctx, reg); err != nil {
 			if api.IsBucketNotConfigured(err) {
-				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 				return
 			}
 			api.WriteInternalError(c, err, "regenerate rpm repodata")

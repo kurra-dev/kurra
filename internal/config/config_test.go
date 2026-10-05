@@ -159,3 +159,56 @@ func TestValidate_DefaultConfigIsValid(t *testing.T) {
 		t.Fatalf("Validate() = %v", err)
 	}
 }
+
+func TestLoad_DeliveryDefaults(t *testing.T) {
+	for _, k := range []string{"KURRA_PRESIGN_TTL", "KURRA_REDIRECT_MIN_BYTES", "KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"} {
+		t.Setenv(k, "")
+	}
+	c := Load()
+	if c.PresignTTL != 15*time.Minute || c.RedirectMinBytes != 1<<20 || c.AllowHTTPPublicEndpoint {
+		t.Fatalf("defaults = %v %d %v, want 15m, 1 MiB and https-only", c.PresignTTL, c.RedirectMinBytes, c.AllowHTTPPublicEndpoint)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate on the defaults: %v", err)
+	}
+}
+
+func TestLoad_DeliveryOverrides(t *testing.T) {
+	t.Setenv("KURRA_PRESIGN_TTL", "2h")
+	t.Setenv("KURRA_REDIRECT_MIN_BYTES", "4096")
+	t.Setenv("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT", "true")
+	c := Load()
+	if c.PresignTTL != 2*time.Hour || c.RedirectMinBytes != 4096 || !c.AllowHTTPPublicEndpoint {
+		t.Fatalf("overrides = %v %d %v", c.PresignTTL, c.RedirectMinBytes, c.AllowHTTPPublicEndpoint)
+	}
+
+	t.Setenv("KURRA_REDIRECT_MIN_BYTES", "-5") // non-positive falls back
+	if got := Load().RedirectMinBytes; got != 1<<20 {
+		t.Fatalf("RedirectMinBytes = %d, want the 1 MiB default", got)
+	}
+}
+
+func TestConfigValidate_PresignTTL(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     string // KURRA_PRESIGN_TTL as set; "" is unset
+		wantErr bool
+	}{
+		{"unset uses the default", "", false},
+		{"one second", "1s", false},
+		{"the S3 maximum", "168h", false},
+		{"over the S3 maximum", "169h", true},
+		{"zero", "0s", true},
+		{"negative", "-5m", true},
+		{"unparseable", "soon", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_PRESIGN_TTL", tc.env)
+			err := Load().Validate()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Validate() = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // sumDataPoints returns the int64 Sum data points for the named metric, if
@@ -55,7 +56,7 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithObservability(tp, mp))
+	gw := New(reg, storagetest.Shared{Store: store}, WithObservability(tp, mp))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -109,7 +110,7 @@ func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithObservability(tp, sdkmetric.NewMeterProvider()))
+	gw := New(reg, storagetest.Shared{Store: store}, WithObservability(tp, sdkmetric.NewMeterProvider()))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 

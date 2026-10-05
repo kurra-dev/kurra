@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -191,7 +192,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store)
+	gw := New(reg, storagetest.Shared{Store: store})
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -231,7 +232,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 func TestGatewayFetch_UnknownEcosystem(t *testing.T) {
 	store := memstore.New()
 
-	gw := New(registry.NewManager(), store)
+	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "does-not-exist", Name: "x"}
 
@@ -246,7 +247,7 @@ func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, store)
+	gw := New(reg, storagetest.Shared{Store: store})
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -273,7 +274,7 @@ func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test here
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test here
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -343,7 +344,7 @@ func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
 
 	// 10 tokens/sec, burst 1: the first fetch is immediate, the second
 	// (a different artifact, so not coalesced) must wait ~1/10s.
-	gw := New(reg, store, WithUpstreamRateLimit(10, 1))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(10, 1))
 	principal := auth.Principal{TenantID: "t1"}
 
 	start := time.Now()
@@ -381,7 +382,7 @@ func TestGatewayFetch_RateLimitsPerUpstreamHost(t *testing.T) {
 	dockerHub := &upstreamHostAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, host: "registry-1.docker.io"}
 	ghcr := &upstreamHostAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}, host: "ghcr.io"}
 
-	gw := New(registry.NewManager(), store, WithUpstreamRateLimit(1, 1)) // 1 tok/sec, burst 1
+	gw := New(registry.NewManager(), storagetest.Shared{Store: store}, WithUpstreamRateLimit(1, 1)) // 1 tok/sec, burst 1
 	principal := auth.Principal{TenantID: "t1"}
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
@@ -418,7 +419,7 @@ func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
 		Secret:     "npm-secret",
 	})
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
@@ -446,7 +447,7 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = newFakeUpstreamCredentials() // configured, but empty
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1"}
@@ -475,7 +476,7 @@ func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 	creds := newFakeUpstreamCredentials()
 	creds.err = errors.New("decrypt: cipher: message authentication failed")
 
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
@@ -579,7 +580,7 @@ func TestResolveCredential_RegistryCredential(t *testing.T) {
 // TestGatewayFetchMetadataLive_KeyIncludesRegistry checks two registries
 // asking for the same package never share a cached packument.
 func TestGatewayFetchMetadataLive_KeyIncludesRegistry(t *testing.T) {
-	gw := New(registry.NewManager(), memstore.New())
+	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
 	p := auth.Principal{TenantID: "t1"}
 	a := &fakeMetadataAdapter{}
 	a.body = `{"from":"a"}`
@@ -619,7 +620,7 @@ func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 	creds := newFakeUpstreamCredentials()
 	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "would-be-ignored"})
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "terraform", Name: "x", Path: "archive", RegistryID: "r1", UpstreamCredentialID: "c1"}
@@ -648,7 +649,7 @@ func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
 	creds.set("t1", "cred-dockerhub", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "basic", Username: "u1"}, Secret: "s1"})
 	creds.set("t1", "cred-ghcr", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "basic", Username: "u2"}, Secret: "s2"})
 
-	gw := New(registry.NewManager(), store, WithUpstreamRateLimit(0, 0))
+	gw := New(registry.NewManager(), storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 
@@ -694,7 +695,7 @@ func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Settings = fakeSettingsResolver{settings: map[string]any{"fetch_mode": "direct"}}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
@@ -733,7 +734,7 @@ func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -779,7 +780,7 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -813,7 +814,7 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 	adapter2 := &fakeAdapter{name: "npm", body: "full-artifact"}
 	reg2 := registry.NewManager()
 	reg2.Register(adapter2)
-	gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+	gw2 := New(reg2, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	rc2, hit, err := gw2.Fetch(context.Background(), principal, art)
 	if err != nil {
 		t.Fatalf("follow-up Fetch: %v", err)
@@ -837,7 +838,7 @@ func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{}}
 	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
 	principal := auth.Principal{TenantID: "t1"}
@@ -864,7 +865,7 @@ func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
 		{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"},
 	}}}
@@ -896,7 +897,7 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
 		{Severity: scan.SeverityCritical},
 	}}}
@@ -945,7 +946,7 @@ func TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream(t *testing.T) {
 			reg := registry.NewManager()
 			reg.Register(adapter)
 
-			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 			gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: decision, Reasons: []string{"synthetic test verdict"}}}
 			principal := auth.Principal{TenantID: "t1"}
 			art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
@@ -978,7 +979,7 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "later-isolated-pkg", Version: "1.0.0", Path: "later-isolated-pkg-1.0.0.tgz"}
 
@@ -1014,7 +1015,7 @@ func TestGatewayFetch_DirectModeBlocklistGated(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
@@ -1073,7 +1074,7 @@ func TestGatewayFetch_ReputationBlocked_NeverCallsUpstream(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
 	principal := auth.Principal{TenantID: "t1"}
 	// A deliberately fake, non-existent name — this test would still be
@@ -1108,7 +1109,7 @@ func TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
 
@@ -1142,7 +1143,7 @@ func TestGatewayFetch_ReputationSuspicious_StillFetches(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
@@ -1172,7 +1173,7 @@ func TestGatewayFetch_ReputationCheckErrors_FailsSecure(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Reputation = fakeReputationChecker{err: errors.New("detection engine unavailable")}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
@@ -1203,7 +1204,7 @@ func TestGatewayFetch_QuotaNilByDefaultIsANoOp(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // Quota left nil — the default
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)) // Quota left nil — the default
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
@@ -1251,7 +1252,7 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
 	principal := auth.Principal{TenantID: "t1"}
@@ -1279,7 +1280,7 @@ func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
 	principal := auth.Principal{TenantID: "t1"}
@@ -1306,7 +1307,7 @@ func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
 	quotaStore.set(quotaKey("tenant-a", "registry-1.docker.io"), UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
@@ -1361,7 +1362,7 @@ func newQuotaDispatchGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter,
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	local, distributed := newMemQuota(), newMemQuota()
 	gw.Quota = local
 	gw.QuotaDistributed = distributed
@@ -1425,7 +1426,7 @@ func TestGatewayFetch_NoDistributedQuotaConfigured(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Quota = newMemQuota() // never exhausted
 	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
 
@@ -1453,7 +1454,7 @@ func TestGatewayFetch_MarksEcosystemActive(t *testing.T) {
 	reg.Register(adapter)
 
 	counters := &fakeCounters{}
-	gw := New(reg, store)
+	gw := New(reg, storagetest.Shared{Store: store})
 	gw.Counters = counters
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
@@ -1472,7 +1473,7 @@ func TestGatewayFetch_NilCountersIsSafeNoOp(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
 
-	gw := New(reg, store) // Counters left nil, the default
+	gw := New(reg, storagetest.Shared{Store: store}) // Counters left nil, the default
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
 		t.Fatalf("Fetch with nil Counters: %v, want no error", err)

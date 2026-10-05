@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // outageAdapter serves one good document, then whatever next returns
@@ -35,7 +36,7 @@ func (a *outageAdapter) FetchMetadata(_ context.Context, _ registry.Artifact, _ 
 }
 
 func staleGateway(opts ...Option) *Gateway {
-	return New(registry.NewManager(), memstore.New(), append([]Option{WithUpstreamRateLimit(0, 0)}, opts...)...)
+	return New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, append([]Option{WithUpstreamRateLimit(0, 0)}, opts...)...)
 }
 
 func status(code int) func() (registry.MetadataResult, error) {
