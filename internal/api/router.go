@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -306,12 +307,10 @@ type HelmHosted interface {
 	HandleDelete(c *gin.Context, name, version string)
 }
 
-// OrgAccessChecker optionally replaces sameOrg's OSS default check with a
-// real org-level role — see Deps.OrgAccess's doc. min is the minimum
-// tenancy.OrgRole the action requires; implementations resolve the
-// calling principal's actual org role themselves (via their own
-// membership state — see enterprise/orgrbac), not from auth.Principal,
-// which carries no org-role field.
+// OrgAccessChecker decides whether a principal holds an organization role
+// of at least min — see RequireOrgRole. Implementations resolve the role
+// from the principal's org membership (internal/orgaccess.Checker), never
+// from its tenant role.
 type OrgAccessChecker interface {
 	CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error)
 }
@@ -745,13 +744,14 @@ type Deps struct {
 	// capability.
 	Entitlement entitlement.Checker
 
-	// OrgAccess optionally replaces sameOrg's default "any admin token
-	// for a tenant within the organization" check with a real org-level
-	// role (Owner/Auditor/Viewer) — see internal/api/rbac.go's sameOrg.
-	// nil (the OSS default) keeps today's behavior exactly. A real
-	// implementation is an enterprise-only capability — see
-	// OrgAccessChecker's doc.
+	// OrgAccess gates every org-scoped route on the caller's organization
+	// membership — see RequireOrgRole. nil refuses every org-scoped
+	// request; cmd/kurra always wires one.
 	OrgAccess OrgAccessChecker
+
+	// OrgMemberships backs the organization membership routes. nil leaves
+	// them unregistered.
+	OrgMemberships orgaccess.Store
 
 	// Profile optionally resolves a signed-in principal's display
 	// metadata (avatar, name, login handle) for meHandler — see
@@ -1241,6 +1241,12 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))
 	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
 	orgs.DELETE("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), deleteOrganizationHandler(deps))
+	if deps.OrgMemberships != nil {
+		memberships := orgs.Group("/memberships", RequireAdminPermission(rbac.PermissionOrgMembershipsWrite))
+		memberships.GET("", listOrgMembershipsHandler(deps))
+		memberships.POST("", createOrgMembershipHandler(deps))
+		memberships.DELETE("/:user_id", removeOrgMembershipHandler(deps))
+	}
 
 	if deps.ExtendRoutes != nil {
 		deps.ExtendRoutes(engine, admin, deps)

@@ -3650,8 +3650,8 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}:
     delete:
-      description: Requires the `admin` role on `org_id`. Soft-deletes `org_id` and
-        every tenant under it.
+      description: Requires the `owner` organization role on `org_id`. Soft-deletes
+        `org_id` and every tenant under it.
       parameters:
       - description: Organization ID
         in: path
@@ -3677,7 +3677,8 @@ paths:
       tags:
       - organizations
     get:
-      description: Requires the `organizations:read` permission on `org_id`.
+      description: Requires the `organizations:read` permission and an organization
+        role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -3705,7 +3706,7 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -3839,7 +3840,7 @@ paths:
   /api/v1/organizations/{org_id}/activity/export:
     get:
       description: |-
-        Requires the `owner` role on `org_id` and a license that includes audit trail
+        Requires the `owner` organization role on `org_id` and a license that includes audit trail
         export for the organization, the same gate as /audit-events/export.
         Every tenant-scoped event across every live tenant of the organization,
         plus organization-level events, optionally narrowed to one tenant
@@ -3980,7 +3981,7 @@ paths:
   /api/v1/organizations/{org_id}/audit-events/export:
     get:
       description: |-
-        Requires the `owner` role on `org_id` (same posture as the paginated list endpoint)
+        Requires the `owner` organization role on `org_id` (same posture as the paginated list endpoint)
         and a license that includes audit trail export for the organization. Only
         organization-level events with no single tenant; see
         GET .../tenants/{tenant_id}/audit-events/export for tenant-scoped events. As with
@@ -4033,8 +4034,7 @@ paths:
   /api/v1/organizations/{org_id}/billing/checkout:
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the
+        Requires the `owner` organization role on `org_id` and the
         `billing:write` permission. Returns a Stripe-hosted checkout URL to redirect the
         browser to.
       parameters:
@@ -4080,10 +4080,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/billing/plans:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the
-        `billing:read` permission.
+      description: Requires the `owner` organization role on `org_id` and the `billing:read`
+        permission.
       parameters:
       - description: Organization ID
         in: path
@@ -4115,8 +4113,7 @@ paths:
   /api/v1/organizations/{org_id}/billing/subscription:
     get:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the `billing:read`
+        Requires the `owner` organization role on `org_id` and the `billing:read`
         permission. An organization with no subscription at all reports `plan_id` "": its
         free tier.
       parameters:
@@ -4149,7 +4146,7 @@ paths:
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: |-
-        Requires the `entitlements:read` permission on `org_id`. `max_members` is the effective member (seat)
+        Requires the `entitlements:read` permission and an organization role on `org_id`. `max_members` is the effective member (seat)
         limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
       parameters:
       - description: Organization ID
@@ -4176,7 +4173,7 @@ paths:
   /api/v1/organizations/{org_id}/members:
     get:
       description: |-
-        Requires the `org_tenants:read` permission on `org_id`. One entry per distinct email across every
+        Requires the `org_tenants:read` permission and an organization role on `org_id`. One entry per distinct email across every
         tenant in the organization, each carrying the tenants/roles they already hold.
       parameters:
       - description: Organization ID
@@ -4207,9 +4204,8 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/memberships:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+      description: Requires the `owner` organization role on `org_id` and the `org_memberships:write`
+        permission.
       parameters:
       - description: Organization ID
         in: path
@@ -4228,27 +4224,31 @@ paths:
                   $ref: '#/definitions/OrgMembership'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List org memberships
+      summary: List organization memberships
       tags:
       - memberships
-      - enterprise
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+        Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+        The `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization
+        has no owner, the bootstrap admin token may add its first owner.
       parameters:
       - description: Organization ID
         in: path
         name: org_id
         required: true
         type: string
-      - description: User ID/role
+      - description: User ID and role
         in: body
         name: body
         required: true
@@ -4257,6 +4257,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: role of an existing membership changed
+          schema:
+            $ref: '#/definitions/OrgMembership'
         "201":
           description: Created
           schema:
@@ -4265,8 +4269,17 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not an owner, role not licensed, or the organization
+            already has an owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would demote the last owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: bad role'
+          description: 'validation_error: bad role or user'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4275,15 +4288,14 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Add an org membership
+      summary: Grant an organization role
       tags:
       - memberships
-      - enterprise
   /api/v1/organizations/{org_id}/memberships/{user_id}:
     delete:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+        Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+        The last owner cannot be removed.
       parameters:
       - description: Organization ID
         in: path
@@ -4300,21 +4312,30 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would remove the last owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Remove an org membership
+      summary: Remove an organization membership
       tags:
       - memberships
-      - enterprise
   /api/v1/organizations/{org_id}/network-allowlist:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4350,8 +4371,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+        Requires the `owner` organization role on `org_id`.
         prefix is a CIDR (e.g. "10.20.0.0/16") or a
         hostname pattern (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR
         must be entirely within a private/loopback/link-local range and can never include
@@ -4405,9 +4425,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4446,7 +4464,7 @@ paths:
   /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable:
     post:
       description: |-
-        Requires the `admin` role on `org_id`, and a license that includes proactive OSV
+        Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV
         sync. Stops the hourly background sync from doing further work for this
         ecosystem; vulnerability data already imported is left in place, not purged.
       parameters:
@@ -4482,7 +4500,7 @@ paths:
   /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable:
     post:
       description: |-
-        Requires the `admin` role on `org_id`, and a license that includes proactive OSV
+        Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV
         sync. ecosystem is OSV's own directory name (e.g. "npm", "PyPI"), not kurra's
         ecosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it
         does not re-trigger the initial sync. Triggers a one-time full-archive import;
@@ -4525,7 +4543,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
-      description: Requires the `org_settings:read` permission on `org_id`.
+      description: Requires the `org_settings:read` permission and an organization
+        role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4550,7 +4569,7 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4583,7 +4602,8 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/sso-connections:
     get:
-      description: Requires the `admin` role on `org_id`. Secrets are never included.
+      description: Requires the `owner` organization role on `org_id`. Secrets are
+        never included.
       parameters:
       - description: Organization ID
         in: path
@@ -4614,7 +4634,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `admin` role on `org_id`. The client secret is write-only: never
+        Requires the `owner` organization role on `org_id`. The client secret is write-only: never
         echoed back, here or by GET; the response is metadata only.
       parameters:
       - description: Organization ID
@@ -4655,7 +4675,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4684,7 +4704,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/tenants:
     get:
-      description: Requires the `org_tenants:read` permission on `org_id`.
+      description: Requires the `org_tenants:read` permission and an organization
+        role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4728,7 +4749,7 @@ paths:
       - tenants
     post:
       description: |-
-        Requires the `admin` role on `org_id`. Creating an organization itself isn't
+        Requires the `owner` organization role on `org_id`. Creating an organization itself isn't
         self-serve.
       parameters:
       - description: Organization ID
@@ -4768,7 +4789,7 @@ paths:
       - tenants
   /api/v1/organizations/{org_id}/tenants/{tenant_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4800,7 +4821,7 @@ paths:
       tags:
       - tenants
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4850,7 +4871,7 @@ paths:
   /api/v1/organizations/{org_id}/tenants/{tenant_id}/members:
     post:
       description: |-
-        Requires the `admin` role on `org_id`. Creates an account for email within the
+        Requires the `owner` organization role on `org_id`. Creates an account for email within the
         organization if one doesn't already exist, then grants them role access to
         `tenant_id`, or updates their existing access, if they already have some.
       parameters:
@@ -4997,7 +5018,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies:
     get:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -5032,7 +5053,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `admin` role on `org_id`. tenant_id must belong to this organization.
+        Requires the `owner` organization role on `org_id`. tenant_id must belong to this organization.
         The caller must hold every permission of the policy's role (a scoped token is judged
         by its own subset), and may only target its own tenant unless an org-owner check is
         wired and passes. A policy would otherwise mint authority its author lacks.
@@ -5085,7 +5106,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `owner` organization role on `org_id`.
       parameters:
       - description: Organization ID
         in: path

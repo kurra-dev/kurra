@@ -209,7 +209,9 @@ func TestListAuditEventsHandler(t *testing.T) {
 	})
 }
 
+// newOrgAuditEventsRequest signs principal in as its organization's owner.
 func newOrgAuditEventsRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	deps, principal = asOrgOwner(deps, principal)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/audit-events?"+query, nil)
@@ -281,6 +283,19 @@ func TestListOrgAuditEventsHandler(t *testing.T) {
 		}
 		if store.gotOrg != "" {
 			t.Fatalf("ListForOrganization must not be called on an org mismatch, got org=%q", store.gotOrg)
+		}
+	})
+
+	t.Run("a tenant admin with no organization membership is refused", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/audit-events", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "tenant-admin", Role: tenancy.RoleAdmin})
+		listOrgAuditEventsHandler(Deps{AuditStore: store, OrgAccess: orgOwnerAccess("org1", testOrgOwner)})(c)
+		if w.Code != http.StatusForbidden || store.gotOrg != "" {
+			t.Fatalf("status = %d, store called for %q; want 403 and no store call", w.Code, store.gotOrg)
 		}
 	})
 
@@ -362,7 +377,9 @@ func TestRequireAdminPermission_AuditRead(t *testing.T) {
 	}
 }
 
+// newOrgActivityRequest signs principal in as its organization's owner.
 func newOrgActivityRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	deps, principal = asOrgOwner(deps, principal)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/activity?"+query, nil)

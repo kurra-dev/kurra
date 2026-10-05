@@ -473,19 +473,20 @@ func (s *Store) RemoveMembership(ctx context.Context, userID, tenantID string) e
 	return nil
 }
 
+// DeleteUser keeps the row of a user who holds an organization membership
+// (see deleteUserWithoutOrgRole) and reports success.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	res, err := s.db.NewDelete().Model((*dbUser)(nil)).Where("id = ?", id).Exec(ctx)
-	if err != nil {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var exists bool
+		if err := tx.NewRaw("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", id).Scan(ctx, &exists); err != nil {
+			return err
+		}
+		if !exists {
+			return tenancy.ErrNotFound
+		}
+		_, err := deleteUserWithoutOrgRole(ctx, tx, id)
 		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return tenancy.ErrNotFound
-	}
-	return nil
+	})
 }
 
 // CreateInvite resolves role the same way AddMembership does

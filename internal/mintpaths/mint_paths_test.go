@@ -29,13 +29,18 @@ var mintCalls = map[string]bool{
 	// Token issuing helpers that wrap the store calls above.
 	"issueUserToken":             true,
 	"issueUserTokenWithLifetime": true,
-	// tenancy.Store and tenancy.MemberStore; orgrbac.Store shares AddMembership.
+	// tenancy.Store and tenancy.MemberStore.
 	"AddMembership":           true,
 	"AddMember":               true,
 	"AddMemberWithinLimit":    true,
 	"ChangeMemberRole":        true,
 	"CreateInvite":            true,
 	"CreateInviteWithinLimit": true,
+	// Organization roles (orgaccess.Store), and creating an organization
+	// with its owner (tenancy.OrganizationProvisioner).
+	"GrantOrgRole":          true,
+	"GrantFirstOwner":       true,
+	"ProvisionOrganization": true,
 	// Accepting an invite turns it into a membership.
 	"AcceptInvite":        true,
 	"AcceptInviteForUser": true,
@@ -67,11 +72,14 @@ var mintAllowlist = map[string]string{
 	"internal/api/members.go:putTenantUserRoleWithMembers":    "refuseEscalation on the new and the current role, last-admin guard and token revocation in ChangeMemberRole",
 	"internal/api/tenants.go:grantOrgTenantMemberHandler":     "TODO: sameOrg(owner) only; the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants with no refuseEscalation",
 
+	// Organization roles.
+	"internal/api/org_memberships.go:createOrgMembershipHandler": "RequireAdminPermission(org_memberships:write), owner organization role (sameOrg), auditor/viewer need the advanced RBAC entitlement, user must belong to the organization, last-owner guard in GrantOrgRole; the bootstrap token may only add the first owner (GrantFirstOwner, refused once any owner exists); audited",
+
 	// Invite acceptance and GitHub sign-in.
 	"internal/api/github_onboarding.go:githubAcceptInviteHandler":  "invite must be live and match the verified GitHub login; the role was fixed when the invite was created (see Handler.joinTenant for the acceptance-time gap)",
 	"internal/api/me_invites.go:acceptMyInviteHandler":             "invite must be live and addressed to the signed-in user's linked GitHub login; the role was fixed when the invite was created (see Handler.joinTenant for the acceptance-time gap)",
 	"internal/githubauth/githubauth.go:Handler.joinTenant":         "TODO: the role comes from Config.DefaultRole or the invite and is not re-checked at join time (inviter may have lost the permissions since); the seat limit is skipped for invites",
-	"internal/githubauth/onboarding.go:Handler.CompleteOnboarding": "TODO: grants admin on a tenant created in the same request; the only gate is the AllowSignup config, with no check on how many organizations one identity may create",
+	"internal/githubauth/onboarding.go:Handler.CompleteOnboarding": "TODO: makes the signing-up user admin of a tenant and owner of an organization both created in the same transaction (ProvisionOrganization); the only gate is the AllowSignup config, with no check on how many organizations one identity may create",
 	"internal/tenancy/members.go:AddMemberWithinLimit":             "seat limit (EffectiveMaxMembers); callers choose the role and must guard it",
 
 	// Decorators: pass-through, no policy of their own.
@@ -82,17 +90,15 @@ var mintAllowlist = map[string]string{
 	"internal/rbac/instrumented.go:instrumentedStore.UpdateRole":                 "decorator: forwards to the wrapped store",
 
 	// Operator tooling, run with database access.
-	"cmd/kurra/main.go:bootstrap":          "bootstrap: first start only (no tenants yet), admin token expires after the bootstrap TTL",
-	"cmd/bootstrapreset/main.go:main":      "bootstrap: operator CLI with database access; refuses when a real admin exists unless --force, revokes the old bootstrap token",
-	"cmd/devseed/main.go:main":             "bootstrap: local development seeding, never part of the server",
-	"cmd/devseed/main.go:seedDevLoginUser": "bootstrap: local development seeding, never part of the server",
+	"cmd/kurra/main.go:bootstrap":     "bootstrap: first start only (no tenants yet), admin token expires after the bootstrap TTL; the organization starts with no owner",
+	"cmd/bootstrapreset/main.go:main": "bootstrap: operator CLI with database access; refuses when a real admin exists unless --force, revokes the old bootstrap token",
+	"cmd/devseed/main.go:main":        "bootstrap: local development seeding, never part of the server; the dev login user owns the seeded organization",
 
 	// Enterprise.
 	"enterprise/customroles/routes.go:createRoleHandler":                     "RequireAdminPermission, licence check, escalatedKeys (no permission the caller lacks)",
 	"enterprise/customroles/routes.go:updateRoleHandler":                     "licence check, escalatedKeys on the permissions being added",
-	"enterprise/orgrbac/routes.go:createMembershipHandler":                   "RequireAdminPermission(org_memberships:write), requireOrgOwner (CanActOnOrg: any member when the plan lacks advanced org roles), user must belong to the organization",
 	"enterprise/sso/handler.go:Handler.provision":                            "TODO: provisions with the connection's DefaultRole without checking it against the permissions of the admin who configured the connection; seat limit applies",
-	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, own-tenant or org-owner rule, and RefuseGrantEscalation on the policy role (scoped tokens judged by their subset)",
+	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, owner organization role (requireOrgOwner, fails closed), and RefuseGrantEscalation on the policy role (scoped tokens judged by their subset)",
 	"enterprise/workloadidentity/routes.go:Handler.exchangeHandler":          "TODO: re-checks that the policy's role still exists, but mints with an empty creator and does not re-verify that the policy author still holds the role's permissions; a policy should carry an explicit permission and registry subset instead of a role",
 }
 

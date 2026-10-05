@@ -65,7 +65,7 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 }
 
 // fakeOrgAccessChecker is a minimal OrgAccessChecker for exercising
-// sameOrg without a real enterprise/orgrbac.Checker.
+// sameOrg without a membership store.
 type fakeOrgAccessChecker struct {
 	allow bool
 	err   error
@@ -79,10 +79,13 @@ func (f *fakeOrgAccessChecker) CanActOnOrg(ctx context.Context, principal auth.P
 	return f.allow, f.err
 }
 
-func TestSameOrg_NilOrgAccessDefaultsToMembershipOnly(t *testing.T) {
-	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if !sameOrg(c, Deps{}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatalf("expected sameOrg to pass with matching org and nil OrgAccess, got status %d", rec.Code)
+func TestSameOrg_NilOrgAccessFailsClosed(t *testing.T) {
+	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1", UserID: "u1", Role: tenancy.RoleAdmin})
+	if sameOrg(c, Deps{}, "org1", tenancy.OrgRoleViewer) {
+		t.Fatal("expected sameOrg to refuse with a nil OrgAccess, even for a matching org")
+	}
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 
 	c2, rec2 := newRBACTestContext(auth.Principal{OrganizationID: "org1"})

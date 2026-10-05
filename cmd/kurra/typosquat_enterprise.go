@@ -13,7 +13,7 @@ import (
 // file and the typosquatting design.
 //
 // Always constructed here, regardless of license — like
-// newUpstreamAccessChecker/newOrgAccessChecker, not like
+// newUpstreamAccessChecker, not like
 // newCustomRolesExtension's route-registration gate. One kurra process
 // serves many organizations, and licensing is decided per-organization
 // (Principal.OrganizationID), not per-process: entitlement.FeatureTyposquatDetection

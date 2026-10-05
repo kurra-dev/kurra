@@ -134,8 +134,24 @@ up() {
   docker exec "$APP" cat /tmp/bootstrap-token >"${MX_STATE}/admin-token"
   chmod 600 "${MX_STATE}/admin-token"
 
-  local tenant
+  local tenant org owner token
   tenant="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .tenant.id)"
+  org="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .organization.id)"
+  # The bootstrapped organization has no owner, and org routes need one:
+  # with the bootstrap token, add a tenant admin, make them the first
+  # owner, then carry on with a token of theirs.
+  owner="$(api -X POST -d '{"email":"matrix-owner@kurra.test","role":"admin"}' \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/users" | jq -r .id)"
+  api -X POST -o /dev/null -w 'first owner: %{http_code}\n' \
+    -d "{\"user_id\":\"${owner}\",\"role\":\"owner\"}" \
+    "https://localhost:${API_PORT}/api/v1/organizations/${org}/memberships"
+  token="$(api -X POST -d "{\"name\":\"matrix-admin\",\"role\":\"admin\",\"user_id\":\"${owner}\"}" \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/tokens" | jq -r .plaintext)"
+  if [ -z "$token" ] || [ "$token" = "null" ]; then
+    echo "could not mint the matrix owner's token" >&2
+    exit 1
+  fi
+  printf '%s' "$token" >"${MX_STATE}/admin-token"
   # Hosted publish needs a tenant bucket (424 otherwise); same rustfs the
   # dev stack's seeded tenant uses.
   api -X PUT -o /dev/null -w 'bucket: %{http_code}\n' \
@@ -144,8 +160,7 @@ up() {
 
   # The upstream fetchers refuse private addresses; allow the host
   # gateway (where the throwaway registry and rustfs listen) for the org.
-  local org ip
-  org="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .organization.id)"
+  local ip
   for ip in $(docker exec "$APP" getent ahosts host.docker.internal | awk '{print $1}' | sort -u); do
     case "$ip" in *:*) ip="${ip}/128" ;; *) ip="${ip}/32" ;; esac
     api -X POST -o /dev/null -w "allowlist ${ip}: %{http_code}\n" \

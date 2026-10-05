@@ -61,29 +61,50 @@ const (
 	RoleAuditor Role = "auditor"
 )
 
-// OrgRole is an organization-scoped role, distinct from Role — a tenant
-// admin token doesn't automatically hold one. See internal/api/rbac.go's
-// sameOrg and OrgAccessChecker for how this is checked; the memberships
-// themselves are enterprise-owned state (see enterprise/orgrbac), not
-// modeled anywhere in this package, since org-level RBAC as a whole is an
-// enterprise-only capability — this type exists in OSS purely so the
-// nil-default OrgAccessChecker interface has something to name.
+// OrgRole is an organization-scoped role, distinct from Role: no tenant
+// role implies one. Held through an organization membership (see
+// internal/orgaccess), which every org-scoped route checks.
 type OrgRole string //@name OrgRole
 
 const (
 	// OrgRoleOwner can perform mutating org-scoped actions: create a
-	// tenant, change org settings.
+	// tenant, change org settings, manage org memberships. Every
+	// organization has at least one.
 	OrgRoleOwner OrgRole = "owner"
-	// OrgRoleAuditor is a read-only, cross-tenant compliance role — see
-	// the product scope doc. Today's org-scoped surface has no cross-tenant read
-	// endpoint yet for this to distinguish from OrgRoleViewer beyond the
-	// existing read-only settings route; it's landed ahead of that surface
-	// existing, same posture as RoleSecurityManager below.
+	// OrgRoleAuditor is a read-only, cross-tenant compliance role.
+	// Assigning it needs the advanced RBAC entitlement.
 	OrgRoleAuditor OrgRole = "auditor"
-	// OrgRoleViewer is an ordinary tenant-admin token acting at org scope
-	// — read-only for org-scoped routes.
+	// OrgRoleViewer reads org-scoped routes. Assigning it needs the
+	// advanced RBAC entitlement.
 	OrgRoleViewer OrgRole = "viewer"
 )
+
+// NewOrganization describes an organization created with its first tenant
+// and, when OwnerEmail is set, its first owner.
+type NewOrganization struct {
+	Name       string
+	TenantName string
+	TenantSlug string
+	// OwnerEmail names the creating user, who becomes the tenant's admin
+	// and the organization's owner. Empty only for the server's own
+	// first-start bootstrap, which has no human yet.
+	OwnerEmail string
+}
+
+// ProvisionedOrganization is what ProvisionOrganization created. Owner is
+// zero when no OwnerEmail was given.
+type ProvisionedOrganization struct {
+	Organization org.Organization
+	Tenant       Tenant
+	Owner        User
+}
+
+// OrganizationProvisioner creates an organization, its first tenant and
+// its owner in one transaction, so no organization is ever committed
+// without the owner its creator asked for.
+type OrganizationProvisioner interface {
+	ProvisionOrganization(ctx context.Context, p NewOrganization) (ProvisionedOrganization, error)
+}
 
 // Tenant is a business unit/function within an Organization (see
 // internal/org) — the isolation boundary for artifacts, tokens, and
@@ -332,7 +353,9 @@ type Store interface {
 	// ON DELETE CASCADE (a no-op by the time this is called, given the
 	// precondition above), and any API token it created keeps existing
 	// with created_by set to NULL (ON DELETE SET NULL) rather than being
-	// deleted. Returns ErrNotFound if id doesn't exist.
+	// deleted. A user who holds an organization membership keeps the row,
+	// so leaving a tenant never removes an org owner. Returns ErrNotFound
+	// if id doesn't exist.
 	DeleteUser(ctx context.Context, id string) error
 
 	// CreateInvite pre-authorizes githubLogin for tenantID under role —

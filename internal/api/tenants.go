@@ -115,7 +115,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // to a different org_id 404s, never 403.
 //
 // @Summary		Rename a tenant within an organization
-// @Description	Requires the `admin` role on `org_id`.
+// @Description	Requires the `owner` organization role on `org_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -190,7 +190,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 // same tier as listOrgTenantsHandler.
 //
 // @Summary		List an organization's members
-// @Description	Requires the `org_tenants:read` permission on `org_id`. One entry per distinct email across every
+// @Description	Requires the `org_tenants:read` permission and an organization role on `org_id`. One entry per distinct email across every
 // @Description	tenant in the organization, each carrying the tenants/roles they already hold.
 // @Tags			organizations
 // @Produce		json
@@ -238,7 +238,7 @@ type grantOrgTenantMemberRequest struct {
 // itself already takes.
 //
 // @Summary		Grant an org member access to a tenant
-// @Description	Requires the `admin` role on `org_id`. Creates an account for email within the
+// @Description	Requires the `owner` organization role on `org_id`. Creates an account for email within the
 // @Description	organization if one doesn't already exist, then grants them role access to
 // @Description	`tenant_id`, or updates their existing access, if they already have some.
 // @Tags			tenants
@@ -342,7 +342,7 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 // internal/session/postgres's deleted_at-filtered tenant joins.
 //
 // @Summary		Delete a tenant
-// @Description	Requires the `admin` role on `org_id`.
+// @Description	Requires the `owner` organization role on `org_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth

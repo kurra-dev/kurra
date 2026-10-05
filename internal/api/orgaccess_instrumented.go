@@ -15,7 +15,7 @@ import (
 // around every CanActOnOrg call, then delegates to next unchanged — same
 // "wrap the interface once" shape as storage.NewInstrumentedStore/auth.
 // NewInstrumentedTokenStore. CanActOnOrg is org-scoped RBAC's own choke
-// point (enterprise/orgrbac.Checker), hit on every org-admin route. tp is
+// point (internal/orgaccess.Checker), hit on every org-admin route. tp is
 // never nil in practice — cmd/kurra always passes internal/
 // observability.Providers.TracerProvider.
 func NewInstrumentedOrgAccessChecker(next OrgAccessChecker, tp trace.TracerProvider) OrgAccessChecker {

@@ -100,36 +100,30 @@ type SelectOrganizationToken struct {
 // identity on file" case — see createMyOrganizationOnboardingTokenHandler).
 // Signs the new user into the new tenant on success.
 //
-// No bootstrap-window mechanism (contrast enterprise/orgrbac's
-// org-membership one) is needed here: AddMembership grants RoleAdmin in
-// the very same request that creates the organization, and the seeded
-// admin system role already carries every tenant-scoped permission the
-// instant that membership row exists — there's no window where the
-// organization exists but its creator can't yet act on it.
+// The organization, tenant, user, the user's tenant admin membership and
+// their organization owner membership are created in one transaction
+// (tenancy.OrganizationProvisioner), so the creator owns what they
+// created from the first moment it exists.
 func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, orgName, tenantName string) (userID, tenantID string, err error) {
 	if t.Email == "" {
 		return "", "", ErrEmailRequired
 	}
-	slug := deriveTenantSlug(t.Login)
-
-	organization, err := h.Org.CreateOrganization(ctx, orgName)
-	if err != nil {
-		return "", "", fmt.Errorf("create organization: %w", err)
+	provisioner, ok := h.Tenancy.(tenancy.OrganizationProvisioner)
+	if !ok {
+		return "", "", errors.New("githubauth: tenancy store cannot provision organizations")
 	}
-	tenant, err := h.Tenancy.CreateTenant(ctx, organization.ID, tenantName, slug)
+	created, err := provisioner.ProvisionOrganization(ctx, tenancy.NewOrganization{
+		Name:       orgName,
+		TenantName: tenantName,
+		TenantSlug: deriveTenantSlug(t.Login),
+		OwnerEmail: t.Email,
+	})
 	if err != nil {
-		return "", "", fmt.Errorf("create tenant: %w", err)
+		return "", "", err
 	}
+	organization, tenant, user := created.Organization, created.Tenant, created.Owner
 	if h.SeedRegistries != nil {
 		h.SeedRegistries(ctx, tenant.ID)
-	}
-
-	user, err := h.Tenancy.CreateUser(ctx, organization.ID, t.Email)
-	if err != nil {
-		return "", "", fmt.Errorf("create user: %w", err)
-	}
-	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
-		return "", "", fmt.Errorf("grant admin membership: %w", err)
 	}
 	if t.Subject != "" {
 		// Empty for createMyOrganizationOnboardingTokenHandler's "add an

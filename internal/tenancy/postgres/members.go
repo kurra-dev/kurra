@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -536,6 +537,34 @@ RETURNING (t.expires_at IS NULL OR t.expires_at > now())`, tenantID, userID, res
 	return out, nil
 }
 
+// deleteUserWithoutOrgRole deletes userID's row unless the user holds an
+// organization membership: leaving a tenant never touches the
+// organization layer, and deleting the row would cascade the membership
+// away, possibly the organization's last owner. It takes the same lock as
+// organization membership writes, so a concurrent grant is seen.
+func deleteUserWithoutOrgRole(ctx context.Context, tx bun.Tx, userID string) (bool, error) {
+	var orgID string
+	err := tx.NewRaw("SELECT organization_id FROM users WHERE id = ?", userID).Scan(ctx, &orgID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := orgaccesspg.LockOwners(ctx, tx, orgID); err != nil {
+		return false, err
+	}
+	res, err := tx.NewDelete().Model((*dbUser)(nil)).
+		Where("id = ?", userID).
+		Where("NOT EXISTS (SELECT 1 FROM org_memberships om WHERE om.user_id = u.id)").
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 func countTrue(bs []bool) int {
 	n := 0
 	for _, b := range bs {
@@ -601,10 +630,11 @@ WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL`, userID,
 			return err
 		}
 		if remaining == 0 {
-			if _, err := tx.NewDelete().Model((*dbUser)(nil)).Where("id = ?", userID).Exec(ctx); err != nil {
+			deleted, err := deleteUserWithoutOrgRole(ctx, tx, userID)
+			if err != nil {
 				return err
 			}
-			out.UserDeleted = true
+			out.UserDeleted = deleted
 		}
 		return nil
 	})
