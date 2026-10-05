@@ -2,11 +2,15 @@ import { createFileRoute, useBlocker } from "@tanstack/react-router";
 
 import type { NavigationBlocker } from "@/components/settings-inheritance";
 
+import { requirePermission } from "../lib/guards";
 import { Policies, validatePoliciesSearch } from "../screens/policies";
 
 // `level` picks tenant (default) or organization policy. Permissions are enforced by the page and the API:
-// the Compliance section is already hidden without governance:read (nav.ts).
+// the Compliance section is already hidden without governance:read (nav.ts), and
+// a direct visit without it shows the 403 page.
 export const Route = createFileRoute("/_authenticated/compliance/policies")({
+  beforeLoad: ({ context }) =>
+    requirePermission(context.me, "governance:read", "compliance.policies"),
   validateSearch: validatePoliciesSearch,
   component: RouteComponent,
 });

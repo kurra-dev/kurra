@@ -22,6 +22,9 @@ import {
 import { useToast } from "@/components/toast";
 import { useLocale } from "@/lib/i18n";
 
+import { ShellChromeProvider } from "../screens/error-pages/chrome";
+import { UnavailablePage } from "../screens/error-pages/pages";
+import { isOutage } from "../lib/api";
 import { useApiErrorCopy } from "../lib/api-error-copy";
 import { signOut, useAuth } from "../lib/auth";
 import {
@@ -284,8 +287,25 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [me, theme, toggleTheme, queryClient, m, inviteCount],
   );
 
+  // The scope switcher can't be built without these: when the backend is down the frame gives way to the
+  // unavailable page (bare, there is no menu to keep).
+  const down = [organizations, tenants].find(
+    (q) => q.isError && isOutage(q.error),
+  );
+  if (down) {
+    return (
+      <UnavailablePage
+        chrome="bare"
+        onRetry={() => {
+          void organizations.refetch();
+          void tenants.refetch();
+        }}
+      />
+    );
+  }
+
   return (
-    <>
+    <ShellChromeProvider value>
       <Shell
         sections={sections}
         searchHref={searchHref}
@@ -316,6 +336,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
         tenantName={me.tenant.name}
       />
       <KeyboardShortcutSheet />
-    </>
+    </ShellChromeProvider>
   );
 }
