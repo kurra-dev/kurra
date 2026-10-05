@@ -671,7 +671,13 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 			serveTerraformMirrorHead(c, deps, principal, art, adapter)
 			return
 		}
-		serveArtifactWithAdapter(c, deps, art, adapter)
+		// Provider zips and module archives may redirect; SHA256SUMS and
+		// their signatures always stream.
+		class := registries.RouteMetadata
+		if kind == tfregistry.MirrorProviderZip || kind == tfregistry.MirrorModule {
+			class = registries.RouteArtifact
+		}
+		serveArtifactWithAdapter(c, deps, art, adapter, class)
 	}
 }
 

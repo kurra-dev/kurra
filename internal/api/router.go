@@ -684,6 +684,9 @@ type Deps struct {
 	AWSAssumerRoleARN string
 	// PresignTTL bounds a presigned download URL's lifetime.
 	PresignTTL time.Duration
+	// RedirectMinBytes is the smallest object a registry in redirect
+	// delivery mode sends to storage; smaller objects stream.
+	RedirectMinBytes int64
 	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
 	// (dev and test stacks only).
 	AllowHTTPPublicEndpoint bool

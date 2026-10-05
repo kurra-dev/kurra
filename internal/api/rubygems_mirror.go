@@ -466,7 +466,7 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 		}
 		art.ExpectedSHA256 = checksum
 	}
-	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }
 
 // rubygemsCachedYanked reports whether the upstream's current versions

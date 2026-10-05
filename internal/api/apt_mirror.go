@@ -74,7 +74,7 @@ func serveAptMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 		}
 		art := aptMirrorArtifact(reg, "", "", rest)
 		art.ExpectedSHA256, art.ExpectedSHA512 = sum256, sum512
-		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteMetadata, http.StatusNotFound, http.StatusGone)
 	case aptregistry.KindBinary:
 		if aptRefuseHead(c) {
 			return
@@ -218,7 +218,8 @@ func serveAptMirrorSource(c *gin.Context, deps Deps, reg registries.Registry, ad
 	if !checkAptFilenameDenied(c, deps, principal, reg, aptregistry.SourceName(rest)) {
 		return
 	}
-	serveArtifactWithAdapter(c, deps, aptMirrorArtifact(reg, aptregistry.SourceName(rest), "", rest), adapter, http.StatusNotFound, http.StatusGone)
+	// Source files stream: only pool .deb files redirect.
+	serveArtifactWithAdapter(c, deps, aptMirrorArtifact(reg, aptregistry.SourceName(rest), "", rest), adapter, registries.RouteMetadata, http.StatusNotFound, http.StatusGone)
 }
 
 // serveAptMirrorBinary serves a .deb after checking it against the deny list.
@@ -246,7 +247,7 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 	}
 	art := aptMirrorArtifact(reg, name, version, rest)
 	if deps.MirrorDenier == nil {
-		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 		return
 	}
 	ctx := c.Request.Context()
@@ -257,7 +258,7 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 		return
 	}
 	if denied == nil {
-		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 		return
 	}
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
@@ -284,7 +285,9 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 		if !aptControlAllowed(c, control, denied, failed) {
 			return
 		}
-		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+		// With a deny list, kurra reads each package's control file before
+		// serving it, so the package always streams.
+		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteMetadata, http.StatusNotFound, http.StatusGone)
 		return
 	}
 

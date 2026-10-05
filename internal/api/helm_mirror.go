@@ -417,7 +417,10 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 			return
 		}
 	}
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	// A classic chart repository is proxy only (its capability refuses
+	// redirect), so this always streams; it still goes through Deliver like
+	// every other mirror route.
+	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact, nil))
 	if errors.Is(err, helmrepo.ErrChartHostNotAllowed) {
 		slog.WarnContext(c.Request.Context(), "helm chart is on a host the mirror does not list", "registry_id", reg.ID, "chart", name, "version", version)
 		c.String(http.StatusForbidden, "the chart is hosted on a host this mirror does not list; add it to the registry's chart_hosts setting")
@@ -426,17 +429,21 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound) {
 		return
 	}
-	defer func() { _ = rc.Close() }()
+	if d.Redirect != nil {
+		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		return
+	}
+	defer func() { _ = d.Body.Close() }()
 
-	if entry != nil && !hit && !prov {
+	if entry != nil && !d.Hit && !prov {
 		helmRecordSidecar(c, deps, reg, entry)
 	}
 	c.Header("Content-Type", helmChartContentType(prov))
 	if c.Request.Method == http.MethodHead {
-		writeHeadForStream(c, rc)
+		writeHeadForStream(c, d.Body)
 		return
 	}
-	streamFetched(c, deps, principal, art, rc, hit)
+	streamFetched(c, deps, principal, art, d.Body, d.Hit)
 }
 
 // helmChartContentType is the media type of a chart archive, or of its
