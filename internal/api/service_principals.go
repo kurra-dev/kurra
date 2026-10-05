@@ -543,56 +543,13 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 			writeServicePrincipalError(c, auth.ErrServicePrincipalDisabled, "")
 			return
 		}
-		if fe := servicePrincipalTokenShape(req); fe != nil {
+		if fe := servicePrincipalTokenName(req.Name); fe != nil {
 			refused("invalid_request", "field="+fe.Field)
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 			return
 		}
-		var notRegistry []FieldError
-		for _, k := range dedupeSorted(req.Permissions) {
-			if !rbac.IsRegistryScoped(k) {
-				notRegistry = append(notRegistry, FieldError{Field: "permissions", Message: k + " is not a registry permission"})
-			}
-		}
-		if len(notRegistry) > 0 {
-			refused("not_registry_permission", "")
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "a service principal token can only hold registry permissions", notRegistry...)
-			return
-		}
-
-		scope, ok := tokenScopeFromRequest(c, deps, tenantID, req.Permissions, req.RegistryIDs)
+		scope, ok := ServicePrincipalScope(c, deps, sp, req.Permissions, req.RegistryScope, req.RegistryIDs, refused)
 		if !ok {
-			// Escalation refusals are recorded inside; record the rest.
-			if c.Writer.Status() == http.StatusUnprocessableEntity {
-				refused("invalid_scope", "")
-			}
-			return
-		}
-		if scope.RegistryScope != req.RegistryScope {
-			refused("registry_not_held", "registry_scope="+string(req.RegistryScope))
-			WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
-				FieldError{Field: "registry_scope", Message: string(req.RegistryScope)})
-			return
-		}
-
-		if deps.RBAC == nil {
-			WriteInternalError(c, errors.New("no rbac store"), "service principal role permissions")
-			return
-		}
-		ceiling, err := deps.RBAC.PermissionsForRole(ctx, sp.RoleID)
-		if err != nil {
-			WriteInternalError(c, err, "service principal role permissions")
-			return
-		}
-		var outside []FieldError
-		for _, k := range scope.Permissions {
-			if _, ok := ceiling[k]; !ok {
-				outside = append(outside, FieldError{Field: "permissions", Message: k + " is not granted by the service principal's role"})
-			}
-		}
-		if len(outside) > 0 {
-			refused("outside_role", "")
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "the service principal's role does not grant every requested permission", outside...)
 			return
 		}
 
@@ -616,12 +573,23 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 			expiresAt = &t
 		}
 
-		token, err := store.CreateServicePrincipalToken(ctx, tenantID, id, strings.TrimSpace(req.Name), expiresAt, scope)
-		if err != nil {
-			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, auth.ErrServicePrincipalDisabled) {
-				refused("service_principal_unavailable", "")
+		token, _, err := MintServicePrincipalToken(ctx, deps, tenantID, id, strings.TrimSpace(req.Name), expiresAt, scope)
+		var refusal *ServicePrincipalMintRefusal
+		if errors.As(err, &refusal) {
+			// The principal changed since the checks above.
+			refused(refusal.Reason, "")
+			switch refusal.Reason {
+			case SPRefusalNotFound:
+				writeServicePrincipalError(c, tenancy.ErrNotFound, "")
+			case SPRefusalDisabled:
+				writeServicePrincipalError(c, auth.ErrServicePrincipalDisabled, "")
+			default:
+				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "the service principal's role does not grant every requested permission")
 			}
-			writeServicePrincipalError(c, err, "create service principal token")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "create service principal token")
 			return
 		}
 
@@ -640,29 +608,13 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// servicePrincipalTokenShape checks the fields of a mint request that need no
-// lookup, returning the first one at fault.
-func servicePrincipalTokenShape(req createServicePrincipalTokenRequest) *FieldError {
-	name := strings.TrimSpace(req.Name)
-	switch {
-	case name == "":
+// servicePrincipalTokenName checks a mint request's token name.
+func servicePrincipalTokenName(name string) *FieldError {
+	switch strings.TrimSpace(name) {
+	case "":
 		return &FieldError{Field: "name", Message: "is required"}
-	case name == auth.BootstrapTokenName:
+	case auth.BootstrapTokenName:
 		return &FieldError{Field: "name", Message: "is reserved"}
-	case len(dedupeSorted(req.Permissions)) == 0:
-		return &FieldError{Field: "permissions", Message: "at least one permission is required"}
-	}
-	switch req.RegistryScope {
-	case auth.RegistryScopeAll:
-		if len(dedupeSorted(req.RegistryIDs)) > 0 {
-			return &FieldError{Field: "registry_ids", Message: "must be empty when registry_scope is all"}
-		}
-	case auth.RegistryScopeSelected:
-		if len(dedupeSorted(req.RegistryIDs)) == 0 {
-			return &FieldError{Field: "registry_ids", Message: "at least one registry is required when registry_scope is selected"}
-		}
-	default:
-		return &FieldError{Field: "registry_scope", Message: "must be all or selected"}
 	}
 	return nil
 }

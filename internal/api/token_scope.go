@@ -29,7 +29,21 @@ const escalationTokenMessage = "you cannot grant a token permissions you do not 
 // the caller is itself limited to chosen registries: all would widen that, so
 // the new token inherits the caller's registries instead.
 func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requestedPermissions, requestedRegistries []string) (auth.TokenScope, bool) {
-	keys, ok := grantablePermissions(c, requestedPermissions)
+	return tokenScopeFromRequestWith(c, deps, tenantID, requestedPermissions, requestedRegistries, tokenCreateRefusals(c))
+}
+
+// refusalRecorder audits a refused grant. reason is a stable, short code.
+type refusalRecorder func(reason, detail string)
+
+// tokenCreateRefusals records refusals as token.create_refused.
+func tokenCreateRefusals(c *gin.Context) refusalRecorder {
+	return func(reason, detail string) { recordTokenCreateRefused(c, reason, detail) }
+}
+
+// tokenScopeFromRequestWith is tokenScopeFromRequest recording its refusals
+// through refuse.
+func tokenScopeFromRequestWith(c *gin.Context, deps Deps, tenantID string, requestedPermissions, requestedRegistries []string, refuse refusalRecorder) (auth.TokenScope, bool) {
+	keys, ok := grantablePermissionsWith(c, requestedPermissions, refuse)
 	if !ok {
 		return auth.TokenScope{}, false
 	}
@@ -54,7 +68,7 @@ func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requested
 			return auth.TokenScope{}, false
 		}
 		if callerLimited && !mayUseRegistry(principal, id) {
-			recordTokenCreateRefused(c, "registry_not_held", "registry="+id)
+			refuse("registry_not_held", "registry="+id)
 			WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
 				FieldError{Field: "registry_ids", Message: id})
 			return auth.TokenScope{}, false
@@ -110,6 +124,10 @@ func refuseTokenMinting(c *gin.Context) bool {
 // writes the response and reports false when it is empty or names a permission
 // the caller does not hold.
 func grantablePermissions(c *gin.Context, requested []string) ([]string, bool) {
+	return grantablePermissionsWith(c, requested, tokenCreateRefusals(c))
+}
+
+func grantablePermissionsWith(c *gin.Context, requested []string, refuse refusalRecorder) ([]string, bool) {
 	keys := dedupeSorted(requested)
 	if len(keys) == 0 {
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "at least one permission is required",
@@ -128,7 +146,7 @@ func grantablePermissions(c *gin.Context, requested []string) ([]string, bool) {
 		for i, a := range above {
 			held[i] = a.Message
 		}
-		recordTokenCreateRefused(c, "permissions_not_held", "permissions="+strings.Join(held, ","))
+		refuse("permissions_not_held", "permissions="+strings.Join(held, ","))
 		WriteError(c, http.StatusForbidden, CodePermissionEscalation, escalationTokenMessage, above...)
 		return nil, false
 	}
