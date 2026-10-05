@@ -61,13 +61,7 @@ func bodyETag(body []byte) string {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the caller supplied before it reaches the audit line.

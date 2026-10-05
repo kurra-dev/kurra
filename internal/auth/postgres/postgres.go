@@ -102,28 +102,7 @@ func (s *Store) createToken(ctx context.Context, tenantID, name string, role ten
 		RegistryScope: string(scope.RegistryScope),
 	}
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
-			return err
-		}
-		if len(scope.Permissions) > 0 {
-			perms := make([]apiTokenPermission, len(scope.Permissions))
-			for i, key := range scope.Permissions {
-				perms[i] = apiTokenPermission{TokenID: row.ID, PermissionKey: key}
-			}
-			if _, err := tx.NewInsert().Model(&perms).Exec(ctx); err != nil {
-				return err
-			}
-		}
-		if len(scope.RegistryIDs) > 0 {
-			regs := make([]apiTokenRegistry, len(scope.RegistryIDs))
-			for i, id := range scope.RegistryIDs {
-				regs[i] = apiTokenRegistry{TokenID: row.ID, TenantID: tenantID, RegistryID: id}
-			}
-			if _, err := tx.NewInsert().Model(&regs).Exec(ctx); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertToken(ctx, tx, row, *scope)
 	})
 	if err != nil {
 		return auth.Token{}, err
@@ -140,6 +119,32 @@ func (s *Store) createToken(ctx context.Context, tenantID, name string, role ten
 		CreatedBy: createdBy,
 		Scope:     normalizedScope(*scope),
 	}, nil
+}
+
+// insertToken writes row and its scope inside tx.
+func insertToken(ctx context.Context, tx bun.Tx, row *apiToken, scope auth.TokenScope) error {
+	if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+		return err
+	}
+	if len(scope.Permissions) > 0 {
+		perms := make([]apiTokenPermission, len(scope.Permissions))
+		for i, key := range scope.Permissions {
+			perms[i] = apiTokenPermission{TokenID: row.ID, PermissionKey: key}
+		}
+		if _, err := tx.NewInsert().Model(&perms).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if len(scope.RegistryIDs) > 0 {
+		regs := make([]apiTokenRegistry, len(scope.RegistryIDs))
+		for i, id := range scope.RegistryIDs {
+			regs[i] = apiTokenRegistry{TokenID: row.ID, TenantID: row.TenantID, RegistryID: id}
+		}
+		if _, err := tx.NewInsert().Model(&regs).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // normalizedScope returns scope with sorted, non-nil lists so JSON never
@@ -258,9 +263,24 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 
 	// The owner's live membership is the ceiling for the token's own
 	// subset. An owner who has left the tenant takes their tokens with
-	// them. A token with no owner is bounded by its own role.
+	// them. A service principal's live role is its tokens' ceiling, and a
+	// disabled or deleted principal's tokens stop working at once. A token
+	// with no owner is bounded by its own role.
 	ownerRoleID := row.RoleID
-	if row.CreatedBy != nil {
+	switch {
+	case row.ServicePrincipalID != nil:
+		err = s.db.NewSelect().Model((*servicePrincipal)(nil)).
+			Column("role_id").
+			Where("id = ? AND tenant_id = ?", *row.ServicePrincipalID, row.TenantID).
+			Where("deleted_at IS NULL AND disabled_at IS NULL").
+			Scan(ctx, &ownerRoleID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return auth.Principal{}, auth.ErrInvalidToken
+		}
+		if err != nil {
+			return auth.Principal{}, err
+		}
+	case row.CreatedBy != nil:
 		err = s.db.NewSelect().Table("memberships").
 			Column("role_id").
 			Where("user_id = ? AND tenant_id = ?", *row.CreatedBy, row.TenantID).
@@ -295,17 +315,18 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		Exec(ctx)
 
 	return auth.Principal{
-		TenantID:         row.TenantID,
-		OrganizationID:   organizationID,
-		UserID:           strVal(row.CreatedBy),
-		Role:             roleName,
-		RoleID:           row.RoleID,
-		TokenID:          row.ID,
-		OwnerRoleID:      ownerRoleID,
-		TokenPermissions: tokenPerms,
-		RegistryScope:    scope.RegistryScope,
-		RegistryIDs:      registryIDs,
-		BootstrapToken:   row.CreatedBy == nil && row.Name == auth.BootstrapTokenName,
+		TenantID:           row.TenantID,
+		OrganizationID:     organizationID,
+		UserID:             strVal(row.CreatedBy),
+		Role:               roleName,
+		RoleID:             row.RoleID,
+		TokenID:            row.ID,
+		OwnerRoleID:        ownerRoleID,
+		TokenPermissions:   tokenPerms,
+		RegistryScope:      scope.RegistryScope,
+		RegistryIDs:        registryIDs,
+		BootstrapToken:     row.CreatedBy == nil && row.ServicePrincipalID == nil && row.Name == auth.BootstrapTokenName,
+		ServicePrincipalID: strVal(row.ServicePrincipalID),
 	}, nil
 }
 
@@ -320,6 +341,9 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 		Where("expires_at IS NULL OR expires_at > now()")
 	if filter.CreatedBy != "" {
 		q = q.Where("created_by = ?", filter.CreatedBy)
+	}
+	if filter.ServicePrincipalID != "" {
+		q = q.Where("service_principal_id = ?", filter.ServicePrincipalID)
 	}
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
@@ -373,6 +397,8 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 			ExpiresAt:  row.ExpiresAt,
 			CreatedBy:  strVal(row.CreatedBy),
 			Scope:      scopes[row.ID],
+
+			ServicePrincipalID: strVal(row.ServicePrincipalID),
 		}
 	}
 	if hasMore {

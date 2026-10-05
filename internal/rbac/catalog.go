@@ -111,6 +111,8 @@ var catalog = []CatalogEntry{
 	{PermissionOrganizationsWrite, ClassWrite, ScopeOrg},
 	{PermissionTenantsRead, ClassRead, ScopeTenant},
 	{PermissionTenantsWrite, ClassWrite, ScopeTenant},
+	{PermissionServicePrincipalsRead, ClassRead, ScopeTenant},
+	{PermissionServicePrincipalsWrite, ClassWrite, ScopeTenant},
 	{PermissionRegistriesRead, ClassRead, ScopeTenant},
 	{PermissionRegistriesAdmin, ClassAdmin, ScopeTenant},
 	{PermissionRegistriesHardDelete, ClassAdmin, ScopeTenant},

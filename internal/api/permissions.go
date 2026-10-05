@@ -177,7 +177,9 @@ func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID st
 // verification. The set is the tenant role's keys plus the org-scoped keys
 // of the principal's role in its own organization, narrowed to a token's
 // own subset when it has one. A principal with no user, or a token limited
-// to chosen registries, holds no org-scoped key.
+// to chosen registries, holds no org-scoped key. A service principal's token
+// is bounded by the service principal's live role (OwnerRoleID) and holds
+// only registry-scoped keys.
 //
 // A no-op (leaving Permissions nil, so HasPermission fails closed) when
 // resolver is nil or the tenant role lookup fails. A failed org role lookup
@@ -208,7 +210,8 @@ func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolv
 		perms = ceiling
 	}
 	principal.Permissions = effectivePermissions(principal.TokenPermissions, perms)
-	if registryLimited(*principal) {
+	// A service principal acts only on registries, whatever its role grows.
+	if registryLimited(*principal) || principal.ServicePrincipalID != "" {
 		principal.Permissions = onlyRegistryScoped(principal.Permissions)
 	}
 }

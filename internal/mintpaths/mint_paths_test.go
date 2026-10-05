@@ -26,6 +26,10 @@ var mintCalls = map[string]bool{
 	"CreateToken":           true,
 	"CreateTokenWithExpiry": true,
 	"CreateScopedToken":     true,
+	// auth.ServicePrincipalStore: a principal's ceiling role, and its tokens.
+	"CreateServicePrincipal":      true,
+	"UpdateServicePrincipal":      true,
+	"CreateServicePrincipalToken": true,
 	// Token issuing helpers that wrap the store calls above.
 	"issueUserToken":             true,
 	"issueUserTokenWithLifetime": true,
@@ -61,6 +65,11 @@ var mintAllowlist = map[string]string{
 	"internal/api/terraform_oauth.go:terraformTokenHandler":     "approval (terraformAuthorize) refuses unattributed principals and applies refuseTokenMinting (tokens:self; tokens:write for a bearer caller) and grantablePermissions; the exchange refuses an unattributed code, caps the lifetime to the tenant ceiling and audits the mint",
 	"internal/api/token_lifetime.go:issueUserToken":             "wrapper: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
 	"internal/api/token_lifetime.go:issueUserTokenWithLifetime": "mint primitive: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
+
+	// Admin API: service principals.
+	"internal/api/service_principals.go:createServicePrincipalHandler":      "RequireAdminPermission(service_principals:write), resolveCeilingRole (publisher, reader or a registry-only custom role; refuseEscalation on the role's registry permissions); audited",
+	"internal/api/service_principals.go:updateServicePrincipalHandler":      "RequireAdminPermission(service_principals:write), resolveCeilingRole on a new role (same rules as create); existing tokens are bounded by the live role at each request; audited",
+	"internal/api/service_principals.go:createServicePrincipalTokenHandler": "requireServicePrincipalMint (service_principals:write), live and enabled principal, registry permissions only, tokenScopeFromRequest (grantablePermissions, caller's registries), every permission within the principal's live role, explicit registry scope, lifetime ceiling in resolveTokenLifetime; the store re-checks the principal under a share lock; every refusal and the mint audited",
 
 	// Admin API: members, roles, invites.
 	"internal/api/admin.go:createTenantUserHandler":           "RequireAdminPermission(users:write); MemberStore path uses refuseEscalation; the plain-store fallback only grants the reader baseline role",

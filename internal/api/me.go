@@ -25,10 +25,13 @@ type meOrganization struct {
 } //@name MeOrganization
 
 type meResponse struct {
-	UserID       string         `json:"user_id"`
-	Role         string         `json:"role"`
-	Tenant       meTenant       `json:"tenant"`
-	Organization meOrganization `json:"organization"`
+	UserID string `json:"user_id"`
+	// ServicePrincipalID is set when the caller is a service principal's
+	// token; user_id is then empty.
+	ServicePrincipalID string         `json:"service_principal_id,omitempty"`
+	Role               string         `json:"role"`
+	Tenant             meTenant       `json:"tenant"`
+	Organization       meOrganization `json:"organization"`
 
 	// The caller's full set of resolved permissions, sorted for a stable
 	// response. Use this list, not the display-only `role` field above, to
@@ -127,10 +130,11 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, meResponse{
-			UserID:      principal.UserID,
-			Role:        string(principal.Role),
-			Permissions: permissions,
-			Tenant:      meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
+			UserID:             principal.UserID,
+			ServicePrincipalID: principal.ServicePrincipalID,
+			Role:               string(principal.Role),
+			Permissions:        permissions,
+			Tenant:             meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
 			Organization: meOrganization{
 				ID:   organization.ID,
 				Name: organization.Name,

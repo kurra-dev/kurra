@@ -279,13 +279,7 @@ func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, versi
 
 // principalActor identifies the caller in an audit record.
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the client supplied before it reaches the audit line.

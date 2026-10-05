@@ -345,6 +345,12 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "forbidden: the caller is not a user (a service principal or unattributed token)",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -370,6 +376,12 @@
                 "responses": {
                     "204": {
                         "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: the caller is not a user (a service principal or unattributed token)",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
                     },
                     "500": {
                         "description": "internal_error",
@@ -409,7 +421,7 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: can't log out your own current session here",
+                        "description": "forbidden: can't log out your own current session here, or the caller is not a user",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13401,7 +13413,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `roles:write` permission and a license that includes custom roles.\nRefused (409) for a system role (always immutable) or a custom role still\nassigned to a membership or token.",
+                "description": "Requires the `roles:write` permission and a license that includes custom roles.\nRefused (409) for a system role (always immutable) or a custom role still\nassigned to a membership, token or service principal.",
                 "produces": [
                     "application/json"
                 ],
@@ -13810,6 +13822,641 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/service-principals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:read`. Oldest first; deleted principals are not listed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "List service principals",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/ServicePrincipal"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/PaginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:write`. A service principal is a tenant-owned machine\nidentity: its tokens belong to it, not to a person, so they keep working when the\nmember who created it leaves. `role` is the ceiling of every token it holds, checked\nat each request: `publisher`, `reader`, or a custom role holding only registry\npermissions (422 otherwise, including for admin, auditor and security_manager). The\ncaller must hold every registry permission of the role (403 permission_escalation).\n`name` is unique within the tenant, ignoring case.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Create a service principal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Name, optional description and the ceiling role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateServicePrincipalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/ServicePrincipal"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: no service_principals:write; permission_escalation: the role holds a registry permission the caller does not",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the name is already used",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing or too long name, too long description, or a role that cannot bound a service principal",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:read`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Get a service principal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ServicePrincipal"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:write`. Revokes every token of the principal in the\nsame transaction; the audit event records how many. Its name becomes free again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Delete a service principal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:write`. Changes only the fields sent. A new `role`\nfollows the same rules as on create and bounds the principal's existing tokens\nfrom their next request. `disabled: true` stops every token of the principal from\nauthenticating until it is set back to false.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Update a service principal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateServicePrincipalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ServicePrincipal"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: no service_principals:write; permission_escalation: the role holds a registry permission the caller does not",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the name is already used",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: no field to change, bad name or description, or a role that cannot bound a service principal",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:read`. Live (unrevoked, unexpired) tokens only; plaintext\nis never included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "List a service principal's tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/ApiToken"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/PaginationMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:write`. The plaintext token is returned exactly once.\n`permissions` is required: registry permissions only, each held by the caller\n(403 permission_escalation otherwise) and granted by the principal's role (422\notherwise). `registry_scope` is required: `all`, or `selected` with `registry_ids`.\nLifetime works as on POST /api/v1/me/tokens. At every request the token is bounded\nby the principal's live role and stops working when the principal is disabled or\ndeleted. It can never mint tokens, nor act on /me, organization or admin routes.\nEvery refusal is audited as `token.create_refused`.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Mint a service principal token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Token name, permissions, registry scope and lifetime",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateServicePrincipalTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/ApiToken"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: no service_principals:write; permission_escalation: a permission or registry the caller does not hold",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the service principal is disabled",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: missing name, permissions or registry_scope; a permission that is not a registry permission or that the principal's role does not grant; unknown registry; invalid lifetime",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens/{token_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `service_principals:write`. 404 for a token that is not the principal's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "service-principals"
+                ],
+                "summary": "Revoke a service principal token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Service principal ID",
+                        "name": "service_principal_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "token_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -20658,6 +21305,10 @@
                         }
                     ]
                 },
+                "service_principal_id": {
+                    "description": "ServicePrincipalID is the service principal that owns the token.\nAbsent for a token of a user or an unattributed one; a token never\nhas both this and CreatedBy.",
+                    "type": "string"
+                },
                 "tenant_id": {
                     "type": "string"
                 }
@@ -21523,6 +22174,57 @@
                 }
             }
         },
+        "CreateServicePrincipalRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "description": "Role is the ceiling of every token of the principal: publisher,\nreader, or a custom role holding only registry permissions.",
+                    "type": "string"
+                }
+            }
+        },
+        "CreateServicePrincipalTokenRequest": {
+            "type": "object",
+            "properties": {
+                "expires_in_days": {
+                    "description": "ExpiresInDays and NeverExpires work as on POST /me/tokens.",
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "never_expires": {
+                    "type": "boolean"
+                },
+                "permissions": {
+                    "description": "Permissions the token holds: registry permissions only, each within\nthe principal's role and held by the caller.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "description": "RegistryScope is \"all\" (every registry of the tenant, including later\nones) or \"selected\" (only registry_ids).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
+                        }
+                    ]
+                }
+            }
+        },
         "CreateSsoConnectionRequest": {
             "type": "object",
             "properties": {
@@ -22212,6 +22914,10 @@
                 "role": {
                     "type": "string"
                 },
+                "service_principal_id": {
+                    "description": "ServicePrincipalID is set when the caller is a service principal's\ntoken; user_id is then empty.",
+                    "type": "string"
+                },
                 "tenant": {
                     "$ref": "#/definitions/MeTenant"
                 },
@@ -22422,6 +23128,10 @@
                             "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.TokenScope"
                         }
                     ]
+                },
+                "service_principal_id": {
+                    "description": "ServicePrincipalID is the service principal that owns the token.\nAbsent for a token of a user or an unattributed one; a token never\nhas both this and CreatedBy.",
+                    "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
@@ -23549,6 +24259,48 @@
                 }
             }
         },
+        "ServicePrincipal": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "description": "CreatedBy is the user who created the principal; absent once that\nuser is gone, or for one created by an unattributed token.",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "disabled": {
+                    "description": "Disabled principals keep their tokens, but none of them authenticates\nuntil the principal is enabled again.",
+                    "type": "boolean"
+                },
+                "disabled_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "description": "Role is the ceiling every token of the principal is bounded by.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TenantRole"
+                        }
+                    ]
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "SetArtifactGovernanceOverrideRequest": {
             "type": "object",
             "properties": {
@@ -24096,6 +24848,23 @@
                 }
             }
         },
+        "UpdateServicePrincipalRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "disabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
         "UpdateTenantRequest": {
             "type": "object",
             "properties": {
@@ -24502,6 +25271,10 @@
             "name": "tokens"
         },
         {
+            "description": "Tenant-owned machine identities whose tokens belong to no person, bounded by a registry-only role.",
+            "name": "service-principals"
+        },
+        {
             "description": "Upstream mirror and APT upstream configuration.",
             "name": "upstreams"
         },
@@ -24663,6 +25436,7 @@
                 "tenants",
                 "users",
                 "tokens",
+                "service-principals",
                 "upstreams",
                 "credentials",
                 "storage",

@@ -376,8 +376,11 @@ type Deps struct {
 	UpstreamHTTPClient *http.Client
 	Gateway            *cache.Gateway
 	Tokens             auth.TokenStore
-	Tenancy            tenancy.Store
-	Org                org.Store
+	// ServicePrincipals backs the service principals admin API. Nil leaves
+	// those routes answering 501; cmd/kurra always wires it.
+	ServicePrincipals auth.ServicePrincipalStore
+	Tenancy           tenancy.Store
+	Org               org.Store
 	// UpstreamCredentials is the named, encrypted credential object
 	// mirror registries reference (internal/upstreamcred).
 	UpstreamCredentials upstreamcred.Store
@@ -1048,6 +1051,16 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/tokens", RequireAdminPermission(rbac.PermissionTokensRead), listTokensHandler(deps))
 	tenants.DELETE("/tokens/:token_id", RequireAdminPermission(rbac.PermissionTokensWrite), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireAdminPermission(rbac.PermissionUsageRead), tenantUsageHandler(deps))
+
+	// Service principals and their tokens — see service_principals.go.
+	tenants.POST("/service-principals", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), createServicePrincipalHandler(deps))
+	tenants.GET("/service-principals", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), listServicePrincipalsHandler(deps))
+	tenants.GET("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), getServicePrincipalHandler(deps))
+	tenants.PATCH("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), updateServicePrincipalHandler(deps))
+	tenants.DELETE("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), deleteServicePrincipalHandler(deps))
+	tenants.POST("/service-principals/:service_principal_id/tokens", requireServicePrincipalMint, createServicePrincipalTokenHandler(deps))
+	tenants.GET("/service-principals/:service_principal_id/tokens", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), listServicePrincipalTokensHandler(deps))
+	tenants.DELETE("/service-principals/:service_principal_id/tokens/:token_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), revokeServicePrincipalTokenHandler(deps))
 
 	// The tenant's own record (name/slug/max_upstreams/organization_id)
 	// — distinct from the settings sub-resource below. Deletion is

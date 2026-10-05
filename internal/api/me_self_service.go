@@ -175,6 +175,16 @@ func refuseUnattributedTokens(c *gin.Context, principal auth.Principal) bool {
 	return true
 }
 
+// refuseSessionlessPrincipal writes a 403 and reports true for a principal
+// with no user, such as a service principal's token: it has no sessions.
+func refuseSessionlessPrincipal(c *gin.Context, principal auth.Principal) bool {
+	if principal.UserID != "" {
+		return false
+	}
+	WriteError(c, http.StatusForbidden, CodeForbidden, "sessions are only available to signed-in users")
+	return true
+}
+
 // myTokenResponse is a token's details plus the display name of the
 // tenant it belongs to (including a sibling tenant in the caller's own
 // organization), so callers never need to resolve a tenant ID to a name
@@ -341,11 +351,15 @@ type meSessionResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]meSessionResponse}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [get]
 func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		sessions, err := deps.Sessions.ListSessionsForUser(c.Request.Context(), principal.UserID)
 		if err != nil {
 			WriteInternalError(c, err, "list my sessions")
@@ -381,13 +395,16 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here, or the caller is not a user"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions/{session_id} [delete]
 func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		sessionID := c.Param("session_id")
 		if sessionID != "" && sessionID == principal.SessionID {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "can't log out your own current session here")
@@ -443,11 +460,15 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		204	"no body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [delete]
 func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		ctx := c.Request.Context()
 		if err := deps.Sessions.RevokeAllForUserExcept(ctx, principal.UserID, principal.SessionID); err != nil {
 			WriteInternalError(c, err, "revoke other sessions")

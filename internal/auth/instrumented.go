@@ -247,7 +247,7 @@ func (s *instrumentedTokenStore) findLiveBootstrapToken(ctx context.Context, ten
 			return Token{}, false, err
 		}
 		for _, t := range page.Records {
-			if t.Name == BootstrapTokenName && t.CreatedBy == "" {
+			if t.Name == BootstrapTokenName && t.CreatedBy == "" && t.ServicePrincipalID == "" {
 				return t, true, nil
 			}
 		}

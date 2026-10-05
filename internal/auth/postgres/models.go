@@ -33,6 +33,24 @@ type apiToken struct {
 	// expires); only CreateTokenWithExpiry sets it. See auth.TokenExpirer.
 	ExpiresAt     *time.Time `bun:"expires_at"`
 	RegistryScope string     `bun:"registry_scope,notnull,default:'all'"`
+	// ServicePrincipalID is set for a token owned by a service principal,
+	// which then has no CreatedBy.
+	ServicePrincipalID *string `bun:"service_principal_id"`
+}
+
+type servicePrincipal struct {
+	bun.BaseModel `bun:"table:service_principals,alias:sp"`
+
+	ID          string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID    string     `bun:"tenant_id,notnull"`
+	Name        string     `bun:"name,notnull"`
+	Description string     `bun:"description,notnull"`
+	RoleID      string     `bun:"role_id,notnull"`
+	CreatedBy   *string    `bun:"created_by"`
+	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+	UpdatedAt   time.Time  `bun:"updated_at,notnull,default:now()"`
+	DisabledAt  *time.Time `bun:"disabled_at"`
+	DeletedAt   *time.Time `bun:"deleted_at"`
 }
 
 type apiTokenPermission struct {
