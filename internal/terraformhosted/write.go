@@ -125,8 +125,8 @@ func (u *uploadCall) failed(err error, what string) {
 // hosted registries, refusing (and auditing) otherwise. Only uploads are
 // licensed: reads and removals are not.
 func (u *uploadCall) authorize(what string) bool {
-	if !api.HasPermission(u.principal, rbac.PermissionTerraformModulesWrite) {
-		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionTerraformModulesWrite)+" permission")
+	if !api.HasPermission(u.principal, rbac.PermissionTerraformPublish) {
+		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionTerraformPublish)+" permission")
 		return false
 	}
 	licensed, err := u.h.Entitlement.HasFeature(u.c.Request.Context(), u.principal.OrganizationID, entitlement.FeatureHostedRegistry)

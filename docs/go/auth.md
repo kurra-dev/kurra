@@ -20,7 +20,7 @@ machine kurra.example.com login any-user password <kurra-token>
 ```
 
 Uploading is an admin API call, not a GOPROXY route: it needs an admin-role
-token with the `go_modules:write` permission for the tenant, and the
+token with the `go:publish` permission for the tenant, and the
 organization's license must include the hosted-registry feature.
 
 ## Outbound credential

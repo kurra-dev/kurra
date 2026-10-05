@@ -270,10 +270,10 @@ func newStack(t *testing.T) *stack {
 		// and one that reads charts but cannot push, and one that can push Docker
 		// images only.
 		"ocipull":   withRole(custom("oci-pull", rbac.PermissionOCIPull), "user-4"),
-		"helmread":  withRole(custom("helm-read", rbac.PermissionHelmRead), "user-5"),
-		"ocipush":   withRole(custom("oci-push", rbac.PermissionOCIPush, rbac.PermissionHelmRead), "user-6"),
-		"helmpush":  withRole(custom("helm-push", rbac.PermissionHelmPush), "user-7"),
-		"hardlimit": withRole(custom("helm-all", rbac.PermissionHelmRead, rbac.PermissionHelmPush), "user-8"),
+		"helmread":  withRole(custom("helm-read", rbac.PermissionHelmPull), "user-5"),
+		"ocipush":   withRole(custom("oci-push", rbac.PermissionOCIPublish, rbac.PermissionHelmPull), "user-6"),
+		"helmpush":  withRole(custom("helm-push", rbac.PermissionHelmPublish), "user-7"),
+		"hardlimit": withRole(custom("helm-all", rbac.PermissionHelmPull, rbac.PermissionHelmPublish), "user-8"),
 	}
 
 	s.reservations = reservationspg.New(database)

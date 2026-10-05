@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apk-packages (apk, branch, repositories)
-    CG->>CG: license, apk_packages:write, same tenant, registry is hosted apk
+    CG->>CG: license, apk:publish, same tenant, registry is hosted apk
     CG->>CG: stream to a temp file, sha256
     CG->>CG: apkfile.Parse (signature and control segments, .PKGINFO), validate
     CG->>CG: expand noarch into every accepted architecture

@@ -61,7 +61,7 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	g := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	write := api.RequireAdminPermission(rbac.PermissionApkPackagesWrite)
+	write := api.RequireAdminPermission(rbac.PermissionApkPublish)
 	g.POST("/apk-packages", write, h.uploadHandler(regs))
 	g.POST("/apk-packages/repositories/add", write, h.addToReposHandler(regs))
 	g.POST("/apk-packages/repositories/remove", write, h.removeFromReposHandler(regs))

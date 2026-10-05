@@ -54,7 +54,7 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	modules := admin.Group("/tenants/:tenant_id/registries/:registry_id/go-modules")
-	// The go_modules:write check is in the handler, so a refused attempt is
+	// The go:publish check is in the handler, so a refused attempt is
 	// audited with the registry it named.
 	modules.POST("", e.uploadHandler(regs))
 	e.registerAdminRoutes(modules, regs)
@@ -262,7 +262,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 }
 
 // @Summary		Upload a Go module to a hosted registry
-// @Description	Requires the `go_modules:write` permission on `tenant_id`, and a license that
+// @Description	Requires the `go:publish` permission on `tenant_id`, and a license that
 // @Description	includes hosted registries for the organization. Every attempt, refused ones
 // @Description	included, is audited. Multipart form: "module" (the module path,
 // @Description	unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
@@ -296,7 +296,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 // @Param			allow_pseudo	formData	string	false	"true to accept a pseudo-version"
 // @Success		201	{object}	object	"{ok: true, module, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid module/version/zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go_modules:write permission, not licensed, or strict mode is on and no reservation covers the path"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go:publish permission, not licensed, or strict mode is on and no reservation covers the path"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, the registry is a mirror, or the path is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"module zip too large"
@@ -310,8 +310,8 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		principal := api.PrincipalFrom(c)
 		u := &uploadCall{h: e, c: c, reg: reg, principal: principal}
-		if !api.HasPermission(principal, rbac.PermissionGoModulesWrite) {
-			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionGoModulesWrite)+" permission")
+		if !api.HasPermission(principal, rbac.PermissionGoPublish) {
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionGoPublish)+" permission")
 			return
 		}
 		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)

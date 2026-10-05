@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apt-packages (deb, suite, component)
-    CG->>CG: license, apt_packages:write, same tenant, registry is hosted apt
+    CG->>CG: license, apt:publish, same tenant, registry is hosted apt
     CG->>CG: stream to a temp file, sha256/sha512/md5
     CG->>CG: debfile.Parse (ar, control archive, control file), validate
     CG->>CG: strict mode: a reservation covers the name

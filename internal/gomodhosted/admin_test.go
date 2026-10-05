@@ -196,7 +196,7 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // go_modules:write is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // go:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"module": testModule, "version": "v9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"module": testModule})

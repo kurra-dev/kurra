@@ -756,11 +756,11 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish"}, mustNotHave: []string{"bucket:write", "credentials:write", "upstreams:write", "helm_registries:write", "helm_registries:charts:write", "users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write", "roles:write"}},
-		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:publish", "npm:publish", "registries:read"}, mustNotHave: []string{"bucket:write", "credentials:write", "registries:admin", "users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"registries:read", "credentials:read", "governance:write", "roles:write"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "roles:read", "roles:write"}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.role), func(t *testing.T) {
@@ -807,14 +807,14 @@ func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 
 	rbacStore := rbacpg.New(database)
 	all := []string{
-		"registries:admin", "registries:hard_delete", "npm:unpublish",
-		"oci:pull", "helm:read", "helm:push",
+		"registries:admin", "registries:hard_delete", "npm:delete",
+		"oci:pull", "helm:pull", "helm:publish",
 	}
 	want := map[tenancy.Role][]string{
 		tenancy.RoleAdmin:           all,
-		tenancy.RoleMember:          {"oci:pull", "helm:read", "helm:push"},
-		tenancy.RoleReadOnly:        {"oci:pull", "helm:read"},
-		tenancy.RoleAuditor:         {"oci:pull", "helm:read"},
+		tenancy.RoleMember:          {"oci:pull", "helm:pull", "helm:publish"},
+		tenancy.RoleReadOnly:        {"oci:pull", "helm:pull"},
+		tenancy.RoleAuditor:         {"oci:pull", "helm:pull"},
 		tenancy.RoleSecurityManager: nil,
 	}
 	for role, granted := range want {
@@ -1051,10 +1051,7 @@ func TestRBACMemberHoldsNoConfigurationWrites(t *testing.T) {
 	store := rbacpg.New(database)
 	member := systemRolePermissions(ctx, t, store, "member")
 	admin := systemRolePermissions(ctx, t, store, "admin")
-	for _, key := range []string{
-		"bucket:write", "credentials:write", "upstreams:write",
-		"helm_registries:write", "helm_registries:charts:write",
-	} {
+	for _, key := range []string{"bucket:write", "credentials:write"} {
 		if _, ok := member[key]; ok {
 			t.Errorf("member holds %q", key)
 		}
@@ -1062,7 +1059,7 @@ func TestRBACMemberHoldsNoConfigurationWrites(t *testing.T) {
 			t.Errorf("admin lacks %q", key)
 		}
 	}
-	for _, key := range []string{"oci:push", "npm:publish", "artifacts:read"} {
+	for _, key := range []string{"oci:publish", "npm:publish", "artifacts:read"} {
 		if _, ok := member[key]; !ok {
 			t.Errorf("member lacks %q", key)
 		}
@@ -1161,7 +1158,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 
 	// CreateRole, then confirm it round-trips through GetRole/ListRoles
 	// and its permission bundle is exactly what was asked for.
-	role, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "CI deploy identity", []string{"oci:push", "artifacts:read"})
+	role, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "CI deploy identity", []string{"oci:publish", "artifacts:read"})
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}
@@ -1183,7 +1180,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("PermissionsForRole: %v", err)
 	}
 	if len(bundle) != 2 {
-		t.Fatalf("PermissionsForRole = %v, want exactly {oci:push, artifacts:read}", bundle)
+		t.Fatalf("PermissionsForRole = %v, want exactly {oci:publish, artifacts:read}", bundle)
 	}
 
 	roles, err := rbacStore.ListRoles(ctx, tenantA.ID)
@@ -1323,7 +1320,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	// one back up through the public Store surface — this only proves
 	// the block, not a subsequent successful delete (already proven via
 	// the membership case above).
-	tokenRole, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot-token", "", []string{"oci:push"})
+	tokenRole, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot-token", "", []string{"oci:publish"})
 	if err != nil {
 		t.Fatalf("CreateRole (tokenRole): %v", err)
 	}

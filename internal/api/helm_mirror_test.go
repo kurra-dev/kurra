@@ -588,7 +588,7 @@ func TestHelmMirror_ReservedChartsAreHiddenAndRefusedButEverHostedOnesAreNot(t *
 	}
 }
 
-// Reads need helm:read; a mirror takes no writes; another tenant's slug is
+// Reads need helm:pull; a mirror takes no writes; another tenant's slug is
 // not found.
 func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 	e := newHelmMirrorEnv(t, newHelmMirrorDeps(t), nil)
@@ -597,7 +597,7 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 		e.repo.files["/stable/nginx-1.0.0.tgz"] = []byte("x")
 	})
 
-	for _, perm := range []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPush} {
+	for _, perm := range []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPublish} {
 		denied := *e
 		denied.deps = withPermissions(t, e.deps, perm)
 		denied.rebuild(e.reg)

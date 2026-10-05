@@ -40,7 +40,7 @@ requests.
 ## Upload authorization
 
 The admin upload and signing routes need a Bearer token with
-`rpm_packages:write` (granted to the built-in `admin` and `member` roles),
+`rpm:publish` (granted to the built-in `admin` and `member` roles),
 a same-tenant token (`SameAdminTenant`; another tenant's registry id is a
 404), and, for the upload and for activating a signed snapshot, an
 organization license that includes `FeatureHostedRegistry` (403 otherwise).

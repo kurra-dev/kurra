@@ -9,15 +9,15 @@ import (
 // to who may do what, so it must be deliberate.
 var (
 	pinnedPull = []string{
-		"npm:pull", "pypi:pull", "maven:pull", "nuget:pull", "go:pull", "cargo:pull",
-		"rubygems:pull", "composer:pull", "terraform:pull", "apt:pull", "rpm:pull", "apk:pull",
+		"oci:pull", "helm:pull", "npm:pull", "pypi:pull", "maven:pull", "nuget:pull",
+		"go:pull", "cargo:pull", "rubygems:pull", "composer:pull", "terraform:pull",
+		"apt:pull", "rpm:pull", "apk:pull",
 	}
 	pinnedRegistryScoped = append([]string{
-		"oci:pull", "helm:read", "oci:push", "helm:push",
-		"npm:publish", "npm:unpublish", "maven:publish", "nuget:publish", "cargo:publish",
-		"pypi:publish", "rubygems:publish",
-		"go_modules:write", "terraform_modules:write", "composer_packages:write",
-		"rpm_packages:write", "apt_packages:write", "apk_packages:write",
+		"oci:publish", "helm:publish", "npm:publish", "npm:delete", "maven:publish",
+		"nuget:publish", "cargo:publish", "pypi:publish", "rubygems:publish",
+		"go:publish", "terraform:publish", "composer:publish", "rpm:publish",
+		"apt:publish", "apk:publish",
 	}, pinnedPull...)
 	pinnedOrgScoped = []string{
 		"org_tenants:read", "org_tenants:write", "org_settings:read", "org_settings:write",
@@ -28,22 +28,20 @@ var (
 	}
 	pinnedAll = append([]string{
 		"users:read", "users:write", "sessions:revoke", "tokens:read", "tokens:write",
-		"usage:read", "settings:read", "settings:write", "upstreams:read", "upstreams:write",
+		"usage:read", "settings:read", "settings:write",
 		"credentials:read", "credentials:write", "artifacts:read", "oci_images:read",
 		"bucket:read", "bucket:write", "org_tenants:read", "org_tenants:write",
-		"org_settings:read", "org_settings:write", "entitlements:read", "oci:push",
+		"org_settings:read", "org_settings:write", "entitlements:read", "oci:publish",
 		"npm:publish", "maven:publish", "nuget:publish", "cargo:publish", "pypi:publish",
 		"rubygems:publish", "governance:read", "governance:write", "sbom:read", "sbom:retry",
-		"helm_registries:read", "helm_registries:write", "helm_registries:charts:write",
-		"go_modules:write", "terraform_modules:write", "composer_packages:write",
-		"rpm_packages:write", "apt_packages:write", "apk_packages:write",
 		"provenance:read", "provenance:write", "audit:read", "org_memberships:write",
 		"sso_connections:write", "upstream_access:write", "license_policy:read",
 		"license_policy:write", "network_allowlist:read", "network_allowlist:write",
 		"workload_identity:read", "workload_identity:write", "roles:read", "roles:write",
 		"organizations:read", "organizations:write", "tenants:read", "tenants:write",
-		"registries:admin", "registries:hard_delete", "npm:unpublish", "oci:pull",
-		"helm:read", "helm:push",
+		"registries:read", "registries:admin", "registries:hard_delete", "npm:delete",
+		"helm:publish", "go:publish", "terraform:publish", "composer:publish",
+		"rpm:publish", "apt:publish", "apk:publish",
 	}, pinnedPull...)
 )
 

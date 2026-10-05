@@ -85,7 +85,7 @@ sequenceDiagram
     participant Co as composer / curl
 
     Admin->>CG: POST .../registries/{id}/composer-packages (multipart version, zip)
-    CG->>CP: RequireAdminPermission(composer_packages:write)
+    CG->>CP: RequireAdminPermission(composer:publish)
     CP->>CP: registry is a hosted Composer registry of the tenant? licensed?
     CP->>CP: stream the zip to a temp file, computing sha256 and sha1
     CP->>CP: parse the version, read composer.json, validate vendor/name

@@ -444,10 +444,10 @@ ro_read() {
 }
 mx_check "a read-only token reads over both views" ro_read
 ro_push() { helm 4 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
-mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission|helm:push' ro_push
+mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission|helm:publish' ro_push
 mx_check "a read-only token cannot upload to the classic repository (403)" expect_status 403 chartmuseum_post "$RO_TOKEN" "$SA" "pkg/${APPC}-2.0.0.tgz"
 ro_push3() { helm 3 ro registry login "$PA" -u matrix -p "$RO_TOKEN" >/dev/null && helm 3 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
-mx_check_fails "Helm 3: a read-only token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:push' ro_push3
+mx_check_fails "Helm 3: a read-only token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:publish' ro_push3
 # A token with no Helm permission at all (the security manager role): what
 # each client prints for a 403 on the repository and on the registry.
 NP="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-nohelm-${MX_RUN}\",\"role\":\"security_manager\"}" "${T}/tokens")"
@@ -455,12 +455,12 @@ NP_TOKEN="$(printf '%s' "$NP" | jq -r '.plaintext // empty')"
 NP_ID="$(printf '%s' "$NP" | jq -r '.id // empty')"
 [ -n "$NP_TOKEN" ] || fail_setup "could not mint a token without Helm permissions"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${NP_ID}"
-mx_check "a token without helm:read is refused (403) on the index and on a chart" expect_status 403 sh -c "curl -sk -o /dev/null -w '%{http_code}' -u 'x:${NP_TOKEN}' '${CH}/${SA}/index.yaml'"
+mx_check "a token without helm:pull is refused (403) on the index and on a chart" expect_status 403 sh -c "curl -sk -o /dev/null -w '%{http_code}' -u 'x:${NP_TOKEN}' '${CH}/${SA}/index.yaml'"
 for V in 4 3; do
   np_repo() { helm "$V" np repo add "mx${RUNID}np" "${CLASSIC}/${SA}" --username x --password "$NP_TOKEN"; }
-  mx_check_fails "Helm ${V}: helm repo add without helm:read fails with the 403 the server sent" '403|Forbidden|helm:read|permission' np_repo
+  mx_check_fails "Helm ${V}: helm repo add without helm:pull fails with the 403 the server sent" '403|Forbidden|helm:pull|permission' np_repo
   np_pull() { helm "$V" np registry login "$PA" -u matrix -p "$NP_TOKEN" >/dev/null && helm "$V" np pull "oci://${PA}/charts/${WEB}h4" --version 1.0.0 -d /work/pull; }
-  mx_check_fails "Helm ${V}: helm pull oci:// without helm:read fails with the 403 the server sent" '403|Forbidden|DENIED|helm:read' np_pull
+  mx_check_fails "Helm ${V}: helm pull oci:// without helm:pull fails with the 403 the server sent" '403|Forbidden|DENIED|helm:pull' np_pull
 done
 ro_admin_remove() {
   curl -sk -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${RO_TOKEN}" -H 'Content-Type: application/json' \

@@ -42,7 +42,7 @@ on a mirror; a `HEAD` on a mirror is a `405`. A `401` carries
 multipart form with `module` (the unescaped module path), `version` (canonical,
 e.g. `v1.0.0`) and `zip` (the module source zip), and optionally `time` (an RFC
 3339 commit time) and `allow_pseudo` (`true` to accept a pseudo-version). Needs
-the `go_modules:write` permission and the hosted-registry license. Every
+the `go:publish` permission and the hosted-registry license. Every
 attempt is audited, refused ones with the reason. Responses use the shared
 error envelope:
 

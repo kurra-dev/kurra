@@ -79,7 +79,7 @@ func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.Handler
 			// The route does not check the write permission (the hosted
 			// handler does), so a mirror checks that the caller may write at all.
 			principal := PrincipalFrom(c)
-			if !HasPermission(principal, rbac.PermissionNPMPublish) && !HasPermission(principal, rbac.PermissionNPMUnpublish) {
+			if !HasPermission(principal, rbac.PermissionNPMPublish) && !HasPermission(principal, rbac.PermissionNPMDelete) {
 				npmError(c, http.StatusForbidden, "insufficient permission")
 				return
 			}

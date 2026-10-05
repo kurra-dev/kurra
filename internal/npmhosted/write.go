@@ -40,7 +40,7 @@ import (
 // @Description	deprecate (a packument with no attachment whose versions carry the
 // @Description	"deprecated" field; "_rev" is required and must be current).
 // @Description	PUT /{pkg}/-rev/{rev}: npm unpublish of one version (the packument minus
-// @Description	exactly that version, at the current revision; needs the npm:unpublish
+// @Description	exactly that version, at the current revision; needs the npm:delete
 // @Description	permission). The same shape carrying only maintainers (npm owner) or
 // @Description	users (npm star) answers 501 and changes nothing.
 // @Description	PUT /-/package/{pkg}/dist-tags/{tag}: npm dist-tag add, body is the target
@@ -51,7 +51,7 @@ import (
 // @Param			pkg	path	string	true	"Package name (percent-encoded if scoped), name/-rev/rev, or -/package/name/dist-tags/tag"
 // @Success		200	{object}	object	"{ok, id, rev}"
 // @Success		201	{object}	object	"{ok, id, rev} for a publish"
-// @Failure		403	{object}	object	"missing npm:publish (or npm:unpublish) permission, the license does not include hosted registries, or strict mode is on and no reservation of the registry covers the name (JSON error)"
+// @Failure		403	{object}	object	"missing npm:publish (or npm:delete) permission, the license does not include hosted registries, or strict mode is on and no reservation of the registry covers the name (JSON error)"
 // @Failure		409	{object}	object	"version already published, stale _rev, an unpublish that would remove more than one version, or the name is already served by a mirror of the tenant and has no shadow_public_override (JSON error naming the mirror)"
 // @Failure		405	{object}	object	"the registry is a mirror"
 // @Failure		501	{object}	object	"npm owner or npm star: not supported, nothing changed"
@@ -65,11 +65,11 @@ func (e *Handler) HandlePublish(c *gin.Context) { e.handleWrite(c) }
 //
 // @Summary		npm unpublish package / dist-tag rm
 // @Description	DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
-// @Description	revision (needs the npm:unpublish permission; 409 on a stale revision).
+// @Description	revision (needs the npm:delete permission; 409 on a stale revision).
 // @Description	Unpublishing is a soft removal: nothing is served at once, tarballs are
 // @Description	kept until purged, and the same versions can never be published again.
 // @Description	DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
-// @Description	npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
+// @Description	npm:delete; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
 // @Description	npm dist-tag rm.
 // @Tags			npm
 // @Security		BearerAuth
@@ -285,9 +285,9 @@ func (e *Handler) handleWrite(c *gin.Context) {
 	if route.kind == routeRev {
 		limit = npmMetadataAllowance
 		w.op = "unpublish or owner"
-		if !api.HasPermission(w.principal, rbac.PermissionNPMUnpublish) && !api.HasPermission(w.principal, rbac.PermissionNPMPublish) {
+		if !api.HasPermission(w.principal, rbac.PermissionNPMDelete) && !api.HasPermission(w.principal, rbac.PermissionNPMPublish) {
 			w.failWith(http.StatusForbidden, hosted.OutcomeRefused, gin.H{
-				"error": fmt.Sprintf("this action needs the %s or %s permission; nothing was changed", rbac.PermissionNPMUnpublish, rbac.PermissionNPMPublish),
+				"error": fmt.Sprintf("this action needs the %s or %s permission; nothing was changed", rbac.PermissionNPMDelete, rbac.PermissionNPMPublish),
 				"code":  api.CodeForbidden,
 			})
 			return

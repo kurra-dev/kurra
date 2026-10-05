@@ -664,7 +664,7 @@ func actorSuffix(e *env) string {
 	return "t1"
 }
 
-// The abandoned flag needs composer_packages:write, works without a license,
+// The abandoned flag needs composer:publish, works without a license,
 // is audited whether it changed anything or was refused, and never touches the
 // versions.
 func TestFidelity_AbandonEndpoint(t *testing.T) {
@@ -715,7 +715,7 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 			}
 		}
 		refusedStatus("no permission", e.adminDo(router, http.MethodPut, path, tokenReader, ""), http.StatusForbidden)
-		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, "composer_packages:write") {
+		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, "composer:publish") {
 			t.Fatalf("permission refusal event = %+v", ev)
 		}
 		refusedStatus("unknown package", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/nope"), "cg_test", ""), http.StatusNotFound)

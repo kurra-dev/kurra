@@ -14,7 +14,7 @@ import (
 // listTombstonesHandler lists a registry's tombstones.
 //
 // @Summary		List a registry's tombstones
-// @Description	Requires the `upstreams:read` permission on `tenant_id`, like reading the registry. A
+// @Description	Requires the `registries:read` permission on `tenant_id`, like reading the registry. A
 // @Description	tombstone is the permanent record that a name and version were removed: the registry
 // @Description	refuses to publish that version again. `name_key` and `version_key` are the
 // @Description	ecosystem's canonical forms (for example PyPI `1.0` and `1.0.0` are both `1`), so

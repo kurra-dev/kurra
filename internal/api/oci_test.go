@@ -1309,7 +1309,7 @@ func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string
 // Wires a real PermissionResolver (rbactest's fixture, mirroring the
 // seeded system-role catalog) — since Phase 3's cutover
 // (the RBAC model review), HasPermission fails closed
-// with no resolver, so OCIRequirePush's oci:push check would otherwise
+// with no resolver, so OCIRequirePush's oci:publish check would otherwise
 // deny every push request here regardless of the token's role.
 func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	t.Helper()

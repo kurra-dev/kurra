@@ -46,7 +46,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionTokensRead,
 		rbac.PermissionUsageRead,
 		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
+		rbac.PermissionRegistriesRead,
 		rbac.PermissionCredentialsRead,
 		rbac.PermissionArtifactsRead,
 		rbac.PermissionOCIImagesRead,
@@ -54,13 +54,10 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrgSettingsRead,
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionProvenanceRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
@@ -70,7 +67,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionTokensRead,
 		rbac.PermissionUsageRead,
 		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
+		rbac.PermissionRegistriesRead,
 		rbac.PermissionCredentialsRead,
 		rbac.PermissionArtifactsRead,
 		rbac.PermissionOCIImagesRead,
@@ -78,27 +75,24 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrgSettingsRead,
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOCIPush,
+		rbac.PermissionOCIPublish,
 		rbac.PermissionNPMPublish,
 		rbac.PermissionMavenPublish,
 		rbac.PermissionNuGetPublish,
 		rbac.PermissionCargoPublish,
 		rbac.PermissionPyPIPublish,
 		rbac.PermissionRubyGemsPublish,
-		rbac.PermissionGoModulesWrite,
-		rbac.PermissionTerraformModulesWrite,
-		rbac.PermissionComposerPackagesWrite,
-		rbac.PermissionRPMPackagesWrite,
-		rbac.PermissionAptPackagesWrite,
-		rbac.PermissionApkPackagesWrite,
+		rbac.PermissionGoPublish,
+		rbac.PermissionTerraformPublish,
+		rbac.PermissionComposerPublish,
+		rbac.PermissionRPMPublish,
+		rbac.PermissionAptPublish,
+		rbac.PermissionApkPublish,
 		rbac.PermissionProvenanceRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
-		rbac.PermissionHelmPush,
+		rbac.PermissionHelmPublish,
 	},
 
 	// auditor: read access across compliance-relevant surfaces, including
@@ -133,8 +127,6 @@ var catalog = map[string][]rbac.Permission{
 		// provenance:read — granted broadly, see
 		// 20260920050000_slsa_provenance_permission.
 		rbac.PermissionProvenanceRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
 	},
 
 	// security_manager: read_only's full *:read set (including
@@ -144,7 +136,7 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionTokensRead,
 		rbac.PermissionUsageRead,
 		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
+		rbac.PermissionRegistriesRead,
 		rbac.PermissionCredentialsRead,
 		rbac.PermissionArtifactsRead,
 		rbac.PermissionOCIImagesRead,
@@ -152,7 +144,6 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionOrgSettingsRead,
 		rbac.PermissionEntitlementsRead,
 		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
 		rbac.PermissionOrganizationsRead,
 		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
@@ -178,9 +169,8 @@ var catalog = map[string][]rbac.Permission{
 	},
 }
 
-// The ecosystem pull permissions go to the roles that hold oci:pull
-// (admin already has every permission), as 20261005130000_ecosystem_pull_permissions
-// grants them. security_manager holds none.
+// read_only, member and auditor pull from every ecosystem (admin already has
+// every permission); security_manager pulls from none.
 func init() {
 	for _, role := range []string{"read_only", "member", "auditor"} {
 		catalog[role] = append(catalog[role], rbac.PullPermissions()...)

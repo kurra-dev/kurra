@@ -45,7 +45,7 @@ apt has no client push protocol (a repository is a tree of index files and
 uploads are an admin API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/apt-packages`,
 multipart fields `deb`, `suite` and `component`, permission
-`apt_packages:write` (`admin` and `member`). See [api.md](api.md).
+`apt:publish` (`admin` and `member`). See [api.md](api.md).
 
 - **Binary packages only.** Source packages, `.udeb` and `.ddeb` files are
   not hosted. A source file or a package whose control file says

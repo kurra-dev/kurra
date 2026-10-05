@@ -124,7 +124,7 @@ func TestIndexAndChartAnswerConditionalRequests(t *testing.T) {
 	}
 	// A conditional request still needs permission to read.
 	if rec := s.classic(http.MethodGet, index, "ocipull", nil, "If-None-Match", etag); rec.Code != http.StatusForbidden {
-		t.Fatalf("conditional request without helm:read = %d", rec.Code)
+		t.Fatalf("conditional request without helm:pull = %d", rec.Code)
 	}
 
 	// A new version changes the tag, and the old one now gets the full index.
@@ -614,7 +614,7 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 		t.Fatalf("bad token = %d", rec.Code)
 	}
 
-	// Reads need helm:read, on the classic routes and the OCI wire alike;
+	// Reads need helm:pull, on the classic routes and the OCI wire alike;
 	// oci:pull, which is for Docker, grants nothing here.
 	for _, tc := range []struct {
 		token string
@@ -638,7 +638,7 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 		}
 	}
 	rec = s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/manifests/1.0.0", "ocipull", nil)
-	if code, msg := decodeOCIError(t, rec); code != "DENIED" || !strings.Contains(msg, "helm:read") {
+	if code, msg := decodeOCIError(t, rec); code != "DENIED" || !strings.Contains(msg, "helm:pull") {
 		t.Fatalf("refusal = %s: %s", code, msg)
 	}
 	// helm registry login works for a token that can only push.
@@ -646,10 +646,10 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 		t.Fatalf("version probe as a pusher = %d", rec.Code)
 	}
 
-	// Writes need helm:push, not oci:push, in every way of writing.
+	// Writes need helm:publish, not oci:publish, in every way of writing.
 	next := newChart(t, "mychart", "2.0.0", "b")
 	for _, tok := range []string{"readonly", "ocipush", "ocipull"} {
-		wantOCIError(t, s.do(s.regA.Hostname, http.MethodPost, "/v2/mychart/blobs/uploads/", tok, nil), http.StatusForbidden, "DENIED", "helm:push")
+		wantOCIError(t, s.do(s.regA.Hostname, http.MethodPost, "/v2/mychart/blobs/uploads/", tok, nil), http.StatusForbidden, "DENIED", "helm:publish")
 		if rec := s.chartMuseumUpload(s.regA, tok, next.archive, nil); rec.Code != http.StatusForbidden {
 			t.Errorf("upload as %s = %d", tok, rec.Code)
 		}

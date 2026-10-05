@@ -147,7 +147,7 @@ func TestTombstones_Authz(t *testing.T) {
 	e := newRegistryEnv(t, func(d *Deps) { d.Tombstones = ts })
 	reg := e.mustCreate(t, hostedBody("npm", "internal"))
 
-	// Read like the registry itself: upstreams:read, held by every role but auditor.
+	// Read like the registry itself: registries:read, held by every role but auditor.
 	for role, want := range map[string]int{
 		"admin": http.StatusOK, "member": http.StatusOK, "read_only": http.StatusOK,
 		"security_manager": http.StatusOK, "auditor": http.StatusForbidden,

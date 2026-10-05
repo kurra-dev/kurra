@@ -39,7 +39,7 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
 	rbacStore := rbactest.NewStore()
-	role, err := rbacStore.CreateRole(t.Context(), "t1", "no-helm", "", []string{"upstreams:read"})
+	role, err := rbacStore.CreateRole(t.Context(), "t1", "no-helm", "", []string{"registries:read"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,9 +357,9 @@ func TestRegistryPermission(t *testing.T) {
 		want        string // "" means no permission is needed; deniedWrite means refused
 	}{
 		{registries.Docker, http.MethodGet, "oci:pull"},
-		{registries.Docker, http.MethodPut, "oci:push"},
-		{registries.Helm, http.MethodHead, "helm:read"},
-		{registries.Helm, http.MethodPost, "helm:push"},
+		{registries.Docker, http.MethodPut, "oci:publish"},
+		{registries.Helm, http.MethodHead, "helm:pull"},
+		{registries.Helm, http.MethodPost, "helm:publish"},
 		{registries.NPM, http.MethodGet, "npm:pull"},
 		{registries.NPM, http.MethodPut, "npm:publish"},
 		{registries.PyPI, http.MethodGet, "pypi:pull"},

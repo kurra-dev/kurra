@@ -402,8 +402,8 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	// Custom roles that split registries:admin from registries:hard_delete.
 	rbacStore := rbactest.NewStore()
 	for token, perms := range map[string][]string{
-		"tok-admin-no-purge": {"registries:admin", "upstreams:read"},
-		"tok-purge-only":     {"registries:hard_delete", "upstreams:read"},
+		"tok-admin-no-purge": {"registries:admin", "registries:read"},
+		"tok-purge-only":     {"registries:hard_delete", "registries:read"},
 	} {
 		role, err := rbacStore.CreateRole(t.Context(), "t1", token, "", perms)
 		if err != nil {
@@ -581,8 +581,8 @@ func TestRegistries_Authz(t *testing.T) {
 	e := newRegistryEnv(t)
 	seed := e.mustCreate(t, mirrorBody("seed"))
 
-	// Reads are gated by upstreams:read, held by every role but auditor (as
-	// for listing upstreams); writes need registries:admin, held by admin only.
+	// Reads are gated by registries:read, held by every role but auditor;
+	// writes need registries:admin, held by admin only.
 	for _, role := range []string{"admin", "member", "read_only", "auditor", "security_manager"} {
 		t.Run(role, func(t *testing.T) {
 			tok := "tok-" + role

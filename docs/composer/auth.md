@@ -73,15 +73,14 @@ same credential therefore cannot be pulled through yet.
 
 The admin upload requires all of:
 
-- the `composer_packages:write` RBAC permission (seeded onto the global `admin`
-  and `member` roles; there is no `<eco>:publish` key since there is no client
-  write protocol to mimic), checked inside the handler so that a refused attempt
-  is audited with the registry it named;
+- the `composer:publish` RBAC permission (seeded onto the global `admin` and
+  `member` roles), checked inside the handler so that a refused attempt is
+  audited with the registry it named;
 - `entitlement.FeatureHostedRegistry` on the tenant's organization (403
   `forbidden` otherwise; checked per upload, never on reads);
 - the caller's admin tenant matching `{tenant}` (`SameAdminTenant`), and a
   hosted Composer registry of that tenant in the path.
 
-Setting or clearing the abandoned flag needs only `composer_packages:write`:
+Setting or clearing the abandoned flag needs only `composer:publish`:
 it is not license-gated, so a lapsed organization can still flag a package.
 Reads of a hosted registry go through the same Basic or bearer auth as a mirror.

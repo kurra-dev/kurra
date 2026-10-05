@@ -33,7 +33,7 @@ const ociTokenPath = "/v2/token"
 // and `helm registry login` store per host; an unauthenticated one is
 // answered with the bearer challenge that points at the token endpoint of the
 // same host. Reads of a registry of either kind need the ecosystem's read
-// permission: oci:pull for Docker, helm:read for Helm. A hosted registry is
+// permission: oci:pull for Docker, helm:pull for Helm. A hosted registry is
 // served by deps.OCIHosted (Docker) or deps.HelmHosted (Helm), which check
 // the push permission and the license for writes; a mirror is a pull-through
 // cache of its upstream and refuses every write.
@@ -67,7 +67,7 @@ func ociSameTenant(c *gin.Context) {
 }
 
 // ociReadPermission requires the registry's read permission for a read: oci:pull
-// for a Docker registry, helm:read for a Helm one (oci:pull grants nothing on
+// for a Docker registry, helm:pull for a Helm one (oci:pull grants nothing on
 // Helm). The version probe and the token endpoint need only a valid token, so
 // `docker login` and `helm registry login` work for a token that can push but
 // not pull. Writes are checked by whoever serves them.

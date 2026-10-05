@@ -11,7 +11,7 @@
 #     strict mode refuses an unreserved name until it is reserved; deprecate,
 #     dist-tag add/rm; `npm owner add` is refused and removes nothing
 #   unpublish: a publish-only token gets 403 and the version stays; with
-#     npm:unpublish a pinned lockfile install 404s on a clean cache and an
+#     npm:delete a pinned lockfile install 404s on a clean cache and an
 #     admin restore brings it back
 #   isolation: the same name in two hosted registries is two packages; a
 #     mirror answers 403 for a name a hosted registry ever published, and its
@@ -97,7 +97,7 @@ OVERRIDE_BODY="{\"ecosystem\":\"npm\",\"name\":\"${SHADOW}\"}"
   || fail_setup "shadow override for ${SHADOW}"
 mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=npm&name=${SHADOW}'"
 
-# Tokens: MX_TOKEN (admin, holds npm:unpublish) and a member token that can
+# Tokens: MX_TOKEN (admin, holds npm:delete) and a member token that can
 # publish but not unpublish.
 PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
 PUB_TOKEN="$(printf '%s' "$PUB" | jq -r '.plaintext // empty')"
@@ -261,10 +261,10 @@ mx_check "publish the package used for unpublish (1.0.0)" publish p-unp1 "$UNP" 
 mx_check "publish the package used for unpublish (1.1.0)" publish p-unp2 "$UNP" 1.1.0 "$URL_A"
 mx_check "install 1.0.0 into a project and keep its lockfile" install c-pinned "$URL_A" "${UNP}@1.0.0"
 publish_only_unpublish() { npm_pub "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"; }
-mx_check_fails "unpublish with a publish-only token is refused with the 403 body printed" 'npm:unpublish' publish_only_unpublish
+mx_check_fails "unpublish with a publish-only token is refused with the 403 body printed" 'npm:delete' publish_only_unpublish
 still_installable() { CACHE=still-clean install c-still "$URL_A" "${UNP}@1.0.0" >/dev/null; }
 mx_check "the version is still installable after the refused unpublish" still_installable
-mx_check "unpublish with an npm:unpublish token succeeds" npm_run "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"
+mx_check "unpublish with an npm:delete token succeeds" npm_run "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"
 no_unp_version() { ! npm_run "npm view ${UNP} versions --registry ${URL_A}/" | grep -q '1\.0\.0'; }
 mx_check "the unpublished version is gone from the packument" no_unp_version
 pinned_ci() { CACHE=$1 npm_run "cd c-pinned && rm -rf node_modules && npm ci --registry ${URL_A}/"; }

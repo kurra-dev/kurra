@@ -37,7 +37,7 @@ import (
 type Handler struct {
 	// Ecosystem is the ecosystem of the registries served; docker when empty.
 	Ecosystem string
-	// PushPermission is the permission a write needs; oci:push when empty.
+	// PushPermission is the permission a write needs; oci:publish when empty.
 	PushPermission rbac.Permission
 	// NameOf maps a repository to the name reservations and the ever-hosted
 	// record work on; the repository itself when nil. A Helm chart is named
@@ -137,7 +137,7 @@ func (h *Handler) ecosystem() string {
 
 func (h *Handler) pushPermission() rbac.Permission {
 	if h.PushPermission == "" {
-		return rbac.PermissionOCIPush
+		return rbac.PermissionOCIPublish
 	}
 	return h.PushPermission
 }
