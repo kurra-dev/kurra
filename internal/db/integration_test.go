@@ -22,6 +22,7 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -757,7 +758,7 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 	}{
 		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
 		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish"}, mustNotHave: []string{"bucket:write", "credentials:write", "upstreams:write", "helm_registries:write", "helm_registries:charts:write", "users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
 		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write", "roles:write"}},
 		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write", "roles:read", "roles:write"}},
 	}
@@ -889,6 +890,141 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 	}
 	if len(seeded) != len(constants) {
 		t.Errorf("seeded %d permissions, rbac.AllPermissions() has %d — duplicate constant or duplicate seed row", len(seeded), len(constants))
+	}
+}
+
+// enterpriseOnlyPermissions are keys seeded by enterprise migrations that sit
+// outside the Go catalog; they appear in the admin bundle only when those
+// migrations ran against the test database.
+var enterpriseOnlyPermissions = map[string]bool{
+	"billing:read":  true,
+	"billing:write": true,
+}
+
+// systemRolePermissions returns the seeded permission keys of a system role.
+func systemRolePermissions(ctx context.Context, t *testing.T, store rbac.Store, role string) map[string]struct{} {
+	t.Helper()
+	r, err := store.GetSystemRoleByName(ctx, role)
+	if err != nil {
+		t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
+	}
+	perms, err := store.PermissionsForRole(ctx, r.ID)
+	if err != nil {
+		t.Fatalf("PermissionsForRole(%s): %v", role, err)
+	}
+	return perms
+}
+
+// The seeded admin role must hold every key of the Go catalog, and nothing
+// else beyond the known enterprise-only keys.
+func TestRBACAdminHoldsFullCatalog(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	admin := systemRolePermissions(ctx, t, rbacpg.New(database), "admin")
+	catalog := map[string]bool{}
+	for _, p := range rbac.AllPermissions() {
+		catalog[string(p)] = true
+		if _, ok := admin[string(p)]; !ok {
+			t.Errorf("seeded admin role lacks catalog permission %q", p)
+		}
+	}
+	for k := range admin {
+		if !catalog[k] && !enterpriseOnlyPermissions[k] {
+			t.Errorf("seeded admin role holds %q, which is neither in the Go catalog nor a known enterprise-only key", k)
+		}
+	}
+}
+
+// member is the publisher/CI role: it holds no configuration writes, while
+// admin keeps them.
+func TestRBACMemberHoldsNoConfigurationWrites(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := rbacpg.New(database)
+	member := systemRolePermissions(ctx, t, store, "member")
+	admin := systemRolePermissions(ctx, t, store, "admin")
+	for _, key := range []string{
+		"bucket:write", "credentials:write", "upstreams:write",
+		"helm_registries:write", "helm_registries:charts:write",
+	} {
+		if _, ok := member[key]; ok {
+			t.Errorf("member holds %q", key)
+		}
+		if _, ok := admin[key]; !ok {
+			t.Errorf("admin lacks %q", key)
+		}
+	}
+	for _, key := range []string{"oci:push", "npm:publish", "artifacts:read"} {
+		if _, ok := member[key]; !ok {
+			t.Errorf("member lacks %q", key)
+		}
+	}
+}
+
+// The in-memory test fixture must grant each system role exactly what the
+// migrations seed, so tests wired to it enforce what production does.
+func TestRBACFixtureBundlesMatchSeededRoles(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	seeded := rbacpg.New(database)
+	fixture := rbactest.NewStore()
+	for _, role := range []tenancy.Role{
+		tenancy.RoleAdmin, tenancy.RoleReadOnly, tenancy.RoleMember,
+		tenancy.RoleAuditor, tenancy.RoleSecurityManager,
+	} {
+		t.Run(string(role), func(t *testing.T) {
+			want := systemRolePermissions(ctx, t, seeded, string(role))
+			got := systemRolePermissions(ctx, t, fixture, string(role))
+			for k := range want {
+				if _, ok := got[k]; !ok && !enterpriseOnlyPermissions[k] {
+					t.Errorf("%s: seeded in Postgres but missing from the rbactest fixture: %q", role, k)
+				}
+			}
+			for k := range got {
+				if _, ok := want[k]; !ok {
+					t.Errorf("%s: in the rbactest fixture but not seeded in Postgres: %q", role, k)
+				}
+			}
+		})
 	}
 }
 

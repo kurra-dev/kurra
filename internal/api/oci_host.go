@@ -79,7 +79,7 @@ func ociReadPermission(c *gin.Context) {
 	if !isReadMethod(c.Request.Method) {
 		return
 	}
-	perm := RegistryPermission(RegistryFrom(c).Ecosystem, c.Request.Method)
+	perm, _ := RegistryPermission(RegistryFrom(c).Ecosystem, c.Request.Method)
 	if perm != "" && !HasPermission(PrincipalFrom(c), perm) {
 		ociError(c, http.StatusForbidden, "DENIED", "insufficient permission: this token lacks the "+string(perm)+" permission")
 	}

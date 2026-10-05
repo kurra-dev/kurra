@@ -38,12 +38,16 @@ import (
 // @Failure		422			{string}	string	"the version was removed already"
 // @Router			/rubygems/{slug}/api/v1/gems/yank [delete]
 func (e *Handler) HandleYank(c *gin.Context) {
-	params := requestParams(c)
-	name, version, platform := params.Get("gem_name"), params.Get("version"), params.Get("platform")
-	w := e.newWrite(c, opYank, name, version)
+	// The permission comes first: a token that may not yank has its body
+	// left unread. A refusal names only what the query carries.
+	query := c.Request.URL.Query()
+	w := e.newWrite(c, opYank, query.Get("gem_name"), query.Get("version"))
 	if !w.requirePublishPermission() {
 		return
 	}
+	params := requestParams(c)
+	name, version, platform := params.Get("gem_name"), params.Get("version"), params.Get("platform")
+	w.name, w.version = name, version
 	if name == "" || version == "" {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "gem_name and version are required")
 		return

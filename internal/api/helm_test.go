@@ -288,6 +288,38 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	}
 }
 
+// A write to a classic mirror is checked for helm:push before it is refused
+// as unsupported, so a token without it cannot tell a mirror from a hosted
+// registry.
+func TestHelmRoutes_MirrorWriteChecksPushBeforeRefusing(t *testing.T) {
+	mirror := registries.Registry{ID: "88888888-8888-4888-8888-888888888888", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+		Slug: "classic", Addressing: registries.AddressingPath, UpstreamURL: "https://charts.example.com", State: registries.StateActive}
+	for _, tc := range []struct {
+		name  string
+		perms []rbac.Permission
+		want  int
+	}{
+		{"without helm:push", []rbac.Permission{rbac.PermissionHelmRead}, http.StatusForbidden},
+		{"with helm:push", []rbac.Permission{rbac.PermissionHelmRead, rbac.PermissionHelmPush}, http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, _, _ := newOCITestDeps(t)
+			deps = withPermissions(t, deps, tc.perms...)
+			deps.RegistryResolver = helmResolver(mirror)
+			deps.HelmHosted = &fakeHelmHosted{}
+			router := NewRouter(deps)
+			for _, req := range []struct{ method, path string }{
+				{http.MethodPost, "/helm/classic/api/charts"},
+				{http.MethodDelete, "/helm/classic/api/charts/nginx/1.0.0"},
+			} {
+				if rec := helmDo(router, req.method, req.path, true); rec.Code != tc.want {
+					t.Errorf("%s %s = %d, want %d", req.method, req.path, rec.Code, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestHelmRoutes_MethodsTheyDoNotHaveAreRefused(t *testing.T) {
 	router, _ := helmRouteDeps(t)
 	for _, tc := range []struct{ method, path, allow string }{

@@ -353,13 +353,13 @@ func TestUpstreamCredentials_Authz(t *testing.T) {
 	c := e.mustCreate(t, "seed")
 
 	// credentials:read is held by admin, member, read_only, security_manager;
-	// credentials:write by admin and member only. auditor holds neither.
+	// credentials:write by admin only. auditor holds neither.
 	cases := []struct {
 		role                string
 		wantRead, wantWrite bool
 	}{
 		{"admin", true, true},
-		{"member", true, true},
+		{"member", true, false},
 		{"read_only", true, false},
 		{"security_manager", true, false},
 		{"auditor", false, false},
@@ -398,6 +398,19 @@ func TestUpstreamCredentials_Authz(t *testing.T) {
 	}
 	if _, err := e.store.Get(t.Context(), "t1", c.ID); err != nil {
 		t.Errorf("seed credential should survive forbidden deletes: %v", err)
+	}
+}
+
+// A publisher's role must not create credentials; an admin may.
+func TestUpstreamCredentials_CreateDeniedToMemberAllowedToAdmin(t *testing.T) {
+	e := newUpstreamCredEnv(t)
+	body := map[string]any{"name": "ci", "scheme": "bearer", "secret": testSecret}
+
+	if rec := e.do(http.MethodPost, credsPath, "tok-member", body); rec.Code != http.StatusForbidden {
+		t.Errorf("member create: status %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(http.MethodPost, credsPath, "tok-admin", body); rec.Code != http.StatusCreated {
+		t.Errorf("admin create: status %d, want 201 (%s)", rec.Code, rec.Body.String())
 	}
 }
 

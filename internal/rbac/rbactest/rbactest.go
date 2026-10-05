@@ -64,7 +64,7 @@ var catalog = map[string][]rbac.Permission{
 	},
 
 	// member: read_only's set (minus governance:read, same exclusion),
-	// plus ecosystem push/publish and ordinary operational write actions.
+	// plus ecosystem push/publish; no configuration writes.
 	"member": {
 		rbac.PermissionUsersRead,
 		rbac.PermissionTokensRead,
@@ -89,10 +89,6 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionCargoPublish,
 		rbac.PermissionPyPIPublish,
 		rbac.PermissionRubyGemsPublish,
-		rbac.PermissionUpstreamsWrite,
-		rbac.PermissionCredentialsWrite,
-		rbac.PermissionBucketWrite,
-		rbac.PermissionHelmRegistriesChartsWrite,
 		rbac.PermissionGoModulesWrite,
 		rbac.PermissionTerraformModulesWrite,
 		rbac.PermissionComposerPackagesWrite,
@@ -134,6 +130,9 @@ var catalog = map[string][]rbac.Permission{
 		// workload_identity:read — same decision-14 carve-out, see
 		// 20260928190000_workload_identity_permission.
 		rbac.PermissionWorkloadIdentityRead,
+		// provenance:read — granted broadly, see
+		// 20260920050000_slsa_provenance_permission.
+		rbac.PermissionProvenanceRead,
 		rbac.PermissionOCIPull,
 		rbac.PermissionHelmRead,
 	},
