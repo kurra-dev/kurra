@@ -670,7 +670,11 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()
-	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMUnpublish)})
+	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMUnpublish), string(rbac.PermissionNPMPull)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishOnly, err := rbacStore.CreateRole(t.Context(), "t1", "publish-only", "", []string{string(rbac.PermissionNPMPublish)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,9 +693,11 @@ func newNpmEnv(t *testing.T) *npmEnv {
 			others: map[string]auth.Principal{
 				// An administrator holds every permission, npm:unpublish included.
 				tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				// A token with npm:unpublish and nothing else.
+				// A token with npm:unpublish and the pull permission to see what it removes.
 				tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
-				tokenReadOnly:  {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+				// A token that may publish but not pull.
+				tokenNoPull:   {TenantID: "t1", UserID: "user-publisher", Role: tenancy.Role(publishOnly.Name), RoleID: publishOnly.ID},
+				tokenReadOnly: {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
 			},
 		},
 		PermissionResolver:   api.NewPermissionResolver(rbacStore, nil),
@@ -714,6 +720,7 @@ const (
 	tokenAdmin     = "cg_admin"
 	tokenUnpublish = "cg_unpublish"
 	tokenReadOnly  = "cg_read"
+	tokenNoPull    = "cg_nopull"
 )
 
 // recordingAudit is the audit sink of the hosted governance seam.

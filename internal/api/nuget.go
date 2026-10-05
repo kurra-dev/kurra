@@ -55,7 +55,7 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 	// hosted-registry license is checked per push there too.
 	g := engine.Group("/nuget/:slug",
 		withNugetAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText, WithHandlerPermissions()),
+		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The documents are read-only: any write method on them is a 405 that
 	// names what is allowed, and is audited on a hosted registry.

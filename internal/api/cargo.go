@@ -86,7 +86,7 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 	// is checked per publish there too.
 	cargo := engine.Group("/cargo/:slug",
 		withCargoAuth(deps.Tokens, deps.PermissionResolver, deps.BaseURL),
-		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo, WithHandlerPermissions()),
+		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The registry root itself is a route too, so a request for a path of the
 	// earlier unprefixed scheme (/cargo/config.json) is answered by the slug

@@ -248,6 +248,16 @@ func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
 	}
 }
 
+// A new ecosystem must come with a pull permission, or its reads would need
+// nothing beyond a valid token and no token could be limited from them.
+func TestEveryEcosystemHasAPullPermission(t *testing.T) {
+	for _, eco := range registries.Ecosystems {
+		if RegistryPermission(eco, http.MethodGet) == "" {
+			t.Errorf("ecosystem %q has no pull permission", eco)
+		}
+	}
+}
+
 func TestRegistryPermission(t *testing.T) {
 	cases := []struct {
 		eco, method string
@@ -257,9 +267,20 @@ func TestRegistryPermission(t *testing.T) {
 		{registries.Docker, http.MethodPut, "oci:push"},
 		{registries.Helm, http.MethodHead, "helm:read"},
 		{registries.Helm, http.MethodPost, "helm:push"},
-		{registries.NPM, http.MethodGet, ""},
+		{registries.NPM, http.MethodGet, "npm:pull"},
 		{registries.NPM, http.MethodPut, "npm:publish"},
+		{registries.PyPI, http.MethodGet, "pypi:pull"},
+		{registries.Maven, http.MethodHead, "maven:pull"},
+		{registries.NuGet, http.MethodGet, "nuget:pull"},
+		{registries.Go, http.MethodGet, "go:pull"},
+		{registries.Cargo, http.MethodGet, "cargo:pull"},
+		{registries.RubyGems, http.MethodGet, "rubygems:pull"},
+		{registries.Composer, http.MethodGet, "composer:pull"},
+		{registries.Terraform, http.MethodGet, "terraform:pull"},
+		{registries.Apt, http.MethodGet, "apt:pull"},
 		{registries.Apt, http.MethodPut, ""},
+		{registries.RPM, http.MethodGet, "rpm:pull"},
+		{registries.Apk, http.MethodGet, "apk:pull"},
 	}
 	for _, tc := range cases {
 		if got := string(RegistryPermission(tc.eco, tc.method)); got != tc.want {

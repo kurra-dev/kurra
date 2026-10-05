@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,6 +50,11 @@ func (f *expiringTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID
 	return tok, err
 }
 
+func (f *expiringTokenStore) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
+	f.expiresAt = expiresAt
+	return f.fakeMyTokenStore.CreateScopedToken(ctx, tenantID, name, role, createdBy, expiresAt, scope)
+}
+
 func lifetimeDeps(tokens auth.TokenStore, tenantSettings, orgSettings map[string]any) Deps {
 	return Deps{
 		Tokens:  tokens,
@@ -57,22 +63,88 @@ func lifetimeDeps(tokens auth.TokenStore, tenantSettings, orgSettings map[string
 	}
 }
 
-func TestIssueUserToken_NoPolicy_NeverExpires(t *testing.T) {
+func TestIssueUserToken_NoPolicy_DefaultsTo90Days(t *testing.T) {
 	store := &expiringTokenStore{}
-	tok, err := issueUserToken(context.Background(), lifetimeDeps(store, nil, nil), "t1", "n", tenancy.RoleMember, "u1")
+	before := time.Now()
+	tok, err := issueUserToken(context.Background(), lifetimeDeps(store, nil, nil), "t1", "n", tenancy.RoleMember, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tok.ExpiresAt != nil || store.expiresAt != nil {
-		t.Fatal("no policy must mint a non-expiring token")
+	if tok.ExpiresAt == nil {
+		t.Fatal("with no ceiling a token must still default to expiring")
 	}
+	want := before.Add(90 * 24 * time.Hour)
+	if d := tok.ExpiresAt.Sub(want); d < 0 || d > time.Minute {
+		t.Fatalf("expires_at off by %v from 90 days", d)
+	}
+}
+
+func TestIssueUserToken_CeilingAboveDefaultKeepsTheDefault(t *testing.T) {
+	store := &expiringTokenStore{}
+	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 365.0})
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := days(time.Until(*tok.ExpiresAt).Round(time.Hour)); got != 90 {
+		t.Fatalf("expiry in %d days, want 90: a higher ceiling must not raise the default", got)
+	}
+}
+
+func TestIssueUserTokenWithLifetime(t *testing.T) {
+	issue := func(life tokenLifetime, tenantSettings, orgSettings map[string]any) (auth.Token, error) {
+		return issueUserTokenWithLifetime(context.Background(), lifetimeDeps(&expiringTokenStore{}, tenantSettings, orgSettings),
+			"t1", "n", tenancy.RoleMember, "u1", life, nil)
+	}
+	ceiling := map[string]any{tenancy.TokenMaxLifetimeDaysKey: 365.0}
+
+	t.Run("longer than the default, up to the ceiling", func(t *testing.T) {
+		tok, err := issue(tokenLifetime{Days: 200}, nil, ceiling)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := days(time.Until(*tok.ExpiresAt).Round(time.Hour)); got != 200 {
+			t.Fatalf("expiry in %d days, want 200", got)
+		}
+	})
+	t.Run("above the ceiling", func(t *testing.T) {
+		if _, err := issue(tokenLifetime{Days: 366}, nil, ceiling); !errors.As(err, &errTokenLifetimeAboveCeiling{}) {
+			t.Fatalf("err = %v, want errTokenLifetimeAboveCeiling", err)
+		}
+	})
+	t.Run("no ceiling allows any number of days", func(t *testing.T) {
+		tok, err := issue(tokenLifetime{Days: 3650}, nil, nil)
+		if err != nil || tok.ExpiresAt == nil {
+			t.Fatalf("err = %v, token = %+v", err, tok)
+		}
+	})
+	t.Run("never expires, with no ceiling", func(t *testing.T) {
+		tok, err := issue(tokenLifetime{Never: true}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tok.ExpiresAt != nil {
+			t.Fatalf("expires_at = %v, want none", tok.ExpiresAt)
+		}
+	})
+	t.Run("never expires is refused under any ceiling", func(t *testing.T) {
+		store := &expiringTokenStore{}
+		deps := lifetimeDeps(store, nil, ceiling)
+		_, err := issueUserTokenWithLifetime(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", tokenLifetime{Never: true}, nil)
+		if !errors.As(err, &errTokenNeverAboveCeiling{}) {
+			t.Fatalf("err = %v, want errTokenNeverAboveCeiling", err)
+		}
+		if len(store.tokens) != 0 {
+			t.Fatal("a token was minted")
+		}
+	})
 }
 
 func TestIssueUserToken_OrgPolicy_SetsExpiry(t *testing.T) {
 	store := &expiringTokenStore{}
 	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
 	before := time.Now()
-	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1")
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +162,7 @@ func TestIssueUserToken_TenantLowerThanOrg(t *testing.T) {
 	deps := lifetimeDeps(store,
 		map[string]any{tenancy.TokenMaxLifetimeDaysKey: 7.0},
 		map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
-	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1")
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +174,7 @@ func TestIssueUserToken_TenantLowerThanOrg(t *testing.T) {
 func TestIssueUserToken_PolicyButStoreCannotExpire_FailsClosed(t *testing.T) {
 	store := &plainTokenStore{}
 	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
-	if _, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1"); err == nil {
+	if _, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil); err == nil {
 		t.Fatal("must not mint a non-expiring token under a policy")
 	}
 	if len(store.tokens) != 0 {
@@ -147,9 +219,13 @@ func postMyToken(t *testing.T, deps Deps, body map[string]any) *httptest.Respons
 	t.Helper()
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
+	if _, ok := body["permissions"]; !ok {
+		body["permissions"] = []string{"oci:pull"}
+	}
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(body))
 	c.Request.Header.Set("Content-Type", "application/json")
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember,
+		Permissions: map[string]struct{}{"oci:pull": {}}})
 	createMyTokenHandler(deps)(c)
 	return rec
 }
@@ -232,11 +308,44 @@ func TestCreateMyToken_ExpiresInDays(t *testing.T) {
 		})
 	}
 
-	t.Run("no policy: omitted never expires", func(t *testing.T) {
+	t.Run("no policy: omitted lives 90 days", func(t *testing.T) {
 		store := &expiringTokenStore{}
 		rec := postMyToken(t, lifetimeDeps(store, nil, nil), map[string]any{"name": "n"})
-		if rec.Code != http.StatusCreated || store.expiresAt != nil {
+		if rec.Code != http.StatusCreated || store.expiresAt == nil {
 			t.Fatalf("status=%d expiresAt=%v", rec.Code, store.expiresAt)
+		}
+		if got := days(time.Until(*store.expiresAt).Round(time.Hour)); got != 90 {
+			t.Fatalf("expiry in %d days, want 90", got)
+		}
+	})
+
+	t.Run("no policy: never_expires is honoured", func(t *testing.T) {
+		store := &expiringTokenStore{}
+		rec := postMyToken(t, lifetimeDeps(store, nil, nil), map[string]any{"name": "n", "never_expires": true})
+		if rec.Code != http.StatusCreated || store.expiresAt != nil {
+			t.Fatalf("status=%d expiresAt=%v body=%s", rec.Code, store.expiresAt, rec.Body.String())
+		}
+	})
+
+	t.Run("a ceiling: never_expires is a 422 naming the field", func(t *testing.T) {
+		store := &expiringTokenStore{}
+		rec := postMyToken(t, lifetimeDeps(store, policy, nil), map[string]any{"name": "n", "never_expires": true})
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if details := decodeErr(t, rec).Error.Details; len(details) != 1 || details[0].Field != "never_expires" {
+			t.Fatalf("details = %+v", details)
+		}
+		if len(store.tokens) != 0 {
+			t.Fatal("token minted despite rejection")
+		}
+	})
+
+	t.Run("never_expires cannot be combined with expires_in_days", func(t *testing.T) {
+		store := &expiringTokenStore{}
+		rec := postMyToken(t, lifetimeDeps(store, nil, nil), map[string]any{"name": "n", "never_expires": true, "expires_in_days": 7})
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
 
@@ -270,11 +379,18 @@ func TestMeHandler_TokenLifetime(t *testing.T) {
 		return got
 	}
 
-	if got := get(nil, nil); got.TokenLifetime != nil {
-		t.Fatalf("token_lifetime = %+v, want omitted", got.TokenLifetime)
+	// No ceiling: the 90-day default, and no maximum.
+	if got := get(nil, nil); got.TokenLifetime == nil || got.TokenLifetime.DefaultDays != 90 || got.TokenLifetime.MaxDays != nil {
+		t.Fatalf("token_lifetime = %+v, want default 90 and no max", got.TokenLifetime)
 	}
+	// A ceiling below 90 is the default too.
 	got := get(map[string]any{tenancy.TokenMaxLifetimeDaysKey: float64(30)}, map[string]any{tenancy.TokenMaxLifetimeDaysKey: float64(14)})
-	if got.TokenLifetime == nil || got.TokenLifetime.DefaultDays != 14 || got.TokenLifetime.MaxDays != 14 {
+	if got.TokenLifetime == nil || got.TokenLifetime.DefaultDays != 14 || got.TokenLifetime.MaxDays == nil || *got.TokenLifetime.MaxDays != 14 {
 		t.Fatalf("token_lifetime = %+v, want 14/14", got.TokenLifetime)
+	}
+	// A ceiling above 90 leaves the default at 90.
+	got = get(nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: float64(365)})
+	if got.TokenLifetime == nil || got.TokenLifetime.DefaultDays != 90 || got.TokenLifetime.MaxDays == nil || *got.TokenLifetime.MaxDays != 365 {
+		t.Fatalf("token_lifetime = %+v, want default 90, max 365", got.TokenLifetime)
 	}
 }

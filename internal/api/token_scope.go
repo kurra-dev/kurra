@@ -1,0 +1,150 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+const escalationTokenMessage = "you cannot grant a token permissions you do not hold yourself"
+
+// tokenScopeFromRequest validates what a token is requested with and returns
+// its scope. It writes the response and reports false when:
+//   - no permission is requested, or one the caller does not hold: a token
+//     may only carry what its creator can do, whether the creator is a
+//     session or another token;
+//   - a registry does not exist in the tenant, or is outside the caller's own
+//     registries;
+//   - registries are chosen but a permission is not tied to one registry.
+//
+// No registry_ids means every registry of the tenant, as it always has, unless
+// the caller is itself limited to chosen registries: all would widen that, so
+// the new token inherits the caller's registries instead.
+func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requestedPermissions, requestedRegistries []string) (auth.TokenScope, bool) {
+	keys, ok := grantablePermissions(c, requestedPermissions)
+	if !ok {
+		return auth.TokenScope{}, false
+	}
+	principal := PrincipalFrom(c)
+
+	ids := dedupeSorted(requestedRegistries)
+	callerLimited := principal.RegistryScope == auth.RegistryScopeSelected
+	if len(ids) == 0 && callerLimited {
+		for id := range principal.RegistryIDs {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+	}
+	if len(ids) == 0 {
+		return auth.TokenScope{Permissions: keys, RegistryScope: auth.RegistryScopeAll}, true
+	}
+
+	for _, id := range ids {
+		if _, err := uuid.Parse(id); err != nil {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "registry_ids must be registry ids",
+				FieldError{Field: "registry_ids", Message: id + " is not a registry id"})
+			return auth.TokenScope{}, false
+		}
+		if callerLimited && !mayUseRegistry(principal, id) {
+			WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
+				FieldError{Field: "registry_ids", Message: id})
+			return auth.TokenScope{}, false
+		}
+		if deps.Registries == nil {
+			WriteInternalError(c, errors.New("no registry store"), "token registries")
+			return auth.TokenScope{}, false
+		}
+		if _, err := deps.Registries.Get(c.Request.Context(), tenantID, id); err != nil {
+			if errors.Is(err, registries.ErrNotFound) {
+				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "registry not found",
+					FieldError{Field: "registry_ids", Message: id + " was not found in this tenant"})
+				return auth.TokenScope{}, false
+			}
+			WriteInternalError(c, err, "token registries")
+			return auth.TokenScope{}, false
+		}
+	}
+
+	var tenantWide []FieldError
+	for _, k := range keys {
+		if !rbac.IsRegistryScoped(k) {
+			tenantWide = append(tenantWide, FieldError{Field: "permissions", Message: k + " is not tied to a registry; choose no registries to use it"})
+		}
+	}
+	if len(tenantWide) > 0 {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "a token limited to registries can only hold registry permissions", tenantWide...)
+		return auth.TokenScope{}, false
+	}
+	return auth.TokenScope{Permissions: keys, RegistryScope: auth.RegistryScopeSelected, RegistryIDs: ids}, true
+}
+
+// refuseTokenMinting stops a token from creating tokens unless it was given
+// tokens:write. A session user may always mint their own personal tokens, so
+// the rule only covers bearer callers: without it a narrowly scoped token,
+// such as a CI pull token, could mint a longer-lived copy of itself that
+// survives the original's revocation.
+func refuseTokenMinting(c *gin.Context) bool {
+	principal := PrincipalFrom(c)
+	if principal.TokenID == "" || HasPermission(principal, rbac.PermissionTokensWrite) {
+		return false
+	}
+	WriteError(c, http.StatusForbidden, CodeForbidden, "this token cannot create tokens")
+	return true
+}
+
+// grantablePermissions returns requested as a sorted, deduplicated list, or
+// writes the response and reports false when it is empty or names a permission
+// the caller does not hold.
+func grantablePermissions(c *gin.Context, requested []string) ([]string, bool) {
+	keys := dedupeSorted(requested)
+	if len(keys) == 0 {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "at least one permission is required",
+			FieldError{Field: "permissions", Message: "at least one permission is required"})
+		return nil, false
+	}
+	principal := PrincipalFrom(c)
+	var above []FieldError
+	for _, k := range keys {
+		if _, ok := principal.Permissions[k]; !ok {
+			above = append(above, FieldError{Field: "permissions", Message: k})
+		}
+	}
+	if len(above) > 0 {
+		WriteError(c, http.StatusForbidden, CodePermissionEscalation, escalationTokenMessage, above...)
+		return nil, false
+	}
+	return keys, true
+}
+
+// registriesForAudit renders a scope's registries for an audit detail.
+func registriesForAudit(scope auth.TokenScope) string {
+	if scope.RegistryScope != auth.RegistryScopeSelected {
+		return "all"
+	}
+	return strings.Join(scope.RegistryIDs, ",")
+}
+
+func dedupeSorted(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, k := range in {
+		if k == "" {
+			continue
+		}
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

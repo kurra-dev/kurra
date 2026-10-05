@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -34,15 +35,41 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 }
 
 func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	return s.createToken(ctx, tenantID, name, role, createdBy, nil)
+	return s.createToken(ctx, tenantID, name, role, createdBy, nil, nil)
 }
 
 // CreateTokenWithExpiry implements auth.TokenExpirer.
 func (s *Store) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (auth.Token, error) {
-	return s.createToken(ctx, tenantID, name, role, createdBy, &expiresAt)
+	return s.createToken(ctx, tenantID, name, role, createdBy, &expiresAt, nil)
 }
 
-func (s *Store) createToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time) (auth.Token, error) {
+// CreateScopedToken implements auth.ScopedTokenCreator.
+func (s *Store) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
+	return s.createToken(ctx, tenantID, name, role, createdBy, expiresAt, &scope)
+}
+
+// validateScope checks scope's shape. No registries under "all" and at least
+// one under "selected" are the only valid combinations: choosing none is how
+// a caller asks for "all", so the store never holds an empty selection.
+func validateScope(scope auth.TokenScope) error {
+	switch scope.RegistryScope {
+	case auth.RegistryScopeAll:
+		if len(scope.RegistryIDs) > 0 {
+			return errors.New("auth: registry_ids must be empty when registry_scope is \"all\"")
+		}
+	case auth.RegistryScopeSelected:
+		if len(scope.RegistryIDs) == 0 {
+			return errors.New("auth: registry_scope \"selected\" needs at least one registry")
+		}
+	default:
+		return fmt.Errorf("auth: unknown registry_scope %q", scope.RegistryScope)
+	}
+	return nil
+}
+
+// createToken mints a token; a nil scope snapshots the role's current
+// permissions and reaches every registry.
+func (s *Store) createToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope *auth.TokenScope) (auth.Token, error) {
 	plaintext, hash, err := auth.GenerateToken()
 	if err != nil {
 		return auth.Token{}, err
@@ -54,15 +81,51 @@ func (s *Store) createToken(ctx context.Context, tenantID, name string, role ten
 	}
 	roleID := resolved.ID
 
-	row := &apiToken{
-		TenantID:  tenantID,
-		Name:      name,
-		TokenHash: hash,
-		RoleID:    roleID,
-		CreatedBy: strPtr(createdBy),
-		ExpiresAt: expiresAt,
+	if scope == nil {
+		perms, err := s.rbac.PermissionsForRole(ctx, roleID)
+		if err != nil {
+			return auth.Token{}, fmt.Errorf("resolve permissions for role %q: %w", role, err)
+		}
+		scope = &auth.TokenScope{Permissions: sortedKeys(perms), RegistryScope: auth.RegistryScopeAll}
 	}
-	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+	if err := validateScope(*scope); err != nil {
+		return auth.Token{}, err
+	}
+
+	row := &apiToken{
+		TenantID:      tenantID,
+		Name:          name,
+		TokenHash:     hash,
+		RoleID:        roleID,
+		CreatedBy:     strPtr(createdBy),
+		ExpiresAt:     expiresAt,
+		RegistryScope: string(scope.RegistryScope),
+	}
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+			return err
+		}
+		if len(scope.Permissions) > 0 {
+			perms := make([]apiTokenPermission, len(scope.Permissions))
+			for i, key := range scope.Permissions {
+				perms[i] = apiTokenPermission{TokenID: row.ID, PermissionKey: key}
+			}
+			if _, err := tx.NewInsert().Model(&perms).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		if len(scope.RegistryIDs) > 0 {
+			regs := make([]apiTokenRegistry, len(scope.RegistryIDs))
+			for i, id := range scope.RegistryIDs {
+				regs[i] = apiTokenRegistry{TokenID: row.ID, TenantID: tenantID, RegistryID: id}
+			}
+			if _, err := tx.NewInsert().Model(&regs).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return auth.Token{}, err
 	}
 
@@ -75,7 +138,63 @@ func (s *Store) createToken(ctx context.Context, tenantID, name string, role ten
 		CreatedAt: row.CreatedAt,
 		ExpiresAt: row.ExpiresAt,
 		CreatedBy: createdBy,
+		Scope:     normalizedScope(*scope),
 	}, nil
+}
+
+// normalizedScope returns scope with sorted, non-nil lists so JSON never
+// renders null and responses are stable.
+func normalizedScope(scope auth.TokenScope) auth.TokenScope {
+	perms := append([]string{}, scope.Permissions...)
+	ids := append([]string{}, scope.RegistryIDs...)
+	sort.Strings(perms)
+	sort.Strings(ids)
+	return auth.TokenScope{Permissions: perms, RegistryScope: scope.RegistryScope, RegistryIDs: ids}
+}
+
+func sortedKeys(set map[string]struct{}) []string {
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// loadScopes returns each token's scope, keyed by token id.
+func (s *Store) loadScopes(ctx context.Context, rows []apiToken) (map[string]auth.TokenScope, error) {
+	scopes := make(map[string]auth.TokenScope, len(rows))
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+		scopes[r.ID] = auth.TokenScope{RegistryScope: auth.RegistryScope(r.RegistryScope)}
+	}
+	if len(ids) == 0 {
+		return scopes, nil
+	}
+
+	var perms []apiTokenPermission
+	if err := s.db.NewSelect().Model(&perms).Where("token_id = ANY(?)", pgdialect.Array(ids)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	var regs []apiTokenRegistry
+	if err := s.db.NewSelect().Model(&regs).Where("token_id = ANY(?)", pgdialect.Array(ids)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	for _, p := range perms {
+		sc := scopes[p.TokenID]
+		sc.Permissions = append(sc.Permissions, p.PermissionKey)
+		scopes[p.TokenID] = sc
+	}
+	for _, r := range regs {
+		sc := scopes[r.TokenID]
+		sc.RegistryIDs = append(sc.RegistryIDs, r.RegistryID)
+		scopes[r.TokenID] = sc
+	}
+	for id, sc := range scopes {
+		scopes[id] = normalizedScope(sc)
+	}
+	return scopes, nil
 }
 
 // roleNameByID resolves roleID's name in the roles table — the display
@@ -137,6 +256,37 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		return auth.Principal{}, err
 	}
 
+	// The owner's live membership is the ceiling for the token's own
+	// subset. An owner who has left the tenant takes their tokens with
+	// them. A token with no owner is bounded by its own role.
+	ownerRoleID := row.RoleID
+	if row.CreatedBy != nil {
+		err = s.db.NewSelect().Table("memberships").
+			Column("role_id").
+			Where("user_id = ? AND tenant_id = ?", *row.CreatedBy, row.TenantID).
+			Scan(ctx, &ownerRoleID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return auth.Principal{}, auth.ErrInvalidToken
+		}
+		if err != nil {
+			return auth.Principal{}, err
+		}
+	}
+
+	scopes, err := s.loadScopes(ctx, []apiToken{*row})
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	scope := scopes[row.ID]
+	tokenPerms := make(map[string]struct{}, len(scope.Permissions))
+	for _, p := range scope.Permissions {
+		tokenPerms[p] = struct{}{}
+	}
+	registryIDs := make(map[string]struct{}, len(scope.RegistryIDs))
+	for _, id := range scope.RegistryIDs {
+		registryIDs[id] = struct{}{}
+	}
+
 	// Best-effort; a failure here shouldn't fail a request that already
 	// authenticated successfully.
 	_, _ = s.db.NewUpdate().Model((*apiToken)(nil)).
@@ -145,12 +295,16 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		Exec(ctx)
 
 	return auth.Principal{
-		TenantID:       row.TenantID,
-		OrganizationID: organizationID,
-		UserID:         strVal(row.CreatedBy),
-		Role:           roleName,
-		RoleID:         row.RoleID,
-		TokenID:        row.ID,
+		TenantID:         row.TenantID,
+		OrganizationID:   organizationID,
+		UserID:           strVal(row.CreatedBy),
+		Role:             roleName,
+		RoleID:           row.RoleID,
+		TokenID:          row.ID,
+		OwnerRoleID:      ownerRoleID,
+		TokenPermissions: tokenPerms,
+		RegistryScope:    scope.RegistryScope,
+		RegistryIDs:      registryIDs,
 	}, nil
 }
 
@@ -192,6 +346,10 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 	// roleNameByID's doc. Cached per role_id: a tenant's tokens mostly
 	// share one of the five system roles, so this avoids re-querying
 	// roles once per token.
+	scopes, err := s.loadScopes(ctx, rows)
+	if err != nil {
+		return auth.TokenPage{}, err
+	}
 	roleNames := make(map[string]tenancy.Role, len(rows))
 	page := auth.TokenPage{Records: make([]auth.Token, len(rows)), HasMore: hasMore}
 	for i, row := range rows {
@@ -213,6 +371,7 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 			LastUsedAt: row.LastUsedAt,
 			ExpiresAt:  row.ExpiresAt,
 			CreatedBy:  strVal(row.CreatedBy),
+			Scope:      scopes[row.ID],
 		}
 	}
 	if hasMore {

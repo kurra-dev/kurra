@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -81,6 +82,18 @@ type createTokenRequest struct {
 	// multi-admin tenant can issue an accountable token to a named
 	// person rather than a shared one.
 	UserID string `json:"user_id,omitempty"`
+	// Permissions are the permission keys the token holds: at least one,
+	// and none the caller does not hold itself. Effective access is these
+	// intersected with the token owner's live permissions.
+	Permissions []string `json:"permissions"`
+	// RegistryIDs limits the token to these registries of the tenant, which
+	// then may only be given registry permissions. Empty means every
+	// registry of the tenant, including ones created later.
+	RegistryIDs []string `json:"registry_ids,omitempty"`
+	// ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted
+	// means 90 days, or the maximum token lifetime when that is shorter.
+	ExpiresInDays *float64 `json:"expires_in_days,omitempty"`
+	NeverExpires  bool     `json:"never_expires,omitempty"`
 } //@name CreateTokenRequest
 
 type createTenantUserRequest struct {
@@ -96,14 +109,21 @@ type createTenantUserRequest struct {
 // @Description	Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly
 // @Description	once, in this response; it is never retrievable again afterward. Attributed
 // @Description	to the caller by default, or to `user_id` (see POST .../users) when set.
+// @Description	The token holds only the `permissions` requested, each of which the caller
+// @Description	must hold itself (403 permission_escalation otherwise); its owner's own
+// @Description	permissions still bound it at every request. `registry_ids` limits it to
+// @Description	those registries (registry permissions only); empty means every registry
+// @Description	of the tenant. Lifetime works as on POST /api/v1/me/tokens.
 // @Tags			tokens
+// @Accept			json
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string				true	"Tenant ID"
-// @Param			body		body	createTokenRequest	true	"Token name/role/`user_id`"
+// @Param			body		body	createTokenRequest	true	"Token name, role, permissions, `user_id`, optional registries and lifetime"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role, or `user_id` not found / not in this tenant"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission, role or registry the caller does not hold"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role, missing permissions, unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
@@ -128,6 +148,14 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 
 		roleRec, ok := resolveRoleForWrite(c, deps, tenantID, string(role))
 		if !ok || refuseEscalation(c, deps, roleRec.ID, escalationGrantMessage) {
+			return
+		}
+		scope, ok := tokenScopeFromRequest(c, deps, tenantID, req.Permissions, req.RegistryIDs)
+		if !ok {
+			return
+		}
+		life, ok := lifetimeFromRequest(c, req.ExpiresInDays, req.NeverExpires)
+		if !ok {
 			return
 		}
 
@@ -158,7 +186,10 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			createdBy = user.ID
 		}
 
-		token, err := issueUserToken(ctx, deps, tenantID, req.Name, role, createdBy)
+		token, err := issueUserTokenWithLifetime(ctx, deps, tenantID, req.Name, role, createdBy, life, &scope)
+		if writeLifetimeError(c, err) {
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "create token")
 			return
@@ -166,7 +197,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTokenCreate)
-			event.Detail = fmt.Sprintf("name=%q role=%s target_user=%s", req.Name, role, createdBy)
+			event.Detail = fmt.Sprintf("name=%q role=%s target_user=%s permissions=%s registries=%s", req.Name, role, createdBy, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)

@@ -31,7 +31,23 @@ type apiToken struct {
 	RevokedAt  *time.Time `bun:"revoked_at"`
 	// ExpiresAt is NULL for every token minted by CreateToken (never
 	// expires); only CreateTokenWithExpiry sets it. See auth.TokenExpirer.
-	ExpiresAt *time.Time `bun:"expires_at"`
+	ExpiresAt     *time.Time `bun:"expires_at"`
+	RegistryScope string     `bun:"registry_scope,notnull,default:'all'"`
+}
+
+type apiTokenPermission struct {
+	bun.BaseModel `bun:"table:api_token_permissions"`
+
+	TokenID       string `bun:"token_id,notnull"`
+	PermissionKey string `bun:"permission_key,notnull"`
+}
+
+type apiTokenRegistry struct {
+	bun.BaseModel `bun:"table:api_token_registries"`
+
+	TokenID    string `bun:"token_id,notnull"`
+	TenantID   string `bun:"tenant_id,notnull"`
+	RegistryID string `bun:"registry_id,notnull"`
 }
 
 func strPtr(s string) *string {

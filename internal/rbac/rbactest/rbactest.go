@@ -179,6 +179,15 @@ var catalog = map[string][]rbac.Permission{
 	},
 }
 
+// The ecosystem pull permissions go to the roles that hold oci:pull
+// (admin already has every permission), as 20261005130000_ecosystem_pull_permissions
+// grants them. security_manager holds none.
+func init() {
+	for _, role := range []string{"read_only", "member", "auditor"} {
+		catalog[role] = append(catalog[role], rbac.PullPermissions()...)
+	}
+}
+
 // customRole is a Phase 4 custom role held in memory — the fake-store
 // equivalent of a `roles` row plus its `role_permissions` bundle.
 type customRole struct {

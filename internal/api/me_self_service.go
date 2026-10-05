@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -32,11 +32,22 @@ import (
 type createMyTokenRequest struct {
 	Name string `json:"name"`
 	// ExpiresInDays is optional: a whole number of days, at least 1 and at
-	// most the effective token_max_lifetime_days (see GET /me's
-	// token_lifetime). Omitted means that effective value, or no expiry
-	// when none is configured. A float64 so a fractional value is a 422,
+	// most the effective token_max_lifetime_days when one is set (see GET
+	// /me's token_lifetime). Omitted means the default: 90 days, or the
+	// maximum when that is lower. A float64 so a fractional value is a 422,
 	// not a 400 decode error.
 	ExpiresInDays *float64 `json:"expires_in_days,omitempty"`
+	// NeverExpires asks for a token that does not expire. Refused (422)
+	// while a maximum lifetime is set, and not combinable with
+	// expires_in_days.
+	NeverExpires bool `json:"never_expires,omitempty"`
+	// Permissions are the permission keys the token holds: at least one,
+	// and none the caller does not hold itself.
+	Permissions []string `json:"permissions"`
+	// RegistryIDs limits the token to these registries, which then may only
+	// be given registry permissions. Empty means every registry of the
+	// tenant, including ones created later.
+	RegistryIDs []string `json:"registry_ids,omitempty"`
 } //@name CreateMyTokenRequest
 
 // createMyTokenHandler mints a personal API token for the calling
@@ -52,21 +63,26 @@ type createMyTokenRequest struct {
 //
 // @Summary		Create a personal API token
 // @Description	Available to any authenticated principal, any role: always attributed
-// @Description	to the caller and scoped to their own current role; there is no way to
-// @Description	request a different role for this token. See POST
-// @Description	/api/v1/tenants/{tenant_id}/tokens for the tenant-wide, admin-only
-// @Description	equivalent, which can mint a token at any role. The optional
-// @Description	expires_in_days shortens the token's life below the tenant's
-// @Description	effective token_max_lifetime_days (never above it: 422); omitted, the
-// @Description	token gets that effective value, or never expires when none is set.
+// @Description	to the caller. The token holds only the `permissions` requested, each of
+// @Description	which the caller must hold itself (403 permission_escalation otherwise),
+// @Description	and its owner's own permissions still bound it at every request. With
+// @Description	`registry_ids` it reaches only those registries and may hold only
+// @Description	registry permissions; without, every registry of the tenant. A token
+// @Description	authenticated by a bearer token (not a session) needs tokens:write to
+// @Description	create another. See POST /api/v1/tenants/{tenant_id}/tokens for the
+// @Description	tenant-wide, admin-only equivalent. Lifetime: omitted, the token lives
+// @Description	90 days, or the effective token_max_lifetime_days when that is shorter;
+// @Description	expires_in_days sets it, up to that maximum when one is set (422 above it);
+// @Description	never_expires gives a token that does not expire, only while no maximum is set.
 // @Tags			me
 // @Accept			json
 // @Produce		json
 // @Security		BearerAuth
-// @Param			body	body	createMyTokenRequest	true	"Token name and optional lifetime"
+// @Param			body	body	createMyTokenRequest	true	"Token name, permissions, optional registries and lifetime"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name, or expires_in_days invalid or above the maximum"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: a bearer token without tokens:write"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name or permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
 func createMyTokenHandler(deps Deps) gin.HandlerFunc {
@@ -82,28 +98,22 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		days := 0
-		if req.ExpiresInDays != nil {
-			d := *req.ExpiresInDays
-			if d < 1 || d != math.Trunc(d) || d > math.MaxInt32 {
-				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "expires_in_days must be a whole number of days, at least 1",
-					FieldError{Field: "expires_in_days", Message: "must be a whole number of days, at least 1"})
-				return
-			}
-			days = int(d)
+		life, ok := lifetimeFromRequest(c, req.ExpiresInDays, req.NeverExpires)
+		if !ok {
+			return
 		}
 
 		principal := PrincipalFrom(c)
-		if refuseUnattributedTokens(c, principal) {
+		if refuseUnattributedTokens(c, principal) || refuseTokenMinting(c) {
+			return
+		}
+		scope, ok := tokenScopeFromRequest(c, deps, principal.TenantID, req.Permissions, req.RegistryIDs)
+		if !ok {
 			return
 		}
 		ctx := c.Request.Context()
-		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID, days)
-		var above errTokenLifetimeAboveCeiling
-		if errors.As(err, &above) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
-				"expires_in_days exceeds the maximum token lifetime",
-				FieldError{Field: "expires_in_days", Message: "must be at most " + formatDays(above.ceilingDays)})
+		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID, life, &scope)
+		if writeLifetimeError(c, err) {
 			return
 		}
 		if err != nil {
@@ -113,7 +123,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTokenCreate)
-			event.Detail = fmt.Sprintf("name=%q role=%s", req.Name, principal.Role)
+			event.Detail = fmt.Sprintf("name=%q role=%s permissions=%s registries=%s", req.Name, principal.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
 			if token.ExpiresAt != nil {
 				event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
 			}

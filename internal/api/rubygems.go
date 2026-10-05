@@ -58,7 +58,7 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 	// checked per push there too.
 	g := engine.Group("/rubygems/:slug",
 		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText, WithHandlerPermissions()),
+		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// HEAD is answered on every read route: `gem install` probes /versions
 	// with it to choose between the compact index and the legacy indexes.

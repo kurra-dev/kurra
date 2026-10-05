@@ -104,11 +104,12 @@ func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted)
 	}
 	reg := registry.NewManager()
 	return Deps{
-		Registry: reg,
-		Gateway:  cache.New(reg, memstore.New()),
+		Registry:           reg,
+		Gateway:            cache.New(reg, memstore.New()),
+		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1"},
+			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

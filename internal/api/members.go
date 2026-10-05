@@ -59,7 +59,9 @@ func missingPermissions(ctx context.Context, deps Deps, p auth.Principal, roleID
 	if deps.RBAC == nil {
 		return nil, errors.New("no rbac store")
 	}
-	if p.RoleID != "" {
+	// A scoped token keeps the role it was minted under but holds only its
+	// subset, so the role says nothing about what it may grant.
+	if p.RoleID != "" && p.TokenPermissions == nil {
 		admin, err := deps.RBAC.GetSystemRoleByName(ctx, string(tenancy.RoleAdmin))
 		if err == nil && admin.ID == p.RoleID {
 			return nil, nil

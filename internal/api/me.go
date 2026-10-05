@@ -47,19 +47,18 @@ type meResponse struct {
 	Name      string `json:"name,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
 
-	// The effective personal-token lifetime for the caller's current
-	// tenant (tenant setting capped by the organization's). Omitted when
-	// no expiry is configured, so tokens never expire and any
-	// expires_in_days is accepted.
+	// The personal-token lifetime that applies in the caller's current
+	// tenant (tenant setting capped by the organization's).
 	TokenLifetime *meTokenLifetime `json:"token_lifetime,omitempty"`
 } //@name Me
 
 // meTokenLifetime: default_days is what POST /me/tokens applies when
-// expires_in_days is omitted; max_days is the most it accepts. Both are
-// the same effective value today, kept separate so they can diverge.
+// expires_in_days is omitted, 90 or the maximum when that is lower.
+// max_days is the most it accepts, and is absent when no maximum is
+// set: then any lifetime is accepted, and never_expires too.
 type meTokenLifetime struct {
-	DefaultDays float64 `json:"default_days"`
-	MaxDays     float64 `json:"max_days"`
+	DefaultDays float64  `json:"default_days"`
+	MaxDays     *float64 `json:"max_days,omitempty"`
 } //@name MeTokenLifetime
 
 // meHandler serves GET /api/v1/me: the caller's own identity — no
@@ -119,8 +118,12 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		var lifetime *meTokenLifetime
 		if settings, err := tenancy.EffectiveSettings(ctx, deps.Tenancy, deps.Org, principal.TenantID); err != nil {
 			slog.WarnContext(ctx, "resolving token lifetime failed", "tenant_id", principal.TenantID, "error", err)
-		} else if days, ok := tenancy.TokenMaxLifetimeDays(settings); ok {
-			lifetime = &meTokenLifetime{DefaultDays: days, MaxDays: days}
+		} else {
+			defaultDays, ceiling, capped := tokenLifetimeDefaults(settings)
+			lifetime = &meTokenLifetime{DefaultDays: defaultDays}
+			if capped {
+				lifetime.MaxDays = &ceiling
+			}
 		}
 
 		c.JSON(http.StatusOK, meResponse{
