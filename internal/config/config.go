@@ -392,6 +392,14 @@ type Config struct {
 	// see the frontend plan §9.
 	WebUIEnabled bool
 
+	// TerraformLoginNewConsole makes `terraform login` / `tofu login` hand the
+	// browser to the new console's approval page (/dashboard-new/terraform-authorize)
+	// instead of the classic console's (/dashboard/terraform-authorize). Off by
+	// default, so nothing changes until an operator opts in
+	// (KURRA_TERRAFORM_LOGIN_NEW_CONSOLE). Sign-in itself still happens in the
+	// classic console, so keep WebUIEnabled on.
+	TerraformLoginNewConsole bool
+
 	// TelemetryEnabled gates internal/telemetry.Reporter's background
 	// check-in — general product-usage reporting and (on an enterprise
 	// build with a license loaded) revocation checking, both riding the
@@ -681,6 +689,8 @@ func Load() Config {
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
 		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED"),
+
+		TerraformLoginNewConsole: getEnvBool("KURRA_TERRAFORM_LOGIN_NEW_CONSOLE"),
 
 		// TelemetryEnabled is the one config flag in this struct that
 		// defaults to true rather than false — see
