@@ -70,11 +70,6 @@ definitions:
       cidr:
         type: string
     type: object
-  AddUpstreamTokenScopeRequest:
-    properties:
-      token_id:
-        type: string
-    type: object
   AdvisoryDetail:
     properties:
       id:
@@ -2823,13 +2818,6 @@ definitions:
       id:
         type: string
       state:
-        type: string
-    type: object
-  UpstreamTokenScope:
-    properties:
-      token_id:
-        type: string
-      upstream_id:
         type: string
     type: object
   UsageCounters:
@@ -7059,128 +7047,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Add a mirror registry IP allowlist entry
-      tags:
-      - access-control
-      - enterprise
-  /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes:
-    get:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Mirror registry ID
-        in: path
-        name: registry_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/UpstreamTokenScope'
-                type: array
-            type: object
-        "404":
-          description: 'not_found: no such mirror registry'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List a mirror registry's token scopes
-      tags:
-      - access-control
-      - enterprise
-    post:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Mirror registry ID
-        in: path
-        name: registry_id
-        required: true
-        type: string
-      - description: Token ID
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/AddUpstreamTokenScopeRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/UpstreamTokenScope'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: 'not_found: no such mirror registry'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Scope a mirror registry to a token
-      tags:
-      - access-control
-      - enterprise
-  /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/token-scopes/{token_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Mirror registry ID
-        in: path
-        name: registry_id
-        required: true
-        type: string
-      - description: Token ID
-        in: path
-        name: token_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "404":
-          description: 'not_found: no such mirror registry'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Remove a token scope
       tags:
       - access-control
       - enterprise
