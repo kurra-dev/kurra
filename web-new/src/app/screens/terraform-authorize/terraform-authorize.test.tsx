@@ -168,10 +168,10 @@ describe("TerraformAuthorize consent", () => {
     expect(list).toHaveTextContent("Terraform or OpenTofu command line");
     expect(list).toHaveTextContent("platform-team");
     expect(list).toHaveTextContent("admin");
-    expect(list).toHaveTextContent("The same as your own, 3 permissions");
-    expect(list).toHaveTextContent("terraform login");
-    expect(list).toHaveTextContent("Expires after 30 days");
-    expect(list).toHaveTextContent("localhost:10000 on this computer");
+    expect(list).not.toHaveTextContent("permissions");
+    expect(list).not.toHaveTextContent("Token name");
+    expect(list).not.toHaveTextContent("Lifetime");
+    expect(list).not.toHaveTextContent("Sent to");
     expect(screen.queryByText("Registry")).toBeNull();
   });
 
@@ -180,14 +180,6 @@ describe("TerraformAuthorize consent", () => {
     renderPage({ client_id: "kurra-terraform-cli:tf.example.com" });
     expect(screen.getByText("Registry")).toBeInTheDocument();
     expect(screen.getByText("tf.example.com")).toBeInTheDocument();
-  });
-
-  it("does not claim a lifetime the server did not state", () => {
-    stubApi();
-    renderPage({}, { ...me, token_lifetime: undefined });
-    expect(
-      screen.getByText("Set by your organization's token policy"),
-    ).toBeInTheDocument();
   });
 
   it("starts at the heading, so Enter cannot approve by accident", () => {

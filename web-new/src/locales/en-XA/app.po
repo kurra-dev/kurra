@@ -11748,12 +11748,6 @@ msgstr ""
 msgid "terraform-authorize.authorize-failed-title"
 msgstr ""
 
-#. Says the result goes to a program on the same computer as the browser. The placeholder is the address, such as localhost:10000.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.callback-value"
-msgstr ""
-
 #. Explains that nothing was approved and what to do next.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -11832,28 +11826,10 @@ msgstr ""
 msgid "terraform-authorize.invalid-title"
 msgstr ""
 
-#. How long the token works before it expires, in whole days.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.lifetime-days"
-msgstr ""
-
-#. Says the token lifetime follows the organization's rules when the exact number of days is not known here.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.lifetime-policy"
-msgstr ""
-
 #. Button on the error page that leaves for the console's home page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.open-console"
-msgstr ""
-
-#. Says the token can do what the signed in person can do. The number counts their permissions.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.permissions-value"
 msgstr ""
 
 #. Accessible name of the loading indicator while the browser hands the result back to the terminal.
@@ -11904,24 +11880,6 @@ msgstr ""
 msgid "terraform-authorize.term-application"
 msgstr ""
 
-#. Label of the row saying where the result of the request is delivered.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.term-callback"
-msgstr ""
-
-#. Label of the row saying how long the token works.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.term-lifetime"
-msgstr ""
-
-#. Label of the row saying what the token is allowed to do.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.term-permissions"
-msgstr ""
-
 #. Label of the row naming the Terraform registry the login is for.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -11940,22 +11898,10 @@ msgstr ""
 msgid "terraform-authorize.term-tenant"
 msgstr ""
 
-#. Label of the row giving the name of the token that is created.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.term-token"
-msgstr ""
-
 #. Heading of the page where a person approves the Terraform or OpenTofu command line tool.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.title"
-msgstr ""
-
-#. The name given to the token that is created. It is also shown in the list of personal tokens, so it stays the same in every language.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.token-name"
 msgstr ""
 
 #. Names the program that asks for access. Terraform and OpenTofu are product names.
