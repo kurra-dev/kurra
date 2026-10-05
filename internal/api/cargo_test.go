@@ -188,7 +188,7 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 		Gateway:  cache.New(reg, memstore.New()),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -264,7 +264,7 @@ func TestCargo_UnknownRegistryIs404InCargoErrorShape(t *testing.T) {
 
 // Without a hosted implementation wired, a hosted registry reads as 404 and
 // takes no writes; a mirror takes none either. Nothing reaches the upstream.
-// The member token lacks cargo:delete, so a yank is a 403 before the 405.
+// The publisher token lacks cargo:delete, so a yank is a 403 before the 405.
 func TestCargo_NoHostedHandler(t *testing.T) {
 	env := newCargoRouterEnv(t)
 	for _, tc := range []struct {

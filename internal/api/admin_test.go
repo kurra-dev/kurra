@@ -677,7 +677,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "member", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
@@ -704,7 +704,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "member", "user_id": "u1", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "u1", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
@@ -732,7 +732,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "member", "user_id": "u1", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "u1", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
@@ -750,7 +750,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "member", "user_id": "does-not-exist", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "does-not-exist", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
@@ -964,7 +964,7 @@ func TestListTenantUsersHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listTenantUsersHandler(deps)(c)
 
@@ -1016,7 +1016,7 @@ func TestListTenantUsersHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listTenantUsersHandler(deps)(c)
 
@@ -1066,7 +1066,7 @@ func TestListTenantUsersHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/users", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listTenantUsersHandler(deps)(c)
 
@@ -1345,7 +1345,7 @@ func TestTokenHandlers_RecordAudit(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "ci-pipeline", "role": "member", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "ci-pipeline", "role": "publisher", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin", Permissions: map[string]struct{}{"oci:pull": {}}})
@@ -1406,7 +1406,7 @@ func TestListTokensHandler(t *testing.T) {
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/tokens", nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 	listTokensHandler(deps)(c)
 
@@ -1437,7 +1437,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
 
 		getEntitlementsHandler(deps)(c)
 
@@ -1467,7 +1467,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
 
 		getEntitlementsHandler(deps)(c)
 
@@ -1493,7 +1493,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org", Role: tenancy.RoleReader})
 
 		getEntitlementsHandler(deps)(c)
 
@@ -1516,7 +1516,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
 
 		getEntitlementsHandler(deps)(c)
 
@@ -1547,7 +1547,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
 
 		getEntitlementsHandler(deps)(c)
 
@@ -1578,7 +1578,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 			c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReadOnly})
+			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
 
 			getEntitlementsHandler(deps)(c)
 

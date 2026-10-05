@@ -100,8 +100,8 @@ func tfMirrorRegistry() registries.Registry {
 func tfHostDeps(hosted TerraformHosted) Deps {
 	return Deps{
 		Tokens: &fakeTokenStore{tokens: map[string]auth.Principal{
-			"cg_t1": {TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			"cg_t2": {TenantID: tfOtherTenant, OrganizationID: "org2", UserID: "u2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			"cg_t1": {TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"cg_t2": {TenantID: tfOtherTenant, OrganizationID: "org2", UserID: "u2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		}},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -438,12 +438,12 @@ func TestTerraformAuthorize_RegistryLogin(t *testing.T) {
 		callHandler(c, terraformAuthorizeHandler(deps))
 		return rec.Code, rec.Body.String()
 	}
-	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RoleMember, Permissions: keys("terraform:pull")}
+	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "tokens:self")}
 
 	if code, body := authorize(terraformClientIDFor(hosted.Hostname), member); code != http.StatusOK {
 		t.Errorf("member of the registry's tenant: status = %d, body = %s", code, body)
 	}
-	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RoleMember, Permissions: keys("terraform:pull")}); code != http.StatusForbidden {
+	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "tokens:self")}); code != http.StatusForbidden {
 		t.Errorf("member of another tenant: status = %d, want 403", code)
 	}
 	if code, _ := authorize(terraformClientIDFor("nobody.registry.example.com"), member); code != http.StatusNotFound {
@@ -461,7 +461,7 @@ func TestTerraformToken_RegistryBoundCodeNeedsItsClientID(t *testing.T) {
 	verifier, challenge := terraformOAuthPKCE()
 	clientID := terraformClientIDFor(tfHostName)
 	code := signTerraformOAuthCode(terraformOAuthCode{
-		TenantID: tfHostTenant, Role: string(tenancy.RoleMember), UserID: "u1",
+		TenantID: tfHostTenant, Role: string(tenancy.RolePublisher), UserID: "u1",
 		RedirectURI: "http://localhost:10000/callback", ClientID: clientID, CodeChallenge: challenge,
 		ExpiresAt: time.Now().Add(time.Minute),
 	})

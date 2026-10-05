@@ -74,7 +74,7 @@ same credential therefore cannot be pulled through yet.
 The admin upload requires all of:
 
 - the `composer:publish` RBAC permission (seeded onto the global `admin` and
-  `member` roles), checked inside the handler so that a refused attempt is
+  `publisher` roles), checked inside the handler so that a refused attempt is
   audited with the registry it named;
 - `entitlement.FeatureHostedRegistry` on the tenant's organization (403
   `forbidden` otherwise; checked per upload, never on reads);

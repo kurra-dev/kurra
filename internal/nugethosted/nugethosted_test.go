@@ -281,7 +281,7 @@ func TestPermissionsAndMirrorWrites(t *testing.T) {
 		router.ServeHTTP(rec, newPush(t, hostedURL, tokenReader, simple(t, "Acme.Other", "1.0.0")))
 		requireStatus(t, rec, http.StatusForbidden)
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenReader, nil, nil), http.StatusForbidden)
-		// The read-only token reads.
+		// The reader token reads.
 		requireStatus(t, request(router, http.MethodGet, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", tokenReader, nil, nil), http.StatusOK)
 
 		mirrorURL := "/nuget/" + mirrorSlug

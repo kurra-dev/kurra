@@ -126,7 +126,7 @@ func (limitedOrg) GetOrganization(ctx context.Context, id string) (org.Organizat
 
 func TestProvisionIntoDefaultTenant_EnforcesSeatLimit(t *testing.T) {
 	ts := &seatTenancy{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: limitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RoleMember}}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: limitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
 
 	_, _, err := h.provisionIntoDefaultTenant(context.Background(), "42", "person@example.com", Profile{Login: "octocat"})
 	var seatErr *tenancy.SeatLimitError
@@ -146,7 +146,7 @@ func (unlimitedOrg) GetOrganization(ctx context.Context, id string) (org.Organiz
 
 func TestProvisionIntoDefaultTenant_UnlimitedOrg(t *testing.T) {
 	ts := &seatTenancy{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: unlimitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RoleMember}}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: unlimitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
 	if _, _, err := h.provisionIntoDefaultTenant(context.Background(), "42", "person@example.com", Profile{}); err != nil {
 		t.Fatalf("err = %v, want success when the organization has no limit", err)
 	}
@@ -155,7 +155,7 @@ func TestProvisionIntoDefaultTenant_UnlimitedOrg(t *testing.T) {
 func TestProvisionFromInvite_DoesNotRecheckSeat(t *testing.T) {
 	ts := &seatTenancy{}
 	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: limitedOrg{}}
-	invite := tenancy.Invite{ID: "i1", TenantID: "t", Role: tenancy.RoleMember}
+	invite := tenancy.Invite{ID: "i1", TenantID: "t", Role: tenancy.RolePublisher}
 
 	if _, _, err := h.provisionFromInvite(context.Background(), "42", "person@example.com", Profile{}, invite); err != nil {
 		t.Fatalf("err = %v, want success: the invite already holds its seat", err)
@@ -193,7 +193,7 @@ func (s *identityByUserStore) GetIdentityByUserID(ctx context.Context, userID st
 
 func TestJoinTenant_RefusesEmptyEmail(t *testing.T) {
 	h := &Handler{Tenancy: &userCountingTenancy{}}
-	_, err := h.joinTenant(context.Background(), tenancy.Tenant{ID: "t", OrganizationID: "o"}, "", tenancy.RoleMember, true)
+	_, err := h.joinTenant(context.Background(), tenancy.Tenant{ID: "t", OrganizationID: "o"}, "", tenancy.RolePublisher, true)
 	if !errors.Is(err, ErrEmailRequired) || !strings.Contains(err.Error(), "verified email") {
 		t.Fatalf("err = %v, want ErrEmailRequired", err)
 	}

@@ -34,7 +34,7 @@ type resolutionEnv struct {
 func newResolutionEnv(t *testing.T) *resolutionEnv {
 	t.Helper()
 	tokens := newFakeTokenStore()
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
@@ -43,7 +43,7 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens.tokens["tok-no-helm"] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: role.ID, UserID: "u-no-helm"}
+	tokens.tokens["tok-no-helm"] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: role.ID, UserID: "u-no-helm"}
 	store := newFakeRegistryStore()
 	resolver := registries.NewResolver(store, registries.WithResolverTTL(time.Hour))
 	permissions := NewPermissionResolver(rbacStore, nil)
@@ -171,10 +171,10 @@ func TestResolveRegistry_Authz(t *testing.T) {
 	}{
 		{"no token", http.MethodGet, "/npm/main/x", "", http.StatusUnauthorized},
 		{"bad token", http.MethodGet, "/npm/main/x", "nope", http.StatusUnauthorized},
-		{"npm read needs no extra permission", http.MethodGet, "/npm/main/x", "tok-read_only", http.StatusOK},
-		{"npm publish without permission", http.MethodPut, "/npm/main/x", "tok-read_only", http.StatusForbidden},
-		{"npm publish with permission", http.MethodPut, "/npm/main/x", "tok-member", http.StatusOK},
-		{"helm read with permission", http.MethodGet, "/helm/charts/index.yaml", "tok-read_only", http.StatusOK},
+		{"npm read needs no extra permission", http.MethodGet, "/npm/main/x", "tok-reader", http.StatusOK},
+		{"npm publish without permission", http.MethodPut, "/npm/main/x", "tok-reader", http.StatusForbidden},
+		{"npm publish with permission", http.MethodPut, "/npm/main/x", "tok-publisher", http.StatusOK},
+		{"helm read with permission", http.MethodGet, "/helm/charts/index.yaml", "tok-reader", http.StatusOK},
 		{"helm read without permission", http.MethodGet, "/helm/charts/index.yaml", "tok-no-helm", http.StatusForbidden},
 	}
 	for _, tc := range cases {

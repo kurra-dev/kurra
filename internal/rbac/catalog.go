@@ -72,6 +72,8 @@ var catalog = []CatalogEntry{
 	{PermissionOCIImagesRead, ClassRead, ScopeTenant},
 	{PermissionBucketRead, ClassRead, ScopeTenant},
 	{PermissionBucketWrite, ClassWrite, ScopeTenant},
+	{PermissionBucketTest, ClassAction, ScopeTenant},
+	{PermissionTokensSelf, ClassWrite, ScopeTenant},
 	{PermissionOrgTenantsRead, ClassRead, ScopeOrg},
 	{PermissionOrgTenantsWrite, ClassWrite, ScopeOrg},
 	{PermissionOrgSettingsRead, ClassRead, ScopeOrg},
@@ -182,6 +184,11 @@ func AllPermissions() []Permission {
 // PullPermissions are the pull permissions of every ecosystem.
 func PullPermissions() []Permission {
 	return permissionsWhere(func(e CatalogEntry) bool { return e.Class == ClassPull })
+}
+
+// PublishPermissions are the publish permissions of every ecosystem.
+func PublishPermissions() []Permission {
+	return permissionsWhere(func(e CatalogEntry) bool { return e.Class == ClassPublish })
 }
 
 // RegistryScopedPermissions are the ScopeRegistry permissions. A token

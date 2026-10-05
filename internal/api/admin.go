@@ -50,8 +50,8 @@ import (
 // rather than naming only the five fixed roles as if they were still the
 // only valid values.
 const (
-	RoleValidationMessage      = "role must be a system role (admin, security_manager, member, read_only, auditor) or one of this tenant's own custom roles"
-	RoleValidationFieldMessage = "must be admin, security_manager, member, read_only, auditor, or an existing custom role for this tenant"
+	RoleValidationMessage      = "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
+	RoleValidationFieldMessage = "must be admin, security_manager, publisher, reader, auditor, or an existing custom role for this tenant"
 )
 
 func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleName string) (tenancy.Role, bool) {
@@ -100,7 +100,7 @@ type createTokenRequest struct {
 type createTenantUserRequest struct {
 	Email string `json:"email"`
 	// Role is the role to grant in the tenant: a system role or one of the
-	// tenant's own custom roles. Defaults to read_only.
+	// tenant's own custom roles. Defaults to reader.
 	Role string `json:"role,omitempty"`
 } //@name CreateTenantUserRequest
 
@@ -226,7 +226,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 
 // createTenantUserHandler creates a tenancy.User scoped to the caller's
 // organization (or reuses one that already exists there for this email —
-// see tenancy.User's doc) and grants it a baseline RoleReadOnly
+// see tenancy.User's doc) and grants it a baseline RoleReader
 // membership under tenantID — the piece that was missing for
 // admin-minted tokens to ever be attributed to a real person: without
 // this, every token minted via createTokenHandler above (and,
@@ -240,7 +240,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Create a tenant user
 // @Description	Requires the `users:write` permission on `tenant_id`. Grants `role` (default
-// @Description	`read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+// @Description	`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
 // @Description	not itself create a token or send an invitation: pair with POST .../tokens'
 // @Description	`user_id` to mint one for them.
 // @Description	Behaviour change: an email that is already a member of the tenant is now a 409
@@ -294,7 +294,7 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
-			if _, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, tenancy.RoleReadOnly); err != nil {
+			if _, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, tenancy.RoleReader); err != nil {
 				WriteInternalError(c, err, "grant baseline membership")
 				return
 			}
@@ -704,7 +704,7 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // Plaintext is never included — see auth.Token's doc.
 //
 // @Summary		List API tokens
-// @Description	Requires the `read_only` role on `tenant_id`. Plaintext is never included; only the
+// @Description	Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
 // @Description	hash is ever stored, and it isn't returned either.
 // @Tags			tokens
 // @Produce		json
@@ -815,7 +815,7 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 // tenantUsageHandler returns the tenant's usage counters.
 //
 // @Summary		Get tenant usage
-// @Description	Requires the `read_only` role on `tenant_id`.
+// @Description	Requires the `usage:read` permission on `tenant_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -846,7 +846,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // tenant management screen.
 //
 // @Summary		List an organization's tenants
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `org_tenants:read` permission on `org_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -979,7 +979,7 @@ func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 // getOrgSettingsHandler returns the organization's own settings.
 //
 // @Summary		Get organization settings
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `org_settings:read` permission on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1091,7 +1091,7 @@ type entitlementsResponse struct {
 // toggle).
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
+// @Description	Requires the `entitlements:read` permission on `org_id`. `max_members` is the effective member (seat)
 // @Description	limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
 // @Tags			organizations
 // @Produce		json
@@ -1250,7 +1250,7 @@ type tenantSettingsWithOwn struct {
 // getTenantSettingsHandler returns the tenant's effective settings.
 //
 // @Summary		Get tenant settings
-// @Description	Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
+// @Description	Requires the `settings:read` permission on `tenant_id`. Returns the *effective* settings:
 // @Description	the tenant's own settings merged with the organization's, with the
 // @Description	organization's value winning per key on conflict. With `include=own` the
 // @Description	response is instead `{"effective": {...}, "own": {...}}`, where `own` is the

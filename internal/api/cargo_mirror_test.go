@@ -146,7 +146,7 @@ func newCargoMirrorEnv(t *testing.T) *cargoMirrorEnv {
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -444,7 +444,7 @@ func TestCargoMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 }
 
 // Mirror writes stay refused, in cargo's error shape, without touching the
-// upstream. Yank and unyank need cargo:delete, which a member lacks, so they
+// upstream. Yank and unyank need cargo:delete, which a publisher lacks, so they
 // are a 403 before the 405.
 func TestCargoMirror_WritesAreRefused(t *testing.T) {
 	env := newCargoMirrorEnv(t)

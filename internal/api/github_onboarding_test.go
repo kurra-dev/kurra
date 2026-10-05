@@ -408,7 +408,7 @@ func TestGithubSelectOrganizationFlow(t *testing.T) {
 	tenancyStore.users["u-b"] = tenancy.User{ID: "u-b", OrganizationID: "org-b", Email: "octocat@example.com"}
 	tenancyStore.memberships = []tenancy.Membership{
 		{UserID: "u-a", TenantID: "t1", Role: tenancy.RoleAdmin},
-		{UserID: "u-b", TenantID: "t2", Role: tenancy.RoleMember},
+		{UserID: "u-b", TenantID: "t2", Role: tenancy.RolePublisher},
 	}
 	identityStore.identities = []githubauth.Identity{
 		{ExternalSubject: "42", TenancyUserID: "u-a", OrganizationID: "org-a"},

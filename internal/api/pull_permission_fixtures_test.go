@@ -11,10 +11,10 @@ func testPermissionResolver() *PermissionResolver {
 	return NewPermissionResolver(rbactest.NewStore(), nil)
 }
 
-// asMember gives p the member role, which holds every ecosystem pull
+// asMember gives p the publisher role, which holds every ecosystem pull
 // permission.
 func asMember(p auth.Principal) auth.Principal {
-	p.Role = tenancy.RoleMember
-	p.RoleID = string(tenancy.RoleMember)
+	p.Role = tenancy.RolePublisher
+	p.RoleID = string(tenancy.RolePublisher)
 	return p
 }

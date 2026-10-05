@@ -150,7 +150,7 @@ func TestRoleNames_CaseInsensitiveUniqueness(t *testing.T) {
 	if _, err := rbacStore.UpdateRole(ctx, b.ID, name, "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
 		t.Errorf("rename onto another role, different case = %v, want ErrDuplicateName", err)
 	}
-	if _, err := rbacStore.UpdateRole(ctx, b.ID, "Member", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
+	if _, err := rbacStore.UpdateRole(ctx, b.ID, "Publisher", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
 		t.Errorf("rename onto system role, different case = %v, want ErrDuplicateName", err)
 	}
 }

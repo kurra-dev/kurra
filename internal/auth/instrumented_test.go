@@ -160,11 +160,11 @@ func TestNewInstrumentedTokenStore_BootstrapGraduation(t *testing.T) {
 	}
 
 	// A non-admin attributed token must never trigger graduation.
-	if _, err := store.CreateToken(ctx, "t1", "ci", tenancy.RoleMember, "user-1"); err != nil {
-		t.Fatalf("CreateToken (member): %v", err)
+	if _, err := store.CreateToken(ctx, "t1", "ci", tenancy.RolePublisher, "user-1"); err != nil {
+		t.Fatalf("CreateToken (publisher): %v", err)
 	}
 	if page, _ := next.ListTokens(ctx, "t1", TokenListFilter{}); len(page.Records) != 2 {
-		t.Fatalf("t1 tokens after member token = %d, want 2 (bootstrap untouched)", len(page.Records))
+		t.Fatalf("t1 tokens after publisher token = %d, want 2 (bootstrap untouched)", len(page.Records))
 	}
 
 	// The real trigger: an attributed admin token for t1.
@@ -213,7 +213,7 @@ func TestNewInstrumentedTokenStore_PassThrough(t *testing.T) {
 	store := NewInstrumentedTokenStore(next, tp, nil)
 
 	ctx := context.Background()
-	token, err := store.CreateToken(ctx, "t1", "ci", tenancy.RoleMember, "")
+	token, err := store.CreateToken(ctx, "t1", "ci", tenancy.RolePublisher, "")
 	if err != nil || token.TenantID != "t1" {
 		t.Fatalf("CreateToken: got (%+v, %v)", token, err)
 	}
@@ -253,7 +253,7 @@ func TestNewInstrumentedTokenStore_CreateTokenWithExpiry(t *testing.T) {
 		if !ok {
 			t.Fatalf("instrumented store doesn't implement TokenExpirer")
 		}
-		token, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RoleMember, "", expiresAt)
+		token, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RolePublisher, "", expiresAt)
 		if err != nil {
 			t.Fatalf("CreateTokenWithExpiry: %v", err)
 		}
@@ -270,7 +270,7 @@ func TestNewInstrumentedTokenStore_CreateTokenWithExpiry(t *testing.T) {
 		if !ok {
 			t.Fatalf("instrumented store doesn't implement TokenExpirer")
 		}
-		if _, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RoleMember, "", expiresAt); err == nil {
+		if _, err := expirer.CreateTokenWithExpiry(context.Background(), "t1", "ci", tenancy.RolePublisher, "", expiresAt); err == nil {
 			t.Fatalf("CreateTokenWithExpiry: got nil error, want one — wrapped store doesn't support expiry")
 		}
 	})

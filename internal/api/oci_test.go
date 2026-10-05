@@ -474,7 +474,7 @@ func newOCITestDeps(t *testing.T) (Deps, *ociTestMirrors, *fakeOCIUsageStore) {
 		Gateway:  cache.New(reg, store),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                usageStore,
@@ -1158,7 +1158,7 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 // it, a unit-level assertion since fakeOCIAdapter never dials the network.
 func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
@@ -1230,7 +1230,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3A"+sha256Hex(manifestBody), nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 	lookupArtifactHandler(deps)(c)
 
 	if w.Code != http.StatusOK {
@@ -1305,7 +1305,7 @@ func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string
 }
 
 // pushPrincipalDeps builds newOCITestDeps but with a token that resolves
-// to a tenancy.RoleMember principal, so push-gated requests succeed.
+// to a tenancy.RolePublisher principal, so push-gated requests succeed.
 // Wires a real PermissionResolver (rbactest's fixture, mirroring the
 // seeded system-role catalog) — since Phase 3's cutover
 // (the RBAC model review), HasPermission fails closed
@@ -1319,7 +1319,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 		// RoleID set too — resolvePrincipalPermissions resolves by
 		// RoleID now (Phase 4), and rbactest's system-role "id" is just
 		// the role's name (see its doc).
-		principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}
 	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil)
 	deps.PresignTTL = time.Minute

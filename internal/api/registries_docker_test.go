@@ -61,8 +61,8 @@ func TestRegistries_DockerBlobFetchModeSetting(t *testing.T) {
 	if got := countAction(e.auditActions(), audit.ActionRegistryBlobFetchMode); got != before {
 		t.Fatalf("an unchanged mode wrote %d more audit events", got-before)
 	}
-	if rec := e.do(http.MethodPatch, path, "tok-read_only", map[string]any{"settings": map[string]any{"blob_fetch_mode": "cache_first"}}); rec.Code != http.StatusForbidden {
-		t.Fatalf("read-only update: status %d", rec.Code)
+	if rec := e.do(http.MethodPatch, path, "tok-reader", map[string]any{"settings": map[string]any{"blob_fetch_mode": "cache_first"}}); rec.Code != http.StatusForbidden {
+		t.Fatalf("reader update: status %d", rec.Code)
 	}
 }
 
@@ -80,7 +80,7 @@ func TestRegistries_DockerHubMirrorReportsCredentialState(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := func() (bool, int) {
-		rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-read_only", nil)
+		rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-reader", nil)
 		var body struct {
 			CredentialRecommended bool     `json:"credential_recommended"`
 			Warnings              []string `json:"warnings"`

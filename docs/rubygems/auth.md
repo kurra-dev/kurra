@@ -23,7 +23,7 @@ After authentication, `api.ResolveRegistry` maps the slug in
 `registry not found` for an unknown or removed one, so a token of another tenant
 never sees a registry it does not own) and checks the permission the method
 needs: reads need only a valid token. Writes (`gem push`, owner changes and key
-requests) need `rubygems:publish`, granted to the built-in `admin` and `member`
+requests) need `rubygems:publish`, granted to the built-in `admin` and `publisher`
 roles by migration; `gem yank` needs `rubygems:delete` instead, held by the
 built-in `admin` role only, and `rubygems:publish` does not imply it. The hosted
 handlers check the permission themselves, so that a refused attempt is audited

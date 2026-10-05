@@ -50,8 +50,8 @@ func mintMine(t *testing.T, caller auth.Principal, body map[string]any) (*httpte
 
 func memberCaller() auth.Principal {
 	return auth.Principal{
-		TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember,
-		Permissions: keys("oci:pull", "npm:pull", "npm:publish", "tokens:write", "users:read"),
+		TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher,
+		Permissions: keys("oci:pull", "npm:pull", "npm:publish", "tokens:self", "tokens:write", "users:read"),
 	}
 }
 
@@ -124,7 +124,7 @@ func TestCreateToken_RegistryLimitedCaller(t *testing.T) {
 		p.TokenID = "tok-parent"
 		p.RegistryScope = auth.RegistryScopeSelected
 		p.RegistryIDs = keys(regA)
-		p.Permissions = keys("npm:pull", "tokens:write")
+		p.Permissions = keys("npm:pull", "tokens:self", "tokens:write")
 		return p
 	}
 

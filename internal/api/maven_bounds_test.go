@@ -30,7 +30,7 @@ func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 		Registry: reg,
 		Gateway:  cache.New(reg, memstore.New()),
 		Tokens: &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{
-			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember),
+			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher),
 		}},
 		PermissionResolver:    NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                 &fakeOCIUsageStore{},

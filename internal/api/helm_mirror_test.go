@@ -620,14 +620,14 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 			t.Errorf("%s %s = %d %v", tc.method, tc.path, rec.Code, rec.Header())
 		}
 	}
-	// The member token lacks helm:delete, so the ChartMuseum delete is a 403
+	// The publisher token lacks helm:delete, so the ChartMuseum delete is a 403
 	// before the 405.
 	if rec := e.do(http.MethodDelete, "up", "/api/charts/nginx/1.0.0", nil); rec.Code != http.StatusForbidden {
 		t.Errorf("DELETE /api/charts/nginx/1.0.0 = %d, want 403", rec.Code)
 	}
 
 	other := *e
-	other.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
+	other.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	other.rebuild(e.reg)
 	for _, path := range []string{"/index.yaml", helmChartPath("nginx", "1.0.0")} {
 		if rec := other.get("up", path); rec.Code != http.StatusNotFound {
@@ -705,7 +705,7 @@ func TestHelmMirror_ArtifactDetailReportsAnUncheckedChart(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=helm&name="+name+"&version="+version+"&path="+path, nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 		lookupArtifactHandler(e.deps)(c)
 		if w.Code != http.StatusOK {
 			t.Fatalf("lookup %s = %d %s", name, w.Code, w.Body)

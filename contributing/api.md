@@ -171,11 +171,11 @@ Every non-2xx response from an endpoint in scope returns this shape:
 {
   "error": {
     "code": "validation_error",
-    "message": "role must be admin, security_manager, member, or read_only",
+    "message": "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles",
     "details": [
       {
         "field": "role",
-        "message": "must be one of: admin, security_manager, member, read_only"
+        "message": "must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
       }
     ]
   }
@@ -265,7 +265,7 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   secret-bearing resource rather than a same-type field with
   `json:"-"` that's easy to accidentally reverse.
 - **Enums** are lowercase `snake_case` strings on the wire
-  (`"read_only"`, `"security_manager"`, `"bearer"`) — not the Go constant
+  (`"security_manager"`, `"bearer"`) — not the Go constant
   name, not an integer. `tenancy.Role`/`createUpstreamCredentialRequest.Scheme`
   already do this correctly; keep it the default for any new enum-shaped
   field.

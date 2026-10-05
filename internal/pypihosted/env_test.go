@@ -436,8 +436,8 @@ const (
 	hostedSlug  = "main"
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "pypi"
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	// tokenOtherAdmin is an administrator of tenant t2.
 	tokenOtherAdmin = "cg_other_admin"
@@ -505,13 +505,13 @@ func newEnv(t *testing.T) *env {
 		Gateway:  gw,
 		Tokens: &fakeTokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			others: map[string]auth.Principal{
-				tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+				tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 				tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				tokenReader:     {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+				tokenReader:     {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 				tokenAdmin:      {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				tokenDeleter:    {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
+				tokenDeleter:    {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 			},
 		},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
@@ -537,7 +537,7 @@ func (e *env) addHosted(tenantID, slug string) registries.Registry {
 }
 
 // uploadSpec describes one twine upload; zero fields take defaults (a
-// project's sdist, sent to the main registry with the member token).
+// project's sdist, sent to the main registry with the publisher token).
 type uploadSpec struct {
 	token, slug   string
 	name, version string

@@ -56,7 +56,7 @@ apk has no client push protocol (a repository is a directory that `abuild` or
 `apk index` writes), so uploads are an admin API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/apk-packages`, a
 multipart form with the file in `apk` and a `branch`, permission
-`apk:publish` (`admin` and `member`). See [api.md](api.md).
+`apk:publish` (`admin` and `publisher`). See [api.md](api.md).
 
 - **Settings.** `repositories` lists the repositories the registry has (default
   `main`; a package goes into the one named in the upload, default `main`),

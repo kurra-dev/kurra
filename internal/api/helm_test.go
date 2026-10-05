@@ -63,7 +63,7 @@ func withPermissions(t *testing.T, deps Deps, perms ...rbac.Permission) Deps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: role.ID}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: role.ID}}
 	deps.PermissionResolver = NewPermissionResolver(store, nil)
 	return deps
 }

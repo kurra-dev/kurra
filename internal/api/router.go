@@ -1006,12 +1006,10 @@ func NewRouter(deps Deps) http.Handler {
 	// caller's own memberships, not a privileged listing.
 	admin.GET("/organizations", listMyOrganizationsHandler(deps))
 	// Self-service personal tokens/sessions — the web console's Account
-	// screen (avatar menu, not the sidebar; see me_self_service.go's
-	// package doc). No RequireAdminPermission on any of these: every
-	// authenticated principal, any role, manages their own tokens and
-	// sessions without needing tokens:write/sessions:revoke, which only
-	// admin holds today.
-	admin.POST("/me/tokens", createMyTokenHandler(deps))
+	// screen. Minting a personal token needs tokens:self; listing and
+	// revoking one's own tokens and sessions needs no permission, and
+	// never tokens:write/sessions:revoke, which only admin holds.
+	admin.POST("/me/tokens", RequireAdminPermission(rbac.PermissionTokensSelf), createMyTokenHandler(deps))
 	admin.GET("/me/tokens", listMyTokensHandler(deps))
 	admin.DELETE("/me/tokens/:token_id", revokeMyTokenHandler(deps))
 	if deps.Sessions != nil {
@@ -1191,7 +1189,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.PUT("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), putBucketHandler(deps))
 	tenants.GET("/bucket", RequireAdminPermission(rbac.PermissionBucketRead), getBucketHandler(deps))
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))
-	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketRead), bucketTestConnectionHandler(deps))
+	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketTest), bucketTestConnectionHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays

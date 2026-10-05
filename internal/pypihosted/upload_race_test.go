@@ -60,7 +60,7 @@ func newPostgresEnv(t *testing.T) *env {
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{
 		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		others: map[string]auth.Principal{
 			tokenAdmin: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		},

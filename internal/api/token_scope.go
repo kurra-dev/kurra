@@ -87,13 +87,17 @@ func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requested
 	return auth.TokenScope{Permissions: keys, RegistryScope: auth.RegistryScopeSelected, RegistryIDs: ids}, true
 }
 
-// refuseTokenMinting stops a token from creating tokens unless it was given
-// tokens:write. A session user may always mint their own personal tokens, so
-// the rule only covers bearer callers: without it a narrowly scoped token,
-// such as a CI pull token, could mint a longer-lived copy of itself that
-// survives the original's revocation.
+// refuseTokenMinting stops a caller minting a personal token without
+// tokens:self, and a bearer caller without tokens:write as well: without
+// the latter a narrowly scoped token, such as a CI pull token, could mint a
+// longer-lived copy of itself that survives the original's revocation.
 func refuseTokenMinting(c *gin.Context) bool {
 	principal := PrincipalFrom(c)
+	if !HasPermission(principal, rbac.PermissionTokensSelf) {
+		recordTokenCreateRefused(c, "tokens_self_required", "")
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
+		return true
+	}
 	if principal.TokenID == "" || HasPermission(principal, rbac.PermissionTokensWrite) {
 		return false
 	}

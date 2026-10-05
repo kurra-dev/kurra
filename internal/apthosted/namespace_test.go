@@ -281,7 +281,7 @@ func TestGuardrail_MirrorWithoutCachedIndexesIsNotAsked(t *testing.T) {
 }
 
 // A recorded override lets the upload through, and the tenant's mirrors still
-// refuse the name afterwards. A member cannot record one; the override can be
+// refuse the name afterwards. A publisher cannot record one; the override can be
 // listed and removed, and both are audited.
 func TestGuardrail_OverrideAllowsTheUpload(t *testing.T) {
 	e := newEnv(t)
@@ -294,7 +294,7 @@ func TestGuardrail_OverrideAllowsTheUpload(t *testing.T) {
 
 	body := map[string]string{"ecosystem": "apt", "name": "pubpkg"}
 	if rec := e.apiCall(http.MethodPut, "/shadow-overrides", tokenMember, body); rec.Code != http.StatusForbidden {
-		t.Fatalf("a member recorded an override: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("a publisher recorded an override: %d %s", rec.Code, rec.Body.String())
 	}
 	requireStatus(t, e.apiCall(http.MethodPut, "/shadow-overrides", tokenAdmin, body), http.StatusOK)
 	if len(e.auditEvents(audit.ActionShadowOverrideSet)) != 1 {

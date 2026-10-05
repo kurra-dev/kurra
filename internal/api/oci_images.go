@@ -125,7 +125,7 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 }
 
 // @Summary		List one OCI repo's known tags
-// @Description	Requires the `read_only` role on `tenant_id`. Returns the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob digests the /artifacts/versions endpoint returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
+// @Description	Requires the `oci_images:read` permission on `tenant_id`. Returns the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob digests the /artifacts/versions endpoint returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -178,7 +178,7 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one manifest's structure
-// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
+// @Description	Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the config/layer/child-manifest breakdown of one manifest digest, recorded the last time kurra actually saw that manifest's bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not 404) for a digest kurra has never seen.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -221,7 +221,7 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one image config's build history
-// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, recorded the first time kurra downloaded that config blob from upstream. Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this was recorded.
+// @Description	Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, recorded the first time kurra downloaded that config blob from upstream. Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this was recorded.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -264,7 +264,7 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Get one Helm chart's Chart.yaml-derived metadata
-// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, recorded the first time kurra downloaded that config blob from upstream. found is false (not 404) for a config digest kurra has never downloaded, downloaded before this was recorded, or that isn't a Helm chart config at all.
+// @Description	Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Chart metadata card: chart/app version, description, dependencies, and maintainers, extracted from the chart config blob's own JSON body, recorded the first time kurra downloaded that config blob from upstream. found is false (not 404) for a config digest kurra has never downloaded, downloaded before this was recorded, or that isn't a Helm chart config at all.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth

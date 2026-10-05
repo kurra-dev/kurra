@@ -51,7 +51,7 @@ func TestTerraformLogin_BearerWithoutTokensWriteCannotApprove(t *testing.T) {
 
 	ci := terraformMember()
 	ci.TokenID = "tok-ci"
-	ci.Permissions = keys("terraform:pull")
+	ci.Permissions = keys("terraform:pull", "tokens:self")
 
 	rec := terraformApprove(t, deps, ci, challenge)
 	if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeForbidden {
@@ -69,7 +69,7 @@ func TestTerraformLogin_BearerWithoutTokensWriteCannotApprove(t *testing.T) {
 	}
 
 	// The same token holding tokens:write may approve.
-	ci.Permissions = keys("terraform:pull", "tokens:write")
+	ci.Permissions = keys("terraform:pull", "tokens:self", "tokens:write")
 	if rec := terraformApprove(t, deps, ci, challenge); rec.Code != http.StatusOK {
 		t.Fatalf("with tokens:write: status = %d body %s, want 200", rec.Code, rec.Body)
 	}
@@ -159,7 +159,7 @@ func TestTerraformLogin_ExchangeRefusesAnUnattributedCode(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
 	tokens := newFakeTokenStore()
 	code := signTerraformOAuthCode(terraformOAuthCode{
-		TenantID: "t1", Role: string(tenancy.RoleMember),
+		TenantID: "t1", Role: string(tenancy.RolePublisher),
 		RedirectURI: "http://localhost:10000/callback", ClientID: terraformOAuthClientID,
 		CodeChallenge: challenge, ExpiresAt: time.Now().Add(time.Minute),
 	})

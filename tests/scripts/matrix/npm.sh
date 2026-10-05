@@ -97,9 +97,9 @@ OVERRIDE_BODY="{\"ecosystem\":\"npm\",\"name\":\"${SHADOW}\"}"
   || fail_setup "shadow override for ${SHADOW}"
 mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=npm&name=${SHADOW}'"
 
-# Tokens: MX_TOKEN (admin, holds npm:delete) and a member token that can
+# Tokens: MX_TOKEN (admin, holds npm:delete) and a publisher token that can
 # publish but not unpublish.
-PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
+PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
 PUB_TOKEN="$(printf '%s' "$PUB" | jq -r '.plaintext // empty')"
 [ -n "$PUB_TOKEN" ] || fail_setup "could not mint the publish-only token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$PUB" | jq -r .id)"

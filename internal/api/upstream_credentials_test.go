@@ -229,7 +229,7 @@ type upstreamCredEnv struct {
 func newUpstreamCredEnv(t *testing.T) *upstreamCredEnv {
 	t.Helper()
 	tokens := newFakeTokenStore()
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
@@ -316,12 +316,12 @@ func TestUpstreamCredentials_CRUDLifecycle(t *testing.T) {
 		t.Fatalf("created = %+v", c)
 	}
 
-	rec := e.do(http.MethodGet, credsPath+"/"+c.ID, "tok-read_only", nil)
+	rec := e.do(http.MethodGet, credsPath+"/"+c.ID, "tok-auditor", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = e.do(http.MethodGet, credsPath, "tok-read_only", nil)
+	rec = e.do(http.MethodGet, credsPath, "tok-auditor", nil)
 	var list struct {
 		Data []upstreamcred.Credential `json:"data"`
 		Meta paginationMeta            `json:"meta"`
@@ -352,17 +352,17 @@ func TestUpstreamCredentials_Authz(t *testing.T) {
 	e := newUpstreamCredEnv(t)
 	c := e.mustCreate(t, "seed")
 
-	// credentials:read is held by admin, member, read_only, security_manager;
-	// credentials:write by admin only. auditor holds neither.
+	// credentials:read is held by admin and auditor; credentials:write by
+	// admin only.
 	cases := []struct {
 		role                string
 		wantRead, wantWrite bool
 	}{
 		{"admin", true, true},
-		{"member", true, false},
-		{"read_only", true, false},
-		{"security_manager", true, false},
-		{"auditor", false, false},
+		{"publisher", false, false},
+		{"reader", false, false},
+		{"security_manager", false, false},
+		{"auditor", true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.role, func(t *testing.T) {
@@ -406,8 +406,8 @@ func TestUpstreamCredentials_CreateDeniedToMemberAllowedToAdmin(t *testing.T) {
 	e := newUpstreamCredEnv(t)
 	body := map[string]any{"name": "ci", "scheme": "bearer", "secret": testSecret}
 
-	if rec := e.do(http.MethodPost, credsPath, "tok-member", body); rec.Code != http.StatusForbidden {
-		t.Errorf("member create: status %d, want 403 (%s)", rec.Code, rec.Body.String())
+	if rec := e.do(http.MethodPost, credsPath, "tok-publisher", body); rec.Code != http.StatusForbidden {
+		t.Errorf("publisher create: status %d, want 403 (%s)", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(http.MethodPost, credsPath, "tok-admin", body); rec.Code != http.StatusCreated {
 		t.Errorf("admin create: status %d, want 201 (%s)", rec.Code, rec.Body.String())

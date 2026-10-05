@@ -290,7 +290,7 @@ func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
 		Sessions: fakeSessions{},
 		Config: Config{
 			ClientID: "gh-id", ClientSecret: "gh-secret",
-			DefaultTenantID: "t1", DefaultRole: tenancy.RoleMember, AllowSignup: true,
+			DefaultTenantID: "t1", DefaultRole: tenancy.RolePublisher, AllowSignup: true,
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}

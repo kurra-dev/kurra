@@ -31,7 +31,7 @@ func send(router http.Handler, method, path string, headers map[string]string) *
 	return rec
 }
 
-// adminPost posts an optional JSON body to an admin route as the member
+// adminPost posts an optional JSON body to an admin route as the publisher
 // token.
 func adminPost(router http.Handler, path, token, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))

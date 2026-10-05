@@ -151,7 +151,7 @@ func TestShadowOverrides_AuthzIsolationValidationAndLicense(t *testing.T) {
 	body := map[string]string{"ecosystem": "npm", "name": "left-pad"}
 
 	// Only registries:admin.
-	for _, tok := range []string{"tok-member", "tok-read_only", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
 		if rec := e.do(http.MethodPut, overridesPath("t1"), tok, body); rec.Code != http.StatusForbidden {
 			t.Errorf("set as %s: %d, want 403", tok, rec.Code)
 		}

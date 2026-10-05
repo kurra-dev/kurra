@@ -256,7 +256,7 @@ func newStack(t *testing.T) *stack {
 		return auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: user, Role: role, RoleID: string(role)}
 	}
 	withRole := func(id, user string) auth.Principal {
-		p := principal(tenancy.RoleMember, user)
+		p := principal(tenancy.RolePublisher, user)
 		p.RoleID = id
 		return p
 	}
@@ -264,7 +264,7 @@ func newStack(t *testing.T) *stack {
 	stranger.TenantID = "00000000-0000-4000-8000-000000000999"
 	s.stranger = "stranger"
 	toks := tokens{
-		"member": principal(tenancy.RoleMember, "user-1"), "readonly": principal(tenancy.RoleReadOnly, "user-2"),
+		"member": principal(tenancy.RolePublisher, "user-1"), "readonly": principal(tenancy.RoleReader, "user-2"),
 		"admin": principal(tenancy.RoleAdmin, "user-3"), "stranger": stranger,
 		// A token that can pull Docker images and push charts but not read them,
 		// and one that reads charts but cannot push, and one that can push Docker

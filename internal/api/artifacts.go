@@ -237,7 +237,7 @@ func recordToSummary(r catalog.Record) artifactSummary {
 }
 
 // @Summary		Search cached packages
-// @Description	Requires the `read_only` role on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
+// @Description	Requires the `artifacts:read` permission on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -394,7 +394,7 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 }
 
 // @Summary		List one package's cached versions
-// @Description	Requires the `read_only` role on `tenant_id`. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed filters as the package list endpoint, narrowing which of this one package's versions come back.
+// @Description	Requires the `artifacts:read` permission on `tenant_id`. Backs a package detail page's version selector: most-recently-cached first. Cursor-paginated. Accepts the same platform/path/sha/size/downloads/cached/accessed filters as the package list endpoint, narrowing which of this one package's versions come back.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -459,7 +459,7 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // @Summary		Look up one cached artifact's details
-// @Description	Requires the `read_only` role on `tenant_id`. ecosystem, name, version and path are query parameters rather than path segments, since an artifact's name or path can itself contain "/" (scoped npm package names, Maven groupId:artifactId, or an arbitrary upstream path). version is optional: it's already encoded in path for npm and PyPI, and doesn't apply at all to Docker/Helm images (which are addressed by a manifest or blob digest instead). path is the one value guaranteed to be present for every ecosystem, so it's the required field.
+// @Description	Requires the `artifacts:read` permission on `tenant_id`. ecosystem, name, version and path are query parameters rather than path segments, since an artifact's name or path can itself contain "/" (scoped npm package names, Maven groupId:artifactId, or an arbitrary upstream path). version is optional: it's already encoded in path for npm and PyPI, and doesn't apply at all to Docker/Helm images (which are addressed by a manifest or blob digest instead). path is the one value guaranteed to be present for every ecosystem, so it's the required field.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -527,7 +527,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		// reputationForDetail at all (no wasted fuzzy-match work), and
 		// the field stays nil/omitted rather than 403ing the whole
 		// response — read-only visibility into plain artifact metadata
-		// stays intact for read_only callers; only this compliance-
+		// stays intact for reader callers; only this compliance-
 		// flavored sub-field is hidden.
 		if HasPermission(principal, rbac.PermissionGovernanceRead) {
 			detail.Reputation = reputationForDetail(ctx, deps, principal, ecosystem, name, version, path)

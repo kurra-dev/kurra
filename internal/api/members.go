@@ -156,7 +156,7 @@ func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 	}
 	roleName := req.Role
 	if roleName == "" {
-		roleName = string(tenancy.RoleReadOnly)
+		roleName = string(tenancy.RoleReader)
 	}
 	role, ok := resolveRoleForWrite(c, deps, tenantID, roleName)
 	if !ok {

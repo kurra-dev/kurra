@@ -183,7 +183,7 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 // getBucketHandler returns the tenant's configured S3-compatible bucket.
 //
 // @Summary		Get the tenant's S3-compatible bucket
-// @Description	Requires the `read_only` role on `tenant_id`.
+// @Description	Requires the `bucket:read` permission on `tenant_id`.
 // @Tags			storage
 // @Produce		json
 // @Security		BearerAuth
@@ -313,7 +313,7 @@ type bucketTestConnectionResponse struct {
 // bucket.Bucket.ExternalID's doc) — an unsaved edit has neither yet.
 //
 // @Summary		Test the tenant's configured S3-compatible bucket
-// @Description	Requires the `read_only` role on `tenant_id`. Performs a real connectivity check (STS
+// @Description	Requires the `bucket:test` permission on `tenant_id`. Performs a real connectivity check (STS
 // @Description	AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
 // @Description	auth_mode static) against the tenant's already-saved bucket config, never
 // @Description	client-supplied values. A connectivity failure is reported as ok:false with a

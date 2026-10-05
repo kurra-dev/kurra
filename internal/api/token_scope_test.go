@@ -56,11 +56,11 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 
 	t.Run("a scoped token holds its subset of the owner's role", func(t *testing.T) {
 		p := resolve(auth.Principal{
-			RoleID: string(tenancy.RoleAdmin), OwnerRoleID: string(tenancy.RoleMember),
+			RoleID: string(tenancy.RoleAdmin), OwnerRoleID: string(tenancy.RolePublisher),
 			TokenPermissions: keys("npm:pull", "users:write"),
 		})
 		if len(p.Permissions) != 1 {
-			t.Fatalf("permissions = %v, want only npm:pull (the member owner lacks users:write)", p.Permissions)
+			t.Fatalf("permissions = %v, want only npm:pull (the publisher owner lacks users:write)", p.Permissions)
 		}
 		if _, ok := p.Permissions["npm:pull"]; !ok {
 			t.Fatalf("permissions = %v, want npm:pull", p.Permissions)
@@ -73,19 +73,19 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 		if got := resolve(minted); len(got.Permissions) != 2 {
 			t.Fatalf("as admin: permissions = %v, want both", got.Permissions)
 		}
-		minted.OwnerRoleID = string(tenancy.RoleReadOnly)
+		minted.OwnerRoleID = string(tenancy.RoleReader)
 		if got := resolve(minted); len(got.Permissions) != 1 {
-			t.Fatalf("after downgrade to read_only: permissions = %v, want only npm:pull", got.Permissions)
+			t.Fatalf("after downgrade to reader: permissions = %v, want only npm:pull", got.Permissions)
 		}
 	})
 
 	t.Run("an ownerless token is bounded by its own role", func(t *testing.T) {
 		p := resolve(auth.Principal{
-			RoleID: string(tenancy.RoleReadOnly), OwnerRoleID: string(tenancy.RoleReadOnly),
+			RoleID: string(tenancy.RoleReader), OwnerRoleID: string(tenancy.RoleReader),
 			TokenPermissions: keys("npm:pull", "users:write"),
 		})
 		if _, ok := p.Permissions["users:write"]; ok {
-			t.Fatalf("permissions = %v: a read_only token gained users:write", p.Permissions)
+			t.Fatalf("permissions = %v: a reader token gained users:write", p.Permissions)
 		}
 	})
 
@@ -97,9 +97,9 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 	})
 
 	t.Run("a session has no subset and keeps its role's permissions", func(t *testing.T) {
-		p := resolve(auth.Principal{RoleID: string(tenancy.RoleMember)})
+		p := resolve(auth.Principal{RoleID: string(tenancy.RolePublisher)})
 		if _, ok := p.Permissions["npm:publish"]; !ok {
-			t.Fatalf("permissions = %v, want the member role's", p.Permissions)
+			t.Fatalf("permissions = %v, want the publisher role's", p.Permissions)
 		}
 	})
 }
@@ -111,16 +111,16 @@ func TestMissingPermissions_ScopedAdminTokenIsNotExempt(t *testing.T) {
 	deps := Deps{RBAC: store}
 	scoped := auth.Principal{RoleID: string(tenancy.RoleAdmin), TokenPermissions: keys("npm:pull"), Permissions: keys("npm:pull")}
 
-	missing, err := missingPermissions(t.Context(), deps, scoped, string(tenancy.RoleMember))
+	missing, err := missingPermissions(t.Context(), deps, scoped, string(tenancy.RolePublisher))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(missing) == 0 {
-		t.Fatal("a token scoped to npm:pull was allowed to grant the member role")
+		t.Fatal("a token scoped to npm:pull was allowed to grant the publisher role")
 	}
 
 	session := auth.Principal{RoleID: string(tenancy.RoleAdmin)}
-	if missing, _ := missingPermissions(t.Context(), deps, session, string(tenancy.RoleMember)); len(missing) != 0 {
+	if missing, _ := missingPermissions(t.Context(), deps, session, string(tenancy.RolePublisher)); len(missing) != 0 {
 		t.Fatalf("an admin session lost its exemption: %v", missing)
 	}
 }

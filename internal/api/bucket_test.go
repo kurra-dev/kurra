@@ -67,7 +67,7 @@ func TestGetDefaultStorageHandler(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/storage", nil)
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 		getDefaultStorageHandler(deps)(c)
 		return w
 	}
@@ -187,9 +187,9 @@ func TestBucketHandlers_RecordAudit(t *testing.T) {
 
 // A publisher's role must not configure or remove the tenant bucket; an
 // admin may.
-func TestBucketWrite_DeniedToMemberAllowedToAdmin(t *testing.T) {
+func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {
 	tokens := newFakeTokenStore()
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	auditLogger, _ := newRecordingAudit()
@@ -218,11 +218,11 @@ func TestBucketWrite_DeniedToMemberAllowedToAdmin(t *testing.T) {
 		return rec.Code
 	}
 
-	if got := do(http.MethodPut, "tok-member", put); got != http.StatusForbidden {
-		t.Errorf("member PUT: status %d, want 403", got)
+	if got := do(http.MethodPut, "tok-publisher", put); got != http.StatusForbidden {
+		t.Errorf("publisher PUT: status %d, want 403", got)
 	}
-	if got := do(http.MethodDelete, "tok-member", nil); got != http.StatusForbidden {
-		t.Errorf("member DELETE: status %d, want 403", got)
+	if got := do(http.MethodDelete, "tok-publisher", nil); got != http.StatusForbidden {
+		t.Errorf("publisher DELETE: status %d, want 403", got)
 	}
 	if got := do(http.MethodPut, "tok-admin", put); got != http.StatusOK {
 		t.Errorf("admin PUT: status %d, want 200", got)

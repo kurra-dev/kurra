@@ -18,7 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 )
 
-// do sends a request with the member token and extra headers.
+// do sends a request with the publisher token and extra headers.
 func do(router http.Handler, method, path string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.Header.Set("Authorization", "cg_test")

@@ -291,7 +291,7 @@ func newNuGetMirrorEnv(t *testing.T) *nugetMirrorEnv {
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -892,7 +892,7 @@ func TestNuGetMirror_Autocomplete(t *testing.T) {
 }
 
 // Mirror writes stay refused without touching the upstream. Unlist and relist
-// need nuget:delete, which a member lacks, so they are a 403 before the 405.
+// need nuget:delete, which a publisher lacks, so they are a 403 before the 405.
 func TestNuGetMirror_WritesAreRefused(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
 	for _, tc := range []struct {

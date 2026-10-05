@@ -295,8 +295,8 @@ func TestVerify_Gating(t *testing.T) {
 	e.regs.mu.Unlock()
 	c := e.mustCreate(t, "gated")
 
-	// credentials:write only: member, read_only, security_manager and auditor are refused.
-	for _, role := range []string{"member", "read_only", "security_manager", "auditor"} {
+	// credentials:write only: publisher, reader, security_manager and auditor are refused.
+	for _, role := range []string{"publisher", "reader", "security_manager", "auditor"} {
 		if rec, _ := e.verify("tok-"+role, c.ID, "reg-ok"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: status %d, want 403", role, rec.Code)
 		}

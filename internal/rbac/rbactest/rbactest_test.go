@@ -2,6 +2,8 @@ package rbactest
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -31,12 +33,9 @@ func TestCatalog_AdminHasEveryPermission(t *testing.T) {
 	}
 }
 
-// TestCatalog_KnownRoleDistinctions spot-checks a few of the
-// role-distinguishing grants from
-// the RBAC model review's decision 14 (the
-// governance:read/write split) — regression coverage for exactly the
-// mistake that split exists to prevent (auditor gaining write power, or
-// read_only/member gaining compliance visibility).
+// TestCatalog_KnownRoleDistinctions spot-checks role-distinguishing
+// grants: auditor never gains write power, and reader/publisher never gain
+// compliance visibility.
 func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	store := NewStore()
 	get := func(t *testing.T, role string) map[string]struct{} {
@@ -60,24 +59,24 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 		t.Error("auditor should not have governance:write")
 	}
 
-	readOnly := get(t, "read_only")
-	if _, ok := readOnly[string(rbac.PermissionGovernanceRead)]; ok {
-		t.Error("read_only should not have governance:read")
+	reader := get(t, "reader")
+	if _, ok := reader[string(rbac.PermissionGovernanceRead)]; ok {
+		t.Error("reader should not have governance:read")
 	}
 
-	member := get(t, "member")
-	if _, ok := member[string(rbac.PermissionOCIPublish)]; !ok {
-		t.Error("member should have oci:publish")
+	publisher := get(t, "publisher")
+	if _, ok := publisher[string(rbac.PermissionOCIPublish)]; !ok {
+		t.Error("publisher should have oci:publish")
 	}
-	if _, ok := member[string(rbac.PermissionUsersWrite)]; ok {
-		t.Error("member should not have users:write")
+	if _, ok := publisher[string(rbac.PermissionUsersWrite)]; ok {
+		t.Error("publisher should not have users:write")
 	}
 	for _, p := range []rbac.Permission{
 		rbac.PermissionBucketWrite, rbac.PermissionCredentialsWrite,
 		rbac.PermissionRegistriesAdmin,
 	} {
-		if _, ok := member[string(p)]; ok {
-			t.Errorf("member should not have %s", p)
+		if _, ok := publisher[string(p)]; ok {
+			t.Errorf("publisher should not have %s", p)
 		}
 	}
 
@@ -90,11 +89,81 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	}
 }
 
+var ecosystems = []string{
+	"oci", "helm", "npm", "pypi", "maven", "nuget", "go", "cargo",
+	"rubygems", "composer", "terraform", "apt", "rpm", "apk",
+}
+
+func perEcosystem(verb string) []string {
+	out := make([]string, len(ecosystems))
+	for i, e := range ecosystems {
+		out[i] = e + ":" + verb
+	}
+	return out
+}
+
+// Each non-admin system role holds exactly these keys, written out by hand
+// so a change to a bundle has to be made here too.
+func TestCatalog_SystemRoleBundlesAreExact(t *testing.T) {
+	contentRead := []string{"registries:read", "artifacts:read", "oci_images:read", "sbom:read", "provenance:read", "tenants:read"}
+	memberOrg := []string{"entitlements:read", "organizations:read", "org_settings:read", "org_tenants:read"}
+	want := map[string][]string{
+		"reader": slices.Concat(contentRead, perEcosystem("pull"), memberOrg, []string{"tokens:self"}),
+		"publisher": slices.Concat(contentRead, perEcosystem("pull"), perEcosystem("publish"), memberOrg,
+			[]string{"tokens:self"}),
+		"auditor": slices.Concat(contentRead, []string{
+			"settings:read", "usage:read", "governance:read", "license_policy:read", "audit:read",
+			"users:read", "tokens:read", "roles:read", "credentials:read", "bucket:read",
+			"organizations:read", "org_tenants:read", "network_allowlist:read", "workload_identity:read",
+		}),
+		"security_manager": slices.Concat(contentRead, []string{
+			"settings:read", "usage:read", "governance:read", "governance:write", "sbom:retry",
+			"provenance:write", "license_policy:read", "license_policy:write", "audit:read",
+			"entitlements:read", "organizations:read", "org_settings:read", "org_tenants:read",
+			"network_allowlist:read", "workload_identity:read",
+		}),
+	}
+	store := NewStore()
+	for role, keys := range want {
+		perms, err := store.PermissionsForRole(context.Background(), role)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", role, err)
+		}
+		got := slices.Sorted(maps.Keys(perms))
+		w := slices.Sorted(slices.Values(keys))
+		if !slices.Equal(got, w) {
+			t.Errorf("%s = %v\nwant %v", role, got, w)
+		}
+	}
+}
+
+// Only admin holds the permissions that delete content, change tenant
+// configuration, manage people and tokens, or reach outside kurra.
+func TestCatalog_AdminOnlyPermissions(t *testing.T) {
+	adminOnly := slices.Concat(perEcosystem("delete"), []string{
+		"registries:admin", "registries:hard_delete", "users:write", "sessions:revoke",
+		"tokens:write", "roles:write", "credentials:write", "bucket:write", "bucket:test",
+		"settings:write", "tenants:write",
+	})
+	store := NewStore()
+	for _, role := range []string{"publisher", "reader", "auditor", "security_manager"} {
+		perms, err := store.PermissionsForRole(context.Background(), role)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", role, err)
+		}
+		for _, k := range adminOnly {
+			if _, ok := perms[k]; ok {
+				t.Errorf("%s holds %s", role, k)
+			}
+		}
+	}
+}
+
 // provenance:read is informational, so every system role holds it, as the
 // migration grants.
 func TestCatalog_ProvenanceReadHeldBroadly(t *testing.T) {
 	store := NewStore()
-	for _, role := range []string{"admin", "member", "read_only", "auditor", "security_manager"} {
+	for _, role := range []string{"admin", "publisher", "reader", "auditor", "security_manager"} {
 		perms, err := store.PermissionsForRole(context.Background(), role)
 		if err != nil {
 			t.Fatalf("PermissionsForRole(%s): %v", role, err)

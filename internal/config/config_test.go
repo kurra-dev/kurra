@@ -29,6 +29,19 @@ func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	}
 }
 
+// A GitHub sign-in that joins a tenant gets the least-privileged role that
+// can still pull, unless the operator chooses otherwise.
+func TestLoad_GitHubDefaultRoleIsReader(t *testing.T) {
+	t.Setenv("KURRA_GITHUB_DEFAULT_ROLE", "")
+	if got := Load().GitHubDefaultRole; got != "reader" {
+		t.Fatalf("GitHubDefaultRole = %q, want reader", got)
+	}
+	t.Setenv("KURRA_GITHUB_DEFAULT_ROLE", "publisher")
+	if got := Load().GitHubDefaultRole; got != "publisher" {
+		t.Fatalf("GitHubDefaultRole = %q, want publisher", got)
+	}
+}
+
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")

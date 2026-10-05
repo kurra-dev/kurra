@@ -411,7 +411,7 @@ func TestGuardrail_OnlyWarnsAndNeverAsksAMirror(t *testing.T) {
 func TestOverride_SetListRemoveAreAudited(t *testing.T) {
 	namespaceCases(t, func(t *testing.T, e *env) {
 		if rec := e.setOverride(tokenOwner, "acme/vpc/aws"); rec.Code != http.StatusForbidden {
-			t.Fatalf("override as a member: %d, want 403", rec.Code)
+			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := e.setOverride(tokenAdmin, "Acme/VPC/AWS")
 		var o reservations.Override

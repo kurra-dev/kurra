@@ -55,10 +55,10 @@ const (
 	signedSlug   = "signed"
 	expiringSlug = "expiring"
 	mirrorSlug   = "debian"
-	tokenMember  = "cg_member" // a member of the env's tenant
+	tokenMember  = "cg_member" // a publisher in the env's tenant
 	tokenAdmin   = "cg_admin"  // an administrator of the env's tenant
-	tokenReader  = "cg_reader" // a read-only member of the env's tenant
-	tokenOther   = "cg_other"  // a member of a second tenant that has its own "corp" registry
+	tokenReader  = "cg_reader" // a reader in the env's tenant
+	tokenOther   = "cg_other"  // a publisher in a second tenant that has its own "corp" registry
 	// tokenDeleter holds apt:pull and apt:delete in the env's tenant, not
 	// apt:publish or registries:admin.
 	tokenDeleter = "cg_deleter"
@@ -260,11 +260,11 @@ func newEnv(t *testing.T) *env {
 		Registry: manager,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenOther:   {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
+			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+			tokenOther:   {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(regStore, registries.WithResolverTTL(0)),
@@ -369,7 +369,7 @@ func uploadRequest(t *testing.T, token, path string, f uploadForm) *http.Request
 	return req
 }
 
-// upload posts a package to a registry of the env's tenant as the member.
+// upload posts a package to a registry of the env's tenant as the publisher.
 func (e *env) upload(t *testing.T, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(e.router, uploadRequest(t, tokenMember, e.adminPath(reg, "/apt-packages"), f))

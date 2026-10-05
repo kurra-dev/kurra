@@ -16,11 +16,13 @@ type Permission string
 // the RBAC model review (Core, then Enterprise).
 const (
 	// Core (OSS)
-	PermissionUsersRead        Permission = "users:read"
-	PermissionUsersWrite       Permission = "users:write"
-	PermissionSessionsRevoke   Permission = "sessions:revoke"
-	PermissionTokensRead       Permission = "tokens:read"
-	PermissionTokensWrite      Permission = "tokens:write"
+	PermissionUsersRead      Permission = "users:read"
+	PermissionUsersWrite     Permission = "users:write"
+	PermissionSessionsRevoke Permission = "sessions:revoke"
+	PermissionTokensRead     Permission = "tokens:read"
+	PermissionTokensWrite    Permission = "tokens:write"
+	// PermissionTokensSelf gates minting one's own personal tokens.
+	PermissionTokensSelf       Permission = "tokens:self"
 	PermissionUsageRead        Permission = "usage:read"
 	PermissionSettingsRead     Permission = "settings:read"
 	PermissionSettingsWrite    Permission = "settings:write"
@@ -30,6 +32,9 @@ const (
 	PermissionOCIImagesRead    Permission = "oci_images:read"
 	PermissionBucketRead       Permission = "bucket:read"
 	PermissionBucketWrite      Permission = "bucket:write"
+	// PermissionBucketTest gates testing the stored bucket credentials,
+	// which makes an outbound request.
+	PermissionBucketTest       Permission = "bucket:test"
 	PermissionOrgTenantsRead   Permission = "org_tenants:read"
 	PermissionOrgTenantsWrite  Permission = "org_tenants:write"
 	PermissionOrgSettingsRead  Permission = "org_settings:read"
@@ -61,7 +66,7 @@ const (
 	// broad one: decision 14 (the RBAC model review)
 	// carves audit-trail visibility out as exactly the kind of
 	// compliance-sensitive surface reserved for the auditor persona
-	// (plus admin/security_manager), not granted to read_only/member
+	// (plus admin/security_manager), not granted to reader/publisher
 	// just because the key happens to end in `:read`.
 	PermissionAuditRead           Permission = "audit:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
@@ -71,7 +76,7 @@ const (
 	// allow/deny policy (enterprise/licensecompliance) — same restrictive
 	// posture as governance:read/write (decision 14): read is admin/
 	// security_manager/auditor, write is admin/security_manager only, NOT
-	// granted to read_only/member. See
+	// granted to reader/publisher. See
 	// 20260923160500_license_policy_permission.
 	PermissionLicensePolicyRead  Permission = "license_policy:read"
 	PermissionLicensePolicyWrite Permission = "license_policy:write"
@@ -81,9 +86,9 @@ const (
 	// PermissionOrgSettingsWrite, matching PermissionUpstreamAccessWrite's
 	// precedent of a dedicated permission per security-relevant
 	// capability. Same restrictive posture as license_policy/governance
-	// (decision 14): write is admin/security_manager only, read adds
-	// auditor — granting an SSRF bypass is not something read_only/member
-	// should see configured, let alone change. See
+	// (decision 14): write is admin only, read adds auditor and
+	// security_manager — granting an SSRF bypass is not something
+	// reader/publisher should see configured, let alone change. See
 	// the private network allowlist design.
 	PermissionNetworkAllowlistRead  Permission = "network_allowlist:read"
 	PermissionNetworkAllowlistWrite Permission = "network_allowlist:write"
@@ -92,8 +97,8 @@ const (
 	// which repo/ref/environment claims from a provider like GitHub
 	// Actions get exchanged for a token, and for which tenant/role. Same
 	// restrictive posture as network_allowlist/license_policy/governance
-	// (decision 14): write is admin/security_manager only, read adds
-	// auditor — a trust policy is functionally "who can self-serve a
+	// (decision 14): write is admin only, read adds auditor and
+	// security_manager — a trust policy is functionally "who can self-serve a
 	// role grant," the same weight as granting a token directly. Does
 	// NOT gate the exchange endpoint itself (unauthenticated by
 	// necessity — the whole point is the caller has no kurra credential

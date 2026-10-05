@@ -394,7 +394,7 @@ func (f failingPrefixStore) DeletePrefix(context.Context, string) (int, error) {
 func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	t.Helper()
 	tokens := newFakeTokenStore()
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
@@ -412,7 +412,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 		if err != nil {
 			t.Fatalf("CreateRole: %v", err)
 		}
-		tokens.tokens[token] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: role.ID, UserID: "u-" + token}
+		tokens.tokens[token] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: role.ID, UserID: "u-" + token}
 	}
 
 	tokens.tokens["tok-admin-o2"] = auth.Principal{TenantID: "t3", OrganizationID: "o2", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-o2"}
@@ -515,10 +515,10 @@ func TestRegistries_CRUDLifecycle(t *testing.T) {
 		t.Fatalf("created = %+v", r)
 	}
 
-	if rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-read_only", nil); rec.Code != http.StatusOK {
+	if rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-reader", nil); rec.Code != http.StatusOK {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body.String())
 	}
-	rec := e.do(http.MethodGet, registriesPath, "tok-read_only", nil)
+	rec := e.do(http.MethodGet, registriesPath, "tok-reader", nil)
 	var list struct {
 		Data []registries.Registry `json:"data"`
 		Meta paginationMeta        `json:"meta"`
@@ -584,18 +584,14 @@ func TestRegistries_Authz(t *testing.T) {
 	e := newRegistryEnv(t)
 	seed := e.mustCreate(t, mirrorBody("seed"))
 
-	// Reads are gated by registries:read, held by every role but auditor;
+	// Reads are gated by registries:read, held by every system role;
 	// writes need registries:admin, held by admin only.
-	for _, role := range []string{"admin", "member", "read_only", "auditor", "security_manager"} {
+	for _, role := range []string{"admin", "publisher", "reader", "auditor", "security_manager"} {
 		t.Run(role, func(t *testing.T) {
 			tok := "tok-" + role
 			wantWrite := role == "admin"
-			wantRead := role != "auditor"
 			for _, p := range []string{registriesPath, registriesPath + "/" + seed.ID} {
 				want := http.StatusOK
-				if !wantRead {
-					want = http.StatusForbidden
-				}
 				if rec := e.do(http.MethodGet, p, tok, nil); rec.Code != want {
 					t.Errorf("GET %s as %s: %d, want %d", p, role, rec.Code, want)
 				}
@@ -866,10 +862,10 @@ func TestRegistries_HostedEntitlement(t *testing.T) {
 			t.Fatalf("lapsed create stored a row")
 		}
 		// Reads, updates and removal keep working.
-		if rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-read_only", nil); rec.Code != http.StatusOK {
+		if rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-reader", nil); rec.Code != http.StatusOK {
 			t.Fatalf("get while lapsed: %d", rec.Code)
 		}
-		if rec := e.do(http.MethodGet, registriesPath, "tok-read_only", nil); rec.Code != http.StatusOK {
+		if rec := e.do(http.MethodGet, registriesPath, "tok-reader", nil); rec.Code != http.StatusOK {
 			t.Fatalf("list while lapsed: %d", rec.Code)
 		}
 		if rec := e.do(http.MethodPatch, registriesPath+"/"+r.ID, "tok-admin", map[string]any{"display_name": "renamed"}); rec.Code != http.StatusOK {

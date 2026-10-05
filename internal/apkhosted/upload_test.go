@@ -141,7 +141,7 @@ func TestUpload_Validation(t *testing.T) {
 		}
 	}
 	if rec := e.uploadAs(t, tokenReader, e.hosted, uploadForm{data: good.bytes(), filename: good.filename(), branch: branch}); rec.Code != http.StatusForbidden {
-		t.Errorf("read-only: status = %d", rec.Code)
+		t.Errorf("reader: status = %d", rec.Code)
 	}
 	if rec := e.upload(t, e.mirror, uploadForm{data: good.bytes(), filename: good.filename(), branch: branch}); rec.Code != http.StatusConflict {
 		t.Errorf("mirror: status = %d", rec.Code)

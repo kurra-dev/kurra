@@ -137,7 +137,7 @@ func TestListArtifactsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?ecosystem=npm", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -166,7 +166,7 @@ func TestListArtifactsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -191,7 +191,7 @@ func TestListArtifactsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "other-tenant", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "other-tenant", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -210,7 +210,7 @@ func TestListArtifactsHandler(t *testing.T) {
 			"/api/v1/tenants/t1/artifacts?ecosystem=npm,pypi&not_ecosystem=docker&platform=linux_amd64"+
 				"&min_size_bytes=1024&max_download_count=500&cached_after=2024-01-01T00:00:00Z&sha=abcd", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -240,7 +240,7 @@ func TestListArtifactsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?min_size_bytes=not-a-number", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -256,7 +256,7 @@ func TestListArtifactsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?cached_before=not-a-date", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactsHandler(deps)(c)
 
@@ -281,7 +281,7 @@ func TestListArtifactVersionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm&name=left-pad", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactVersionsHandler(deps)(c)
 
@@ -310,7 +310,7 @@ func TestListArtifactVersionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactVersionsHandler(deps)(c)
 
@@ -326,7 +326,7 @@ func TestListArtifactVersionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm&name=left-pad", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listArtifactVersionsHandler(deps)(c)
 
@@ -347,7 +347,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?"+query, nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 		lookupArtifactHandler(deps)(c)
 		return w
 	}
@@ -547,7 +547,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, systemRolePrincipal(t, tenancy.RoleReadOnly))
+		c.Set(principalContextKey, systemRolePrincipal(t, tenancy.RoleReader))
 		lookupArtifactHandler(Deps{Catalog: reader, Blocklist: checker})(c)
 
 		if w.Code != http.StatusOK {
@@ -569,7 +569,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?"+query, nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleReadOnly, Permissions: perms})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleReader, Permissions: perms})
 		lookupArtifactHandler(deps)(c)
 		return w
 	}
@@ -584,7 +584,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 			Gateway:     gw,
 			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
 		}
-		// A resolved-but-empty set (read_only's real intended shape per
+		// A resolved-but-empty set (reader's real intended shape per
 		// the RBAC migration's decision 14 — every *:read permission
 		// except governance:read) must still omit the field, not just a
 		// nil Permissions map.
@@ -643,9 +643,9 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		downloadArtifactHandler(deps)(c)
 		return w
 	}
-	// The default caller is a member: artifacts:read and the pull permissions.
+	// The default caller is a publisher: artifacts:read and the pull permissions.
 	newRequest := func(deps Deps, query string) *httptest.ResponseRecorder {
-		return newRequestAs(deps, query, systemRolePrincipal(t, tenancy.RoleMember))
+		return newRequestAs(deps, query, systemRolePrincipal(t, tenancy.RolePublisher))
 	}
 
 	t.Run("returns a presigned URL when the artifact is cached in a presigning-capable store", func(t *testing.T) {
@@ -814,14 +814,14 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("a member downloads, the audit trail records it and governance sees the organization", func(t *testing.T) {
+	t.Run("a publisher downloads, the audit trail records it and governance sees the organization", func(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 		deps := seeded(t)
 		deps.Audit = auditLogger
 		deps.Blocklist = checker
 
-		w := newRequestAs(deps, query, systemRolePrincipal(t, tenancy.RoleMember))
+		w := newRequestAs(deps, query, systemRolePrincipal(t, tenancy.RolePublisher))
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
 		}
@@ -829,14 +829,14 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Status != "ok" {
 			t.Fatalf("unexpected response: %s", w.Body.String())
 		}
-		if len(checker.principals) != 1 || checker.principals[0].OrganizationID != "o1" || checker.principals[0].UserID != "u-member" {
+		if len(checker.principals) != 1 || checker.principals[0].OrganizationID != "o1" || checker.principals[0].UserID != "u-publisher" {
 			t.Fatalf("governance principals = %+v, want the caller with organization o1", checker.principals)
 		}
 		if len(auditStore.events) != 1 {
 			t.Fatalf("audit events = %+v, want exactly one", auditStore.events)
 		}
 		ev := auditStore.events[0]
-		if ev.Action != audit.ActionArtifactDownload || ev.TenantID != "t1" || ev.OrganizationID != "o1" || ev.Actor != "u-member" ||
+		if ev.Action != audit.ActionArtifactDownload || ev.TenantID != "t1" || ev.OrganizationID != "o1" || ev.Actor != "u-publisher" ||
 			!strings.Contains(ev.Detail, "name=left-pad") || ev.Artifact == "" {
 			t.Fatalf("audit event = %+v", ev)
 		}

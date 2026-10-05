@@ -154,7 +154,7 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -373,7 +373,7 @@ func TestRubyGemsMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 }
 
 // Mirror writes stay refused without touching the upstream. A yank needs
-// rubygems:delete, which a member lacks, so it is a 403 before the 405.
+// rubygems:delete, which a publisher lacks, so it is a 403 before the 405.
 func TestRubyGemsMirror_WritesAreRefused(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
 	for _, tc := range []struct {

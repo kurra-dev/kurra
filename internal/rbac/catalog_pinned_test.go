@@ -19,13 +19,14 @@ var (
 		"composer:delete", "terraform:delete", "apt:delete", "rpm:delete",
 		"apk:delete",
 	}
-	pinnedRegistryScoped = append(append([]string{
+	pinnedPublish = []string{
 		"oci:publish", "helm:publish", "npm:publish", "maven:publish",
 		"nuget:publish", "cargo:publish", "pypi:publish", "rubygems:publish",
 		"go:publish", "terraform:publish", "composer:publish", "rpm:publish",
 		"apt:publish", "apk:publish",
-	}, pinnedPull...), pinnedDelete...)
-	pinnedOrgScoped = []string{
+	}
+	pinnedRegistryScoped = append(append(slices.Clone(pinnedPublish), pinnedPull...), pinnedDelete...)
+	pinnedOrgScoped      = []string{
 		"org_tenants:read", "org_tenants:write", "org_settings:read", "org_settings:write",
 		"entitlements:read", "organizations:read", "organizations:write",
 		"org_memberships:write", "sso_connections:write",
@@ -36,7 +37,7 @@ var (
 		"users:read", "users:write", "sessions:revoke", "tokens:read", "tokens:write",
 		"usage:read", "settings:read", "settings:write",
 		"credentials:read", "credentials:write", "artifacts:read", "oci_images:read",
-		"bucket:read", "bucket:write", "org_tenants:read", "org_tenants:write",
+		"bucket:read", "bucket:write", "bucket:test", "tokens:self", "org_tenants:read", "org_tenants:write",
 		"org_settings:read", "org_settings:write", "entitlements:read", "oci:publish",
 		"npm:publish", "maven:publish", "nuget:publish", "cargo:publish", "pypi:publish",
 		"rubygems:publish", "governance:read", "governance:write", "sbom:read", "sbom:retry",
@@ -73,6 +74,7 @@ func TestDerivedLists_MatchPinnedSets(t *testing.T) {
 	}{
 		"AllPermissions":            {AllPermissions(), pinnedAll},
 		"PullPermissions":           {PullPermissions(), pinnedPull},
+		"PublishPermissions":        {PublishPermissions(), pinnedPublish},
 		"RegistryScopedPermissions": {RegistryScopedPermissions(), pinnedRegistryScoped},
 		"OrgScopedPermissions":      {OrgScopedPermissions(), pinnedOrgScoped},
 	} {

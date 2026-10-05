@@ -66,7 +66,7 @@ func lifetimeDeps(tokens auth.TokenStore, tenantSettings, orgSettings map[string
 func TestIssueUserToken_NoPolicy_DefaultsTo90Days(t *testing.T) {
 	store := &expiringTokenStore{}
 	before := time.Now()
-	tok, err := issueUserToken(context.Background(), lifetimeDeps(store, nil, nil), "t1", "n", tenancy.RoleMember, "u1", nil)
+	tok, err := issueUserToken(context.Background(), lifetimeDeps(store, nil, nil), "t1", "n", tenancy.RolePublisher, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestIssueUserToken_NoPolicy_DefaultsTo90Days(t *testing.T) {
 func TestIssueUserToken_CeilingAboveDefaultKeepsTheDefault(t *testing.T) {
 	store := &expiringTokenStore{}
 	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 365.0})
-	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RolePublisher, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestIssueUserToken_CeilingAboveDefaultKeepsTheDefault(t *testing.T) {
 func TestIssueUserTokenWithLifetime(t *testing.T) {
 	issue := func(life tokenLifetime, tenantSettings, orgSettings map[string]any) (auth.Token, error) {
 		return issueUserTokenWithLifetime(context.Background(), lifetimeDeps(&expiringTokenStore{}, tenantSettings, orgSettings),
-			"t1", "n", tenancy.RoleMember, "u1", life, nil)
+			"t1", "n", tenancy.RolePublisher, "u1", life, nil)
 	}
 	ceiling := map[string]any{tenancy.TokenMaxLifetimeDaysKey: 365.0}
 
@@ -130,7 +130,7 @@ func TestIssueUserTokenWithLifetime(t *testing.T) {
 	t.Run("never expires is refused under any ceiling", func(t *testing.T) {
 		store := &expiringTokenStore{}
 		deps := lifetimeDeps(store, nil, ceiling)
-		_, err := issueUserTokenWithLifetime(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", tokenLifetime{Never: true}, nil)
+		_, err := issueUserTokenWithLifetime(context.Background(), deps, "t1", "n", tenancy.RolePublisher, "u1", tokenLifetime{Never: true}, nil)
 		if !errors.As(err, &errTokenNeverAboveCeiling{}) {
 			t.Fatalf("err = %v, want errTokenNeverAboveCeiling", err)
 		}
@@ -144,7 +144,7 @@ func TestIssueUserToken_OrgPolicy_SetsExpiry(t *testing.T) {
 	store := &expiringTokenStore{}
 	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
 	before := time.Now()
-	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RolePublisher, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestIssueUserToken_TenantLowerThanOrg(t *testing.T) {
 	deps := lifetimeDeps(store,
 		map[string]any{tenancy.TokenMaxLifetimeDaysKey: 7.0},
 		map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
-	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil)
+	tok, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RolePublisher, "u1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestIssueUserToken_TenantLowerThanOrg(t *testing.T) {
 func TestIssueUserToken_PolicyButStoreCannotExpire_FailsClosed(t *testing.T) {
 	store := &plainTokenStore{}
 	deps := lifetimeDeps(store, nil, map[string]any{tenancy.TokenMaxLifetimeDaysKey: 30.0})
-	if _, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RoleMember, "u1", nil); err == nil {
+	if _, err := issueUserToken(context.Background(), deps, "t1", "n", tenancy.RolePublisher, "u1", nil); err == nil {
 		t.Fatal("must not mint a non-expiring token under a policy")
 	}
 	if len(store.tokens) != 0 {
@@ -224,8 +224,8 @@ func postMyToken(t *testing.T, deps Deps, body map[string]any) *httptest.Respons
 	}
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(body))
 	c.Request.Header.Set("Content-Type", "application/json")
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember,
-		Permissions: map[string]struct{}{"oci:pull": {}}})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher,
+		Permissions: map[string]struct{}{"oci:pull": {}, "tokens:self": {}}})
 	createMyTokenHandler(deps)(c)
 	return rec
 }
@@ -367,7 +367,7 @@ func TestMeHandler_TokenLifetime(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher})
 		meHandler(deps)(c)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())

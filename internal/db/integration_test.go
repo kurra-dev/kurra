@@ -685,8 +685,8 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 
 	roles := []tenancy.Role{
 		tenancy.RoleAdmin,
-		tenancy.RoleMember,
-		tenancy.RoleReadOnly,
+		tenancy.RolePublisher,
+		tenancy.RoleReader,
 		tenancy.RoleAuditor,
 		tenancy.RoleSecurityManager,
 	}
@@ -756,11 +756,11 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:publish", "npm:publish", "registries:read"}, mustNotHave: []string{"bucket:write", "credentials:write", "registries:admin", "users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"registries:read", "credentials:read", "governance:write", "roles:write"}},
-		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write", "tokens:self", "bucket:test"}},
+		{role: tenancy.RoleReader, mustContain: []string{"artifacts:read", "registries:read", "oci:pull", "tokens:self"}, mustNotHave: []string{"registries:admin", "oci:publish", "settings:read", "usage:read", "users:read", "tokens:read", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RolePublisher, mustContain: []string{"artifacts:read", "oci:publish", "npm:publish", "registries:read", "tokens:self"}, mustNotHave: []string{"bucket:write", "bucket:test", "credentials:write", "registries:admin", "users:write", "settings:read", "settings:write", "usage:read", "npm:delete", "governance:read", "governance:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read", "registries:read", "credentials:read", "users:read", "tokens:read"}, mustNotHave: []string{"oci:pull", "npm:pull", "tokens:self", "governance:write", "roles:write"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "roles:read", "roles:write", "users:read", "tokens:read", "credentials:read", "bucket:read", "network_allowlist:write", "workload_identity:write"}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.role), func(t *testing.T) {
@@ -787,8 +787,8 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 }
 
 // TestRBACRegistryPermissions_RoleGrants pins which system roles hold the
-// registry and per-registry access permissions. security_manager must
-// hold none of them.
+// registry and per-registry access permissions. auditor and
+// security_manager must hold none of them.
 func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -812,9 +812,9 @@ func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 	}
 	want := map[tenancy.Role][]string{
 		tenancy.RoleAdmin:           all,
-		tenancy.RoleMember:          {"oci:pull", "helm:pull", "helm:publish"},
-		tenancy.RoleReadOnly:        {"oci:pull", "helm:pull"},
-		tenancy.RoleAuditor:         {"oci:pull", "helm:pull"},
+		tenancy.RolePublisher:       {"oci:pull", "helm:pull", "helm:publish"},
+		tenancy.RoleReader:          {"oci:pull", "helm:pull"},
+		tenancy.RoleAuditor:         nil,
 		tenancy.RoleSecurityManager: nil,
 	}
 	for role, granted := range want {
@@ -886,7 +886,7 @@ func TestRBACDeletePermissions_AdminOnly(t *testing.T) {
 	}
 
 	rbacStore := rbacpg.New(database)
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
 		r, err := rbacStore.GetSystemRoleByName(ctx, string(role))
 		if err != nil {
 			t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
@@ -1092,9 +1092,9 @@ func TestRBACAdminHoldsFullCatalog(t *testing.T) {
 	}
 }
 
-// member is the publisher/CI role: it holds no configuration writes, while
-// admin keeps them.
-func TestRBACMemberHoldsNoConfigurationWrites(t *testing.T) {
+// publisher is the publishing/CI role: it holds no configuration writes,
+// while admin keeps them.
+func TestRBACPublisherHoldsNoConfigurationWrites(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("KURRA_TEST_DATABASE_URL not set")
@@ -1111,19 +1111,19 @@ func TestRBACMemberHoldsNoConfigurationWrites(t *testing.T) {
 	}
 
 	store := rbacpg.New(database)
-	member := systemRolePermissions(ctx, t, store, "member")
+	publisher := systemRolePermissions(ctx, t, store, "publisher")
 	admin := systemRolePermissions(ctx, t, store, "admin")
-	for _, key := range []string{"bucket:write", "credentials:write"} {
-		if _, ok := member[key]; ok {
-			t.Errorf("member holds %q", key)
+	for _, key := range []string{"bucket:write", "bucket:test", "credentials:write", "settings:write", "tokens:write"} {
+		if _, ok := publisher[key]; ok {
+			t.Errorf("publisher holds %q", key)
 		}
 		if _, ok := admin[key]; !ok {
 			t.Errorf("admin lacks %q", key)
 		}
 	}
-	for _, key := range []string{"oci:publish", "npm:publish", "artifacts:read"} {
-		if _, ok := member[key]; !ok {
-			t.Errorf("member lacks %q", key)
+	for _, key := range []string{"oci:publish", "npm:publish", "artifacts:read", "tokens:self"} {
+		if _, ok := publisher[key]; !ok {
+			t.Errorf("publisher lacks %q", key)
 		}
 	}
 }
@@ -1149,7 +1149,7 @@ func TestRBACFixtureBundlesMatchSeededRoles(t *testing.T) {
 	seeded := rbacpg.New(database)
 	fixture := rbactest.NewStore()
 	for _, role := range []tenancy.Role{
-		tenancy.RoleAdmin, tenancy.RoleReadOnly, tenancy.RoleMember,
+		tenancy.RoleAdmin, tenancy.RoleReader, tenancy.RolePublisher,
 		tenancy.RoleAuditor, tenancy.RoleSecurityManager,
 	} {
 		t.Run(string(role), func(t *testing.T) {
@@ -1272,9 +1272,9 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	if _, err := rbacStore.ResolveRoleForTenant(ctx, tenantB.ID, "deploy-bot"); !errors.Is(err, rbac.ErrNotFound) {
 		t.Fatalf("ResolveRoleForTenant(tenantB, deploy-bot) = %v, want ErrNotFound — tenantB doesn't own this role", err)
 	}
-	resolvedSystem, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "member")
+	resolvedSystem, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "publisher")
 	if err != nil || !resolvedSystem.IsSystem {
-		t.Fatalf("ResolveRoleForTenant(tenantA, member) = %+v, %v, want the system role", resolvedSystem, err)
+		t.Fatalf("ResolveRoleForTenant(tenantA, publisher) = %+v, %v, want the system role", resolvedSystem, err)
 	}
 
 	// Cross-tenant visibility: tenantB's own ListRoles must not include
@@ -1368,7 +1368,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 
 	// Once nothing holds it any more, DeleteRole succeeds — reassign the
 	// membership off it first (AddMembership's upsert), then delete.
-	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleReadOnly); err != nil {
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleReader); err != nil {
 		t.Fatalf("AddMembership reassign off the custom role: %v", err)
 	}
 	if err := rbacStore.DeleteRole(ctx, role.ID); err != nil {
