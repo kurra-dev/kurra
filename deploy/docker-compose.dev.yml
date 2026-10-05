@@ -177,7 +177,12 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: kurra:dev
+      args:
+        # Empty unless `make dev-up-personas` sets it to devlogin, which
+        # compiles in the dev persona switcher (internal/devlogin). Its own
+        # image tag keeps that binary from being reused by a plain dev-up.
+        GO_BUILD_TAGS: "${KURRA_DEV_BUILD_TAGS:-}"
+    image: kurra:dev${KURRA_DEV_IMAGE_SUFFIX:-}
     ports:
       - "8080:8080"
       - "8443:8443"
@@ -252,9 +257,11 @@ services:
         # unreachable from, every binary actually shipped to a
         # customer — see devkey.go's doc for why that's not just a
         # convention but structurally true.
-        GO_BUILD_TAGS: "enterprise devlicense"
+        # KURRA_DEV_BUILD_TAGS adds devlogin for the persona switcher — see
+        # the "kurra" service.
+        GO_BUILD_TAGS: "enterprise devlicense ${KURRA_DEV_BUILD_TAGS:-}"
         GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
-    image: kurra:dev-ee
+    image: kurra:dev-ee${KURRA_DEV_IMAGE_SUFFIX:-}
     ports:
       - "8080:8080"
       - "8443:8443"
@@ -326,6 +333,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  # Seeds the persona users for the dev persona switcher (cmd/devpersonas).
+  # Opt-in and never part of `up`: `make dev-personas-seed` runs it with
+  # `run --no-deps` against the already-running stack's postgres (so no
+  # depends_on, which would point into the other profiles). Idempotent.
+  devpersonas:
+    profiles: ["personas"]
+    image: golang:1.26
+    working_dir: /src
+    volumes:
+      - ..:/src
+      - kurra-gomod-cache:/go/pkg/mod
+    environment:
+      <<: *kurra-common-env
+    command: ["go", "run", "./cmd/devpersonas"]
     restart: "no"
 
   # Local trace viewer for KURRA_TRACING_ENABLED — receives OTLP/http on
