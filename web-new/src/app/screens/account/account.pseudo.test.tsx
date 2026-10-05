@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
@@ -9,11 +10,12 @@ import { renderWithProviders } from "@/test/render";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import { Account } from "./account";
+import type { AccountSearch } from "./account-state";
 
 const me: Me = {
   user_id: "u1",
   role: "viewer",
-  permissions: ["artifacts:read"],
+  permissions: ["artifacts:read", "npm:pull", "npm:publish", "tokens:write"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
@@ -41,7 +43,28 @@ const allow = [
   /^Cancel$/,
   /^I have copied this token and stored it securely$/,
   /^Confirm that you copied the token to finish\.$/,
+  // Permission keys and their catalog sentences, and registry names, come from the server.
+  /^(artifacts:read|npm:pull|npm:publish|tokens:write)$/,
+  /^About (artifacts:read|npm:pull|npm:publish|tokens:write)\.$/,
+  /^(npm main|PyPI main|npm|PyPI)$/,
 ];
+
+const CATALOG = [
+  ["artifacts:read", false],
+  ["npm:pull", true],
+  ["npm:publish", true],
+  ["tokens:write", false],
+].map(([key, scoped]) => ({
+  key,
+  description: `About ${key as string}.`,
+  registry_scoped: scoped,
+}));
+
+const scope = {
+  permissions: ["npm:pull"],
+  registry_scope: "all",
+  registry_ids: [],
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -66,6 +89,7 @@ function stubApi() {
               role: "viewer",
               created_at: "2026-09-01T10:00:00Z",
               expires_at: "2020-01-01T00:00:00Z",
+              scope,
             },
           ],
         });
@@ -80,9 +104,34 @@ function stubApi() {
             plaintext: "cg_0123456789abcdef",
             created_at: "2026-09-01T10:00:00Z",
             expires_at: "2026-12-01T00:00:00Z",
+            scope,
           },
           201,
         );
+      if (p === "/api/v1/permissions") return json({ data: CATALOG });
+      if (p === "/api/v1/tenants/t1/registries")
+        return json({
+          data:
+            new URL(input, "http://x").searchParams.get("kind") === "mirror"
+              ? [
+                  {
+                    id: "reg-a",
+                    tenant_id: "t1",
+                    display_name: "npm main",
+                    ecosystem: "npm",
+                    kind: "mirror",
+                    addressing: "path",
+                    slug: "npm-main",
+                    settings: {},
+                    retention_days: 30,
+                    state: "active",
+                    created_at: "2026-09-01T10:00:00Z",
+                    updated_at: "2026-09-01T10:00:00Z",
+                  },
+                ]
+              : [],
+          meta: { has_more: false },
+        });
       if (p === "/api/v1/me/sessions")
         return json({
           data: [
@@ -127,14 +176,21 @@ function stubApi() {
   );
 }
 
-function renderAccount() {
+function AccountHarness({ initial }: { initial: AccountSearch }) {
+  const [search, setSearch] = useState<AccountSearch>(initial);
+  return (
+    <Account search={search} onSearchChange={(patch) => setSearch(patch)} />
+  );
+}
+
+function renderAccount(initial: AccountSearch = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
       <AuthProvider me={me}>
-        <Account />
+        <AccountHarness initial={initial} />
       </AuthProvider>
     </QueryClientProvider>,
     { toast: true, locale: "en-XA" },
@@ -161,15 +217,44 @@ describe("Account under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
-  it("has no untranslated text in the create token dialog", async () => {
+  it("has no untranslated text on the create token page", async () => {
     stubApi();
-    const { user } = renderAccount();
-    await screen.findByText("token-1");
+    const { container } = renderAccount({ form: "token" });
+    const slow = { timeout: 15_000 };
+    await screen.findByRole("checkbox", { name: /npm:pull/ }, slow);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text on the create token page with a registry chosen", async () => {
+    stubApi();
+    const { user, container } = renderAccount({ form: "token" });
+    const slow = { timeout: 15_000 };
+    await screen.findByRole("checkbox", { name: /npm:pull/ }, slow);
     await user.click(
-      document.querySelector<HTMLElement>("button[data-action=create-token]")!,
+      document.querySelector<HTMLElement>(
+        "[data-field-name=registries] [role=combobox]",
+      )!,
     );
-    const dialog = await screen.findByRole("dialog");
+    await user.click(await screen.findByRole("option", { name: /npm main/ }));
+    await user.keyboard("{Escape}");
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the new token dialog", async () => {
+    stubApi();
+    const { user, container } = renderAccount({ form: "token" });
+    const slow = { timeout: 15_000 };
+    await screen.findByRole("checkbox", { name: /npm:pull/ }, slow);
+    await user.type(
+      document.querySelector<HTMLInputElement>("input[name=name]")!,
+      "ci",
+    );
+    await user.click(
+      document.querySelector<HTMLElement>("button[type=submit]")!,
+    );
+    const dialog = await screen.findByRole("dialog", {}, slow);
     expect(untranslatedText(dialog, { allow })).toEqual([]);
+    expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
   it("has no untranslated text in the revoke confirmations", async () => {

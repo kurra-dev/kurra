@@ -4,46 +4,82 @@ import { APIError } from "../../lib/api";
 import type { Me } from "../../lib/types";
 import type { LifetimeMessages } from "./account.messages";
 
+/** What the server applies when a token's lifetime is not chosen, if `GET /me` does not say. */
+export const FALLBACK_DEFAULT_DAYS = 90;
+
 export interface TokenLifetimePolicy {
-  /** What the server applies when no days are sent; null when none is configured (the field is then optional, blank is "No expiry"). */
-  defaultDays: number | null;
-  /** The ceiling in days; null when none is configured (or the server does not say). */
+  /** What the server applies when no days are sent. */
+  defaultDays: number;
+  /** The longest allowed, in days. Null when none is set: any lifetime is allowed, and a token may never expire. */
   ceilingDays: number | null;
 }
 
-/** The policy from `GET /me`'s `token_lifetime`; absent means no expiry is configured, or an older server. */
+/** The policy from `GET /me`'s `token_lifetime`. */
 export function policyFromMe(me: Me): TokenLifetimePolicy {
   const l = me.token_lifetime;
-  return l
-    ? { defaultDays: l.default_days, ceilingDays: l.max_days }
-    : { defaultDays: null, ceilingDays: null };
+  return {
+    defaultDays: l?.default_days ?? FALLBACK_DEFAULT_DAYS,
+    ceilingDays: l?.max_days ?? null,
+  };
 }
 
-/** The whole days to send, or undefined when the field is blank (then the server applies its own default). */
-export function daysToSend(values: FormData): number | undefined {
+/** A token may be given no expiry only while no maximum is set. */
+export const mayNeverExpire = (policy: TokenLifetimePolicy): boolean =>
+  policy.ceilingDays === null;
+
+/** What the form chose: a whole number of days, or no expiry. */
+export interface LifetimeChoice {
+  days?: number | undefined;
+  neverExpires?: boolean | undefined;
+}
+
+/** Reads the lifetime fields of the create form. The `never` checkbox beats a leftover value in `days`. */
+export function lifetimeFromForm(
+  values: FormData,
+  policy: TokenLifetimePolicy,
+): LifetimeChoice {
+  if (mayNeverExpire(policy) && values.get("never") === "true") {
+    return { neverExpires: true };
+  }
   const raw = String(values.get("days") ?? "").trim();
-  return raw === "" ? undefined : Number(raw);
+  return raw === "" ? {} : { days: Number(raw) };
 }
 
-/** Validates the submitted days against the policy: whole days, at least 1, at most the ceiling. */
+/** Whether `days` is acceptable under the policy, as the message to show, or null. Blank is an error: the field has a default. */
+export function validateDays(
+  days: number | null,
+  policy: TokenLifetimePolicy,
+  m: LifetimeMessages,
+): string | null {
+  if (days === null) return m.required;
+  if (!Number.isFinite(days) || days < 1) return m.belowMin;
+  if (!Number.isInteger(days)) return m.whole;
+  if (policy.ceilingDays !== null && days > policy.ceilingDays) {
+    return m.aboveCeiling(policy.ceilingDays);
+  }
+  return null;
+}
+
+/** Validates the submitted lifetime against the policy: whole days, at least 1, at most the ceiling. */
 export function validateLifetime(
   values: FormData,
   policy: TokenLifetimePolicy,
   m: LifetimeMessages,
 ): FormErrors {
+  if (lifetimeFromForm(values, policy).neverExpires) return {};
   const raw = String(values.get("days") ?? "").trim();
-  if (raw === "") {
-    return policy.defaultDays === null ? {} : { days: m.required };
-  }
-  const days = Number(raw);
-  if (!Number.isFinite(days) || days < 1) {
-    return { days: m.belowMin };
-  }
-  if (!Number.isInteger(days)) return { days: m.whole };
-  if (policy.ceilingDays !== null && days > policy.ceilingDays) {
-    return { days: m.aboveCeiling(policy.ceilingDays) };
-  }
-  return {};
+  const message = validateDays(raw === "" ? null : Number(raw), policy, m);
+  return message ? { days: message } : {};
+}
+
+/** The helper line under the lifetime field: the default and, when there is one, the limit. */
+export function lifetimeHelper(
+  policy: TokenLifetimePolicy,
+  m: LifetimeMessages,
+): string {
+  return policy.ceilingDays === null
+    ? m.helperDefault(policy.defaultDays)
+    : m.helperCapped(policy.ceilingDays, policy.defaultDays);
 }
 
 /**
@@ -56,7 +92,10 @@ export function lifetimeServerError(
 ): FormErrors | null {
   if (!(error instanceof APIError) || error.status !== 422) return null;
   const hit = error.details?.find(
-    (d) => d.field === "expires_in_days" || d.field === "days",
+    (d) =>
+      d.field === "expires_in_days" ||
+      d.field === "days" ||
+      d.field === "never_expires",
   );
   return hit ? { days: m.serverRejected } : null;
 }

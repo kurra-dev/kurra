@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { mockAccount, tokens as baseTokens } from "./fixtures/account";
 import { mockOldApp } from "./fixtures/shell";
@@ -141,39 +141,80 @@ test.describe("personal tokens", () => {
     await expect(table).toContainText("Never");
   });
 
-  test("creates a token: name is required, the secret is shown once", async ({
+  test("shows what each token can do: its permissions and its registries", async ({
+    page,
+  }) => {
+    await mockAccount(page);
+    await page.goto(BASE);
+    const rows = tokensTable(page).locator("[data-slot=table-row]");
+    const laptop = rows.filter({ hasText: "my laptop" });
+    await expect(laptop).toContainText("2 permissions");
+    await expect(laptop).toContainText("All registries");
+    const runner = rows.filter({ hasText: "ci runner" });
+    await expect(runner).toContainText("1 permission");
+    await expect(runner).toContainText("2 registries");
+  });
+
+  test("creates a token on a page of its own: name is required, the secret is shown once", async ({
     page,
   }) => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Create token" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Create token" }).click();
-    await expect(dialog).toContainText("Enter a name");
+    // A page, not a dialog: the sections give way to the form, and Back would return to them.
+    await expect(page).toHaveURL(/\/account\?form=token$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Create personal token" }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveTitle("Create personal token | kurra");
+    // The starting set is install and pull only, and only what the person holds is offered.
+    await expect(
+      page.getByRole("checkbox", { name: "npm:pull" }),
+    ).toBeChecked();
+    await expect(
+      page.getByRole("checkbox", { name: "npm:publish" }),
+    ).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "oci:push" })).toHaveCount(
+      0,
+    );
+
+    await page.getByRole("button", { name: "Create token" }).click();
+    await expect(page.getByText("Enter a name").first()).toBeVisible();
     expect(rec.created).toHaveLength(0);
-    await dialog.getByRole("textbox", { name: /Name/ }).fill("release bot");
-    await dialog.getByRole("button", { name: "Create token" }).click();
+    await page.getByRole("textbox", { name: /^Name/ }).fill("release bot");
+    await page.getByRole("button", { name: "Create token" }).click();
+
+    const dialog = page.getByRole("dialog");
     await expect(
       dialog.getByRole("group", { name: "Token created" }),
     ).toBeVisible();
-    expect(rec.created).toEqual([{ name: "release bot" }]);
-    // One dialog whose content swapped: one heading (now "Token created"), one close, one toast.
+    expect(rec.created).toEqual([
+      {
+        name: "release bot",
+        permissions: ["npm:pull", "oci:pull"],
+        expires_in_days: 90,
+      },
+    ]);
+    // Back on the account page, with one dialog: one heading, one close, one toast.
+    await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(dialog.getByRole("heading")).toHaveCount(1);
     await expect(dialog.getByRole("heading")).toHaveText("Token created");
     await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
     await expect(
       page.locator("[data-slot=toast-message]", {
-        hasText: "Created token release bot",
+        hasText: "Token release bot created",
       }),
     ).toHaveCount(1);
     // The real expiry the server returned, as a time with its instant, not a generic chip.
     await expect(dialog.locator("dl time")).toHaveAttribute(
       "datetime",
-      "2026-12-01T00:00:00Z",
+      "2026-12-29T00:00:00Z",
     );
     const terms = await dialog.locator("dt").allTextContents();
-    expect(terms).toEqual(["Name", "Permissions", "Expires"]);
+    expect(terms).toEqual(["Name", "Scope", "Expires"]);
+    await expect(dialog).toContainText("2 permissions on all registries");
     await expect(dialog.getByRole("button", { name: "Done" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -193,82 +234,181 @@ test.describe("personal tokens", () => {
     await expect(tokensTable(page)).toContainText("release bot");
   });
 
-  test.describe("token lifetime", () => {
-    const lifetime = { default_days: 30, max_days: 90 };
+  test.describe("create token page", () => {
     const open = async (page: Page) => {
-      await page.goto(BASE);
-      await page.getByRole("button", { name: "Create token" }).first().click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox", { name: /Name/ }).fill("ci");
-      return dialog;
-    };
-    const days = (dialog: Locator) =>
-      dialog.getByRole("textbox", { name: /Expires in/ });
-
-    test("shows the default, sends it, and the reveal shows the resulting expiry", async ({
-      page,
-    }) => {
-      const rec = await mockAccount(page, { tokenLifetime: lifetime });
-      const dialog = await open(page);
-      await expect(days(dialog)).toHaveValue("30");
-      await expect(dialog).toContainText(
-        "Your organization allows up to 90 days. Default 30.",
-      );
-      await dialog.getByRole("button", { name: "Create token" }).click();
+      await page.goto(`${BASE}?form=token`);
       await expect(
-        dialog.getByRole("group", { name: "Token created" }),
+        page.getByRole("checkbox", { name: "npm:pull" }),
       ).toBeVisible();
-      expect(rec.created).toEqual([{ name: "ci", expires_in_days: 30 }]);
-      await expect(dialog.locator("dl time")).toHaveAttribute(
-        "datetime",
-        "2026-10-30T00:00:00Z",
-      );
-    });
+      await page.getByRole("textbox", { name: /^Name/ }).fill("ci");
+    };
+    const create = (page: Page) =>
+      page.getByRole("button", { name: "Create token" });
 
-    test("cannot exceed the ceiling: refused in the client", async ({
-      page,
-    }) => {
-      const rec = await mockAccount(page, { tokenLifetime: lifetime });
-      const dialog = await open(page);
-      await days(dialog).fill("91");
-      await dialog.getByRole("button", { name: "Create token" }).click();
-      await expect(dialog).toContainText("Enter at most 90 days.");
-      expect(rec.created).toHaveLength(0);
-    });
-
-    test("a server rejection lands on the field", async ({ page }) => {
-      await mockAccount(page, {
-        tokenLifetime: lifetime,
-        rejectDays: "must be at most 20 days",
-      });
-      const dialog = await open(page);
-      await dialog.getByRole("button", { name: "Create token" }).click();
-      await expect(dialog).toContainText("must be at most 20 days");
-      await expect(dialog).toBeVisible();
-    });
-
-    test("with no lifetime configured the field is optional", async ({
+    test("choosing registries narrows the permissions to those that apply to one registry, and the request carries them", async ({
       page,
     }) => {
       const rec = await mockAccount(page);
-      const dialog = await open(page);
-      await expect(days(dialog)).toHaveValue("");
-      await dialog.getByRole("button", { name: "Create token" }).click();
+      await open(page);
       await expect(
-        dialog.getByRole("group", { name: "Token created" }),
+        page.getByRole("checkbox", { name: "tokens:write" }),
       ).toBeVisible();
-      expect(rec.created).toEqual([{ name: "ci" }]);
+      await page.getByRole("combobox", { name: "Registries" }).click();
+      await page.getByRole("option", { name: /npm main/ }).click();
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("checkbox", { name: "tokens:write" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText(
+          "Only permissions that apply to one registry are listed, because you chose registries.",
+        ),
+      ).toBeVisible();
+      await create(page).click();
+      await expect(
+        page.getByRole("dialog").getByRole("group", { name: "Token created" }),
+      ).toBeVisible();
+      expect(rec.created).toEqual([
+        {
+          name: "ci",
+          permissions: ["npm:pull", "oci:pull"],
+          registry_ids: ["reg-a"],
+          expires_in_days: 90,
+        },
+      ]);
+      await expect(page.getByRole("dialog")).toContainText(
+        "2 permissions on 1 registry",
+      );
     });
-  });
 
-  test("a failed create keeps the dialog and says why", async ({ page }) => {
-    await mockAccount(page, { createStatus: 500 });
-    await page.goto(BASE);
-    await page.getByRole("button", { name: "Create token" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Create personal token" });
-    await dialog.getByRole("textbox", { name: /Name/ }).fill("x");
-    await dialog.getByRole("button", { name: "Create token" }).click();
-    await expect(dialog).toContainText("no room");
+    test("starting from install, pull, and publish adds what puts packages into a registry", async ({
+      page,
+    }) => {
+      const rec = await mockAccount(page);
+      await open(page);
+      await page.getByRole("combobox", { name: "Start from" }).click();
+      await page
+        .getByRole("option", { name: "Install, pull, and publish" })
+        .click();
+      await expect(
+        page.getByRole("checkbox", { name: "npm:publish" }),
+      ).toBeChecked();
+      await create(page).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      // Sent in key order.
+      expect((rec.created[0] as { permissions: string[] }).permissions).toEqual(
+        ["npm:publish", "npm:pull", "oci:pull"],
+      );
+    });
+
+    test.describe("lifetime", () => {
+      const lifetime = { default_days: 30, max_days: 90 };
+      const days = (page: Page) =>
+        page.getByRole("textbox", { name: /Days until expiry/ });
+
+      test("shows the default and the limit, sends the default, and the secret dialog shows the resulting expiry", async ({
+        page,
+      }) => {
+        const rec = await mockAccount(page, { tokenLifetime: lifetime });
+        await open(page);
+        await expect(days(page)).toHaveValue("30");
+        await expect(page.locator("body")).toContainText(
+          "Tokens can last up to 90 days, a limit set by your organization or tenant. The default is 30 days.",
+        );
+        await expect(
+          page.getByRole("checkbox", { name: "Never expires" }),
+        ).toHaveCount(0);
+        await create(page).click();
+        await expect(
+          page
+            .getByRole("dialog")
+            .getByRole("group", { name: "Token created" }),
+        ).toBeVisible();
+        expect(
+          (rec.created[0] as { expires_in_days: number }).expires_in_days,
+        ).toBe(30);
+        await expect(
+          page.getByRole("dialog").locator("dl time"),
+        ).toHaveAttribute("datetime", "2026-10-30T00:00:00Z");
+      });
+
+      test("cannot exceed the limit: refused on the page", async ({ page }) => {
+        const rec = await mockAccount(page, { tokenLifetime: lifetime });
+        await open(page);
+        await days(page).fill("91");
+        await create(page).click();
+        await expect(
+          page.getByText("Enter at most 90 days.").first(),
+        ).toBeVisible();
+        expect(rec.created).toHaveLength(0);
+      });
+
+      test("a server rejection lands on the field, in kurra's own words", async ({
+        page,
+      }) => {
+        await mockAccount(page, {
+          tokenLifetime: lifetime,
+          rejectDays: "must be at most 20 days",
+        });
+        await open(page);
+        await create(page).click();
+        await expect(
+          page
+            .getByText(
+              "Enter a number of days within the limit set by your organization or tenant.",
+            )
+            .first(),
+        ).toBeVisible();
+        await expect(page).toHaveURL(/form=token/);
+      });
+
+      test("with no maximum, never expires takes the days away and is sent", async ({
+        page,
+      }) => {
+        const rec = await mockAccount(page);
+        await open(page);
+        await expect(days(page)).toHaveValue("90");
+        await page.getByRole("checkbox", { name: "Never expires" }).check();
+        await expect(days(page)).toHaveCount(0);
+        await create(page).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        expect(rec.created[0]).toMatchObject({ never_expires: true });
+        expect(rec.created[0]).not.toHaveProperty("expires_in_days");
+      });
+    });
+
+    test("a failed create keeps the page and every choice, and says what to do", async ({
+      page,
+    }) => {
+      await mockAccount(page, { createStatus: 500 });
+      await open(page);
+      await create(page).click();
+      await expect(
+        page.getByText(
+          "Couldn't create the token. Something went wrong. Try again.",
+        ),
+      ).toBeVisible();
+      await expect(page).toHaveURL(/form=token/);
+      await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveValue(
+        "ci",
+      );
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("cancelling a clean form returns to the sections without asking", async ({
+      page,
+    }) => {
+      await mockAccount(page);
+      await page.goto(`${BASE}?form=token`);
+      await expect(
+        page.getByRole("checkbox", { name: "npm:pull" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await expect(page).toHaveURL(/\/account$/);
+      await expect(
+        page.getByRole("heading", { level: 2, name: "Personal tokens" }),
+      ).toBeVisible();
+    });
   });
 
   test("revoking asks first, then removes the token and says so", async ({
@@ -415,13 +555,32 @@ test.describe("accessibility", () => {
     });
   }
 
-  test("no axe violations with the create dialog open", async ({ page }) => {
+  for (const mode of ["light", "dark"] as const) {
+    test(`no axe violations on the create token page in ${mode}`, async ({
+      page,
+    }) => {
+      await mockAccount(page);
+      await theme(page, mode);
+      await page.goto(BASE);
+      await page.getByRole("button", { name: "Create token" }).first().click();
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Create personal token" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("checkbox", { name: "npm:pull" }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  test("no axe violations with a registry chosen on the create token page", async ({
+    page,
+  }) => {
     await mockAccount(page);
-    await page.goto(BASE);
-    await page.getByRole("button", { name: "Create token" }).first().click();
-    await expect(
-      page.getByRole("dialog", { name: "Create personal token" }),
-    ).toBeVisible();
+    await page.goto(`${BASE}?form=token`);
+    await page.getByRole("combobox", { name: "Registries" }).click();
+    await page.getByRole("option", { name: /npm main/ }).click();
+    await page.keyboard.press("Escape");
     await expectNoAxeViolations(page);
   });
 });
@@ -813,12 +972,12 @@ test.describe("times follow the browser zone and describe themselves in UTC", ()
     await mockAccount(page);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Create token" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: /Name/ }).fill("tz check");
-    await dialog.getByRole("button", { name: "Create token" }).click();
-    const expiry = dialog.locator("dl time");
-    await expect(expiry).toHaveText("2026-12-01 13:00:00 GMT+13");
-    await expect(expiry).toHaveAccessibleDescription("2026-12-01 00:00:00 UTC");
+    await page.getByRole("textbox", { name: /^Name/ }).fill("tz check");
+    await page.getByRole("button", { name: "Create token" }).click();
+    const expiry = page.getByRole("dialog").locator("dl time");
+    // The default lifetime is 90 days from the fixture's creation day.
+    await expect(expiry).toHaveText("2026-12-29 13:00:00 GMT+13");
+    await expect(expiry).toHaveAccessibleDescription("2026-12-29 00:00:00 UTC");
   });
 
   test("choosing UTC in Appearance redraws every table's times", async ({

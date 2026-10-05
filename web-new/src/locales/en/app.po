@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: src/app/screens/account/tokens.messages.ts
+msgid "{n, plural, one {# registry} other {# registries}}"
+msgstr "{n, plural, one {# registry} other {# registries}}"
+
 #. Filter option that shows every kind of action.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -223,19 +227,7 @@ msgstr "Enter a name for the token."
 msgid "account.create-scope"
 msgstr "Tenant {tenant}"
 
-#. Button that creates the personal token in the dialog.
-#. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
-msgid "account.create-submit"
-msgstr "Create token"
-
-#. Title of the dialog for creating a personal token.
-#. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
-msgid "account.create-title"
-msgstr "Create personal token"
-
-#. Button that opens the dialog for creating a personal token.
+#. Button that opens the page for creating a personal token.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.create-token"
@@ -499,11 +491,11 @@ msgstr "Enter at least 1 day."
 msgid "account.lifetime-helper-capped"
 msgstr "Tokens can last up to {max, plural, one {# day} other {# days}}, a limit set by your organization or tenant. The default is {defaultDays, plural, one {# day} other {# days}}."
 
-#. Helper text under the token lifetime field when no limit is set.
+#. Helper text under the token lifetime field when no longest lifetime is set. The number is the default lifetime in days.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
-msgid "account.lifetime-helper-optional"
-msgstr "Optional. Leave blank for a token that doesn't expire."
+msgid "account.lifetime-helper-default"
+msgstr "The default is {defaultDays, plural, one {# day} other {# days}}. Your organization hasn't set a longest lifetime."
 
 #. Label of the field where you enter how many days a token lasts.
 #. js-lingui-explicit-id
@@ -511,11 +503,11 @@ msgstr "Optional. Leave blank for a token that doesn't expire."
 msgid "account.lifetime-label"
 msgstr "Days until expiry"
 
-#. Placeholder of the lifetime field when it is blank, meaning the token doesn't expire.
+#. Label of a checkbox that makes a token last until it is revoked. Shown only when no longest lifetime is set.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
-msgid "account.lifetime-no-expiry"
-msgstr "No expiry"
+msgid "account.lifetime-never"
+msgstr "Never expires"
 
 #. Validation message when the lifetime is blank but a default applies.
 #. js-lingui-explicit-id
@@ -613,13 +605,7 @@ msgstr "Confirm that you copied the token to finish."
 msgid "account.reveal-notice"
 msgstr "This token is shown once. Copy it now and store it somewhere secure, because kurra can't show it again."
 
-#. Label in the new token summary: the role the token has.
-#. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
-msgid "account.reveal-role-label"
-msgstr "Role"
-
-#. Title of the dialog step that shows the new token once.
+#. Title of the dialog that shows the new token once.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.reveal-title"
@@ -6612,6 +6598,10 @@ msgstr "Mirrors"
 msgid "mirrors.warnings-title"
 msgstr "Needs attention"
 
+#: src/app/screens/account/tokens.messages.ts
+msgid "{n, plural, one {# permission} other {# permissions}}"
+msgstr "{n, plural, one {# permission} other {# permissions}}"
+
 #. Item in the account menu that opens the page with the person's own tokens, sessions and activity.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
@@ -11970,11 +11960,35 @@ msgstr "kurra refused the request. Go back to your terminal and run terraform lo
 msgid "terraform-authorize.invalid-title"
 msgstr "This login request can't be used"
 
+#. Body of the error shown when the server refuses the login because you lack the permission it would give.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.no-pull-body"
+msgstr "You can only give the command line permissions you hold yourself. Ask an organization owner to grant you this one."
+
+#. Shown before approving when you lack the permission the token would hold. An organization owner is a person who manages the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.no-pull-note"
+msgstr "Your account doesn't have the permission this login needs, so authorizing will fail. Ask an organization owner to grant it."
+
+#. Heading of the error shown when the server refuses the login because you lack the permission it would give.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.no-pull-title"
+msgstr "Can't authorize Terraform CLI"
+
 #. Button on the error page that leaves for the console's home page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.open-console"
 msgstr "Open kurra"
+
+#. Error shown at the registries field when the server rejects one of the chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.registry-rejected"
+msgstr "Choose registries that exist in this tenant."
 
 #. Accessible name of the loading indicator while the browser hands the result back to the terminal.
 #. js-lingui-explicit-id
@@ -12018,6 +12032,12 @@ msgstr "Tenant for the token"
 msgid "terraform-authorize.tenant-switch-failed"
 msgstr "Couldn't switch tenant"
 
+#. Label of the row saying what the token is limited to. The permission key in the row is not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-access"
+msgstr "Access"
+
 #. Label of the row naming the program that asks for access.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -12029,12 +12049,6 @@ msgstr "Application"
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.term-registry"
 msgstr "Registry"
-
-#. Label of the row naming the role (a named set of permissions) the token carries.
-#. js-lingui-explicit-id
-#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
-msgid "terraform-authorize.term-role"
-msgstr "Role"
 
 #. Label of the row naming the tenant (a team or business unit) the token belongs to.
 #. js-lingui-explicit-id
@@ -12048,8 +12062,218 @@ msgstr "Tenant"
 msgid "terraform-authorize.title"
 msgstr "Authorize Terraform CLI"
 
+#. Says what the token can do: install modules and providers. The code is the permission key and is not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.tsx
+msgid "terraform-authorize.value-access"
+msgstr "Install modules and providers, with the <0>{TERRAFORM_PULL}</0> permission"
+
 #. Names the program that asks for access. Terraform and OpenTofu are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.value-application"
 msgstr "Terraform or OpenTofu command line"
+
+#. Helper text under the registries field of a token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.registries-help"
+msgstr "Leave empty to allow every registry in this tenant, including ones created later."
+
+#. Label of the field where you choose which registries a token can reach.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.registries-label"
+msgstr "Registries"
+
+#. Shown in the registries field when the list of registries fails to load.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.registries-load-failed"
+msgstr "Couldn't load registries"
+
+#. Shown in the registries field when none is chosen, meaning the token can reach every registry in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.registries-placeholder"
+msgstr "All registries"
+
+#. Summary of a new token's access when it can reach every registry. The number is how many permissions it has.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.access-all"
+msgstr "{permissions, plural, one {# permission} other {# permissions}} on all registries"
+
+#. Summary of a new token's access when it is limited to chosen registries. The first number is how many permissions, the second how many registries.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.access-selected"
+msgstr "{permissions, plural, one {# permission} other {# permissions}} on {registries, plural, one {# registry} other {# registries}}"
+
+#. Shown in the Registries column for a token that can reach every registry in its tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.all-registries"
+msgstr "All registries"
+
+#. Title of the error shown when the list of permissions fails to load on the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.catalog-load-failed"
+msgstr "Couldn't load permissions"
+
+#. Column header: how many permissions a token has.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.col-permissions"
+msgstr "Permissions"
+
+#. Column header: which registries a token can reach.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.col-registries"
+msgstr "Registries"
+
+#. Error above the create token form. The placeholder is the reason the server gave, written for a person.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.create-failed"
+msgstr "Couldn't create the token. {reason}"
+
+#. Body of the error shown when a token would have permissions you don't hold yourself. The permission keys follow. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.escalation-body"
+msgstr "{n, plural, one {You can only give a token permissions you hold yourself. Remove this permission and try again.} other {You can only give a token permissions you hold yourself. Remove these permissions and try again.}}"
+
+#. Error summary at the top of the create token form when the server refuses a token for having permissions you don't hold yourself.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.escalation-summary"
+msgstr "The token would have permissions you don't hold."
+
+#. Title of the error shown when a token would have permissions you don't hold yourself.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.escalation-title"
+msgstr "Can't create this token"
+
+#. Subtitle of the create personal token page. A registry is where kurra serves packages from.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.form-description"
+msgstr "Choose what this token can do and which registries it can reach. A token can't do more than you can."
+
+#. Browser tab title of the create personal token page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.form-document-title"
+msgstr "Create personal token | kurra"
+
+#. Heading of the page for creating a personal token. A token is a secret that authenticates you to kurra.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.form-title"
+msgstr "Create personal token"
+
+#. Label of the spinner shown while the list of permissions loads on the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.loading-permissions"
+msgstr "Loading permissions"
+
+#. Error shown when you try to create a token with no permissions chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.no-permissions"
+msgstr "Choose at least one permission."
+
+#. Shown instead of the permission list when you hold no permission to give a token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.nothing-to-give"
+msgstr "Your account has no permissions that a token can have."
+
+#. Note under the Permissions heading on the create token page. It explains why some permissions are missing from the list.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.permissions-help"
+msgstr "A token can't do more than you can, so only permissions you hold are listed."
+
+#. Heading of the list of permissions to give a token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.permissions-legend"
+msgstr "Permissions"
+
+#. Starting set of permissions that selects nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.preset-none"
+msgstr "No permissions"
+
+#. Starting set of permissions that lets a client install, pull, and publish packages.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.preset-publish"
+msgstr "Install, pull, and publish"
+
+#. Starting set of permissions that lets a client install or pull packages and nothing else. Pull is what Docker clients do.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.preset-pull"
+msgstr "Install and pull"
+
+#. Note above the permission list when specific registries are chosen for the token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.registry-only"
+msgstr "Only permissions that apply to one registry are listed, because you chose registries."
+
+#. Error shown at the registries field when the server rejects one of the chosen registries, for example because it was removed.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.registry-rejected"
+msgstr "Choose registries that exist in this tenant."
+
+#. Button that loads the list of permissions again after it failed.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.retry"
+msgstr "Try again"
+
+#. Label in the new token summary: what the token is limited to, which is its permissions and the registries it can reach.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.reveal-access-label"
+msgstr "Access"
+
+#. How many permissions are chosen out of all that can be chosen for the token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.selected-summary"
+msgstr "{n} of {total} selected"
+
+#. Shown when registries are chosen after some permissions that apply to the whole tenant were selected. The number is how many are set aside.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.set-aside-note"
+msgstr "{n, plural, one {# selected permission applies to the whole tenant, so it can't be used with chosen registries. It comes back if you clear the registries.} other {# selected permissions apply to the whole tenant, so they can't be used with chosen registries. They come back if you clear the registries.}}"
+
+#. Helper text under the Start from choice.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.start-from-help"
+msgstr "Pick a starting set of permissions, then add or remove any below."
+
+#. Label of the choice that fills in a starting set of permissions for the token.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.start-from-label"
+msgstr "Start from"
+
+#. Button that creates the personal token on the form page.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.submit"
+msgstr "Create token"

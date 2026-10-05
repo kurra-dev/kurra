@@ -5,59 +5,41 @@ import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
-import {
-  CreateEditDialog,
-  CreateEditField,
-  type CreateEditResult,
-} from "@/components/create-edit-form";
-import { FieldDescription, FieldLabel } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
-import { SecretRevealStep } from "@/components/secret-reveal";
 import { Table, type TableColumn } from "@/components/table";
-import { TextInput } from "@/components/text-input";
 import { useToast } from "@/components/toast";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
-import {
-  useCreateMyToken,
-  useMyTokens,
-  useRevokeMyToken,
-} from "../../lib/queries/account";
+import { useMyTokens, useRevokeMyToken } from "../../lib/queries/account";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyToken } from "../../lib/types-account";
-import { useAccountMessages, useLifetimeMessages } from "./account.messages";
+import { useAccountMessages } from "./account.messages";
 import { BOUNDED } from "./bounded";
 import { expiryState } from "./expiry";
 import { Section } from "./section";
-import {
-  daysToSend,
-  lifetimeServerError,
-  policyFromMe,
-  validateLifetime,
-} from "./token-lifetime";
-import { TokenLifetimeField } from "./token-lifetime-field";
+import { useTokenMessages } from "./tokens.messages";
 
-const TOKEN_PREFIX = "cg_";
-
-/** Personal tokens: list, create (the secret is shown once, in the dialog's next step) and revoke. */
-export function TokensSection({ zone }: { zone: string }) {
+/** Personal tokens: list and revoke. Creating one is its own page (`onCreate` opens it). */
+export function TokensSection({
+  zone,
+  onCreate,
+}: {
+  zone: string;
+  onCreate: () => void;
+}) {
   const t = useAccountMessages();
-  const lifetime = useLifetimeMessages();
+  const access = useTokenMessages();
   const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
   const tokens = useMyTokens();
-  const create = useCreateMyToken();
   const revoke = useRevokeMyToken();
-  const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<MyToken | null>(null);
   const [revokeError, setRevokeError] = useState<ReactNode>(null);
 
   const tokenName = revoking?.name ?? "";
-  const openCreate = () => setCreating(true);
-  const policy = policyFromMe(me);
 
   const columns: readonly TableColumn<MyToken>[] = [
     {
@@ -76,16 +58,26 @@ export function TokensSection({ zone }: { zone: string }) {
       cell: (r) => r.tenant_name,
     },
     {
-      id: "role",
-      header: t.colRole,
-      priority: 3,
-      minWidth: 90,
-      cell: (r) => r.role,
+      id: "permissions",
+      header: access.colPermissions,
+      priority: 2,
+      minWidth: 110,
+      cell: (r) => access.permissionCount(r.scope.permissions.length),
+    },
+    {
+      id: "registries",
+      header: access.colRegistries,
+      priority: 2,
+      minWidth: 120,
+      cell: (r) =>
+        r.scope.registry_scope === "selected"
+          ? access.registryCount(r.scope.registry_ids.length)
+          : access.allRegistries,
     },
     {
       id: "created",
       header: t.colCreated,
-      priority: 2,
+      priority: 3,
       width: 200,
       cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
     },
@@ -146,66 +138,6 @@ export function TokensSection({ zone }: { zone: string }) {
       ? "loading"
       : "ready";
 
-  const onCreate = async (values: FormData): Promise<CreateEditResult> => {
-    const name = String(values.get("name") ?? "").trim();
-    try {
-      const token = await create.mutateAsync({
-        name,
-        days: daysToSend(values),
-      });
-      return {
-        ok: true,
-        // The dialog itself toasts this message once; the page adds no second one.
-        message: t.tokenCreated(token.name),
-        // The reveal step brings its own header: one dialog, one title, one close.
-        ownHeader: true,
-        next: (api) => (
-          <SecretRevealStep
-            kind="token"
-            title={t.revealTitle}
-            secret={token.plaintext ?? ""}
-            prefix={TOKEN_PREFIX}
-            tenant={<Chip>{t.createScope(me.tenant.name)}</Chip>}
-            meta={{
-              name: token.name,
-              // A personal token keeps the role it was created with.
-              scope: token.role,
-              // The server sets the expiry (the requested days, or its default) and returns it.
-              expiry: token.expires_at ? (
-                <Timestamp iso={token.expires_at} timeZone={zone} />
-              ) : (
-                t.noExpiry
-              ),
-            }}
-            metaLabels={{
-              name: t.summaryName,
-              scope: t.revealRole,
-              expiry: t.summaryExpires,
-            }}
-            hideClipboardReminder
-            messages={{
-              oneTimeNotice: () => t.revealNotice,
-              doneUnavailableReason: () => t.revealDoneReason,
-            }}
-            snippets={[]}
-            dismissGuard={api.dismissGuard}
-            onCleared={() => undefined}
-            onDone={api.close}
-          />
-        ),
-      };
-    } catch (error) {
-      const fields = lifetimeServerError(error, lifetime);
-      return {
-        ok: false,
-        error: {
-          message: errorCopy(error).reason,
-          ...(fields ? { fields } : {}),
-        },
-      };
-    }
-  };
-
   return (
     <Section
       id="tokens"
@@ -215,7 +147,7 @@ export function TokensSection({ zone }: { zone: string }) {
         id: "create-token",
         label: t.createToken,
         leading: <Icon name="plus" size={16} />,
-        onSelect: openCreate,
+        onSelect: onCreate,
       }}
     >
       <Table
@@ -226,16 +158,16 @@ export function TokensSection({ zone }: { zone: string }) {
         getRowLabel={(r) => r.name}
         {...(status === "error"
           ? {
-            status,
-            error: {
-              message: (
-                <>
-                  <b>{t.tokensErrorTitle}</b> {errorCopy(tokens.error).reason}
-                </>
-              ),
-              onRetry: () => void tokens.refetch(),
-            },
-          }
+              status,
+              error: {
+                message: (
+                  <>
+                    <b>{t.tokensErrorTitle}</b> {errorCopy(tokens.error).reason}
+                  </>
+                ),
+                onRetry: () => void tokens.refetch(),
+              },
+            }
           : { status })}
         scroll="self"
         className={BOUNDED}
@@ -243,33 +175,9 @@ export function TokensSection({ zone }: { zone: string }) {
           variant: "no-data",
           title: t.tokensEmptyTitle,
           description: t.tokensEmptyDescription,
-          action: { label: t.createToken, onSelect: openCreate },
+          action: { label: t.createToken, onSelect: onCreate },
         }}
       />
-
-      <CreateEditDialog
-        open={creating}
-        onOpenChange={setCreating}
-        title={t.createTitle}
-        fieldCount={2}
-        scope={t.createScope(me.tenant.name)}
-        submitLabel={t.createSubmit}
-        validate={(values) => ({
-          ...(String(values.get("name") ?? "").trim() === ""
-            ? { name: t.createNameRequired }
-            : {}),
-          ...validateLifetime(values, policy, lifetime),
-        })}
-        onSubmit={onCreate}
-        size="lg"
-      >
-        <CreateEditField name="name" required>
-          <FieldLabel>{t.createNameLabel}</FieldLabel>
-          <TextInput name="name" autoComplete="off" inputMode="text" />
-          <FieldDescription>{t.createNameDescription}</FieldDescription>
-        </CreateEditField>
-        <TokenLifetimeField policy={policy} />
-      </CreateEditDialog>
 
       {revoking ? (
         <ConfirmDialog

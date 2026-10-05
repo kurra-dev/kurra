@@ -15,7 +15,7 @@ console keeps its own.
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Profile         | Read name, username, role, user id (copy), organization, current tenant            | `GET /me` (already loaded by the shell)               |
 | Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)             | none: this browser's storage (see below)              |
-| Personal tokens | List (all tenants of the organization), create by name (secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`       |
+| Personal tokens | List (all tenants of the organization), create on a page of its own (name, permissions, registries, lifetime; secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET /permissions`, registries lists |
 | Sessions        | List, revoke one other session, revoke all other sessions                          | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
 | Recent activity | Newest first, one action filter, cursor "Load more"                                | `GET /me/activity` (`action`, `cursor`, `limit`)      |
 
@@ -23,8 +23,8 @@ No permission gates any of it: every route is self service and open to any role 
 page renders for a viewer. There is nothing to hide, and no permission empty state.
 
 Kept from web/: every action above, the "This session" mark, no revoke for the current session (the server answers 403; the
-account menu's Sign out is the way to end it), the personal-token rule "no role to pick, it carries your own permissions" (in the
-section description), the secret shown exactly once.
+account menu's Sign out is the way to end it), the secret shown exactly once. Changed: a personal token no longer carries the
+person's whole role. It holds the permissions chosen when it is created, never more than the person holds (see Create token page).
 
 New: Appearance (theme and time zone already existed in this app as an account-menu toggle and a per-page control on
 Activity; they gain a home and "System"), date filter dropped (see Dropped), the section list.
@@ -35,8 +35,8 @@ same, **Last 24 hours**, for consistency; an empty default window offers "Show t
 Nothing from web/ is missing.
 
 Not built because the API cannot do it: editing name, username or avatar (identity comes from the sign-in provider and there is
-no update endpoint), changing email, notification preferences, per-token role or expiry choice (`POST /me/tokens` takes only
-`name`), renaming a token, two-factor or password settings, deleting one's own account.
+no update endpoint), changing email, notification preferences, renaming a token, changing a token's permissions or registries
+after it is created (revoke it and create another), two-factor or password settings, deleting one's own account.
 
 ## Layout
 
@@ -52,9 +52,9 @@ its description, at most one ghost action (SCH-03):
    single live region (`useAnnounce`, keys `account:theme` and `account:zone`). Theme is a `segmented-control` (3 fixed
    options); time zone is a `combobox` (remote variant fed by a local filter: 420 zones is over the Select and static
    Combobox limits, SEL-01 and CMB-05).
-3. **Personal tokens**: `table` (registry). Action: Create token in the header, and in the empty state. Create is a
-   `create-edit-form` dialog (1 field, so a dialog, CEF-01; name required, inline `field` error, unsaved guard for free) whose
-   next step is `secret-reveal` (masked, Reveal, Copy, acknowledge before Done, dismiss guard). Revoke is a `confirm-dialog`
+3. **Personal tokens**: `table` (registry), with Permissions (a count) and Registries ("All registries" or a count) columns in
+   place of the role. Action: Create token in the header, and in the empty state; it opens the create token page (below), and the
+   new token's secret is shown by `secret-reveal` in a dialog once the page closes. Revoke is a `confirm-dialog`
    (CFM): one click when the token has not been used in the last 24 hours, typed name when it has (G-58 uses
    `credentialLastUsedAt`). Tokens are listed across every tenant of the organization with the tenant name (the API does this).
 4. **Sessions**: `table` (registry). Revoking one session is immediate with a toast (it only ever affects the person; nothing to undo
@@ -81,8 +81,8 @@ Account item also says how many invitations are waiting. See the handoff notes.
 Loading: each table's own skeleton. Error: each table's error row with Try again (one automatic retry for a 5xx, none for a 4xx).
 Empty: tokens (first use, with the Create action), sessions (no data), activity (first use, or "no activity for this action"
 with Clear filters). Sessions 404: the server has no session store (the routes are only mounted with one), so the section shows
-"Sessions are not available" instead of an error. Mutation errors: token create keeps the dialog open and shows the server's
-message at the form; revoking all other sessions keeps its confirmation open with an inline error; revoking one session toasts the
+"Sessions are not available" instead of an error. Mutation errors: token create keeps the page and every choice and shows the reason at
+the form (a refused permission names its keys, a refused lifetime or registry lands on its field); revoking all other sessions keeps its confirmation open with an inline error; revoking one session toasts the
 error. Success: toast (`Created token ...`, `Revoked token ...`, `Revoked session ...`); secrets are never in a toast, announcement or
 the DOM while masked.
 
@@ -98,19 +98,26 @@ There is no per-person preference in the API, so both are `localStorage` (`kurra
 - **No profile endpoint**: nothing to edit; a `PATCH /me` (display name, avatar) would add a real Profile form (per-section save,
   `inline-edit` for the name).
 - **No per-person preferences** (theme, time zone, density, language): storing them server side would make them follow the person.
-- **`POST /me/tokens`** takes a name and an optional `expires_in_days`; no narrower role. A token always carries the person's whole role.
-- **`GET /me/tokens`** has no `last_used_ip`; `expires_at` is only present when the token has an expiry.
+- **`POST /me/tokens`** takes a name, `permissions` (required), optional `registry_ids`, and a lifetime (`expires_in_days` or `never_expires`).
+  A token's scope can't be changed after creation: there is no update endpoint.
+- **`GET /me/tokens`** has no `last_used_ip`; `expires_at` is only present when the token has an expiry. It lists a token's scope
+  (permission keys and registry ids), but the table shows only counts: the names of the registries are not resolved.
 - **Sessions** have no location and no device name beyond the raw User-Agent; the routes 404 without a session store.
 - **`/me/activity`** has no total, so no count and no page range; the actor is always the person, so no Actor column.
-- **The current tenant in the token dialog** is `me.tenant`; the create response names no tenant.
+- **The current tenant on the create page and in the reveal dialog** is `me.tenant`; the create response names no tenant.
 
 ## Files
 
-`account.tsx` (page, layout, zone state), `section.tsx`, `profile.tsx`, `appearance.tsx`, `tokens.tsx`, `sessions.tsx`,
-`my-activity.tsx`, `user-agent.ts`, `account.messages.ts` (all copy); `lib/queries/account.ts`, `lib/types-account.ts`.
-Tests: `account.test.tsx` (mocked API: load, theme, zone, create with validation and secret, create failure, revoke, typed
-revoke, revoke failure, list error and retry, sessions, revoke, 404, activity filter and load more, axe),
-`user-agent.test.ts`, `layout/theme.test.tsx`; `e2e/app/account.spec.ts` with `e2e/app/fixtures/account.ts` (mocked API).
+`account.tsx` (page, layout, zone state, switching to the create page, holding the new token for the reveal), `account-state.ts`
+(the `form` search parameter), `section.tsx`, `profile.tsx`, `appearance.tsx`, `tokens.tsx` (list and revoke), `token-form.tsx` (the
+create page), `token-model.ts` (what a token may be given, the starting sets, setting selections aside), `token-registries.tsx`,
+`token-lifetime.ts` and `token-lifetime-field.tsx`, `token-reveal.tsx`, `sessions.tsx`, `my-activity.tsx`, `user-agent.ts`; copy in
+`account.messages.ts`, `tokens.messages.ts` and `token-scope.messages.ts`; `lib/queries/account.ts`, `lib/types-account.ts`,
+`lib/use-navigation-blocker.ts`. The permission picker and its grouping are the role form's (`screens/roles`).
+Tests: `account.test.tsx` (mocked API: load, theme, zone, the create page with its validation, registries, lifetime and failures,
+the one-time secret dialog, revoke, typed revoke, list error and retry, sessions, 404, activity filter and load more, axe),
+`token-model.test.ts`, `token-lifetime.test.tsx`, `account.pseudo.test.tsx`, `user-agent.test.ts`, `layout/theme.test.tsx`;
+`e2e/app/account.spec.ts` with `e2e/app/fixtures/account.ts` (mocked API).
 
 ## Bounded tables (how each list paginates, and why)
 
@@ -140,23 +147,47 @@ A row expands (toggle with `aria-expanded`, full width region) to the same grid 
 reuses its `Raw` box): time once (exact UTC on hover), raw action code (no copy), tenant, resource (with Copy), details. No actor
 because `/me/activity` has none.
 
-## Create token dialog
+## Create token page (`?form=token`)
 
-One dialog, two steps. Step 1: title "Create personal token", a required Name field and an Expires in (days) field, tenant tag. Step 2 replaces the whole content
-(`ownHeader`): title "Token created", one warning ("This token is shown only once. Copy it now and store it securely."), the masked
-token with Copy and Reveal on the field row, a labelled summary (Name, Permissions "Same as your account", Expires), the
-acknowledgement checkbox, and Done as the only primary action, unavailable with a reason until the box is ticked. Escape, the close
-button and the scrim are refused until then (secret-reveal OSR-06), with the checkbox focused and a warning. One toast, from the dialog.
+A page, not a dialog: the form has far more than five controls (CEF-01, DRW-10), so it follows the role form. `form=token` in the
+search replaces the section list with an object-variant header ("Create personal token") and the form (`create-edit-form`, page
+container, a tenant chip, a sticky action bar). Opening it pushes a history entry; Cancel and a successful create replace it. Leaving
+with edits asks first, through the router blocker (`lib/use-navigation-blocker.ts`); a clean form closes silently. Fields, in order:
+
+1. **Name** (required).
+2. **Registries**: a `multi-select` of the tenant's live mirrors and hosted registries, grouped by ecosystem. None chosen means every
+   registry of the tenant, including ones created later; the placeholder says "All registries" and the help says so.
+3. **Days until expiry**, and "Never expires" only while no maximum is set (see Token lifetime).
+4. **Permissions**: a "Start from" choice (Install and pull, which is the default, Install, pull, and publish, or No permissions), a
+   count, and the role form's grouped, filterable `PermissionPicker`.
+
+What a token may be given (`token-model.ts`, all of it also enforced by the server): only permissions the person holds themselves,
+and, once any registry is chosen, only permissions marked `registry_scoped` in `GET /permissions` (the client keeps no list of
+its own). A selected permission that a chosen registry rules out is set aside, not lost: a warning names it, and clearing the
+registries brings it back. Nothing selected is "Choose at least one permission." as a form error. The starting sets come from the
+permission keys (`:pull` and Helm's read key; the publish, push and write actions), so they follow the catalog.
+
+Errors keep the page and every choice. A refused permission (403 `permission_escalation`) names its keys under "Can't create this
+token"; a refused registry or lifetime (422) lands on its own field, in kurra's wording; anything else shows the reason from
+`useApiErrorCopy`. The catalog failing to load shows an error with Try again.
+
+## The new token's secret
+
+Creating closes the page and opens one dialog (`token-reveal.tsx`, `secret-reveal`): title "Token created", one warning ("This token is
+shown once..."), the masked token with Copy and Reveal on the field row, a labelled summary (Name, Scope, Expires), the acknowledgement
+checkbox, and Done as the only primary action, unavailable with a reason until the box is ticked. Escape, the close button and the
+scrim are refused until then (secret-reveal OSR-06). Scope reads from what the server recorded, for example "2 permissions on 1
+registry" or "12 permissions on all registries". One toast, from the form.
 
 ## Token lifetime
 
-`POST /me/tokens` takes an optional whole number `expires_in_days` (at least 1, at most the effective `token_max_lifetime_days`, the
-tenant's value capped by the organization's); omitted, the server applies that effective value, or no expiry when none is set. Above
-the ceiling, or not a whole number of at least 1, is a 422 with `details` naming `expires_in_days`. `GET /me` carries
-`token_lifetime: { default_days, max_days }` for the current tenant, absent when no expiry is configured.
+A token that doesn't say gets 90 days, or the tenant's effective `token_max_lifetime_days` (the tenant's value capped by the
+organization's) when that is shorter. `POST /me/tokens` takes `expires_in_days` (a whole number of at least 1, at most that maximum
+when one is set, else any) or `never_expires` (only while no maximum is set, never with `expires_in_days`); the 422s name the field.
+`GET /me` carries `token_lifetime: { default_days, max_days }` for the current tenant, with `max_days` absent when no maximum is set.
 
-The create dialog's second field (`token-lifetime-field.tsx`, `token-lifetime.ts`) is "Expires in (days)": default and maximum from
-`me.token_lifetime`, checked in the client, the shown value always sent, a server 422 mapped onto the field. Without `token_lifetime`
-(no expiry configured, or a server that predates it) the field is optional and unbounded: blank sends the name only, a value is sent
-as is. On an older server that value is ignored, and the reveal summary (the real `expires_at`) tells the truth. The table's Expires
-column and the reveal summary show the real expiry ("Never", or the time with an Expired or Expires soon word, within 7 days).
+The lifetime field (`token-lifetime-field.tsx`, `token-lifetime.ts`) shows "Days until expiry" with the default filled in, checked in
+the client, and always sends the value shown. With no maximum it adds a "Never expires" checkbox, and choosing it takes the days
+field away rather than greying it out. With a maximum the checkbox isn't offered. A server 422 on either field is mapped onto the
+days field. The table's Expires column and the secret dialog show the real expiry ("No expiry", or the time with an Expired or
+Expires soon word, within 7 days).

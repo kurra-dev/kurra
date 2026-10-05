@@ -231,14 +231,14 @@ export function useAccountMessages() {
       tokensDescription: (organization: string) =>
         t({
           id: "account.tokens-description",
-          message: `A personal token acts as you and keeps the role you have when you create it. This list shows your tokens in every tenant of ${{ organization }}.`,
+          message: `A personal token acts as you, with only the permissions you give it. This list shows your tokens in every tenant of ${{ organization }}.`,
           comment:
             "Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.",
         }),
       createToken: t({
         id: "account.create-token",
         message: "Create token",
-        comment: "Button that opens the dialog for creating a personal token.",
+        comment: "Button that opens the page for creating a personal token.",
       }),
       tokensTableLabel: t({
         id: "account.tokens-table-label",
@@ -336,17 +336,7 @@ export function useAccountMessages() {
           "Title of the error shown when the list of personal tokens fails to load.",
       }),
 
-      // Create token dialog.
-      createTitle: t({
-        id: "account.create-title",
-        message: "Create personal token",
-        comment: "Title of the dialog for creating a personal token.",
-      }),
-      createSubmit: t({
-        id: "account.create-submit",
-        message: "Create token",
-        comment: "Button that creates the personal token in the dialog.",
-      }),
+      // Create token form (the rest of its copy is in tokens.messages.ts).
       createNameLabel: t({
         id: "account.create-name-label",
         message: "Name",
@@ -374,12 +364,7 @@ export function useAccountMessages() {
       revealTitle: t({
         id: "account.reveal-title",
         message: "Token created",
-        comment: "Title of the dialog step that shows the new token once.",
-      }),
-      revealRole: t({
-        id: "account.reveal-role-label",
-        message: "Role",
-        comment: "Label in the new token summary: the role the token has.",
+        comment: "Title of the dialog that shows the new token once.",
       }),
       summaryName: t({
         id: "account.summary-name",
@@ -774,17 +759,18 @@ export function useLifetimeMessages() {
           comment:
             "Helper text under the token lifetime field. The first number is the longest allowed lifetime, the second is the default.",
         }),
-      helperOptional: t({
-        id: "account.lifetime-helper-optional",
-        message: "Optional. Leave blank for a token that doesn't expire.",
+      helperDefault: (defaultDays: number) =>
+        t({
+          id: "account.lifetime-helper-default",
+          message: `The default is ${plural(defaultDays, { one: "# day", other: "# days" })}. Your organization hasn't set a longest lifetime.`,
+          comment:
+            "Helper text under the token lifetime field when no longest lifetime is set. The number is the default lifetime in days.",
+        }),
+      never: t({
+        id: "account.lifetime-never",
+        message: "Never expires",
         comment:
-          "Helper text under the token lifetime field when no limit is set.",
-      }),
-      noExpiry: t({
-        id: "account.lifetime-no-expiry",
-        message: "No expiry",
-        comment:
-          "Placeholder of the lifetime field when it is blank, meaning the token doesn't expire.",
+          "Label of a checkbox that makes a token last until it is revoked. Shown only when no longest lifetime is set.",
       }),
       whole: t({
         id: "account.lifetime-whole",
