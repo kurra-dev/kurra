@@ -84,8 +84,8 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse Location: %v", err)
 	}
-	if loc.Path != "/dashboard/terraform-authorize" {
-		t.Fatalf("redirect path = %q, want /dashboard/terraform-authorize", loc.Path)
+	if loc.Path != "/dashboard-new/terraform-authorize" {
+		t.Fatalf("redirect path = %q, want /dashboard-new/terraform-authorize", loc.Path)
 	}
 	q := loc.Query()
 	if q.Get("state") != "xyz-state" {
@@ -102,47 +102,15 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	}
 }
 
-func TestTerraformAuthzHandlerFor_ConsolePath(t *testing.T) {
-	_, challenge := terraformOAuthPKCE()
-	for _, tc := range []struct {
-		name       string
-		newConsole bool
-		wantPath   string
-	}{
-		{"default is the classic console", false, "/dashboard/terraform-authorize"},
-		{"new console when enabled", true, "/dashboard-new/terraform-authorize"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+terraformOAuthAuthzQuery(challenge).Encode(), nil)
-			rec := httptest.NewRecorder()
-			callHandler(newTestContext(rec, req), terraformAuthzHandlerFor(Deps{TerraformLoginNewConsole: tc.newConsole}))
-
-			if rec.Code != http.StatusFound {
-				t.Fatalf("status = %d, want 302", rec.Code)
-			}
-			loc, err := url.Parse(rec.Header().Get("Location"))
-			if err != nil {
-				t.Fatalf("parse Location: %v", err)
-			}
-			if loc.Path != tc.wantPath {
-				t.Fatalf("redirect path = %q, want %q", loc.Path, tc.wantPath)
-			}
-			if loc.Query().Get("redirect_uri") != "http://localhost:10000/callback" || loc.Query().Get("state") != "xyz-state" {
-				t.Errorf("redirect did not carry the validated request: %q", loc.RawQuery)
-			}
-		})
-	}
-}
-
-// The new console switch must not loosen validation: a bad request is refused
-// with 400 and never redirected, whichever console is selected.
-func TestTerraformAuthzHandlerFor_NewConsoleStillValidates(t *testing.T) {
+// The approval page lives in the web console at /dashboard-new/terraform-authorize
+// and a bad request is refused with 400 and never redirected.
+func TestTerraformAuthzHandler_BadRequestIsNeverRedirected(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
 	q := terraformOAuthAuthzQuery(challenge)
 	q.Set("redirect_uri", "http://evil.example.com:10000/callback")
 	req := httptest.NewRequest(http.MethodGet, "/oauth/terraform/authz?"+q.Encode(), nil)
 	rec := httptest.NewRecorder()
-	callHandler(newTestContext(rec, req), terraformAuthzHandlerFor(Deps{TerraformLoginNewConsole: true}))
+	callHandler(newTestContext(rec, req), terraformAuthzHandler)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)

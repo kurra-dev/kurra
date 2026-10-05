@@ -29,17 +29,6 @@ func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	}
 }
 
-func TestLoad_TerraformLoginNewConsole(t *testing.T) {
-	t.Setenv("KURRA_TERRAFORM_LOGIN_NEW_CONSOLE", "")
-	if Load().TerraformLoginNewConsole {
-		t.Fatal("TerraformLoginNewConsole must default to false")
-	}
-	t.Setenv("KURRA_TERRAFORM_LOGIN_NEW_CONSOLE", "true")
-	if !Load().TerraformLoginNewConsole {
-		t.Fatal("TerraformLoginNewConsole = false with KURRA_TERRAFORM_LOGIN_NEW_CONSOLE=true")
-	}
-}
-
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")
