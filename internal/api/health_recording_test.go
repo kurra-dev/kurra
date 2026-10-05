@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // ociArtifact is an OCI-shaped registry.Artifact (UpstreamID set) — the
@@ -36,7 +37,7 @@ func newHealthTestContext(t *testing.T) (*gin.Context, *httptest.ResponseRecorde
 func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(&fakeAdapter{name: "docker", body: "manifest-bytes"})
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
@@ -69,7 +70,7 @@ func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testin
 func TestServeArtifact_NonOCIArtifact_NeverTouchesHealthTracker(t *testing.T) {
 	reg := registry.NewManager()
 	reg.Register(&fakeAdapter{name: "pypi", body: "clean-bytes"})
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}

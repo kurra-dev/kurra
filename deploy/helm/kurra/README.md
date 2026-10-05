@@ -10,9 +10,9 @@ from this chart (see below).
 - Kubernetes 1.23+ (this chart's Ingress template uses the
   `networking.k8s.io/v1` API, stable since 1.19)
 - Helm 3
-- A reachable PostgreSQL database and an S3-compatible object store —
-  see "What's bundled vs. bring-your-own" below. **Nothing stateful is
-  bundled by this chart.**
+- A reachable PostgreSQL database and, for each tenant, an S3-compatible
+  bucket — see "What's bundled vs. bring-your-own" and "Storage" below.
+  **Nothing stateful is bundled by this chart.**
 
 ## Quickstart
 
@@ -20,11 +20,6 @@ from this chart (see below).
 helm install kurra deploy/helm/kurra \
   --set image.tag=vX.Y.Z \
   --set secrets.databaseURL="postgres://user:pass@my-postgres-host:5432/kurra?sslmode=require" \
-  --set secrets.s3AccessKeyID=... \
-  --set secrets.s3SecretAccessKey=... \
-  --set env.s3Endpoint=https://my-bucket.s3.amazonaws.com \
-  --set env.s3Bucket=kurra \
-  --set env.s3Region=us-east-1 \
   --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
   --set secrets.urlSigningKey=$(openssl rand -hex 32)
 ```
@@ -87,9 +82,35 @@ alongside this chart before installing it.
 | Piece | This chart | docker-compose equivalent |
 |---|---|---|
 | Database | BYO — set `secrets.databaseURL` (or `secrets.existingSecret`) | Bundles `postgres:16` |
-| Blob storage | BYO — set `env.s3Endpoint`/`s3Bucket`/`s3Region` + `secrets.s3AccessKeyID`/`s3SecretAccessKey` | Bundles `rustfs/rustfs` |
+| Blob storage | BYO — each tenant registers its own bucket in kurra (see "Storage"); no chart values | Bundles `rustfs/rustfs`, which the admin then registers as a tenant bucket |
 | TLS | Optional `tls.*` (kurra terminates in-process) or bring your own Ingress controller + `ingress.*` | Optional `KURRA_TLS_CERT_FILE`/`KEY_FILE` bind mount |
 | Ingress controller | BYO — this chart's `templates/ingress.yaml` is declarative config for whatever controller you already run (nginx-ingress, Traefik, a cloud LB controller); none is installed by this chart | N/A (no ingress concept in plain compose) |
+
+## Storage
+
+kurra starts without any object storage configured, and the chart has no
+storage values. Every tenant configures its own bucket — from the
+console's Object storage screen, or with
+`PUT /api/v1/tenants/{id}/bucket` followed by
+`POST /api/v1/tenants/{id}/bucket/test-connection` — before anything
+works for that tenant. Until then every fetch, publish and download for
+it fails with HTTP 424. One bucket belongs to one tenant.
+
+A bucket has an `endpoint` (what the kurra pod connects to, for example
+an in-cluster RustFS service) and an optional `public_endpoint` (the
+address presigned URLs are signed for, for example an ingress in front
+of that service). `public_endpoint` must be https unless
+`env.allowHTTPPublicEndpoint` is true.
+
+By default every registry streams artifacts through kurra (delivery mode
+`proxy`). A registry set to `redirect` answers large artifact files with
+a 307 to a short-lived presigned URL; `env.presignTTL` sets how long
+that URL is valid and `env.redirectMinBytes` the smallest artifact that
+is redirected.
+
+When using `secrets.existingSecret`, the Secret needs only
+`KURRA_CREDENTIAL_ENCRYPTION_KEY`, `KURRA_URL_SIGNING_KEY` and
+`KURRA_DATABASE_URL`.
 
 ## TLS / Ingress
 

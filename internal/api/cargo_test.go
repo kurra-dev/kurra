@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -92,7 +93,7 @@ func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
 	}))
 	defer upstream.Close()
 	reg := registry.NewManager()
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()})}
 
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/crates/config.json", nil))
@@ -185,7 +186,7 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 	reg.Register(cargoreg.New())
 	env.deps = Deps{
 		Registry: reg,
-		Gateway:  cache.New(reg, memstore.New()),
+		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

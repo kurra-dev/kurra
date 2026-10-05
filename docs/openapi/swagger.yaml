@@ -321,6 +321,12 @@ definitions:
           gated more tightly.
       size_bytes:
         type: integer
+      storage_key:
+        description: |-
+          StorageKey is the object's key in the tenant's bucket. It identifies
+          one cached file when two mirrors of an ecosystem cached the same
+          path: pass it as storage_key to lookup and download.
+        type: string
       upstream:
         allOf:
         - $ref: '#/definitions/ArtifactUpstream'
@@ -452,6 +458,12 @@ definitions:
         type: string
       size_bytes:
         type: integer
+      storage_key:
+        description: |-
+          StorageKey is the object's key in the tenant's bucket. It identifies
+          one cached file when two mirrors of an ecosystem cached the same
+          path: pass it as storage_key to lookup and download.
+        type: string
       upstream:
         allOf:
         - $ref: '#/definitions/ArtifactUpstream'
@@ -591,6 +603,11 @@ definitions:
         description: 'auth_mode "assume_role" only: paste as the bucket''s own bucket
           policy'
         type: string
+      can_presign:
+        description: |-
+          CanPresign reports whether this storage can mint presigned URLs, which
+          a registry's redirect delivery mode needs.
+        type: boolean
       created_at:
         type: string
       endpoint:
@@ -605,12 +622,21 @@ definitions:
         type: string
       force_path_style:
         type: boolean
+      has_content:
+        description: |-
+          HasContent reports whether the tenant has stored anything. Once it
+          has, the bucket name can't change and the config can't be deleted:
+          switching a tenant to a different bucket isn't supported.
+        type: boolean
       public_endpoint:
         description: |-
-          PublicEndpoint is the endpoint presigned URLs are signed against,
-          when clients reach the bucket at a different address than kurra
-          does (e.g. kurra at http://rustfs:9000, a desktop at
-          http://localhost:9000). Blank means Endpoint. Never dialed by kurra.
+          PublicEndpoint is the address presigned URLs are signed for, when
+          clients reach the bucket at a different address than kurra does (kurra
+          at http://rustfs.kurra.svc.cluster.local:9000, clients at
+          https://storage.example.com through an ingress that keeps the Host
+          header and path). Applies to both auth modes; blank means Endpoint (AWS's
+          regional endpoint when that is blank too). kurra dials it only for the
+          connection test's public-endpoint check.
         type: string
       region:
         type: string
@@ -635,11 +661,75 @@ definitions:
     - AuthModeStatic
   BucketConnectionTestResult:
     properties:
-      ok:
+      can_presign:
+        description: CanPresign reports whether this storage can mint presigned URLs.
         type: boolean
+      ok:
+        description: |-
+          OK and Reason are the endpoint check: kurra reached the bucket through
+          its endpoint, read it, and the bucket's ownership marker is this
+          tenant's.
+        type: boolean
+      public_endpoint:
+        allOf:
+        - $ref: '#/definitions/BucketPublicEndpointCheck'
+        description: PublicEndpoint is the public-endpoint check.
       reason:
         type: string
     type: object
+  BucketPublicEndpointCheck:
+    properties:
+      curl_command:
+        description: |-
+          CurlCommand fetches ProbeURL and prints the HTTP status; 200 means
+          storage is reachable from where it runs.
+        type: string
+      host:
+        description: Host is the host presigned URLs are signed for.
+        type: string
+      message:
+        description: Message explains Status in a sentence.
+        type: string
+      probe_expires_at:
+        type: string
+      probe_url:
+        description: |-
+          ProbeURL is a presigned GET of a small object in the bucket, valid
+          until ProbeExpiresAt; it answers 200 from any network that can reach
+          storage. A bearer URL: share it only with whoever runs the check.
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/BucketPublicEndpointStatus'
+        description: |-
+          Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
+          timeout, unreachable, error, not_checked (the endpoint check failed
+          first) or cannot_presign.
+    type: object
+  BucketPublicEndpointStatus:
+    enum:
+    - ok
+    - signature_mismatch
+    - access_denied
+    - tls_error
+    - dns_error
+    - timeout
+    - unreachable
+    - error
+    - not_checked
+    - cannot_presign
+    type: string
+    x-enum-varnames:
+    - PublicOK
+    - PublicSignatureMismatch
+    - PublicAccessDenied
+    - PublicTLSError
+    - PublicDNSError
+    - PublicTimeout
+    - PublicUnreachable
+    - PublicError
+    - PublicNotChecked
+    - PublicCannotPresign
   CargoAdminResult:
     properties:
       name:
@@ -1053,19 +1143,6 @@ definitions:
         items:
           type: string
         type: array
-    type: object
-  DefaultStorageInfo:
-    properties:
-      bucket:
-        type: string
-      endpoint:
-        description: empty means real AWS, not a custom/rustfs endpoint
-        type: string
-      kind:
-        description: 'always "s3": kurra has no other storage backend'
-        type: string
-      region:
-        type: string
     type: object
   DockerImageAdminResult:
     properties:
@@ -2494,8 +2571,8 @@ definitions:
         description: AuthModeStatic; required by most self-hosted S3-compatible backends
         type: boolean
       public_endpoint:
-        description: AuthModeStatic; host presigned URLs are signed against when clients
-          reach the bucket differently than kurra does; blank = endpoint
+        description: both auth modes; the address presigned URLs are signed for when
+          clients reach storage at a different address than kurra does; blank = endpoint
         type: string
       region:
         type: string
@@ -5340,22 +5417,6 @@ paths:
       summary: List the permission catalog
       tags:
       - permissions
-  /api/v1/storage:
-    get:
-      description: 'No secrets: bucket/endpoint/region only. Every authenticated principal
-        can see this, any role; it''s deployment-wide config, not a tenant resource.'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/DefaultStorageInfo'
-      security:
-      - BearerAuth: []
-      summary: Get the deployment's default blob store
-      tags:
-      - storage
   /api/v1/tenants/{tenant_id}:
     get:
       description: Requires the `tenants:read` permission on `tenant_id`.
@@ -5569,13 +5630,13 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/artifacts/download:
     get:
-      description: Requires the `artifacts:read` permission and the ecosystem's pull
-        permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded
-        in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path
+      description: 'Requires the `artifacts:read` permission and the ecosystem''s
+        pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is
+        recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path
         query parameters as GET .../artifacts/lookup. status "not_available" (still
-        a 200 response, with a reason) means this tenant's storage backend can't currently
-        mint a presigned URL, for example no S3-compatible bucket configured, or the
-        blob has since been evicted from storage.
+        a 200 response, with a reason) means no URL can be offered: governance blocks
+        the artifact, the storage can''t mint presigned URLs, or the object has since
+        been evicted. A tenant without storage gets 424.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5602,6 +5663,11 @@ paths:
         name: path
         required: true
         type: string
+      - description: The file's storage_key, to pick one when two registries cached
+          the same path
+        in: query
+        name: storage_key
+        type: string
       produces:
       - application/json
       responses:
@@ -5619,6 +5685,15 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: more than one registry cached this artifact; pass
+            storage_key'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5896,6 +5971,11 @@ paths:
         name: path
         required: true
         type: string
+      - description: The file's storage_key, to pick one when two registries cached
+          the same path
+        in: query
+        name: storage_key
+        type: string
       produces:
       - application/json
       responses:
@@ -5909,6 +5989,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: more than one registry cached this artifact; pass
+            storage_key'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6191,7 +6276,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/bucket:
     delete:
-      description: Requires the `admin` role on `tenant_id`.
+      description: |-
+        Requires the `bucket:write` permission on `tenant_id`. Refused (409) while the tenant has stored content:
+        switching a tenant to a different bucket isn't supported. Refusals are audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -6204,7 +6291,11 @@ paths:
         "204":
           description: no body
         "404":
-          description: 'not_found: bucket not configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the tenant has stored content'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6217,7 +6308,11 @@ paths:
       tags:
       - storage
     get:
-      description: Requires the `bucket:read` permission on `tenant_id`.
+      description: |-
+        Requires the `bucket:read` permission on `tenant_id`. can_presign reports whether this storage can mint
+        presigned URLs (needed by the redirect delivery mode); has_content whether the tenant has stored anything,
+        which freezes the bucket name. A tenant without storage gets 404 with code bucket_not_configured: nothing
+        can be fetched, published or downloaded until an admin configures it.
       parameters:
       - description: Tenant ID
         in: path
@@ -6232,7 +6327,7 @@ paths:
           schema:
             $ref: '#/definitions/Bucket'
         "404":
-          description: 'not_found: bucket not configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6246,14 +6341,22 @@ paths:
       - storage
     put:
       description: |-
-        Requires the `admin` role on `tenant_id`. auth_mode "assume_role" (real AWS, cross-account
-        STS) returns the IAM trust policy and bucket policy documents the tenant pastes
-        into their own AWS account. auth_mode "static" (any S3-compatible endpoint,
-        e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
-        to allow tenant-managed buckets, and auth_mode "assume_role" requires this
-        deployment to have an AWS role it can assume on the tenant's behalf.
-        `allow_private_endpoint` also needs the private-network allowlist feature and the
-        `network_allowlist:write` permission, held by the owner organization role.
+        Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before
+        anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
+        returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
+        requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
+        endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the private-network
+        allowlist feature and the `network_allowlist:write` permission, held by the owner organization role.
+
+        public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
+        address than kurra does. It must be https (unless the deployment allows http), have no path, query or
+        fragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header
+        and path through unchanged.
+
+        One bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored
+        content, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is
+        accepted only if kurra can read the bucket's ownership marker through the new settings and it names this
+        tenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -6277,6 +6380,11 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: another tenant uses this bucket, or the change would
+            point the tenant at a different bucket'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing/invalid fields for the given auth_mode'
           schema:
@@ -6293,11 +6401,13 @@ paths:
   /api/v1/tenants/{tenant_id}/bucket/test-connection:
     post:
       description: |-
-        Requires the `bucket:test` permission on `tenant_id`. Performs a real connectivity check (STS
-        AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
-        auth_mode static) against the tenant's already-saved bucket config, never
-        client-supplied values. A connectivity failure is reported as ok:false with a
-        reason, not an HTTP error status.
+        Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
+        The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
+        assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
+        public-endpoint check presigns a GET of that marker for the public endpoint and fetches it from kurra,
+        reporting the S3 error (signature_mismatch, access_denied) or network failure (tls_error, dns_error, timeout,
+        unreachable). unreachable is normal when the public address is only reachable from client networks: run the
+        returned curl command from one. Failures are reported in the body, not as an HTTP error status.
       parameters:
       - description: Tenant ID
         in: path
@@ -6312,8 +6422,7 @@ paths:
           schema:
             $ref: '#/definitions/BucketConnectionTestResult'
         "404":
-          description: 'not_found: no bucket configured, or this deployment has no
-            bucket-testing capability configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13255,6 +13364,10 @@ paths:
             $ref: '#/definitions/SbomDownloadResponse'
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":

@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -90,7 +91,7 @@ func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
 		t.Fatal(err)
 	}
 	env.reg = reg
-	gw := cache.New(registry.NewManager(), env.storage)
+	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = creds
 	env.deps = Deps{
 		Registry: registry.NewManager(),

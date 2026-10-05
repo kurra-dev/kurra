@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -255,7 +256,7 @@ func newEnv(t *testing.T) *env {
 	e.store = rpmpackagepg.New(database)
 	e.keys = signingkeyspg.New(database)
 	manager := registry.NewManager()
-	e.gateway = cache.New(manager, e.blobs)
+	e.gateway = cache.New(manager, storagetest.Shared{Store: e.blobs})
 	e.gateway.UpstreamCredentials = credentials
 	e.audits = &recordingAudit{}
 	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,

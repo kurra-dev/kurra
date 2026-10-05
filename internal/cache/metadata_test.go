@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -84,7 +85,7 @@ func newTestGatewayForMetadata(t *testing.T) *Gateway {
 	t.Helper()
 	store := memstore.New()
 	reg := registry.NewManager()
-	return New(reg, store, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test by default
+	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)) // rate limiting isn't what's under test by default
 }
 
 func TestGatewayFetchMetadataLive_NonMetadataAdapterErrors(t *testing.T) {
@@ -342,7 +343,7 @@ func TestGatewayFetchMetadataLive_CoalescesConcurrentCalls(t *testing.T) {
 func TestGatewayFetchMetadataLive_RateLimitsUpstream(t *testing.T) {
 	store := memstore.New()
 	reg := registry.NewManager()
-	gw := New(reg, store, WithUpstreamRateLimit(10, 1)) // burst 1: second call must wait ~1/10s
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(10, 1)) // burst 1: second call must wait ~1/10s
 	adapter := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "x"}}
 	principal := auth.Principal{TenantID: "t1"}
 

@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -485,7 +486,7 @@ func newEnv(t *testing.T) *env {
 
 	reg := registry.NewManager()
 	reg.Register(&pypi.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-	gw := cache.New(reg, e.blobs)
+	gw := cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})

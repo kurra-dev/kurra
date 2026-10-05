@@ -411,6 +411,12 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		adapter.Resolve = func(context.Context, registry.Artifact) (string, error) { return target, nil }
 	}
 
+	if c.Request.Method == http.MethodHead {
+		c.Header("Content-Type", helmChartContentType(prov))
+		if writeHeadFromStat(c, deps, principal, art) {
+			return
+		}
+	}
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if errors.Is(err, helmrepo.ErrChartHostNotAllowed) {
 		slog.WarnContext(c.Request.Context(), "helm chart is on a host the mirror does not list", "registry_id", reg.ID, "chart", name, "version", version)
@@ -425,16 +431,21 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 	if entry != nil && !hit && !prov {
 		helmRecordSidecar(c, deps, reg, entry)
 	}
-	if prov {
-		c.Header("Content-Type", "text/plain; charset=utf-8")
-	} else {
-		c.Header("Content-Type", "application/gzip")
-	}
+	c.Header("Content-Type", helmChartContentType(prov))
 	if c.Request.Method == http.MethodHead {
 		writeHeadForStream(c, rc)
 		return
 	}
 	streamFetched(c, deps, principal, art, rc, hit)
+}
+
+// helmChartContentType is the media type of a chart archive, or of its
+// provenance file.
+func helmChartContentType(prov bool) string {
+	if prov {
+		return "text/plain; charset=utf-8"
+	}
+	return "application/gzip"
 }
 
 // helmRecordSidecar writes the record of a chart that was just cached. A chart

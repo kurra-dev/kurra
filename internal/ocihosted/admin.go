@@ -125,7 +125,7 @@ func (h *Handler) adminCall(c *gin.Context, regs RegistryLookup, includeRemoved 
 	eng, err := h.newEngine(c.Request.Context(), reg)
 	switch {
 	case api.IsBucketNotConfigured(err):
-		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 		return reg, nil, false
 	case err != nil:
 		api.WriteInternalError(c, err, "docker registry engine")

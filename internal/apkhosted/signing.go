@@ -72,7 +72,7 @@ func (h *Handler) pendingIndexHandler(regs RegistryLookup) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		if err := h.regenerate(ctx, reg, ref); err != nil {
 			if api.IsBucketNotConfigured(err) {
-				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 				return
 			}
 			api.WriteInternalError(c, err, "regenerate apk index")
@@ -256,7 +256,7 @@ func (h *Handler) signatureHandler(regs RegistryLookup) gin.HandlerFunc {
 		key := apkpackage.IndexKey(reg.ID, sha)
 		if err := h.putObject(ctx, reg, key, signed); err != nil {
 			if api.IsBucketNotConfigured(err) {
-				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+				api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 				return
 			}
 			api.WriteInternalError(c, err, "store signed apk index")

@@ -1,19 +1,22 @@
 // Package s3 is an S3-compatible implementation of storage.Store and
 // storage.Presigner, built on the AWS SDK v2. Two constructors share one
-// underlying client builder: New for an operator-level default backend
-// (static credentials or the AWS default chain; a custom endpoint +
-// path-style addressing for rustfs/local dev), NewAssumeRole for a
-// tenant's own cross-account bucket reached via STS AssumeRole — see
-// internal/bucket. See the architecture doc.
+// underlying client builder: New for a bucket reached with static
+// credentials (or the AWS default chain), such as a self-hosted RustFS, and
+// NewAssumeRole for a tenant's own AWS bucket reached through STS
+// AssumeRole — see internal/bucket.
+//
+// Every bucket has two addresses: the endpoint kurra connects to, and an
+// optional public endpoint that presigned URLs are signed for, because
+// clients may reach storage at a different address than kurra does (an
+// in-cluster service name versus an external load balancer).
 package s3
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -33,6 +36,17 @@ import (
 // PresignTTL unset.
 const defaultPresignTTL = 15 * time.Minute
 
+// Assumed-role sessions last roleSessionDuration, the longest every IAM role
+// allows by default. A URL signed with a session's credentials stops working
+// when the session ends, so an assumed-role store never signs for longer than
+// maxAssumedRolePresignTTL, and its credentials are refreshed while they have
+// at least the presign TTL plus credentialMargin left.
+const (
+	roleSessionDuration      = time.Hour
+	credentialMargin         = 5 * time.Minute
+	maxAssumedRolePresignTTL = roleSessionDuration - 3*credentialMargin
+)
+
 // Store is an S3-compatible storage.Store + storage.Presigner.
 type Store struct {
 	client        *awss3.Client
@@ -40,34 +54,38 @@ type Store struct {
 	uploader      *manager.Uploader //nolint:staticcheck // deprecated but deliberate — see New's doc comment above the constructor call below
 	bucket        string
 	presignTTL    time.Duration
+	// maxPresignTTL caps every presign; 0 means no cap beyond S3's own.
+	maxPresignTTL time.Duration
+	creds         aws.CredentialsProvider
+	// credsRefreshWindow is how long before a session ends the credentials
+	// cache replaces it. The cache reports Expires that much earlier than
+	// the session really ends.
+	credsRefreshWindow time.Duration
+	// presignHost is the host presigned URLs are signed for.
+	presignHost string
 }
 
-// Config is the operator-level default backend — one fixed bucket/
-// endpoint/credential set, e.g. local rustfs or a single self-hosted
-// bucket. AccessKeyID empty means the AWS SDK's own default credential
-// chain instead of static credentials.
+// maxS3PresignTTL is the longest SigV4 allows a presigned URL to live.
+const maxS3PresignTTL = 7 * 24 * time.Hour
+
+// Config is a bucket reached with static credentials: a tenant's
+// AuthModeStatic bucket, or a test bucket. AccessKeyID empty means the AWS
+// SDK's own default credential chain instead of static credentials.
 //
-// This same Config/New is also used for a TENANT's own AuthModeStatic
-// bucket (internal/bucket.newStore) — Endpoint there is tenant-supplied,
-// not operator-set, so RestrictEndpointToSafeHosts must be true for that
-// caller. An operator-level default backend's Endpoint is trusted config
-// (this repo's own threat model treats env-var/CLI-flag-sourced values
-// as trusted) and routinely names something netguard would otherwise
-// reject outright — host.docker.internal or localhost in local
-// dev/self-hosted docker-compose (see deploy/docker-compose.dev.yml's
-// KURRA_S3_ENDPOINT) — so it must stay false there. See
-// RestrictEndpointToSafeHosts's own doc for what setting it actually
-// does and why.
+// Endpoint is tenant-supplied for a tenant bucket, so internal/bucket sets
+// RestrictEndpointToSafeHosts for it; tests that reach a local RustFS leave
+// it false.
 type Config struct {
 	Bucket         string
 	Region         string
 	Endpoint       string // custom endpoint (rustfs); empty = real AWS
 	ForcePathStyle bool   // required for rustfs
 
-	// PublicEndpoint is what presigned URLs are signed against when
-	// clients reach the bucket at a different address than kurra does
-	// (kurra at http://rustfs:9000, a desktop at http://localhost:9000).
-	// Presigning is local — kurra never dials it. Empty means Endpoint.
+	// PublicEndpoint is the address presigned URLs are signed for, when
+	// clients reach the bucket at a different address than kurra does (kurra
+	// at http://rustfs.kurra.svc.cluster.local:9000, clients at
+	// https://storage.example.com). Signing is local, so kurra never needs
+	// to reach it. Empty means Endpoint.
 	PublicEndpoint string
 
 	AccessKeyID     string
@@ -99,7 +117,7 @@ type Config struct {
 	AllowPrivateEndpoint bool
 }
 
-// New returns a Store for the operator-level default backend.
+// New returns a Store for a bucket reached with static credentials.
 func New(ctx context.Context, cfg Config) (*Store, error) {
 	var provider aws.CredentialsProvider
 	if cfg.AccessKeyID != "" {
@@ -111,7 +129,11 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		}
 		provider = awsCfg.Credentials
 	}
-	return newStore(cfg.Bucket, cfg.Region, cfg.Endpoint, cfg.ForcePathStyle, provider, cfg.PresignTTL, storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint}, cfg.PublicEndpoint), nil
+	return newStore(storeParams{
+		bucket: cfg.Bucket, region: cfg.Region, endpoint: cfg.Endpoint, publicEndpoint: cfg.PublicEndpoint,
+		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: cfg.PresignTTL,
+		network: storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint},
+	}), nil
 }
 
 // AssumeRoleConfig is one tenant's cross-account bucket, reached by
@@ -120,31 +142,45 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 type AssumeRoleConfig struct {
 	Bucket, Region, RoleARN, ExternalID string
 	ForcePathStyle                      bool
+	// PublicEndpoint is Config.PublicEndpoint's counterpart, for example an
+	// S3 interface VPC endpoint host that in-VPC clients resolve. Empty
+	// means AWS's regional endpoint.
+	PublicEndpoint string
 
-	PresignTTL time.Duration // 0 = defaultPresignTTL
+	PresignTTL time.Duration // 0 = defaultPresignTTL; capped at maxAssumedRolePresignTTL
 	// STSClient is the interface (not the concrete *sts.Client) so tests
 	// can substitute a fake without a network dependency — see
 	// s3_test.go. A real *sts.Client satisfies it directly.
 	STSClient stscreds.AssumeRoleAPIClient
 }
 
-// NewAssumeRole returns a Store backed by an STS-assumed-role session.
-// Credentials are wrapped in aws.NewCredentialsCache, which the AWS SDK
-// itself refreshes ahead of expiry — this Store must be kept alive and
-// reused across requests (see internal/bucket.ClientCache) to get that
-// benefit; constructing a fresh one per request would re-call
-// sts:AssumeRole on nearly every call.
+// NewAssumeRole returns a Store backed by an STS-assumed-role session of
+// roleSessionDuration. The credentials cache refreshes the session while it
+// still has the presign TTL plus credentialMargin left, so no URL is signed
+// with credentials that expire before the URL does. Keep the Store alive and
+// reuse it (see internal/bucket.ClientCache): a fresh one per request would
+// call sts:AssumeRole on every request.
 func NewAssumeRole(cfg AssumeRoleConfig) *Store {
+	ttl := cfg.PresignTTL
+	if ttl <= 0 {
+		ttl = defaultPresignTTL
+	}
+	ttl = min(ttl, maxAssumedRolePresignTTL)
+	window := ttl + credentialMargin
 	provider := aws.NewCredentialsCache(stscreds.NewAssumeRoleProvider(cfg.STSClient, cfg.RoleARN, func(o *stscreds.AssumeRoleOptions) {
 		o.ExternalID = aws.String(cfg.ExternalID)
 		o.RoleSessionName = "kurra"
-	}))
-	// No Endpoint here at all (always ""/real AWS's own endpoint
-	// resolution) — RoleARN/ExternalID name an IAM role, not a URL, so
-	// there's no tenant-supplied host to restrict; see
-	// Config.RestrictEndpointToSafeHosts's doc for the case that does
-	// need it.
-	return newStore(cfg.Bucket, cfg.Region, "", cfg.ForcePathStyle, provider, cfg.PresignTTL, storeNetwork{}, "")
+		o.Duration = roleSessionDuration
+	}), func(o *aws.CredentialsCacheOptions) {
+		o.ExpiryWindow = window
+	})
+	// The endpoint is AWS's own: RoleARN names a role, not a URL, so there is
+	// no tenant-supplied host to restrict.
+	return newStore(storeParams{
+		bucket: cfg.Bucket, region: cfg.Region, publicEndpoint: cfg.PublicEndpoint,
+		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: ttl, maxPresignTTL: maxAssumedRolePresignTTL,
+		credsRefreshWindow: window,
+	})
 }
 
 // storeNetwork is how newStore restricts the S3 client's outbound dials.
@@ -153,16 +189,27 @@ type storeNetwork struct {
 	allowPrivate bool // with restrict: permit RFC1918/ULA, still block loopback/metadata
 }
 
-func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.CredentialsProvider, presignTTL time.Duration, network storeNetwork, publicEndpoint string) *Store {
+type storeParams struct {
+	bucket, region, endpoint, publicEndpoint string
+	forcePathStyle                           bool
+	creds                                    aws.CredentialsProvider
+	presignTTL, maxPresignTTL                time.Duration
+	credsRefreshWindow                       time.Duration
+	network                                  storeNetwork
+}
+
+func newStore(p storeParams) *Store {
+	presignTTL := p.presignTTL
 	if presignTTL <= 0 {
 		presignTTL = defaultPresignTTL
 	}
 	opts := awss3.Options{
-		Region:       region,
-		Credentials:  creds,
-		UsePathStyle: forcePathStyle,
-		BaseEndpoint: nilIfEmpty(endpoint),
+		Region:       p.region,
+		Credentials:  p.creds,
+		UsePathStyle: p.forcePathStyle,
+		BaseEndpoint: nilIfEmpty(p.endpoint),
 	}
+	network := p.network
 	if network.restrict {
 		// Security-audit Finding 4 (2026-09-28): without this, the AWS
 		// SDK's default transport dials endpoint fresh, with no
@@ -193,9 +240,11 @@ func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.Cr
 	}
 	client := awss3.New(opts)
 	presignSource := client
-	if publicEndpoint != "" && publicEndpoint != endpoint {
+	if p.publicEndpoint != "" && p.publicEndpoint != p.endpoint {
+		// Same region, credentials and addressing style as the endpoint, so
+		// a URL signed here is valid at the public host. Never dialed.
 		presignOpts := opts
-		presignOpts.BaseEndpoint = &publicEndpoint
+		presignOpts.BaseEndpoint = &p.publicEndpoint
 		presignSource = awss3.New(presignOpts)
 	}
 	return &Store{
@@ -207,10 +256,30 @@ func newStore(bucket, region, endpoint string, forcePathStyle bool, creds aws.Cr
 		// Put needs without buffering a whole artifact in memory, and
 		// transfermanager isn't yet as battle-tested. Revisit if/when
 		// transfermanager stabilizes.
-		uploader:   manager.NewUploader(client), //nolint:staticcheck // deprecated but deliberate — see comment above
-		bucket:     bucket,
-		presignTTL: presignTTL,
+		uploader:      manager.NewUploader(client), //nolint:staticcheck // deprecated but deliberate — see comment above
+		bucket:        p.bucket,
+		presignTTL:    presignTTL,
+		maxPresignTTL: p.maxPresignTTL,
+		creds:         p.creds,
+
+		credsRefreshWindow: p.credsRefreshWindow,
+		presignHost:        presignHostOf(p),
 	}
+}
+
+// presignHostOf is the host presigned URLs carry: the public endpoint's, else
+// the endpoint's, else AWS's regional endpoint.
+func presignHostOf(p storeParams) string {
+	for _, e := range []string{p.publicEndpoint, p.endpoint} {
+		if u, err := url.Parse(e); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	region := p.region
+	if region == "" {
+		region = "us-east-1"
+	}
+	return "s3." + region + ".amazonaws.com"
 }
 
 func nilIfEmpty(s string) *string {
@@ -240,9 +309,10 @@ func (c *countingReader) Read(p []byte) (int, error) {
 func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	cr := &countingReader{r: r}
 	_, err := s.uploader.Upload(ctx, &awss3.PutObjectInput{ //nolint:staticcheck // deprecated but deliberate — see New's doc comment
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(key),
-		Body:   cr,
+		Bucket:      aws.String(s.bucket),
+		Key:         aws.String(key),
+		Body:        cr,
+		ContentType: aws.String(storage.ContentTypeFor(key)),
 	})
 	if err != nil {
 		return cr.n, fmt.Errorf("storage/s3: put %s: %w", key, err)
@@ -425,60 +495,56 @@ func isNotFound(err error) bool {
 	return false
 }
 
-// PresignGet implements storage.Presigner.
-func (s *Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+// PresignGet implements storage.Presigner. The URL's lifetime is the
+// requested TTL (the store's default when unset), capped by the store's
+// maximum, and never later than the signing credentials' own expiry.
+func (s *Store) PresignGet(ctx context.Context, key string, opts storage.PresignOptions) (storage.Presigned, error) {
+	ttl := opts.TTL
 	if ttl <= 0 {
 		ttl = s.presignTTL
 	}
-	req, err := s.presignClient.PresignGetObject(ctx, &awss3.GetObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(key),
-	}, awss3.WithPresignExpires(ttl))
-	if err != nil {
-		return "", fmt.Errorf("storage/s3: presign get %s: %w", key, err)
+	if s.maxPresignTTL > 0 {
+		ttl = min(ttl, s.maxPresignTTL)
 	}
-	return req.URL, nil
-}
+	ttl = min(ttl, maxS3PresignTTL)
 
-// PresignPut implements storage.Presigner. When sha256Hex is non-empty,
-// the presigned request is bound to that checksum via S3's own
-// server-side checksum enforcement (SHA-256), so a mismatched upload is
-// rejected by the bucket itself — kurra never reads the bytes back to
-// verify them, which would erase the egress savings presigning exists
-// for.
-func (s *Store) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
-	if ttl <= 0 {
-		ttl = s.presignTTL
-	}
-	input := &awss3.PutObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(key),
-	}
-	if sha256Hex != "" {
-		sum, err := hexToBase64(sha256Hex)
+	now := time.Now()
+	expiresAt := now.Add(ttl)
+	if s.creds != nil {
+		creds, err := s.creds.Retrieve(ctx)
 		if err != nil {
-			return "", fmt.Errorf("storage/s3: presign put %s: %w", key, err)
+			return storage.Presigned{}, fmt.Errorf("storage/s3: presign get %s: credentials: %w", key, err)
 		}
-		input.ChecksumAlgorithm = types.ChecksumAlgorithmSha256
-		input.ChecksumSHA256 = aws.String(sum)
+		// The cache's Expires is the refresh point; the session really ends
+		// a refresh window later.
+		if sessionEnd := creds.Expires.Add(s.credsRefreshWindow); creds.CanExpire && sessionEnd.Before(expiresAt) {
+			expiresAt = sessionEnd
+			ttl = time.Until(expiresAt)
+		}
+		if ttl <= 0 {
+			return storage.Presigned{}, fmt.Errorf("storage/s3: presign get %s: signing credentials have expired", key)
+		}
 	}
-	req, err := s.presignClient.PresignPutObject(ctx, input, awss3.WithPresignExpires(ttl))
+
+	input := &awss3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	}
+	if opts.ResponseContentType != "" {
+		input.ResponseContentType = aws.String(opts.ResponseContentType)
+	}
+	if opts.ResponseContentDisposition != "" {
+		input.ResponseContentDisposition = aws.String(opts.ResponseContentDisposition)
+	}
+	req, err := s.presignClient.PresignGetObject(ctx, input, awss3.WithPresignExpires(ttl))
 	if err != nil {
-		return "", fmt.Errorf("storage/s3: presign put %s: %w", key, err)
+		return storage.Presigned{}, fmt.Errorf("storage/s3: presign get %s: %w", key, err)
 	}
-	return req.URL, nil
+	return storage.Presigned{URL: req.URL, ExpiresAt: expiresAt, Host: s.presignHost}, nil
 }
 
-// hexToBase64 converts a lowercase-hex SHA-256 digest (as found in an OCI
-// "sha256:<hex>" reference) into the base64 encoding S3's
-// ChecksumSHA256/x-amz-checksum-sha256 field expects.
-func hexToBase64(sha256Hex string) (string, error) {
-	raw, err := hex.DecodeString(sha256Hex)
-	if err != nil {
-		return "", fmt.Errorf("decode sha256 hex: %w", err)
-	}
-	return base64.StdEncoding.EncodeToString(raw), nil
-}
+// PresignHost is the host this store's presigned URLs are signed for.
+func (s *Store) PresignHost() string { return s.presignHost }
 
 var (
 	_ storage.Store         = (*Store)(nil)

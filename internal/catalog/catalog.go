@@ -15,12 +15,24 @@ import (
 // ErrNotFound is returned by Reader.Get when no cached artifact matches.
 var ErrNotFound = errors.New("catalog: not found")
 
+// ErrAmbiguous is returned by Reader.Get when more than one cached artifact
+// matches, as when two mirrors of one ecosystem cached the same file; the
+// caller looks it up by storage key instead (KeyReader).
+var ErrAmbiguous = errors.New("catalog: more than one cached artifact matches")
+
+// KeyReader finds a cached artifact by its storage key, which is unique.
+type KeyReader interface {
+	GetByKey(ctx context.Context, tenantID, storageKey string) (Record, error)
+}
+
 // Record is one cached artifact's catalog entry.
 type Record struct {
-	Ecosystem string
-	Name      string
-	Version   string
-	Path      string
+	// StorageKey is the object's key in the tenant's bucket.
+	StorageKey string
+	Ecosystem  string
+	Name       string
+	Version    string
+	Path       string
 	// Platform is a human-readable OS/arch label ("linux_amd64") — see
 	// registry.Artifact.Platform's doc. Empty for every ecosystem but
 	// Terraform's provider archives; when non-empty, it's the real
@@ -234,6 +246,13 @@ type Reader interface {
 // fetched a package.
 type PrefixChecker interface {
 	HasPrefix(ctx context.Context, tenantID, prefix string) (bool, error)
+}
+
+// ContentChecker answers whether the tenant has anything in storage: a
+// mirror's cached object or a hosted registry's published one, both of which
+// are catalogued when written.
+type ContentChecker interface {
+	HasAny(ctx context.Context, tenantID string) (bool, error)
 }
 
 // IdleFilter selects cached files of mirror registries that nobody has fetched

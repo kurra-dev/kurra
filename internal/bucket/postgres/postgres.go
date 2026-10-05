@@ -179,6 +179,19 @@ func (s *Store) getRow(ctx context.Context, tenantID string) (dbBucket, error) {
 	return *row, nil
 }
 
+// BucketsNamed returns every tenant's bucket config whose bucket name is name.
+func (s *Store) BucketsNamed(ctx context.Context, name string) ([]bucket.Bucket, error) {
+	var rows []dbBucket
+	if err := s.db.NewSelect().Model(&rows).Where("bucket = ?", name).Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]bucket.Bucket, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
 func (s *Store) DeleteBucket(ctx context.Context, tenantID string) error {
 	res, err := s.db.NewDelete().Model((*dbBucket)(nil)).
 		Where("tenant_id = ?", tenantID).

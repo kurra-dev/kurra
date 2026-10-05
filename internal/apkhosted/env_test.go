@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -192,7 +193,7 @@ func newEnv(t *testing.T) *env {
 	e.store = apkpackagepg.New(database)
 	e.keys = signingkeyspg.New(database)
 	manager := registry.NewManager()
-	e.gateway = cache.New(manager, e.blobs)
+	e.gateway = cache.New(manager, storagetest.Shared{Store: e.blobs})
 	e.audits = &recordingAudit{}
 	e.handler = &apkhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database)}

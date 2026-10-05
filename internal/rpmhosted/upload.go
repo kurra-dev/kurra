@@ -336,7 +336,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			api.WriteError(c, http.StatusConflict, api.CodeConflict, "the upload took too long and was abandoned; nothing was published, run it again")
 			return
 		case api.IsBucketNotConfigured(err):
-			api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+			api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 			return
 		default:
 			slog.WarnContext(ctx, "rpm upload failed", "package", pkg.FileName(), "err", err)

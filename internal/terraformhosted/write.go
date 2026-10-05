@@ -152,7 +152,7 @@ func (u *uploadCall) publishError(err error, kind, name, version string) bool {
 		u.c.Header("Retry-After", uploadRetryAfter)
 		u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 	case api.IsBucketNotConfigured(err):
-		u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
+		u.refuse(api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 	default:
 		slog.WarnContext(u.c.Request.Context(), "terraform upload failed", "kind", kind, "name", name, "version", version, "err", err)
 		u.failed(err, "publish terraform "+kind)

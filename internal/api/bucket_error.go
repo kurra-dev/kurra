@@ -7,18 +7,18 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 )
 
-// BucketNotConfiguredStatus and BucketNotConfiguredMessage are what a
-// hosted publish answers when the tenant has no storage bucket: 424, the
-// same as the mirror path (handleFetchError) and OCI push. Not retriable,
-// so npm/cargo/pip clients fail fast instead of retrying a bare 502.
+// Every tenant data path that needs storage answers a tenant without a
+// bucket the same way: 424 Failed Dependency, code bucket_not_configured
+// on JSON routes, and this message, which names the fix. 424 rather than a
+// 5xx so package clients fail fast instead of retrying; nothing is wrong
+// with the request or with kurra.
 const (
 	BucketNotConfiguredStatus  = http.StatusFailedDependency
-	BucketNotConfiguredMessage = "kurra: no storage bucket configured for this tenant — an admin must configure one before publishing"
+	BucketNotConfiguredMessage = "kurra: this tenant has no storage configured; an admin must configure object storage"
 )
 
-// IsBucketNotConfigured reports whether a publish failed only because the
-// tenant has no bucket. Each publish handler renders it in its own
-// client-visible error format.
+// IsBucketNotConfigured reports whether err is only the tenant having no
+// bucket. Each ecosystem renders it in its own client-visible error format.
 func IsBucketNotConfigured(err error) bool {
 	return errors.Is(err, cache.ErrBucketNotConfigured)
 }

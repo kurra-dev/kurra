@@ -61,7 +61,7 @@ func TestBucketTestConnection_ReasonIsClassified(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/bucket/test-connection", nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
-	bucketTestConnectionHandler(Deps{Buckets: store, BucketTester: &fakeBucketTester{testErr: raw}})(c)
+	bucketTestConnectionHandler(Deps{Buckets: store, BucketTester: &fakeBucketTester{result: bucket.TestResult{EndpointErr: raw}}})(c)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}

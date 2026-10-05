@@ -40,6 +40,7 @@ import (
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -493,7 +494,7 @@ func newEnv(t *testing.T) *env {
 
 	reg := registry.NewManager()
 	reg.Register(&nuget.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL + "/v3/index.json", Client: upstream.Client()})
-	e.gateway = cache.New(reg, e.blobs)
+	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})

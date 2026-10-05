@@ -111,11 +111,8 @@ up() {
     -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
     -e KURRA_TLS_CERT_FILE=/certs/cert.pem -e KURRA_TLS_KEY_FILE=/certs/key.pem \
     -e KURRA_BASE_URL=https://localhost:8080 \
-    -e KURRA_S3_ENDPOINT=http://host.docker.internal:9000 -e KURRA_S3_PUBLIC_ENDPOINT=http://localhost:9000 \
-    -e KURRA_S3_BUCKET=kurra-dev -e KURRA_S3_REGION=us-east-1 \
-    -e KURRA_S3_ACCESS_KEY_ID=kurra -e KURRA_S3_SECRET_ACCESS_KEY=kurra123 -e KURRA_S3_FORCE_PATH_STYLE=true \
+    -e KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT=true \
     -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
-    -e KURRA_TENANT_BUCKETS_REQUIRED=true \
     -e KURRA_LICENSE_FILE=/dev-license/license \
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 -e KURRA_HELM_MAX_CHART_BYTES=1048576 -e KURRA_RPM_MAX_UPLOAD_BYTES=1048576 -e KURRA_APT_MAX_UPLOAD_BYTES=1048576 -e KURRA_APK_MAX_UPLOAD_BYTES=1048576 \
     -e KURRA_TENANT_RATE_LIMIT=2000 -e KURRA_TENANT_RATE_BURST=4000 -e KURRA_TENANT_CONCURRENCY_LIMIT=200 \
@@ -152,10 +149,12 @@ up() {
     exit 1
   fi
   printf '%s' "$token" >"${MX_STATE}/admin-token"
-  # Hosted publish needs a tenant bucket (424 otherwise); same rustfs the
-  # dev stack's seeded tenant uses.
+  # Every fetch, publish and download needs a tenant bucket (424 otherwise);
+  # same rustfs the dev stack's seeded tenant uses. The public endpoint's
+  # host must differ from kurra's own ("localhost"), so clients are sent to
+  # 127.0.0.1:9000 instead; both reach the same forwarded port.
   api -X PUT -o /dev/null -w 'bucket: %{http_code}\n' \
-    -d '{"bucket":"kurra-dev","region":"us-east-1","auth_mode":"static","endpoint":"http://host.docker.internal:9000","public_endpoint":"http://localhost:9000","force_path_style":true,"allow_private_endpoint":true,"access_key_id":"kurra","secret_access_key":"kurra123"}' \
+    -d '{"bucket":"kurra-dev","region":"us-east-1","auth_mode":"static","endpoint":"http://host.docker.internal:9000","public_endpoint":"http://127.0.0.1:9000","force_path_style":true,"allow_private_endpoint":true,"access_key_id":"kurra","secret_access_key":"kurra123"}' \
     "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket"
 
   # The upstream fetchers refuse private addresses; allow the host

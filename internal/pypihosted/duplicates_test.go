@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // Duplicate semantics: an identical re-upload is a successful no-op, a
@@ -275,7 +277,7 @@ func TestUpload_FailedBlobWriteReleasesTheClaim(t *testing.T) {
 		t.Fatal("a failed upload left a project row")
 	}
 
-	e.deps.Gateway.Buckets = nil
+	e.deps.Gateway.Buckets = storagetest.Shared{Store: e.blobs}
 	mustUpload(t, router, uploadSpec{})
 }
 

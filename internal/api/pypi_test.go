@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -155,7 +156,7 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	// served by pypiSimpleHandler's own per-name coalescing) must wait for
 	// a new token from the same per-upstream bucket a file download would
 	// use.
-	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(10, 1))
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(10, 1))
 	deps := Deps{Registry: reg, Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
@@ -230,7 +231,7 @@ func pypiNameTestDeps(t *testing.T) (Deps, *int, string) {
 
 	reg := registry.NewManager()
 	reg.Register(pypireg.New())
-	return Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}, calls, upstream.URL
+	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}, calls, upstream.URL
 }
 
 // TestPypiSimpleHandler_RejectsInvalidProjectName covers that a

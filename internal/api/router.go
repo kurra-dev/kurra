@@ -670,27 +670,27 @@ type Deps struct {
 	Buckets bucket.Store
 	// BucketTester backs the admin console's "Test connection" action
 	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
-	// connectivity round trip (AssumeRole + a cheap S3 call, or a direct
-	// S3 call for auth_mode static) against the tenant's already-saved
-	// bucket config, deliberately never a client-supplied one (testing
-	// an arbitrary role_arn/endpoint/key the caller doesn't actually own
-	// isn't a legitimate action for this endpoint). nil (the default,
-	// matching Buckets never being resolved either when
-	// KURRA_TENANT_BUCKETS_REQUIRED is unset) means the route reports
-	// not_found — same degrade-gracefully posture as every other
-	// optional Deps field. See internal/bucket.Tester's doc.
+	// connectivity round trip against the tenant's already-saved bucket
+	// config, never a client-supplied one — and the check that changed
+	// connection settings still reach the same bucket. nil means the test
+	// route reports not_found. See internal/bucket.Tester's doc.
 	BucketTester bucket.Tester
+	// TenantContent reports whether a tenant has anything in storage, which
+	// freezes its bucket: the name can't change and the config can't be
+	// deleted. nil is treated as "has content", the safe answer.
+	TenantContent catalog.ContentChecker
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
-	// PresignTTL bounds an OCI blob GET/PUT presigned URL's lifetime —
-	// see internal/api/oci.go.
+	// PresignTTL bounds a presigned download URL's lifetime.
 	PresignTTL time.Duration
-	// DefaultStorage describes the deployment's own default blob store —
-	// what a tenant with no bucket of their own configured falls back
-	// to. Populated once in cmd/kurra/main.go from the same Config
-	// fields that chose the store itself — see getDefaultStorageHandler.
-	DefaultStorage DefaultStorageInfo
+	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
+	// (dev and test stacks only).
+	AllowHTTPPublicEndpoint bool
+	// RegistryBaseDomain is the domain hostname-addressed registries live
+	// under. A bucket's public endpoint may not be on it, or on BaseURL's
+	// host: clients forward their kurra credentials to those hosts.
+	RegistryBaseDomain string
 
 	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
@@ -979,10 +979,6 @@ func NewRouter(deps Deps) http.Handler {
 	// RequireAdminPermission: every authenticated principal, any role,
 	// needs this to render anything past sign-in.
 	admin.GET("/me", meHandler(deps))
-	// The deployment's own default blob store — see
-	// DefaultStorageInfo's doc. Same "no RequireAdminPermission" posture
-	// as /me above: deployment-wide, non-secret config.
-	admin.GET("/storage", getDefaultStorageHandler(deps))
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
 	// authenticated principal, any role, any license tier (decision 9 in
@@ -1183,10 +1179,9 @@ func NewRouter(deps Deps) http.Handler {
 	// registered via ExtendRoutes below (helmhosted.RegisterRoutes), and the
 	// classic chart repository is served under /helm/<slug>/.
 
-	// Tenant-owned S3 bucket — cross-account, presigned. Singular
-	// resource (PUT, like .../settings), not a POST-collection like
-	// upstreams/credentials, since it's "the" bucket. See internal/bucket
-	// and the architecture doc.
+	// The tenant's own S3-compatible bucket, the only storage a tenant has.
+	// Singular resource (PUT, like .../settings), not a POST-collection like
+	// upstreams/credentials, since it's "the" bucket. See internal/bucket.
 	tenants.PUT("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), putBucketHandler(deps))
 	tenants.GET("/bucket", RequireAdminPermission(rbac.PermissionBucketRead), getBucketHandler(deps))
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))

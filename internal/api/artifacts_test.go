@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -577,7 +578,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 	t.Run("omits reputation entirely for a caller without governance:read", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		reg := registry.NewManager()
-		gw := cache.New(reg, memstore.New())
+		gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 		deps := Deps{
 			Catalog:     reader,
@@ -602,7 +603,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 	t.Run("reports reputation for a caller with governance:read", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		reg := registry.NewManager()
-		gw := cache.New(reg, memstore.New())
+		gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 		deps := Deps{
 			Catalog:     reader,
@@ -650,12 +651,12 @@ func TestDownloadArtifactHandler(t *testing.T) {
 
 	t.Run("returns a presigned URL when the artifact is cached in a presigning-capable store", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		store := newPresigningMemStore()
+		store := storagetest.NewPresignStore()
 		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {
@@ -665,7 +666,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if body.Status != "ok" || body.URL != "https://tenant-bucket.test/get/"+key {
+		if body.Status != "ok" || body.URL != storagetest.URLFor(key) {
 			t.Fatalf("unexpected response: %+v", body)
 		}
 		if body.ExpiresAt.IsZero() {
@@ -680,7 +681,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {
@@ -697,7 +698,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 
 	t.Run("not_available when the catalog knows the row but storage no longer does (evicted)", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), newPresigningMemStore()), PresignTTL: time.Minute}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: storagetest.NewPresignStore()}), PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {
@@ -720,12 +721,12 @@ func TestDownloadArtifactHandler(t *testing.T) {
 	t.Run("folds the catalog record's UpstreamID into the presigned key", func(t *testing.T) {
 		dockerRec := catalog.Record{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", UpstreamID: "up1"}
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"docker/library/nginx//manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": dockerRec}}
-		store := newPresigningMemStore()
+		store := storagetest.NewPresignStore()
 		key := "t1/" + registry.Artifact{Ecosystem: "docker", Name: "library/nginx", Path: "manifests/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", UpstreamID: "up1"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("manifest-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=docker&name=library%2Fnginx&path=manifests%2Fsha256%3Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 		if w.Code != http.StatusOK {
@@ -735,25 +736,26 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if body.Status != "ok" || body.URL != "https://tenant-bucket.test/get/"+key {
+		if body.Status != "ok" || body.URL != storagetest.URLFor(key) {
 			t.Fatalf("unexpected response: %+v", body)
 		}
 	})
 
-	// Regression test: PresignGet itself has no governance check (it's a
-	// direct-to-storage read), so a blacklisted/isolated artifact was
-	// still downloadable through the console's own Download button even
-	// though real client fetches (npm install, docker pull, ...) were
-	// already correctly refused by cache.Gateway.checkBlocklist.
+	// Regression test: a blocklisted/isolated artifact must not be
+	// downloadable through the console's own Download button either; the
+	// gateway's governance runs before a URL is minted, as it does for
+	// real client fetches (npm install, docker pull, ...).
 	t.Run("not_available when Blocklist denies it, even though the artifact is cached and presignable", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		store := newPresigningMemStore()
+		store := storagetest.NewPresignStore()
 		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute, Blocklist: checker}
+		gw := cache.New(registry.NewManager(), storagetest.Shared{Store: store})
+		gw.Blocklist = checker
+		deps := Deps{Catalog: reader, Gateway: gw, PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {
@@ -768,16 +770,56 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		}
 	})
 
-	const query = "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"
-	seeded := func(t *testing.T) Deps {
-		t.Helper()
+	// A tenant with no storage is a dependency failure, not "not available".
+	t.Run("424 bucket_not_configured when the tenant has no storage", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		store := newPresigningMemStore()
+		for name, resolver := range map[string]cache.BucketResolver{"no bucket": storagetest.None{}, "no resolver": nil} {
+			deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), resolver), PresignTTL: time.Minute}
+
+			w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+			if w.Code != BucketNotConfiguredStatus {
+				t.Fatalf("%s: status = %d, want %d (body: %s)", name, w.Code, BucketNotConfiguredStatus, w.Body.String())
+			}
+			var env ErrorEnvelope
+			if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil || env.Error.Code != CodeBucketNotConfigured || env.Error.Message != BucketNotConfiguredMessage {
+				t.Fatalf("%s: body = %s, want code %q with the shared message", name, w.Body.String(), CodeBucketNotConfigured)
+			}
+		}
+	})
+
+	t.Run("passes the object's content type and a download filename to the presigner", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := storagetest.NewPresignStore()
 		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
-		return Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		calls := store.Presigns()
+		if len(calls) != 1 || calls[0].Key != key {
+			t.Fatalf("presign calls = %+v, want one for %q", calls, key)
+		}
+		opts := calls[0].Opts
+		if opts.TTL != time.Minute || opts.ResponseContentType == "" || !strings.Contains(opts.ResponseContentDisposition, "left-pad-1.3.0.tgz") {
+			t.Fatalf("presign options = %+v, want the deps TTL, a content type and an attachment filename", opts)
+		}
+	})
+
+	const query = "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"
+	seeded := func(t *testing.T) Deps {
+		t.Helper()
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := storagetest.NewPresignStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		return Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
 	}
 
 	// artifacts:read alone must not hand out cached bytes: a role that cannot
@@ -791,7 +833,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		deps := seeded(t)
 		deps.Audit = auditLogger
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-		deps.Blocklist = checker
+		deps.Gateway.Blocklist = checker
 
 		w := newRequestAs(deps, query, manager)
 		if w.Code != http.StatusForbidden {
@@ -801,7 +843,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil || env.Error.Code != CodeForbidden {
 			t.Fatalf("body = %s, want a forbidden error envelope", w.Body.String())
 		}
-		if strings.Contains(w.Body.String(), "tenant-bucket.test") || len(checker.principals) != 0 || len(auditStore.events) != 0 {
+		if strings.Contains(w.Body.String(), storagetest.PresignHost) || len(checker.principals) != 0 || len(auditStore.events) != 0 {
 			t.Fatalf("a refused download reached governance, audit or presigning: %s", w.Body.String())
 		}
 	})
@@ -819,7 +861,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 		deps := seeded(t)
 		deps.Audit = auditLogger
-		deps.Blocklist = checker
+		deps.Gateway.Blocklist = checker
 
 		w := newRequestAs(deps, query, systemRolePrincipal(t, tenancy.RolePublisher))
 		if w.Code != http.StatusOK {
@@ -846,7 +888,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
 		deps := Deps{
 			Catalog:    &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}},
-			Gateway:    cache.New(registry.NewManager(), memstore.New()),
+			Gateway:    cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}),
 			PresignTTL: time.Minute, Audit: auditLogger,
 		}
 		w := newRequest(deps, query)
@@ -857,13 +899,15 @@ func TestDownloadArtifactHandler(t *testing.T) {
 
 	t.Run("allows the download when Blocklist is configured but reports allow", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
-		store := newPresigningMemStore()
+		store := storagetest.NewPresignStore()
 		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
 		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), store), PresignTTL: time.Minute, Blocklist: checker}
+		gw := cache.New(registry.NewManager(), storagetest.Shared{Store: store})
+		gw.Blocklist = checker
+		deps := Deps{Catalog: reader, Gateway: gw, PresignTTL: time.Minute}
 
 		w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {
@@ -873,7 +917,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if body.Status != "ok" || body.URL != "https://tenant-bucket.test/get/"+key {
+		if body.Status != "ok" || body.URL != storagetest.URLFor(key) {
 			t.Fatalf("unexpected response: %+v", body)
 		}
 	})

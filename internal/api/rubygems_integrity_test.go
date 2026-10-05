@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // rubygemsIntegrityFixture serves the compact-index info for "my-gem" (a
@@ -35,7 +36,7 @@ func rubygemsIntegrityFixture(t *testing.T, checksum string, gemBytes []byte) (D
 	reg := registry.NewManager()
 	reg.Register(rubygemsreg.New())
 	store := memstore.New()
-	return Deps{Registry: reg, Gateway: cache.New(reg, store), Usage: gomodFakeUsageStore{}, UpstreamHTTPClient: srv.Client()}, store, srv.URL
+	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: gomodFakeUsageStore{}, UpstreamHTTPClient: srv.Client()}, store, srv.URL
 }
 
 func checksumField(sum string) string {

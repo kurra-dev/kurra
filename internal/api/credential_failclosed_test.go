@@ -18,6 +18,7 @@ import (
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -44,7 +45,7 @@ func countingUpstream(t *testing.T) (*httptest.Server, *atomic.Int32) {
 // mavenCredentialDeps is the deps of a Maven mirror whose upstream credential
 // store fails every lookup.
 func mavenCredentialDeps(client *http.Client) Deps {
-	gw := cache.New(registry.NewManager(), memstore.New())
+	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = failingUpstreamCredentials{}
 	return Deps{Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: client}
 }

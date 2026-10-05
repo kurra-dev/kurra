@@ -675,10 +675,13 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 }
 
 // serveTerraformMirrorHead answers a HEAD for a mirror file with the exact
-// Content-Length a GET would stream. The file is fetched through the cache as
-// for a GET, so it is cached afterwards.
+// Content-Length a GET would stream: from metadata when it is cached, else by
+// fetching it through the cache as for a GET, so it is cached afterwards.
 func serveTerraformMirrorHead(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) {
-	if !checkReputationGate(c, deps, principal, art) {
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
+		return
+	}
+	if writeHeadFromStat(c, deps, principal, art) {
 		return
 	}
 	rc, _, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)

@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // doNpmRequest is a small generic httptest helper — no npm-publish
@@ -75,7 +76,7 @@ func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
@@ -111,7 +112,7 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
@@ -152,7 +153,7 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",

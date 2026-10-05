@@ -101,9 +101,9 @@ setup-dev: dev-tls-cert ## Local dev setup, safe to re-run: (re)generate the TLS
 		echo "    a plain process on the host, like 'helm pull' or 'terraform'; native"; \
 		echo "    Linux Docker Engine (a Linux dev box, or GitHub Actions' ubuntu-latest CI"; \
 		echo "    runners) doesn't resolve it anywhere at all, dockerd included. Either way,"; \
-		echo "    a real client that gets redirected here follows kurra's cache-hit"; \
-		echo "    redirect straight to this host's own rustfs by that name. See"; \
-		echo "    deploy/docker-compose.dev.yml's KURRA_S3_ENDPOINT comment."; \
+		echo "    a client a registry in redirect delivery mode sends to storage follows"; \
+		echo "    the presigned URL to this host's own rustfs by that name. See"; \
+		echo "    deploy/docker-compose.dev.yml's DEVSEED_BUCKET_PUBLIC_ENDPOINT."; \
 		echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts >/dev/null; \
 	fi
 
@@ -149,8 +149,8 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo ""; \
 	echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"; \
 	echo ""; \
-	echo "  Blob storage is rustfs — console: http://localhost:9001 (kurra/kurra123),"; \
-	echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."; \
+	echo "  The seeded tenant's bucket is kurra-dev on rustfs — console: http://localhost:9001"; \
+	echo "  (kurra/kurra123). Any other tenant has no storage until an admin configures one."; \
 	echo ""; \
 	echo "  Docker, Helm OCI and Terraform registries are addressed by hostname:"; \
 	echo "  <slug>.local.kurra.dev on :8443 (see tests/docker/README.md and"; \

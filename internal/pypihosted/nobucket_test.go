@@ -21,7 +21,7 @@ func TestUpload_NoBucket_Returns424WithMessage(t *testing.T) {
 	e.deps.Gateway.Buckets = noBucketResolver{}
 
 	rec := upload(t, e.router(), uploadSpec{})
-	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 		t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 	}
 }
