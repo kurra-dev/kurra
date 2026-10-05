@@ -5743,7 +5743,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the\npackages named by `name` and `version` (as written, revision included) in every\narchitecture. They leave every repository that listed them, so the next `APKINDEX`\nhas an index without them, and their `.apk` files answer 404 at once. A removed\npackage never reaches a mirror, and the same name and version is tombstoned for good,\nso it cannot be uploaded again. The files are kept until purged, so the package can\nbe restored within the registry's `retention_days`. Allowed whatever the license\nstate. A client that fetched the index before the removal gets a 404 for the file\nuntil it runs `apk update`. A registry with tenant signing keeps serving its last\nsigned `APKINDEX`, which still lists the package, until the tenant signs the new\nsnapshot.",
+                "description": "Requires the `apk:delete` permission on `tenant_id`. Soft-removes the\npackages named by `name` and `version` (as written, revision included) in every\narchitecture. They leave every repository that listed them, so the next `APKINDEX`\nhas an index without them, and their `.apk` files answer 404 at once. A removed\npackage never reaches a mirror, and the same name and version is tombstoned for good,\nso it cannot be uploaded again. The files are kept until purged, so the package can\nbe restored within the registry's `retention_days`. Allowed whatever the license\nstate. A client that fetched the index before the removal gets a 404 for the file\nuntil it runs `apk update`. A registry with tenant signing keeps serving its last\nsigned `APKINDEX`, which still lists the package, until the tenant signs the new\nsnapshot.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5832,7 +5832,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`, and a license that includes hosted\nregistries. Lists the already published package (name, version and `arch`, which\nis `noarch` or the architecture it is built for) in each named repository of\n`branch`: a promotion. A noarch package goes into the repository of every accepted\narchitecture unless `architectures` narrows it. A package already listed in one of\nthem is a 409. kurra regenerates the index of each repository.",
+                "description": "Requires the `apk:publish` permission on `tenant_id`, and a license that includes hosted\nregistries. Lists the already published package (name, version and `arch`, which\nis `noarch` or the architecture it is built for) in each named repository of\n`branch`: a promotion. A noarch package goes into the repository of every accepted\narchitecture unless `architectures` narrows it. A package already listed in one of\nthem is a 409. kurra regenerates the index of each repository.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5915,7 +5915,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. Stops listing the package (name, version\nand `arch`) in each named repository of `branch`, so the next index lacks it and its\nfile answers 404 there. The package and its file stay, and it stays listed in the\nother repositories; use the remove call to take it out of the registry. A package\nnot listed in one of the repositories is a 404. Allowed whatever the license state.",
+                "description": "Requires the `apk:delete` permission on `tenant_id`. Stops listing the package (name, version\nand `arch`) in each named repository of `branch`, so the next index lacks it and its\nfile answers 404 there. The package and its file stay, and it stays listed in the\nother repositories; use the remove call to take it out of the registry. A package\nnot listed in one of the repositories is a 404. Allowed whatever the license state.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6591,7 +6591,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the\npackage named by `name`, `version` (as written, with its epoch) and `arch`. The\npackage leaves every suite that listed it, so the next `Release` snapshot has\nan index without it, and its `.deb` answers 404 at once. A removed package never\nreaches a mirror, and the same name, version and architecture is tombstoned for\ngood, so it cannot be uploaded again. The file is kept until it is purged, so the\npackage can be restored within the registry's `retention_days`. A package that a\nnewer version superseded is not removed by that, and removing the newest version\ndoes not list the older ones again. Allowed whatever the license state. A client\nthat fetched the index before the removal gets a 404 for the file until it runs\n`apt update`. A registry with tenant signing keeps serving its last signed\n`Release`, which still lists the package, until the tenant signs the new snapshot.",
+                "description": "Requires the `apt:delete` permission on `tenant_id`. Soft-removes the\npackage named by `name`, `version` (as written, with its epoch) and `arch`. The\npackage leaves every suite that listed it, so the next `Release` snapshot has\nan index without it, and its `.deb` answers 404 at once. A removed package never\nreaches a mirror, and the same name, version and architecture is tombstoned for\ngood, so it cannot be uploaded again. The file is kept until it is purged, so the\npackage can be restored within the registry's `retention_days`. A package that a\nnewer version superseded is not removed by that, and removing the newest version\ndoes not list the older ones again. Allowed whatever the license state. A client\nthat fetched the index before the removal gets a 404 for the file until it runs\n`apt update`. A registry with tenant signing keeps serving its last signed\n`Release`, which still lists the package, until the tenant signs the new snapshot.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6987,7 +6987,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes every published\nversion of the crate as removing each one would. The crate keeps its name in the\nregistry, so new versions can be published at once; the removed versions can never be\npublished again. Not gated on the hosted-registry license.",
+                "description": "Requires the `cargo:delete` permission on `tenant_id`. Soft-removes every published\nversion of the crate as removing each one would. The crate keeps its name in the\nregistry, so new versions can be published at once; the removed versions can never be\npublished again. Not gated on the hosted-registry license.",
                 "produces": [
                     "application/json"
                 ],
@@ -7131,7 +7131,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version\n(any spelling of it): its download answers 404 at once and never reaches a mirror,\nand its line stays in the sparse index marked yanked, so resolvers stop selecting it.\nA permanent tombstone stops the same version being published again. The content is\nkept until it is purged, so the version can be restored within the registry's\n`retention_days`. Cargo's own protocol has no removal (`cargo yank` only flags a\nversion and keeps it downloadable), so this is the only way to remove one. Builds\nthat already have the crate in their cargo cache keep working.\nNot gated on the hosted-registry license.",
+                "description": "Requires the `cargo:delete` permission on `tenant_id`. Soft-removes the version\n(any spelling of it): its download answers 404 at once and never reaches a mirror,\nand its line stays in the sparse index marked yanked, so resolvers stop selecting it.\nA permanent tombstone stops the same version being published again. The content is\nkept until it is purged, so the version can be restored within the registry's\n`retention_days`. Cargo's own protocol has no removal (`cargo yank` only flags a\nversion and keeps it downloadable), so this is the only way to remove one. Builds\nthat already have the crate in their cargo cache keep working.\nNot gated on the hosted-registry license.",
                 "produces": [
                     "application/json"
                 ],
@@ -7545,7 +7545,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version\n(any spelling of it) or, when `version` is empty, every published version of the\npackage. The version leaves the package's p2 documents and its zip answers 404 at\nonce, and a removed version never reaches a mirror. Composer has no protocol\ndelete, so this is the only way to take a version away. A removed release is\ntombstoned for good under its normalized version, so the same version cannot be\nuploaded again in any spelling. A dev version is a branch and is not tombstoned: it\ncan be uploaded again, and removing it also removes the uploads it superseded. The\nzip is kept until it is purged, so the version can be restored within the\nregistry's `retention_days`. Removing every version leaves the package with the\nregistry: its p2 document is an empty list, not a 404, so Composer does not look\nfor the name in another repository. Allowed whatever the license state. A client\nthat already has the zip in its own Composer cache keeps installing it.",
+                "description": "Requires the `composer:delete` permission on `tenant_id`. Soft-removes one version\n(any spelling of it) or, when `version` is empty, every published version of the\npackage. The version leaves the package's p2 documents and its zip answers 404 at\nonce, and a removed version never reaches a mirror. Composer has no protocol\ndelete, so this is the only way to take a version away. A removed release is\ntombstoned for good under its normalized version, so the same version cannot be\nuploaded again in any spelling. A dev version is a branch and is not tombstoned: it\ncan be uploaded again, and removing it also removes the uploads it superseded. The\nzip is kept until it is purged, so the version can be restored within the\nregistry's `retention_days`. Removing every version leaves the package with the\nregistry: its p2 document is an empty list, not a 404, so Composer does not look\nfor the name in another repository. Allowed whatever the license state. A client\nthat already has the zip in its own Composer cache keeps installing it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7979,7 +7979,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the manifest\n`reference` (a digest or a tag) names, with every tag that points at it, or every\nmanifest of the repository when `reference` is empty. The image answers 404 at once\nby tag and by digest, leaves tag listings and referrers, and the layers only it names\ncan no longer be read. The digest is tombstoned for good, so the same manifest cannot\nbe pushed to the repository again until it is restored; a tag can be pushed to a\ndifferent image. The content is kept until it is purged, so the image can be restored\nwithin the registry's `retention_days`. Allowed whatever the license state. Clients\nthat already pulled the image keep their copy.",
+                "description": "Requires the `oci:delete` permission on `tenant_id`. Soft-removes the manifest\n`reference` (a digest or a tag) names, with every tag that points at it, or every\nmanifest of the repository when `reference` is empty. The image answers 404 at once\nby tag and by digest, leaves tag listings and referrers, and the layers only it names\ncan no longer be read. The digest is tombstoned for good, so the same manifest cannot\nbe pushed to the repository again until it is restored; a tag can be pushed to a\ndifferent image. The content is kept until it is purged, so the image can be restored\nwithin the registry's `retention_days`. Allowed whatever the license state. Clients\nthat already pulled the image keep their copy.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8365,7 +8365,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version\n(any spelling of the release) or, when `version` is empty, every published version\nof the module. The version leaves `@v/list`, `@latest` and the version files at\nonce, answers 404 on every route and never reaches a mirror, and a permanent\ntombstone stops the same module path and version being uploaded again. Go\nhas no unpublish in its protocol (the `retract` directive only advises\nclients), so this is the only way to take a version away. The zip is kept until it is\npurged, so the version can be restored within the registry's `retention_days`.\nRemoving a module leaves its path with the registry, so new versions can be uploaded\nat once. Entries in the public checksum database are not affected. Allowed\nwhatever the license state.",
+                "description": "Requires the `go:delete` permission on `tenant_id`. Soft-removes one version\n(any spelling of the release) or, when `version` is empty, every published version\nof the module. The version leaves `@v/list`, `@latest` and the version files at\nonce, answers 404 on every route and never reaches a mirror, and a permanent\ntombstone stops the same module path and version being uploaded again. Go\nhas no unpublish in its protocol (the `retract` directive only advises\nclients), so this is the only way to take a version away. The zip is kept until it is\npurged, so the version can be restored within the registry's `retention_days`.\nRemoving a module leaves its path with the registry, so new versions can be uploaded\nat once. Entries in the public checksum database are not affected. Allowed\nwhatever the license state.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8812,7 +8812,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the chart\nversion: it answers 404 at once on the repository index, on download and on\n`helm pull oci://`, with every manifest the version was pushed as. The version is\ntombstoned for good, so it cannot be published again (not under another repository\neither) until it is restored. The content is kept until it is purged, so the version\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. Clients that already pulled the chart keep their copy, and Helm caches\ndownloaded charts, so a removal does not reach a client's cache.",
+                "description": "Requires the `helm:delete` permission on `tenant_id`. Soft-removes the chart\nversion: it answers 404 at once on the repository index, on download and on\n`helm pull oci://`, with every manifest the version was pushed as. The version is\ntombstoned for good, so it cannot be published again (not under another repository\neither) until it is restored. The content is kept until it is purged, so the version\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. Clients that already pulled the chart keep their copy, and Helm caches\ndownloaded charts, so a removal does not reach a client's cache.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9094,7 +9094,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Removes the version at\nonce: every file answers 404 and the version leaves maven-metadata.xml; it never\nfalls through to a mirror. A removed release also gets a permanent tombstone, so\nthe same version can never be deployed again, and its content is kept in storage\nuntil it is purged, so the version can be restored within the registry's\n`retention_days`. A snapshot is mutable content and a version that was never made\navailable has nothing to protect: both are deleted outright, with the content no\nother file uses. `mvn deploy`'s own protocol has no delete operation, so this is\nthe only way to remove a deployed version. Clients that already downloaded the\nversion keep their copy, and a client that cached the 404 keeps it until its\nupdate interval passes or it runs with `-U`. Not gated on the hosted-registry\nlicense, so a lapsed organization can still remove its versions. Every\nattempt is audited, a refused one included.",
+                "description": "Requires the `maven:delete` permission on `tenant_id`. Removes the version at\nonce: every file answers 404 and the version leaves maven-metadata.xml; it never\nfalls through to a mirror. A removed release also gets a permanent tombstone, so\nthe same version can never be deployed again, and its content is kept in storage\nuntil it is purged, so the version can be restored within the registry's\n`retention_days`. A snapshot is mutable content and a version that was never made\navailable has nothing to protect: both are deleted outright, with the content no\nother file uses. `mvn deploy`'s own protocol has no delete operation, so this is\nthe only way to remove a deployed version. Clients that already downloaded the\nversion keep their copy, and a client that cached the 404 keeps it until its\nupdate interval passes or it runs with `-U`. Not gated on the hosted-registry\nlicense, so a lapsed organization can still remove its versions. Every\nattempt is audited, a refused one included.",
                 "produces": [
                     "application/json"
                 ],
@@ -9266,7 +9266,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version (any\nspelling of the release) or, when `version` is empty, every version of the package.\nThe version leaves the packument and its dist-tags at once, its tarball and\n`/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and\nversion being published again. The content is kept until it is purged, so it can be\nrestored within the registry's `retention_days`. Removing a package leaves its name\nwith the registry, so new versions can be published at once. `latest` moves to the\nhighest remaining stable version. Not a deprecation: deprecated versions stay\ninstallable. Allowed whatever the license state.",
+                "description": "Requires the `npm:delete` permission on `tenant_id`. Soft-removes one version (any\nspelling of the release) or, when `version` is empty, every version of the package.\nThe version leaves the packument and its dist-tags at once, its tarball and\n`/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and\nversion being published again. The content is kept until it is purged, so it can be\nrestored within the registry's `retention_days`. Removing a package leaves its name\nwith the registry, so new versions can be published at once. `latest` moves to the\nhighest remaining stable version. Not a deprecation: deprecated versions stay\ninstallable. Allowed whatever the license state.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9533,7 +9533,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version\n(any spelling of it, listed or unlisted) or, when `version` is empty, every\npublished version of the package. The version leaves the flat container, registration\nand search, and its .nupkg and .nuspec answer 404 at once; a removed version never\nreaches a mirror. Unlike `nuget delete`, which only unlists a version, this is a\nremoval: the id and version are tombstoned for good under their canonical form, so\nthe same version cannot be pushed again in any spelling. The .nupkg is kept until it\nis purged, so the version can be restored within the registry's `retention_days`.\nRemoving every version keeps the package with the registry. Allowed whatever the\nlicense state. A client that already holds the package in its global packages\nfolder keeps using it, and one that cached the version list may see the version for\nup to the client's own HTTP cache lifetime.",
+                "description": "Requires the `nuget:delete` permission on `tenant_id`. Soft-removes one version\n(any spelling of it, listed or unlisted) or, when `version` is empty, every\npublished version of the package. The version leaves the flat container, registration\nand search, and its .nupkg and .nuspec answer 404 at once; a removed version never\nreaches a mirror. Unlike `nuget delete`, which only unlists a version, this is a\nremoval: the id and version are tombstoned for good under their canonical form, so\nthe same version cannot be pushed again in any spelling. The .nupkg is kept until it\nis purged, so the version can be restored within the registry's `retention_days`.\nRemoving every version keeps the package with the registry. Allowed whatever the\nlicense state. A client that already holds the package in its global packages\nfolder keeps using it, and one that cached the version list may see the version for\nup to the client's own HTTP cache lifetime.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9944,7 +9944,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`. Soft-removes every active\nrelease of the project as removing each one would: the files leave the index at once,\nthe file routes answer 404 and each version is tombstoned. The index still answers\n200 with no files, so the name stays with the registry. Content is kept until purged.\nNot gated on the hosted-registry license.",
+                "description": "Requires the `pypi:delete` permission on `tenant_id`. Soft-removes every active\nrelease of the project as removing each one would: the files leave the index at once,\nthe file routes answer 404 and each version is tombstoned. The index still answers\n200 with no files, so the name stays with the registry. Content is kept until purged.\nNot gated on the hosted-registry license.",
                 "tags": [
                     "publish"
                 ],
@@ -10010,7 +10010,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`. Soft-removes one ready file:\nit leaves the index at once and its file, `.metadata` and provenance routes answer 404.\nThe release and its other files stay. The filename is recorded for good: PyPI never\nreuses a filename, so uploading it again is refused, even with identical content.\nContent is kept until purged. Not gated on the hosted-registry license.",
+                "description": "Requires the `pypi:delete` permission on `tenant_id`. Soft-removes one ready file:\nit leaves the index at once and its file, `.metadata` and provenance routes answer 404.\nThe release and its other files stay. The filename is recorded for good: PyPI never\nreuses a filename, so uploading it again is refused, even with identical content.\nContent is kept until purged. Not gated on the hosted-registry license.",
                 "tags": [
                     "publish"
                 ],
@@ -10313,7 +10313,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release\n(any spelling of the version): its files leave the index at once, the file routes\nanswer 404, and a permanent tombstone stops the same version being uploaded again.\nThe content is kept in storage. twine upload's own protocol has no delete operation,\nso this is the only way to remove an uploaded release. To keep a release downloadable\nbut steer resolvers away from it, yank it instead.\nNot gated on the hosted-registry license, so a lapsed organization can still remove its releases.",
+                "description": "Requires the `pypi:delete` permission on `tenant_id`. Soft-removes the release\n(any spelling of the version): its files leave the index at once, the file routes\nanswer 404, and a permanent tombstone stops the same version being uploaded again.\nThe content is kept in storage. twine upload's own protocol has no delete operation,\nso this is the only way to remove an uploaded release. To keep a release downloadable\nbut steer resolvers away from it, yank it instead.\nNot gated on the hosted-registry license, so a lapsed organization can still remove its releases.",
                 "produces": [
                     "application/json"
                 ],
@@ -10547,7 +10547,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`. Clears PEP 592's yank flag\nand its reason; unyanking a release that is not yanked changes nothing.\nNot gated on the hosted-registry license.",
+                "description": "Requires the `pypi:delete` permission on `tenant_id`. Clears PEP 592's yank flag\nand its reason; unyanking a release that is not yanked changes nothing.\nNot gated on the hosted-registry license.",
                 "produces": [
                     "application/json"
                 ],
@@ -10626,7 +10626,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `pypi:publish` permission on `tenant_id`, the permission that governs\nuploading and removing. Sets PEP 592's yank flag on the release (any spelling of\nthe version): the index lists its files with `yanked` (the reason, or true), pip\nand uv skip it unless an exact `==` pin selects it, and the files stay downloadable.\nIt is not a removal: nothing is tombstoned or purged and the flag is reversible.\nYanking a yanked release with a new reason changes the reason; with the same\nreason it changes nothing. Not gated on the hosted-registry license.",
+                "description": "Requires the `pypi:delete` permission on `tenant_id`, the permission that governs\nremoving. Sets PEP 592's yank flag on the release (any spelling of\nthe version): the index lists its files with `yanked` (the reason, or true), pip\nand uv skip it unless an exact `==` pin selects it, and the files stay downloadable.\nIt is not a removal: nothing is tombstoned or purged and the flag is reversible.\nYanking a yanked release with a new reason changes the reason; with the same\nreason it changes nothing. Not gated on the hosted-registry license.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11195,7 +11195,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the package\nnamed by `name`, `version`, `release` and `arch`; `epoch` defaults to 0 and must\nmatch the stored one. The `.rpm` answers 404 at once, the next repodata snapshot\nleaves the package out, a removed package never reaches a mirror, and the same\nname, version, release and architecture is tombstoned for good, whatever its epoch,\nso it cannot be uploaded again. The file is kept until it is purged, so the package\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. A registry with tenant signing keeps serving its last signed repodata, which\nstill lists the package, until the tenant signs the new snapshot (see\n`rpm/pending-repomd`); installing the package fails in between because its file is\ngone. A client that cached the repodata (dnf keeps it for `metadata_expire`, 48 hours\nby default) may still resolve the package until it refreshes; `dnf --refresh` does.",
+                "description": "Requires the `rpm:delete` permission on `tenant_id`. Soft-removes the package\nnamed by `name`, `version`, `release` and `arch`; `epoch` defaults to 0 and must\nmatch the stored one. The `.rpm` answers 404 at once, the next repodata snapshot\nleaves the package out, a removed package never reaches a mirror, and the same\nname, version, release and architecture is tombstoned for good, whatever its epoch,\nso it cannot be uploaded again. The file is kept until it is purged, so the package\ncan be restored within the registry's `retention_days`. Allowed whatever the license\nstate. A registry with tenant signing keeps serving its last signed repodata, which\nstill lists the package, until the tenant signs the new snapshot (see\n`rpm/pending-repomd`); installing the package fails in between because its file is\ngone. A client that cached the repodata (dnf keeps it for `metadata_expire`, 48 hours\nby default) may still resolve the package until it refreshes; `dnf --refresh` does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11506,7 +11506,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes every\npublished version of the gem, on every platform, as removing each one would. The gem\nkeeps its name in the registry, so new versions can be pushed at once; the removed\nversions can never be pushed again. Not gated on the hosted-registry license.",
+                "description": "Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes every\npublished version of the gem, on every platform, as removing each one would. The gem\nkeeps its name in the registry, so new versions can be pushed at once; the removed\nversions can never be pushed again. Not gated on the hosted-registry license.",
                 "produces": [
                     "application/json"
                 ],
@@ -11650,7 +11650,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version\n(any spelling of it) as `gem yank` does: it leaves the info document, is marked\nwith a \"-\" in `versions`, and its `.gem` answers 404 at once and never reaches a\nmirror. A permanent tombstone stops the same name, version and platform being\npushed again. The content is kept until it is purged, so the version can be restored\nwithin the registry's `retention_days`, which `gem yank` cannot do. A\nplatform-specific gem is removed with the `platform` query parameter and leaves the\nother platforms of the version alone. Not gated on the hosted-registry license.",
+                "description": "Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes the version\n(any spelling of it) as `gem yank` does: it leaves the info document, is marked\nwith a \"-\" in `versions`, and its `.gem` answers 404 at once and never reaches a\nmirror. A permanent tombstone stops the same name, version and platform being\npushed again. The content is kept until it is purged, so the version can be restored\nwithin the registry's `retention_days`, which `gem yank` cannot do. A\nplatform-specific gem is removed with the `platform` query parameter and leaves the\nother platforms of the version alone. Not gated on the hosted-registry license.",
                 "produces": [
                     "application/json"
                 ],
@@ -12343,7 +12343,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version\n(any spelling of it) or, when `version` is empty, every published version of the\nmodule. The version leaves the version list and its download and archive answer 404\nat once, including links already issued; a removed version never reaches a mirror.\nThe module address and canonical version are tombstoned for good, so the same\nversion cannot be uploaded again, with or without build metadata. The archive is\nkept until it is purged, so the version can be restored within the registry's\n`retention_days`. Removing every version keeps the module with the registry.\nAllowed whatever the license state. A configuration that already installed the\nmodule keeps its `.terraform` copy and a lock file pins no module, so the next\n`terraform init` fails for a pinned version.",
+                "description": "Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version\n(any spelling of it) or, when `version` is empty, every published version of the\nmodule. The version leaves the version list and its download and archive answer 404\nat once, including links already issued; a removed version never reaches a mirror.\nThe module address and canonical version are tombstoned for good, so the same\nversion cannot be uploaded again, with or without build metadata. The archive is\nkept until it is purged, so the version can be restored within the registry's\n`retention_days`. Removing every version keeps the module with the registry.\nAllowed whatever the license state. A configuration that already installed the\nmodule keeps its `.terraform` copy and a lock file pins no module, so the next\n`terraform init` fails for a pinned version.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12732,7 +12732,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version\nwith every platform it holds (any spelling of the version) or, when `version` is\nempty, every published version of the provider. The version leaves the version\nlist and its download metadata, zips, SHA256SUMS and signature answer 404 at once,\nincluding links already issued; a removed version never reaches a mirror. The\nprovider and canonical version are tombstoned for good, so the same version cannot\nbe uploaded again. The content is kept until it is purged, so the version can be\nrestored within the registry's `retention_days`. Allowed whatever the license\nstate. A lock file that pins the version fails its next `terraform init` unless the\nprovider is already in the plugin cache.",
+                "description": "Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version\nwith every platform it holds (any spelling of the version) or, when `version` is\nempty, every published version of the provider. The version leaves the version\nlist and its download metadata, zips, SHA256SUMS and signature answer 404 at once,\nincluding links already issued; a removed version never reaches a mirror. The\nprovider and canonical version are tombstoned for good, so the same version cannot\nbe uploaded again. The content is kept until it is purged, so the version can be\nrestored within the registry's `retention_days`. Allowed whatever the license\nstate. A lock file that pins the version fails its next `terraform init` unless the\nprovider is already in the plugin cache.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15731,7 +15731,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Clears a version's yanked flag. Needs the cargo:publish permission and is not\ngated by the license. A version an administrator removed answers 404.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank",
+                "description": "Clears a version's yanked flag. Needs the cargo:delete permission and is not\ngated by the license. A version an administrator removed answers 404.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank",
                 "tags": [
                     "cargo"
                 ],
@@ -15767,7 +15767,7 @@
                         }
                     },
                     "403": {
-                        "description": "{errors: [{detail}]}: missing the cargo:publish permission",
+                        "description": "{errors: [{detail}]}: missing the cargo:delete permission",
                         "schema": {
                             "type": "object"
                         }
@@ -15794,7 +15794,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Marks a version yanked: it stays downloadable and listed in the index with\nyanked set, so existing lockfiles keep building and new resolution skips it.\nReversible with unyank, never removed or purged, and not gated by the license.\nNeeds the cargo:publish permission. Yanking a yanked version answers ok. A version\nan administrator removed answers 404.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank",
+                "description": "Marks a version yanked: it stays downloadable and listed in the index with\nyanked set, so existing lockfiles keep building and new resolution skips it.\nReversible with unyank, never removed or purged, and not gated by the license.\nNeeds the cargo:delete permission. Yanking a yanked version answers ok. A version\nan administrator removed answers 404.\nhttps://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank",
                 "tags": [
                     "cargo"
                 ],
@@ -15830,7 +15830,7 @@
                         }
                     },
                     "403": {
-                        "description": "{errors: [{detail}]}: missing the cargo:publish permission",
+                        "description": "{errors: [{detail}]}: missing the cargo:delete permission",
                         "schema": {
                             "type": "object"
                         }
@@ -16277,7 +16277,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "Requires the `helm:publish` permission. Removes the chart version as an administrator's\nremoval does (see the admin API): it answers 404 at once, can be restored within the\nregistry's retention, and cannot be published again until restored. Allowed whatever\nthe license state.",
+                "description": "Requires the `helm:delete` permission. Removes the chart version as an administrator's\nremoval does (see the admin API): it answers 404 at once, can be restored within the\nregistry's retention, and cannot be published again until restored. Allowed whatever\nthe license state.",
                 "produces": [
                     "application/json"
                 ],
@@ -17306,7 +17306,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists a version again. Succeeds when the version is already listed. Needs the\nnuget:publish permission and is not gated by the license; a mirror answers\n405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package",
+                "description": "Lists a version again. Succeeds when the version is already listed. Needs the\nnuget:delete permission and is not gated by the license; a mirror answers\n405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package",
                 "tags": [
                     "nuget"
                 ],
@@ -17342,7 +17342,7 @@
                         }
                     },
                     "403": {
-                        "description": "missing the nuget:publish permission",
+                        "description": "missing the nuget:delete permission",
                         "schema": {
                             "type": "string"
                         }
@@ -17367,7 +17367,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Unlists the version: still downloadable by exact version and listed in the\nflat container, but marked unlisted in registration and left out of search\nand autocomplete. The id and version are matched as NuGet matches them, so\nthe client's spelling does not matter. Unlisting a version that is unlisted\nanswers 204 and changes nothing. It is not a removal: it is reversible with a\nrelist and nothing is deleted or purged. Needs the nuget:publish permission and\nis not gated by the license; a mirror answers 405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package",
+                "description": "Unlists the version: still downloadable by exact version and listed in the\nflat container, but marked unlisted in registration and left out of search\nand autocomplete. The id and version are matched as NuGet matches them, so\nthe client's spelling does not matter. Unlisting a version that is unlisted\nanswers 204 and changes nothing. It is not a removal: it is reversible with a\nrelist and nothing is deleted or purged. Needs the nuget:delete permission and\nis not gated by the license; a mirror answers 405. Every attempt is audited.\nhttps://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package",
                 "tags": [
                     "nuget"
                 ],
@@ -17403,7 +17403,7 @@
                         }
                     },
                     "403": {
-                        "description": "missing the nuget:publish permission",
+                        "description": "missing the nuget:delete permission",
                         "schema": {
                             "type": "string"
                         }
@@ -18943,7 +18943,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Removes a version, as yank does on rubygems.org: it leaves the info document,\nis marked with a \"-\" in versions and its .gem answers 404 at once. There is no\nunyank, and the version can never be pushed again. Needs the rubygems:publish\npermission and is not gated by the license. Parameters come from the query or a\nform body; a second yank of the version answers 422.\nhttps://guides.rubygems.org/rubygems-org-api/",
+                "description": "Removes a version, as yank does on rubygems.org: it leaves the info document,\nis marked with a \"-\" in versions and its .gem answers 404 at once. There is no\nunyank, and the version can never be pushed again. Needs the rubygems:delete\npermission and is not gated by the license. Parameters come from the query or a\nform body; a second yank of the version answers 422.\nhttps://guides.rubygems.org/rubygems-org-api/",
                 "tags": [
                     "rubygems"
                 ],
@@ -18991,7 +18991,7 @@
                         }
                     },
                     "403": {
-                        "description": "missing the rubygems:publish permission",
+                        "description": "missing the rubygems:delete permission",
                         "schema": {
                             "type": "string"
                         }
@@ -20097,7 +20097,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nRemoves the repository's link to the blob; other repositories keep theirs. Refused\nwith 409 `DENIED` while a manifest of the repository still names the blob, so delete\nthe manifest first. Needs `oci:publish` (Docker) or `helm:publish` (Helm) but not the\nhosted-registry license.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nRemoves the repository's link to the blob; other repositories keep theirs. Refused\nwith 409 `DENIED` while a manifest of the repository still names the blob, so delete\nthe manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the\nhosted-registry license.",
                 "tags": [
                     "oci-distribution-spec"
                 ],
@@ -20228,7 +20228,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nA digest removes the manifest from the repository with every tag pointing at it: it\nanswers 404 at once, its digest cannot be pushed to the repository again, and an\nadministrator can restore it within the registry's retention period. On a Docker\nregistry a tag removes only the tag; on a Helm registry a tag removes the chart version\n(Helm has no other way to remove), with every manifest it was pushed as, and the version\ncannot be published again until an administrator restores it. Needs `oci:publish` (Docker)\nor `helm:publish` (Helm) but not the hosted-registry license. A mirror answers 405\n`UNSUPPORTED`.",
+                "description": "Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.\nA digest removes the manifest from the repository with every tag pointing at it: it\nanswers 404 at once, its digest cannot be pushed to the repository again, and an\nadministrator can restore it within the registry's retention period. On a Docker\nregistry a tag removes only the tag; on a Helm registry a tag removes the chart version\n(Helm has no other way to remove), with every manifest it was pushed as, and the version\ncannot be published again until an administrator restores it. Needs `oci:delete` (Docker)\nor `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405\n`UNSUPPORTED`.",
                 "tags": [
                     "oci-distribution-spec"
                 ],

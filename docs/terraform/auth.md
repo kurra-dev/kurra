@@ -33,6 +33,11 @@ the registry is found, so a refused attempt is audited with the registry it name
 permission for signing: the tenant signs a provider's `SHA256SUMS` itself and
 kurra verifies the signature against a key registered on the registry.
 
+Removing a module or provider version (`terraform-modules/remove`,
+`terraform-providers/remove`) needs `terraform:delete`. `terraform:publish`
+does not imply it. Restore stays `registries:admin` and purge
+`registries:hard_delete`.
+
 ## Archive downloads: a signed token in the URL, not a bearer token
 
 This is Terraform's one real departure from every other ecosystem's auth

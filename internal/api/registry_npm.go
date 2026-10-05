@@ -117,7 +117,7 @@ type NpmAdmin interface {
 // removeNpmHandler soft-removes hosted npm content.
 //
 // @Summary		Remove npm content from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version (any
+// @Description	Requires the `npm:delete` permission on `tenant_id`. Soft-removes one version (any
 // @Description	spelling of the release) or, when `version` is empty, every version of the package.
 // @Description	The version leaves the packument and its dist-tags at once, its tarball and
 // @Description	`/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and

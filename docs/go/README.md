@@ -174,7 +174,7 @@ are one) and, for a removal, an optional `reason`:
 
 | Route | Permission | What it does |
 |---|---|---|
-| `POST .../remove` | `registries:admin` | Soft-removes the version, or every published version of the module when `version` is empty. |
+| `POST .../remove` | `go:delete` | Soft-removes the version, or every published version of the module when `version` is empty. |
 | `POST .../restore` | `registries:admin` | Brings a removed version back; `version` is required. |
 | `POST .../purge` | `registries:hard_delete` | Deletes the content of one removed version, or of every removed version of the module when `version` is empty. |
 

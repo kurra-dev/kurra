@@ -146,7 +146,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 			t.Fatalf("versions = %q, want the removed version marked with a dash", body)
 		}
 
-		rec := request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, yankForm("rake", "1.0"))
+		rec := request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, yankForm("rake", "1.0"))
 		requireStatus(t, rec, http.StatusUnprocessableEntity)
 
 		for _, name := range []string{"rake", "RAKE"} {
@@ -234,7 +234,7 @@ func TestAdmin_Restore(t *testing.T) {
 
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // not removed
 		// gem yank is a removal, and an administrator can undo it.
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, yankForm("my-gem", "1.0.0")), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, yankForm("my-gem", "1.0.0")), http.StatusOK)
 		removedETag := get(router, hostedURL+"/info/my-gem").Header().Get("ETag")
 
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "cg_test") // rubygems:publish is not registries:admin
@@ -358,7 +358,7 @@ func TestAdmin_NotGatedByTheLicense(t *testing.T) {
 		requireStatus(t, get(router, hostedURL+"/info/my-gem"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "1.0.0", "restore"), tokenAdmin)
 		requireStatus(t, get(router, gemFile("my-gem", "1.0.0")), http.StatusOK)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, yankForm("my-gem", "3.0.0")), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, yankForm("my-gem", "3.0.0")), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "3.0.0", "restore"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("my-gem"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "purge"), tokenAdmin)

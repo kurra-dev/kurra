@@ -181,7 +181,7 @@ func TestUpload_Postgres_RemovalTombstonesTheRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/api/v1/tenants/" + reg.TenantID + "/registries/" + reg.ID + "/pypi-packages/gone-pkg/1.0"
-	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if rec := get(router, "/pypi/main/files/gone-pkg/gone-pkg-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {

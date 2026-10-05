@@ -262,6 +262,11 @@ func TestRemoval_Permissions(t *testing.T) {
 		}
 	}
 	e.requireServed(t, hostedSlug, kurraTestFile)
+	// rpm:delete removes, which the member's rpm:publish does not; restoring
+	// stays registries:admin.
+	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenDeleter, kurraTest)
+	e.mustAdmin(t, e.hosted, http.StatusForbidden, "restore", tokenDeleter, kurraTest)
+	e.mustAdmin(t, e.hosted, http.StatusOK, "restore", tokenAdmin, kurraTest)
 	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenAdmin, kurraTest)
 	e.mustAdmin(t, e.hosted, http.StatusOK, "purge", tokenAdmin, kurraTest)
 }

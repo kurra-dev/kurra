@@ -66,16 +66,15 @@ type PurgeRequest struct {
 // RegisterRoutes registers the admin-API endpoints that remove, restore and
 // purge hosted Docker images. None of them checks the license: a lapsed
 // organization can still remove, restore and purge what it pushed. Removal
-// and restore need registries:admin, purge registries:hard_delete.
+// needs oci:delete, restore registries:admin, purge registries:hard_delete.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
 	}
 	group := admin.Group("/tenants/:tenant_id/registries/:registry_id/docker-images")
-	manage := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
-	group.POST("/remove", manage, h.removeHandler(regs))
-	group.POST("/restore", manage, h.restoreHandler(regs))
+	group.POST("/remove", api.RequireAdminPermission(rbac.PermissionOCIDelete), h.removeHandler(regs))
+	group.POST("/restore", api.RequireAdminPermission(rbac.PermissionRegistriesAdmin), h.restoreHandler(regs))
 	group.POST("/purge", purge, h.purgeHandler(regs))
 }
 
@@ -199,7 +198,7 @@ func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, ev hosted
 }
 
 // @Summary		Remove a Docker image from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the manifest
+// @Description	Requires the `oci:delete` permission on `tenant_id`. Soft-removes the manifest
 // @Description	`reference` (a digest or a tag) names, with every tag that points at it, or every
 // @Description	manifest of the repository when `reference` is empty. The image answers 404 at once
 // @Description	by tag and by digest, leaves tag listings and referrers, and the layers only it names

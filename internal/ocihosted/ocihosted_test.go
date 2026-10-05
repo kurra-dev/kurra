@@ -195,6 +195,12 @@ func newStack(t *testing.T) *stack {
 	admin := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-3", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
 	otherAdmin := admin
 	otherAdmin.TenantID = stranger.TenantID
+	roles := rbactest.NewStore()
+	deleterRole, err := roles.CreateRole(context.Background(), f.A.TenantID, "deleter", "", []string{"oci:pull", "oci:delete"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleter := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-4", Role: tenancy.RoleMember, RoleID: deleterRole.ID}
 
 	// New registries are in strict mode; the tests that do not exercise it
 	// push without reservations.
@@ -220,8 +226,8 @@ func newStack(t *testing.T) *stack {
 	deps := api.Deps{
 		Registry:             manager,
 		Gateway:              cache.New(manager, s.bucket),
-		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		Usage:                s.meter,
@@ -429,7 +435,9 @@ func TestLapsedLicenseKeepsReadsAndRefusesPushes(t *testing.T) {
 	}
 }
 
-func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
+// A protocol delete needs oci:delete, which oci:publish does not imply, and
+// not the license; a refused delete is audited.
+func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
@@ -440,19 +448,25 @@ func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("read-only delete = %d %s", rec.Code, rec.Body)
 	}
+	for _, path := range []string{"/v2/team/app/manifests/" + md, "/v2/team/app/blobs/" + sum(img.layer)} {
+		rec := s.do(s.hostA, http.MethodDelete, path, "member", nil)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "oci:delete") {
+			t.Fatalf("delete of %s by a member that may push = %d %s", path, rec.Code, rec.Body)
+		}
+	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("manifest after a refused delete = %d", rec.Code)
 	}
 
 	// A lapsed license keeps removal available.
 	s.license.set(false)
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusConflict {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusConflict {
 		t.Fatalf("delete of a referenced blob = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("blob delete after the manifest = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusNotFound {
@@ -463,7 +477,8 @@ func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
 		t.Fatalf("delete in another tenant's registry = %d", rec.Code)
 	}
 
-	want := []string{audit.ActionHostedPublish, audit.ActionHostedRefused, audit.ActionHostedRefused, audit.ActionHostedDelete, audit.ActionHostedDelete}
+	want := []string{audit.ActionHostedPublish, audit.ActionHostedRefused, audit.ActionHostedRefused, audit.ActionHostedRefused,
+		audit.ActionHostedRefused, audit.ActionHostedDelete, audit.ActionHostedDelete}
 	if got := s.audit.actions(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("audit actions = %v, want %v", got, want)
 	}

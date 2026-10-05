@@ -119,7 +119,7 @@ func TestDeletingAManifestByDigestRemovesTheVersionAndTombstonesIt(t *testing.T)
 	if rec := s.push(s.regA.Hostname, "member", "mychart", c, created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/"+sum(c.manifest(created1)), "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/"+sum(c.manifest(created1)), "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("delete by digest = %d %s", rec.Code, rec.Body)
 	}
 	if got, _ := s.indexVersions(s.regA, "member"); len(got["mychart"]) != 0 {

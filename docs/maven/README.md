@@ -360,7 +360,8 @@ Maven has no wire-protocol delete or yank, so these are admin-API routes (see
 [api.md](api.md)):
 
 - `DELETE .../registries/{id}/maven-packages/{groupId}/{artifactId}/{version}`
-  (`registries:admin`) removes a version at once. A release turns `removed`
+  (`maven:delete`, which `maven:publish` does not imply) removes a version at
+  once. A release turns `removed`
   and gets a permanent removal tombstone on `groupId:artifactId` and the
   literal version, in the same transaction: every file, checksum and `HEAD` or
   `Range` request answers 404, the version leaves `maven-metadata.xml` (the

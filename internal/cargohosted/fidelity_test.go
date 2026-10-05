@@ -118,7 +118,7 @@ func TestIndex_ETagFollowsEveryChange(t *testing.T) {
 			return next
 		}
 		yank := func(method, op string) {
-			requireStatus(t, doCargoRequest(router, method, hostedURL+"/api/v1/crates/left-pad/1.0.0/"+op, "cg_test", nil), http.StatusOK)
+			requireStatus(t, doCargoRequest(router, method, hostedURL+"/api/v1/crates/left-pad/1.0.0/"+op, tokenAdmin, nil), http.StatusOK)
 		}
 		etag = changed("a publish", func() { mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")}) })
 		etag = changed("a yank", func() { yank(http.MethodDelete, "yank") })
@@ -186,7 +186,7 @@ func TestIndexLine_PubtimeAndFeatureSyntax(t *testing.T) {
 		}
 
 		// pubtime is the publish time and stays put on yank.
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/feat/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/feat/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		again := indexLines(t, get(router, hostedURL+"/fe/at/feat", "cg_test"))[0]
 		if again["pubtime"] != first["pubtime"] || again["yanked"] != true {
 			t.Fatalf("after yank: pubtime %v (was %v), yanked %v", again["pubtime"], first["pubtime"], again["yanked"])
@@ -219,7 +219,7 @@ func TestDownload_ValidatorsHeadAndRange(t *testing.T) {
 			t.Fatalf("Range: status %d, body %q, Content-Range %q", part.Code, part.Body.String(), part.Header().Get("Content-Range"))
 		}
 		// A yanked version is still served with the same validators.
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/dl/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/dl/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		if rec := get(router, path, "cg_test"); rec.Code != http.StatusOK || rec.Header().Get("ETag") != `"`+cksum+`"` {
 			t.Fatalf("yanked download: status %d", rec.Code)
 		}
@@ -262,19 +262,19 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 		e.ent.licensed.Store(true)
 
 		yankPath := hostedURL + "/api/v1/crates/aud/1.0.0/"
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", tokenAdmin, nil), http.StatusOK)
 		if ev := rec.last(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedYank || ev.Version != "1.0.0" || ev.Outcome != hosted.OutcomeSuccess || !strings.Contains(ev.Detail, "changed=true") {
 			t.Fatalf("yank event = %+v", ev)
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", tokenAdmin, nil), http.StatusOK)
 		if ev := rec.last(t); !strings.Contains(ev.Detail, "changed=false") {
 			t.Fatalf("repeated yank event = %+v", ev)
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodPut, yankPath+"unyank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, yankPath+"unyank", tokenAdmin, nil), http.StatusOK)
 		if ev := rec.last(t); ev.Action != audit.ActionHostedUnyank {
 			t.Fatalf("unyank event = %+v", ev)
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/aud/9.9.9/yank", "cg_test", nil), http.StatusNotFound)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/aud/9.9.9/yank", tokenAdmin, nil), http.StatusNotFound)
 		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Version != "9.9.9" {
 			t.Fatalf("yank of a missing version event = %+v", ev)
 		}

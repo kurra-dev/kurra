@@ -111,7 +111,7 @@ func TestCompactIndex_ETagAndRange(t *testing.T) {
 		// The ETag changes when the content does.
 		before := get(router, hostedURL+"/info/kurra-test").Header().Get("ETag")
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		if after := get(router, hostedURL+"/info/kurra-test").Header().Get("ETag"); after == before {
 			t.Errorf("info ETag did not change after a yank")
 		}
@@ -136,7 +136,7 @@ func TestYank_HidesVersionEverywhere(t *testing.T) {
 		mustPush(t, router, fixture(t))
 
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
-		rec := request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form)
+		rec := request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form)
 		requireStatus(t, rec, http.StatusOK)
 		if got := rec.Body.String(); got != "Successfully yanked gem: kurra-test (1.0.0)" {
 			t.Errorf("yank body = %q", got)
@@ -160,7 +160,7 @@ func TestYank_HidesVersionEverywhere(t *testing.T) {
 		}
 		requireStatus(t, push(router, hostedURL, fixture(t)), http.StatusConflict)
 		// A second yank is refused the way rubygems.org refuses it.
-		rec = request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form)
+		rec = request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form)
 		requireStatus(t, rec, http.StatusUnprocessableEntity)
 		if !strings.Contains(rec.Body.String(), "already been yanked") {
 			t.Errorf("second yank body = %q", rec.Body.String())
@@ -169,8 +169,8 @@ func TestYank_HidesVersionEverywhere(t *testing.T) {
 		// A yank of a version that is not there, and a request without its
 		// parameters.
 		missing := url.Values{"gem_name": {"kurra-test"}, "version": {"9.9.9"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, missing), http.StatusNotFound)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, url.Values{"gem_name": {"kurra-test"}}), http.StatusBadRequest)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, missing), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, url.Values{"gem_name": {"kurra-test"}}), http.StatusBadRequest)
 	})
 }
 
@@ -228,7 +228,7 @@ func TestPush_PlatformsAreSeparateVersions(t *testing.T) {
 
 		// Yanking one platform leaves the others.
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}, "platform": {"java"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0-java.gem"); rec.Code != http.StatusNotFound {
 			t.Errorf("yanked platform gem: status = %d, want 404", rec.Code)
 		}
@@ -294,7 +294,7 @@ func TestLapsedLicense_PushRefusedReadsAndYankStillWork(t *testing.T) {
 			t.Errorf("gem download after lapse: status = %d", rec.Code)
 		}
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusNotFound {
 			t.Errorf("yanked gem after lapse: status = %d, want 404", rec.Code)
 		}
@@ -319,7 +319,7 @@ func TestHosted_NoFallThroughToTheMirror(t *testing.T) {
 		// A gem that was pushed and then removed from service.
 		mustPush(t, router, buildGem(t, gemOpts{name: "rake", version: "13.0.0"}))
 		form := url.Values{"gem_name": {"rake"}, "version": {"13.0.0"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		requireStatus(t, get(router, hostedURL+"/gems/rake-13.0.0.gem"), http.StatusNotFound)
 		requireStatus(t, get(router, hostedURL+"/info/rake-no-such"), http.StatusNotFound)
 
@@ -385,7 +385,7 @@ func TestMirrorTakesNoWrites(t *testing.T) {
 			t.Errorf("body = %q, want it to say the registry is a mirror", rec.Body.String())
 		}
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
-		requireStatus(t, request(router, http.MethodDelete, mirror+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodDelete, mirror+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusMethodNotAllowed)
 		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems/kurra-test/owners", "cg_test", nil, form), http.StatusMethodNotAllowed)
 		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/api_key", "cg_test", nil, nil), http.StatusMethodNotAllowed)
 		// Without the permission the answer is 403, as for any registry.
@@ -453,7 +453,7 @@ func TestRegistriesAreIndependent(t *testing.T) {
 
 		// Yanking in one leaves the other.
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
-		requireStatus(t, request(router, http.MethodDelete, second+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, second+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		requireStatus(t, get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"), http.StatusOK)
 		requireStatus(t, get(router, second+"/gems/kurra-test-1.0.0.gem"), http.StatusNotFound)
 	})

@@ -1114,7 +1114,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addSigningKeyHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys/:key_id/revoke", RequireAdminPermission(rbac.PermissionRegistriesAdmin), revokeSigningKeyHandler(deps))
 	// Removal, restore and purge of a hosted npm registry's packages.
-	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeNpmHandler(deps))
+	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionNPMDelete), removeNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeNpmHandler(deps))
 	// Permanent record of removed versions; read like the registry itself.

@@ -841,6 +841,68 @@ func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 	}
 }
 
+// Every ecosystem's delete permission is seeded as a registry-scoped delete
+// and held by the built-in admin role only.
+func TestRBACDeletePermissions_AdminOnly(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var deletes []string
+	for _, e := range rbac.Catalog() {
+		if e.Class == rbac.ClassDelete {
+			deletes = append(deletes, string(e.Key))
+		}
+	}
+	if len(deletes) != 14 {
+		t.Fatalf("delete permissions = %v, want one per ecosystem", deletes)
+	}
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	if err := database.NewRaw("SELECT key, verb_class, scope FROM permissions WHERE key IN (?)", bun.In(deletes)).Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) != len(deletes) {
+		t.Fatalf("seeded delete permissions = %+v, want %v", rows, deletes)
+	}
+	for _, r := range rows {
+		if r.VerbClass != "delete" || r.Scope != "registry" {
+			t.Errorf("%s: verb_class/scope = %s/%s, want delete/registry", r.Key, r.VerbClass, r.Scope)
+		}
+	}
+
+	rbacStore := rbacpg.New(database)
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
+		r, err := rbacStore.GetSystemRoleByName(ctx, string(role))
+		if err != nil {
+			t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
+		}
+		perms, err := rbacStore.PermissionsForRole(ctx, r.ID)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", role, err)
+		}
+		for _, k := range deletes {
+			if _, has := perms[k]; has != (role == tenancy.RoleAdmin) {
+				t.Errorf("%s: permission %q held = %v", role, k, has)
+			}
+		}
+	}
+}
+
 // TestRBACPermissions_GoConstantsMatchSeededCatalog is decision 15's
 // mechanical drift check: rbac.AllPermissions() (the typed Go constants
 // in internal/rbac) must name exactly the same set of keys as the

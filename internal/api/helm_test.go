@@ -288,19 +288,21 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	}
 }
 
-// A write to a classic mirror is checked for helm:publish before it is refused
-// as unsupported, so a token without it cannot tell a mirror from a hosted
-// registry.
+// A write to a classic mirror is checked for its permission (helm:publish to
+// upload, helm:delete to delete) before it is refused as unsupported, so a
+// token without it cannot tell a mirror from a hosted registry.
 func TestHelmRoutes_MirrorWriteChecksPushBeforeRefusing(t *testing.T) {
 	mirror := registries.Registry{ID: "88888888-8888-4888-8888-888888888888", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
 		Slug: "classic", Addressing: registries.AddressingPath, UpstreamURL: "https://charts.example.com", State: registries.StateActive}
+	const upload, remove = "/helm/classic/api/charts", "/helm/classic/api/charts/nginx/1.0.0"
 	for _, tc := range []struct {
-		name  string
-		perms []rbac.Permission
-		want  int
+		name               string
+		perms              []rbac.Permission
+		wantUpload, wantRm int
 	}{
-		{"without helm:publish", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusForbidden},
-		{"with helm:publish", []rbac.Permission{rbac.PermissionHelmPull, rbac.PermissionHelmPublish}, http.StatusMethodNotAllowed},
+		{"pull only", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusForbidden, http.StatusForbidden},
+		{"publish without delete", []rbac.Permission{rbac.PermissionHelmPull, rbac.PermissionHelmPublish}, http.StatusMethodNotAllowed, http.StatusForbidden},
+		{"delete without publish", []rbac.Permission{rbac.PermissionHelmPull, rbac.PermissionHelmDelete}, http.StatusForbidden, http.StatusMethodNotAllowed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps, _, _ := newOCITestDeps(t)
@@ -308,13 +310,11 @@ func TestHelmRoutes_MirrorWriteChecksPushBeforeRefusing(t *testing.T) {
 			deps.RegistryResolver = helmResolver(mirror)
 			deps.HelmHosted = &fakeHelmHosted{}
 			router := NewRouter(deps)
-			for _, req := range []struct{ method, path string }{
-				{http.MethodPost, "/helm/classic/api/charts"},
-				{http.MethodDelete, "/helm/classic/api/charts/nginx/1.0.0"},
-			} {
-				if rec := helmDo(router, req.method, req.path, true); rec.Code != tc.want {
-					t.Errorf("%s %s = %d, want %d", req.method, req.path, rec.Code, tc.want)
-				}
+			if rec := helmDo(router, http.MethodPost, upload, true); rec.Code != tc.wantUpload {
+				t.Errorf("POST %s = %d, want %d", upload, rec.Code, tc.wantUpload)
+			}
+			if rec := helmDo(router, http.MethodDelete, remove, true); rec.Code != tc.wantRm {
+				t.Errorf("DELETE %s = %d, want %d", remove, rec.Code, tc.wantRm)
 			}
 		})
 	}

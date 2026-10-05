@@ -10,16 +10,19 @@ Helm has its own pair, separate from Docker's:
 | Permission | Grants |
 |---|---|
 | `helm:pull` | Every read of a Helm registry, hosted or mirror, on every surface: `index.yaml`, chart and provenance downloads, `helm pull oci://`, `helm show`, tag listings, and the admin API's chart listing. |
-| `helm:publish` | Every write to a hosted Helm registry: starting or finishing a blob upload, `PUT` of a manifest, OCI `DELETE`, the classic upload and the ChartMuseum `DELETE`, the admin API's upload. |
+| `helm:publish` | Every write that adds content to a hosted Helm registry: starting or finishing a blob upload, `PUT` of a manifest, cancelling an upload session, the classic upload, the admin API's upload. |
+| `helm:delete` | Every removal from a hosted Helm registry: OCI `DELETE` of a manifest, tag or blob, the ChartMuseum `DELETE`, the admin API's `helm-charts/remove`. |
 
-`oci:pull` and `oci:publish` apply to Docker registries only: a token that can
-pull Docker images cannot read a chart, and `oci:publish` cannot publish one. The
-default roles: `admin` has both Helm permissions, `member` has both, `read_only`
-and `auditor` have `helm:pull`. Publishing also needs a license that includes
-hosted registries, checked per request; reads, removals and restores never do.
+`oci:pull`, `oci:publish` and `oci:delete` apply to Docker registries only: a
+token that can pull Docker images cannot read a chart, and `oci:publish` cannot
+publish one. `helm:publish` does not imply `helm:delete`. The default roles:
+`admin` has all three Helm permissions, `member` has `helm:pull` and
+`helm:publish`, `read_only` and `auditor` have `helm:pull`. Publishing also needs
+a license that includes hosted registries, checked per request; reads, removals
+and restores never do.
 
-Removing, restoring and purging chart versions through the admin API need
-`registries:admin` (removal and restore) and `registries:hard_delete` (purge).
+Removing chart versions through the admin API needs `helm:delete`. Restoring
+needs `registries:admin` and purging `registries:hard_delete`.
 
 ## Admin API: `withAdminAuth`
 
@@ -47,12 +50,13 @@ with every request without waiting for a challenge; a bearer token also works.
 A request without a token gets `401` and `WWW-Authenticate: Basic`. The slug
 is resolved among the authenticated tenant's registries, so another tenant's
 slug is a `404`, and `helm:pull` is required for the reads. The ChartMuseum
-writes check `helm:publish` in their handler so that a refused attempt is audited,
+writes check `helm:publish` (the upload) or `helm:delete` (the removal) in their
+handler so that a refused attempt is audited,
 and every refusal, publish and removal is audited (`hosted.refused`,
 `hosted.publish`, `hosted.delete`).
 
 ## What's not enforced
 
-- **No per-repository or per-chart RBAC.** `helm:pull` and `helm:publish` are
-  tenant-wide.
+- **No per-repository or per-chart RBAC.** `helm:pull`, `helm:publish` and
+  `helm:delete` are tenant-wide.
 - **The `scope` in the token challenge is for client interop only.**

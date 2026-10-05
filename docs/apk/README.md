@@ -119,7 +119,7 @@ which names the package by name and version (as written, revision included).
 Spelling variants of a version name the same package. A call covers every
 architecture of that name and version.
 
-- **Remove** (`registries:admin`) takes the packages out of every repository
+- **Remove** (`apk:delete`) takes the packages out of every repository
   that lists them. The next index leaves them out, and their `.apk` files
   answer 404 at once, on `GET` and `HEAD`, and never reach a mirror. A
   permanent tombstone is written for the name and version, so the same package
@@ -135,9 +135,10 @@ architecture of that name and version.
   package cannot be restored. A purge can be repeated, which retries a delete
   that failed, and is allowed on a removed registry.
 - **Repositories.** `POST .../apk-packages/repositories/add` lists a published
-  package in more repositories (a promotion); `.../repositories/remove` stops
-  listing it in some, leaving the package, its file and its other listings
-  alone. Neither is a removal.
+  package in more repositories (a promotion, `apk:publish`);
+  `.../repositories/remove` (`apk:delete`) stops listing it in some, leaving
+  the package, its file and its other listings alone. Neither removes the
+  package.
 
 None of the removal calls checks the license: a lapsed organization can still
 remove, restore and purge what it uploaded. Each is recorded in the audit log

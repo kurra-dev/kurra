@@ -10,7 +10,7 @@ credentials through `/upstream-credentials`.
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | `POST` | `/registries/{registryID}/rpm-packages` | `rpm:publish` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/rpm-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/rpm-packages/remove` | `rpm:delete` | Soft-remove a package; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/rpm-packages/restore` | `registries:admin` | Bring a removed package back within the retention period. Not license-gated. |
 | `POST` | `/registries/{registryID}/rpm-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated; allowed on a removed registry. |
 | `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm:publish` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
@@ -51,7 +51,7 @@ must match the stored one; `reason` is recorded on the removal tombstone).
 |---|---|
 | `200` | done. Body `{name, epoch, version, release, arch, filename, state, warnings?}`; `state` is `removed`, `ready` or `purged`. On a registry with tenant signing `warnings` says the signed repodata changes only once the tenant signs the new snapshot |
 | `400` `bad_request` | the body is not JSON |
-| `403` `forbidden` | the token lacks `registries:admin` (`registries:hard_delete` for a purge), or belongs to another tenant |
+| `403` `forbidden` | the token lacks `rpm:delete` (remove), `registries:admin` (restore) or `registries:hard_delete` (purge), or belongs to another tenant |
 | `404` `not_found` | no such registry of this tenant (a removed registry too, except for a purge), or no such package, or a removal of a package that is not published |
 | `409` `conflict` | restore: the package is not removed, was purged, or its retention period ended; purge: the package is still published; or the registry is a mirror |
 | `422` `validation_error` | a name, version, release, architecture or epoch that is not valid |

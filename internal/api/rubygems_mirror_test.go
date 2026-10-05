@@ -372,17 +372,21 @@ func TestRubyGemsMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 	}
 }
 
-// Mirror writes stay refused without touching the upstream.
+// Mirror writes stay refused without touching the upstream. A yank needs
+// rubygems:delete, which a member lacks, so it is a 403 before the 405.
 func TestRubyGemsMirror_WritesAreRefused(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems"},
-		{http.MethodDelete, "/rubygems/mirror-a/api/v1/gems/yank"},
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems/foo/owners"},
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/api_key"},
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/rubygems/mirror-a/api/v1/gems/yank", http.StatusForbidden},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems/foo/owners", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/api_key", http.StatusMethodNotAllowed},
 	} {
-		if rec := env.do(tc.method, tc.path); rec.Code != http.StatusMethodNotAllowed {
-			t.Errorf("%s %s: status = %d, want 405", tc.method, tc.path, rec.Code)
+		if rec := env.do(tc.method, tc.path); rec.Code != tc.want {
+			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, rec.Code, tc.want)
 		}
 	}
 	if env.a.hits.Load() != 0 {

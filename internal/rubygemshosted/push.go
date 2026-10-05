@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 )
@@ -107,7 +108,7 @@ func (g *spooledGem) spool(r io.Reader) error {
 func (e *Handler) HandlePush(c *gin.Context) {
 	w := e.newWrite(c, opPush, "", "")
 	reg, principal := w.reg, w.principal
-	if !w.requirePublishPermission() || !e.requireHostedLicensed(w) {
+	if !w.requirePermission(rbac.PermissionRubyGemsPublish) || !e.requireHostedLicensed(w) {
 		return
 	}
 

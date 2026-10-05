@@ -891,17 +891,21 @@ func TestNuGetMirror_Autocomplete(t *testing.T) {
 	}
 }
 
-// Mirror writes stay refused without touching the upstream.
+// Mirror writes stay refused without touching the upstream. Unlist and relist
+// need nuget:delete, which a member lacks, so they are a 403 before the 405.
 func TestNuGetMirror_WritesAreRefused(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPut, nugetA + "/v3/push"},
-		{http.MethodPut, nugetA + "/v3/push/"},
-		{http.MethodDelete, nugetA + "/v3/push/newtonsoft.json/13.0.3"},
-		{http.MethodPost, nugetA + "/v3/push/newtonsoft.json/13.0.3"},
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPut, nugetA + "/v3/push", http.StatusMethodNotAllowed},
+		{http.MethodPut, nugetA + "/v3/push/", http.StatusMethodNotAllowed},
+		{http.MethodDelete, nugetA + "/v3/push/newtonsoft.json/13.0.3", http.StatusForbidden},
+		{http.MethodPost, nugetA + "/v3/push/newtonsoft.json/13.0.3", http.StatusForbidden},
 	} {
-		if rec := env.do(tc.method, tc.path); rec.Code != http.StatusMethodNotAllowed {
-			t.Errorf("%s %s: status = %d, want 405", tc.method, tc.path, rec.Code)
+		if rec := env.do(tc.method, tc.path); rec.Code != tc.want {
+			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, rec.Code, tc.want)
 		}
 	}
 	if env.a.totalHits() != 0 {

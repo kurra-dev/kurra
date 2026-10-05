@@ -36,11 +36,11 @@ const maxYankReasonLength = 1024
 // name given as originally uploaded (PEP 503-normalized before the lookup,
 // same as every read path here). None is license-gated, so a lapsed
 // organization can still remove, yank, restore and purge what it uploaded.
-// Removal and yank need pypi:publish, the permission that governs uploading;
-// restore needs registries:admin and purge registries:hard_delete.
+// Removal, yank and unyank need pypi:delete; restore needs registries:admin
+// and purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	pkgs := admin.Group("/tenants/:tenant_id/registries/:registry_id/pypi-packages")
-	perm := api.RequireAdminPermission(rbac.PermissionPyPIPublish)
+	perm := api.RequireAdminPermission(rbac.PermissionPyPIDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	pkgs.DELETE("/:name", perm, e.deletePackageHandler(regs))
@@ -84,7 +84,7 @@ func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string, includ
 }
 
 // @Summary		Remove a release from a hosted PyPI registry
-// @Description	Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release
+// @Description	Requires the `pypi:delete` permission on `tenant_id`. Soft-removes the release
 // @Description	(any spelling of the version): its files leave the index at once, the file routes
 // @Description	answer 404, and a permanent tombstone stops the same version being uploaded again.
 // @Description	The content is kept in storage. twine upload's own protocol has no delete operation,
@@ -148,8 +148,8 @@ type YankResponse struct {
 // the flag is reversible at any time.
 //
 // @Summary		Yank a release of a hosted PyPI registry
-// @Description	Requires the `pypi:publish` permission on `tenant_id`, the permission that governs
-// @Description	uploading and removing. Sets PEP 592's yank flag on the release (any spelling of
+// @Description	Requires the `pypi:delete` permission on `tenant_id`, the permission that governs
+// @Description	removing. Sets PEP 592's yank flag on the release (any spelling of
 // @Description	the version): the index lists its files with `yanked` (the reason, or true), pip
 // @Description	and uv skip it unless an exact `==` pin selects it, and the files stay downloadable.
 // @Description	It is not a removal: nothing is tombstoned or purged and the flag is reversible.
@@ -177,7 +177,7 @@ func (e *Handler) yankHandler(regs RegistryLookup) gin.HandlerFunc { return e.se
 // unyankHandler clears the yank flag of a release.
 //
 // @Summary		Unyank a release of a hosted PyPI registry
-// @Description	Requires the `pypi:publish` permission on `tenant_id`. Clears PEP 592's yank flag
+// @Description	Requires the `pypi:delete` permission on `tenant_id`. Clears PEP 592's yank flag
 // @Description	and its reason; unyanking a release that is not yanked changes nothing.
 // @Description	Not gated on the hosted-registry license.
 // @Tags			publish

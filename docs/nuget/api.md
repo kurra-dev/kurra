@@ -18,8 +18,8 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 | `GET` | `/nuget/{slug}/v3/search` | both | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. A mirror forwards only these, 400 for a bad `skip`, `take` or `prerelease`. |
 | `GET` | `/nuget/{slug}/v3/autocomplete` | both | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
 | `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403 (also strict mode with no covering reservation, or an id a mirror of the tenant already serves and no override exists: never a 409, which `--skip-duplicate` reads as success), 409 (version already pushed), 413, 422, 501 (symbol package), 503. |
-| `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist, a flag. `nuget:publish`. 204, 403, 404. |
-| `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:publish`. 200, 403, 404. |
+| `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist, a flag. `nuget:delete`. 204, 403, 404. |
+| `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:delete`. 200, 403, 404. |
 
 A hosted registry's documents carry `Cache-Control: private, no-cache` and a
 strong `ETag` (the version list and registration also `Last-Modified`), and
@@ -51,7 +51,7 @@ references a shared upstream credential (see [auth.md](auth.md)).
 |---|---|---|
 | `PUT` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/{id}/versions/{version}/deprecation` | Deprecate a version of a hosted registry. Body `{"reasons": ["Legacy" \| "CriticalBugs" \| "Other"], "message": "...", "alternate_package": {"id": "...", "range": "..."}}`. `nuget:publish`; not license-gated; audited. 200 with the version's deprecation; 400, 403, 404, 409 (a mirror). A flag: the version stays listed and downloadable. |
 | `DELETE` | same path | Clear the deprecation. 200 also when there was none. |
-| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/remove` | Remove one version (listed or not) or, with no `version`, every published version of a package: `404` on every route at once, tombstoned for good. Body `{"package": "Acme.Widgets", "version": "1.0", "reason": "..."}`. `registries:admin`; not license-gated; audited. 200 `{"package", "state", "versions"}`; 400, 403, 404, 409 (a mirror), 422. The `.nupkg` is kept until purged. |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/remove` | Remove one version (listed or not) or, with no `version`, every published version of a package: `404` on every route at once, tombstoned for good. Body `{"package": "Acme.Widgets", "version": "1.0", "reason": "..."}`. `nuget:delete`; not license-gated; audited. 200 `{"package", "state", "versions"}`; 400, 403, 404, 409 (a mirror), 422. The `.nupkg` is kept until purged. |
 | `POST` | `.../nuget-packages/restore` | Bring a removed version back within the registry's `retention_days` and clear its tombstone. Body as above, `version` required. `registries:admin`. 409 when the version is not removed, past retention or purged. |
 | `POST` | `.../nuget-packages/purge` | Delete the `.nupkg` of a removed version (every removed version when no `version`); a permanent purged tombstone stays. `registries:hard_delete`; repeatable; allowed on a removed registry. 409 while a version is still published. |
 

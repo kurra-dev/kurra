@@ -247,7 +247,10 @@ func TestRepositoryMembership(t *testing.T) {
 	}
 	requireStatus(t, e.admin(http.MethodPost, path+"add", tokenMember, []byte(body)), http.StatusConflict)
 
-	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenMember, []byte(body)), http.StatusOK)
+	// Unlisting from a repository needs apk:delete, which publishing does not
+	// imply.
+	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenMember, []byte(body)), http.StatusForbidden)
+	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenDeleter, []byte(body)), http.StatusOK)
 	if names := e.indexNamesOf(t, reg, "community", "x86_64"); len(names) != 0 {
 		t.Fatalf("community index after removal = %v", names)
 	}
@@ -255,7 +258,7 @@ func TestRepositoryMembership(t *testing.T) {
 	if rec := e.get(reg, branch+"/community/x86_64/hello-1.0-r0.apk", tokenMember); rec.Code != http.StatusNotFound {
 		t.Fatalf("download from the repository it left: %d", rec.Code)
 	}
-	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenMember, []byte(body)), http.StatusNotFound)
+	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenAdmin, []byte(body)), http.StatusNotFound)
 }
 
 func TestIndexIsByteStableAcrossRegeneration(t *testing.T) {

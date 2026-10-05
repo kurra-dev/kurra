@@ -47,15 +47,16 @@ type AdminResult struct {
 // Cargo's own protocol has no removal (cargo yank only flags a version), so
 // these are genuine /api/v1 admin routes, not registry-protocol routes.
 // None of them checks the license: a lapsed organization can still remove,
-// restore and purge what it published. Removal and restore need
+// restore and purge what it published. Removal needs cargo:delete, restore
 // registries:admin, purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	crates := admin.Group("/tenants/:tenant_id/registries/:registry_id/cargo-crates")
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionCargoDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	crates.DELETE("/:name", remove, e.removeCrateHandler(regs))
 	crates.DELETE("/:name/:version", remove, e.removeVersionHandler(regs))
-	crates.POST("/:name/:version/restore", remove, e.restoreVersionHandler(regs))
+	crates.POST("/:name/:version/restore", restore, e.restoreVersionHandler(regs))
 	crates.POST("/:name/:version/purge", purge, e.purgeVersionHandler(regs))
 	crates.POST("/:name/purge", purge, e.purgeCrateHandler(regs))
 }
@@ -132,7 +133,7 @@ func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context,
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove a version of a hosted Cargo crate
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version
+// @Description	Requires the `cargo:delete` permission on `tenant_id`. Soft-removes the version
 // @Description	(any spelling of it): its download answers 404 at once and never reaches a mirror,
 // @Description	and its line stays in the sparse index marked yanked, so resolvers stop selecting it.
 // @Description	A permanent tombstone stops the same version being published again. The content is
@@ -175,7 +176,7 @@ func (e *Handler) removeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove every version of a hosted Cargo crate
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes every published
+// @Description	Requires the `cargo:delete` permission on `tenant_id`. Soft-removes every published
 // @Description	version of the crate as removing each one would. The crate keeps its name in the
 // @Description	registry, so new versions can be published at once; the removed versions can never be
 // @Description	published again. Not gated on the hosted-registry license.

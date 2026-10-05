@@ -1,6 +1,9 @@
 package rbac
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAllPermissions_NoDuplicates(t *testing.T) {
 	seen := map[Permission]bool{}
@@ -72,6 +75,18 @@ func TestVerbClassAndScope_Valid(t *testing.T) {
 	for _, s := range []Scope{"", "Org", "global", "organization"} {
 		if s.Valid() {
 			t.Errorf("Scope(%q).Valid() = true", s)
+		}
+	}
+}
+
+// Every ecosystem that can be pulled from has its own registry-scoped delete
+// permission.
+func TestEveryEcosystemHasDelete(t *testing.T) {
+	for _, p := range PullPermissions() {
+		eco, _, _ := strings.Cut(string(p), ":")
+		e, ok := Lookup(eco + ":delete")
+		if !ok || e.Class != ClassDelete || e.Scope != ScopeRegistry {
+			t.Errorf("%s:delete = %v, %v; want a registry-scoped delete permission", eco, e, ok)
 		}
 	}
 }

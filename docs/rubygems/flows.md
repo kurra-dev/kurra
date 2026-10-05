@@ -120,7 +120,8 @@ canonical form and the platform defaults to `ruby`, and in one transaction the
 row becomes `removed` and a permanent tombstone is written. The version
 disappears from the `info` document, gets a `-` prefix in `versions`, and its
 `.gem` download returns 404 at once. There is no unyank, and the version cannot be
-pushed again. Every attempt, successful or refused, is audited.
+pushed again. The call needs `rubygems:delete`, not `rubygems:publish`. Every
+attempt, successful or refused, is audited.
 
 ## Hosted: restore and purge
 

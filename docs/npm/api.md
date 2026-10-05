@@ -90,7 +90,7 @@ and `purge`, which then act on the whole package. The answer is `{"name",
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| `POST` | `.../npm/remove` | `registries:admin` | Soft-removes a version or the whole package (`404` if there is no ready version). |
+| `POST` | `.../npm/remove` | `npm:delete` | Soft-removes a version or the whole package (`404` if there is no ready version). |
 | `POST` | `.../npm/restore` | `registries:admin` | Restores a removed version inside the registry's retention (`409` past retention, after a purge, or if it is not removed). `version` is required. |
 | `POST` | `.../npm/purge` | `registries:hard_delete` | Deletes the tarball of removed content and marks it purged (`409` for a ready version). Allowed on a removed registry. |
 

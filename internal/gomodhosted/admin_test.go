@@ -370,6 +370,20 @@ func TestAdmin_PurgeAllowedOnARemovedRegistry(t *testing.T) {
 	})
 }
 
+// Removal needs go:delete, which go:publish does not imply; restore stays
+// registries:admin.
+func TestAdmin_RemovalNeedsGoDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	e.uploadVersion(t, router, testModule, "v1.0.0")
+	body := adminBody{"module": testModule, "version": "v1.0.0"}
+
+	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
+}
+
 // The admin routes act only on a hosted Go registry of the caller's own
 // tenant: another tenant's administrator, a mirror and an unknown registry are
 // refused, and an administrator of this tenant cannot reach another tenant's

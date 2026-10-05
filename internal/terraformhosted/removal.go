@@ -66,17 +66,18 @@ type ProviderAdminRequest struct {
 // registerRemovalRoutes registers the admin-API endpoints that remove, restore
 // and purge hosted Terraform content. None of them checks the license: a
 // lapsed organization can still remove, restore and purge what it uploaded.
-// Removal and restore need registries:admin, purge registries:hard_delete. The
-// registry protocols have no removal, so this is the only way to take a
-// release away.
+// Removal needs terraform:delete, restore registries:admin, purge
+// registries:hard_delete. The registry protocols have no removal, so this is
+// the only way to take a release away.
 func (e *Handler) registerRemovalRoutes(group *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionTerraformDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	group.POST("/terraform-modules/remove", remove, e.removeModuleHandler(regs))
-	group.POST("/terraform-modules/restore", remove, e.restoreModuleHandler(regs))
+	group.POST("/terraform-modules/restore", restore, e.restoreModuleHandler(regs))
 	group.POST("/terraform-modules/purge", purge, e.purgeModuleHandler(regs))
 	group.POST("/terraform-providers/remove", remove, e.removeProviderHandler(regs))
-	group.POST("/terraform-providers/restore", remove, e.restoreProviderHandler(regs))
+	group.POST("/terraform-providers/restore", restore, e.restoreProviderHandler(regs))
 	group.POST("/terraform-providers/purge", purge, e.purgeProviderHandler(regs))
 }
 
@@ -247,7 +248,7 @@ func providerTarget(c *gin.Context, regs RegistryLookup, includeRemoved, needVer
 }
 
 // @Summary		Remove a Terraform module version from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+// @Description	Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version
 // @Description	(any spelling of it) or, when `version` is empty, every published version of the
 // @Description	module. The version leaves the version list and its download and archive answer 404
 // @Description	at once, including links already issued; a removed version never reaches a mirror.
@@ -397,7 +398,7 @@ func (e *Handler) purgeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove a Terraform provider version from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+// @Description	Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version
 // @Description	with every platform it holds (any spelling of the version) or, when `version` is
 // @Description	empty, every published version of the provider. The version leaves the version
 // @Description	list and its download metadata, zips, SHA256SUMS and signature answer 404 at once,

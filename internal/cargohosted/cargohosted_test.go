@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -191,8 +192,8 @@ func TestLapsedLicenseRefusesPublishKeepsReadsAndYank(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
 			t.Fatalf("download after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
-		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)
 		requireStatus(t, get(router, hostedURL+"/config.json", "cg_test"), http.StatusOK)
 	})
 }
@@ -203,7 +204,7 @@ func TestYankUnyank_FlipsIndexLine(t *testing.T) {
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")})
 
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
 		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
 		if len(lines) != 2 || !strings.Contains(lines[0], `"yanked":true`) || !strings.Contains(lines[1], `"yanked":false`) {
@@ -214,12 +215,12 @@ func TestYankUnyank_FlipsIndexLine(t *testing.T) {
 			t.Fatalf("download of a yanked version: status = %d", rec.Code)
 		}
 
-		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)
 		if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 			t.Fatalf("expected no yanked line after unyank, got %s", rec.Body.String())
 		}
-		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/9.9.9/yank", "cg_test", nil), http.StatusNotFound)
-		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/nope/1.0.0/yank", "cg_test", nil), http.StatusNotFound)
+		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/9.9.9/yank", tokenAdmin, nil), http.StatusNotFound)
+		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/nope/1.0.0/yank", tokenAdmin, nil), http.StatusNotFound)
 	})
 }
 
@@ -334,6 +335,39 @@ func TestWritesNeedThePublishPermission(t *testing.T) {
 	}
 }
 
+// Yank, unyank and admin removal need cargo:delete, which cargo:publish does
+// not imply; a refused yank is audited. Restore stays registries:admin.
+func TestRemovalNeedsCargoDelete(t *testing.T) {
+	e := newEnv(t)
+	gov := &recorder{}
+	e.handler.Governance = gov
+	router := e.router()
+	mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
+	yank := hostedURL + "/api/v1/crates/left-pad/1.0.0/"
+
+	for _, c := range []struct{ method, op string }{{http.MethodDelete, "yank"}, {http.MethodPut, "unyank"}} {
+		detail := requireCargoError(t, doCargoRequest(router, c.method, yank+c.op, "cg_test", nil), http.StatusForbidden)
+		if !strings.Contains(detail, "cargo:delete") {
+			t.Fatalf("%s detail = %q", c.op, detail)
+		}
+		if ev := gov.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "cargo:delete") {
+			t.Fatalf("refused %s event = %+v", c.op, ev)
+		}
+	}
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+		t.Fatal("a forbidden yank took effect")
+	}
+	requireStatus(t, doCargoRequest(router, http.MethodDelete, yank+"yank", tokenDeleter, nil), http.StatusOK)
+	requireStatus(t, doCargoRequest(router, http.MethodPut, yank+"unyank", tokenAdmin, nil), http.StatusOK)
+
+	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), "cg_test")
+	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad"), "cg_test")
+	e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), tokenDeleter)
+	e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.crateURL("left-pad", "1.0.0", "restore"), tokenDeleter)
+	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("left-pad", "1.0.0", "restore"), tokenAdmin)
+	e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), tokenAdmin)
+}
+
 // A mirror cannot be published to, yanked on or have owners changed.
 func TestMirrorAnswers405ToWrites(t *testing.T) {
 	e := newEnv(t)
@@ -341,8 +375,8 @@ func TestMirrorAnswers405ToWrites(t *testing.T) {
 	mirror := "/cargo/" + mirrorSlug
 
 	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, meta: meta("left-pad", "1.0.0")}), http.StatusMethodNotAllowed)
-	requireCargoError(t, doCargoRequest(router, http.MethodDelete, mirror+"/api/v1/crates/foo/1.0.0/yank", "cg_test", nil), http.StatusMethodNotAllowed)
-	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/1.0.0/unyank", "cg_test", nil), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodDelete, mirror+"/api/v1/crates/foo/1.0.0/yank", tokenAdmin, nil), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/1.0.0/unyank", tokenAdmin, nil), http.StatusMethodNotAllowed)
 	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/owners", "cg_test", nil), http.StatusMethodNotAllowed)
 	// The permission check still comes first.
 	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, token: tokenReader, meta: meta("left-pad", "1.0.0")}), http.StatusForbidden)
@@ -382,7 +416,7 @@ func TestTwoHostedRegistriesAreIndependent(t *testing.T) {
 	if rec := get(router, "/cargo/second/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Body.String() != "in-second" {
 		t.Fatalf("second serves %q", rec.Body.String())
 	}
-	requireStatus(t, doCargoRequest(router, http.MethodDelete, "/cargo/second/api/v1/crates/left-pad/1.0.0/yank", "cg_test", nil), http.StatusOK)
+	requireStatus(t, doCargoRequest(router, http.MethodDelete, "/cargo/second/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 		t.Fatal("yanking in one registry yanked the other's version")
 	}

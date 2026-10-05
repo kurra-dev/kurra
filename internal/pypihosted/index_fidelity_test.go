@@ -55,14 +55,14 @@ func yank(t *testing.T, e *env, name, version, reason string) {
 	if reason != "" {
 		body = `{"reason":` + quote(reason) + `}`
 	}
-	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "yank"), "cg_test", body); rec.Code != http.StatusOK {
+	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "yank"), tokenAdmin, body); rec.Code != http.StatusOK {
 		t.Fatalf("yank %s %s: status = %d, body = %s", name, version, rec.Code, rec.Body.String())
 	}
 }
 
 func unyank(t *testing.T, e *env, name, version string) {
 	t.Helper()
-	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "unyank"), "cg_test", ""); rec.Code != http.StatusOK {
+	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "unyank"), tokenAdmin, ""); rec.Code != http.StatusOK {
 		t.Fatalf("unyank %s %s: status = %d, body = %s", name, version, rec.Code, rec.Body.String())
 	}
 }

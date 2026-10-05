@@ -51,7 +51,9 @@ Uploads and signature activation are admin API calls and need
 `apt:publish` (granted to the `admin` and `member` roles) and, for the
 organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
-Registering signing keys needs `registries:admin`.
+Registering signing keys needs `registries:admin`. Removing a package needs
+`apt:delete`, which `apt:publish` does not imply; restoring needs
+`registries:admin` and purging `registries:hard_delete`.
 
 ## Pinning, and what a denied package looks like
 

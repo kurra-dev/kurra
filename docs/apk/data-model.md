@@ -115,7 +115,7 @@ table with `key_type` `rsa`: the label is the key name, the public key is stored
 PKIX PEM, and kurra holds no private key.
 
 The permission `apk:publish` is a row of `permissions`, granted to the
-`admin` and `member` roles.
+`admin` and `member` roles. `apk:delete` is a row too, granted to `admin` only.
 
 ## Mirrors
 

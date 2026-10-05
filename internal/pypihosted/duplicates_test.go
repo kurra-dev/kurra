@@ -119,7 +119,7 @@ func TestUpload_DuplicateSemantics(t *testing.T) {
 func removeRelease(t *testing.T, e *env, name, version string) {
 	t.Helper()
 	path := "/api/v1/tenants/t1/registries/" + hostedID + "/pypi-packages/" + name + "/" + version
-	if rec := doAdminRequest(e.router(), http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(e.router(), http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove release: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }

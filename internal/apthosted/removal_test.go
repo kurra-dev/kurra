@@ -291,6 +291,12 @@ func TestRemoval_Authorization(t *testing.T) {
 	}
 	requireStatus(t, e.getMember(helloPool), http.StatusOK)
 
+	t.Run("apt:delete removes but does not restore", func(t *testing.T) {
+		requireStatus(t, e.adminPost(e.hosted, "remove", tokenDeleter, r), http.StatusOK)
+		requireStatus(t, e.adminPost(e.hosted, "restore", tokenDeleter, r), http.StatusForbidden)
+		requireStatus(t, e.adminPost(e.hosted, "restore", tokenAdmin, r), http.StatusOK)
+	})
+
 	t.Run("another tenant's registry of the same slug is untouched", func(t *testing.T) {
 		d := hello("1.0")
 		upload := uploadRequest(t, tokenOther, "/api/v1/tenants/"+e.otherTenant+"/registries/"+e.otherHosted.ID+"/apt-packages", uploadForm{data: d.bytes(), suite: "stable"})

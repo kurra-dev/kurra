@@ -490,6 +490,12 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused {
 			t.Fatalf("removal without permission: %+v", ev)
 		}
+		// A deployer may publish but not remove: that needs maven:delete.
+		gov.reset()
+		requireStatus(t, adminRequest(router, http.MethodDelete, admin+"1.0.0", tokenA), http.StatusForbidden)
+		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "maven:delete") {
+			t.Fatalf("removal by a deployer: %+v", ev)
+		}
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodDelete, admin+"1.0.0", tokenAdmin), http.StatusNoContent)
 		if ev := gov.only(t); ev.Kind != hosted.EventDelete || ev.Name != "com.acme:billing" || ev.Version != "1.0.0" || !actorIs(ev, "admin") {

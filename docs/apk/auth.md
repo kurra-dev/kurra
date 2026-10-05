@@ -47,8 +47,10 @@ organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
 Listing the repositories and packages and fetching the pending index need
 `apk:publish` but no license. Registering signing keys needs
-`registries:admin`. Removing and restoring a package need `registries:admin`
-and purging `registries:hard_delete`; none of the three needs a license.
+`registries:admin`. Removing a package, or stopping a repository from listing
+it (`repositories/remove`), needs `apk:delete`, which `apk:publish` does not
+imply. Restoring a package needs `registries:admin` and purging
+`registries:hard_delete`; none of these needs a license.
 Hosted publishing is admin/API upload only, so `apk:publish` is not one
 of the permissions a client protocol checks.
 

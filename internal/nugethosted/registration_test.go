@@ -192,7 +192,7 @@ func TestRegistrationUnlisted(t *testing.T) {
 		router := e.router()
 		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
 		mustPush(t, router, simple(t, "Acme.Widgets", "2.0.0"))
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusNoContent)
 
 		idx := decode[regIndex](t, get(router, hostedURL+"/v3/registration/acme.widgets/index.json"))
 		items := idx.Items[0].Items

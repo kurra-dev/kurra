@@ -9,11 +9,11 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | `POST` | `/registries/{registryID}/apk-packages` | `apk:publish` | Upload an `.apk` to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/apk-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apk-packages/remove` | `apk:delete` | Soft-remove a package; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/apk-packages/restore` | `registries:admin` | Bring a removed package back within the retention. Not license-gated. |
 | `POST` | `/registries/{registryID}/apk-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated. |
 | `POST` | `/registries/{registryID}/apk-packages/repositories/add` | `apk:publish` | List a published package in more repositories (a promotion; needs the license). |
-| `POST` | `/registries/{registryID}/apk-packages/repositories/remove` | `apk:publish` | Stop listing a package in some repositories; the package and its file stay. Not license-gated. |
+| `POST` | `/registries/{registryID}/apk-packages/repositories/remove` | `apk:delete` | Stop listing a package in some repositories; the package and its file stay. Not license-gated. |
 | `GET` | `/registries/{registryID}/apk/repositories` | `apk:publish` | The registry's repositories (branch, repository, architecture) with the change counter and the snapshot each serves (`active`) and the one waiting for a signature (`pending`). Looking also regenerates an index that is behind. |
 | `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/packages` | `apk:publish` | The packages the repository lists, removed ones left out. |
 | `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/pending-index` | `apk:publish` | The index content a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
@@ -95,7 +95,7 @@ pending snapshot is signed, and the answer says so. Behaviour is described in
 | `200` | done |
 | `400` `bad_request` | the body is not JSON |
 | `401` | no token |
-| `403` `forbidden` | the token lacks `registries:admin` (remove, restore) or `registries:hard_delete` (purge), or is another tenant's |
+| `403` `forbidden` | the token lacks `apk:delete` (remove), `registries:admin` (restore) or `registries:hard_delete` (purge), or is another tenant's |
 | `404` `not_found` | unknown registry, or no such package (remove: not published; restore, purge: not found) |
 | `409` `conflict` | the registry is a mirror; restore or purge of a package that is not removed; restore of a purged package or past the retention |
 | `422` `validation_error` | invalid name or version |

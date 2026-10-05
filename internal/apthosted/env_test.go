@@ -59,6 +59,9 @@ const (
 	tokenAdmin   = "cg_admin"  // an administrator of the env's tenant
 	tokenReader  = "cg_reader" // a read-only member of the env's tenant
 	tokenOther   = "cg_other"  // a member of a second tenant that has its own "corp" registry
+	// tokenDeleter holds apt:pull and apt:delete in the env's tenant, not
+	// apt:publish or registries:admin.
+	tokenDeleter = "cg_deleter"
 )
 
 type fakeTokenStore struct {
@@ -248,16 +251,22 @@ func newEnv(t *testing.T) *env {
 	e.audits = &recordingAudit{}
 	e.handler = &apthosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database), Now: e.now}
+	roles := rbactest.NewStore()
+	deleter, err := roles.CreateRole(ctx, tenant.ID, "deleter", "", []string{"apt:pull", "apt:delete"})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
 	e.deps = api.Deps{
 		Registry: manager,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			tokenMember: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenOther:  {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenOther:   {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
 		}},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(regStore, registries.WithResolverTTL(0)),
 		Registries:           regStore,
 		BaseURL:              "https://kurra.example.com",

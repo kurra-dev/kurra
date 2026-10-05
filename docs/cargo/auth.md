@@ -19,9 +19,12 @@ text.
 
 After the token is checked, `api.ResolveRegistry` maps the path's slug to one
 of the token's own tenant's Cargo registries (404 otherwise). Reads need only
-a valid token; `PUT` and `DELETE` (publish, yank, unyank, owners) need
-`cargo:publish`, which the hosted handler checks itself so that a refused
-attempt is audited with the crate it named (a mirror answers 403 or 405).
+a valid token; `PUT` and `DELETE` need `cargo:publish` (publish, owners) or
+`cargo:delete` (yank and unyank; `cargo:publish` does not imply it), which the
+hosted handler checks itself so that a refused attempt is audited with the
+crate it named. A mirror refuses all of them: a token without the permission
+the request needs (`cargo:delete` for a yank or unyank) gets 403, one with it
+gets 405.
 Publishing to a hosted registry also needs the organization's hosted-registry
 license, checked per publish.
 

@@ -21,13 +21,17 @@ func TestRemovalRestorePurge(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 
-	// Members cannot remove; administrators can.
+	// Members, who may publish, cannot remove; apk:delete can.
 	if code, _ := call("remove", tokenMember); code != http.StatusForbidden {
 		t.Fatalf("member remove: %d", code)
 	}
-	code, body := call("remove", tokenAdmin)
+	code, body := call("remove", tokenDeleter)
 	if code != http.StatusOK {
 		t.Fatalf("remove: %d %s", code, body)
+	}
+	// Restoring stays registries:admin.
+	if code, _ := call("restore", tokenDeleter); code != http.StatusForbidden {
+		t.Fatalf("restore with apk:delete: %d", code)
 	}
 	var res struct {
 		Packages []struct{ Name, State, Filename string }

@@ -266,7 +266,8 @@ providers (`terraform-providers/...`, body `namespace`, `type`). Each takes an
 optional `version` in any spelling (a leading `v` and build metadata are ignored,
 so `1.0.0`, `v1.0.0` and `1.0.0+build` are one version):
 
-- `POST .../remove` (`registries:admin`) removes one version or, when no version
+- `POST .../remove` (`terraform:delete`, which `terraform:publish` does not
+  imply) removes one version or, when no version
   is given, every published version. A body may carry a `reason`.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and

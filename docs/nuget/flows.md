@@ -110,7 +110,7 @@ removed has no ready version, so its version list is a 404 too.
 
 ```mermaid
 sequenceDiagram
-    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant Ad as admin (nuget:delete / registries:admin / registries:hard_delete)
     participant NH as nugethosted
     participant PS as nugetpackage.Store
     participant T as registry_tombstones

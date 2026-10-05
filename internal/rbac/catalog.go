@@ -131,6 +131,19 @@ var catalog = []CatalogEntry{
 	{PermissionAptPull, ClassPull, ScopeRegistry},
 	{PermissionRPMPull, ClassPull, ScopeRegistry},
 	{PermissionApkPull, ClassPull, ScopeRegistry},
+	{PermissionOCIDelete, ClassDelete, ScopeRegistry},
+	{PermissionHelmDelete, ClassDelete, ScopeRegistry},
+	{PermissionPyPIDelete, ClassDelete, ScopeRegistry},
+	{PermissionMavenDelete, ClassDelete, ScopeRegistry},
+	{PermissionNuGetDelete, ClassDelete, ScopeRegistry},
+	{PermissionGoDelete, ClassDelete, ScopeRegistry},
+	{PermissionCargoDelete, ClassDelete, ScopeRegistry},
+	{PermissionRubyGemsDelete, ClassDelete, ScopeRegistry},
+	{PermissionComposerDelete, ClassDelete, ScopeRegistry},
+	{PermissionTerraformDelete, ClassDelete, ScopeRegistry},
+	{PermissionAptDelete, ClassDelete, ScopeRegistry},
+	{PermissionRPMDelete, ClassDelete, ScopeRegistry},
+	{PermissionApkDelete, ClassDelete, ScopeRegistry},
 }
 
 var catalogByKey = func() map[string]CatalogEntry {

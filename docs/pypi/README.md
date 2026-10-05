@@ -210,9 +210,9 @@ none of them license-gated:
 
 | Call | Permission | Effect |
 | --- | --- | --- |
-| `DELETE .../{name}/{version}` | `pypi:publish` | Removes a release (any spelling of the version). |
-| `DELETE .../{name}` | `pypi:publish` | Removes every active release of the project. |
-| `DELETE .../{name}/files/{filename}` | `pypi:publish` | Removes one file; the release stays. |
+| `DELETE .../{name}/{version}` | `pypi:delete` | Removes a release (any spelling of the version). |
+| `DELETE .../{name}` | `pypi:delete` | Removes every active release of the project. |
+| `DELETE .../{name}/files/{filename}` | `pypi:delete` | Removes one file; the release stays. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Restores a release and the files its removal took. |
 | `POST .../{name}/files/{filename}/restore` | `registries:admin` | Restores a file that was removed on its own. |
 | `POST .../{name}/{version}/purge`, `.../{name}/purge`, `.../{name}/files/{filename}/purge` | `registries:hard_delete` | Deletes the content of removed releases or files for good. |
@@ -274,10 +274,10 @@ steers resolvers away without breaking anyone who pinned it.
 - `POST .../registries/{registry_id}/pypi-packages/{name}/{version}/yank`
   with an optional body `{"reason": "..."}` (at most 1024 bytes) and
   `POST .../unyank`, under the same path as removal. Both need
-  `pypi:publish`, the permission that governs uploading and removing (yanking
-  is the less destructive of the three, so it needs nothing more), and are
-  never license-gated: they only change metadata, so a lapsed organization
-  can still yank and unyank. `{version}` matches by canonical form.
+  `pypi:delete`, the permission that governs removing content, which
+  `pypi:publish` does not imply (a member can upload but cannot yank), and
+  are never license-gated: they only change metadata, so a lapsed
+  organization can still yank and unyank. `{version}` matches by canonical form.
 - The release stays listed, with `yanked` (the reason, or `true`; HTML
   `data-yanked`) on each of its files, including files uploaded to it later.
   Every file stays downloadable (also by HEAD and Range), nothing is

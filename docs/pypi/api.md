@@ -23,7 +23,8 @@ soft-removes a release of a hosted registry (any spelling of the version):
 204, 404 for an unknown registry or a release that isn't active, 409 for a
 mirror. `DELETE .../{name}` removes every active release of the project and
 `DELETE .../{name}/files/{filename}` removes one file (its filename can never
-be uploaded again). Need `pypi:publish`; never license-gated.
+be uploaded again). Need `pypi:delete`, which `pypi:publish` does not
+imply; never license-gated.
 
 `POST .../{name}/{version}/restore` and `POST .../{name}/files/{filename}/restore`
 bring removed content back within the registry's `retention_days` (needs
@@ -40,8 +41,8 @@ after a purge (restore), or when a project still has an active release
 release and `POST .../unyank` clears it: the files stay listed (with
 `yanked`) and downloadable, nothing is tombstoned or purged. Both answer 200
 with `{name, version, yanked, reason}`, 404 for an unknown registry or a
-release that isn't active, 409 for a mirror, 422 for a bad reason. Needs
-`pypi:publish`; never license-gated.
+release that isn't active, 409 for a mirror, 422 for a bad reason. Both
+need `pypi:delete`, not `pypi:publish`; never license-gated.
 
 ## Namespace admin API
 

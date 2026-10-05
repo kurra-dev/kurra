@@ -143,7 +143,7 @@ which names the package by name, version (as written, with its epoch) and
 architecture. Spelling variants of a version name the same package
 (`1.0` and `0:1.00`), and the epoch counts: `2.0` is not `1:2.0`.
 
-- **Remove** (`registries:admin`) takes the package out of every suite that
+- **Remove** (`apt:delete`) takes the package out of every suite that
   lists it. The next `Release` is a new snapshot whose indexes leave the package
   out, and its `Date` is later than the one before, because apt keeps the lists
   it has when it is shown an older `Release`. The `.deb` answers 404 at once, on

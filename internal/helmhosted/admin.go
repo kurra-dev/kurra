@@ -63,18 +63,18 @@ type ChartRequest struct {
 // listing, uploading, removing, restoring and purging charts. Removal,
 // restore and purge never check the license, so a lapsed organization can
 // still remove what it has. Upload needs helm:publish and the license, listing
-// helm:pull, removal and restore registries:admin, purge registries:hard_delete.
+// helm:pull, removal helm:delete, restore registries:admin, purge
+// registries:hard_delete.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup) {
 	regs := h.cfg.Registries
 	if regs == nil {
 		return
 	}
 	group := admin.Group("/tenants/:tenant_id/registries/:registry_id/helm-charts")
-	manage := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	group.GET("", api.RequireAdminPermission(rbac.PermissionHelmPull), h.listHandler(regs))
 	group.POST("", api.RequireAdminPermission(rbac.PermissionHelmPublish), h.uploadHandler(regs))
-	group.POST("/remove", manage, h.removeHandler(regs))
-	group.POST("/restore", manage, h.restoreHandler(regs))
+	group.POST("/remove", api.RequireAdminPermission(rbac.PermissionHelmDelete), h.removeHandler(regs))
+	group.POST("/restore", api.RequireAdminPermission(rbac.PermissionRegistriesAdmin), h.restoreHandler(regs))
 	group.POST("/purge", api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete), h.purgeHandler(regs))
 }
 
@@ -319,7 +319,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove a chart version from a hosted Helm registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the chart
+// @Description	Requires the `helm:delete` permission on `tenant_id`. Soft-removes the chart
 // @Description	version: it answers 404 at once on the repository index, on download and on
 // @Description	`helm pull oci://`, with every manifest the version was pushed as. The version is
 // @Description	tombstoned for good, so it cannot be published again (not under another repository
@@ -498,7 +498,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // permanent tombstone and the same restore.
 //
 // @Summary		Remove a chart version (ChartMuseum API)
-// @Description	Requires the `helm:publish` permission. Removes the chart version as an administrator's
+// @Description	Requires the `helm:delete` permission. Removes the chart version as an administrator's
 // @Description	removal does (see the admin API): it answers 404 at once, can be restored within the
 // @Description	registry's retention, and cannot be published again until restored. Allowed whatever
 // @Description	the license state.
@@ -515,8 +515,8 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 func (h *Handler) HandleDelete(c *gin.Context, name, version string) {
 	reg, principal := api.RegistryFrom(c), api.PrincipalFrom(c)
 	ctx := c.Request.Context()
-	if !api.HasPermission(principal, rbac.PermissionHelmPublish) {
-		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmPublish) + " permission"}
+	if !api.HasPermission(principal, rbac.PermissionHelmDelete) {
+		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmDelete) + " permission"}
 		h.reportRefused(ctx, reg, principal, name, version, e)
 		c.JSON(e.status, gin.H{"error": e.message})
 		return

@@ -612,13 +612,18 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/api/charts"}, {http.MethodDelete, "/api/charts/nginx/1.0.0"},
+		{http.MethodPost, "/api/charts"},
 		{http.MethodPut, "/index.yaml"}, {http.MethodDelete, helmChartPath("nginx", "1.0.0")},
 	} {
 		rec := e.do(tc.method, "up", tc.path, nil)
 		if rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Header().Get("Allow"), "GET") {
 			t.Errorf("%s %s = %d %v", tc.method, tc.path, rec.Code, rec.Header())
 		}
+	}
+	// The member token lacks helm:delete, so the ChartMuseum delete is a 403
+	// before the 405.
+	if rec := e.do(http.MethodDelete, "up", "/api/charts/nginx/1.0.0", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("DELETE /api/charts/nginx/1.0.0 = %d, want 403", rec.Code)
 	}
 
 	other := *e

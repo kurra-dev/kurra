@@ -135,9 +135,25 @@ const (
 	PermissionRegistriesRead       Permission = "registries:read"
 	PermissionRegistriesAdmin      Permission = "registries:admin"
 	PermissionRegistriesHardDelete Permission = "registries:hard_delete"
-	// PermissionNPMDelete gates unpublishing from a hosted npm registry;
-	// npm:publish does not imply it.
-	PermissionNPMDelete Permission = "npm:delete"
+	// The delete permission of each ecosystem: the only permission that
+	// removes content from a registry of that ecosystem or undoes a yank or
+	// unlist (unpublish, yank/unyank, unlist/relist, protocol delete,
+	// admin-API removal). <eco>:publish does not imply it. Restoring removed
+	// content stays registries:admin; purging stays registries:hard_delete.
+	PermissionNPMDelete       Permission = "npm:delete"
+	PermissionOCIDelete       Permission = "oci:delete"
+	PermissionHelmDelete      Permission = "helm:delete"
+	PermissionPyPIDelete      Permission = "pypi:delete"
+	PermissionMavenDelete     Permission = "maven:delete"
+	PermissionNuGetDelete     Permission = "nuget:delete"
+	PermissionGoDelete        Permission = "go:delete"
+	PermissionCargoDelete     Permission = "cargo:delete"
+	PermissionRubyGemsDelete  Permission = "rubygems:delete"
+	PermissionComposerDelete  Permission = "composer:delete"
+	PermissionTerraformDelete Permission = "terraform:delete"
+	PermissionAptDelete       Permission = "apt:delete"
+	PermissionRPMDelete       Permission = "rpm:delete"
+	PermissionApkDelete       Permission = "apk:delete"
 
 	// The publish permissions of the remaining ecosystems. Go, Terraform,
 	// Composer, RPM, apt and apk clients have no push protocol, so theirs

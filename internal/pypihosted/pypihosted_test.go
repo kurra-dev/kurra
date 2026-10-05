@@ -189,7 +189,7 @@ func TestHostedRegistries_SameProjectInTwoRegistriesIsIndependent(t *testing.T) 
 		}
 	}
 
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove in main: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
@@ -233,13 +233,13 @@ func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
 	}
 
 	// The admin route does not cross tenants either.
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNotFound {
 		t.Fatalf("t1 removing in t2's registry: status = %d, want 404", rec.Code)
 	}
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenOther); rec.Code != http.StatusNotFound {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenOtherAdmin); rec.Code != http.StatusNotFound {
 		t.Fatalf("t2 removing in t1's registry: status = %d, want 404", rec.Code)
 	}
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusForbidden {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t2/registries/"+other.ID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusForbidden {
 		t.Fatalf("t1 token on t2's tenant: status = %d, want 403", rec.Code)
 	}
 }
@@ -271,7 +271,7 @@ func TestHostedRegistry_NeverFallsThroughToUpstream(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 	mustUpload(t, router, uploadSpec{name: "private-pkg"})
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/private-pkg/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/private-pkg/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove: status = %d", rec.Code)
 	}
 
@@ -400,7 +400,7 @@ func TestHosted_LapsedLicenseKeepsReadingAndRemoval(t *testing.T) {
 	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
 		t.Fatalf("lapsed file GET: status = %d, want 200", rec.Code)
 	}
-	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("lapsed admin delete: status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
 	}
 }
@@ -415,10 +415,10 @@ func TestAdminDelete_SoftRemovesRelease(t *testing.T) {
 	blobs := e.blobs.Len()
 
 	path := "/api/v1/tenants/t1/registries/" + hostedID + "/pypi-packages/My_Package/1.0"
-	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(router, http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("admin delete (another spelling of the version): status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := doAdminRequest(router, http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := doAdminRequest(router, http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNotFound {
 		t.Fatalf("admin delete (already gone): status = %d, want 404", rec.Code)
 	}
 	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); len(doc.Files) != 0 || len(doc.Versions) != 0 {
@@ -436,7 +436,7 @@ func TestAdminDelete_SoftRemovesRelease(t *testing.T) {
 
 	// Another registry, or a mirror, is not touched by this route.
 	mirror := "/api/v1/tenants/t1/registries/" + mirrorID + "/pypi-packages/my-package/1.0.0"
-	if rec := doAdminRequest(router, http.MethodDelete, mirror, "cg_test"); rec.Code != http.StatusConflict {
+	if rec := doAdminRequest(router, http.MethodDelete, mirror, tokenAdmin); rec.Code != http.StatusConflict {
 		t.Fatalf("admin delete on a mirror: status = %d, want 409", rec.Code)
 	}
 }

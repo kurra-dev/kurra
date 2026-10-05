@@ -233,6 +233,20 @@ func TestAdmin_RestoreDevVersion(t *testing.T) {
 	})
 }
 
+// Removal needs composer:delete, which composer:publish does not imply;
+// restore stays registries:admin.
+func TestAdmin_RemovalNeedsComposerDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	e.mustUpload(t, router, "1.0.0", pkgZip(t, widgets))
+	body := adminBody{"package": widgets, "version": "1.0.0"}
+
+	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
+}
+
 // Restore brings a version back inside the retention window, clears the
 // tombstone and moves the document's ETag; outside the window, after a purge,
 // or for a version never removed it is a 409; and it needs registries:admin.

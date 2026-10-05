@@ -84,7 +84,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant Ad as admin (terraform:delete / registries:admin / registries:hard_delete)
     participant A as admin API
     participant DB as Postgres
     participant T as registry_tombstones

@@ -60,11 +60,15 @@ func TestNpmAdmin_Permissions(t *testing.T) {
 	}{
 		{"remove", "tok-member", http.StatusForbidden},
 		{"remove", "tok-read_only", http.StatusForbidden},
-		{"remove", "tok-purge-only", http.StatusForbidden}, // registries:hard_delete alone does not remove
-		{"remove", "tok-admin-t2", http.StatusForbidden},   // another tenant's admin
-		{"remove", "tok-admin-no-purge", http.StatusOK},
+		{"remove", "tok-purge-only", http.StatusForbidden},     // registries:hard_delete alone does not remove
+		{"remove", "tok-admin-t2", http.StatusForbidden},       // another tenant's admin
+		{"remove", "tok-admin-no-purge", http.StatusForbidden}, // registries:admin alone does not remove
+		{"remove", "tok-npm-publish", http.StatusForbidden},    // npm:publish does not imply npm:delete
+		{"remove", "tok-npm-delete", http.StatusOK},
+		{"remove", "tok-admin", http.StatusOK},
 		{"restore", "tok-member", http.StatusForbidden},
 		{"restore", "tok-purge-only", http.StatusForbidden},
+		{"restore", "tok-npm-delete", http.StatusForbidden}, // restoring stays registries:admin
 		{"restore", "tok-admin-no-purge", http.StatusOK},
 		{"purge", "tok-member", http.StatusForbidden},
 		{"purge", "tok-admin-no-purge", http.StatusForbidden}, // registries:admin alone does not purge
@@ -76,7 +80,8 @@ func TestNpmAdmin_Permissions(t *testing.T) {
 		}
 	}
 	want := []string{
-		"remove t1 main u-tok-admin-no-purge @acme/widget@1.0.0",
+		"remove t1 main u-tok-npm-delete @acme/widget@1.0.0",
+		"remove t1 main u-admin @acme/widget@1.0.0",
 		"restore t1 main u-tok-admin-no-purge @acme/widget@1.0.0",
 		"purge t1 main u-tok-purge-only @acme/widget@1.0.0",
 		"purge t1 main u-admin @acme/widget@1.0.0",

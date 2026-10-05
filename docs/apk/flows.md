@@ -41,7 +41,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Admin->>CG: POST .../apk-packages/remove (name, version)
-    CG->>CG: registries:admin, same tenant, registry is hosted apk
+    CG->>CG: apk:delete, same tenant, registry is hosted apk
     CG->>ST: RemovePackage
     Note over ST: one transaction: lock the packages (every architecture),<br/>lock the repositories that list them, removed_at,<br/>removed tombstone, generation + 1 on those repositories
     CG->>CG: audit hosted.delete, regenerate each repository
