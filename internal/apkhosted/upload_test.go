@@ -208,6 +208,31 @@ func TestUpload_NoarchGoesIntoEveryArchitecture(t *testing.T) {
 	}
 }
 
+func TestServe_NoarchPackageIsAlsoAskedUnderNoarch(t *testing.T) {
+	e := newEnv(t)
+	docs := pkg{name: "docs", version: "1.0-r0", arch: "noarch"}
+	e.publish(t, e.hosted, docs)
+	e.publish(t, e.hosted, pkg{name: "tool", version: "1.0-r0", arch: "x86_64"})
+
+	// apk-tools asks for a noarch package under noarch/.
+	rec := e.get(e.hosted, branch+"/main/noarch/docs-1.0-r0.apk", tokenMember)
+	requireStatus(t, rec, http.StatusOK)
+	if !bytes.Equal(rec.Body.Bytes(), docs.bytes()) {
+		t.Fatal("noarch/ served other bytes than the upload")
+	}
+	// It names a package, not a repository: an architecture-specific package and
+	// an index are not served there.
+	for _, rest := range []string{
+		branch + "/main/noarch/tool-1.0-r0.apk",
+		branch + "/main/noarch/docs-1.0-r1.apk",
+		branch + "/main/noarch/APKINDEX.tar.gz",
+	} {
+		if rec := e.get(e.hosted, rest, tokenMember); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d", rest, rec.Code)
+		}
+	}
+}
+
 func TestRepositoryMembership(t *testing.T) {
 	e := newEnv(t)
 	reg := e.create(t, "members", map[string]any{"repositories": []string{"main", "community"}})

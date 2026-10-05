@@ -5,9 +5,10 @@
 # control segment with .PKGINFO carrying the data hash, the two concatenated.
 
 # apk_build DIR NAME VERSION [DEPENDS]: writes DIR/NAME-VERSION.apk, an
-# architecture-independent package that installs
-# /usr/share/kurra-matrix/NAME holding "NAME@VERSION" (APK_TAG appended, to
-# make other bytes of the same version).
+# package that installs /usr/share/kurra-matrix/NAME holding "NAME@VERSION"
+# (APK_TAG appended, to make other bytes of the same version). It is
+# architecture-independent unless APK_ARCH names one; apk asks for a package
+# under the directory of its own architecture.
 apk_build() {
   local d="$1" name="$2" ver="$3" dep="${4:-}" t dh
   t="$(mktemp -d)"
@@ -19,7 +20,7 @@ apk_build() {
   {
     printf 'pkgname = %s\npkgver = %s\npkgdesc = kurra matrix package\n' "$name" "$ver"
     printf 'url = https://example.test\nbuilddate = 1700000000\npackager = matrix\n'
-    printf 'size = 10\narch = noarch\norigin = %s\nlicense = MIT\n' "$name"
+    printf 'size = 10\narch = %s\norigin = %s\nlicense = MIT\n' "${APK_ARCH:-noarch}" "$name"
     [ -z "$dep" ] || printf 'depend = %s\n' "$dep"
     printf 'datahash = %s\n' "$dh"
   } >"$t/.PKGINFO"
