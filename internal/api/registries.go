@@ -390,8 +390,8 @@ func requireHostedLicenseFor(c *gin.Context, deps Deps, action string) bool {
 // listRegistriesHandler lists a tenant's registries.
 //
 // @Summary		List registries
-// @Description	Requires the `upstreams:read` permission on `tenant_id`, the permission that gates
-// @Description	listing a tenant's upstreams. Lists active registries unless `state` says otherwise.
+// @Description	Requires the `registries:read` permission on `tenant_id`. Lists active registries
+// @Description	unless `state` says otherwise.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
@@ -459,7 +459,7 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 // getRegistryHandler returns one registry, including a removed one.
 //
 // @Summary		Get a registry
-// @Description	Requires the `upstreams:read` permission on `tenant_id`.
+// @Description	Requires the `registries:read` permission on `tenant_id`.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth

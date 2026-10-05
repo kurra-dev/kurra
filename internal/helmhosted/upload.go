@@ -262,7 +262,7 @@ func (h *Handler) reportRefused(ctx context.Context, reg registries.Registry, pr
 // chart archive in "chart" and an optional provenance file in "prov".
 //
 // @Summary		Upload a chart to a hosted Helm registry (ChartMuseum API)
-// @Description	Requires the `helm:push` permission and a license that includes hosted registries.
+// @Description	Requires the `helm:publish` permission and a license that includes hosted registries.
 // @Description	A multipart form with the chart archive in `chart` and an optional `.prov` file in
 // @Description	`prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a
 // @Description	chart name lives in one repository of the registry, fixed by its first push. A
@@ -284,8 +284,8 @@ func (h *Handler) reportRefused(ctx context.Context, reg registries.Registry, pr
 // @Router			/helm/{slug}/api/charts [post]
 func (h *Handler) HandleUpload(c *gin.Context) {
 	reg, principal := api.RegistryFrom(c), api.PrincipalFrom(c)
-	if !api.HasPermission(principal, rbac.PermissionHelmPush) {
-		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmPush) + " permission"}
+	if !api.HasPermission(principal, rbac.PermissionHelmPublish) {
+		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmPublish) + " permission"}
 		h.reportRefused(c.Request.Context(), reg, principal, "", "", e)
 		c.JSON(e.status, gin.H{"error": e.message})
 		return

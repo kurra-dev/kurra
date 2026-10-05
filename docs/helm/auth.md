@@ -9,13 +9,13 @@ Helm has its own pair, separate from Docker's:
 
 | Permission | Grants |
 |---|---|
-| `helm:read` | Every read of a Helm registry, hosted or mirror, on every surface: `index.yaml`, chart and provenance downloads, `helm pull oci://`, `helm show`, tag listings, and the admin API's chart listing. |
-| `helm:push` | Every write to a hosted Helm registry: starting or finishing a blob upload, `PUT` of a manifest, OCI `DELETE`, the classic upload and the ChartMuseum `DELETE`, the admin API's upload. |
+| `helm:pull` | Every read of a Helm registry, hosted or mirror, on every surface: `index.yaml`, chart and provenance downloads, `helm pull oci://`, `helm show`, tag listings, and the admin API's chart listing. |
+| `helm:publish` | Every write to a hosted Helm registry: starting or finishing a blob upload, `PUT` of a manifest, OCI `DELETE`, the classic upload and the ChartMuseum `DELETE`, the admin API's upload. |
 
-`oci:pull` and `oci:push` apply to Docker registries only: a token that can
-pull Docker images cannot read a chart, and `oci:push` cannot publish one. The
+`oci:pull` and `oci:publish` apply to Docker registries only: a token that can
+pull Docker images cannot read a chart, and `oci:publish` cannot publish one. The
 default roles: `admin` has both Helm permissions, `member` has both, `read_only`
-and `auditor` have `helm:read`. Publishing also needs a license that includes
+and `auditor` have `helm:pull`. Publishing also needs a license that includes
 hosted registries, checked per request; reads, removals and restores never do.
 
 Removing, restoring and purging chart versions through the admin API need
@@ -46,13 +46,13 @@ send the client round the token exchange again).
 with every request without waiting for a challenge; a bearer token also works.
 A request without a token gets `401` and `WWW-Authenticate: Basic`. The slug
 is resolved among the authenticated tenant's registries, so another tenant's
-slug is a `404`, and `helm:read` is required for the reads. The ChartMuseum
-writes check `helm:push` in their handler so that a refused attempt is audited,
+slug is a `404`, and `helm:pull` is required for the reads. The ChartMuseum
+writes check `helm:publish` in their handler so that a refused attempt is audited,
 and every refusal, publish and removal is audited (`hosted.refused`,
 `hosted.publish`, `hosted.delete`).
 
 ## What's not enforced
 
-- **No per-repository or per-chart RBAC.** `helm:read` and `helm:push` are
+- **No per-repository or per-chart RBAC.** `helm:pull` and `helm:publish` are
   tenant-wide.
 - **The `scope` in the token challenge is for client interop only.**

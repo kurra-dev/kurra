@@ -93,7 +93,7 @@ sequenceDiagram
     participant GW as cache.Gateway
 
     Admin->>CG: POST .../registries/{id}/rpm-packages (multipart rpm=@file.rpm)
-    CG->>CG: RequireAdminPermission(rpm_packages:write), SameAdminTenant
+    CG->>CG: RequireAdminPermission(rpm:publish), SameAdminTenant
     CG->>CG: registry is hosted RPM of this tenant (404 / 409)
     CG->>CG: entitlement HasFeature(hosted registry)
     CG->>CG: stream to a temp file, sha256, size cap (413)

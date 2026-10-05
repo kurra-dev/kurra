@@ -146,7 +146,7 @@ Satis or private Packagist regenerates from stored packages), so uploading is an
 admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages`, a
 multipart form with `version` and the package source `zip`. The upload needs
-the `composer_packages:write` permission and the hosted-registry license (`403`
+the `composer:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:
@@ -265,7 +265,7 @@ every version entry carries (`true`, or the replacement package's name) and
 which `composer install` and `update` warn about. Set it with
 `PUT /api/v1/tenants/{tenant}/registries/{registry}/composer-packages/{vendor}/{name}/abandoned`
 (optional body `{"replacement":"vendor/other"}`) and clear it with `DELETE` on
-the same path. It needs `composer_packages:write`, is not gated on the license,
+the same path. It needs `composer:publish`, is not gated on the license,
 is reversible, and is not a removal: the versions stay listed and downloadable
 and nothing is tombstoned. Setting the flag it already has changes nothing and
 does not move the validators. A flag in the uploaded `composer.json` is ignored;

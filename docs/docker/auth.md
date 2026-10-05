@@ -32,14 +32,14 @@ For every request of a Docker registry:
 - Reads (`GET`, `HEAD`) need `oci:pull`. The version probe and the token
   endpoint need only a valid token, so a token that can only push can still log
   in.
-- Writes to a hosted registry need `oci:push` and, for anything that publishes
+- Writes to a hosted registry need `oci:publish` and, for anything that publishes
   (starting an upload, uploading, putting a manifest), the hosted-registry
-  license. Cancelling an upload session needs `oci:push` only. A refused write
+  license. Cancelling an upload session needs `oci:publish` only. A refused write
   is a `403` `DENIED` with the reason, and is audited.
 - A mirror refuses every write with `405` whatever the token can do.
 
 The default roles hold `oci:pull` as the owner configured them: admin,
-member, read-only and auditor have it; member and admin also have `oci:push`.
+member, read-only and auditor have it; member and admin also have `oci:publish`.
 A custom role needs `oci:pull` to pull.
 
 ## kurra's own outbound fetch: the challenge-response dance

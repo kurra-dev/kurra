@@ -92,7 +92,7 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	for _, p := range body.Data {
 		flag[p.Key] = p.RegistryScoped
 	}
-	for key, want := range map[string]bool{"npm:pull": true, "oci:push": true, "terraform:pull": true, "tokens:write": false, "registries:admin": false} {
+	for key, want := range map[string]bool{"npm:pull": true, "oci:publish": true, "terraform:pull": true, "tokens:write": false, "registries:admin": false} {
 		if got, ok := flag[key]; !ok || got != want {
 			t.Errorf("registry_scoped for %s = %v (present %v), want %v", key, got, ok, want)
 		}
@@ -110,7 +110,7 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	}
 	for key, want := range map[string][2]any{
 		"npm:pull":          {"pull", "registry"},
-		"npm:unpublish":     {"delete", "registry"},
+		"npm:delete":        {"delete", "registry"},
 		"tokens:write":      {"write", "tenant"},
 		"registries:admin":  {"admin", "tenant"},
 		"sessions:revoke":   {"action", "tenant"},

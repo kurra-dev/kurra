@@ -3115,7 +3115,7 @@ info:
     - **IDs are opaque strings.** Don't parse them structurally.
     - **Enums are lowercase `snake_case` strings** on the wire (`read_only`,
       `security_manager`, `bearer`). Permission keys are the one deliberate
-      exception, shaped `resource:action` (`upstreams:write`, `oci_images:read`).
+      exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).
     - **Secrets are write-only.** A credential's secret is accepted on create and
       update and never appears in any response, including the response to the call
       that just set it.
@@ -6693,8 +6693,8 @@ paths:
   /api/v1/tenants/{tenant_id}/registries:
     get:
       description: |-
-        Requires the `upstreams:read` permission on `tenant_id`, the permission that gates
-        listing a tenant's upstreams. Lists active registries unless `state` says otherwise.
+        Requires the `registries:read` permission on `tenant_id`. Lists active registries
+        unless `state` says otherwise.
       parameters:
       - description: Tenant ID
         in: path
@@ -6860,7 +6860,7 @@ paths:
       tags:
       - registries
     get:
-      description: Requires the `upstreams:read` permission on `tenant_id`.
+      description: Requires the `registries:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -8488,7 +8488,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`, and a license
+        Requires the `composer:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
         "v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
@@ -8541,8 +8541,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the composer_packages:write permission,
-            not licensed, or strict mode is on and no reservation covers the vendor'
+          description: 'forbidden: missing the composer:publish permission, not licensed,
+            or strict mode is on and no reservation covers the vendor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -8567,7 +8567,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages/{vendor}/{name}/abandoned:
     delete:
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`. Clears
+        Requires the `composer:publish` permission on `tenant_id`. Clears
         Composer's abandoned flag and its replacement; clearing a flag that is not set
         changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
       parameters:
@@ -8599,7 +8599,7 @@ paths:
           schema:
             $ref: '#/definitions/ComposerAbandonResponse'
         "403":
-          description: 'forbidden: tenant mismatch or missing the composer_packages:write
+          description: 'forbidden: tenant mismatch or missing the composer:publish
             permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -8620,7 +8620,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`. Sets Composer's
+        Requires the `composer:publish` permission on `tenant_id`. Sets Composer's
         abandoned flag on the package: every version entry in its p2 documents carries
         `abandoned` (true, or the replacement package's name) and Composer warns anyone who
         installs it. https://getcomposer.org/doc/04-schema.md#abandoned
@@ -8665,7 +8665,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or missing the composer_packages:write
+          description: 'forbidden: tenant mismatch or missing the composer:publish
             permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -9100,7 +9100,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `go_modules:write` permission on `tenant_id`, and a license that
+        Requires the `go:publish` permission on `tenant_id`, and a license that
         includes hosted registries for the organization. Every attempt, refused ones
         included, is audited. Multipart form: "module" (the module path,
         unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
@@ -9167,7 +9167,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the go_modules:write permission, not licensed,
+          description: 'forbidden: missing the go:publish permission, not licensed,
             or strict mode is on and no reservation covers the path'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -9392,7 +9392,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts:
     get:
       description: |-
-        Requires the `helm:read` permission on `tenant_id`. Lists the live chart versions: the
+        Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the
         ones the repository index lists and `helm pull` can fetch. Removed versions are not listed.
       parameters:
       - description: Tenant ID
@@ -9441,7 +9441,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:push` permission on `tenant_id` and a license that includes hosted
+        Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted
         registries. A multipart form with the chart archive in `chart` and an optional
         provenance file in `prov`. The chart name must be a valid OCI repository name
         (lowercase, else 422); a chart name lives in one repository of the registry, fixed by
@@ -12085,7 +12085,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+        Requires the `terraform:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "name", "system"
         (the module's target provider, such as "aws"), "version" (a semantic version, with
@@ -12146,8 +12146,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform_modules:write permission,
-            not licensed, or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, not licensed,
+            or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12372,7 +12372,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+        Requires the `terraform:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "type" (for example
         "random" for terraform-provider-random), "version" (a semantic version, with or
@@ -12446,8 +12446,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform_modules:write permission,
-            not licensed, or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, not licensed,
+            or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12669,7 +12669,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones:
     get:
       description: |-
-        Requires the `upstreams:read` permission on `tenant_id`, like reading the registry. A
+        Requires the `registries:read` permission on `tenant_id`, like reading the registry. A
         tombstone is the permanent record that a name and version were removed: the registry
         refuses to publish that version again. `name_key` and `version_key` are the
         ecosystem's canonical forms (for example PyPI `1.0` and `1.0.0` are both `1`), so
@@ -15167,7 +15167,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:push` permission and a license that includes hosted registries.
+        Requires the `helm:publish` permission and a license that includes hosted registries.
         A multipart form with the chart archive in `chart` and an optional `.prov` file in
         `prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a
         chart name lives in one repository of the registry, fixed by its first push. A
@@ -15230,7 +15230,7 @@ paths:
   /helm/{slug}/api/charts/{name}/{version}:
     delete:
       description: |-
-        Requires the `helm:push` permission. Removes the chart version as an administrator's
+        Requires the `helm:publish` permission. Removes the chart version as an administrator's
         removal does (see the admin API): it answers 404 at once, can be restored within the
         registry's retention, and cannot be published again until restored. Allowed whatever
         the license state.
@@ -15279,7 +15279,7 @@ paths:
   /helm/{slug}/charts/{name}/{file}:
     get:
       description: |-
-        Requires the `helm:read` permission. Streams the chart archive of a live version,
+        Requires the `helm:pull` permission. Streams the chart archive of a live version,
         or its provenance file when the file name ends in `.tgz.prov`; a removed version,
         or a provenance file the version has none of, is a 404. The file name is
         `{name}-{version}.tgz`, the URL the index entries carry.
@@ -15332,7 +15332,7 @@ paths:
   /helm/{slug}/index.yaml:
     get:
       description: |-
-        Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,
+        Requires the `helm:pull` permission. Served under `/helm/{slug}/` of the API host,
         with HTTP Basic (any user name, a token as the password) or a bearer token. It
         lists the live chart versions of a hosted Helm registry, whether they were pushed with
         `helm push` or uploaded; a removed version is absent at once. Use it with
@@ -15612,11 +15612,11 @@ paths:
     delete:
       description: |-
         DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
-        revision (needs the npm:unpublish permission; 409 on a stale revision).
+        revision (needs the npm:delete permission; 409 on a stale revision).
         Unpublishing is a soft removal: nothing is served at once, tarballs are
         kept until purged, and the same versions can never be published again.
         DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
-        npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
+        npm:delete; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
         npm dist-tag rm.
       parameters:
       - description: Registry slug
@@ -15767,7 +15767,7 @@ paths:
         deprecate (a packument with no attachment whose versions carry the
         "deprecated" field; "_rev" is required and must be current).
         PUT /{pkg}/-rev/{rev}: npm unpublish of one version (the packument minus
-        exactly that version, at the current revision; needs the npm:unpublish
+        exactly that version, at the current revision; needs the npm:delete
         permission). The same shape carrying only maintainers (npm owner) or
         users (npm star) answers 501 and changes nothing.
         PUT /-/package/{pkg}/dist-tags/{tag}: npm dist-tag add, body is the target
@@ -15793,7 +15793,7 @@ paths:
           schema:
             type: object
         "403":
-          description: missing npm:publish (or npm:unpublish) permission, the license
+          description: missing npm:publish (or npm:delete) permission, the license
             does not include hosted registries, or strict mode is on and no reservation
             of the registry covers the name (JSON error)
           schema:
@@ -18122,7 +18122,7 @@ paths:
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
         Removes the repository's link to the blob; other repositories keep theirs. Refused
         with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-        the manifest first. Needs `oci:push` (Docker) or `helm:push` (Helm) but not the
+        the manifest first. Needs `oci:publish` (Docker) or `helm:publish` (Helm) but not the
         hosted-registry license.
       parameters:
       - description: Repository name (may contain slashes)
@@ -18267,8 +18267,8 @@ paths:
         administrator can restore it within the registry's retention period. On a Docker
         registry a tag removes only the tag; on a Helm registry a tag removes the chart version
         (Helm has no other way to remove), with every manifest it was pushed as, and the version
-        cannot be published again until an administrator restores it. Needs `oci:push` (Docker)
-        or `helm:push` (Helm) but not the hosted-registry license. A mirror answers 405
+        cannot be published again until an administrator restores it. Needs `oci:publish` (Docker)
+        or `helm:publish` (Helm) but not the hosted-registry license. A mirror answers 405
         `UNSUPPORTED`.
       parameters:
       - description: Repository name (may contain slashes)
@@ -18297,7 +18297,7 @@ paths:
       description: |-
         Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
         never on kurra's own primary host. Needs the `oci:pull` permission on a Docker
-        registry and `helm:read` on a Helm one (`oci:pull` grants nothing there).
+        registry and `helm:pull` on a Helm one (`oci:pull` grants nothing there).
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -18326,7 +18326,7 @@ paths:
     put:
       description: |-
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
-        host. A hosted registry needs the `oci:push` permission (Docker) or `helm:push` (Helm)
+        host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm)
         and the hosted-registry license; every blob and child manifest the manifest names
         must already be in the repository. A hosted Helm registry accepts only Helm charts:
         the chart name must be the last component of the repository, the tag must be the

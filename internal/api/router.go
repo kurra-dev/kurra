@@ -295,7 +295,7 @@ type RubyGemsHosted interface {
 // index.yaml, ServeChart a chart archive or its provenance file, HandleUpload
 // the ChartMuseum-style upload (`POST /api/charts`) and HandleDelete its
 // DELETE. HandleUpload and HandleDelete read the registry from the request
-// (RegistryFrom) and check the helm:push permission themselves, so a refused
+// (RegistryFrom) and check the helm:publish permission themselves, so a refused
 // attempt is audited. The implementation imports this package, so the router
 // reaches it through this interface.
 type HelmHosted interface {
@@ -1095,11 +1095,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/upstream-credentials/:upstream_credential_id/verify", RequireAdminPermission(rbac.PermissionCredentialsWrite), verifyUpstreamCredentialHandler(deps))
 
 	// A tenant's mirror and hosted registries — see internal/registries.
-	// Reads use upstreams:read, the permission that gates listing a
-	// tenant's upstreams; writes need registries:admin.
+	// Reads need registries:read; writes need registries:admin.
 	tenants.POST("/registries", RequireAdminPermission(rbac.PermissionRegistriesAdmin), createRegistryHandler(deps))
-	tenants.GET("/registries", RequireAdminPermission(rbac.PermissionUpstreamsRead), listRegistriesHandler(deps))
-	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionUpstreamsRead), getRegistryHandler(deps))
+	tenants.GET("/registries", RequireAdminPermission(rbac.PermissionRegistriesRead), listRegistriesHandler(deps))
+	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesRead), getRegistryHandler(deps))
 	tenants.PATCH("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), updateRegistryHandler(deps))
 	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
 	// Gin cannot route a ":restore" suffix after a path parameter, so the
@@ -1119,7 +1118,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/registries/:registry_id/npm/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeNpmHandler(deps))
 	// Permanent record of removed versions; read like the registry itself.
-	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionUpstreamsRead), listTombstonesHandler(deps))
+	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionRegistriesRead), listTombstonesHandler(deps))
 	// The tenant's record of every name ever published to a hosted
 	// registry. Names (npm scopes, Maven coordinates) do not fit a path
 	// segment, so they travel as query parameters.

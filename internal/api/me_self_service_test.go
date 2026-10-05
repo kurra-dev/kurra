@@ -79,7 +79,7 @@ func TestCreateMyTokenHandler(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": []string{"oci:pull"}}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleMember,
-			Permissions: map[string]struct{}{"oci:pull": {}, "oci:push": {}}})
+			Permissions: map[string]struct{}{"oci:pull": {}, "oci:publish": {}}})
 
 		createMyTokenHandler(deps)(c)
 
@@ -94,13 +94,13 @@ func TestCreateMyTokenHandler(t *testing.T) {
 			t.Fatalf("token = %+v, want created_by=u1 role=member", got)
 		}
 		if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != "oci:pull" {
-			t.Fatalf("scope = %+v, want only oci:pull (the caller also holds oci:push)", got.Scope)
+			t.Fatalf("scope = %+v, want only oci:pull (the caller also holds oci:publish)", got.Scope)
 		}
 	})
 
 	t.Run("refuses a permission the caller does not hold", func(t *testing.T) {
 		tokens := &fakeMyTokenStore{}
-		rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": []string{"oci:pull", "oci:push"}})
+		rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": []string{"oci:pull", "oci:publish"}})
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
 			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
 		}

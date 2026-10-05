@@ -246,7 +246,7 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // composer_packages:write is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // composer:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"package": widgets})

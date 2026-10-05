@@ -100,7 +100,7 @@ from VCS tags, which kurra does not do), so uploading is an admin API route: `PO
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules`, a
 multipart form with `namespace`, `name`, `system` (the module's target
 provider, such as `aws`), `version` and the module `archive`. It needs the
-`terraform_modules:write` permission and the hosted-registry license (`403`
+`terraform:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`. A CI job that runs
 on a version tag and calls the route is the closest thing to a tag-driven
 publish:
@@ -201,10 +201,10 @@ Every upload attempt is audited through the hosted-registry audit seam, refused
 ones included, with the registry, the module or provider and the version it
 named: a publish (`hosted.publish`, with the sha256 and size of a module or the
 platform count and signing key of a provider), and `hosted.refused` with the
-status and reason for a missing `terraform_modules:write` permission, a lapsed
+status and reason for a missing `terraform:publish` permission, a lapsed
 license, invalid fields, an invalid archive, a signature that does not verify, a
 duplicate, an upload in flight, a removed version, a missing bucket and an
-internal failure. The check for `terraform_modules:write` is made in the upload
+internal failure. The check for `terraform:publish` is made in the upload
 handler (after the registry is found) so a refused attempt is recorded with the
 registry it named. A mirror is never audited.
 

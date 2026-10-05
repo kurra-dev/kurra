@@ -92,7 +92,7 @@ their own upstream protocol instead.
 - **IDs are opaque strings.** Don't parse them structurally.
 - **Enums are lowercase `snake_case` strings** on the wire (`read_only`,
   `security_manager`, `bearer`). Permission keys are the one deliberate
-  exception, shaped `resource:action` (`upstreams:write`, `oci_images:read`).
+  exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).
 - **Secrets are write-only.** A credential's secret is accepted on create and
   update and never appears in any response, including the response to the call
   that just set it.

@@ -1,7 +1,7 @@
 package rbac
 
 // Permission is a fine-grained, fixed action grant's key — e.g.
-// "upstreams:write". See the RBAC model review's
+// "users:write". See the RBAC model review's
 // decision 15: this exists purely for Go-side type safety (a typo in a
 // permission string is now a compile error, not a silent always-deny or
 // always-allow bug at some call site) — the DB/wire representation
@@ -11,7 +11,7 @@ type Permission string
 
 // Naming convention (decision 15): PascalCase each `:`/`_`-separated
 // segment of the catalog key, concatenate, prefix "Permission" —
-// e.g. helm_registries:charts:write -> PermissionHelmRegistriesChartsWrite.
+// e.g. registries:hard_delete -> PermissionRegistriesHardDelete.
 // Grouping and ordering mirrors the audited catalog in
 // the RBAC model review (Core, then Enterprise).
 const (
@@ -24,8 +24,6 @@ const (
 	PermissionUsageRead        Permission = "usage:read"
 	PermissionSettingsRead     Permission = "settings:read"
 	PermissionSettingsWrite    Permission = "settings:write"
-	PermissionUpstreamsRead    Permission = "upstreams:read"
-	PermissionUpstreamsWrite   Permission = "upstreams:write"
 	PermissionCredentialsRead  Permission = "credentials:read"
 	PermissionCredentialsWrite Permission = "credentials:write"
 	PermissionArtifactsRead    Permission = "artifacts:read"
@@ -37,7 +35,7 @@ const (
 	PermissionOrgSettingsRead  Permission = "org_settings:read"
 	PermissionOrgSettingsWrite Permission = "org_settings:write"
 	PermissionEntitlementsRead Permission = "entitlements:read"
-	PermissionOCIPush          Permission = "oci:push"
+	PermissionOCIPublish       Permission = "oci:publish"
 	PermissionNPMPublish       Permission = "npm:publish"
 	PermissionMavenPublish     Permission = "maven:publish"
 	PermissionNuGetPublish     Permission = "nuget:publish"
@@ -46,50 +44,10 @@ const (
 	PermissionRubyGemsPublish  Permission = "rubygems:publish"
 
 	// Enterprise
-	PermissionGovernanceRead            Permission = "governance:read"
-	PermissionGovernanceWrite           Permission = "governance:write"
-	PermissionSBOMRead                  Permission = "sbom:read"
-	PermissionSBOMRetry                 Permission = "sbom:retry"
-	PermissionHelmRegistriesRead        Permission = "helm_registries:read"
-	PermissionHelmRegistriesWrite       Permission = "helm_registries:write"
-	PermissionHelmRegistriesChartsWrite Permission = "helm_registries:charts:write"
-	// PermissionGoModulesWrite gates the admin-API upload endpoint for a
-	// tenant's own Go modules (enterprise/gomodpublish) — unlike
-	// npm/maven/nuget/cargo/pypi:publish, this isn't an ecosystem
-	// adapter route (GOPROXY has no public write protocol to mimic — see
-	// the self-hosted publish design's Group B), so it follows this
-	// section's ordinary admin-API resource:action shape instead.
-	PermissionGoModulesWrite Permission = "go_modules:write"
-	// PermissionTerraformModulesWrite gates the admin-API upload
-	// endpoints for the modules and providers of a hosted Terraform
-	// registry (internal/terraformhosted), like PermissionGoModulesWrite:
-	// the registry protocols have no public write API to mimic.
-	PermissionTerraformModulesWrite Permission = "terraform_modules:write"
-	// PermissionComposerPackagesWrite gates the admin-API upload endpoint
-	// for a tenant's own published Composer packages
-	// (internal/composerhosted). Composer has no client-initiated push
-	// protocol at all — a private repo is just a document Satis/private
-	// Packagist regenerates from stored packages — so, like
-	// PermissionGoModulesWrite/PermissionTerraformModulesWrite, this
-	// follows the ordinary admin-API resource:action naming convention. It
-	// gates uploads to a hosted Composer registry.
-	PermissionComposerPackagesWrite Permission = "composer_packages:write"
-	// PermissionRPMPackagesWrite gates the admin-API upload endpoint for
-	// a tenant's own published RPM packages (internal/rpmhosted) —
-	// same reasoning and same per-upstream-row (not whole-ecosystem)
-	// scoping as PermissionComposerPackagesWrite: yum/dnf has no
-	// client-initiated push protocol either, and only some of a tenant's
-	// RPM upstreams may be Kind=="published".
-	PermissionRPMPackagesWrite Permission = "rpm_packages:write"
-	// PermissionAptPackagesWrite gates the admin-API endpoints of a hosted
-	// apt registry that publish: uploading a .deb and activating the
-	// tenant's signature of a Release file. apt has no push protocol either,
-	// so it follows the same resource:action naming.
-	PermissionAptPackagesWrite Permission = "apt_packages:write"
-	// PermissionApkPackagesWrite gates the admin-API endpoints of a hosted
-	// apk registry that publish: uploading an .apk and activating the
-	// tenant's signature of an APKINDEX.
-	PermissionApkPackagesWrite Permission = "apk_packages:write"
+	PermissionGovernanceRead  Permission = "governance:read"
+	PermissionGovernanceWrite Permission = "governance:write"
+	PermissionSBOMRead        Permission = "sbom:read"
+	PermissionSBOMRetry       Permission = "sbom:retry"
 	// PermissionProvenanceRead/Write gate SLSA/in-toto build-provenance
 	// verification for a tenant's self-produced artifacts
 	// (enterprise/provenance) — read is granted broadly (informational,
@@ -168,25 +126,34 @@ const (
 
 	// Registries — a tenant's mirror/hosted registries.
 	//
+	// PermissionRegistriesRead gates listing and viewing registries.
 	// PermissionRegistriesAdmin gates creating, configuring and removing
 	// registries, and overriding publish guardrails such as name
 	// reservations. PermissionRegistriesHardDelete gates the irreversible
 	// purge of a removed registry's content, kept apart so it can be
 	// withheld from ordinary admins in a custom role.
+	PermissionRegistriesRead       Permission = "registries:read"
 	PermissionRegistriesAdmin      Permission = "registries:admin"
 	PermissionRegistriesHardDelete Permission = "registries:hard_delete"
-	// PermissionNPMUnpublish gates removing a published npm version.
-	PermissionNPMUnpublish Permission = "npm:unpublish"
-	// PermissionOCIPull gates pulling from a Docker/OCI registry (the pull
-	// counterpart of oci:push). PermissionHelmRead/Push are the same pair
-	// for Helm charts.
-	PermissionOCIPull  Permission = "oci:pull"
-	PermissionHelmRead Permission = "helm:read"
-	PermissionHelmPush Permission = "helm:push"
+	// PermissionNPMDelete gates unpublishing from a hosted npm registry;
+	// npm:publish does not imply it.
+	PermissionNPMDelete Permission = "npm:delete"
 
-	// The pull permissions of every other ecosystem, the read counterpart of
-	// each one's publish permission. apt and apk have no publish permission
-	// of this shape, only a write one.
+	// The publish permissions of the remaining ecosystems. Go, Terraform,
+	// Composer, RPM, apt and apk clients have no push protocol, so theirs
+	// gate admin-API upload endpoints; rpm, apt and apk also gate activating
+	// the tenant's signature of the registry's index.
+	PermissionHelmPublish      Permission = "helm:publish"
+	PermissionGoPublish        Permission = "go:publish"
+	PermissionTerraformPublish Permission = "terraform:publish"
+	PermissionComposerPublish  Permission = "composer:publish"
+	PermissionRPMPublish       Permission = "rpm:publish"
+	PermissionAptPublish       Permission = "apt:publish"
+	PermissionApkPublish       Permission = "apk:publish"
+
+	// The pull permission of each ecosystem.
+	PermissionOCIPull       Permission = "oci:pull"
+	PermissionHelmPull      Permission = "helm:pull"
 	PermissionNPMPull       Permission = "npm:pull"
 	PermissionPyPIPull      Permission = "pypi:pull"
 	PermissionMavenPull     Permission = "maven:pull"

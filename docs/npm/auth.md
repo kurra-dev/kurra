@@ -7,9 +7,9 @@ read path (metadata + tarball, mirror or hosted) is gated purely by
 token validity, matching every other ecosystem's fetch path. The write
 path, `npm publish`/`unpublish`/`deprecate`/`dist-tag`
 (`internal/npmhosted`), additionally requires a write permission:
-`npm:publish` for publish, deprecate and dist-tag, and `npm:unpublish` for
+`npm:publish` for publish, deprecate and dist-tag, and `npm:delete` for
 removing a version or a package (and the tarball acknowledgement that follows
-a version unpublish). `npm:unpublish` is not implied by `npm:publish`, so CI
+a version unpublish). `npm:delete` is not implied by `npm:publish`, so CI
 publish tokens cannot remove content; a token without it gets a `403` whose
 JSON `error` names the permission. After authentication,
 `api.ResolveRegistry` maps the `slug` in `/npm/{slug}/...` to one of the
@@ -42,7 +42,7 @@ packages (`internal/npmpackage`) have no upstream to authenticate against.
 ## Publish's own scoping
 
 There's no separate "who can publish to this package name" concept
-beyond the `npm:publish` and `npm:unpublish` permissions: any token holding
+beyond the `npm:publish` and `npm:delete` permissions: any token holding
 the first can publish, deprecate or retag, and any holding the second can
 unpublish, *any* package name in any hosted registry of its tenant. Tenant and registry isolation are real (`internal/npmpackage.Store`
 scopes every call by tenant and registry id, and the hosted handlers never

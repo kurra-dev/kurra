@@ -40,7 +40,7 @@ func RegistryFrom(c *gin.Context) registries.Registry {
 // registryReadPermissions are the permissions each ecosystem's pulls need.
 var registryReadPermissions = map[string]rbac.Permission{
 	registries.Docker:    rbac.PermissionOCIPull,
-	registries.Helm:      rbac.PermissionHelmRead,
+	registries.Helm:      rbac.PermissionHelmPull,
 	registries.NPM:       rbac.PermissionNPMPull,
 	registries.PyPI:      rbac.PermissionPyPIPull,
 	registries.Maven:     rbac.PermissionMavenPull,
@@ -64,12 +64,12 @@ var registryWritePermissions = map[string]rbac.Permission{
 	registries.NuGet:     rbac.PermissionNuGetPublish,
 	registries.Cargo:     rbac.PermissionCargoPublish,
 	registries.RubyGems:  rbac.PermissionRubyGemsPublish,
-	registries.Go:        rbac.PermissionGoModulesWrite,
-	registries.Terraform: rbac.PermissionTerraformModulesWrite,
-	registries.Composer:  rbac.PermissionComposerPackagesWrite,
-	registries.RPM:       rbac.PermissionRPMPackagesWrite,
-	registries.Docker:    rbac.PermissionOCIPush,
-	registries.Helm:      rbac.PermissionHelmPush,
+	registries.Go:        rbac.PermissionGoPublish,
+	registries.Terraform: rbac.PermissionTerraformPublish,
+	registries.Composer:  rbac.PermissionComposerPublish,
+	registries.RPM:       rbac.PermissionRPMPublish,
+	registries.Docker:    rbac.PermissionOCIPublish,
+	registries.Helm:      rbac.PermissionHelmPublish,
 }
 
 // RegistryPermission is the permission a request of method needs on a

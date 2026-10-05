@@ -272,7 +272,7 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   **Exception:** a permission key (`GET /permissions`, and the
   `permissions` array on a role from `/tenants/:tenant_id/roles`) is
   `resource:action` — colon-separated, not underscore-separated
-  (`"upstreams:write"`, `"oci_images:read"`, `"helm_registries:charts:write"`)
+  (`"credentials:write"`, `"oci_images:read"`, `"registries:hard_delete"`)
   — see the RBAC model review's decision 9. This is a
   deliberately narrow, named exception for exactly this one field shape,
   the same kind of carve-out

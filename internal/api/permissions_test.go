@@ -18,7 +18,7 @@ import (
 // wired) — undecidable must not mean allowed.
 func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 	principal := auth.Principal{Role: "read_only"} // Permissions left nil
-	if HasPermission(principal, rbac.PermissionUpstreamsWrite) {
+	if HasPermission(principal, rbac.PermissionCredentialsWrite) {
 		t.Fatal("expected HasPermission to deny for an unresolved (nil) permission set")
 	}
 }
@@ -26,15 +26,15 @@ func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 // TestHasPermission_ResolvedAllowsAndDenies covers real enforcement once
 // a permission set has actually been resolved (even to a
 // resolved-but-empty, non-nil set) — the two real permissions exercised
-// here (upstreams:write, users:write) come straight from 1.4's audited
+// here (credentials:write, users:write) come straight from 1.4's audited
 // catalog.
 func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	principal := auth.Principal{
 		Role:        "member",
-		Permissions: map[string]struct{}{"upstreams:write": {}, "artifacts:read": {}},
+		Permissions: map[string]struct{}{"credentials:write": {}, "artifacts:read": {}},
 	}
-	if !HasPermission(principal, rbac.PermissionUpstreamsWrite) {
-		t.Fatal("expected upstreams:write to be granted")
+	if !HasPermission(principal, rbac.PermissionCredentialsWrite) {
+		t.Fatal("expected credentials:write to be granted")
 	}
 	if HasPermission(principal, rbac.PermissionUsersWrite) {
 		t.Fatal("expected users:write to be denied — not in this principal's resolved set")

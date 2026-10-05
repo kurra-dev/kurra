@@ -73,7 +73,7 @@ pushing a version-control tag, and `proxy.golang.org` only mirrors), so
 uploading is an admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`, a multipart
 form with `module`, `version` and the module source `zip`. The upload needs
-the `go_modules:write` permission and the hosted-registry license (`403`
+the `go:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:

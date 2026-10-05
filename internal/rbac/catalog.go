@@ -66,8 +66,6 @@ var catalog = []CatalogEntry{
 	{PermissionUsageRead, ClassRead, ScopeTenant},
 	{PermissionSettingsRead, ClassRead, ScopeTenant},
 	{PermissionSettingsWrite, ClassWrite, ScopeTenant},
-	{PermissionUpstreamsRead, ClassRead, ScopeTenant},
-	{PermissionUpstreamsWrite, ClassWrite, ScopeTenant},
 	{PermissionCredentialsRead, ClassRead, ScopeTenant},
 	{PermissionCredentialsWrite, ClassWrite, ScopeTenant},
 	{PermissionArtifactsRead, ClassRead, ScopeTenant},
@@ -79,7 +77,7 @@ var catalog = []CatalogEntry{
 	{PermissionOrgSettingsRead, ClassRead, ScopeOrg},
 	{PermissionOrgSettingsWrite, ClassWrite, ScopeOrg},
 	{PermissionEntitlementsRead, ClassRead, ScopeOrg},
-	{PermissionOCIPush, ClassPublish, ScopeRegistry},
+	{PermissionOCIPublish, ClassPublish, ScopeRegistry},
 	{PermissionNPMPublish, ClassPublish, ScopeRegistry},
 	{PermissionMavenPublish, ClassPublish, ScopeRegistry},
 	{PermissionNuGetPublish, ClassPublish, ScopeRegistry},
@@ -90,15 +88,6 @@ var catalog = []CatalogEntry{
 	{PermissionGovernanceWrite, ClassWrite, ScopeTenant},
 	{PermissionSBOMRead, ClassRead, ScopeTenant},
 	{PermissionSBOMRetry, ClassAction, ScopeTenant},
-	{PermissionHelmRegistriesRead, ClassRead, ScopeTenant},
-	{PermissionHelmRegistriesWrite, ClassWrite, ScopeTenant},
-	{PermissionHelmRegistriesChartsWrite, ClassWrite, ScopeTenant},
-	{PermissionGoModulesWrite, ClassPublish, ScopeRegistry},
-	{PermissionTerraformModulesWrite, ClassPublish, ScopeRegistry},
-	{PermissionComposerPackagesWrite, ClassPublish, ScopeRegistry},
-	{PermissionRPMPackagesWrite, ClassPublish, ScopeRegistry},
-	{PermissionAptPackagesWrite, ClassPublish, ScopeRegistry},
-	{PermissionApkPackagesWrite, ClassPublish, ScopeRegistry},
 	{PermissionProvenanceRead, ClassRead, ScopeTenant},
 	{PermissionProvenanceWrite, ClassWrite, ScopeTenant},
 	{PermissionAuditRead, ClassRead, ScopeTenant},
@@ -117,12 +106,19 @@ var catalog = []CatalogEntry{
 	{PermissionOrganizationsWrite, ClassWrite, ScopeOrg},
 	{PermissionTenantsRead, ClassRead, ScopeTenant},
 	{PermissionTenantsWrite, ClassWrite, ScopeTenant},
+	{PermissionRegistriesRead, ClassRead, ScopeTenant},
 	{PermissionRegistriesAdmin, ClassAdmin, ScopeTenant},
 	{PermissionRegistriesHardDelete, ClassAdmin, ScopeTenant},
-	{PermissionNPMUnpublish, ClassDelete, ScopeRegistry},
+	{PermissionNPMDelete, ClassDelete, ScopeRegistry},
+	{PermissionHelmPublish, ClassPublish, ScopeRegistry},
+	{PermissionGoPublish, ClassPublish, ScopeRegistry},
+	{PermissionTerraformPublish, ClassPublish, ScopeRegistry},
+	{PermissionComposerPublish, ClassPublish, ScopeRegistry},
+	{PermissionRPMPublish, ClassPublish, ScopeRegistry},
+	{PermissionAptPublish, ClassPublish, ScopeRegistry},
+	{PermissionApkPublish, ClassPublish, ScopeRegistry},
 	{PermissionOCIPull, ClassPull, ScopeRegistry},
-	{PermissionHelmRead, ClassPull, ScopeRegistry},
-	{PermissionHelmPush, ClassPublish, ScopeRegistry},
+	{PermissionHelmPull, ClassPull, ScopeRegistry},
 	{PermissionNPMPull, ClassPull, ScopeRegistry},
 	{PermissionPyPIPull, ClassPull, ScopeRegistry},
 	{PermissionMavenPull, ClassPull, ScopeRegistry},
@@ -170,12 +166,9 @@ func AllPermissions() []Permission {
 	return permissionsWhere(func(CatalogEntry) bool { return true })
 }
 
-// PullPermissions are the ecosystem pull permissions other than oci:pull
-// and helm:read, which predate them and are granted on their own.
+// PullPermissions are the pull permissions of every ecosystem.
 func PullPermissions() []Permission {
-	return permissionsWhere(func(e CatalogEntry) bool {
-		return e.Class == ClassPull && e.Key != PermissionOCIPull && e.Key != PermissionHelmRead
-	})
+	return permissionsWhere(func(e CatalogEntry) bool { return e.Class == ClassPull })
 }
 
 // RegistryScopedPermissions are the ScopeRegistry permissions. A token

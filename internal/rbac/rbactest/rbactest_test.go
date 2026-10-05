@@ -66,16 +66,15 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	}
 
 	member := get(t, "member")
-	if _, ok := member[string(rbac.PermissionOCIPush)]; !ok {
-		t.Error("member should have oci:push")
+	if _, ok := member[string(rbac.PermissionOCIPublish)]; !ok {
+		t.Error("member should have oci:publish")
 	}
 	if _, ok := member[string(rbac.PermissionUsersWrite)]; ok {
 		t.Error("member should not have users:write")
 	}
 	for _, p := range []rbac.Permission{
 		rbac.PermissionBucketWrite, rbac.PermissionCredentialsWrite,
-		rbac.PermissionUpstreamsWrite, rbac.PermissionHelmRegistriesWrite,
-		rbac.PermissionHelmRegistriesChartsWrite,
+		rbac.PermissionRegistriesAdmin,
 	} {
 		if _, ok := member[string(p)]; ok {
 			t.Errorf("member should not have %s", p)
@@ -86,8 +85,8 @@ func TestCatalog_KnownRoleDistinctions(t *testing.T) {
 	if _, ok := securityManager[string(rbac.PermissionGovernanceWrite)]; !ok {
 		t.Error("security_manager should have governance:write")
 	}
-	if _, ok := securityManager[string(rbac.PermissionUpstreamsWrite)]; ok {
-		t.Error("security_manager should not have upstreams:write")
+	if _, ok := securityManager[string(rbac.PermissionCredentialsWrite)]; ok {
+		t.Error("security_manager should not have credentials:write")
 	}
 }
 

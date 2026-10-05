@@ -42,7 +42,7 @@ yum and dnf have no client push protocol (a repository is the output of
 `createrepo` beside a directory of `.rpm` files), so uploads are an admin
 API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/rpm-packages`,
-multipart field `rpm`, permission `rpm_packages:write` (`admin` and
+multipart field `rpm`, permission `rpm:publish` (`admin` and
 `member`). See [api.md](api.md).
 
 - **Validation.** The file is streamed to a temporary file (bounded by

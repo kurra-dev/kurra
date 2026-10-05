@@ -670,7 +670,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()
-	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMUnpublish), string(rbac.PermissionNPMPull)})
+	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMDelete), string(rbac.PermissionNPMPull)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,9 +691,9 @@ func newNpmEnv(t *testing.T) *npmEnv {
 			// just the role's name (see its doc).
 			principal: auth.Principal{TenantID: "t1", UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
 			others: map[string]auth.Principal{
-				// An administrator holds every permission, npm:unpublish included.
+				// An administrator holds every permission, npm:delete included.
 				tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				// A token with npm:unpublish and the pull permission to see what it removes.
+				// A token with npm:delete and the pull permission to see what it removes.
 				tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
 				// A token that may publish but not pull.
 				tokenNoPull:   {TenantID: "t1", UserID: "user-publisher", Role: tenancy.Role(publishOnly.Name), RoleID: publishOnly.ID},

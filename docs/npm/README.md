@@ -169,7 +169,7 @@ not fall back to another registry.
   classification" below) and each class needs its own permission: publish,
   deprecate and dist-tag add/rm need `npm:publish`; unpublishing a version
   or a whole package, and the tarball acknowledgement that follows a
-  version unpublish, need `npm:unpublish`, which `npm:publish` does not
+  version unpublish, need `npm:delete`, which `npm:publish` does not
   imply (a CI token that publishes cannot remove). A missing permission is
   a `403` with a JSON `error` naming it, never a `404`, because npm treats
   a 404 on unpublish as success and prints it. Reads stay gated purely by
@@ -184,7 +184,7 @@ not fall back to another registry.
   read-only/tenant-isolation/dist-tags/deprecate/unpublish/lapsed-license against real
   HTTP requests through `api.NewRouter`, and drives a real `npm` client
   (publish, deprecate, dist-tag, owner, unpublish with and without the
-  `npm:unpublish` permission) against the in-memory and the Postgres store
+  `npm:delete` permission) against the in-memory and the Postgres store
   when `npm` is installed.
 
 ### SLSA/in-toto build provenance: enterprise-only

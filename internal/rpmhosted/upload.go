@@ -55,7 +55,7 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	g := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	write := api.RequireAdminPermission(rbac.PermissionRPMPackagesWrite)
+	write := api.RequireAdminPermission(rbac.PermissionRPMPublish)
 	g.POST("/rpm-packages", write, h.uploadHandler(regs))
 	h.registerRemovalRoutes(g.Group("/rpm-packages"), regs)
 	g.GET("/rpm/pending-repomd", write, h.pendingRepomdHandler(regs))

@@ -38,7 +38,7 @@ type AbandonResponse struct {
 // flag is reversible, and it is not gated on the hosted-registry license.
 //
 // @Summary		Mark a package of a hosted Composer registry abandoned
-// @Description	Requires the `composer_packages:write` permission on `tenant_id`. Sets Composer's
+// @Description	Requires the `composer:publish` permission on `tenant_id`. Sets Composer's
 // @Description	abandoned flag on the package: every version entry in its p2 documents carries
 // @Description	`abandoned` (true, or the replacement package's name) and Composer warns anyone who
 // @Description	installs it. https://getcomposer.org/doc/04-schema.md#abandoned
@@ -56,7 +56,7 @@ type AbandonResponse struct {
 // @Param			body		body	AbandonRequest	false	"Optional replacement"
 // @Success		200	{object}	AbandonResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: malformed body or replacement"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or missing the composer_packages:write permission"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or missing the composer:publish permission"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry or package"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the registry is a mirror"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages/{vendor}/{name}/abandoned [put]
@@ -67,7 +67,7 @@ func (e *Handler) abandonHandler(regs RegistryLookup) gin.HandlerFunc {
 // unabandonHandler clears the abandoned flag.
 //
 // @Summary		Clear the abandoned flag of a package of a hosted Composer registry
-// @Description	Requires the `composer_packages:write` permission on `tenant_id`. Clears
+// @Description	Requires the `composer:publish` permission on `tenant_id`. Clears
 // @Description	Composer's abandoned flag and its replacement; clearing a flag that is not set
 // @Description	changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
 // @Tags			publish
@@ -78,7 +78,7 @@ func (e *Handler) abandonHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Param			vendor		path	string	true	"Vendor"
 // @Param			name		path	string	true	"Package name"
 // @Success		200	{object}	AbandonResponse
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or missing the composer_packages:write permission"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or missing the composer:publish permission"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry or package"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the registry is a mirror"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages/{vendor}/{name}/abandoned [delete]
@@ -100,8 +100,8 @@ func (e *Handler) setAbandoned(regs RegistryLookup, abandon bool) gin.HandlerFun
 		u := &uploadCall{h: e, c: c, reg: reg, principal: principal, operation: operation}
 		vendor, name := c.Param("vendor"), c.Param("name")
 		u.name = auditText(vendor + "/" + name)
-		if !api.HasPermission(principal, rbac.PermissionComposerPackagesWrite) {
-			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPackagesWrite)+" permission")
+		if !api.HasPermission(principal, rbac.PermissionComposerPublish) {
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPublish)+" permission")
 			return
 		}
 		if _, _, err := composerpackage.ParseName(vendor + "/" + name); err != nil {

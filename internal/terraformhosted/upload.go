@@ -48,7 +48,7 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	group := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	// The terraform_modules:write check is in the handlers, so a refused
+	// The terraform:publish check is in the handlers, so a refused
 	// attempt is audited with the registry it named.
 	group.POST("/terraform-modules", e.moduleUploadHandler(regs))
 	group.POST("/terraform-providers", e.providerUploadHandler(regs))

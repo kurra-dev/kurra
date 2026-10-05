@@ -42,14 +42,14 @@ A removed registry is a 404 as well, and its slug is never reused.
 ## Publishing
 
 Uploads and signature activation are admin API calls and need
-`apk_packages:write` (granted to the `admin` and `member` roles) and, for the
+`apk:publish` (granted to the `admin` and `member` roles) and, for the
 organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
 Listing the repositories and packages and fetching the pending index need
-`apk_packages:write` but no license. Registering signing keys needs
+`apk:publish` but no license. Registering signing keys needs
 `registries:admin`. Removing and restoring a package need `registries:admin`
 and purging `registries:hard_delete`; none of the three needs a license.
-Hosted publishing is admin/API upload only, so `apk_packages:write` is not one
+Hosted publishing is admin/API upload only, so `apk:publish` is not one
 of the permissions a client protocol checks.
 
 ## What a denied package looks like

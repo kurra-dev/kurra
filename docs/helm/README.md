@@ -99,7 +99,7 @@ URL is the one place a path appears.
   A `Chart.yaml` dependency may name the repository by this URL or by the alias
   of a `helm repo add` (`@alias`); `helm dependency update` takes the
   credentials from the matching `helm repo add`. A client without the
-  permission gets `403` with `helm:read` named, on the repository and on the
+  permission gets `403` with `helm:pull` named, on the repository and on the
   registry hostname alike.
 - **Upload without OCI**: `POST /helm/<slug>/api/charts` (the ChartMuseum
   API, `chart` and optional `prov` form files, `201 {"saved": true}`) and the
@@ -243,7 +243,7 @@ of two shapes, chosen when it is created. Each mirror has its own upstream URL
 (`upstream_credential_id`); a credential that is named but cannot be resolved
 fails the request (`502`) instead of fetching anonymously. Mirrors never share
 cache entries, and what a mirror caches lives under its own storage prefix, so
-removing the registry removes the cache. Reads need `helm:read`, and a mirror
+removing the registry removes the cache. Reads need `helm:pull`, and a mirror
 accepts no writes. Kurra creates no Helm mirror by default; there is no single
 public upstream. Only pull-through reads ever reach the upstream.
 
@@ -352,7 +352,7 @@ helm install web upstream/web
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an
   attestation lands as an ordinary extra manifest, unexamined.
 - **No per-repository RBAC.** Reading and pushing are tenant-wide permissions
-  (`helm:read`, `helm:push`), not scoped to a repository or chart name.
+  (`helm:pull`, `helm:publish`), not scoped to a repository or chart name.
 - **The OCI view needs a registry base domain.** Without one only
   path-addressed (classic) registries can be created.
 - The real-client matrix (`make test-clients-helm`) runs Helm 4.3.0 and Helm 3.17.3

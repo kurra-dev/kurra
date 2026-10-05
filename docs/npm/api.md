@@ -26,10 +26,10 @@ if the mirror cached it earlier.
 | `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
 | `GET` | `/npm/{slug}/{pkg}?write=true` | The full packument with `_rev` whatever `Accept` says; what `npm unpublish`, `deprecate` and `owner` read before they write. |
 | `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (body has `_attachments`; `201`) or `npm deprecate` (body has `versions` and the packument's current `_rev`, no attachment; compare-and-swap, `409` if stale). Body with `users` (`npm star`) is `501`. Hosted only; see README.md's "Write classification". |
-| `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:unpublish`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
+| `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:delete`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
 | `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
-| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:unpublish`). Soft removal: see README.md's "Removal, restore and purge". |
-| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:unpublish`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
+| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:delete`). Soft removal: see README.md's "Removal, restore and purge". |
+| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:delete`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
 | `GET` | `/npm/{slug}/-/user/org.couchdb.user:{name}` | The first request of `npm owner add/rm`: `400` with the not-supported message (hosted only). |
 | `POST` | `/npm/{slug}/-/package/{pkg}/access`, `/npm/{slug}/-/stage/package/{pkg}`; `PUT`/`DELETE` `/npm/{slug}/-/team/...` | `npm access`, `npm stage`: `501`, nothing changed (needs a write permission, hosted only). |
 | `DELETE` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
@@ -49,7 +49,7 @@ so it never needs this.
 
 Publish, deprecate and dist-tag writes require `npm:publish`; unpublishing a
 version or a package, and the tarball acknowledgement, require
-`npm:unpublish`. The hosted handler checks the permission after classifying
+`npm:delete`. The hosted handler checks the permission after classifying
 the request (see README.md's "Write classification"), answering `403` with a
 JSON `error` that names the missing permission. npm's read path (and
 `npm audit`'s POST) stay gated purely by token validity, matching every other
