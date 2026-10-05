@@ -72,7 +72,7 @@ function refPlaceholder(provider: string): string {
 function repositoryPlaceholder(provider: string): string {
   switch (provider) {
     case "buildkite":
-      return "super-duper-app (pipeline slug)";
+      return "acme-inc/super-duper-app (organization/pipeline slug)";
     case "bitbucket_pipelines":
       return "{repository-uuid}";
     case "circleci":
