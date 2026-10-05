@@ -156,7 +156,7 @@ func TestIndex_ETagTracksContent(t *testing.T) {
 		}
 
 		requireStatus(t, push(router, hostedURL, buildGem(t, gemOpts{version: "1.0.0", payload: "other"})), http.StatusConflict)
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "9.9.9"), http.StatusNotFound)
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "9.9.9"), http.StatusNotFound)
 		requireStatus(t, yank(router, tokenReader, "kurra-test", "1.0.0"), http.StatusForbidden)
 		if etags() != one {
 			t.Fatalf("a refused write changed the ETags")
@@ -167,12 +167,12 @@ func TestIndex_ETagTracksContent(t *testing.T) {
 		if two[0] == one[0] || two[2] == one[2] || two[1] != one[1] {
 			t.Fatalf("after a push versions and info must change and names must not: %v -> %v", one, two)
 		}
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "1.1.0"), http.StatusOK)
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "1.1.0"), http.StatusOK)
 		three := etags()
 		if three[0] == two[0] || three[2] == two[2] {
 			t.Fatalf("a yank did not change versions and info: %v -> %v", two, three)
 		}
-		if requireYank := yank(router, "cg_test", "kurra-test", "1.1.0"); requireYank.Code != http.StatusUnprocessableEntity || etags() != three {
+		if requireYank := yank(router, tokenAdmin, "kurra-test", "1.1.0"); requireYank.Code != http.StatusUnprocessableEntity || etags() != three {
 			t.Fatalf("a repeated yank: status = %d, or the ETags changed", requireYank.Code)
 		}
 	})
@@ -206,7 +206,7 @@ func TestYank_IsARemoval(t *testing.T) {
 		router := e.router()
 		mustPush(t, router, buildGem(t, gemOpts{version: "1.0.0", payload: "a"}))
 		mustPush(t, router, buildGem(t, gemOpts{version: "2.0.0", payload: "b"}))
-		requireStatus(t, yank(router, "cg_test", "Kurra-Test", "1.0"), http.StatusOK) // name case and version spelling vary
+		requireStatus(t, yank(router, tokenAdmin, "Kurra-Test", "1.0"), http.StatusOK) // name case and version spelling vary
 
 		info := get(router, hostedURL+"/info/kurra-test").Body.String()
 		if strings.Contains(info, "1.0.0 ") || !strings.Contains(info, "2.0.0 ") {
@@ -220,7 +220,7 @@ func TestYank_IsARemoval(t *testing.T) {
 		requireStatus(t, do(router, http.MethodHead, hostedURL+"/gems/kurra-test-1.0.0.gem"), http.StatusNotFound)
 		requireStatus(t, get(router, hostedURL+"/gems/kurra-test-2.0.0.gem"), http.StatusOK)
 
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "2.0.0"), http.StatusOK)
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "2.0.0"), http.StatusOK)
 		if rec := get(router, hostedURL+"/info/kurra-test"); rec.Code != http.StatusOK || rec.Body.String() != "---\n" {
 			t.Errorf("info with every version removed: status = %d, body = %q, want an empty document", rec.Code, rec.Body.String())
 		}
@@ -232,7 +232,7 @@ func TestYank_IsARemoval(t *testing.T) {
 		mustPush(t, router, buildGem(t, gemOpts{version: "3.0.0", platform: "java", payload: "j"}))
 		mustPush(t, router, buildGem(t, gemOpts{version: "3.0.0", payload: "r"}))
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"3.0.0"}, "platform": {"java"}}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, form), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		requireStatus(t, get(router, hostedURL+"/gems/kurra-test-3.0.0-java.gem"), http.StatusNotFound)
 		requireStatus(t, get(router, hostedURL+"/gems/kurra-test-3.0.0.gem"), http.StatusOK)
 	})
@@ -364,18 +364,23 @@ func TestWrites_AreAudited(t *testing.T) {
 		}
 
 		// Yank is not gated by the license.
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "9.9.9"), http.StatusNotFound)
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "9.9.9"), http.StatusNotFound)
 		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, `version="9.9.9"`) {
 			t.Errorf("unknown version event = %+v", ev)
 		}
 		requireStatus(t, yank(router, tokenReader, "kurra-test", "1.0.0"), http.StatusForbidden)
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "1.0.0"), http.StatusOK)
+		// A token that may push but not delete is refused, and audited.
+		requireStatus(t, yank(router, "cg_test", "kurra-test", "1.0.0"), http.StatusForbidden)
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, "rubygems:delete") {
+			t.Errorf("publish-only yank event = %+v", ev)
+		}
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "1.0.0"), http.StatusOK)
 		if ev := e.audit.last(t); ev.Action != audit.ActionHostedDelete || !strings.Contains(ev.Detail, `name="kurra-test"`) || !strings.Contains(ev.Detail, `version="1.0.0"`) || ev.Actor == "" {
 			t.Errorf("yank event = %+v", ev)
 		}
 		before := len(e.audit.actions())
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "1.0.0"), http.StatusUnprocessableEntity)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, url.Values{"gem_name": {"kurra-test"}}), http.StatusBadRequest)
+		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "1.0.0"), http.StatusUnprocessableEntity)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, url.Values{"gem_name": {"kurra-test"}}), http.StatusBadRequest)
 		if got := e.audit.actions(); len(got) != before+2 || got[before] != audit.ActionHostedRefused || got[before+1] != audit.ActionHostedRefused {
 			t.Errorf("repeated and malformed yanks were not both audited as refused: %v", got[before:])
 		}

@@ -9,7 +9,7 @@ is created like any other registry (`POST /registries`, `ecosystem: "apt"`,
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | `POST` | `/registries/{registryID}/apt-packages` | `apt:publish` | Upload a `.deb` to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/apt-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apt-packages/remove` | `apt:delete` | Soft-remove a package; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/apt-packages/restore` | `registries:admin` | Bring a removed package back within the retention; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/apt-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good; see below. Not license-gated. |
 | `GET` | `/registries/{registryID}/apt/suites` | `apt:publish` | The registry's suites with, for each, the change counter and the snapshot it serves (`active`: revision, `date`, `valid_until`, `signed_by`) and the one waiting for a signature (`pending`). Looking also renews a `Release` that is due for it (see Valid-Until in [README.md](README.md)). |
@@ -87,7 +87,7 @@ says so. Behaviour is described in [README.md](README.md).
 | `200` | done |
 | `400` `bad_request` | the body is not JSON |
 | `401` | no token |
-| `403` `forbidden` | the token lacks `registries:admin` (remove, restore) or `registries:hard_delete` (purge), or is another tenant's |
+| `403` `forbidden` | the token lacks `apt:delete` (remove), `registries:admin` (restore) or `registries:hard_delete` (purge), or is another tenant's |
 | `404` `not_found` | unknown registry, or no such package (remove: not published; restore, purge: not found) |
 | `409` `conflict` | the registry is a mirror; restore or purge of a package that is not removed; restore of a purged package or past the retention |
 | `422` `validation_error` | invalid name, version or architecture |

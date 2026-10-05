@@ -471,7 +471,7 @@ version or the whole package) or from an administrator:
   package) and marks the row `purged`, keeping a permanent `purged` tombstone
   that is never cleared. A ready version cannot be purged (remove it first).
   Repeating a purge repeats the tarball delete.
-- Admin removal (`POST .../registries/{id}/npm/remove`, `registries:admin`)
+- Admin removal (`POST .../registries/{id}/npm/remove`, `npm:delete`)
   removes one version or, without `version`, the whole package. The npm admin
   routes sit in the registries admin namespace, next to the registry's own
   `restore` and `purge`, with the package name in the JSON body because scoped

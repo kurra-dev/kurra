@@ -109,7 +109,7 @@ sequenceDiagram
     participant Go as go CLI
 
     Ad->>CG: POST .../go-modules/remove {module, version}
-    CG->>CG: registries:admin; hosted Go registry of the tenant (no license check)
+    CG->>CG: go:delete; hosted Go registry of the tenant (no license check)
     CG->>DB: tx: version row removed, removed tombstone on (module path, canonical version)
     CG-->>Ad: 200, audited
     Go->>CG: GET /go/corp/example.com/acme/foo/@v/v1.0.0.zip

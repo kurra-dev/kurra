@@ -441,6 +441,21 @@ func TestAdminRemoval_Authorization(t *testing.T) {
 	})
 }
 
+// Removal needs maven:delete, which deploying does not imply; restore and
+// promote stay registries:admin.
+func TestAdminRemoval_NeedsMavenDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	deployRelease(t, router, "1.0.0")
+	path := adminPackages(e) + "/com.acme/billing/1.0.0"
+
+	requireStatus(t, adminRequest(router, http.MethodDelete, path, tokenA), http.StatusForbidden)
+	requireStatus(t, adminRequest(router, http.MethodDelete, path, tokenDeleter), http.StatusNoContent)
+	requireStatus(t, adminRequest(router, http.MethodPost, path+":restore", tokenDeleter), http.StatusForbidden)
+	requireStatus(t, adminRequest(router, http.MethodPost, path+":restore", tokenAdmin), http.StatusOK)
+	requireStatus(t, adminRequest(router, http.MethodPost, path+":promote", tokenDeleter), http.StatusForbidden)
+}
+
 // The registry's version policy decides which versions it accepts.
 func TestDeploy_VersionPolicy(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {

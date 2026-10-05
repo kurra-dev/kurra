@@ -81,9 +81,9 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asCargo := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { cargoError(c, status, message) })
-	// Writes check the cargo:publish permission in the handler, so a refused
-	// attempt is audited with the crate it named; the hosted-registry license
-	// is checked per publish there too.
+	// Writes check cargo:publish (yank and unyank: cargo:delete) in the
+	// handler, so a refused attempt is audited with the crate it named; the
+	// hosted-registry license is checked per publish there too.
 	cargo := engine.Group("/cargo/:slug",
 		withCargoAuth(deps.Tokens, deps.PermissionResolver, deps.BaseURL),
 		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo, WithHandlerWritePermissions()),
@@ -101,12 +101,13 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 
 // requireHostedCargo reports whether the resolved registry is a hosted Cargo
 // registry this build can serve writes for; otherwise it has answered 405.
-func requireHostedCargo(c *gin.Context, deps Deps) bool {
+// perm is the permission the write needs.
+func requireHostedCargo(c *gin.Context, deps Deps, perm rbac.Permission) bool {
 	if RegistryFrom(c).Kind != registries.KindHosted || deps.CargoHosted == nil {
 		// Nothing is audited for a mirror, but the permission still decides
 		// between 403 and 405. A hosted registry's handler checks it itself.
-		if !HasPermission(PrincipalFrom(c), rbac.PermissionCargoPublish) {
-			cargoError(c, http.StatusForbidden, "this token lacks the "+string(rbac.PermissionCargoPublish)+" permission")
+		if !HasPermission(PrincipalFrom(c), perm) {
+			cargoError(c, http.StatusForbidden, "this token lacks the "+string(perm)+" permission")
 			return false
 		}
 		cargoError(c, http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")
@@ -219,10 +220,14 @@ func cargoHostedConfig(registryURL string) gin.H {
 // registry takes writes.
 func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !requireHostedCargo(c, deps) {
+		path := strings.TrimPrefix(c.Param("path"), "/")
+		perm := rbac.PermissionCargoPublish
+		if _, _, ok := cargoParseYankPath(path, "unyank"); ok {
+			perm = rbac.PermissionCargoDelete
+		}
+		if !requireHostedCargo(c, deps, perm) {
 			return
 		}
-		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if path == "api/v1/crates/new" {
 			deps.CargoHosted.HandlePublish(c)
@@ -246,10 +251,14 @@ func cargoWriteHandler(deps Deps) gin.HandlerFunc {
 // writes.
 func cargoDeleteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !requireHostedCargo(c, deps) {
+		path := strings.TrimPrefix(c.Param("path"), "/")
+		perm := rbac.PermissionCargoPublish
+		if _, _, ok := cargoParseYankPath(path, "yank"); ok {
+			perm = rbac.PermissionCargoDelete
+		}
+		if !requireHostedCargo(c, deps, perm) {
 			return
 		}
-		path := strings.TrimPrefix(c.Param("path"), "/")
 
 		if crate, version, ok := cargoParseYankPath(path, "yank"); ok {
 			deps.CargoHosted.HandleYank(c, crate, version)

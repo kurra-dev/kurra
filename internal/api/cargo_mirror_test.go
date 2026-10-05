@@ -444,18 +444,25 @@ func TestCargoMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 }
 
 // Mirror writes stay refused, in cargo's error shape, without touching the
-// upstream.
+// upstream. Yank and unyank need cargo:delete, which a member lacks, so they
+// are a 403 before the 405.
 func TestCargoMirror_WritesAreRefused(t *testing.T) {
 	env := newCargoMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/new"},
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/unyank"},
-		{http.MethodDelete, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/yank"},
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/owners"},
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/new", http.StatusMethodNotAllowed},
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/unyank", http.StatusForbidden},
+		{http.MethodDelete, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/owners", http.StatusMethodNotAllowed},
 	} {
 		rec := env.do(tc.method, tc.path)
-		if rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {
-			t.Errorf("%s %s: status = %d, body = %s", tc.method, tc.path, rec.Code, rec.Body.String())
+		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {
+			t.Errorf("%s %s: status = %d, want %d, body = %s", tc.method, tc.path, rec.Code, tc.status, rec.Body.String())
+		}
+		if tc.status == http.StatusForbidden && !strings.Contains(rec.Body.String(), "cargo:delete") {
+			t.Errorf("%s %s: body = %s, want it to name cargo:delete", tc.method, tc.path, rec.Body.String())
 		}
 	}
 	if env.a.totalHits() != 0 {

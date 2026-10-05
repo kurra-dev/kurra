@@ -498,6 +498,9 @@ const (
 	// tokenOtherAdmin is an administrator of tenant t2, which owns no
 	// registries of t1.
 	tokenOtherAdmin = "cg_other_admin"
+	// tokenDeleter holds terraform:pull and terraform:delete in tokenAdmin's
+	// tenant, not terraform:publish or registries:admin.
+	tokenDeleter = "cg_deleter"
 )
 
 // env is the wiring of the hosted Terraform tests: tenant t1 with a hosted
@@ -626,11 +629,21 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 		// trust wiring comes with enableNamespace.
 		Reservations: e.reservations,
 	}
+	roles := rbactest.NewStore()
+	if admin, ok := principals[tokenAdmin]; ok {
+		role, err := roles.CreateRole(context.Background(), admin.TenantID, "deleter", "", []string{"terraform:pull", "terraform:delete"})
+		if err != nil {
+			t.Fatalf("CreateRole: %v", err)
+		}
+		deleter := admin
+		deleter.UserID, deleter.Role, deleter.RoleID = "user-deleter", tenancy.RoleMember, role.ID
+		principals[tokenDeleter] = deleter
+	}
 	e.deps = api.Deps{
 		Registry:             reg,
 		Gateway:              e.gateway,
 		Tokens:               &fakeTokenStore{principals: principals},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     resolver,
 		Registries:           lookup,
 		BaseURL:              "https://console.example.com",

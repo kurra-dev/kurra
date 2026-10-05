@@ -66,7 +66,7 @@ them checks the license, and each is audited.
 
 | Route | Permission | Result |
 |---|---|---|
-| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/remove` | `registries:admin` | the version, or every published version, becomes `removed` |
+| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/remove` | `go:delete` | the version, or every published version, becomes `removed` |
 | `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/restore` | `registries:admin` | a removed version becomes `ready` again |
 | `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/purge` | `registries:hard_delete` | removed versions become `purged` and their zips are deleted |
 

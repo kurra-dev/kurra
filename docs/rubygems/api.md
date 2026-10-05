@@ -31,9 +31,11 @@ protocol](https://guides.rubygems.org/rubygems-org-compact-index-api/).
 
 ## Hosted writes
 
-Every write needs the `rubygems:publish` permission, which the handler checks
-(403 `this token lacks the rubygems:publish permission`), so a refused attempt is
-audited. A mirror answers 405 (403 first for a token without the permission).
+Every write needs the `rubygems:publish` permission, except `gem yank`, which
+needs `rubygems:delete` (`rubygems:publish` does not imply it). The handler
+checks it (403 `this token lacks the rubygems:publish permission`, or
+`rubygems:delete` for a yank), so a refused attempt is audited. A mirror
+answers 405 (403 first for a token without the permission the request needs).
 Only `gem push` also needs the hosted-registry entitlement; yank works for a
 lapsed organization.
 
@@ -74,8 +76,8 @@ None is license-gated.
 
 | Request | Permission | Notes |
 |---|---|---|
-| `DELETE .../{name}/{version}` | `registries:admin` | Removes one published version, as `gem yank` does; 200 `{name, state, versions}`. 404 for an unknown registry, gem, platform or published version; 409 for a mirror. |
-| `DELETE .../{name}` | `registries:admin` | Removes every published version of the gem, on every platform. |
+| `DELETE .../{name}/{version}` | `rubygems:delete` | Removes one published version, as `gem yank` does; 200 `{name, state, versions}`. 404 for an unknown registry, gem, platform or published version; 409 for a mirror. |
+| `DELETE .../{name}` | `rubygems:delete` | Removes every published version of the gem, on every platform. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Within the registry's `retention_days`; 409 when the version is not removed, past retention, or purged. |
 | `POST .../{name}/{version}/purge` | `registries:hard_delete` | Deletes the content of a removed version and keeps a permanent tombstone; repeatable; 409 for a published version. |
 | `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the gem; 409 while one is still published. |

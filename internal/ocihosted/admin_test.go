@@ -174,6 +174,17 @@ func TestAdminRemovalNeedsThePermissionsAndTheTenant(t *testing.T) {
 	if rec := s.adminDo("admin", "remove", "not-a-uuid", body); rec.Code != http.StatusNotFound {
 		t.Fatalf("remove in an unknown registry = %d %s", rec.Code, rec.Body)
 	}
+	// oci:delete is what removal needs; restoring stays registries:admin.
+	if rec := s.adminDo("deleter", "remove", s.regA.ID, body); rec.Code != http.StatusOK {
+		t.Fatalf("remove with oci:delete = %d %s", rec.Code, rec.Body)
+	}
+	restore := map[string]string{"repository": "team/app", "digest": sum(img.manifest)}
+	if rec := s.adminDo("deleter", "restore", s.regA.ID, restore); rec.Code != http.StatusForbidden {
+		t.Fatalf("restore with oci:delete = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.adminDo("admin", "restore", s.regA.ID, restore); rec.Code != http.StatusOK {
+		t.Fatalf("restore = %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestAdminRemovalValidatesItsBody(t *testing.T) {
@@ -238,7 +249,7 @@ func TestProtocolDeleteIsAdminRestorable(t *testing.T) {
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("DELETE = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusNotFound {
@@ -254,7 +265,7 @@ func TestProtocolDeleteIsAdminRestorable(t *testing.T) {
 		t.Fatalf("tag after a restore = %d", rec.Code)
 	}
 	// Deleting only a tag leaves no tombstone: the same tag can point at the image again.
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("DELETE by tag = %d", rec.Code)
 	}
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {

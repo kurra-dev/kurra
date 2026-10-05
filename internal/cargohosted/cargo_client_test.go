@@ -164,7 +164,11 @@ func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 			t.Fatalf("cargo did not show the registry's message:\n%s", out)
 		}
 
-		// Yank and unyank through the client.
+		// Yank and unyank through the client, which need cargo:delete.
+		if out, err := run.cmd(a, "yank", "kurra-real-a@0.1.0", "--registry", "kurra"); err == nil || !strings.Contains(out, "cargo:delete") {
+			t.Fatalf("yank with a publish-only token: err = %v\n%s", err, out)
+		}
+		run = newCargoRun(t, base+"/cargo/"+hostedSlug, tokenAdmin)
 		run.must(a, "yank", "kurra-real-a@0.1.0", "--registry", "kurra")
 		rec = get(e.router(), hostedURL+"/ku/rr/kurra-real-a", "cg_test")
 		if !strings.Contains(rec.Body.String(), `"yanked":true`) {
@@ -267,7 +271,7 @@ func TestRealCargo_ConditionalIndexSearchAndOwners(t *testing.T) {
 		if err == nil || !strings.Contains(out, "managed in kurra") {
 			t.Fatalf("cargo owner --add: err = %v\n%s", err, out)
 		}
-		out, err = run.cmd(a, "yank", "kurra-real-a@9.9.9", "--registry", "kurra")
+		out, err = newCargoRun(t, base+"/cargo/"+hostedSlug, tokenAdmin).cmd(a, "yank", "kurra-real-a@9.9.9", "--registry", "kurra")
 		if err == nil || !strings.Contains(out, "no such published version") {
 			t.Fatalf("cargo yank of an unknown version: err = %v\n%s", err, out)
 		}

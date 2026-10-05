@@ -113,10 +113,10 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			do   func() *httptest.ResponseRecorder
 		}{
 			{"yank", func() *httptest.ResponseRecorder {
-				return doCargoRequest(router, http.MethodDelete, yank+"yank", "cg_test", nil)
+				return doCargoRequest(router, http.MethodDelete, yank+"yank", tokenAdmin, nil)
 			}},
 			{"unyank", func() *httptest.ResponseRecorder {
-				return doCargoRequest(router, http.MethodPut, yank+"unyank", "cg_test", nil)
+				return doCargoRequest(router, http.MethodPut, yank+"unyank", tokenAdmin, nil)
 			}},
 			{"remove", func() *httptest.ResponseRecorder {
 				return e.adminDo(http.MethodDelete, e.crateURL("lapse-one", "1.0.0"), tokenAdmin)

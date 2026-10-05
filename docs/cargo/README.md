@@ -16,8 +16,9 @@ token's own tenant's registries. Errors are in Cargo's JSON shape
 A hosted registry only ever serves what was published to it: a miss is a 404
 and never a fetch from `index.crates.io`, so a dependency-confusion attempt
 cannot be answered by the public index. Publishing, yank and unyank on a
-mirror are refused (405). The same crate name in two hosted registries (even
-of one tenant) is two independent crates. `api.CargoHosted` is an interface
+mirror are refused (405, or 403 for a token without the permission the request
+needs: `cargo:publish`, or `cargo:delete` for a yank or unyank). The same crate
+name in two hosted registries (even of one tenant) is two independent crates. `api.CargoHosted` is an interface
 only because `internal/cargohosted` imports `internal/api`.
 
 `internal/registry/cargo` fetches mirror files; `internal/api/cargo.go` owns
@@ -207,7 +208,8 @@ a HEAD or a 304 serves no bytes and is not counted.
 the version's `yanked` flag, shown in the index line. The version stays
 downloadable and listed, nothing is removed or purged, and it is reversible at
 any time; cargo's resolver skips a yanked version for new resolutions and
-still builds a lockfile that pins it. Both need `cargo:publish`, are not
+still builds a lockfile that pins it. Both need `cargo:delete`, which
+`cargo:publish` does not imply (a member can publish but not yank), are not
 license-gated, and answer `{"ok":true}` (also when the flag already had that
 value; the audit line says `changed=false`). An unknown crate or version is a
 404 with the message "no such published version"; a version an administrator
@@ -231,8 +233,8 @@ license-gated, so a lapsed organization can still remove, restore and purge.
 
 | Call | Permission | Effect |
 | --- | --- | --- |
-| `DELETE .../{name}/{version}` | `registries:admin` | Removes one published version. |
-| `DELETE .../{name}` | `registries:admin` | Removes every published version of the crate. |
+| `DELETE .../{name}/{version}` | `cargo:delete` | Removes one published version. |
+| `DELETE .../{name}` | `cargo:delete` | Removes every published version of the crate. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Restores a removed version. |
 | `POST .../{name}/{version}/purge`, `POST .../{name}/purge` | `registries:hard_delete` | Deletes the content of removed versions for good. |
 
@@ -403,7 +405,7 @@ or `purged` rows. A publish that finishes after its claim was reaped answers
 ### Audit and metering
 
 Every write goes through the governance seam: a publish, a yank, an unyank
-and every refused attempt (missing `cargo:publish`, no license, invalid name
+and every refused attempt (missing `cargo:publish` or `cargo:delete`, no license, invalid name
 or payload, duplicate version, unknown version, owner change) is recorded with
 the registry, crate, version, actor and outcome. Removal, restore and purge
 are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and

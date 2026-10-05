@@ -123,7 +123,7 @@ to the next repository.
 
 ```mermaid
 sequenceDiagram
-    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant Ad as admin (composer:delete / registries:admin / registries:hard_delete)
     participant CP as composerhosted
     participant PS as composerpackage.Store
     participant T as registry_tombstones

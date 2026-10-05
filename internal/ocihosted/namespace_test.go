@@ -196,7 +196,7 @@ func TestStrictModeRefusesARepositoryNoReservationCovers(t *testing.T) {
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/other/app/manifests/v1", "readonly", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("pull of an unreserved, unknown repository = %d, want 404", rec.Code)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+sum(img.manifest), "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+sum(img.manifest), "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
 

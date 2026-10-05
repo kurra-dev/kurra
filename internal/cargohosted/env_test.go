@@ -365,7 +365,10 @@ const (
 	tokenOther  = "cg_other" // a member of tenant t2
 	tokenReader = "cg_read"  // a read-only member of tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
-	publicBase  = "https://kurra.example.com"
+	// tokenDeleter holds cargo:pull and cargo:delete in tenant t1, not
+	// cargo:publish or registries:admin. newEnv only.
+	tokenDeleter = "cg_deleter"
+	publicBase   = "https://kurra.example.com"
 )
 
 // env is the router wiring of the hosted Cargo tests: tenant t1 with a hosted
@@ -424,16 +427,22 @@ func newEnv(t *testing.T) *env {
 	// Publishing needs a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
+	roles := rbactest.NewStore()
+	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", []string{"cargo:pull", "cargo:delete"})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
 		}},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
 		Registries:           e.regs,
 		BaseURL:              publicBase,

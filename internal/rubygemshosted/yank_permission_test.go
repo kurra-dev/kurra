@@ -20,8 +20,9 @@ func (c *readCounter) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// A token without rubygems:publish is refused before the yank body is read.
-func TestYank_RefusesWithoutPublishPermissionBeforeReadingTheBody(t *testing.T) {
+// A token without rubygems:delete is refused before the yank body is read,
+// even one that may publish.
+func TestYank_RefusesWithoutDeletePermissionBeforeReadingTheBody(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 
@@ -32,7 +33,8 @@ func TestYank_RefusesWithoutPublishPermissionBeforeReadingTheBody(t *testing.T) 
 		read  bool
 	}{
 		{"reader", tokenReader, http.StatusForbidden, false},
-		{"member", "cg_test", http.StatusNotFound, true},
+		{"member", "cg_test", http.StatusForbidden, false},
+		{"admin", tokenAdmin, http.StatusNotFound, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := &readCounter{r: strings.NewReader("gem_name=kurra-test&version=1.0.0")}

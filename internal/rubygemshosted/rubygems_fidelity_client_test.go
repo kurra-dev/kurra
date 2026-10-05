@@ -158,7 +158,7 @@ func TestRealClients_OldBundlerReadsTheIndex(t *testing.T) {
 	t.Cleanup(srv.Close)
 	port := listener.Addr().(*net.TCPAddr).Port
 
-	r := &rubyRun{t: t, home: t.TempDir(), token: "cg_test", base: fmt.Sprintf("http://127.0.0.1:%d/rubygems/%s", port, hostedSlug)}
+	r := &rubyRun{t: t, home: t.TempDir(), token: tokenAdmin, base: fmt.Sprintf("http://127.0.0.1:%d/rubygems/%s", port, hostedSlug)}
 	work := t.TempDir()
 	r.push(work, "kurra-old", "1.0.0")
 

@@ -83,4 +83,7 @@ The admin upload requires all of:
 
 Setting or clearing the abandoned flag needs only `composer:publish`:
 it is not license-gated, so a lapsed organization can still flag a package.
+Removing a package version (`composer-packages/remove`) needs `composer:delete`,
+which `composer:publish` does not imply; restore stays `registries:admin` and
+purge `registries:hard_delete`.
 Reads of a hosted registry go through the same Basic or bearer auth as a mirror.

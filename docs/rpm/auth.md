@@ -48,6 +48,9 @@ Fetching the pending `repomd.xml` and every read of a hosted registry need
 no license. Registering and revoking the public keys needs
 `registries:admin`.
 
+Removing a package needs `rpm:delete`, which `rpm:publish` does not imply;
+restoring needs `registries:admin` and purging `registries:hard_delete`.
+
 ## GPG posture
 
 kurra never signs anything and holds no private key. For a mirror,

@@ -178,13 +178,11 @@ func (w *writeCall) fail(status int, outcome, message string) {
 	})
 }
 
-// requirePublishPermission answers 403 unless the token may publish: yank,
-// owner changes and key requests change a registry's content or access like a
-// push does.
-func (w *writeCall) requirePublishPermission() bool {
-	if api.HasPermission(w.principal, rbac.PermissionRubyGemsPublish) {
+// requirePermission answers 403, audited, unless the token holds perm.
+func (w *writeCall) requirePermission(perm rbac.Permission) bool {
+	if api.HasPermission(w.principal, perm) {
 		return true
 	}
-	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionRubyGemsPublish)+" permission")
+	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(perm)+" permission")
 	return false
 }

@@ -67,7 +67,7 @@ func TestAdmin_RemoveReleaseIsGoneEverywhere(t *testing.T) {
 		mustUpload(t, router, uploadSpec{name: "my-package", version: "2.0.0"})
 		blobs := e.blobs.Len()
 
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0"), tokenAdmin)
 
 		doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
 		if len(doc.Files) != 1 || doc.Files[0].Filename != "my-package-2.0.0.tar.gz" || len(doc.Versions) != 1 {
@@ -116,8 +116,8 @@ func TestAdmin_RemoveReleaseIsGoneEverywhere(t *testing.T) {
 		}
 
 		// A project whose releases are all removed answers 200 with nothing.
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "2.0.0"), "cg_test")
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0.post0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "2.0.0"), tokenAdmin)
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0.post0"), tokenAdmin)
 		doc = getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
 		if len(doc.Files) != 0 || len(doc.Versions) != 0 {
 			t.Fatalf("index = %+v, want an empty project", doc)
@@ -125,7 +125,7 @@ func TestAdmin_RemoveReleaseIsGoneEverywhere(t *testing.T) {
 		if rec := get(router, "/pypi/main/simple/never-published/", "cg_test"); rec.Code != http.StatusNotFound {
 			t.Fatalf("an unknown project: status = %d, want 404", rec.Code)
 		}
-		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "2.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "2.0.0"), tokenAdmin)
 	})
 }
 
@@ -137,7 +137,7 @@ func TestAdmin_RemoveFile(t *testing.T) {
 		uploadSdistAndWheel(t, e, "my-package", "1.0.0")
 		wheel := "my_package-1.0.0-py3-none-any.whl"
 
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
 
 		doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
 		if len(doc.Files) != 1 || doc.Files[0].Filename != "my-package-1.0.0.tar.gz" || len(doc.Versions) != 1 {
@@ -162,8 +162,8 @@ func TestAdmin_RemoveFile(t *testing.T) {
 		// The release is not tombstoned: another file of it uploads.
 		mustUpload(t, router, uploadSpec{name: "my-package", filetype: "bdist_wheel", pyversion: "py2", filename: "my_package-1.0.0-py2-none-any.whl", content: buildWheel(t, "my_package", "1.0.0", ">=2")})
 
-		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
-		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "files", "nope.whl"), "cg_test")
+		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
+		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package", "files", "nope.whl"), tokenAdmin)
 	})
 }
 
@@ -175,7 +175,7 @@ func TestAdmin_RemoveProject(t *testing.T) {
 		uploadSdistAndWheel(t, e, "my-package", "1.0.0")
 		mustUpload(t, router, uploadSpec{name: "my-package", version: "2.0.0"})
 
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("My_Package"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("My_Package"), tokenAdmin)
 
 		if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); len(doc.Files) != 0 || len(doc.Versions) != 0 {
 			t.Fatalf("index = %+v, want an empty project", doc)
@@ -186,8 +186,8 @@ func TestAdmin_RemoveProject(t *testing.T) {
 			}
 		}
 		mustUpload(t, router, uploadSpec{name: "my-package", version: "3.0.0"})
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), "cg_test")
-		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), tokenAdmin)
+		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.pkgURL("my-package"), tokenAdmin)
 		if e.upstreamHits.Load() != 0 {
 			t.Fatalf("the public mirror got %d requests, want 0", e.upstreamHits.Load())
 		}
@@ -210,6 +210,25 @@ func decodeResult(t *testing.T, rec *httptest.ResponseRecorder) adminResult {
 	return r
 }
 
+// Removal, yank and unyank need pypi:delete, which pypi:publish does not
+// imply; restore stays registries:admin.
+func TestAdmin_RemovalNeedsPyPIDelete(t *testing.T) {
+	e := newEnv(t)
+	uploadSdistAndWheel(t, e, "my-package", "1.0.0")
+	wheel := "my_package-1.0.0-py3-none-any.whl"
+
+	for _, path := range []string{e.pkgURL("my-package", "1.0.0"), e.pkgURL("my-package", "files", wheel), e.pkgURL("my-package")} {
+		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, path, "cg_test")
+	}
+	for _, action := range []string{"yank", "unyank"} {
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.pkgURL("my-package", "1.0.0", action), "cg_test")
+		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", action), tokenDeleter)
+	}
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenDeleter)
+	e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.pkgURL("my-package", "1.0.0", "restore"), tokenDeleter)
+	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "restore"), tokenAdmin)
+}
+
 // Restore brings a release back inside the retention window: served and
 // indexed again and its tombstone cleared (so another file uploads). Outside
 // the window, after a purge, or for a release that was never removed it is a
@@ -222,7 +241,7 @@ func TestAdmin_RestoreRelease(t *testing.T) {
 		restore := e.pkgURL("my-package", "1.0", "restore")
 
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // not removed
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		if rec := get(router, sdist, "cg_test"); rec.Code != http.StatusNotFound {
 			t.Fatalf("removed file: status = %d", rec.Code)
 		}
@@ -247,7 +266,7 @@ func TestAdmin_RestoreRelease(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // active again
 
 		// Past the retention period (30 days).
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.ageRemovals("my-package", 31*24*time.Hour)
 		rec := e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin)
 		if !strings.Contains(rec.Body.String(), "retention") {
@@ -276,7 +295,7 @@ func TestAdmin_RestoreFile(t *testing.T) {
 		restore := e.pkgURL("my-package", "files", wheel, "restore")
 
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // ready
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "cg_test")
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, restore, tokenAdmin))
 		if res.State != "ready" || len(res.Files) != 1 || res.Files[0] != wheel {
@@ -286,12 +305,12 @@ func TestAdmin_RestoreFile(t *testing.T) {
 			t.Fatalf("restored file: status = %d, want 200", rec.Code)
 		}
 
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
 		e.ageRemovals("my-package", 31*24*time.Hour)
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin)
 
 		// A file of a removed release is restored through the release.
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, e.pkgURL("my-package", "files", "my-package-1.0.0.tar.gz", "restore"), tokenAdmin)
 		e.mustAdmin(t, http.StatusNotFound, http.MethodPost, e.pkgURL("my-package", "files", "nope.whl", "restore"), tokenAdmin)
 	})
@@ -314,7 +333,7 @@ func TestAdmin_PurgeDeletesOnlyUnreferencedBlobs(t *testing.T) {
 
 		purge := e.pkgURL("my-package", "1.0.0", "purge")
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, purge, tokenAdmin) // not removed
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "cg_test") // pypi:publish is not registries:hard_delete
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -338,7 +357,7 @@ func TestAdmin_PurgeDeletesOnlyUnreferencedBlobs(t *testing.T) {
 
 		// The shared object stays until the last file using it is purged.
 		for _, name := range []string{"one-pkg", "two-pkg"} {
-			e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL(name, "1.0.0"), "cg_test")
+			e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL(name, "1.0.0"), tokenAdmin)
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("one-pkg", "1.0.0", "purge"), tokenAdmin)
 		if e.blobs.Len() != 1 {
@@ -359,7 +378,7 @@ func TestAdmin_PurgeFileAndProject(t *testing.T) {
 		purge := e.pkgURL("my-package", "files", wheel, "purge")
 
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, purge, tokenAdmin) // ready
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "cg_test")
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, purge, tokenAdmin))
 		if res.State != "purged" || len(res.Files) != 1 || res.Files[0] != wheel {
@@ -373,7 +392,7 @@ func TestAdmin_PurgeFileAndProject(t *testing.T) {
 
 		// A project with an active release cannot be purged.
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, e.pkgURL("my-package", "purge"), tokenAdmin)
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "purge"), tokenAdmin)
 		if e.blobs.Len() != 0 {
 			t.Fatalf("objects = %d, want none", e.blobs.Len())
@@ -394,11 +413,11 @@ func TestAdmin_AllowedDuringLicenseLapse(t *testing.T) {
 		if rec := upload(t, router, uploadSpec{name: "my-package", version: "3.0.0"}); rec.Code != http.StatusForbidden {
 			t.Fatalf("unlicensed upload: status = %d, want 403", rec.Code)
 		}
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "restore"), tokenAdmin)
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", "my-package-2.0.0.tar.gz"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", "my-package-2.0.0.tar.gz"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "files", "my-package-2.0.0.tar.gz", "restore"), tokenAdmin)
-		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "purge"), tokenAdmin)
 		if rec := get(router, "/pypi/main/files/my-package/my-package-2.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
 			t.Fatalf("reads under a lapse: status = %d, want 200", rec.Code)
@@ -415,9 +434,9 @@ func TestAdmin_TenantAndRegistryScope(t *testing.T) {
 
 	// The path names another tenant than the token's.
 	for _, c := range []struct{ method, tail, token string }{
-		{http.MethodDelete, "/1.0.0", "cg_test"},
-		{http.MethodDelete, "", "cg_test"},
-		{http.MethodDelete, "/files/my-package-1.0.0.tar.gz", "cg_test"},
+		{http.MethodDelete, "/1.0.0", tokenAdmin},
+		{http.MethodDelete, "", tokenAdmin},
+		{http.MethodDelete, "/files/my-package-1.0.0.tar.gz", tokenAdmin},
 		{http.MethodPost, "/1.0.0/restore", tokenAdmin},
 		{http.MethodPost, "/1.0.0/purge", tokenAdmin},
 	} {
@@ -432,12 +451,12 @@ func TestAdmin_TenantAndRegistryScope(t *testing.T) {
 	}
 	// t1's registry id under t1's own path but t2's registry: not found.
 	foreign := "/api/v1/tenants/t1/registries/" + t2.ID + "/pypi-packages/my-package/1.0.0"
-	if rec := e.adminDo(http.MethodDelete, foreign, "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := e.adminDo(http.MethodDelete, foreign, tokenAdmin); rec.Code != http.StatusNotFound {
 		t.Fatalf("t2's registry under t1's path: status = %d, want 404", rec.Code)
 	}
 	// The mirror registry holds nothing removable.
 	mirror := "/api/v1/tenants/t1/registries/" + mirrorID + "/pypi-packages/my-package/1.0.0"
-	if rec := e.adminDo(http.MethodDelete, mirror, "cg_test"); rec.Code != http.StatusConflict {
+	if rec := e.adminDo(http.MethodDelete, mirror, tokenAdmin); rec.Code != http.StatusConflict {
 		t.Fatalf("a mirror: status = %d, want 409", rec.Code)
 	}
 	// Nothing happened to t1's release, and t2's registry has no such name.
@@ -458,7 +477,7 @@ func TestAdmin_RemovalIsPerRegistry(t *testing.T) {
 	mustUpload(t, router, uploadSpec{})
 	mustUpload(t, router, uploadSpec{slug: "second"})
 
-	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("removed in main: status = %d", rec.Code)
 	}
@@ -480,11 +499,11 @@ func TestAdmin_Audit(t *testing.T) {
 	uploadSdistAndWheel(t, e, "my-package", "1.0.0")
 	wheel := "my_package-1.0.0-py3-none-any.whl"
 
-	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), "cg_test")
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", wheel), tokenAdmin)
 	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "files", wheel, "restore"), tokenAdmin)
-	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), "cg_test")
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package"), tokenAdmin)
 	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "restore"), tokenAdmin)
-	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "purge"), tokenAdmin)
 
 	want := []string{
@@ -501,7 +520,7 @@ func TestAdmin_Audit(t *testing.T) {
 			t.Fatalf("event = %+v", ev)
 		}
 	}
-	if ev := gov.events[2]; ev.Actor != "user-t1" || !strings.Contains(ev.Detail, "scope=file") || !strings.Contains(ev.Detail, wheel) {
+	if ev := gov.events[2]; ev.Actor != "user-admin" || !strings.Contains(ev.Detail, "scope=file") || !strings.Contains(ev.Detail, wheel) {
 		t.Fatalf("file removal event = %+v", ev)
 	}
 	if ev := gov.events[7]; ev.Actor != "user-admin" || !strings.Contains(ev.Detail, "scope=release") {
@@ -517,7 +536,7 @@ func TestAdmin_AllVersionsPurged(t *testing.T) {
 	if ok, err := e.handler.AllVersionsPurged(ctx, "t1", "pypi", "My_Package"); err != nil || ok {
 		t.Fatalf("AllVersionsPurged with a live release = %v, %v, want false", ok, err)
 	}
-	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), "cg_test")
+	e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 	if ok, _ := e.handler.AllVersionsPurged(ctx, "t1", "pypi", "my-package"); ok {
 		t.Fatal("AllVersionsPurged with a removed release = true, want false")
 	}

@@ -39,6 +39,9 @@ type Handler struct {
 	Ecosystem string
 	// PushPermission is the permission a write needs; oci:publish when empty.
 	PushPermission rbac.Permission
+	// DeletePermission is the permission deleting a manifest, tag or blob
+	// needs; oci:delete when empty.
+	DeletePermission rbac.Permission
 	// NameOf maps a repository to the name reservations and the ever-hosted
 	// record work on; the repository itself when nil. A Helm chart is named
 	// by the last component of its repository.
@@ -142,6 +145,19 @@ func (h *Handler) pushPermission() rbac.Permission {
 	return h.PushPermission
 }
 
+// writePermission is the permission the write needs: the delete permission
+// for removing a manifest, tag or blob, the push permission otherwise
+// (cancelling an upload session is part of a push).
+func (h *Handler) writePermission(method string, target ociwire.Target) rbac.Permission {
+	if method != http.MethodDelete || !target.Manifest && !target.Blob {
+		return h.pushPermission()
+	}
+	if h.DeletePermission == "" {
+		return rbac.PermissionOCIDelete
+	}
+	return h.DeletePermission
+}
+
 // nameOf is the name reservations and the ever-hosted record know the
 // repository by.
 func (h *Handler) nameOf(repo string) string {
@@ -215,15 +231,15 @@ func isWrite(method string) bool {
 	return true
 }
 
-// authorize checks the token may push and, for a request that publishes,
-// that the organization is licensed for hosted registries and, in strict
-// mode, that a reservation covers the repository, refusing (and auditing)
-// otherwise. Only publishing is licensed and held to reservations: reads,
+// authorize checks the token holds the write's permission and, for a request
+// that publishes, that the organization is licensed for hosted registries
+// and, in strict mode, that a reservation covers the repository, refusing (and
+// auditing) otherwise. Only publishing is licensed and held to reservations: reads,
 // removals and cancelling an upload session are not.
 func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
-	if !api.HasPermission(principal, h.pushPermission()) {
+	if perm := h.writePermission(c.Request.Method, target); !api.HasPermission(principal, perm) {
 		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
-			"insufficient permission: this token lacks the "+string(h.pushPermission())+" permission")
+			"insufficient permission: this token lacks the "+string(perm)+" permission")
 		return false
 	}
 	if c.Request.Method == http.MethodDelete {

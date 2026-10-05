@@ -88,6 +88,7 @@ func New(cfg Config) *Handler {
 	h.oci = ocihosted.New(ocihosted.Handler{
 		Ecosystem:        registries.Helm,
 		PushPermission:   rbac.PermissionHelmPublish,
+		DeletePermission: rbac.PermissionHelmDelete,
 		NameOf:           path.Base,
 		Noun:             "chart",
 		Meta:             cfg.Meta,

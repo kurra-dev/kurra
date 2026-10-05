@@ -88,8 +88,8 @@ func ociDocManifestPut() {}
 // @Description	administrator can restore it within the registry's retention period. On a Docker
 // @Description	registry a tag removes only the tag; on a Helm registry a tag removes the chart version
 // @Description	(Helm has no other way to remove), with every manifest it was pushed as, and the version
-// @Description	cannot be published again until an administrator restores it. Needs `oci:publish` (Docker)
-// @Description	or `helm:publish` (Helm) but not the hosted-registry license. A mirror answers 405
+// @Description	cannot be published again until an administrator restores it. Needs `oci:delete` (Docker)
+// @Description	or `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405
 // @Description	`UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -107,7 +107,7 @@ func ociDocManifestDelete() {}
 // @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Removes the repository's link to the blob; other repositories keep theirs. Refused
 // @Description	with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-// @Description	the manifest first. Needs `oci:publish` (Docker) or `helm:publish` (Helm) but not the
+// @Description	the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the
 // @Description	hosted-registry license.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth

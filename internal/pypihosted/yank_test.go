@@ -18,7 +18,7 @@ func TestYank_FlagOnlyFilesStayDownloadable(t *testing.T) {
 	mustUpload(t, router, uploadSpec{content: []byte(fileBody)})
 	blobs := e.blobs.Len()
 
-	rec := adminPost(router, releasePath(hostedID, "My_Package", "1.0", "yank"), "cg_test", `{"reason":"broke the build"}`)
+	rec := adminPost(router, releasePath(hostedID, "My_Package", "1.0", "yank"), tokenAdmin, `{"reason":"broke the build"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("yank: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -78,19 +78,21 @@ func TestYank_RouteErrors(t *testing.T) {
 		name, path, token, body string
 		want                    int
 	}{
-		{"unknown release", releasePath(hostedID, "my-package", "9.9", "yank"), "cg_test", "", http.StatusNotFound},
-		{"unknown project", releasePath(hostedID, "nope", "1.0", "yank"), "cg_test", "", http.StatusNotFound},
-		{"removed release", releasePath(hostedID, "my-package", "1.0.0", "yank"), "cg_test", "", http.StatusNotFound},
-		{"removed release unyank", releasePath(hostedID, "my-package", "1.0.0", "unyank"), "cg_test", "", http.StatusNotFound},
-		{"invalid version", releasePath(hostedID, "my-package", "not-a-version", "yank"), "cg_test", "", http.StatusNotFound},
-		{"unknown registry", releasePath("reg-nope", "my-package", "2.0.0", "yank"), "cg_test", "", http.StatusNotFound},
-		{"mirror", releasePath(mirrorID, "my-package", "2.0.0", "yank"), "cg_test", "", http.StatusConflict},
-		{"mirror unyank", releasePath(mirrorID, "my-package", "2.0.0", "unyank"), "cg_test", "", http.StatusConflict},
+		{"unknown release", releasePath(hostedID, "my-package", "9.9", "yank"), tokenAdmin, "", http.StatusNotFound},
+		{"unknown project", releasePath(hostedID, "nope", "1.0", "yank"), tokenAdmin, "", http.StatusNotFound},
+		{"removed release", releasePath(hostedID, "my-package", "1.0.0", "yank"), tokenAdmin, "", http.StatusNotFound},
+		{"removed release unyank", releasePath(hostedID, "my-package", "1.0.0", "unyank"), tokenAdmin, "", http.StatusNotFound},
+		{"invalid version", releasePath(hostedID, "my-package", "not-a-version", "yank"), tokenAdmin, "", http.StatusNotFound},
+		{"unknown registry", releasePath("reg-nope", "my-package", "2.0.0", "yank"), tokenAdmin, "", http.StatusNotFound},
+		{"mirror", releasePath(mirrorID, "my-package", "2.0.0", "yank"), tokenAdmin, "", http.StatusConflict},
+		{"mirror unyank", releasePath(mirrorID, "my-package", "2.0.0", "unyank"), tokenAdmin, "", http.StatusConflict},
 		{"read-only token", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenReader, "", http.StatusForbidden},
 		{"read-only token unyank", releasePath(hostedID, "my-package", "2.0.0", "unyank"), tokenReader, "", http.StatusForbidden},
-		{"another tenant's token", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenOther, "", http.StatusForbidden},
-		{"reason too long", releasePath(hostedID, "my-package", "2.0.0", "yank"), "cg_test", long, http.StatusUnprocessableEntity},
-		{"malformed body", releasePath(hostedID, "my-package", "2.0.0", "yank"), "cg_test", "{", http.StatusBadRequest},
+		{"another tenant's token", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenOtherAdmin, "", http.StatusForbidden},
+		{"publish-only token", releasePath(hostedID, "my-package", "2.0.0", "yank"), "cg_test", "", http.StatusForbidden},
+		{"publish-only token unyank", releasePath(hostedID, "my-package", "2.0.0", "unyank"), "cg_test", "", http.StatusForbidden},
+		{"reason too long", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenAdmin, long, http.StatusUnprocessableEntity},
+		{"malformed body", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenAdmin, "{", http.StatusBadRequest},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,11 +117,11 @@ func TestYank_TenantIsolation(t *testing.T) {
 
 	// The other tenant's admin path names its own tenant and registry; t1's
 	// registry id under t2's tenant is not found.
-	req := adminPost(router, "/api/v1/tenants/t2/registries/"+hostedID+"/pypi-packages/my-package/1.0.0/yank", tokenOther, "")
+	req := adminPost(router, "/api/v1/tenants/t2/registries/"+hostedID+"/pypi-packages/my-package/1.0.0/yank", tokenOtherAdmin, "")
 	if req.Code != http.StatusNotFound {
 		t.Fatalf("t1's registry under t2: status = %d, want 404", req.Code)
 	}
-	rec := adminPost(router, "/api/v1/tenants/t2/registries/"+t2.ID+"/pypi-packages/my-package/1.0.0/yank", tokenOther, "")
+	rec := adminPost(router, "/api/v1/tenants/t2/registries/"+t2.ID+"/pypi-packages/my-package/1.0.0/yank", tokenOtherAdmin, "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("t2's own registry has no such release: status = %d, want 404", rec.Code)
 	}

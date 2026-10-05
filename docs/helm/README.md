@@ -155,7 +155,8 @@ leaves a registry, and it is a soft delete:
   provenance makes two). A removed version answers `404` at once on
   `index.yaml`, on the chart and provenance downloads and on every `helm pull
   oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
-  removes the version, because there is nothing else to unlist it with.
+  removes the version, because there is nothing else to unlist it with. All
+  three need `helm:delete`, which `helm:publish` does not imply.
 - A removal writes a **version tombstone** on the chart name and the canonical
   version. The version cannot be published again, under any repository, until an
   administrator **restores** it
@@ -352,7 +353,7 @@ helm install web upstream/web
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an
   attestation lands as an ordinary extra manifest, unexamined.
 - **No per-repository RBAC.** Reading and pushing are tenant-wide permissions
-  (`helm:pull`, `helm:publish`), not scoped to a repository or chart name.
+  (`helm:pull`, `helm:publish`, `helm:delete`), not scoped to a repository or chart name.
 - **The OCI view needs a registry base domain.** Without one only
   path-addressed (classic) registries can be created.
 - The real-client matrix (`make test-clients-helm`) runs Helm 4.3.0 and Helm 3.17.3

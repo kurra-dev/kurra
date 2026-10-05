@@ -64,7 +64,7 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	write := api.RequireAdminPermission(rbac.PermissionApkPublish)
 	g.POST("/apk-packages", write, h.uploadHandler(regs))
 	g.POST("/apk-packages/repositories/add", write, h.addToReposHandler(regs))
-	g.POST("/apk-packages/repositories/remove", write, h.removeFromReposHandler(regs))
+	g.POST("/apk-packages/repositories/remove", api.RequireAdminPermission(rbac.PermissionApkDelete), h.removeFromReposHandler(regs))
 	g.GET("/apk/repositories", write, h.repositoriesHandler(regs))
 	g.GET("/apk/repositories/:branch/:repo/:arch/packages", write, h.packagesHandler(regs))
 	g.GET("/apk/repositories/:branch/:repo/:arch/pending-index", write, h.pendingIndexHandler(regs))

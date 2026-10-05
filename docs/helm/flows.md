@@ -132,6 +132,7 @@ sequenceDiagram
     participant T as tombstones
 
     C->>K: DELETE /v2/charts/mychart/manifests/1.0.0 (or DELETE /helm/<slug>/api/charts/mychart/1.0.0, or admin remove)
+    K->>K: helm:delete
     K->>E: soft-remove the manifest (its tags go with it)
     K->>E: soft-remove every other manifest of the version
     K->>T: add "removed" (chart name, canonical version)

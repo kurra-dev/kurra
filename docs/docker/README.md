@@ -73,7 +73,7 @@ never reused: image references in manifests and lock files carry it.
   [auth.md](auth.md)). docker stores the credential per host and strips any
   path from a login address, which is why a registry needs a host of its own.
 - **Permissions**: `oci:pull` for reads of either kind of registry, `oci:publish`
-  for pushes. Both are checked per request against the registry the host
+  for pushes and `oci:delete` for deleting content. All are checked per request against the registry the host
   resolved to; a token of another tenant is refused on every route.
 - **Hosted-registry license**: publishing to a hosted registry (starting an
   upload, uploading, putting a manifest) needs the hosted-registry feature;
@@ -81,8 +81,8 @@ never reused: image references in manifests and lock files carry it.
   session never do, so an organization whose license lapses keeps serving and
   can still remove what it pushed.
 - **Deleting content**: `DELETE` of a manifest by digest or tag and of a blob
-  follows the Distribution spec (`202`), needs `oci:publish` and is per
-  repository. A digest removes the manifest (see
+  follows the Distribution spec (`202`), needs `oci:delete` (which
+  `oci:publish` does not imply) and is per repository. A digest removes the manifest (see
   [Removing and collecting hosted content](#removing-and-collecting-hosted-content)),
   a tag only the tag. A blob a manifest of the repository still names cannot
   be deleted (`409` `DENIED`), so an image that can be pulled never loses a

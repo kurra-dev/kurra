@@ -39,7 +39,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Admin->>CG: POST .../apt-packages/remove (name, version, arch)
-    CG->>CG: registries:admin, same tenant, registry is hosted apt
+    CG->>CG: apt:delete, same tenant, registry is hosted apt
     CG->>ST: RemovePackage
     Note over ST: one transaction: lock the package, lock the suites<br/>that list it, removed_at, removed tombstone,<br/>generation + 1 on those suites
     CG->>CG: audit hosted.delete, regenerate each suite

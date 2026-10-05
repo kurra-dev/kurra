@@ -13,12 +13,18 @@ var (
 		"go:pull", "cargo:pull", "rubygems:pull", "composer:pull", "terraform:pull",
 		"apt:pull", "rpm:pull", "apk:pull",
 	}
-	pinnedRegistryScoped = append([]string{
-		"oci:publish", "helm:publish", "npm:publish", "npm:delete", "maven:publish",
+	pinnedDelete = []string{
+		"oci:delete", "helm:delete", "npm:delete", "pypi:delete", "maven:delete",
+		"nuget:delete", "go:delete", "cargo:delete", "rubygems:delete",
+		"composer:delete", "terraform:delete", "apt:delete", "rpm:delete",
+		"apk:delete",
+	}
+	pinnedRegistryScoped = append(append([]string{
+		"oci:publish", "helm:publish", "npm:publish", "maven:publish",
 		"nuget:publish", "cargo:publish", "pypi:publish", "rubygems:publish",
 		"go:publish", "terraform:publish", "composer:publish", "rpm:publish",
 		"apt:publish", "apk:publish",
-	}, pinnedPull...)
+	}, pinnedPull...), pinnedDelete...)
 	pinnedOrgScoped = []string{
 		"org_tenants:read", "org_tenants:write", "org_settings:read", "org_settings:write",
 		"entitlements:read", "organizations:read", "organizations:write",
@@ -39,10 +45,10 @@ var (
 		"license_policy:write", "network_allowlist:read", "network_allowlist:write",
 		"workload_identity:read", "workload_identity:write", "roles:read", "roles:write",
 		"organizations:read", "organizations:write", "tenants:read", "tenants:write",
-		"registries:read", "registries:admin", "registries:hard_delete", "npm:delete",
+		"registries:read", "registries:admin", "registries:hard_delete",
 		"helm:publish", "go:publish", "terraform:publish", "composer:publish",
 		"rpm:publish", "apt:publish", "apk:publish",
-	}, pinnedPull...)
+	}, append(slices.Clone(pinnedPull), pinnedDelete...)...)
 )
 
 func sortedKeys(ps []Permission) []string {

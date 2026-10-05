@@ -394,7 +394,7 @@ the call is a `404` when the stored epoch is another one. Version and release
 are compared in their canonical form (`1.02` and `1.2` are one version, as
 `rpmvercmp` sees them).
 
-- `POST .../remove` (`registries:admin`) soft-removes the package.
+- `POST .../remove` (`rpm:delete`) soft-removes the package.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the package again and
   clears its removed tombstone. After the retention period, once the package is

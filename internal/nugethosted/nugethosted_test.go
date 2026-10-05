@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/hosted"
 )
 
 type serviceIndex struct {
@@ -239,6 +241,36 @@ func TestTenantAndRegistryIsolation(t *testing.T) {
 	})
 }
 
+// Unlist, relist and admin removal need nuget:delete, which nuget:publish does
+// not imply; a refused unlist is audited. Restore stays registries:admin.
+func TestRemovalNeedsNuGetDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+	path := hostedURL + "/v3/push/acme.widgets/1.0.0"
+
+	for _, method := range []string{http.MethodDelete, http.MethodPost} {
+		e.gov.reset()
+		rec := request(router, method, path, "cg_test", nil, nil)
+		requireStatus(t, rec, http.StatusForbidden)
+		if !strings.Contains(rec.Body.String(), "nuget:delete") {
+			t.Fatalf("%s body = %q", method, rec.Body.String())
+		}
+		if ev := e.gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:delete") {
+			t.Fatalf("refused %s event = %+v", method, ev)
+		}
+	}
+	requireStatus(t, request(router, http.MethodDelete, path, tokenDeleter, nil, nil), http.StatusNoContent)
+	requireStatus(t, request(router, http.MethodPost, path, tokenDeleter, nil, nil), http.StatusOK)
+
+	body := adminBody{"package": widgets, "version": "1.0.0"}
+	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, body)
+}
+
 // Writes need nuget:publish, and a mirror takes none.
 func TestPermissionsAndMirrorWrites(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
@@ -256,7 +288,7 @@ func TestPermissionsAndMirrorWrites(t *testing.T) {
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, newPush(t, mirrorURL, "cg_test", simple(t, "Acme.Other", "1.0.0")))
 		requireStatus(t, rec, http.StatusMethodNotAllowed)
-		requireStatus(t, request(router, http.MethodDelete, mirrorURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodDelete, mirrorURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusMethodNotAllowed)
 
 		// No credentials: a Basic challenge, as NuGet.Client expects.
 		rec = request(router, http.MethodGet, hostedURL+"/v3/index.json", "", nil, nil)
@@ -363,8 +395,8 @@ func TestLapsedLicense(t *testing.T) {
 		if !bytes.Equal(rec.Body.Bytes(), nupkg) {
 			t.Fatal("the package is not served in a lapse")
 		}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusOK)
 	})
 }
 
@@ -378,8 +410,8 @@ func TestUnlistAndRelist(t *testing.T) {
 		mustPush(t, router, simple(t, "Acme.Widgets", "2.0.0"))
 
 		// The client sends the version as the user typed it.
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/ACME.Widgets/1.0", "cg_test", nil, nil), http.StatusNoContent)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/ACME.Widgets/1.0", tokenAdmin, nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusNoContent)
 
 		if got := versionsOf(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json")); len(got) != 2 {
 			t.Fatalf("an unlisted version left the flat container: %v", got)
@@ -392,13 +424,13 @@ func TestUnlistAndRelist(t *testing.T) {
 		// Pushing it again is still a duplicate.
 		requireStatus(t, push(router, hostedURL, nupkg, t), http.StatusConflict)
 
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/9.9.9", "cg_test", nil, nil), http.StatusNotFound)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/nope/1.0.0", "cg_test", nil, nil), http.StatusNotFound)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/not-a-version", "cg_test", nil, nil), http.StatusNotFound)
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/9.9.9", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/9.9.9", tokenAdmin, nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/nope/1.0.0", tokenAdmin, nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/not-a-version", tokenAdmin, nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/9.9.9", tokenAdmin, nil, nil), http.StatusNotFound)
 
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusOK)
 		// Relisting a listed version succeeds.
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusOK)
 	})
 }

@@ -25,7 +25,7 @@ envelope of `contributing/api.md`.
 |---|---|---|---|
 | `GET` | `/registries/{id}/helm-charts` | `helm:pull` | `{"data": [{name, version, repository, chart_digest, size_bytes, has_provenance, pushed_at}]}`: the live versions, the ones the index lists. |
 | `POST` | `/registries/{id}/helm-charts` | `helm:publish` | Multipart, `chart` (the `.tgz`) and optional `prov`. Needs the hosted-registry license and, in strict mode, a reservation. `201` with `{name, version, repository, chart_digest, size_bytes, has_provenance}`. `409` for a version that exists with other content, a removed version, a provenance file that would be dropped, or a chart name bound to another repository; `422` for something that is not a chart, a chart name that is not a valid OCI repository name, or a version that is not semantic; `413` past the size limit (`KURRA_HELM_MAX_CHART_BYTES`, 100 MiB). |
-| `POST` | `/registries/{id}/helm-charts/remove` | `registries:admin` | `{"name","version","reason"}`. Soft-removes every manifest of the version and tombstones it. `404` if the registry never held it or it is removed already. No license check. |
+| `POST` | `/registries/{id}/helm-charts/remove` | `helm:delete` | `{"name","version","reason"}`. Soft-removes every manifest of the version and tombstones it. `404` if the registry never held it or it is removed already. No license check. |
 | `POST` | `/registries/{id}/helm-charts/restore` | `registries:admin` | `{"name","version"}`. Within `retention_days`; `409` for a live, purged or expired version. Clears the tombstone. No license check. |
 | `POST` | `/registries/{id}/helm-charts/purge` | `registries:hard_delete` | `{"name","version"}`. Irreversible; the version must be removed first (`409` if live). The tombstone becomes permanent. Allowed on a removed registry. |
 
@@ -39,8 +39,8 @@ differences:
 |---|---|---|
 | `GET`/`HEAD` | `/v2/...` | Need `helm:pull`, not `oci:pull`. The version probe (`/v2/`) and `/v2/token` need only a valid token. |
 | `POST`/`PUT`/`PATCH` | uploads, `PUT /v2/{repo}/manifests/{ref}` | Need `helm:publish` and the hosted-registry license. In strict mode the chart name (the last component of `{repo}`) must be reserved. A manifest push runs Helm's rules ([README.md](README.md)): `400 MANIFEST_INVALID` or `TAG_INVALID` for a malformed chart, `409 DENIED` for a version that changed, was removed, is bound to another repository or would drop provenance. |
-| `DELETE` | `/v2/{repo}/manifests/{tag or digest}` | Needs `helm:publish`, no license. Removes the chart version (every manifest it was pushed as) and tombstones it; deleting a tag does the same. |
-| `DELETE` | `/v2/{repo}/blobs/{digest}` | Unlinks the blob from the repository; `409` while a manifest names it. |
+| `DELETE` | `/v2/{repo}/manifests/{tag or digest}` | Needs `helm:delete`, no license. Removes the chart version (every manifest it was pushed as) and tombstones it; deleting a tag does the same. |
+| `DELETE` | `/v2/{repo}/blobs/{digest}` | Unlinks the blob from the repository; `409` while a manifest names it. Needs `helm:delete`. |
 
 A **mirror** answers the read routes only (`405 UNSUPPORTED` for writes), with
 `helm:pull`. A chart whose name a reservation of the organization's hosted
@@ -63,7 +63,7 @@ ChartMuseum routes with `405`.
 | `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{name}-{version}.tgz` | `helm:pull` | The chart archive, streamed, with the sha256 as its `ETag` (a matching `If-None-Match` answers `304`). `404` for a version that is removed or never published, or for a file name that is not `<name>-<version>.tgz` of the chart in the directory. |
 | `GET`/`HEAD` | `/helm/{slug}/charts/{name}/{name}-{version}.tgz.prov` | `helm:pull` | The provenance file, `404` if the version has none. |
 | `POST` | `/helm/{slug}/api/charts` | `helm:publish` | ChartMuseum upload: multipart `chart` and optional `prov`. `201 {"saved": true}`; refusals as for the admin upload, with `{"error": ...}` bodies. |
-| `DELETE` | `/helm/{slug}/api/charts/{name}/{version}` | `helm:publish` | ChartMuseum removal, `200 {"deleted": true}`; `404` if there is no live version. No license check. |
+| `DELETE` | `/helm/{slug}/api/charts/{name}/{version}` | `helm:delete` | ChartMuseum removal, `200 {"deleted": true}`; `404` if there is no live version. No license check. |
 
 On a **classic mirror** the same routes answer from the upstream:
 

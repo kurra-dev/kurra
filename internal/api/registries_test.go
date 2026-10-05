@@ -399,11 +399,14 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
 
-	// Custom roles that split registries:admin from registries:hard_delete.
+	// Custom roles that split registries:admin from registries:hard_delete,
+	// and npm:publish from npm:delete.
 	rbacStore := rbactest.NewStore()
 	for token, perms := range map[string][]string{
 		"tok-admin-no-purge": {"registries:admin", "registries:read"},
 		"tok-purge-only":     {"registries:hard_delete", "registries:read"},
+		"tok-npm-publish":    {"npm:publish", "npm:pull", "registries:read"},
+		"tok-npm-delete":     {"npm:delete", "registries:read"},
 	} {
 		role, err := rbacStore.CreateRole(t.Context(), "t1", token, "", perms)
 		if err != nil {

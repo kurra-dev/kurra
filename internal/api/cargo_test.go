@@ -264,6 +264,7 @@ func TestCargo_UnknownRegistryIs404InCargoErrorShape(t *testing.T) {
 
 // Without a hosted implementation wired, a hosted registry reads as 404 and
 // takes no writes; a mirror takes none either. Nothing reaches the upstream.
+// The member token lacks cargo:delete, so a yank is a 403 before the 405.
 func TestCargo_NoHostedHandler(t *testing.T) {
 	env := newCargoRouterEnv(t)
 	for _, tc := range []struct {
@@ -273,9 +274,9 @@ func TestCargo_NoHostedHandler(t *testing.T) {
 		{http.MethodGet, "/cargo/hosted/config.json", http.StatusNotFound},
 		{http.MethodGet, "/cargo/hosted/3/f/foo", http.StatusNotFound},
 		{http.MethodPut, "/cargo/hosted/api/v1/crates/new", http.StatusMethodNotAllowed},
-		{http.MethodDelete, "/cargo/hosted/api/v1/crates/foo/1.0.0/yank", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/cargo/hosted/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
 		{http.MethodPut, "/cargo/crates/api/v1/crates/new", http.StatusMethodNotAllowed},
-		{http.MethodDelete, "/cargo/crates/api/v1/crates/foo/1.0.0/yank", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/cargo/crates/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
 	} {
 		rec := env.do(tc.method, tc.path)
 		if rec.Code != tc.want || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {

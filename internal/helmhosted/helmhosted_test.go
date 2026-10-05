@@ -343,8 +343,15 @@ func TestDeletingATagRemovesTheChartVersionForGood(t *testing.T) {
 		t.Fatalf("push with provenance = %d %s", rec.Code, rec.Body)
 	}
 
-	// Helm has no protocol yank: deleting the tag removes the version.
-	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusAccepted {
+	// Helm has no protocol yank: deleting the tag removes the version. It
+	// needs helm:delete, which a member that may push lacks.
+	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
+		t.Fatalf("delete as a member = %d %s", rec.Code, rec.Body)
+	}
+	if n := s.audit.count(audit.ActionHostedRefused); n != 1 {
+		t.Fatalf("audit actions = %v, want the refused delete", s.audit.actions())
+	}
+	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "helmdelete", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
 	// It answers 404 at once on the index, the download, the provenance and
@@ -407,10 +414,16 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	path := "/registries/" + s.regA.ID + "/helm-charts"
 	body := map[string]any{"name": "mychart", "version": "1.0.0"}
 
-	// Removing, restoring and purging need their permissions; a member has none.
+	// Removing, restoring and purging need their permissions; a member has
+	// none, and helm:delete removes but does not restore or purge.
 	for _, op := range []string{"remove", "restore", "purge"} {
 		if rec := s.api(http.MethodPost, path+"/"+op, "member", body); rec.Code != http.StatusForbidden {
 			t.Fatalf("%s as a member = %d", op, rec.Code)
+		}
+	}
+	for _, op := range []string{"restore", "purge"} {
+		if rec := s.api(http.MethodPost, path+"/"+op, "helmdelete", body); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s with helm:delete = %d", op, rec.Code)
 		}
 	}
 	// A live version cannot be purged, or restored.
@@ -527,11 +540,20 @@ func TestChartMuseumUploadAndDelete(t *testing.T) {
 		t.Fatalf("upload of a chart whose version is not semver = %d %s", rec.Code, rec.Body)
 	}
 
-	// DELETE removes the version as an administrator's removal does.
-	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"deleted":true`) {
+	// DELETE removes the version as an administrator's removal does. It needs
+	// helm:delete, which a member that may upload lacks; the refusal is
+	// audited.
+	refused := s.audit.count(audit.ActionHostedRefused)
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
+		t.Fatalf("delete as a member = %d %s", rec.Code, rec.Body)
+	}
+	if n := s.audit.count(audit.ActionHostedRefused); n != refused+1 {
+		t.Fatalf("audit actions = %v, want the refused delete", s.audit.actions())
+	}
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "helmdelete", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"deleted":true`) {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusNotFound {
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "admin", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("second delete = %d", rec.Code)
 	}
 	if rec := s.chartMuseumUpload(s.regA, "member", c.archive, signed.prov); rec.Code != http.StatusConflict {
@@ -709,7 +731,7 @@ func TestLapsedLicenseKeepsReadsAndRemovalsAndRefusesPublishing(t *testing.T) {
 	if got, _ := s.indexVersions(s.regA, "member"); len(got["mychart"]) != 1 {
 		t.Fatalf("index without a license = %v", got)
 	}
-	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusOK {
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "admin", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
 	}
 }
@@ -749,7 +771,7 @@ func TestStrictModeHoldsChartNamesToReservations(t *testing.T) {
 	}
 	wantOCIError(t, s.push(s.regA.Hostname, "member", "charts/other-web", newChart(t, "other-web", "1.0.0", "a"), created1), http.StatusForbidden, "DENIED", "strict mode")
 	// Reads and removals are never held to reservations.
-	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/acme-db/1.0.0", "member", nil); rec.Code != http.StatusOK {
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/acme-db/1.0.0", "admin", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
 	// The same prefix cannot be reserved by another registry of the organization.

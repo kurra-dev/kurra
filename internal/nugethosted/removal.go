@@ -48,14 +48,15 @@ type adminRequest struct {
 // registerRemovalRoutes registers the admin-API endpoints that remove, restore
 // and purge hosted NuGet content, next to the deprecation routes. None of them
 // checks the license: a lapsed organization can still remove, restore and
-// purge what it pushed. Removal and restore need registries:admin, purge
-// registries:hard_delete. The protocol's delete is an unlist and is not a
-// removal.
+// purge what it pushed. Removal needs nuget:delete, restore registries:admin,
+// purge registries:hard_delete. The protocol's delete is an unlist and is not
+// a removal.
 func (e *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionNuGetDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	packages.POST("/remove", remove, e.removeHandler(regs))
-	packages.POST("/restore", remove, e.restoreHandler(regs))
+	packages.POST("/restore", restore, e.restoreHandler(regs))
 	packages.POST("/purge", purge, e.purgeHandler(regs))
 }
 
@@ -137,7 +138,7 @@ func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context,
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove a NuGet package version from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+// @Description	Requires the `nuget:delete` permission on `tenant_id`. Soft-removes one version
 // @Description	(any spelling of it, listed or unlisted) or, when `version` is empty, every
 // @Description	published version of the package. The version leaves the flat container, registration
 // @Description	and search, and its .nupkg and .nuspec answer 404 at once; a removed version never

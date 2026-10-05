@@ -60,6 +60,22 @@ func TestRegistryLimitedToken_DropsTenantWidePermissions(t *testing.T) {
 	}
 }
 
+// A delete permission acts on one registry, so a registry-limited token keeps
+// it.
+func TestRegistryLimitedToken_KeepsDeletePermissions(t *testing.T) {
+	p := limitedTo([]string{"cargo:delete", "oci:delete", "registries:admin"}, "r1")
+	p.OwnerRoleID = string(tenancy.RoleAdmin)
+	resolvePrincipalPermissions(t.Context(), testPermissionResolver(), &p)
+	if len(p.Permissions) != 2 {
+		t.Fatalf("permissions = %v, want cargo:delete and oci:delete", p.Permissions)
+	}
+	for _, k := range []string{"cargo:delete", "oci:delete"} {
+		if _, ok := p.Permissions[k]; !ok {
+			t.Fatalf("permissions = %v, want %s", p.Permissions, k)
+		}
+	}
+}
+
 func TestEveryRegistryScopedPermissionExists(t *testing.T) {
 	all := keys()
 	for _, p := range rbac.AllPermissions() {
@@ -111,6 +127,7 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	for key, want := range map[string][2]any{
 		"npm:pull":          {"pull", "registry"},
 		"npm:delete":        {"delete", "registry"},
+		"oci:delete":        {"delete", "registry"},
 		"tokens:write":      {"write", "tenant"},
 		"registries:admin":  {"admin", "tenant"},
 		"sessions:revoke":   {"action", "tenant"},

@@ -21,7 +21,9 @@ machine kurra.example.com login any-user password <kurra-token>
 
 Uploading is an admin API call, not a GOPROXY route: it needs an admin-role
 token with the `go:publish` permission for the tenant, and the
-organization's license must include the hosted-registry feature.
+organization's license must include the hosted-registry feature. Removing a
+version (`go-modules/remove`) needs `go:delete`, which `go:publish` does not
+imply.
 
 ## Outbound credential
 

@@ -185,12 +185,11 @@ func (w *writeCall) fail(status int, outcome, message string) {
 	})
 }
 
-// requirePublishPermission answers 403 unless the token may publish: yank,
-// unyank and the owners calls change a registry's content like a publish does.
-func (w *writeCall) requirePublishPermission() bool {
-	if api.HasPermission(w.principal, rbac.PermissionCargoPublish) {
+// requirePermission answers 403, audited, unless the token holds perm.
+func (w *writeCall) requirePermission(perm rbac.Permission) bool {
+	if api.HasPermission(w.principal, perm) {
 		return true
 	}
-	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionCargoPublish)+" permission")
+	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(perm)+" permission")
 	return false
 }

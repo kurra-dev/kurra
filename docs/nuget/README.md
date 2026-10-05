@@ -206,8 +206,8 @@ clients:
   lock files keep working, but it leaves search and is marked unlisted in
   registration. The id and version are matched as NuGet matches them, whatever
   spelling the client sends. `POST` to the same path lists it again (200, also
-  when it is already listed). Both need `nuget:publish`, are not gated by the
-  license and are audited as `hosted.unlist` and `hosted.relist` with whether
+  when it is already listed). Both need `nuget:delete`, which `nuget:publish`
+  does not imply, are not gated by the license and are audited as `hosted.unlist` and `hosted.relist` with whether
   they changed anything; an unlist of a version that is already unlisted is 204
   and changes nothing. Unlisting is a flag, not a removal: it is reversible,
   nothing is deleted, tombstoned or purged, and republishing the version is
@@ -302,7 +302,7 @@ through three admin routes under
 JSON body naming the package (any case) and, optionally, a version in any
 spelling (`1.0`, `1.0.0` and `1.0.0+build` are one version):
 
-- `POST .../remove` (`registries:admin`) removes one version, listed or not, or
+- `POST .../remove` (`nuget:delete`) removes one version, listed or not, or
   every published version of the package when no version is given.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and

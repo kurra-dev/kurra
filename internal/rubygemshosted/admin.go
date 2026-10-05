@@ -49,15 +49,16 @@ type AdminResult struct {
 // gem. `gem yank` removes a version as these routes do, but only these routes
 // can restore or purge it, and remove a whole gem at once. None of them checks
 // the license: a lapsed organization can still remove, restore and purge what
-// it pushed. Removal and restore need registries:admin, purge
+// it pushed. Removal needs rubygems:delete, restore registries:admin, purge
 // registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	gems := admin.Group("/tenants/:tenant_id/registries/:registry_id/rubygems-gems")
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionRubyGemsDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	gems.DELETE("/:name", remove, e.removeGemHandler(regs))
 	gems.DELETE("/:name/:version", remove, e.removeVersionHandler(regs))
-	gems.POST("/:name/:version/restore", remove, e.restoreVersionHandler(regs))
+	gems.POST("/:name/:version/restore", restore, e.restoreVersionHandler(regs))
 	gems.POST("/:name/:version/purge", purge, e.purgeVersionHandler(regs))
 	gems.POST("/:name/purge", purge, e.purgeGemHandler(regs))
 }
@@ -134,7 +135,7 @@ func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context,
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove a version of a hosted RubyGems gem
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version
+// @Description	Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes the version
 // @Description	(any spelling of it) as `gem yank` does: it leaves the info document, is marked
 // @Description	with a "-" in `versions`, and its `.gem` answers 404 at once and never reaches a
 // @Description	mirror. A permanent tombstone stops the same name, version and platform being
@@ -177,7 +178,7 @@ func (e *Handler) removeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove every version of a hosted RubyGems gem
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes every
+// @Description	Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes every
 // @Description	published version of the gem, on every platform, as removing each one would. The gem
 // @Description	keeps its name in the registry, so new versions can be pushed at once; the removed
 // @Description	versions can never be pushed again. Not gated on the hosted-registry license.

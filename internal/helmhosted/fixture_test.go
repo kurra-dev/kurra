@@ -274,6 +274,8 @@ func newStack(t *testing.T) *stack {
 		"ocipush":   withRole(custom("oci-push", rbac.PermissionOCIPublish, rbac.PermissionHelmPull), "user-6"),
 		"helmpush":  withRole(custom("helm-push", rbac.PermissionHelmPublish), "user-7"),
 		"hardlimit": withRole(custom("helm-all", rbac.PermissionHelmPull, rbac.PermissionHelmPublish), "user-8"),
+		// A token that may delete charts but not publish them or restore them.
+		"helmdelete": withRole(custom("helm-delete", rbac.PermissionHelmPull, rbac.PermissionHelmDelete), "user-10"),
 	}
 
 	s.reservations = reservationspg.New(database)

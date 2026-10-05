@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 )
 
@@ -20,7 +21,7 @@ import (
 // @Summary		gem yank
 // @Description	Removes a version, as yank does on rubygems.org: it leaves the info document,
 // @Description	is marked with a "-" in versions and its .gem answers 404 at once. There is no
-// @Description	unyank, and the version can never be pushed again. Needs the rubygems:publish
+// @Description	unyank, and the version can never be pushed again. Needs the rubygems:delete
 // @Description	permission and is not gated by the license. Parameters come from the query or a
 // @Description	form body; a second yank of the version answers 422.
 // @Description	https://guides.rubygems.org/rubygems-org-api/
@@ -32,7 +33,7 @@ import (
 // @Param			platform	formData	string	false	"Platform, ruby when omitted"
 // @Success		200			{string}	string	"Successfully yanked gem"
 // @Failure		400			{string}	string	"gem_name and version are required"
-// @Failure		403			{string}	string	"missing the rubygems:publish permission"
+// @Failure		403			{string}	string	"missing the rubygems:delete permission"
 // @Failure		404			{string}	string	"unknown registry, gem or version"
 // @Failure		405			{string}	string	"the registry is a mirror"
 // @Failure		422			{string}	string	"the version was removed already"
@@ -42,7 +43,7 @@ func (e *Handler) HandleYank(c *gin.Context) {
 	// left unread. A refusal names only what the query carries.
 	query := c.Request.URL.Query()
 	w := e.newWrite(c, opYank, query.Get("gem_name"), query.Get("version"))
-	if !w.requirePublishPermission() {
+	if !w.requirePermission(rbac.PermissionRubyGemsDelete) {
 		return
 	}
 	params := requestParams(c)
@@ -112,7 +113,7 @@ const ownersMessage = "gem owners are managed in kurra's roles and permissions, 
 // @Router			/rubygems/{slug}/api/v1/gems/{name}/owners [post]
 func (e *Handler) HandleOwnersMutate(c *gin.Context, name string) {
 	w := e.newWrite(c, opOwners, name, "")
-	if !w.requirePublishPermission() {
+	if !w.requirePermission(rbac.PermissionRubyGemsPublish) {
 		return
 	}
 	w.fail(http.StatusNotImplemented, hosted.OutcomeUnsupported, ownersMessage)
@@ -134,7 +135,7 @@ func (e *Handler) HandleOwnersMutate(c *gin.Context, name string) {
 // @Router			/rubygems/{slug}/api/v1/api_key [post]
 func (e *Handler) HandleAPIKey(c *gin.Context) {
 	w := e.newWrite(c, opAPIKey, "", "")
-	if !w.requirePublishPermission() {
+	if !w.requirePermission(rbac.PermissionRubyGemsPublish) {
 		return
 	}
 	w.fail(http.StatusNotImplemented, hosted.OutcomeUnsupported, "RubyGems API keys are kurra tokens: create one in the kurra console and set it as the key in ~/.gem/credentials or GEM_HOST_API_KEY")

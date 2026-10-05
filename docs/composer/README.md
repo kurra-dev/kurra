@@ -279,7 +279,7 @@ through three admin routes under
 JSON body naming the package (`vendor/name`) and, optionally, a version in any
 spelling (`1.0.0`, `v1.0.0` and `1.0.0.0` are one release):
 
-- `POST .../remove` (`registries:admin`) removes one version, or every published
+- `POST .../remove` (`composer:delete`) removes one version, or every published
   version of the package when no version is given.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and
