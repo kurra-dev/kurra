@@ -181,6 +181,7 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 			return
 		}
 		if !mayUseRegistry(principal, reg.ID) {
+			recordRegistryDenied(c, reg.ID)
 			writeError(c, http.StatusForbidden, CodeForbidden, registryScopeDenied)
 			return
 		}

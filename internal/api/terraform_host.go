@@ -39,7 +39,7 @@ func terraformError(c *gin.Context, status int, message string) {
 func NewTerraformHostHandler(deps Deps) http.Handler {
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithAuditLogger(deps.Audit))
 	engine.Use(terraformHostRegistry)
 
 	engine.GET(terraformDiscoveryPath, terraformDiscoveryHandler(deps))

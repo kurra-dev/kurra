@@ -39,7 +39,7 @@ const ociTokenPath = "/v2/token"
 // cache of its upstream and refuses every write.
 func NewOCIHostHandler(deps Deps) http.Handler {
 	engine := gin.New()
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithAuditLogger(deps.Audit))
 	engine.Use(ociHostRegistry)
 	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), ociSameTenant, ociRegistryAccess, ociReadPermission,
 		TenantRateLimit(deps), ociByKind(deps))
