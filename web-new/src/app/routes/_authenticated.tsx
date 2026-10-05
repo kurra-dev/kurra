@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { AuthProvider } from "../lib/auth";
+import { NotFoundRoute } from "../screens/error-pages";
 import { ensureMe, leaveToSignIn } from "../lib/guards";
 import { AppLayout } from "../layout/app-layout";
 
@@ -17,6 +18,8 @@ export const Route = createFileRoute("/_authenticated")({
     return { me };
   },
   component: AuthenticatedLayout,
+  // A not found thrown by a page draws in the frame's content area.
+  notFoundComponent: NotFoundRoute,
 });
 
 function AuthenticatedLayout() {

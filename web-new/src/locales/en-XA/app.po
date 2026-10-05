@@ -2184,24 +2184,6 @@ msgstr ""
 msgid "app-lib-rest.cvss-value-none"
 msgstr ""
 
-#. Explains the page not found heading. It is shown above a link to the Search page.
-#. js-lingui-explicit-id
-#: src/app/app-shell-chrome.messages.ts
-msgid "app-shell-chrome.not-found-body"
-msgstr ""
-
-#. Link on the page not found screen. It opens the Search page, the start page of the console. Search is a page name.
-#. js-lingui-explicit-id
-#: src/app/app-shell-chrome.messages.ts
-msgid "app-shell-chrome.not-found-link"
-msgstr ""
-
-#. Heading of the page shown when the address matches no page of the console.
-#. js-lingui-explicit-id
-#: src/app/app-shell-chrome.messages.ts
-msgid "app-shell-chrome.not-found-title"
-msgstr ""
-
 #. Button that opens the dialog to add an upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -3154,6 +3136,168 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verifying"
+msgstr ""
+
+#. Explains the no access heading when the page is not named. An administrator is a person in the organization who manages access.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.forbidden-body"
+msgstr ""
+
+#. Explains the no access heading when the page is known. The placeholder is the name of a page or area, such as Governance. An administrator is a person in the organization who manages access.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.forbidden-body-area"
+msgstr ""
+
+#. Browser tab title of the page shown when a signed in person may not use a page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.forbidden-document-title"
+msgstr ""
+
+#. Names the permission the person is missing, to pass on to an administrator. The placeholder is a permission name such as governance:read and is not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.forbidden-permission"
+msgstr ""
+
+#. Heading of the page shown when a signed in person may not use the page they opened.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.forbidden-title"
+msgstr ""
+
+#. Button on an error page. It returns to the page the person came from.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.go-back"
+msgstr ""
+
+#. Button on an error page. It opens the Search page, the start page of the console. Search is a page name.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.go-to-search"
+msgstr ""
+
+#. Explains the page not found heading.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.not-found-body"
+msgstr ""
+
+#. Browser tab title of the page shown when the address matches no page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.not-found-document-title"
+msgstr ""
+
+#. Heading of the page shown when the address matches no page of the console.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.not-found-title"
+msgstr ""
+
+#. The product name, shown beside the logo mark on pages that have no menu. It stays lowercase and is not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.product-name"
+msgstr ""
+
+#. Label of a short code that identifies an unexpected error, shown next to a copy button.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.reference-label"
+msgstr ""
+
+#. Noun for the copy button of the error reference. The button reads Copy reference.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.reference-noun"
+msgstr ""
+
+#. Button on the unexpected error page. It loads the current page again.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.reload-page"
+msgstr ""
+
+#. Explains the unexpected error heading. The reference is a short code shown below this text.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.server-error-body"
+msgstr ""
+
+#. Browser tab title of the page shown after an unexpected error. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.server-error-document-title"
+msgstr ""
+
+#. Heading of the page shown after an unexpected error.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.server-error-title"
+msgstr ""
+
+#. Button on the signed out page. It opens the sign in page and returns here afterwards.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.sign-in"
+msgstr ""
+
+#. Small label above the page heading that shows the HTTP status code. The placeholder is a number such as 404.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.status-caption"
+msgstr ""
+
+#. Button on the server unavailable page. It asks the server again.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.try-again"
+msgstr ""
+
+#. Explains the signed out heading.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unauthorized-body"
+msgstr ""
+
+#. Browser tab title of the page shown when the session has ended. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unauthorized-document-title"
+msgstr ""
+
+#. Heading of the page shown when the person has no session or it has ended.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unauthorized-title"
+msgstr ""
+
+#. Explains the can't reach the server heading.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unavailable-body"
+msgstr ""
+
+#. Browser tab title of the page shown when the server cannot be reached. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unavailable-document-title"
+msgstr ""
+
+#. Reassures the person that work already saved on the server is safe while the server is unreachable.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unavailable-note"
+msgstr ""
+
+#. Heading of the page shown when the server is down, restarting or not answering. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.unavailable-title"
 msgstr ""
 
 #. Shown in the version column when the decision covers every version of the package.

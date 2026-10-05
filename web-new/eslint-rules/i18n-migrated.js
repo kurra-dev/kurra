@@ -11,7 +11,7 @@ export const i18nMigrated = [
   "src/components/keyboard-shortcut-sheet/**/*.{ts,tsx}",
   "src/app/layout/**/*.{ts,tsx}",
   "src/app/routes/**/*.{ts,tsx}",
-  "src/app/screens/not-found.tsx",
+  "src/app/screens/error-pages/**/*.{ts,tsx}",
   "src/app/main.tsx",
   "src/app/providers.tsx",
   "src/app/lib/auth.tsx",

@@ -2,7 +2,7 @@
 // shapes match web/src/lib/api.ts.
 import { useQueries, useQuery } from "@tanstack/react-query";
 
-import { request, unwrap } from "../api";
+import { isOutage, request, unwrap } from "../api";
 import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
@@ -98,11 +98,17 @@ const MINUTE = 60 * 1000;
 const COUNT_STALE = 5 * MINUTE;
 
 /** Every organization the caller belongs to. */
+// The frame shows the unavailable page when these two fail because the backend is down, so one retry is enough
+// there; any other failure keeps the default.
+const shellRetry = (count: number, error: unknown) =>
+  count < (isOutage(error) ? 1 : 3);
+
 export function useMyOrganizations() {
   return useQuery({
     queryKey: shellKeys.organizations,
     queryFn: shellApi.organizations,
     staleTime: 5 * MINUTE,
+    retry: shellRetry,
   });
 }
 
@@ -112,6 +118,7 @@ export function useMyTenantsInOrg(orgId: string) {
     queryKey: shellKeys.myTenants(orgId),
     queryFn: () => shellApi.myTenants(orgId),
     staleTime: 5 * MINUTE,
+    retry: shellRetry,
   });
 }
 
