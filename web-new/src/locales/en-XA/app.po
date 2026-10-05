@@ -271,6 +271,186 @@ msgstr ""
 msgid "account.expires-soon"
 msgstr ""
 
+#. Button that accepts one invitation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accept"
+msgstr ""
+
+#. Notification when accepting an invitation fails. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accept-failed"
+msgstr ""
+
+#. Reason shown when accepting an invitation that no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accept-gone"
+msgstr ""
+
+#. Accessible name of the Accept button on one row. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accept-name"
+msgstr ""
+
+#. Explains the joined notice. The first placeholder is the organization name, the second the role (a named set of permissions).
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accepted-body"
+msgstr ""
+
+#. Heading of the notice shown after accepting an invitation. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-accepted-title"
+msgstr ""
+
+#. Column heading for the buttons on each invitation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-col-actions"
+msgstr ""
+
+#. Column heading for when an invitation stops working.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-col-expires"
+msgstr ""
+
+#. Column heading for who sent an invitation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-col-invited-by"
+msgstr ""
+
+#. Column heading for the role (a named set of permissions) an invitation grants.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-col-role"
+msgstr ""
+
+#. Column heading for the tenant an invitation is for.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-col-tenant"
+msgstr ""
+
+#. Button that declines one invitation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline"
+msgstr ""
+
+#. Confirm button of the decline confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-confirm"
+msgstr ""
+
+#. Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-effect"
+msgstr ""
+
+#. Error inside the decline confirmation. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-failed"
+msgstr ""
+
+#. Accessible name of the Decline button on one row. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-name"
+msgstr ""
+
+#. Label of the chip in the decline confirmation. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-scope"
+msgstr ""
+
+#. Title of the confirmation for declining an invitation.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-decline-title"
+msgstr ""
+
+#. Notification after an invitation is declined. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-declined"
+msgstr ""
+
+#. Subtitle of the Invitations section of the Account page. A tenant is a team or business unit inside an organization. A role is a named set of permissions.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-description"
+msgstr ""
+
+#. Explains the empty Invitations section. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-empty-description"
+msgstr ""
+
+#. Heading shown when nobody has invited you to join anything.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-empty-title"
+msgstr ""
+
+#. Start of the error shown when the invitation list fails to load. A sentence that says why and what to do follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-error-title"
+msgstr ""
+
+#. Shown in the Invited by column when the sender's email address is not known.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-invited-by-unknown"
+msgstr ""
+
+#. Reason shown when accepting an invitation fails because the organization reached its member limit.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-seat-limit"
+msgstr ""
+
+#. Button that closes the joined notice and keeps the current tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-stay-here"
+msgstr ""
+
+#. Notification when moving into the newly joined tenant fails. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-switch-failed"
+msgstr ""
+
+#. Button that moves this browser session into the tenant that was just joined. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-switch-to"
+msgstr ""
+
+#. Accessible name of the table that lists pending invitations.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-table-label"
+msgstr ""
+
+#. Names an invitation's target. The first placeholder is a tenant (a team or business unit), the second its organization.
+#. js-lingui-explicit-id
+#: src/app/screens/account/invitations.messages.ts
+msgid "account.invitations-tenant-in-organization"
+msgstr ""
+
 #. Announced to screen readers after the language changes, in the new language. The placeholder is the new language's name in itself, such as English or Deutsch.
 #. js-lingui-explicit-id
 #: src/app/screens/account/language-announcement.ts
@@ -551,6 +731,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.section-appearance"
+msgstr ""
+
+#. Heading of the section that lists invitations to join other organizations or tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.section-invitations"
 msgstr ""
 
 #. Heading of the section that shows who you are.
@@ -6288,6 +6474,12 @@ msgstr ""
 msgid "navigation.account-item"
 msgstr ""
 
+#. Item in the account menu that opens the Account page, while invitations to join other organizations are waiting. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/layout/layout.messages.ts
+msgid "navigation.account-item-with-invites"
+msgstr ""
+
 #. Link at the bottom of the menu that opens the reference documentation of the kurra API.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
@@ -6562,6 +6754,210 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.theme-to-light"
+msgstr ""
+
+#. Heading of the error shown when accepting the invitation fails.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.accept-failed-title"
+msgstr ""
+
+#. Button that accepts the invitation, signs the person in, and opens the console.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.accept-invite"
+msgstr ""
+
+#. Explains the create organization form when the person was invited elsewhere and chose to create their own instead.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-description-after-invite"
+msgstr ""
+
+#. Explains the create organization form for a person who already belongs to other organizations.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-description-another"
+msgstr ""
+
+#. Explains the create organization form. A tenant is a team or business unit inside an organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-description-first"
+msgstr ""
+
+#. Heading of the error shown when creating the organization fails.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-failed-title"
+msgstr ""
+
+#. Secondary button under the invitation that reveals the form for creating a new organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-instead"
+msgstr ""
+
+#. Button that creates the organization, signs the person in, and opens the console.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-submit"
+msgstr ""
+
+#. Heading of the form for creating another organization, for a person who already belongs to at least one.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-title-another"
+msgstr ""
+
+#. Heading of the form for creating the person's first organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.create-title-first"
+msgstr ""
+
+#. Browser tab title of the page shown after signing in with GitHub for the first time. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.document-title"
+msgstr ""
+
+#. Explains the expired sign-in heading. Nothing was changed means no organization or membership was created.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.expired-body"
+msgstr ""
+
+#. Heading shown when finishing the GitHub sign-in fails because the link was already used or ran out of time.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.expired-title"
+msgstr ""
+
+#. Explains the invalid sign-in link heading and what to do next. Each link works one time only.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invalid-body"
+msgstr ""
+
+#. Heading shown when the link from the GitHub sign-in is missing, invalid, or expired.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invalid-title"
+msgstr ""
+
+#. Label before the date and time when an invitation stops working.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-expires"
+msgstr ""
+
+#. Explains that the invitation can't be accepted and what to do next.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-gone-body"
+msgstr ""
+
+#. Heading of the notice shown when the invitation was withdrawn or has expired before it was accepted.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-gone-title"
+msgstr ""
+
+#. Says who invited the person, to which tenant (a team or business unit) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-sentence"
+msgstr ""
+
+#. Heading of the page when an administrator has invited the signing in person to a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-title"
+msgstr ""
+
+#. Stands for the person who sent an invitation when their email address is not known. It begins a sentence.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.inviter-fallback"
+msgstr ""
+
+#. Note under the create organization form. Access and Users are names of console sections.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.join-note"
+msgstr ""
+
+#. Accessible name of the loading indicator while kurra checks the link from the GitHub sign-in.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.loading"
+msgstr ""
+
+#. Label of the field for the new organization's name.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.org-name-label"
+msgstr ""
+
+#. Example organization name shown inside the empty field. Acme Corp is a made-up company.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.org-name-placeholder"
+msgstr ""
+
+#. Error under the organization name field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.org-name-required"
+msgstr ""
+
+#. Shown when accepting an invitation fails because the organization reached its plan limit on members.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.seat-limit"
+msgstr ""
+
+#. Button that returns to the sign-in page so the person can start the sign-in over.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.sign-in-again"
+msgstr ""
+
+#. Names the GitHub account that is signing in. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.signed-in-as"
+msgstr ""
+
+#. Help text under the first tenant name field. Organization is a section of the console.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.tenant-name-description"
+msgstr ""
+
+#. Label of the field for the name of the first tenant (a team or business unit) in the new organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.tenant-name-label"
+msgstr ""
+
+#. Error under the tenant name field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.tenant-name-required"
+msgstr ""
+
+#. Under the signed in name, says the sign-in used GitHub. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.via-github"
+msgstr ""
+
+#. Under the signed in name, says the sign-in used GitHub and that the account belongs to no kurra organization yet.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.via-github-no-organization"
 msgstr ""
 
 #. In a result row. The placeholder is a relative time such as 5 minutes ago.

@@ -66,7 +66,8 @@ export async function request<T>(
       res.status,
       err?.code ?? "unknown",
       err?.message ?? res.statusText,
-      err?.details,
+      // The OAuth onboarding routes name the field list `fields`, /api/v1 names it `details`.
+      err?.details ?? err?.fields,
     );
   }
 

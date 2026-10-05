@@ -1,11 +1,13 @@
 import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
+import { plural } from "@lingui/core/macro";
 
 export type LayoutMessages = {
   logoLabel: string;
   docsLabel: string;
   helpLabel: string;
   accountItem: string;
+  accountItemWithInvites: (count: number) => string;
   themeToLight: string;
   themeToDark: string;
   signOut: string;
@@ -43,6 +45,16 @@ export function useLayoutMessages(): LayoutMessages {
         comment:
           "Item in the account menu that opens the page with the person's own tokens, sessions and activity.",
       }),
+      accountItemWithInvites: (n: number) =>
+        t({
+          id: "navigation.account-item-with-invites",
+          message: plural(n, {
+            one: "Account, # invitation waiting",
+            other: "Account, # invitations waiting",
+          }),
+          comment:
+            "Item in the account menu that opens the Account page, while invitations to join other organizations are waiting. The number is how many.",
+        }),
       themeToLight: t({
         id: "navigation.theme-to-light",
         message: "Switch to light theme",

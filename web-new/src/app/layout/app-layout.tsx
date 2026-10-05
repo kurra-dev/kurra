@@ -33,6 +33,7 @@ import {
   useShellCounts,
 } from "../lib/queries/shell";
 import { APP_BASE } from "../lib/paths";
+import { useMyInvites } from "../lib/queries/invites";
 import { AppLink } from "./links";
 import { useNavigateToHref } from "./navigate";
 import {
@@ -135,6 +136,8 @@ function useMenuVisibility() {
 export function AppLayout({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   const queryClient = useQueryClient();
+  // A signal in the account menu only: a failed or empty list shows nothing.
+  const inviteCount = useMyInvites().data?.length ?? 0;
   const toast = useToast();
   const m = useLayoutMessages();
   const errorCopy = useApiErrorCopy();
@@ -256,7 +259,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
       items: [
         {
           id: "profile",
-          label: m.accountItem,
+          label:
+            inviteCount > 0
+              ? m.accountItemWithInvites(inviteCount)
+              : m.accountItem,
           icon: "settings",
           href: PROFILE_HREF,
         },
@@ -275,7 +281,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         },
       ],
     }),
-    [me, theme, toggleTheme, queryClient, m],
+    [me, theme, toggleTheme, queryClient, m, inviteCount],
   );
 
   return (

@@ -11,6 +11,7 @@ import {
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { useAccountMessages } from "./account.messages";
 import { Appearance } from "./appearance";
+import { InvitationsSection } from "./invitations";
 import { MyActivitySection } from "./my-activity";
 import { Profile } from "./profile";
 import { Section } from "./section";
@@ -29,6 +30,7 @@ export function Account() {
   const t = useAccountMessages();
   const SECTIONS = [
     { id: "profile", label: t.sectionProfile },
+    { id: "invitations", label: t.sectionInvitations },
     { id: "appearance", label: t.sectionAppearance },
     { id: "tokens", label: t.sectionTokens },
     { id: "sessions", label: t.sectionSessions },
@@ -64,6 +66,7 @@ export function Account() {
               SECTIONS[2],
               SECTIONS[3],
               SECTIONS[4],
+              SECTIONS[5],
             ]}
           />
         </div>
@@ -71,6 +74,7 @@ export function Account() {
           <Section id="profile" title={t.sectionProfile}>
             <Profile />
           </Section>
+          <InvitationsSection zone={iana} />
           <Section id="appearance" title={t.sectionAppearance}>
             <Appearance zone={zone} onZoneChange={setZone} />
           </Section>
