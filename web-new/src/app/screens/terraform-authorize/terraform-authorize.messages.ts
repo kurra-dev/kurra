@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { plural } from "@lingui/core/macro";
 
 // All copy for the page where a person approves `terraform login` or `tofu login`.
 export function useTerraformAuthorizeMessages() {
@@ -70,66 +69,6 @@ export function useTerraformAuthorizeMessages() {
         comment:
           "Label of the row naming the role (a named set of permissions) the token carries.",
       }),
-      termPermissions: t({
-        id: "terraform-authorize.term-permissions",
-        message: "Permissions",
-        comment: "Label of the row saying what the token is allowed to do.",
-      }),
-      permissionsValue: (n: number) =>
-        t({
-          id: "terraform-authorize.permissions-value",
-          message: plural(n, {
-            one: "The same as your own, # permission",
-            other: "The same as your own, # permissions",
-          }),
-          comment:
-            "Says the token can do what the signed in person can do. The number counts their permissions.",
-        }),
-      termToken: t({
-        id: "terraform-authorize.term-token",
-        message: "Token name",
-        comment:
-          "Label of the row giving the name of the token that is created.",
-      }),
-      tokenName: t({
-        id: "terraform-authorize.token-name",
-        message: "terraform login",
-        comment:
-          "The name given to the token that is created. It is also shown in the list of personal tokens, so it stays the same in every language.",
-      }),
-      termLifetime: t({
-        id: "terraform-authorize.term-lifetime",
-        message: "Lifetime",
-        comment: "Label of the row saying how long the token works.",
-      }),
-      lifetimeDays: (n: number) =>
-        t({
-          id: "terraform-authorize.lifetime-days",
-          message: plural(n, {
-            one: "Expires after # day",
-            other: "Expires after # days",
-          }),
-          comment: "How long the token works before it expires, in whole days.",
-        }),
-      lifetimePolicy: t({
-        id: "terraform-authorize.lifetime-policy",
-        message: "Set by your organization's token policy",
-        comment:
-          "Says the token lifetime follows the organization's rules when the exact number of days is not known here.",
-      }),
-      termCallback: t({
-        id: "terraform-authorize.term-callback",
-        message: "Sent to",
-        comment:
-          "Label of the row saying where the result of the request is delivered.",
-      }),
-      callbackValue: (host: string) =>
-        t({
-          id: "terraform-authorize.callback-value",
-          message: `${{ host }} on this computer`,
-          comment:
-            "Says the result goes to a program on the same computer as the browser. The placeholder is the address, such as localhost:10000.",
-        }),
       afterNote: t({
         id: "terraform-authorize.after-note",
         message:

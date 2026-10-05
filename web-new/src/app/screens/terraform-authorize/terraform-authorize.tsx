@@ -107,7 +107,6 @@ export function TerraformAuthorize({ search }: { search: AuthorizeRequest }) {
     <Consent
       request={checked.request}
       registryHost={checked.registryHost}
-      callbackHost={checked.callbackHost}
     />
   );
 }
@@ -115,11 +114,9 @@ export function TerraformAuthorize({ search }: { search: AuthorizeRequest }) {
 function Consent({
   request,
   registryHost,
-  callbackHost,
 }: {
   request: AuthorizeRequest;
   registryHost: string | null;
-  callbackHost: string;
 }) {
   const t = useTerraformAuthorizeMessages();
   const errorCopy = useApiErrorCopy();
@@ -150,7 +147,6 @@ function Consent({
   const busy = authorize.isPending || done !== null || switching;
   const name = me.name || me.login || me.tenant.name;
   const tenantList = tenants.data ?? [];
-  const lifetime = me.token_lifetime;
 
   const onAuthorize = () => {
     if (busy) return;
@@ -285,18 +281,6 @@ function Consent({
         )}
         <DescriptionListItem term={t.termRole}>
           <Badge>{me.role}</Badge>
-        </DescriptionListItem>
-        <DescriptionListItem term={t.termPermissions}>
-          {t.permissionsValue(me.permissions.length)}
-        </DescriptionListItem>
-        <DescriptionListItem term={t.termToken} mono>
-          {t.tokenName}
-        </DescriptionListItem>
-        <DescriptionListItem term={t.termLifetime}>
-          {lifetime ? t.lifetimeDays(lifetime.default_days) : t.lifetimePolicy}
-        </DescriptionListItem>
-        <DescriptionListItem term={t.termCallback}>
-          {t.callbackValue(callbackHost)}
         </DescriptionListItem>
       </DescriptionList>
       <p className="m-0 text-small text-fg-muted">{t.afterNote}</p>

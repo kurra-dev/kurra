@@ -84,8 +84,9 @@ test.describe("consent", () => {
     const details = page.getByLabel("What you're approving");
     await expect(details).toContainText("Terraform or OpenTofu command line");
     await expect(details).toContainText("admin");
-    await expect(details).toContainText("terraform login");
-    await expect(details).toContainText("localhost:10000 on this computer");
+    await expect(details).not.toContainText("Token name");
+    await expect(details).not.toContainText("Lifetime");
+    await expect(details).not.toContainText("Sent to");
     await expect(page.getByText("Signed in as Ada Lovelace")).toBeVisible();
     // The page starts at its heading, not on a button.
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
