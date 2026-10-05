@@ -979,6 +979,9 @@ func NewRouter(deps Deps) http.Handler {
 	// RequireAdminPermission: every authenticated principal, any role,
 	// needs this to render anything past sign-in.
 	admin.GET("/me", meHandler(deps))
+	// The delivery capability table — non-sensitive, the same for every
+	// tenant, and needed by the console to render the delivery setting.
+	admin.GET("/delivery-capabilities", deliveryCapabilitiesHandler())
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
 	// authenticated principal, any role, any license tier (decision 9 in

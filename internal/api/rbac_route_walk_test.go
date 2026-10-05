@@ -32,7 +32,8 @@ const (
 // the walk never expects a 403 from them. Keyed "METHOD /registered/path".
 var adminRoutesWithoutPermission = map[string]string{
 	"GET /api/v1/me":                                 "the caller's own identity, needed to render anything after sign-in",
-	"GET /api/v1/permissions":                       "the permission catalog is non-sensitive and shown to every role",
+	"GET /api/v1/delivery-capabilities":              "the delivery capability table is the same for every tenant and non-sensitive",
+	"GET /api/v1/permissions":                        "the permission catalog is non-sensitive and shown to every role",
 	"GET /api/v1/organizations":                      "lists only the caller's own memberships",
 	"GET /api/v1/me/tokens":                          "lists only the caller's own tokens",
 	"DELETE /api/v1/me/tokens/:token_id":             "revokes only a token the caller owns",

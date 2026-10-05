@@ -918,6 +918,17 @@ definitions:
           makes its index also list cached versions the upstream no longer
           lists, and "chart_hosts", a list of other hosts the upstream's index may
           point chart downloads at; both changes are audited.
+
+          Every registry accepts "delivery_mode": "proxy" (artifact bytes stream
+          through kurra) or "redirect" (a GET for a large artifact file — a blob,
+          wheel, tarball, jar, crate, zip, package — answers 307 to a short-lived
+          presigned URL on the tenant's storage; metadata, checksums, HEAD and
+          small files still stream). Without it the registry inherits the
+          tenant's (or organization's) delivery_mode, else proxy. Redirect is
+          refused for registries whose clients can't follow it (apk, classic
+          Helm), and is used only when the tenant's storage can presign;
+          delivery_capability and delivery on the response say what applies.
+          Changes are audited.
         type: object
       slug:
         type: string
@@ -1143,6 +1154,52 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  DeliveryCapabilities:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/DeliveryCapabilityEntry'
+        type: array
+    type: object
+  DeliveryCapability:
+    properties:
+      always_proxied:
+        description: AlwaysProxied describes what never redirects, even in redirect
+          mode.
+        items:
+          type: string
+        type: array
+      proxy_only_reason:
+        type: string
+      redirect:
+        description: |-
+          Redirect reports whether redirect is possible at all. False means
+          proxy only, for the reason in ProxyOnlyReason.
+        type: boolean
+      redirectable_routes:
+        description: |-
+          RedirectableRoutes describes the routes that redirect in redirect
+          mode; every other route of the registry always streams.
+        items:
+          type: string
+        type: array
+      warnings:
+        description: Warnings are what an admin should know before choosing redirect.
+        items:
+          type: string
+        type: array
+    type: object
+  DeliveryCapabilityEntry:
+    properties:
+      addressing:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing'
+      capability:
+        $ref: '#/definitions/DeliveryCapability'
+      ecosystem:
+        type: string
+      kind:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind'
     type: object
   DockerImageAdminResult:
     properties:
@@ -2187,6 +2244,20 @@ definitions:
           DeletedAt is when the registry was removed; set while removed or
           purged, cleared by a restore.
         type: string
+      delivery:
+        allOf:
+        - $ref: '#/definitions/RegistryDelivery'
+        description: |-
+          Delivery is how the registry delivers artifact bytes: its configured
+          delivery_mode (its own, inherited from the tenant, or the proxy
+          default) and the mode actually used. Computed on every response and
+          never stored. Read only.
+      delivery_capability:
+        allOf:
+        - $ref: '#/definitions/DeliveryCapability'
+        description: |-
+          DeliveryCapability is what the redirect delivery mode can do for this
+          ecosystem and kind. Read only.
       display_name:
         type: string
       ecosystem:
@@ -2244,6 +2315,25 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  RegistryDelivery:
+    properties:
+      effective:
+        description: |-
+          Effective is what is used: Mode, unless that is redirect and the
+          registry or its storage can't, in which case proxy.
+        type: string
+      mode:
+        description: |-
+          Mode is the configured mode: the registry's own, else the tenant's,
+          else proxy.
+        type: string
+      reason:
+        description: Reason explains an Effective that differs from Mode.
+        type: string
+      source:
+        description: 'Source says where Mode came from: registry, tenant or default.'
+        type: string
     type: object
   RegistrySigningKey:
     properties:
@@ -3434,6 +3524,24 @@ paths:
       summary: Terraform service discovery (registry hostname)
       tags:
       - terraform
+  /api/v1/delivery-capabilities:
+    get:
+      description: |-
+        Any authenticated principal. For every ecosystem, kind and addressing (helm has a classic, path-addressed
+        form and an OCI, hostname-addressed one): whether a registry can use delivery_mode "redirect", which
+        routes redirect, what always streams through kurra, and the warnings to read before choosing redirect.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DeliveryCapabilities'
+      security:
+      - BearerAuth: []
+      summary: List delivery capabilities
+      tags:
+      - registries
   /api/v1/me:
     get:
       description: |-
@@ -4747,8 +4855,10 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `org_settings:write` permission on `org_id`, held
-        by the owner organization role.
+      description: |-
+        Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
+        "delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
+        own, over the tenant's value. Changes are audited with the keys set.
       parameters:
       - description: Organization ID
         in: path
@@ -4772,6 +4882,10 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an invalid setting value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -14069,8 +14183,10 @@ paths:
       - tenants
     put:
       description: |-
-        Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the
-        organization-merged view GET returns.
+        Requires the `settings:write` permission on `tenant_id`. Sets the tenant's own settings, not the
+        organization-merged view GET returns. "delivery_mode" ("proxy" or "redirect") is the delivery mode
+        registries without one of their own inherit; an organization's value wins over the tenant's.
+        Changes are audited with the keys set.
       parameters:
       - description: Tenant ID
         in: path
@@ -14090,6 +14206,10 @@ paths:
           description: no body
         "400":
           description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an invalid setting value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -15830,6 +15950,9 @@ paths:
             .zip bytes, or a checksum database response
           schema:
             type: object
+        "307":
+          description: 'a module .zip GET on a registry whose delivery mode is redirect:
+            Location is a short-lived presigned storage URL (Cache-Control no-store)'
         "403":
           description: module path reserved by a hosted registry
           schema:
@@ -15886,6 +16009,9 @@ paths:
             .zip bytes, or a checksum database response
           schema:
             type: object
+        "307":
+          description: 'a module .zip GET on a registry whose delivery mode is redirect:
+            Location is a short-lived presigned storage URL (Cache-Control no-store)'
         "403":
           description: module path reserved by a hosted registry
           schema:
@@ -18596,6 +18722,10 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a provider zip or module archive GET on a registry whose delivery
+            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
+            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18740,6 +18870,10 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a provider zip or module archive GET on a registry whose delivery
+            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
+            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18789,6 +18923,10 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a provider zip or module archive GET on a registry whose delivery
+            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
+            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18838,6 +18976,10 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a provider zip or module archive GET on a registry whose delivery
+            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
+            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18907,9 +19049,9 @@ paths:
     get:
       description: |-
         Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
-        never on kurra's own primary host. A mirror may 307-redirect to a presigned storage
-        URL instead of streaming the blob directly; a hosted registry streams it and honors
-        `Range`.
+        never on kurra's own primary host. A registry whose delivery mode is redirect answers
+        a GET for a cached blob of at least the minimum redirect size with a 307 to a short-lived
+        presigned storage URL; otherwise the blob streams through kurra. HEAD never redirects.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -18927,7 +19069,8 @@ paths:
           schema:
             type: file
         "307":
-          description: redirect to a presigned storage URL
+          description: 'delivery mode redirect: Location is a short-lived presigned
+            storage URL (Cache-Control no-store)'
         "404":
           description: blob not found
           schema:

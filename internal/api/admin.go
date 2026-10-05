@@ -1019,6 +1019,8 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Set organization settings
 // @Description	Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
+// @Description	"delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
+// @Description	own, over the tenant's value. Changes are audited with the keys set.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1027,6 +1029,7 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -1041,7 +1044,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) {
+		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -1052,6 +1055,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
+			event.Detail = settingsAuditDetail(req.Settings)
 			// Org-scoped, not tenant-scoped — clear the caller's current
 			// tenant context newAuditEvent defaults in, same "empty means
 			// N/A" convention as every other org-scoped event.
@@ -1320,8 +1324,10 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // putTenantSettingsHandler sets the tenant's own settings.
 //
 // @Summary		Set tenant settings
-// @Description	Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the
-// @Description	organization-merged view GET returns.
+// @Description	Requires the `settings:write` permission on `tenant_id`. Sets the tenant's own settings, not the
+// @Description	organization-merged view GET returns. "delivery_mode" ("proxy" or "redirect") is the delivery mode
+// @Description	registries without one of their own inherit; an organization's value wins over the tenant's.
+// @Description	Changes are audited with the keys set.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -1329,6 +1335,7 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [put]
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -1346,7 +1353,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
 			return
 		}
-		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) {
+		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -1358,6 +1365,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantSettingsUpdate)
 			event.TenantID = tenantID
+			event.Detail = settingsAuditDetail(req.Settings)
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}

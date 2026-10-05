@@ -124,15 +124,15 @@ func ociDocBlobDelete() {}
 
 // @Summary		Pull a blob
 // @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
-// @Description	never on kurra's own primary host. A mirror may 307-redirect to a presigned storage
-// @Description	URL instead of streaming the blob directly; a hosted registry streams it and honors
-// @Description	`Range`.
+// @Description	never on kurra's own primary host. A registry whose delivery mode is redirect answers
+// @Description	a GET for a cached blob of at least the minimum redirect size with a 307 to a short-lived
+// @Description	presigned storage URL; otherwise the blob streams through kurra. HEAD never redirects.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
 // @Param			digest	path	string	true	"Content digest, e.g. sha256:..."
 // @Success		200	{file}		binary
-// @Failure		307	"redirect to a presigned storage URL"
+// @Failure		307	"delivery mode redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
 // @Failure		404	{string}	string	"blob not found"
 // @Router			/v2/{name}/blobs/{digest} [get]
 //

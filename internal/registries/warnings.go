@@ -60,6 +60,11 @@ func (r Registry) computeWarnings() []string {
 	if r.Environment != nil && !r.Environment.StorageConfigured {
 		warnings = append(warnings, storageMissingWarning)
 	}
+	if r.Environment != nil && r.Environment.StorageConfigured {
+		if w := deliveryWarning(r.effectiveDelivery()); w != "" {
+			warnings = append(warnings, w)
+		}
+	}
 	if r.credentialRecommended() {
 		return append(warnings, dockerAnonymousHubWarning)
 	}
@@ -73,11 +78,25 @@ func (r Registry) computeWarnings() []string {
 	return append(warnings, composerAnonymousDistWarning)
 }
 
-// MarshalJSON adds the computed warnings and credential state to every
-// response that carries a registry.
+// effectiveDelivery resolves r's delivery against its environment, which must
+// be set.
+func (r Registry) effectiveDelivery() EffectiveDelivery {
+	env := r.Environment
+	return EffectiveDeliveryMode(r, env.TenantSettings, env.StorageConfigured && env.CanPresign)
+}
+
+// MarshalJSON adds the computed warnings, credential state and delivery to
+// every response that carries a registry.
 func (r Registry) MarshalJSON() ([]byte, error) {
 	type plain Registry
 	r.Warnings = r.computeWarnings()
 	r.CredentialRecommended = r.credentialRecommended()
+	if c, ok := DeliveryCapabilityFor(r.Ecosystem, r.Kind, r.Addressing); ok {
+		r.DeliveryCapability = &c
+	}
+	if r.Environment != nil {
+		d := r.effectiveDelivery()
+		r.Delivery = &d
+	}
 	return json.Marshal(plain(r))
 }

@@ -585,6 +585,7 @@ func terraformIsCacheableModuleSource(source string) bool {
 // @Param			version		path	string	true	"Version"
 // @Param			enc			path	string	true	"Signed upstream download URL"
 // @Success		200	{file}		binary
+// @Failure		307	"a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
 // @Failure		401	{string}	string	"invalid or expired archive token"
 // @Failure		403	{object}	object	"{errors: [message]}: namespace reserved by a hosted registry"
 // @Failure		502	{object}	object	"{errors: [message]}: upstream unavailable, or its credential could not be resolved"

@@ -2,6 +2,7 @@ package registries
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -683,8 +684,22 @@ type SettingsError struct {
 func (e *SettingsError) Error() string { return fmt.Sprintf("settings.%s %s", e.Key, e.Message) }
 
 // ValidateSettings checks the settings of a registry of the given ecosystem
-// and kind. Ecosystems with no settings of their own accept any object.
+// and kind. delivery_mode is checked first, the same way for every
+// ecosystem, and is not seen by the ecosystem's own validator. Ecosystems
+// with no settings of their own accept any other object.
 func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) error {
+	if value, set := settings[SettingDeliveryMode]; set {
+		addressing, _ := AddressingFor(ecosystem, settings)
+		if err := validateDeliverySetting(ecosystem, kind, addressing, value); err != nil {
+			return err
+		}
+		settings = maps.Clone(settings)
+		delete(settings, SettingDeliveryMode)
+	}
+	return validateEcosystemSettings(ecosystem, kind, settings)
+}
+
+func validateEcosystemSettings(ecosystem string, kind Kind, settings map[string]any) error {
 	switch ecosystem {
 	case Maven:
 		return validateMavenSettings(kind, settings)
