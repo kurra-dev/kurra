@@ -32,20 +32,54 @@ dev-valkey: ## Start local Valkey (docker compose) — backs enterprise/*/valkey
 dev-valkey-down: ## Stop local Valkey
 	docker compose -f deploy/docker-compose.dev.yml stop valkey
 
+# The names the dev cert must cover: the API host, the hostname-addressed
+# registries (KURRA_REGISTRY_BASE_DOMAIN in docker-compose.dev.yml) and loopback.
+DEV_TLS_SAN := DNS:localhost,DNS:*.local.kurra.dev,IP:127.0.0.1
+
+# Exit 0 when deploy/dev-tls/cert.pem exists, covers every DEV_TLS_SAN name
+# and has more than a week left.
+DEV_TLS_CERT_OK = [ -f deploy/dev-tls/cert.pem ] && [ -f deploy/dev-tls/key.pem ] \
+	&& openssl x509 -in deploy/dev-tls/cert.pem -noout -checkend 604800 >/dev/null 2>&1 \
+	&& san="$$(openssl x509 -in deploy/dev-tls/cert.pem -noout -ext subjectAltName 2>/dev/null)" \
+	&& echo "$$san" | grep -q 'DNS:localhost' \
+	&& echo "$$san" | grep -q 'DNS:\*\.local\.kurra\.dev' \
+	&& echo "$$san" | grep -q 'IP Address:127\.0\.0\.1' \
+	&& openssl x509 -in deploy/dev-tls/cert.pem -noout -ext extendedKeyUsage 2>/dev/null | grep -q 'TLS Web Server Authentication'
+
 .PHONY: dev-tls-cert
-dev-tls-cert: ## Generate a self-signed cert for local TLS testing (deploy/dev-tls/) — no-op if one already exists
-	@if [ -f deploy/dev-tls/cert.pem ]; then \
-		echo "deploy/dev-tls/cert.pem already exists — remove deploy/dev-tls/ first to regenerate"; \
+dev-tls-cert: ## Generate the self-signed dev cert (deploy/dev-tls/); regenerates one that is missing, expiring or lacks the required names (localhost, *.local.kurra.dev, 127.0.0.1)
+	@if $(DEV_TLS_CERT_OK); then \
+		echo "deploy/dev-tls/cert.pem is current ($(DEV_TLS_SAN))"; \
 	else \
+		if [ -f deploy/dev-tls/cert.pem ]; then \
+			echo "==> deploy/dev-tls/cert.pem is stale (missing names or expiring) — regenerating"; \
+			if [ "$$(uname -s)" = "Darwin" ]; then \
+				security remove-trusted-cert -d deploy/dev-tls/cert.pem >/dev/null 2>&1 || true; \
+			fi; \
+		fi; \
 		mkdir -p deploy/dev-tls; \
 		openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
 			-keyout deploy/dev-tls/key.pem -out deploy/dev-tls/cert.pem \
-			-subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,DNS:*.kurra.test,IP:127.0.0.1"; \
+			-subj "/CN=localhost" -addext "subjectAltName=$(DEV_TLS_SAN)" \
+			-addext "basicConstraints=critical,CA:FALSE" \
+			-addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+			-addext "extendedKeyUsage=serverAuth" >/dev/null 2>&1; \
+		chmod 600 deploy/dev-tls/key.pem; \
+		echo "==> Generated deploy/dev-tls/cert.pem ($(DEV_TLS_SAN)). Run 'make setup-dev' to trust it,"; \
+		echo "    and 'make dev-restart' if the dev stack is already up."; \
 	fi
 	@echo "Run with: KURRA_TLS_CERT_FILE=deploy/dev-tls/cert.pem KURRA_TLS_KEY_FILE=deploy/dev-tls/key.pem make run"
 
+.PHONY: dev-tls-reset
+dev-tls-reset: ## Throw away the dev cert (and its macOS trust) and generate + trust a fresh one; restart the stack afterwards with `make dev-restart`
+	@if [ -f deploy/dev-tls/cert.pem ] && [ "$$(uname -s)" = "Darwin" ]; then \
+		security remove-trusted-cert -d deploy/dev-tls/cert.pem >/dev/null 2>&1 || true; \
+	fi
+	rm -rf deploy/dev-tls
+	@$(MAKE) --no-print-directory setup-dev
+
 .PHONY: setup-dev
-setup-dev: dev-tls-cert ## One-time local dev setup: trust the TLS cert `make dev-up` serves kurra with, and map host.docker.internal for the host itself
+setup-dev: dev-tls-cert ## Local dev setup, safe to re-run: (re)generate the TLS cert if stale, trust it (macOS keychain), and map host.docker.internal for the host itself
 	@case "$$(uname -s)" in \
 		Darwin) \
 			echo "==> Trusting deploy/dev-tls/cert.pem in your login keychain (macOS 'security', SSL policy only, this one cert)"; \
@@ -119,13 +153,13 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."; \
 	echo ""; \
 	echo "  Docker, Helm OCI and Terraform registries are addressed by hostname:"; \
-	echo "  <slug>.kurra.test on :8443 (see tests/docker/README.md and"; \
-	echo "  tests/terraform/README.md; the name must resolve to this machine)."; \
+	echo "  <slug>.local.kurra.dev on :8443 (see tests/docker/README.md and"; \
+	echo "  tests/terraform/README.md; the wildcard resolves to 127.0.0.1)."; \
 	echo "  devseed created Docker mirror registries local-dev (the local registry"; \
 	echo "  above), ghcr, quay and registry-k8s-io (real traffic):"; \
 	echo ""; \
-	echo "  echo '$$devToken' | docker login local-dev.kurra.test:8443 -u kurra --password-stdin"; \
-	echo "  docker pull local-dev.kurra.test:8443/library/hello-world:latest"
+	echo "  echo '$$devToken' | docker login local-dev.local.kurra.dev:8443 -u kurra --password-stdin"; \
+	echo "  docker pull local-dev.local.kurra.dev:8443/library/hello-world:latest"
 
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)
