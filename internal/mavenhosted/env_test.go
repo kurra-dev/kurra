@@ -202,10 +202,10 @@ const (
 	hostedSlug  = "main"
 	secondSlug  = "second"
 	mirrorSlug  = "maven-central"
-	tokenA      = "cg_test"   // a member of tenant t1: one pipeline
-	tokenB      = "cg_pipe_b" // another member of t1: a second pipeline
-	tokenOther  = "cg_other"  // a member of tenant t2
-	tokenReader = "cg_read"   // a read-only member of tenant t1
+	tokenA      = "cg_test"   // a publisher in tenant t1: one pipeline
+	tokenB      = "cg_pipe_b" // another publisher in t1: a second pipeline
+	tokenOther  = "cg_other"  // a publisher in tenant t2
+	tokenReader = "cg_read"   // a reader in tenant t1
 	tokenAdmin  = "cg_admin"  // an administrator of tenant t1
 	// tokenDeleter holds maven:pull and maven:delete in tenant t1, not
 	// maven:publish or registries:admin. newEnv only.
@@ -312,12 +312,12 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			tokenA:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-a", TokenID: "tok-a", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenB:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-b", TokenID: "tok-b", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", TokenID: "tok-r", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			tokenA:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-a", TokenID: "tok-a", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenB:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-b", TokenID: "tok-b", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", TokenID: "tok-r", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", TokenID: "tok-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", TokenID: "tok-d", Role: tenancy.RoleMember, RoleID: deleter.ID},
+			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", TokenID: "tok-d", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
@@ -380,12 +380,12 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		tokenA:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-a", TokenID: "tok-a", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenB:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-b", TokenID: "tok-b", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", TokenID: "tok-r", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenA:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-a", TokenID: "tok-a", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenB:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-b", TokenID: "tok-b", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", TokenID: "tok-r", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", TokenID: "tok-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-		// A member of a tenant that owns no registries.
-		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		// A publisher in a tenant that owns no registries.
+		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
 	e.deps.Registries = regStore

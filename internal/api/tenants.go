@@ -17,7 +17,7 @@ import (
 // settings.
 //
 // @Summary		Get a tenant
-// @Description	Requires the `read_only` role.
+// @Description	Requires the `tenants:read` permission on `tenant_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -190,7 +190,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 // same tier as listOrgTenantsHandler.
 //
 // @Summary		List an organization's members
-// @Description	Requires the `read_only` role on `org_id`. One entry per distinct email across every
+// @Description	Requires the `org_tenants:read` permission on `org_id`. One entry per distinct email across every
 // @Description	tenant in the organization, each carrying the tenants/roles they already hold.
 // @Tags			organizations
 // @Produce		json

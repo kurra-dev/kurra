@@ -362,8 +362,8 @@ const (
 	hostedSlug  = "main"
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "crates"
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	// tokenDeleter holds cargo:pull and cargo:delete in tenant t1, not
 	// cargo:publish or registries:admin. newEnv only.
@@ -436,11 +436,11 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
+			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
@@ -494,8 +494,8 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}}
 	e.deps.Registries = regStore

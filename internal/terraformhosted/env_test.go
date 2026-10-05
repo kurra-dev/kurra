@@ -490,9 +490,9 @@ const (
 	hostedSlug  = "acme"
 	otherSlug   = "second"
 	mirrorSlug  = "terraform-public"
-	tokenOwner  = "cg_test"  // a member of tenant t1
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOwner  = "cg_test"  // a publisher in tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 
 	// tokenOtherAdmin is an administrator of tenant t2, which owns no
@@ -582,9 +582,9 @@ func newEnv(t *testing.T) *env {
 	e.second = e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
 	e.mirror = e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "public", UpstreamURL: "https://registry.terraform.io"})
 	e.build(t, map[string]auth.Principal{
-		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 
 		tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -636,7 +636,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 			t.Fatalf("CreateRole: %v", err)
 		}
 		deleter := admin
-		deleter.UserID, deleter.Role, deleter.RoleID = "user-deleter", tenancy.RoleMember, role.ID
+		deleter.UserID, deleter.Role, deleter.RoleID = "user-deleter", tenancy.RolePublisher, role.ID
 		principals[tokenDeleter] = deleter
 	}
 	e.deps = api.Deps{
@@ -777,11 +777,11 @@ func newPostgresEnv(t *testing.T) *env {
 		}
 	}
 	e.build(t, map[string]auth.Principal{
-		tokenOwner:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenOwner:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-		// A member of a tenant that owns no registries.
-		tokenOther:      {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		// A publisher in a tenant that owns no registries.
+		tokenOther:      {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		tokenOtherAdmin: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}, registries.NewResolver(regStore, registries.WithResolverTTL(0)), regStore)
 	return e

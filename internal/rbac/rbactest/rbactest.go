@@ -1,7 +1,6 @@
 // Package rbactest is a fake, in-memory rbac.Store for tests — mirrors
-// the seeded system-role catalog from
-// internal/db/migrations/20260905232415_rbac_permissions_roles.tx.up.sql
-// exactly, so a test wiring api.NewPermissionResolver(rbactest.NewStore())
+// the seeded system roles exactly (internal/db's
+// TestRBACFixtureBundlesMatchSeededRoles compares them), so a test wiring api.NewPermissionResolver(rbactest.NewStore())
 // gets the same real enforcement a production deployment does, without a
 // Postgres connection.
 //
@@ -25,6 +24,7 @@ package rbactest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,149 +32,81 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
-// catalog mirrors the migration's five system-role bundles. Built from
+// catalog mirrors the five seeded system-role bundles. Built from
 // rbac.Permission constants, not raw strings, so a rename of a constant
 // here is a compile error, not a silent drift from the real catalog.
 var catalog = map[string][]rbac.Permission{
 	// admin: every permission.
 	"admin": rbac.AllPermissions(),
 
-	// read_only: every *:read permission except governance:read (decision
-	// 14 — that visibility is reserved for auditor).
-	"read_only": {
-		rbac.PermissionUsersRead,
-		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionRegistriesRead,
-		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionBucketRead,
+	// reader: pulls from every registry and sees what the tenant holds,
+	// but not its configuration, people or tokens.
+	"reader": slices.Concat(contentRead, rbac.PullPermissions(), []rbac.Permission{
+		rbac.PermissionTokensSelf,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionOrgSettingsRead,
 		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionProvenanceRead,
-	},
+	}),
 
-	// member: read_only's set (minus governance:read, same exclusion),
-	// plus ecosystem push/publish; no configuration writes.
-	"member": {
-		rbac.PermissionUsersRead,
-		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionRegistriesRead,
-		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionBucketRead,
+	// publisher: reader plus publishing to every ecosystem; never delete.
+	"publisher": slices.Concat(contentRead, rbac.PullPermissions(), rbac.PublishPermissions(), []rbac.Permission{
+		rbac.PermissionTokensSelf,
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionOrgTenantsRead,
 		rbac.PermissionOrgSettingsRead,
 		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOCIPublish,
-		rbac.PermissionNPMPublish,
-		rbac.PermissionMavenPublish,
-		rbac.PermissionNuGetPublish,
-		rbac.PermissionCargoPublish,
-		rbac.PermissionPyPIPublish,
-		rbac.PermissionRubyGemsPublish,
-		rbac.PermissionGoPublish,
-		rbac.PermissionTerraformPublish,
-		rbac.PermissionComposerPublish,
-		rbac.PermissionRPMPublish,
-		rbac.PermissionAptPublish,
-		rbac.PermissionApkPublish,
-		rbac.PermissionProvenanceRead,
-		rbac.PermissionHelmPublish,
-	},
+	}),
 
-	// auditor: read access across compliance-relevant surfaces, including
-	// governance:read — see decision 14 — and, since Phase 4, roles:read
-	// (a role's definition is compliance-relevant, editing it is not).
-	// organizations:read/tenants:read are basic identifying metadata, not
-	// privileged config — same posture as settings:read above.
-	"auditor": {
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionGovernanceRead,
+	// auditor: reads every compliance-relevant surface, including the
+	// tenant's people, tokens, roles and credentials metadata; pulls
+	// nothing and changes nothing.
+	"auditor": slices.Concat(contentRead, complianceRead, []rbac.Permission{
+		rbac.PermissionUsersRead,
+		rbac.PermissionTokensRead,
 		rbac.PermissionRolesRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		// audit:read — decision 14's compliance-visibility carve-out,
-		// same reasoning as governance:read just above (see
-		// 20260923150000_audit_read_permission).
-		rbac.PermissionAuditRead,
-		// license_policy:read — same decision-14 carve-out, see
-		// 20260923160500_license_policy_permission.
-		rbac.PermissionLicensePolicyRead,
-		// network_allowlist:read — same decision-14 carve-out, see
-		// 20260927170000_network_allowlist_permission.
-		rbac.PermissionNetworkAllowlistRead,
-		// workload_identity:read — same decision-14 carve-out, see
-		// 20260928190000_workload_identity_permission.
-		rbac.PermissionWorkloadIdentityRead,
-		// provenance:read — granted broadly, see
-		// 20260920050000_slsa_provenance_permission.
-		rbac.PermissionProvenanceRead,
-	},
-
-	// security_manager: read_only's full *:read set (including
-	// governance:read this time), plus governance:write and sbom:retry.
-	"security_manager": {
-		rbac.PermissionUsersRead,
-		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionRegistriesRead,
 		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
 		rbac.PermissionBucketRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
 		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
 		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionGovernanceRead,
+		rbac.PermissionNetworkAllowlistRead,
+		rbac.PermissionWorkloadIdentityRead,
+	}),
+
+	// security_manager: owns governance, SBOM, provenance and license
+	// policy; pulls nothing and sees no people, tokens or credentials.
+	"security_manager": slices.Concat(contentRead, complianceRead, []rbac.Permission{
 		rbac.PermissionGovernanceWrite,
 		rbac.PermissionSBOMRetry,
-		rbac.PermissionProvenanceRead,
 		rbac.PermissionProvenanceWrite,
-		rbac.PermissionAuditRead,
-		// license_policy:read/write — same decision-14 carve-out as
-		// governance:read/write above, see
-		// 20260923160500_license_policy_permission.
-		rbac.PermissionLicensePolicyRead,
 		rbac.PermissionLicensePolicyWrite,
-		// network_allowlist:read/write — same decision-14 carve-out, see
-		// 20260927170000_network_allowlist_permission.
+		rbac.PermissionOrganizationsRead,
+		rbac.PermissionOrgTenantsRead,
+		rbac.PermissionOrgSettingsRead,
+		rbac.PermissionEntitlementsRead,
 		rbac.PermissionNetworkAllowlistRead,
-		rbac.PermissionNetworkAllowlistWrite,
-		// workload_identity:read/write — same decision-14 carve-out, see
-		// 20260928190000_workload_identity_permission.
 		rbac.PermissionWorkloadIdentityRead,
-		rbac.PermissionWorkloadIdentityWrite,
-	},
+	}),
 }
 
-// read_only, member and auditor pull from every ecosystem (admin already has
-// every permission); security_manager pulls from none.
-func init() {
-	for _, role := range []string{"read_only", "member", "auditor"} {
-		catalog[role] = append(catalog[role], rbac.PullPermissions()...)
-	}
+// contentRead is what every non-admin system role may see of a tenant's
+// registries and their content.
+var contentRead = []rbac.Permission{
+	rbac.PermissionRegistriesRead,
+	rbac.PermissionArtifactsRead,
+	rbac.PermissionOCIImagesRead,
+	rbac.PermissionSBOMRead,
+	rbac.PermissionProvenanceRead,
+	rbac.PermissionTenantsRead,
+}
+
+// complianceRead is the read access auditor and security_manager share.
+var complianceRead = []rbac.Permission{
+	rbac.PermissionSettingsRead,
+	rbac.PermissionUsageRead,
+	rbac.PermissionGovernanceRead,
+	rbac.PermissionLicensePolicyRead,
+	rbac.PermissionAuditRead,
 }
 
 // customRole is a Phase 4 custom role held in memory — the fake-store

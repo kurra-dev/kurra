@@ -140,7 +140,7 @@ func TestListOCITagsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/tags?ecosystem=docker&name=library/alpine", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listOCITagsHandler(deps)(c)
 
@@ -163,7 +163,7 @@ func TestListOCITagsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/tags?ecosystem=docker", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listOCITagsHandler(Deps{})(c)
 
@@ -177,7 +177,7 @@ func TestListOCITagsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/tags?ecosystem=docker&name=library/alpine", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		listOCITagsHandler(Deps{})(c)
 
@@ -200,7 +200,7 @@ func TestListOCITagsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/tags?ecosystem=docker&name=library/alpine", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "other-tenant", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "other-tenant", Role: tenancy.RoleReader})
 
 		listOCITagsHandler(Deps{OCIImages: &fakeOCIImageStore{}})(c)
 
@@ -222,7 +222,7 @@ func TestGetOCIManifestHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIManifestHandler(deps)(c)
 
@@ -245,7 +245,7 @@ func TestGetOCIManifestHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIManifestHandler(Deps{})(c)
 
@@ -259,7 +259,7 @@ func TestGetOCIManifestHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/alpine&digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIManifestHandler(Deps{})(c)
 
@@ -400,7 +400,7 @@ func TestGetOCIImageHistoryHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIImageHistoryHandler(deps)(c)
 
@@ -423,7 +423,7 @@ func TestGetOCIImageHistoryHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIImageHistoryHandler(Deps{})(c)
 
@@ -437,7 +437,7 @@ func TestGetOCIImageHistoryHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIImageHistoryHandler(Deps{})(c)
 
@@ -588,7 +588,7 @@ func TestGetOCIChartMetadataHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIChartMetadataHandler(deps)(c)
 
@@ -612,7 +612,7 @@ func TestGetOCIChartMetadataHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIChartMetadataHandler(Deps{})(c)
 
@@ -626,7 +626,7 @@ func TestGetOCIChartMetadataHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&name=grafana/loki&config_digest=sha256:cf90000000000000000000000000000000000000000000000000000000000000", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 
 		getOCIChartMetadataHandler(Deps{})(c)
 

@@ -77,8 +77,8 @@ func TestRegistries_HelmClassicMirrorSettings(t *testing.T) {
 	if countAction(e.auditActions(), audit.ActionRegistryMergePruned) != 3 {
 		t.Fatalf("turning merging off was not audited: %v", e.auditActions())
 	}
-	if code := update("tok-read_only", map[string]any{"merge_pruned_versions": true}); code != http.StatusForbidden {
-		t.Fatalf("read-only update: %d", code)
+	if code := update("tok-reader", map[string]any{"merge_pruned_versions": true}); code != http.StatusForbidden {
+		t.Fatalf("reader update: %d", code)
 	}
 }
 

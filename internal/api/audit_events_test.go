@@ -339,8 +339,8 @@ func TestRequireAdminPermission_AuditRead(t *testing.T) {
 		{"admin passes an audit:read gate", tenancy.RoleAdmin, http.StatusOK},
 		{"security_manager passes an audit:read gate", tenancy.RoleSecurityManager, http.StatusOK},
 		{"auditor passes an audit:read gate", tenancy.RoleAuditor, http.StatusOK},
-		{"member fails an audit:read gate", tenancy.RoleMember, http.StatusForbidden},
-		{"read_only fails an audit:read gate", tenancy.RoleReadOnly, http.StatusForbidden},
+		{"publisher fails an audit:read gate", tenancy.RolePublisher, http.StatusForbidden},
+		{"reader fails an audit:read gate", tenancy.RoleReader, http.StatusForbidden},
 	}
 	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {

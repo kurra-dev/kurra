@@ -320,7 +320,7 @@ func terraformLoginScope(registryIDs []string) auth.TokenScope {
 // @Success		200	{object}	object	"{redirect_uri}"
 // @Failure		400	{object}	ErrorEnvelope	"invalid request"
 // @Failure		401	{object}	ErrorEnvelope	"no session or bearer token"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token without tokens:write, or a principal with no user; permission_escalation: terraform:pull not held"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: no tokens:self, a bearer token without tokens:write, or a principal with no user; permission_escalation: terraform:pull not held"
 // @Router			/oauth/terraform/authorize [post]
 func terraformAuthorizeHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) { terraformAuthorize(c, deps) }
@@ -351,7 +351,8 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 	principal := c.MustGet(principalContextKey).(auth.Principal)
 
 	// Approving a login mints a token, so it follows the rules of POST
-	// /me/tokens: only a user, and a bearer caller only with tokens:write.
+	// /me/tokens: only a user holding tokens:self, and a bearer caller only
+	// with tokens:write.
 	if principal.UserID == "" {
 		recordTokenCreateRefused(c, "unattributed_principal", "")
 		refuseUnattributedTokens(c, principal)

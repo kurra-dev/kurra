@@ -33,7 +33,7 @@ func terraformExchange(t *testing.T, deps Deps, code, clientID string) *httptest
 }
 
 func terraformMember() auth.Principal {
-	return auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RoleMember, Permissions: keys("terraform:pull", "oci:pull")}
+	return auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "oci:pull", "tokens:self")}
 }
 
 // A Terraform login holds terraform:pull and nothing the user may also hold.
@@ -66,7 +66,7 @@ func TestTerraformLogin_MintsAPullOnlyToken(t *testing.T) {
 func TestTerraformLogin_RefusedWithoutTheTerraformPullPermission(t *testing.T) {
 	tokens := newFakeTokenStore()
 	_, challenge := terraformOAuthPKCE()
-	noPull := auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RoleSecurityManager, Permissions: keys("oci:pull")}
+	noPull := auth.Principal{TenantID: "t1", UserID: "u1", Permissions: keys("oci:pull", "tokens:self")}
 
 	rec := terraformAuthorizeRaw(t, lifetimeDeps(tokens, nil, nil), noPull, challenge, nil)
 	if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {

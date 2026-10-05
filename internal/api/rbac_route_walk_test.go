@@ -35,7 +35,6 @@ var adminRoutesWithoutPermission = map[string]string{
 	"GET /api/v1/storage":                                    "deployment-wide, non-secret default storage description",
 	"GET /api/v1/permissions":                                "the permission catalog is non-sensitive and shown to every role",
 	"GET /api/v1/organizations":                              "lists only the caller's own memberships",
-	"POST /api/v1/me/tokens":                                 "self-service personal tokens, bounded by the caller's own role",
 	"GET /api/v1/me/tokens":                                  "lists only the caller's own tokens",
 	"DELETE /api/v1/me/tokens/:token_id":                     "revokes only a token the caller owns",
 	"GET /api/v1/me/sessions":                                "lists only the caller's own sessions",
@@ -144,7 +143,7 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 	}
 	principal := auth.Principal{
 		TenantID: walkTenant, OrganizationID: walkOrg, UserID: "u-walk",
-		Role: tenancy.RoleMember, RoleID: role.ID,
+		Role: tenancy.RolePublisher, RoleID: role.ID,
 	}
 	permissions := NewPermissionResolver(rbacStore, nil)
 

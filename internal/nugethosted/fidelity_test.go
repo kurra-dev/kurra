@@ -70,7 +70,7 @@ func (r *recordingGovernance) reads() []hosted.Event {
 	return out
 }
 
-// conditional sends a GET with extra headers as the member token.
+// conditional sends a GET with extra headers as the publisher token.
 func conditional(router http.Handler, method, path string, header map[string]string) *httptest.ResponseRecorder {
 	h := http.Header{}
 	for k, v := range header {
@@ -407,7 +407,7 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 			{"unknown package", put("cg_test", e.deprecationPath(e.hosted, "acme.nope", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
 			{"malformed version", put("cg_test", e.deprecationPath(e.hosted, "acme.widgets", "x.y"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
 			{"the mirror", put("cg_test", e.deprecationPath(e.mirror, "acme.widgets", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusConflict},
-			{"read-only token", put(tokenReader, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
+			{"reader token", put(tokenReader, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 			{"another tenant", put(tokenOther, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 		}
 		for _, tc := range cases {
@@ -659,7 +659,7 @@ func TestPush_SymbolPackageIsRefused(t *testing.T) {
 }
 
 // Unlist, relist and their refusals are audited, with whether they changed
-// anything; a read-only token is refused with 403 and audited; neither is
+// anything; a reader token is refused with 403 and audited; neither is
 // gated by the license.
 func TestAudit_UnlistAndRelist(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
@@ -696,7 +696,7 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		requireStatus(t, request(router, http.MethodDelete, path, tokenReader, nil, nil), http.StatusForbidden)
 		ev = e.gov.only(t)
 		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:delete") {
-			t.Errorf("read-only token: event = %+v", ev)
+			t.Errorf("reader token: event = %+v", ev)
 		}
 		// The refusal changed nothing.
 		if v := mustVersion(t, e, "acme.widgets", "1.0.0"); !v.Listed {

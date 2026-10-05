@@ -5,7 +5,7 @@
 # its classic chart repository is at /helm/<slug>/ on the API host for `helm repo
 # add`, `update`, `search`, `pull` and `template`; a registry without settings.oci
 # is a path-addressed classic repository only. Each run creates three hosted
-# registries and mints a read-only token; nothing reaches an external registry.
+# registries and mints a reader token; nothing reaches an external registry.
 #   login: the registry host's own bearer challenge; a wrong password is refused
 #   OCI and classic, one set of charts: a chart pushed with helm push is in the
 #     repository index at once and `helm pull`s byte for byte through either
@@ -30,7 +30,7 @@
 #     remove the version at once from the index, the downloads and the pulls,
 #     the version cannot be pushed again until the administrator restores it,
 #     and a restore brings it back; a registry removed stops serving
-#   permissions: a read-only token reads and cannot publish (OCI, ChartMuseum,
+#   permissions: a reader token reads and cannot publish (OCI, ChartMuseum,
 #     admin)
 #   limits: an oversize chart is refused (413) over helm push and the upload
 # Helm 4 caches downloaded charts and serves them without asking the registry
@@ -109,10 +109,10 @@ CLASSIC="https://localhost:8080/helm" # as the clients in the holder's namespace
 CH="${MX_HOST_BASE}/helm"             # as this machine sees it
 echo "setup: hosted ${PA}, ${PB}; classic only ${SC}"
 
-RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"read_only\"}" "${T}/tokens")"
+RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"reader\"}" "${T}/tokens")"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
 RO_ID="$(printf '%s' "$RO" | jq -r '.id // empty')"
-[ -n "$RO_TOKEN" ] || fail_setup "could not mint a read-only token"
+[ -n "$RO_TOKEN" ] || fail_setup "could not mint a reader token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${RO_ID}"
 
 # ----------------------------------------------------------------- clients
@@ -442,12 +442,12 @@ ro_read() {
   helm 4 ro registry login "$PA" -u matrix -p "$RO_TOKEN" >/dev/null || return 1
   helm 4 ro show chart "oci://${PA}/charts/${WEB}h4" --version 1.0.0 >/dev/null
 }
-mx_check "a read-only token reads over both views" ro_read
+mx_check "a reader token reads over both views" ro_read
 ro_push() { helm 4 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
-mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission|helm:publish' ro_push
-mx_check "a read-only token cannot upload to the classic repository (403)" expect_status 403 chartmuseum_post "$RO_TOKEN" "$SA" "pkg/${APPC}-2.0.0.tgz"
+mx_check_fails "a reader token cannot push (DENIED)" 'DENIED|403|insufficient permission|helm:publish' ro_push
+mx_check "a reader token cannot upload to the classic repository (403)" expect_status 403 chartmuseum_post "$RO_TOKEN" "$SA" "pkg/${APPC}-2.0.0.tgz"
 ro_push3() { helm 3 ro registry login "$PA" -u matrix -p "$RO_TOKEN" >/dev/null && helm 3 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
-mx_check_fails "Helm 3: a read-only token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:publish' ro_push3
+mx_check_fails "Helm 3: a reader token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:publish' ro_push3
 # A token with no Helm permission at all (the security manager role): what
 # each client prints for a 403 on the repository and on the registry.
 NP="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-nohelm-${MX_RUN}\",\"role\":\"security_manager\"}" "${T}/tokens")"
@@ -466,7 +466,7 @@ ro_admin_remove() {
   curl -sk -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${RO_TOKEN}" -H 'Content-Type: application/json' \
     -d "{\"name\":\"${WEB}h4\",\"version\":\"1.0.0\"}" "${MX_HOST_BASE}${T}/registries/${REG_A}/helm-charts/remove"
 }
-mx_check "a read-only token cannot remove a chart through the admin API (403)" expect_status 403 ro_admin_remove
+mx_check "a reader token cannot remove a chart through the admin API (403)" expect_status 403 ro_admin_remove
 
 # -------------------------------------------------------------------- removal
 mkchart "$RES" 2.0.0 r

@@ -44,7 +44,7 @@ For every request of a Docker registry:
 - A mirror refuses every write with `405` whatever the token can do.
 
 The default roles hold `oci:pull` as the owner configured them: admin,
-member, read-only and auditor have it; member and admin also have `oci:publish`.
+publisher and reader have it; publisher and admin also have `oci:publish`.
 Only admin has `oci:delete`. A custom role needs `oci:pull` to pull.
 
 ## kurra's own outbound fetch: the challenge-response dance

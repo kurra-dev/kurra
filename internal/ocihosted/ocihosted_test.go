@@ -188,9 +188,9 @@ func newStack(t *testing.T) *stack {
 	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(),
 		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regB: regB, regs: regs,
 		resolver: registries.NewResolver(regs)}
-	member := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
-	readOnly := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)}
-	stranger := member
+	publisher := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}
+	reader := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)}
+	stranger := publisher
 	stranger.TenantID = "00000000-0000-4000-8000-000000000999"
 	admin := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-3", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
 	otherAdmin := admin
@@ -200,7 +200,7 @@ func newStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deleter := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-4", Role: tenancy.RoleMember, RoleID: deleterRole.ID}
+	deleter := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-4", Role: tenancy.RolePublisher, RoleID: deleterRole.ID}
 
 	// New registries are in strict mode; the tests that do not exercise it
 	// push without reservations.
@@ -226,7 +226,7 @@ func newStack(t *testing.T) *stack {
 	deps := api.Deps{
 		Registry:             manager,
 		Gateway:              cache.New(manager, s.bucket),
-		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
+		Tokens:               tokens{"member": publisher, "readonly": reader, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
@@ -341,9 +341,9 @@ func TestPushAndPullThroughRegistryHostname(t *testing.T) {
 		t.Fatalf("tags = %d %s", tags.Code, tags.Body)
 	}
 
-	// A read-only token pulls what a member pushed.
+	// A reader token pulls what a publisher pushed.
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusOK {
-		t.Fatalf("read-only pull = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader pull = %d %s", rec.Code, rec.Body)
 	}
 
 	// The push is audited and the downloads are metered.
@@ -393,7 +393,7 @@ func TestPushNeedsThePushPermission(t *testing.T) {
 	s := newStack(t)
 	rec := s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "readonly", nil)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"DENIED"`) {
-		t.Fatalf("read-only push = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader push = %d %s", rec.Code, rec.Body)
 	}
 	actions := s.audit.actions()
 	if len(actions) != 1 || actions[0] != audit.ActionHostedRefused {
@@ -446,12 +446,12 @@ func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
 	md := sum(img.manifest)
 
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("read-only delete = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader delete = %d %s", rec.Code, rec.Body)
 	}
 	for _, path := range []string{"/v2/team/app/manifests/" + md, "/v2/team/app/blobs/" + sum(img.layer)} {
 		rec := s.do(s.hostA, http.MethodDelete, path, "member", nil)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "oci:delete") {
-			t.Fatalf("delete of %s by a member that may push = %d %s", path, rec.Code, rec.Body)
+			t.Fatalf("delete of %s by a publisher that may push = %d %s", path, rec.Code, rec.Body)
 		}
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {

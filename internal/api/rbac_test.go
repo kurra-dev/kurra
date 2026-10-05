@@ -37,9 +37,9 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	}{
 		{"admin passes a governance:write gate", tenancy.RoleAdmin, rbac.PermissionGovernanceWrite, http.StatusOK},
 		{"security_manager passes a governance:write gate", tenancy.RoleSecurityManager, rbac.PermissionGovernanceWrite, http.StatusOK},
-		{"member fails a governance:write gate", tenancy.RoleMember, rbac.PermissionGovernanceWrite, http.StatusForbidden},
+		{"publisher fails a governance:write gate", tenancy.RolePublisher, rbac.PermissionGovernanceWrite, http.StatusForbidden},
 		{"security_manager fails a users:write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
-		{"read_only fails a credentials:write gate", tenancy.RoleReadOnly, rbac.PermissionCredentialsWrite, http.StatusForbidden},
+		{"reader fails a credentials:write gate", tenancy.RoleReader, rbac.PermissionCredentialsWrite, http.StatusForbidden},
 	}
 	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {

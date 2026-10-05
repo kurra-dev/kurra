@@ -58,19 +58,19 @@ func TestNpmAdmin_Permissions(t *testing.T) {
 		action, token string
 		want          int
 	}{
-		{"remove", "tok-member", http.StatusForbidden},
-		{"remove", "tok-read_only", http.StatusForbidden},
+		{"remove", "tok-publisher", http.StatusForbidden},
+		{"remove", "tok-reader", http.StatusForbidden},
 		{"remove", "tok-purge-only", http.StatusForbidden},     // registries:hard_delete alone does not remove
 		{"remove", "tok-admin-t2", http.StatusForbidden},       // another tenant's admin
 		{"remove", "tok-admin-no-purge", http.StatusForbidden}, // registries:admin alone does not remove
 		{"remove", "tok-npm-publish", http.StatusForbidden},    // npm:publish does not imply npm:delete
 		{"remove", "tok-npm-delete", http.StatusOK},
 		{"remove", "tok-admin", http.StatusOK},
-		{"restore", "tok-member", http.StatusForbidden},
+		{"restore", "tok-publisher", http.StatusForbidden},
 		{"restore", "tok-purge-only", http.StatusForbidden},
 		{"restore", "tok-npm-delete", http.StatusForbidden}, // restoring stays registries:admin
 		{"restore", "tok-admin-no-purge", http.StatusOK},
-		{"purge", "tok-member", http.StatusForbidden},
+		{"purge", "tok-publisher", http.StatusForbidden},
 		{"purge", "tok-admin-no-purge", http.StatusForbidden}, // registries:admin alone does not purge
 		{"purge", "tok-purge-only", http.StatusOK},
 		{"purge", "tok-admin", http.StatusOK},

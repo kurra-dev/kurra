@@ -209,7 +209,7 @@ the version's `yanked` flag, shown in the index line. The version stays
 downloadable and listed, nothing is removed or purged, and it is reversible at
 any time; cargo's resolver skips a yanked version for new resolutions and
 still builds a lockfile that pins it. Both need `cargo:delete`, which
-`cargo:publish` does not imply (a member can publish but not yank), are not
+`cargo:publish` does not imply (a publisher can publish but not yank), are not
 license-gated, and answer `{"ok":true}` (also when the flag already had that
 value; the audit line says `changed=false`). An unknown crate or version is a
 404 with the message "no such published version"; a version an administrator

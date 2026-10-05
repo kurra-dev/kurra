@@ -358,8 +358,8 @@ type Config struct {
 	// tenant (see cmd/kurra/github_auth.go's resolveDefaultTenant) — only
 	// a deployment with more than one tenant, an enterprise-only
 	// capability, needs to set this explicitly. GitHubDefaultRole
-	// defaults to "member" (the same everyday role a manually-created
-	// tenant user gets).
+	// defaults to "reader" (the same role a manually-created tenant user
+	// gets).
 	//
 	// GitHubAllowSignup opts into the SaaS self-signup path instead: a
 	// GitHub login with no existing kurra account creates its own
@@ -670,7 +670,7 @@ func Load() Config {
 		GitHubClientID:        getEnv("KURRA_GITHUB_CLIENT_ID", ""),
 		GitHubClientSecret:    getEnv("KURRA_GITHUB_CLIENT_SECRET", ""),
 		GitHubDefaultTenantID: getEnv("KURRA_GITHUB_DEFAULT_TENANT_ID", ""),
-		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "member"),
+		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "reader"),
 		GitHubAllowSignup:     getEnvBool("KURRA_GITHUB_ALLOW_SIGNUP"),
 
 		// Defaults: a work-day's worth of inactivity signs a session

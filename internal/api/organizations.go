@@ -72,7 +72,7 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 // getOrgSettingsHandler, which only ever serialized .Settings.
 //
 // @Summary		Get an organization
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `organizations:read` permission on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth

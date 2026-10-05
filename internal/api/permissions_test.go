@@ -17,7 +17,7 @@ import (
 // rather than allow when Permissions is nil (no PermissionResolver
 // wired) — undecidable must not mean allowed.
 func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
-	principal := auth.Principal{Role: "read_only"} // Permissions left nil
+	principal := auth.Principal{Role: "reader"} // Permissions left nil
 	if HasPermission(principal, rbac.PermissionCredentialsWrite) {
 		t.Fatal("expected HasPermission to deny for an unresolved (nil) permission set")
 	}
@@ -30,7 +30,7 @@ func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 // catalog.
 func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	principal := auth.Principal{
-		Role:        "member",
+		Role:        "publisher",
 		Permissions: map[string]struct{}{"credentials:write": {}, "artifacts:read": {}},
 	}
 	if !HasPermission(principal, rbac.PermissionCredentialsWrite) {
@@ -43,7 +43,7 @@ func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	// A resolved-but-genuinely-empty set (as auditor's DB row for an
 	// obscure permission would look) must still deny — nil and "empty
 	// non-nil" are different states, see HasPermission's doc.
-	empty := auth.Principal{Role: "read_only", Permissions: map[string]struct{}{}}
+	empty := auth.Principal{Role: "reader", Permissions: map[string]struct{}{}}
 	if HasPermission(empty, rbac.PermissionArtifactsRead) {
 		t.Fatal("expected a resolved-but-empty permission set to deny every permission")
 	}

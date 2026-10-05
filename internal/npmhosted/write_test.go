@@ -614,7 +614,7 @@ func TestWrite_AuditEvents(t *testing.T) {
 	}
 
 	// The refused unpublish for a missing permission is attributed to the
-	// publisher; the read-only token's attempt is attributed to it.
+	// publisher; the reader token's attempt is attributed to it.
 	for _, actor := range []string{"user-member", "user-reader", "user-admin"} {
 		found := false
 		for _, e := range events {

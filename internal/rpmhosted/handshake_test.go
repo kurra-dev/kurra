@@ -185,7 +185,7 @@ func TestTenantSigning_RevokedKeyAndRegistryRules(t *testing.T) {
 	// A mirror and an unknown registry neither.
 	requireStatus(t, e.adminRequest(http.MethodGet, e.pendingPath(e.mirror), tokenMember, nil), http.StatusConflict)
 
-	// Another tenant, and a read-only member, cannot use it.
+	// Another tenant, and a reader, cannot use it.
 	if rec := e.adminRequest(http.MethodPut, e.pendingPath(e.signed)+"/signature", tokenOther, s.sign(t, repomd)); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant signature: status = %d", rec.Code)
 	}

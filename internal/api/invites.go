@@ -102,7 +102,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 // — backs the web console's Users screen "Pending invites" section.
 //
 // @Summary		List pending GitHub invites
-// @Description	Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
+// @Description	Requires the `users:read` permission on `tenant_id`. Live (not yet accepted) invites
 // @Description	only: an invite stops appearing here as soon as it's accepted. Expired invites are
 // @Description	still listed (`expired: true`) so they can be revoked; `invited_by_email` names the
 // @Description	inviter when they still exist.

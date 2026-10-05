@@ -52,13 +52,13 @@ var mintCalls = map[string]bool{
 var mintAllowlist = map[string]string{
 	// Admin API: tokens.
 	"internal/api/admin.go:createTokenHandler":                  "RequireAdminPermission(tokens:write), refuseEscalation on the role, tokenScopeFromRequest (grantablePermissions), refuseEscalation on a target user",
-	"internal/api/me_self_service.go:createMyTokenHandler":      "refuseUnattributedTokens, refuseTokenMinting, tokenScopeFromRequest (grantablePermissions)",
-	"internal/api/terraform_oauth.go:terraformTokenHandler":     "approval (terraformAuthorize) refuses unattributed principals and applies refuseTokenMinting and grantablePermissions; the exchange refuses an unattributed code, caps the lifetime to the tenant ceiling and audits the mint",
+	"internal/api/me_self_service.go:createMyTokenHandler":      "RequireAdminPermission(tokens:self), refuseUnattributedTokens, refuseTokenMinting (tokens:self; tokens:write for a bearer caller), tokenScopeFromRequest (grantablePermissions)",
+	"internal/api/terraform_oauth.go:terraformTokenHandler":     "approval (terraformAuthorize) refuses unattributed principals and applies refuseTokenMinting (tokens:self; tokens:write for a bearer caller) and grantablePermissions; the exchange refuses an unattributed code, caps the lifetime to the tenant ceiling and audits the mint",
 	"internal/api/token_lifetime.go:issueUserToken":             "wrapper: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
 	"internal/api/token_lifetime.go:issueUserTokenWithLifetime": "mint primitive: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
 
 	// Admin API: members, roles, invites.
-	"internal/api/admin.go:createTenantUserHandler":           "RequireAdminPermission(users:write); MemberStore path uses refuseEscalation; the plain-store fallback only grants the read-only baseline role",
+	"internal/api/admin.go:createTenantUserHandler":           "RequireAdminPermission(users:write); MemberStore path uses refuseEscalation; the plain-store fallback only grants the reader baseline role",
 	"internal/api/admin.go:putTenantUserRoleHandler":          "TODO: MemberStore path (putTenantUserRoleWithMembers) uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) assigns the role with no refuseEscalation and no last-admin check",
 	"internal/api/invites.go:createInviteHandler":             "TODO: MemberStore path (createInviteWithMembers) uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) creates the invite with no refuseEscalation on the role",
 	"internal/api/members.go:createInviteWithMembers":         "refuseEscalation on the invited role, seat limit via CreateInviteWithinLimit",

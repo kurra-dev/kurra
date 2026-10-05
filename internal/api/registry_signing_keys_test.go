@@ -227,7 +227,7 @@ func TestSigningKeys_Authz(t *testing.T) {
 	seed := e.mustAddKey(t, "t1", "tok-admin", reg.ID, armoredPublic(t, testEntity(t, edConfig)))
 	body := map[string]any{"public_key": armoredPublic(t, testEntity(t, edConfig))}
 
-	for _, tok := range []string{"tok-member", "tok-read_only", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
 		t.Run(tok, func(t *testing.T) {
 			for _, w := range []struct{ method, path string }{
 				{http.MethodGet, skPath("t1", reg.ID)},

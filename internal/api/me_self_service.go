@@ -20,12 +20,10 @@ import (
 )
 
 // This file is the self-service counterpart to admin.go's tenant-wide
-// token/session admin routes — see docs/design's Account screen: every
-// authenticated principal, any role, needs to manage their OWN personal
-// tokens and OWN sessions without needing tokens:write/sessions:revoke,
-// which only admin holds today. None of these routes carry
-// RequireAdminPermission for that reason, same posture as meHandler/
-// listPermissionsHandler/listMyOrganizationsHandler above them.
+// token/session admin routes: a principal manages their OWN personal
+// tokens and OWN sessions without tokens:write/sessions:revoke, which only
+// admin holds. Minting a personal token needs tokens:self; listing and
+// revoking one's own tokens and sessions needs no permission.
 
 // createMyTokenRequest has no role field: a personal token always
 // inherits the caller's own current role, so there's no picker here.
@@ -57,12 +55,12 @@ type createMyTokenRequest struct {
 // wireframe's own copy ("skips the role picker entirely — inherits the
 // current session's role") but a real security requirement: unlike
 // createTokenHandler (which only admin can reach, and only ever sets a
-// role admin explicitly chose), a self-service route reachable by every
-// role must never let the caller mint themselves a MORE privileged
+// role admin explicitly chose), a self-service route must never let the
+// caller mint themselves a MORE privileged
 // token than they already hold.
 //
 // @Summary		Create a personal API token
-// @Description	Available to any authenticated principal, any role: always attributed
+// @Description	Requires the `tokens:self` permission. Always attributed
 // @Description	to the caller. The token holds only the `permissions` requested, each of
 // @Description	which the caller must hold itself (403 permission_escalation otherwise),
 // @Description	and its owner's own permissions still bound it at every request. With
@@ -81,7 +79,7 @@ type createMyTokenRequest struct {
 // @Param			body	body	createMyTokenRequest	true	"Token name, permissions, optional registries and lifetime"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: a bearer token without tokens:write"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: no tokens:self, or a bearer token without tokens:write"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name or permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
@@ -190,7 +188,7 @@ type myTokenResponse struct {
 // happens to be scoped to. A separate surface from listTokensHandler
 // (GET /tenants/{id}/tokens) rather than that route filtered
 // client-side, for two real reasons: tokens:read isn't held by every
-// role (auditor has neither tokens:read nor tokens:write), and a
+// role (reader and publisher do not), and a
 // personal-token list has no business returning anyone else's tokens as
 // raw response data just because a caller happened to also hold
 // tokens:read. See reachableTenantsForIdentity's doc for the

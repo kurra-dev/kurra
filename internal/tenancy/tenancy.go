@@ -49,16 +49,15 @@ const (
 	// governance/SBOM-policy permissions — see this system role's seed in
 	// the RBAC model review.
 	RoleSecurityManager Role = "security_manager"
-	RoleMember          Role = "member"
-	RoleReadOnly        Role = "read_only"
-	// RoleAuditor is read access across compliance-relevant surfaces
-	// (usage, settings, SBOM, artifacts, OCI images, governance) without
-	// operational config visibility (upstreams, credentials) — distinct
-	// from RoleReadOnly, which does grant that visibility. Added by the
-	// RBAC redesign (see the RBAC model review) to close
-	// the "read_only serves two personas" gap it named: a human
-	// compliance auditor and a CI/machine token both used RoleReadOnly
-	// before this, despite needing different visibility.
+	// RolePublisher pulls from and publishes to every registry of the
+	// tenant, and mints its own personal tokens. It never deletes.
+	RolePublisher Role = "publisher"
+	// RoleReader pulls from every registry of the tenant and mints its own
+	// personal tokens. The default role of a new member.
+	RoleReader Role = "reader"
+	// RoleAuditor reads every compliance-relevant surface (settings,
+	// usage, governance, audit, people, tokens, roles) but pulls nothing
+	// and changes nothing.
 	RoleAuditor Role = "auditor"
 )
 
@@ -82,17 +81,7 @@ const (
 	// existing, same posture as RoleSecurityManager below.
 	OrgRoleAuditor OrgRole = "auditor"
 	// OrgRoleViewer is an ordinary tenant-admin token acting at org scope
-	// — read-only for org-scoped routes. Named "viewer", not "member" —
-	// see the role naming fix: the wire value
-	// "member" used to mean this (an org-scope read-only tier, ranked
-	// lowest of OrgRole's three values) while also meaning a genuine
-	// tenant-scope write role (Role's own RoleMember, ranked mid-tier),
-	// an ambiguous ("member" = opposite privilege levels depending on
-	// context) collision contributing/api.md §6 exists to prevent —
-	// worse now that the RBAC redesign (1.4) seeds a real `member`
-	// system role with that same literal name. Renamed rather than kept:
-	// no external consumer commitments existed for either value (see
-	// 4.2's own note on confirming that before shipping).
+	// — read-only for org-scoped routes.
 	OrgRoleViewer OrgRole = "viewer"
 )
 

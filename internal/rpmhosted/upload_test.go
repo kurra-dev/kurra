@@ -203,7 +203,7 @@ func TestUpload_MirrorUnknownRegistryAndPermissions(t *testing.T) {
 	notUUID.ID = "nope"
 	requireStatus(t, e.upload(t, notUUID, rpmBytes), http.StatusNotFound)
 
-	// A read-only member may read but not upload.
+	// A reader may read but not upload.
 	rec := serve(e.router, uploadRequest(t, tokenReader, e.uploadPath(e.tenant, e.hosted.ID), rpmBytes))
 	requireStatus(t, rec, http.StatusForbidden)
 	// Another tenant cannot upload to this tenant's registry.

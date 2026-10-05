@@ -217,7 +217,7 @@ func TestRemoval_ModuleRestore(t *testing.T) {
 		mustModule(t, e, http.StatusForbidden, "remove", tokenOwner, vpcBody("1.0.0")) // terraform:publish does not remove
 		mustModule(t, e, http.StatusOK, "remove", tokenDeleter, vpcBody("1.0.0"))
 		mustModule(t, e, http.StatusForbidden, "restore", tokenDeleter, vpcBody("1.0.0")) // terraform:delete is not registries:admin
-		mustModule(t, e, http.StatusForbidden, "restore", tokenOwner, vpcBody("1.0.0"))   // member: no registries:admin
+		mustModule(t, e, http.StatusForbidden, "restore", tokenOwner, vpcBody("1.0.0"))   // publisher: no registries:admin
 		mustModule(t, e, http.StatusForbidden, "restore", tokenReader, vpcBody("1.0.0"))
 		mustModule(t, e, http.StatusNotFound, "restore", tokenAdmin, vpcBody("9.9.9"))
 		mustModule(t, e, http.StatusUnprocessableEntity, "restore", tokenAdmin, vpcBody(""))

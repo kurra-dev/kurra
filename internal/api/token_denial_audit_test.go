@@ -142,7 +142,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 	t.Run("a bearer token without tokens:write", func(t *testing.T) {
 		caller := memberCaller()
 		caller.TokenID = "tok-parent"
-		caller.Permissions = keys("npm:pull")
+		caller.Permissions = keys("npm:pull", "tokens:self")
 		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
@@ -161,7 +161,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 		caller.TokenID = "tok-parent"
 		caller.RegistryScope = auth.RegistryScopeSelected
 		caller.RegistryIDs = keys(regB)
-		caller.Permissions = keys("npm:pull", "tokens:write")
+		caller.Permissions = keys("npm:pull", "tokens:self", "tokens:write")
 		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)

@@ -870,7 +870,7 @@ definitions:
       role:
         description: |-
           Role is the role to grant in the tenant: a system role or one of the
-          tenant's own custom roles. Defaults to read_only.
+          tenant's own custom roles. Defaults to reader.
         type: string
     type: object
   CreateTokenRequest:
@@ -2559,15 +2559,15 @@ definitions:
     enum:
     - admin
     - security_manager
-    - member
-    - read_only
+    - publisher
+    - reader
     - auditor
     type: string
     x-enum-varnames:
     - RoleAdmin
     - RoleSecurityManager
-    - RoleMember
-    - RoleReadOnly
+    - RolePublisher
+    - RoleReader
     - RoleAuditor
   TenantUser:
     properties:
@@ -3058,7 +3058,8 @@ info:
     Tokens are minted through the API itself: `POST
     /api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a
     tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
-    any authenticated principal can create for themselves. The very first token
+    a principal holding the `tokens:self` permission can create for themselves (a
+    bearer token also needs `tokens:write`). The very first token
     comes from the server: a fresh deployment prints a one-time admin token on
     startup. A token carries its tenant and role with it. There is no separate
     tenant selector on the request.
@@ -3113,8 +3114,8 @@ info:
     - **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`
       (`"2026-09-01T12:00:00Z"`).
     - **IDs are opaque strings.** Don't parse them structurally.
-    - **Enums are lowercase `snake_case` strings** on the wire (`read_only`,
-      `security_manager`, `bearer`). Permission keys are the one deliberate
+    - **Enums are lowercase `snake_case` strings** on the wire (`security_manager`,
+      `bearer`). Permission keys are the one deliberate
       exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).
     - **Secrets are write-only.** A credential's secret is accepted on create and
       update and never appears in any response, including the response to the call
@@ -3130,11 +3131,11 @@ info:
     {
       "error": {
         "code": "validation_error",
-        "message": "role must be admin, security_manager, member, or read_only",
+        "message": "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles",
         "details": [
           {
             "field": "role",
-            "message": "must be one of: admin, security_manager, member, read_only"
+            "message": "must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
           }
         ]
       }
@@ -3524,7 +3525,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Available to any authenticated principal, any role: always attributed
+        Requires the `tokens:self` permission. Always attributed
         to the caller. The token holds only the `permissions` requested, each of
         which the caller must hold itself (403 permission_escalation otherwise),
         and its owner's own permissions still bound it at every request. With
@@ -3556,7 +3557,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'permission_escalation: a permission or registry the caller
-            does not hold; forbidden: a bearer token without tokens:write'
+            does not hold; forbidden: no tokens:self, or a bearer token without tokens:write'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -3676,7 +3677,7 @@ paths:
       tags:
       - organizations
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: Requires the `organizations:read` permission on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4148,7 +4149,7 @@ paths:
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: |-
-        Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
+        Requires the `entitlements:read` permission on `org_id`. `max_members` is the effective member (seat)
         limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
       parameters:
       - description: Organization ID
@@ -4175,7 +4176,7 @@ paths:
   /api/v1/organizations/{org_id}/members:
     get:
       description: |-
-        Requires the `read_only` role on `org_id`. One entry per distinct email across every
+        Requires the `org_tenants:read` permission on `org_id`. One entry per distinct email across every
         tenant in the organization, each carrying the tenants/roles they already hold.
       parameters:
       - description: Organization ID
@@ -4524,7 +4525,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: Requires the `org_settings:read` permission on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -4683,7 +4684,7 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/tenants:
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: Requires the `org_tenants:read` permission on `org_id`.
       parameters:
       - description: Organization ID
         in: path
@@ -5169,7 +5170,7 @@ paths:
       - storage
   /api/v1/tenants/{tenant_id}:
     get:
-      description: Requires the `read_only` role.
+      description: Requires the `tenants:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -5240,8 +5241,8 @@ paths:
       - tenants
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
-      description: Requires the `read_only` role on `tenant_id`. One row per (ecosystem,
-        name), not per version. See version_count. Cursor-paginated.
+      description: Requires the `artifacts:read` permission on `tenant_id`. One row
+        per (ecosystem, name), not per version. See version_count. Cursor-paginated.
       parameters:
       - description: Tenant ID
         in: path
@@ -5673,9 +5674,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/lookup:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. ecosystem, name,
-        version and path are query parameters rather than path segments, since an
-        artifact''s name or path can itself contain "/" (scoped npm package names,
+      description: 'Requires the `artifacts:read` permission on `tenant_id`. ecosystem,
+        name, version and path are query parameters rather than path segments, since
+        an artifact''s name or path can itself contain "/" (scoped npm package names,
         Maven groupId:artifactId, or an arbitrary upstream path). version is optional:
         it''s already encoded in path for npm and PyPI, and doesn''t apply at all
         to Docker/Helm images (which are addressed by a manifest or blob digest instead).
@@ -5733,8 +5734,8 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/artifacts/provenance:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Most recent first,
-        optionally narrowed by ecosystem/name.
+      description: Requires the `provenance:read` permission on `tenant_id`. Most
+        recent first, optionally narrowed by ecosystem/name.
       parameters:
       - description: Tenant ID
         in: path
@@ -5835,8 +5836,8 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/versions:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s version selector: most-recently-cached first. Cursor-paginated.
+      description: 'Requires the `artifacts:read` permission on `tenant_id`. Backs
+        a package detail page''s version selector: most-recently-cached first. Cursor-paginated.
         Accepts the same platform/path/sha/size/downloads/cached/accessed filters
         as the package list endpoint, narrowing which of this one package''s versions
         come back.'
@@ -6028,7 +6029,7 @@ paths:
       tags:
       - storage
     get:
-      description: Requires the `read_only` role on `tenant_id`.
+      description: Requires the `bucket:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -6102,7 +6103,7 @@ paths:
   /api/v1/tenants/{tenant_id}/bucket/test-connection:
     post:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Performs a real connectivity check (STS
+        Requires the `bucket:test` permission on `tenant_id`. Performs a real connectivity check (STS
         AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
         auth_mode static) against the tenant's already-saved bucket config, never
         client-supplied values. A connectivity failure is reported as ok:false with a
@@ -6252,7 +6253,7 @@ paths:
   /api/v1/tenants/{tenant_id}/invites:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
+        Requires the `users:read` permission on `tenant_id`. Live (not yet accepted) invites
         only: an invite stops appearing here as soon as it's accepted. Expired invites are
         still listed (`expired: true`) so they can be revoked; `invited_by_email` names the
         inviter when they still exist.
@@ -6474,12 +6475,13 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Chart metadata card: chart/app version, description, dependencies,
-        and maintainers, extracted from the chart config blob''s own JSON body, recorded
-        the first time kurra downloaded that config blob from upstream. found is false
-        (not 404) for a config digest kurra has never downloaded, downloaded before
-        this was recorded, or that isn''t a Helm chart config at all.'
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Chart metadata card: chart/app version, description,
+        dependencies, and maintainers, extracted from the chart config blob''s own
+        JSON body, recorded the first time kurra downloaded that config blob from
+        upstream. found is false (not 404) for a config digest kurra has never downloaded,
+        downloaded before this was recorded, or that isn''t a Helm chart config at
+        all.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6528,11 +6530,12 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/history:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Layers panel: the per-layer "created by" command extracted
-        from the image config blob''s own "history" array, recorded the first time
-        kurra downloaded that config blob from upstream. Empty (not 404) for a config
-        digest kurra has never downloaded, or downloaded before this was recorded.'
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Layers panel: the per-layer "created by" command
+        extracted from the image config blob''s own "history" array, recorded the
+        first time kurra downloaded that config blob from upstream. Empty (not 404)
+        for a config digest kurra has never downloaded, or downloaded before this
+        was recorded.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6581,9 +6584,9 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/manifest:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Layers panel: the config/layer/child-manifest breakdown of
-        one manifest digest, recorded the last time kurra actually saw that manifest''s
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Layers panel: the config/layer/child-manifest breakdown
+        of one manifest digest, recorded the last time kurra actually saw that manifest''s
         bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not
         404) for a digest kurra has never seen.'
       parameters:
@@ -6634,8 +6637,8 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/tags:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Returns the tag a
-        user actually pulled for a docker/helm repository, not the raw manifest/blob
+      description: Requires the `oci_images:read` permission on `tenant_id`. Returns
+        the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob
         digests the /artifacts/versions endpoint returns for every other ecosystem.
         Most-recently-resolved first. Empty (not 404) for a repo that's only ever
         been pulled by explicit digest, or for any non-OCI ecosystem.
@@ -12981,7 +12984,7 @@ paths:
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. digest is a manifest digest (docker or
+        Requires the `sbom:read` permission on `tenant_id`. digest is a manifest digest (docker or
         helm only). status "not_available" (a 200, not a 404) means generation was never
         triggered for this artifact at all.
       parameters:
@@ -13029,7 +13032,7 @@ paths:
   /api/v1/tenants/{tenant_id}/sbom/download:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Same query convention as GET /sbom.
+        Requires the `sbom:read` permission on `tenant_id`. Same query convention as GET /sbom.
         status "not_available" covers both "not ready yet" and "this tenant's storage
         backend doesn't support presigned downloads".
       parameters:
@@ -13280,7 +13283,7 @@ paths:
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
+        Requires the `settings:read` permission on `tenant_id`. Returns the *effective* settings:
         the tenant's own settings merged with the organization's, with the
         organization's value winning per key on conflict. With `include=own` the
         response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
@@ -13494,7 +13497,7 @@ paths:
   /api/v1/tenants/{tenant_id}/tokens:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Plaintext is never included; only the
+        Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
         hash is ever stored, and it isn't returned either.
       parameters:
       - description: Tenant ID
@@ -13966,7 +13969,7 @@ paths:
       - upstream-credentials
   /api/v1/tenants/{tenant_id}/usage:
     get:
-      description: Requires the `read_only` role on `tenant_id`.
+      description: Requires the `usage:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -14080,7 +14083,7 @@ paths:
     post:
       description: |-
         Requires the `users:write` permission on `tenant_id`. Grants `role` (default
-        `read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+        `reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
         not itself create a token or send an invitation: pair with POST .../tokens'
         `user_id` to mint one for them.
         Behaviour change: an email that is already a member of the tenant is now a 409
@@ -16643,8 +16646,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: a bearer token without tokens:write, or a principal
-            with no user; permission_escalation: terraform:pull not held'
+          description: 'forbidden: no tokens:self, a bearer token without tokens:write,
+            or a principal with no user; permission_escalation: terraform:pull not
+            held'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       summary: Terraform CLI authorize

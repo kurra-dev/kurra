@@ -15,12 +15,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// limitedTo is a token owned by a member that holds perms on only the
+// limitedTo is a token owned by a publisher that holds perms on only the
 // registries with ids.
 func limitedTo(perms []string, ids ...string) auth.Principal {
 	return auth.Principal{
 		TenantID: "t1", OrganizationID: "o1", UserID: "u1",
-		Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember), OwnerRoleID: string(tenancy.RoleMember),
+		Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher), OwnerRoleID: string(tenancy.RolePublisher),
 		TokenID: "tok-1", TokenPermissions: keys(perms...),
 		RegistryScope: auth.RegistryScopeSelected, RegistryIDs: keys(ids...),
 	}

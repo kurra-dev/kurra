@@ -35,7 +35,8 @@ and CI/CD tooling generally.
 Tokens are minted through the API itself: `POST
 /api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a
 tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
-any authenticated principal can create for themselves. The very first token
+a principal holding the `tokens:self` permission can create for themselves (a
+bearer token also needs `tokens:write`). The very first token
 comes from the server: a fresh deployment prints a one-time admin token on
 startup. A token carries its tenant and role with it. There is no separate
 tenant selector on the request.
@@ -90,8 +91,8 @@ their own upstream protocol instead.
 - **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`
   (`"2026-09-01T12:00:00Z"`).
 - **IDs are opaque strings.** Don't parse them structurally.
-- **Enums are lowercase `snake_case` strings** on the wire (`read_only`,
-  `security_manager`, `bearer`). Permission keys are the one deliberate
+- **Enums are lowercase `snake_case` strings** on the wire (`security_manager`,
+  `bearer`). Permission keys are the one deliberate
   exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).
 - **Secrets are write-only.** A credential's secret is accepted on create and
   update and never appears in any response, including the response to the call
@@ -107,11 +108,11 @@ Every non-2xx response from a `/api/v1` endpoint uses one envelope:
 {
   "error": {
     "code": "validation_error",
-    "message": "role must be admin, security_manager, member, or read_only",
+    "message": "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles",
     "details": [
       {
         "field": "role",
-        "message": "must be one of: admin, security_manager, member, read_only"
+        "message": "must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
       }
     ]
   }

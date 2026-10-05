@@ -33,7 +33,7 @@ func TestYank_RefusesWithoutDeletePermissionBeforeReadingTheBody(t *testing.T) {
 		read  bool
 	}{
 		{"reader", tokenReader, http.StatusForbidden, false},
-		{"member", "cg_test", http.StatusForbidden, false},
+		{"publisher", "cg_test", http.StatusForbidden, false},
 		{"admin", tokenAdmin, http.StatusNotFound, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

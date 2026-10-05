@@ -73,7 +73,7 @@ func (c *countingUsage) TenantUsage(context.Context, string) ([]usage.Counters, 
 }
 
 // do sends a request with the given method and headers, authenticated the way
-// Composer's http-basic does, with the member token.
+// Composer's http-basic does, with the publisher token.
 func do(router http.Handler, method, path string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.SetBasicAuth("token", "cg_test")

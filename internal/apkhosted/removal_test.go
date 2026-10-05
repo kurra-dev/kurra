@@ -21,9 +21,9 @@ func TestRemovalRestorePurge(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 
-	// Members, who may publish, cannot remove; apk:delete can.
+	// Publishers cannot remove; apk:delete can.
 	if code, _ := call("remove", tokenMember); code != http.StatusForbidden {
-		t.Fatalf("member remove: %d", code)
+		t.Fatalf("publisher remove: %d", code)
 	}
 	code, body := call("remove", tokenDeleter)
 	if code != http.StatusOK {

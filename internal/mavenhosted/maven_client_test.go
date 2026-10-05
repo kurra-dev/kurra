@@ -39,7 +39,7 @@ func clientEnv(t *testing.T) *env {
 
 // runClient serves a kurra on all interfaces, so the container reaches it as
 // host.docker.internal, and runs script in the image. REPO is the hosted
-// registry, ADMIN its admin-API prefix and TOKEN a member token. It skips when
+// registry, ADMIN its admin-API prefix and TOKEN a publisher token. It skips when
 // docker or the image is missing; it never pulls. Each "step NAME cmd..." of
 // the script is returned with its output and exit status.
 func runClient(t *testing.T, e *env, image, script string) map[string]clientStep {

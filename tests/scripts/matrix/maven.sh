@@ -21,7 +21,7 @@
 #     yank on the wire, so DELETE is 405 and removes nothing; metadata is
 #     generated and its checksums and validators agree with it
 #   removal: an administrator removal makes a pinned resolution fail for both
-#     clients from a clean cache, and a restore brings it back; a member
+#     clients from a clean cache, and a restore brings it back; a publisher
 #     token cannot remove
 #   isolation: the same coordinates in two hosted registries are independent
 #   mirror: resolution with and without an upstream credential (the fake
@@ -127,10 +127,10 @@ reserve() { # REGISTRY PATTERN -> HTTP status
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"strict_mode":false}' "${T}/registries/${REG_B}")" = 200 ] \
   || fail_setup "turn strict mode off on ${SB}"
 
-# A member token: it may deploy but not remove.
-MEM="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-maven-member-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
+# A publisher token: it may deploy but not remove.
+MEM="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-maven-publisher-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
 MEM_TOKEN="$(printf '%s' "$MEM" | jq -r '.plaintext // empty')"
-[ -n "$MEM_TOKEN" ] || fail_setup "could not mint the member token"
+[ -n "$MEM_TOKEN" ] || fail_setup "could not mint the publisher token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$MEM" | jq -r .id)"
 
 # ----------------------------------------------------------------- helpers
@@ -433,8 +433,8 @@ mx_check "deploy the release used for removal" maven_deploy "$URL_A" "$RMG" lib 
 mx_check "maven 3.9: the release resolves before the removal" maven_resolve "$SA" "$MX_TOKEN" "$RMG" lib 1.0.0
 mx_check "gradle 8: the release resolves before the removal" \
   gradle_resolve "$SA" "$MX_TOKEN" "${RMG}:lib:1.0.0" 'lib-1\.0\.0\.jar'
-member_cannot_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)" "$MEM_TOKEN")" = 403 ]; }
-mx_check "a member token cannot remove a version (403)" member_cannot_remove
+publisher_cannot_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)" "$MEM_TOKEN")" = 403 ]; }
+mx_check "a publisher token cannot remove a version (403)" publisher_cannot_remove
 admin_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)")" = 204 ]; }
 mx_check "the admin removal answers 204" admin_remove
 mx_check "the removed jar is 404 at once" mx_status 404 -H "Authorization: ${MX_BASIC}" "${URL_A}/${RMP}/1.0.0/lib-1.0.0.jar"

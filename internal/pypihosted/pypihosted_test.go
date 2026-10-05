@@ -342,7 +342,7 @@ func TestRoutes_UnprefixedAndUnknownSlugAre404(t *testing.T) {
 }
 
 // Reads need a valid token; uploads need the pypi:publish permission, which
-// a read-only token lacks.
+// a reader token lacks.
 func TestRoutes_TokenPermissions(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
@@ -352,11 +352,11 @@ func TestRoutes_TokenPermissions(t *testing.T) {
 		t.Fatalf("index with a bad token: status = %d, want 401", rec.Code)
 	}
 	if rec := get(router, "/pypi/main/simple/my-package/", tokenReader); rec.Code != http.StatusOK {
-		t.Fatalf("index with a read-only token: status = %d, want 200", rec.Code)
+		t.Fatalf("index with a reader token: status = %d, want 200", rec.Code)
 	}
 	rec := upload(t, router, uploadSpec{token: tokenReader, version: "2.0.0"})
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("upload with a read-only token: status = %d, want 403", rec.Code)
+		t.Fatalf("upload with a reader token: status = %d, want 403", rec.Code)
 	}
 	if strings.HasPrefix(strings.TrimSpace(rec.Body.String()), "{") {
 		t.Fatalf("403 body = %q, want plain text (pip and twine print it)", rec.Body.String())

@@ -21,7 +21,7 @@ func asSecurityManager(p auth.Principal) auth.Principal {
 func TestCargoRead_NeedsPullPermission(t *testing.T) {
 	env := newCargoRouterEnv(t)
 	if rec := env.do(http.MethodGet, "/cargo/crates/3/f/foo"); rec.Code != http.StatusOK {
-		t.Fatalf("member: status = %d, want 200", rec.Code)
+		t.Fatalf("publisher: status = %d, want 200", rec.Code)
 	}
 	hits := env.hits.Load()
 
@@ -37,7 +37,7 @@ func TestCargoRead_NeedsPullPermission(t *testing.T) {
 func TestNuGetRead_NeedsPullPermission(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
 	if rec := env.get(nugetA + "/v3/index.json"); rec.Code != http.StatusOK {
-		t.Fatalf("member: status = %d, want 200", rec.Code)
+		t.Fatalf("publisher: status = %d, want 200", rec.Code)
 	}
 
 	env.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
@@ -50,7 +50,7 @@ func TestNuGetRead_NeedsPullPermission(t *testing.T) {
 func TestRubyGemsRead_NeedsPullPermission(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
 	if rec := env.get("/rubygems/mirror-a/versions"); rec.Code != http.StatusOK {
-		t.Fatalf("member: status = %d, want 200", rec.Code)
+		t.Fatalf("publisher: status = %d, want 200", rec.Code)
 	}
 
 	env.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
@@ -93,7 +93,7 @@ func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
 	e := newResolutionEnv(t)
 	engine := gin.New()
 	tokens := newFakeTokenStore()
-	tokens.tokens["tok-member"] = asMember(auth.Principal{TenantID: "t1", OrganizationID: "o1"})
+	tokens.tokens["tok-publisher"] = asMember(auth.Principal{TenantID: "t1", OrganizationID: "o1"})
 	tokens.tokens["tok-sm"] = asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})
 	permissions := testPermissionResolver()
 	for _, eco := range ecosystems {
@@ -103,8 +103,8 @@ func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
 	}
 	for _, eco := range ecosystems {
 		path := "/" + eco + "/main/x"
-		if rec := e.request(engine, http.MethodGet, path, "tok-member"); rec.Code != http.StatusOK {
-			t.Errorf("%s with the member role: status = %d, want 200", eco, rec.Code)
+		if rec := e.request(engine, http.MethodGet, path, "tok-publisher"); rec.Code != http.StatusOK {
+			t.Errorf("%s with the publisher role: status = %d, want 200", eco, rec.Code)
 		}
 		if rec := e.request(engine, http.MethodGet, path, "tok-sm"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s without a pull permission: status = %d, want 403", eco, rec.Code)

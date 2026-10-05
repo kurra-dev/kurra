@@ -377,7 +377,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		}}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
-		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
 		grantOrgTenantMemberHandler(deps)(c)
@@ -421,7 +421,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 			"t1": {ID: "t1", OrganizationID: "org1"},
 		}}, RBAC: rbactest.NewStore()}
 
-		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"role": "member"})
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
 		grantOrgTenantMemberHandler(deps)(c)
@@ -451,7 +451,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 			"t1": {ID: "t1", OrganizationID: "other-org"},
 		}}, RBAC: rbactest.NewStore()}
 
-		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
 		grantOrgTenantMemberHandler(deps)(c)
@@ -464,7 +464,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 	t.Run("rejects a mismatched organization before even looking at the tenant", func(t *testing.T) {
 		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
 
-		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "member"})
+		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
 		grantOrgTenantMemberHandler(deps)(c)

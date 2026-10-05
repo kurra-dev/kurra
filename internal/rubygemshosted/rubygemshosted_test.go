@@ -366,7 +366,7 @@ func TestPermissions(t *testing.T) {
 		router := e.router()
 		mustPush(t, router, fixture(t))
 
-		// A read-only token reads but cannot push, yank or un-yank.
+		// A reader token reads but cannot push, yank or un-yank.
 		requireStatus(t, request(router, http.MethodGet, hostedURL+"/info/kurra-test", tokenReader, nil, nil), http.StatusOK)
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems", tokenReader, buildGem(t, gemOpts{version: "2.0.0"}), nil), http.StatusForbidden)
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}

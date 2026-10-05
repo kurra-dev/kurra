@@ -54,9 +54,9 @@ const (
 	hostedSlug  = "corp"
 	signedSlug  = "signed"
 	mirrorSlug  = "alpine"
-	tokenMember = "cg_member" // a member of the env's tenant
+	tokenMember = "cg_member" // a publisher in the env's tenant
 	tokenAdmin  = "cg_admin"  // an administrator of the env's tenant
-	tokenReader = "cg_reader" // a read-only member of the env's tenant
+	tokenReader = "cg_reader" // a reader in the env's tenant
 	// tokenDeleter holds apk:pull and apk:delete in the env's tenant, not
 	// apk:publish or registries:admin.
 	tokenDeleter = "cg_deleter"
@@ -205,10 +205,10 @@ func newEnv(t *testing.T) *env {
 		Registry: manager,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RoleMember, RoleID: deleter.ID},
+			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(regStore, registries.WithResolverTTL(0)),

@@ -275,7 +275,7 @@ steers resolvers away without breaking anyone who pinned it.
   with an optional body `{"reason": "..."}` (at most 1024 bytes) and
   `POST .../unyank`, under the same path as removal. Both need
   `pypi:delete`, the permission that governs removing content, which
-  `pypi:publish` does not imply (a member can upload but cannot yank), and
+  `pypi:publish` does not imply (a publisher can upload but cannot yank), and
   are never license-gated: they only change metadata, so a lapsed
   organization can still yank and unyank. `{version}` matches by canonical form.
 - The release stays listed, with `yanked` (the reason, or `true`; HTML

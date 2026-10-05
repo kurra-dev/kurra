@@ -344,9 +344,9 @@ func TestDeletingATagRemovesTheChartVersionForGood(t *testing.T) {
 	}
 
 	// Helm has no protocol yank: deleting the tag removes the version. It
-	// needs helm:delete, which a member that may push lacks.
+	// needs helm:delete, which a publisher that may push lacks.
 	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
-		t.Fatalf("delete as a member = %d %s", rec.Code, rec.Body)
+		t.Fatalf("delete as a publisher = %d %s", rec.Code, rec.Body)
 	}
 	if n := s.audit.count(audit.ActionHostedRefused); n != 1 {
 		t.Fatalf("audit actions = %v, want the refused delete", s.audit.actions())
@@ -414,11 +414,11 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	path := "/registries/" + s.regA.ID + "/helm-charts"
 	body := map[string]any{"name": "mychart", "version": "1.0.0"}
 
-	// Removing, restoring and purging need their permissions; a member has
+	// Removing, restoring and purging need their permissions; a publisher has
 	// none, and helm:delete removes but does not restore or purge.
 	for _, op := range []string{"remove", "restore", "purge"} {
 		if rec := s.api(http.MethodPost, path+"/"+op, "member", body); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s as a member = %d", op, rec.Code)
+			t.Fatalf("%s as a publisher = %d", op, rec.Code)
 		}
 	}
 	for _, op := range []string{"restore", "purge"} {
@@ -541,11 +541,11 @@ func TestChartMuseumUploadAndDelete(t *testing.T) {
 	}
 
 	// DELETE removes the version as an administrator's removal does. It needs
-	// helm:delete, which a member that may upload lacks; the refusal is
+	// helm:delete, which a publisher that may upload lacks; the refusal is
 	// audited.
 	refused := s.audit.count(audit.ActionHostedRefused)
 	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
-		t.Fatalf("delete as a member = %d %s", rec.Code, rec.Body)
+		t.Fatalf("delete as a publisher = %d %s", rec.Code, rec.Body)
 	}
 	if n := s.audit.count(audit.ActionHostedRefused); n != refused+1 {
 		t.Fatalf("audit actions = %v, want the refused delete", s.audit.actions())
@@ -599,7 +599,7 @@ func TestAdminUploadAndList(t *testing.T) {
 		t.Fatalf("upload without a chart = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.adminUpload(s.regA, "readonly", c.archive, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("upload as read-only = %d", rec.Code)
+		t.Fatalf("upload as reader = %d", rec.Code)
 	}
 	// Another tenant's administrator cannot see or change the registry.
 	if rec := s.adminUpload(s.regA, "stranger", c.archive, nil); rec.Code != http.StatusForbidden {

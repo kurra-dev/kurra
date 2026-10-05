@@ -140,9 +140,9 @@ func TestListMembers_FiltersTotalsAndFigures(t *testing.T) {
 	orgID, tenantID := e.orgAndTenant(t)
 
 	alice := e.add(t, orgID, tenantID, "alice@example.com", tenancy.RoleAdmin)
-	bob := e.add(t, orgID, tenantID, "bob_smith@example.com", tenancy.RoleMember)
-	carol := e.add(t, orgID, tenantID, "carol@example.com", tenancy.RoleReadOnly)
-	e.add(t, orgID, tenantID, "100%@example.com", tenancy.RoleReadOnly)
+	bob := e.add(t, orgID, tenantID, "bob_smith@example.com", tenancy.RolePublisher)
+	carol := e.add(t, orgID, tenantID, "carol@example.com", tenancy.RoleReader)
+	e.add(t, orgID, tenantID, "100%@example.com", tenancy.RoleReader)
 
 	// Figures: alice has two live sessions and one revoked; bob a live
 	// token and a revoked one; carol an old session.
@@ -152,8 +152,8 @@ func TestListMembers_FiltersTotalsAndFigures(t *testing.T) {
 	if err := e.sessions.RevokeByID(ctx, revoked); err != nil {
 		t.Fatal(err)
 	}
-	e.token(t, tenantID, "live", tenancy.RoleMember, bob.ID)
-	deadTok := e.token(t, tenantID, "dead", tenancy.RoleMember, bob.ID)
+	e.token(t, tenantID, "live", tenancy.RolePublisher, bob.ID)
+	deadTok := e.token(t, tenantID, "dead", tenancy.RolePublisher, bob.ID)
 	if err := e.tokens.RevokeToken(ctx, tenantID, deadTok); err != nil {
 		t.Fatal(err)
 	}
@@ -192,11 +192,11 @@ VALUES (?, ?, ?, 'alice-gh', 'Alice A')`, uniqueSlug("sub"), alice.ID, orgID)
 		{"q literal percent", tenancy.MemberListFilter{Q: "%"}, []string{"100%@example.com"}},
 		{"q literal underscore", tenancy.MemberListFilter{Q: "_s"}, []string{"bob_smith@example.com"}},
 		{"q case-insensitive", tenancy.MemberListFilter{Q: "ALICE"}, []string{"alice@example.com"}},
-		{"role", tenancy.MemberListFilter{Roles: []string{"admin", "member"}}, []string{"alice@example.com", "bob_smith@example.com"}},
+		{"role", tenancy.MemberListFilter{Roles: []string{"admin", "publisher"}}, []string{"alice@example.com", "bob_smith@example.com"}},
 		{"activity active", tenancy.MemberListFilter{Activity: []string{tenancy.ActivityActive30d}}, []string{"alice@example.com"}},
 		{"activity inactive", tenancy.MemberListFilter{Activity: []string{tenancy.ActivityInactive}}, []string{"carol@example.com"}},
 		{"activity never", tenancy.MemberListFilter{Activity: []string{tenancy.ActivityNever}}, []string{"100%@example.com", "bob_smith@example.com"}},
-		{"combined", tenancy.MemberListFilter{Roles: []string{"read_only"}, Activity: []string{tenancy.ActivityNever}}, []string{"100%@example.com"}},
+		{"combined", tenancy.MemberListFilter{Roles: []string{"reader"}, Activity: []string{tenancy.ActivityNever}}, []string{"100%@example.com"}},
 	}
 	for _, tc := range cases {
 		tc.filter.Sort = tenancy.MemberSortEmail
@@ -207,7 +207,7 @@ VALUES (?, ?, ?, 'alice-gh', 'Alice A')`, uniqueSlug("sub"), alice.ID, orgID)
 	}
 
 	// Total counts the filtered set regardless of the page.
-	page, err := e.tenancy.ListMembers(ctx, tenantID, tenancy.MemberListFilter{Roles: []string{"read_only"}, Limit: 1, Sort: tenancy.MemberSortEmail})
+	page, err := e.tenancy.ListMembers(ctx, tenantID, tenancy.MemberListFilter{Roles: []string{"reader"}, Limit: 1, Sort: tenancy.MemberSortEmail})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,15 +219,15 @@ VALUES (?, ?, ?, 'alice-gh', 'Alice A')`, uniqueSlug("sub"), alice.ID, orgID)
 func TestListMembers_LastActiveOrdersNullsLast(t *testing.T) {
 	e := newMembersEnv(t)
 	orgID, tenantID := e.orgAndTenant(t)
-	u1 := e.add(t, orgID, tenantID, "a@example.com", tenancy.RoleMember)
-	u2 := e.add(t, orgID, tenantID, "b@example.com", tenancy.RoleMember)
-	e.add(t, orgID, tenantID, "c@example.com", tenancy.RoleMember)
-	e.add(t, orgID, tenantID, "d@example.com", tenancy.RoleMember)
+	u1 := e.add(t, orgID, tenantID, "a@example.com", tenancy.RolePublisher)
+	u2 := e.add(t, orgID, tenantID, "b@example.com", tenancy.RolePublisher)
+	e.add(t, orgID, tenantID, "c@example.com", tenancy.RolePublisher)
+	e.add(t, orgID, tenantID, "d@example.com", tenancy.RolePublisher)
 
 	s1 := e.session(t, u1.ID, tenantID)
 	e.exec(t, "UPDATE sessions SET last_seen_at = now() - interval '2 days' WHERE id = ?", s1)
 	// u2's activity is a token use, newer than u1's session.
-	tok := e.token(t, tenantID, "t", tenancy.RoleMember, u2.ID)
+	tok := e.token(t, tenantID, "t", tenancy.RolePublisher, u2.ID)
 	e.exec(t, "UPDATE api_tokens SET last_used_at = now() - interval '1 day' WHERE id = ?", tok)
 
 	desc := listAll(t, e, tenantID, tenancy.MemberListFilter{Sort: tenancy.MemberSortLastActive})
@@ -247,7 +247,7 @@ func TestListMembers_KeysetPagingIsStableForEverySort(t *testing.T) {
 	e := newMembersEnv(t)
 	orgID, tenantID := e.orgAndTenant(t)
 
-	roles := []tenancy.Role{tenancy.RoleMember, tenancy.RoleReadOnly, tenancy.RoleAdmin, tenancy.RoleAuditor}
+	roles := []tenancy.Role{tenancy.RolePublisher, tenancy.RoleReader, tenancy.RoleAdmin, tenancy.RoleAuditor}
 	var ids []string
 	for i := range 11 {
 		u := e.add(t, orgID, tenantID, fmt.Sprintf("user%02d@example.com", i), roles[i%len(roles)])
@@ -320,15 +320,15 @@ func TestListMembers_OnlyThisTenantsFigures(t *testing.T) {
 	e := newMembersEnv(t)
 	orgID, t1 := e.orgAndTenant(t)
 	t2 := e.tenantIn(t, orgID)
-	u := e.add(t, orgID, t1, "both@example.com", tenancy.RoleMember)
-	if _, err := e.tenancy.AddMember(context.Background(), tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "both@example.com", Role: tenancy.RoleReadOnly}); err != nil {
+	u := e.add(t, orgID, t1, "both@example.com", tenancy.RolePublisher)
+	if _, err := e.tenancy.AddMember(context.Background(), tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "both@example.com", Role: tenancy.RoleReader}); err != nil {
 		t.Fatal(err)
 	}
 	e.session(t, u.ID, t2)
-	e.token(t, t2, "other", tenancy.RoleReadOnly, u.ID)
+	e.token(t, t2, "other", tenancy.RoleReader, u.ID)
 
 	m := listAll(t, e, t1, tenancy.MemberListFilter{})
-	if len(m) != 1 || m[0].SessionCount != 0 || m[0].TokenCount != 0 || m[0].LastActiveAt != nil || m[0].Role != tenancy.RoleMember {
+	if len(m) != 1 || m[0].SessionCount != 0 || m[0].TokenCount != 0 || m[0].LastActiveAt != nil || m[0].Role != tenancy.RolePublisher {
 		t.Fatalf("tenant 1 member = %+v, want no figures from tenant 2", m)
 	}
 }
@@ -338,9 +338,9 @@ func TestChangeMemberRole_LastAdminGuard(t *testing.T) {
 	ctx := context.Background()
 	orgID, tenantID := e.orgAndTenant(t)
 	only := e.add(t, orgID, tenantID, "only@example.com", tenancy.RoleAdmin)
-	other := e.add(t, orgID, tenantID, "other@example.com", tenancy.RoleMember)
+	other := e.add(t, orgID, tenantID, "other@example.com", tenancy.RolePublisher)
 
-	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, only.ID, tenancy.RoleMember); !errors.Is(err, tenancy.ErrLastAdmin) {
+	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, only.ID, tenancy.RolePublisher); !errors.Is(err, tenancy.ErrLastAdmin) {
 		t.Fatalf("demote only admin: %v, want ErrLastAdmin", err)
 	}
 	if _, err := e.tenancy.RemoveMember(ctx, tenantID, only.ID); !errors.Is(err, tenancy.ErrLastAdmin) {
@@ -350,18 +350,18 @@ func TestChangeMemberRole_LastAdminGuard(t *testing.T) {
 	if rc, err := e.tenancy.ChangeMemberRole(ctx, tenantID, only.ID, tenancy.RoleAdmin); err != nil || rc.Changed {
 		t.Fatalf("admin -> admin: %+v %v", rc, err)
 	}
-	if rc, err := e.tenancy.ChangeMemberRole(ctx, tenantID, other.ID, tenancy.RoleAdmin); err != nil || !rc.Changed || rc.PreviousRole != tenancy.RoleMember {
+	if rc, err := e.tenancy.ChangeMemberRole(ctx, tenantID, other.ID, tenancy.RoleAdmin); err != nil || !rc.Changed || rc.PreviousRole != tenancy.RolePublisher {
 		t.Fatalf("promote: %+v %v", rc, err)
 	}
 	// With two admins, one may go.
-	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, only.ID, tenancy.RoleReadOnly); err != nil {
+	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, only.ID, tenancy.RoleReader); err != nil {
 		t.Fatalf("demote with another admin: %v", err)
 	}
-	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, other.ID, tenancy.RoleReadOnly); !errors.Is(err, tenancy.ErrLastAdmin) {
+	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, other.ID, tenancy.RoleReader); !errors.Is(err, tenancy.ErrLastAdmin) {
 		t.Fatalf("demote the remaining admin: %v, want ErrLastAdmin", err)
 	}
 	// Unknown and non-member ids are not found, not 500s.
-	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, "not-a-uuid", tenancy.RoleMember); !errors.Is(err, tenancy.ErrNotFound) {
+	if _, err := e.tenancy.ChangeMemberRole(ctx, tenantID, "not-a-uuid", tenancy.RolePublisher); !errors.Is(err, tenancy.ErrNotFound) {
 		t.Fatalf("bad id: %v, want ErrNotFound", err)
 	}
 	if _, err := e.tenancy.RemoveMember(ctx, tenantID, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, tenancy.ErrNotFound) {
@@ -388,7 +388,7 @@ func TestChangeMemberRole_LastAdminGuardIsRaceSafe(t *testing.T) {
 				defer wg.Done()
 				<-start
 				if round%2 == 0 {
-					_, errs[i] = e.tenancy.ChangeMemberRole(ctx, tenantID, id, tenancy.RoleReadOnly)
+					_, errs[i] = e.tenancy.ChangeMemberRole(ctx, tenantID, id, tenancy.RoleReader)
 				} else {
 					_, errs[i] = e.tenancy.RemoveMember(ctx, tenantID, id)
 				}
@@ -430,16 +430,16 @@ func TestChangeMemberRole_RevokesTokensBeyondTheNewRole(t *testing.T) {
 	other := e.add(t, orgID, tenantID, "other@example.com", tenancy.RoleAdmin)
 
 	adminTok := e.token(t, tenantID, "admin tok", tenancy.RoleAdmin, u.ID)
-	memberTok := e.token(t, tenantID, "member tok", tenancy.RoleMember, u.ID)
-	roTok := e.token(t, tenantID, "ro tok", tenancy.RoleReadOnly, u.ID)
+	publisherTok := e.token(t, tenantID, "publisher tok", tenancy.RolePublisher, u.ID)
+	roTok := e.token(t, tenantID, "ro tok", tenancy.RoleReader, u.ID)
 	otherTok := e.token(t, tenantID, "other's", tenancy.RoleAdmin, other.ID)
 
-	rc, err := e.tenancy.ChangeMemberRole(ctx, tenantID, u.ID, tenancy.RoleMember)
+	rc, err := e.tenancy.ChangeMemberRole(ctx, tenantID, u.ID, tenancy.RolePublisher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The admin token exceeds member; the member token matches; the
-	// read_only token is a subset of member's permissions.
+	// The admin token exceeds publisher; the publisher token matches; the
+	// reader token is a subset of publisher's permissions.
 	if !rc.Changed || rc.TokensRevoked != 1 {
 		t.Fatalf("RoleChange = %+v, want 1 token revoked", rc)
 	}
@@ -451,7 +451,7 @@ func TestChangeMemberRole_RevokesTokensBeyondTheNewRole(t *testing.T) {
 	for _, tok := range page.Records {
 		live[tok.ID] = true
 	}
-	if live[adminTok] || !live[memberTok] || !live[roTok] || !live[otherTok] {
+	if live[adminTok] || !live[publisherTok] || !live[roTok] || !live[otherTok] {
 		t.Fatalf("live tokens = %v, want only the admin token of the demoted user gone", live)
 	}
 
@@ -468,17 +468,17 @@ func TestRemoveMember_RevokesOnlyThisTenantsAccess(t *testing.T) {
 	orgID, t1 := e.orgAndTenant(t)
 	t2 := e.tenantIn(t, orgID)
 	e.add(t, orgID, t1, "root@example.com", tenancy.RoleAdmin)
-	u := e.add(t, orgID, t1, "both@example.com", tenancy.RoleMember)
-	if _, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "both@example.com", Role: tenancy.RoleMember}); err != nil {
+	u := e.add(t, orgID, t1, "both@example.com", tenancy.RolePublisher)
+	if _, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "both@example.com", Role: tenancy.RolePublisher}); err != nil {
 		t.Fatal(err)
 	}
 
 	s1a := e.session(t, u.ID, t1)
 	e.session(t, u.ID, t1)
 	s2 := e.session(t, u.ID, t2)
-	tok1 := e.token(t, t1, "t1 tok", tenancy.RoleMember, u.ID)
-	e.token(t, t1, "t1 tok 2", tenancy.RoleReadOnly, u.ID)
-	tok2 := e.token(t, t2, "t2 tok", tenancy.RoleMember, u.ID)
+	tok1 := e.token(t, t1, "t1 tok", tenancy.RolePublisher, u.ID)
+	e.token(t, t1, "t1 tok 2", tenancy.RoleReader, u.ID)
+	tok2 := e.token(t, t2, "t2 tok", tenancy.RolePublisher, u.ID)
 
 	res, err := e.tenancy.RemoveMember(ctx, t1, u.ID)
 	if err != nil {
@@ -527,7 +527,7 @@ func TestAddMember_DuplicatesAndSeatLimit(t *testing.T) {
 	orgID, t1 := e.orgAndTenant(t)
 	t2 := e.tenantIn(t, orgID)
 	add := func(tenantID, email string, max int) error {
-		_, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: tenantID, Email: email, Role: tenancy.RoleReadOnly, MaxMembers: max})
+		_, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: tenantID, Email: email, Role: tenancy.RoleReader, MaxMembers: max})
 		return err
 	}
 
@@ -541,14 +541,14 @@ func TestAddMember_DuplicatesAndSeatLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An invite reserves a seat.
-	if _, err := e.tenancy.CreateInviteWithinLimit(ctx, orgID, t1, "octo", tenancy.RoleReadOnly, "", 3); err != nil {
+	if _, err := e.tenancy.CreateInviteWithinLimit(ctx, orgID, t1, "octo", tenancy.RoleReader, "", 3); err != nil {
 		t.Fatal(err)
 	}
 	var lim *tenancy.SeatLimitError
 	if err := add(t1, "c@example.com", 3); !errors.As(err, &lim) || lim.Limit != 3 || lim.Used != 3 {
 		t.Fatalf("over limit: %v, want SeatLimitError 3 of 3", err)
 	}
-	if _, err := e.tenancy.CreateInviteWithinLimit(ctx, orgID, t2, "cat", tenancy.RoleReadOnly, "", 3); !errors.As(err, &lim) {
+	if _, err := e.tenancy.CreateInviteWithinLimit(ctx, orgID, t2, "cat", tenancy.RoleReader, "", 3); !errors.As(err, &lim) {
 		t.Fatalf("invite over limit: %v, want SeatLimitError", err)
 	}
 	// Someone already in the organization takes no new seat in another tenant.
@@ -582,7 +582,7 @@ func TestSeatLimit_ConcurrentAddsStopAtTheLimit(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			_, err := e.tenancy.AddMember(context.Background(), tenancy.AddMemberParams{
-				OrganizationID: orgID, TenantID: tenantID, Email: fmt.Sprintf("p%d@example.com", i), Role: tenancy.RoleReadOnly, MaxMembers: 3,
+				OrganizationID: orgID, TenantID: tenantID, Email: fmt.Sprintf("p%d@example.com", i), Role: tenancy.RoleReader, MaxMembers: 3,
 			})
 			if err == nil {
 				mu.Lock()
@@ -602,7 +602,7 @@ func TestListMembers_SSOIdentitiesWhenTheTableExists(t *testing.T) {
 	e := newMembersEnv(t)
 	ctx := context.Background()
 	orgID, tenantID := e.orgAndTenant(t)
-	u := e.add(t, orgID, tenantID, "sso@example.com", tenancy.RoleMember)
+	u := e.add(t, orgID, tenantID, "sso@example.com", tenancy.RolePublisher)
 	e.exec(t, `CREATE TABLE IF NOT EXISTS sso_identities (
 connection_id uuid NOT NULL DEFAULT gen_random_uuid(), external_subject text NOT NULL,
 tenancy_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -627,10 +627,10 @@ func TestListInvites_InviterEmailAndExpired(t *testing.T) {
 	orgID, tenantID := e.orgAndTenant(t)
 	admin := e.add(t, orgID, tenantID, "boss@example.com", tenancy.RoleAdmin)
 
-	if _, err := e.tenancy.CreateInvite(ctx, tenantID, "live-one", tenancy.RoleMember, admin.ID); err != nil {
+	if _, err := e.tenancy.CreateInvite(ctx, tenantID, "live-one", tenancy.RolePublisher, admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	old, err := e.tenancy.CreateInvite(ctx, tenantID, "old-one", tenancy.RoleMember, "")
+	old, err := e.tenancy.CreateInvite(ctx, tenantID, "old-one", tenancy.RolePublisher, "")
 	if err != nil {
 		t.Fatal(err)
 	}

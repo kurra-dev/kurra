@@ -278,7 +278,7 @@ func TestRemoval_Authorization(t *testing.T) {
 
 	for _, action := range []string{"remove", "restore", "purge"} {
 		t.Run(action, func(t *testing.T) {
-			// The member may upload but does not administer the registry.
+			// The publisher may upload but does not administer the registry.
 			requireStatus(t, e.adminPost(e.hosted, action, tokenMember, r), http.StatusForbidden)
 			requireStatus(t, e.adminPost(e.hosted, action, tokenReader, r), http.StatusForbidden)
 			rec := e.adminPost(e.hosted, action, tokenOther, r)

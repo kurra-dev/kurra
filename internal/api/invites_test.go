@@ -22,7 +22,7 @@ func TestCreateInviteHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "publisher"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
@@ -36,8 +36,8 @@ func TestCreateInviteHandler(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if got.GitHubLogin != "octocat" || got.Role != tenancy.RoleMember || got.TenantID != "t1" || got.InvitedBy != "admin-1" {
-			t.Fatalf("got invite %+v, want login=octocat role=member tenantID=t1 invitedBy=admin-1", got)
+		if got.GitHubLogin != "octocat" || got.Role != tenancy.RolePublisher || got.TenantID != "t1" || got.InvitedBy != "admin-1" {
+			t.Fatalf("got invite %+v, want login=octocat role=publisher tenantID=t1 invitedBy=admin-1", got)
 		}
 	})
 
@@ -46,7 +46,7 @@ func TestCreateInviteHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"role": "member"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"role": "publisher"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
@@ -81,7 +81,7 @@ func TestCreateInviteHandler(t *testing.T) {
 
 		rec1 := httptest.NewRecorder()
 		c1, _ := gin.CreateTestContext(rec1)
-		c1.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c1.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "publisher"}))
 		c1.Request.Header.Set("Content-Type", "application/json")
 		c1.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c1.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
@@ -92,7 +92,7 @@ func TestCreateInviteHandler(t *testing.T) {
 
 		rec2 := httptest.NewRecorder()
 		c2, _ := gin.CreateTestContext(rec2)
-		c2.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "OctoCat", "role": "member"}))
+		c2.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "OctoCat", "role": "publisher"}))
 		c2.Request.Header.Set("Content-Type", "application/json")
 		c2.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c2.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
@@ -109,10 +109,10 @@ func TestListInvitesHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
-		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1"); err != nil {
+		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1"); err != nil {
 			t.Fatalf("seed invite t1: %v", err)
 		}
-		if _, err := tenancyStore.CreateInvite(context.Background(), "t2", "someone-else", tenancy.RoleMember, "admin-2"); err != nil {
+		if _, err := tenancyStore.CreateInvite(context.Background(), "t2", "someone-else", tenancy.RolePublisher, "admin-2"); err != nil {
 			t.Fatalf("seed invite t2: %v", err)
 		}
 
@@ -140,7 +140,7 @@ func TestListInvitesHandler(t *testing.T) {
 func TestRevokeInviteHandler(t *testing.T) {
 	t.Run("revokes a pending invite", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		invite, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1")
+		invite, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1")
 		if err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}
@@ -164,7 +164,7 @@ func TestRevokeInviteHandler(t *testing.T) {
 
 	t.Run("404s an invite belonging to a different tenant", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		invite, err := tenancyStore.CreateInvite(context.Background(), "other-tenant", "octocat", tenancy.RoleMember, "admin-1")
+		invite, err := tenancyStore.CreateInvite(context.Background(), "other-tenant", "octocat", tenancy.RolePublisher, "admin-1")
 		if err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}
@@ -209,7 +209,7 @@ func TestInviteHandlers_RecordAudit(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "publisher"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
@@ -232,13 +232,13 @@ func TestInviteHandlers_RecordAudit(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
 
-		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1"); err != nil {
+		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1"); err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "member"}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": "octocat", "role": "publisher"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
@@ -255,7 +255,7 @@ func TestInviteHandlers_RecordAudit(t *testing.T) {
 
 	t.Run("revoke", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		invite, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RoleMember, "admin-1")
+		invite, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1")
 		if err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}

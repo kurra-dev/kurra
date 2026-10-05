@@ -61,9 +61,9 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		return nil
 	}
 	switch ghConfig.DefaultRole {
-	case tenancy.RoleAdmin, tenancy.RoleSecurityManager, tenancy.RoleMember, tenancy.RoleReadOnly:
+	case tenancy.RoleAdmin, tenancy.RoleSecurityManager, tenancy.RolePublisher, tenancy.RoleReader:
 	default:
-		slog.Error("KURRA_GITHUB_DEFAULT_ROLE is not a recognized role — GitHub login stays disabled until it's admin, security_manager, member, or read_only",
+		slog.Error("KURRA_GITHUB_DEFAULT_ROLE is not a recognized role — GitHub login stays disabled until it's admin, security_manager, publisher, or reader",
 			"value", cfg.GitHubDefaultRole)
 		return nil
 	}

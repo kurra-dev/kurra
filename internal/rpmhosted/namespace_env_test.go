@@ -320,7 +320,7 @@ func (e *env) hasPackage(t *testing.T, reg registries.Registry, name string) boo
 	return false
 }
 
-// mirrorGet reads a path of a mirror as a member of the env's tenant.
+// mirrorGet reads a path of a mirror as a publisher in the env's tenant.
 func (e *env) mirrorGet(path string) *httptest.ResponseRecorder {
 	return e.getMember("/rpm/" + e.namespace.mirror.Slug + path)
 }

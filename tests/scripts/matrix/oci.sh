@@ -25,7 +25,7 @@
 #     docker stores) and the digest cannot be pushed again until the restore
 #     brings the image back; removing and restoring a registry does the same
 #   isolation: the same repository in two hosted registries is two independent
-#     images; a read-only token pulls but cannot push (DENIED)
+#     images; a reader token pulls but cannot push (DENIED)
 #   mirrors: pulls with and without an upstream credential (the credential goes
 #     to the upstream's token endpoint and never to the host its blobs redirect
 #     to); a repository a reservation covers is a 403 on every mirror, cached
@@ -152,10 +152,10 @@ P2="${H2}:${HOSTREG_PORT}"
 PM="${MIRROR_HOST}:${HOSTREG_PORT}"
 echo "setup: hosted ${PA}, ${PB}, ${PC}; mirrors ${P1}, ${P2}, ${PM}"
 
-RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"read_only\"}" "${T}/tokens")"
+RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"reader\"}" "${T}/tokens")"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
 RO_ID="$(printf '%s' "$RO" | jq -r '.id // empty')"
-[ -n "$RO_TOKEN" ] || fail_setup "could not mint a read-only token"
+[ -n "$RO_TOKEN" ] || fail_setup "could not mint a reader token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${RO_ID}"
 
 # ---------------------------------------------------------------- fixtures
@@ -428,11 +428,11 @@ cross_registry_blob() {
 mx_check_fails "a blob of one hosted registry is not served by another" '404|BLOB_UNKNOWN|NAME_UNKNOWN|not found' cross_registry_blob
 
 # ------------------------------------------------------------ permissions
-login ro "$PA" "$RO_TOKEN" >/dev/null 2>&1 || fail_setup "read-only login"
+login ro "$PA" "$RO_TOKEN" >/dev/null 2>&1 || fail_setup "reader login"
 ro_pull() { crane_run ro manifest "${APP}:v1" >/dev/null; }
-mx_check "a read-only token pulls" ro_pull
+mx_check "a reader token pulls" ro_pull
 ro_push() { crane_run ro append -f /work/layer.tar -t "${APP}:ro"; }
-mx_check_fails "a read-only token cannot push (DENIED)" 'DENIED|403|insufficient permission' ro_push
+mx_check_fails "a reader token cannot push (DENIED)" 'DENIED|403|insufficient permission' ro_push
 
 # ---------------------------------------------------------------- oversize
 big_blob() { crane_run a append -f /work/big.tar -t "${PA}/${TP}/big:v1"; }

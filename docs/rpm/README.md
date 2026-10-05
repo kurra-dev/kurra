@@ -43,7 +43,7 @@ yum and dnf have no client push protocol (a repository is the output of
 API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/rpm-packages`,
 multipart field `rpm`, permission `rpm:publish` (`admin` and
-`member`). See [api.md](api.md).
+`publisher`). See [api.md](api.md).
 
 - **Validation.** The file is streamed to a temporary file (bounded by
   `KURRA_RPM_MAX_UPLOAD_BYTES`, 1 GiB by default, 413 past it) while its

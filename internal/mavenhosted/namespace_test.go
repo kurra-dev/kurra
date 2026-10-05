@@ -623,7 +623,7 @@ func TestGuardrail_OverrideLetsAPublicArtifactThrough(t *testing.T) {
 		}
 		// Only registries:admin may set it.
 		if rec := e.setOverride(router, tokenA, "com.requests:http"); rec.Code != http.StatusForbidden {
-			t.Fatalf("override as a member: %d, want 403", rec.Code)
+			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := e.setOverride(router, tokenAdmin, "com.Requests:HTTP")
 		var o reservations.Override
