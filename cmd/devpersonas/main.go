@@ -1,0 +1,229 @@
+// Command devpersonas seeds the persona users the web UI's dev persona
+// switcher signs in as (see internal/devlogin): one user per system
+// role and per custom tenant role, spread over a second tenant and a
+// second organization, so a developer can see the UI as each role.
+//
+// Unlike cmd/devseed it is safe to run against a database that already
+// has data: every row is get-or-created, and re-running re-syncs the
+// custom roles' permission bundles and the personas' roles to the
+// definitions below. It needs the default tenant cmd/devseed creates.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log"
+	"log/slog"
+
+	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/credential"
+	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/devlogin"
+	"github.com/kurra-dev/kurra/internal/org"
+	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
+)
+
+// slugs names the tenants the personas live in. defaultSlug must already
+// exist; the other two are created, the second in the default tenant's
+// organization and the third in a new organization.
+type slugs struct {
+	defaultSlug   string
+	secondarySlug string
+	acmeSlug      string
+}
+
+var defaultSlugs = slugs{defaultSlug: "default", secondarySlug: "secondary", acmeSlug: "acme-main"}
+
+const acmeOrgName = "Acme"
+
+type customRole struct {
+	name        string
+	description string
+	permissions []rbac.Permission
+}
+
+// customRoles are created in the default tenant.
+var customRoles = []customRole{
+	{
+		name:        "publisher",
+		description: "Pulls and publishes packages; no configuration access",
+		permissions: []rbac.Permission{
+			rbac.PermissionArtifactsRead, rbac.PermissionUpstreamsRead, rbac.PermissionOCIPull,
+			rbac.PermissionOCIPush, rbac.PermissionNPMPull, rbac.PermissionNPMPublish,
+			rbac.PermissionPyPIPull, rbac.PermissionPyPIPublish,
+		},
+	},
+	{
+		name:        "registry-operator",
+		description: "Runs registries and upstreams; no user or token management",
+		permissions: []rbac.Permission{
+			rbac.PermissionArtifactsRead, rbac.PermissionUsageRead, rbac.PermissionUpstreamsRead,
+			rbac.PermissionUpstreamsWrite, rbac.PermissionRegistriesAdmin, rbac.PermissionCredentialsRead,
+		},
+	},
+	{
+		name:        "no-access",
+		description: "Holds no permissions; for blank and forbidden states",
+		permissions: nil,
+	},
+}
+
+type tenantRef int
+
+const (
+	tenantDefault tenantRef = iota
+	tenantSecondary
+	tenantAcme
+)
+
+// persona is one membership. A user listed twice (multi) holds a
+// different role in each tenant.
+type persona struct {
+	local  string // email local part; the domain is devlogin.PersonaEmailSuffix
+	tenant tenantRef
+	role   string
+}
+
+var personas = []persona{
+	{"admin", tenantDefault, string(tenancy.RoleAdmin)},
+	{"security-manager", tenantDefault, string(tenancy.RoleSecurityManager)},
+	{"member", tenantDefault, string(tenancy.RoleMember)},
+	{"read-only", tenantDefault, string(tenancy.RoleReadOnly)},
+	{"auditor", tenantDefault, string(tenancy.RoleAuditor)},
+	{"publisher", tenantDefault, "publisher"},
+	{"registry-operator", tenantDefault, "registry-operator"},
+	{"no-access", tenantDefault, "no-access"},
+	{"multi", tenantDefault, string(tenancy.RoleAdmin)},
+	{"multi", tenantSecondary, string(tenancy.RoleReadOnly)},
+	{"acme-admin", tenantAcme, string(tenancy.RoleAdmin)},
+	{"acme-member", tenantAcme, string(tenancy.RoleMember)},
+	{"acme-viewer", tenantAcme, string(tenancy.RoleReadOnly)},
+}
+
+type stores struct {
+	orgs    org.Store
+	tenancy tenancy.Store
+	rbac    rbac.Store
+}
+
+func main() {
+	ctx := context.Background()
+	cfg := config.Load()
+
+	// Same key derivation as cmd/kurra and cmd/devseed.
+	if cfg.CredentialEncryptionKey != "" {
+		key := sha256.Sum256([]byte(cfg.CredentialEncryptionKey))
+		credential.SetEncryptionKey(key[:])
+	}
+
+	database, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("connect database: %v", err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.Migrate(ctx, database); err != nil {
+		log.Fatalf("migrate database: %v", err)
+	}
+
+	rbacStore := rbacpg.New(database)
+	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	if err := seed(ctx, s, defaultSlugs); err != nil {
+		log.Fatalf("devpersonas: %v", err)
+	}
+	slog.Info("devpersonas: personas ready", "count", len(personas), "email_suffix", devlogin.PersonaEmailSuffix)
+}
+
+func seed(ctx context.Context, s stores, sl slugs) error {
+	base, err := s.tenancy.GetTenantBySlug(ctx, sl.defaultSlug)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		return fmt.Errorf("tenant %q not found: run cmd/devseed first", sl.defaultSlug)
+	}
+	if err != nil {
+		return err
+	}
+
+	secondary, err := ensureTenant(ctx, s.tenancy, base.OrganizationID, "Secondary", sl.secondarySlug)
+	if err != nil {
+		return err
+	}
+
+	acme, err := s.tenancy.GetTenantBySlug(ctx, sl.acmeSlug)
+	switch {
+	case errors.Is(err, tenancy.ErrNotFound):
+		o, err := s.orgs.CreateOrganization(ctx, acmeOrgName)
+		if err != nil {
+			return fmt.Errorf("create organization %q: %w", acmeOrgName, err)
+		}
+		if acme, err = s.tenancy.CreateTenant(ctx, o.ID, "Acme main", sl.acmeSlug); err != nil {
+			return fmt.Errorf("create tenant %q: %w", sl.acmeSlug, err)
+		}
+	case err != nil:
+		return err
+	}
+
+	for _, r := range customRoles {
+		if err := ensureCustomRole(ctx, s.rbac, base.ID, r); err != nil {
+			return err
+		}
+	}
+
+	tenants := map[tenantRef]tenancy.Tenant{tenantDefault: base, tenantSecondary: secondary, tenantAcme: acme}
+	for _, p := range personas {
+		t := tenants[p.tenant]
+		email := p.local + devlogin.PersonaEmailSuffix
+		user, err := s.tenancy.GetUserByEmail(ctx, t.OrganizationID, email)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			user, err = s.tenancy.CreateUser(ctx, t.OrganizationID, email)
+		}
+		if err != nil {
+			return fmt.Errorf("user %s: %w", email, err)
+		}
+		if _, err := s.tenancy.AddMembership(ctx, user.ID, t.ID, tenancy.Role(p.role)); err != nil {
+			return fmt.Errorf("membership %s in %s: %w", email, t.Slug, err)
+		}
+	}
+	return nil
+}
+
+func ensureTenant(ctx context.Context, ts tenancy.Store, orgID, name, slug string) (tenancy.Tenant, error) {
+	t, err := ts.GetTenantBySlug(ctx, slug)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		t, err = ts.CreateTenant(ctx, orgID, name, slug)
+	}
+	if err != nil {
+		return tenancy.Tenant{}, fmt.Errorf("tenant %q: %w", slug, err)
+	}
+	return t, nil
+}
+
+// ensureCustomRole creates the role, or re-syncs an existing one's
+// bundle to the definition.
+func ensureCustomRole(ctx context.Context, rs rbac.Store, tenantID string, r customRole) error {
+	keys := make([]string, len(r.permissions))
+	for i, p := range r.permissions {
+		keys[i] = string(p)
+	}
+
+	roles, err := rs.ListRoles(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("list roles: %w", err)
+	}
+	for _, existing := range roles {
+		if !existing.IsSystem && existing.Name == r.name {
+			if _, err := rs.UpdateRole(ctx, existing.ID, r.name, r.description, keys); err != nil {
+				return fmt.Errorf("update role %q: %w", r.name, err)
+			}
+			return nil
+		}
+	}
+	if _, err := rs.CreateRole(ctx, tenantID, r.name, r.description, keys); err != nil {
+		return fmt.Errorf("create role %q: %w", r.name, err)
+	}
+	return nil
+}

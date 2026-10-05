@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/uptrace/bun"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -31,7 +32,7 @@ import (
 // newGitHubAuthExtension) if that tenant or its seeded dev user
 // (cmd/devseed) don't exist yet, rather than failing the whole server
 // over an e2e-only feature.
-func newDevLoginExtension(ctx context.Context, sessions session.Store, tenancyStore tenancy.Store, auditLogger *audit.Logger, tp trace.TracerProvider, maxLifetime, idleTimeout time.Duration) gin.HandlerFunc {
+func newDevLoginExtension(ctx context.Context, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, auditLogger *audit.Logger, tp trace.TracerProvider, maxLifetime, idleTimeout time.Duration) func(gin.IRoutes) {
 	if sessions == nil {
 		slog.Error("devlogin build: no session store available — dev login stays disabled")
 		return nil
@@ -47,11 +48,12 @@ func newDevLoginExtension(ctx context.Context, sessions session.Store, tenancySt
 		return nil
 	}
 
-	slog.Warn("DEV LOGIN BACKDOOR ENABLED — this binary accepts a static, publicly-known password over HTTP; never run it anywhere but a throwaway local dev environment",
-		"username", devlogin.Username, "tenant_id", tenant.ID)
+	slog.Warn("DEV LOGIN BACKDOOR ENABLED — this binary accepts a static, publicly-known password and signs anyone in as any seeded persona user; never run it anywhere but a throwaway local dev environment",
+		"username", devlogin.Username, "persona_suffix", devlogin.PersonaEmailSuffix, "tenant_id", tenant.ID)
 
 	h := &devlogin.Handler{
 		Sessions: sessions,
+		Personas: devlogin.PGPersonaStore{DB: database},
 		Config: devlogin.Config{
 			UserID:             user.ID,
 			TenantID:           tenant.ID,
@@ -61,5 +63,5 @@ func newDevLoginExtension(ctx context.Context, sessions session.Store, tenancySt
 		Audit:  auditLogger,
 		Tracer: tp.Tracer("kurra/devlogin"),
 	}
-	return h.LoginHandler()
+	return h.RegisterRoutes
 }

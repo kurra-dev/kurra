@@ -1451,7 +1451,7 @@ func main() {
 	// devlogin` — see newDevLoginExtension's _enabled.go/_disabled.go
 	// twins and internal/devlogin's package doc. nil in every other
 	// build, same degrade-gracefully posture as the extensions below.
-	devLoginHandler := newDevLoginExtension(ctx, sessionStore, tenancyStore, auditLogger, providers.TracerProvider, cfg.SessionMaxLifetime, cfg.SessionIdleTimeout)
+	devLoginRoutes := newDevLoginExtension(ctx, database, sessionStore, tenancyStore, auditLogger, providers.TracerProvider, cfg.SessionMaxLifetime, cfg.SessionIdleTimeout)
 
 	// Arbitrary non-GitHub IdP SSO (SAML/OIDC) is an enterprise-only
 	// capability — nil in the OSS build. See newSSOExtension's
@@ -1634,7 +1634,7 @@ func main() {
 		Sessions:         sessionStore,
 		Audit:            auditLogger,
 		AuditStore:       auditpg.New(database),
-		DevLoginHandler:  devLoginHandler,
+		DevLoginRoutes:   devLoginRoutes,
 
 		// createTenantSessionHandler's defaults for a switched-to
 		// session — the same values githubauth.Handler.signIn already
