@@ -20,7 +20,9 @@
 //     and back itself (?next=, the same dance every other web console
 //     route reached signed-out uses), the same way
 //     internal/githubauth's LoginHandler/CallbackHandler already do for
-//     the web console generally.
+//     the web console generally. The screen is the classic console's by
+//     default; KURRA_TERRAFORM_LOGIN_NEW_CONSOLE selects the new console's
+//     (web-new/src/app/screens/terraform-authorize) instead.
 //   - Clicking "Authorize" there calls POST /oauth/terraform/authorize
 //     (terraformAuthorizeHandler) — an ordinary session-cookie-
 //     authenticated JSON endpoint, behind the same withAdminAuth +
@@ -233,21 +235,36 @@ func terraformValidRedirectURI(raw string) bool {
 // @Failure		400	{string}	string	"invalid login request"
 // @Router			/oauth/terraform/authz [get]
 func terraformAuthzHandler(c *gin.Context) {
+	terraformAuthz(c, false)
+}
+
+// terraformAuthzHandlerFor is terraformAuthzHandler for a deployment: with
+// deps.TerraformLoginNewConsole set the browser is handed to the new console's
+// approval page, otherwise to the classic console's. Validation is identical.
+func terraformAuthzHandlerFor(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) { terraformAuthz(c, deps.TerraformLoginNewConsole) }
+}
+
+func terraformAuthz(c *gin.Context, newConsole bool) {
 	req, err := terraformAuthzRequestFromValues(c.Request.URL.Query())
 	if err != nil {
 		c.String(http.StatusBadRequest, "invalid login request: "+err.Error())
 		return
 	}
-	c.Redirect(http.StatusFound, terraformAuthorizeScreenURL(req))
+	prefix := "/dashboard"
+	if newConsole {
+		prefix = "/dashboard-new"
+	}
+	c.Redirect(http.StatusFound, terraformAuthorizeScreenURL(prefix, req))
 }
 
 // terraformAuthorizeScreenURL builds the web console's "Authorize the
-// Terraform CLI" screen URL for req — reconstructed from req's
-// already-validated fields rather than the raw incoming query string, so
-// a redirect this handler issues can never carry through anything
-// terraformAuthzRequestFromValues didn't already accept.
-func terraformAuthorizeScreenURL(req terraformAuthzRequest) string {
-	return "/dashboard/terraform-authorize?" + url.Values{
+// Terraform CLI" screen URL for req under the console's path prefix —
+// reconstructed from req's already-validated fields rather than the raw
+// incoming query string, so a redirect this handler issues can never carry
+// through anything terraformAuthzRequestFromValues didn't already accept.
+func terraformAuthorizeScreenURL(prefix string, req terraformAuthzRequest) string {
+	return prefix + "/terraform-authorize?" + url.Values{
 		"redirect_uri":          {req.RedirectURI},
 		"state":                 {req.State},
 		"client_id":             {req.ClientID},

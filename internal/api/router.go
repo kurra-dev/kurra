@@ -796,6 +796,12 @@ type Deps struct {
 	// /dashboard-new/* whenever non-nil (cmd/kurra always sets it). Independent of WebUI.
 	WebNewUI fs.FS
 
+	// TerraformLoginNewConsole sends `terraform login` to the new console's
+	// approval page (/dashboard-new/terraform-authorize) instead of the classic
+	// console's. False (the default) keeps the classic path. Set from
+	// KURRA_TERRAFORM_LOGIN_NEW_CONSOLE; it needs WebNewUI, which is always set.
+	TerraformLoginNewConsole bool
+
 	// ExtendRoutes, if non-nil, lets a build register additional routes
 	// after core setup — e.g. the hosted-Helm-registry admin CRUD
 	// endpoints, whose handlers need a full gin.RouterGroup (shared
@@ -933,7 +939,7 @@ func NewRouter(deps Deps) http.Handler {
 	// behind withAdminAuth like any other session-authenticated route,
 	// not registered inside oauthGroup's spec-facing pair below it.
 	oauthGroup := engine.Group("/oauth/terraform")
-	oauthGroup.GET("/authz", terraformAuthzHandler)
+	oauthGroup.GET("/authz", terraformAuthzHandlerFor(deps))
 	oauthGroup.POST("/authorize", withAdminAuth(deps.Tokens, deps.Sessions, deps.PermissionResolver), terraformAuthorizeHandler(deps))
 	oauthGroup.POST("/token", terraformTokenHandler(deps))
 
