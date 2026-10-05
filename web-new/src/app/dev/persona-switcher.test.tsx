@@ -44,6 +44,12 @@ const personas = [
     is_system: false,
   }),
   persona({
+    user_id: "u-org-auditor",
+    email: "org-auditor@persona.kurra.local",
+    role_name: "read_only",
+    org_role: "auditor",
+  }),
+  persona({
     user_id: "u-acme",
     email: "acme-admin@persona.kurra.local",
     tenant_id: "t-acme",
@@ -96,6 +102,20 @@ describe("PersonaSwitcher", () => {
     expect(
       screen.getByRole("button", { name: /publisher.*custom/ }),
     ).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows a persona's enterprise org role", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ data: personas })));
+    const { user } = renderSwitcher();
+
+    await user.click(screen.getByRole("button", { name: "admin @ default" }));
+
+    expect(
+      await screen.findByRole("button", { name: /org-auditor.*org auditor/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /publisher.*custom/ }),
+    ).not.toHaveTextContent("org ");
   });
 
   it("lists the effective permissions", async () => {
