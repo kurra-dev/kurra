@@ -10,6 +10,11 @@ export interface TerraformAuthorizeInput {
   client_id: string;
   code_challenge: string;
   code_challenge_method: string;
+  /** The token's lifetime in whole days, or `never_expires`. Neither means the server's default. */
+  expires_in_days?: number;
+  never_expires?: boolean;
+  /** Limits the token to these registries. Ignored for a login that names a registry host: that registry is the limit. */
+  registry_ids?: string[];
 }
 
 export const terraformApi = {

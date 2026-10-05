@@ -43,7 +43,7 @@ const target = `http://localhost:10000/callback?code=${CODE}&state=state-123`;
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["artifacts:read", "tokens:read", "users:read"],
+  permissions: ["artifacts:read", "tokens:read", "users:read", "terraform:pull"],
   tenant: {
     id: "t1",
     name: "platform-team",
@@ -83,6 +83,30 @@ function stubApi(world: World = {}) {
     }
     if (url.pathname === "/api/v1/organizations/o1/tenants/mine") {
       return json({ data: world.tenants ?? [tenant("t1", "platform-team")] });
+    }
+    if (url.pathname === "/api/v1/tenants/t1/registries") {
+      return json({
+        data:
+          url.searchParams.get("kind") === "mirror"
+            ? [
+                {
+                  id: "reg-a",
+                  tenant_id: "t1",
+                  display_name: "terraform main",
+                  ecosystem: "terraform",
+                  kind: "mirror",
+                  addressing: "hostname",
+                  slug: "tf-main",
+                  settings: {},
+                  retention_days: 30,
+                  state: "active",
+                  created_at: "2026-09-01T10:00:00Z",
+                  updated_at: "2026-09-01T10:00:00Z",
+                },
+              ]
+            : [],
+        meta: { has_more: false },
+      });
     }
     if (/^\/api\/v1\/tenants\/[^/]+\/sessions$/.test(url.pathname)) {
       return world.switchTenant
@@ -167,7 +191,11 @@ describe("TerraformAuthorize consent", () => {
     const list = screen.getByLabelText("What you're approving");
     expect(list).toHaveTextContent("Terraform or OpenTofu command line");
     expect(list).toHaveTextContent("platform-team");
-    expect(list).toHaveTextContent("admin");
+    // What the token can do, not the role of the person approving: it holds one permission.
+    expect(list).toHaveTextContent(
+      "Install modules and providers, with the terraform:pull permission",
+    );
+    expect(list).not.toHaveTextContent("admin");
     expect(list).not.toHaveTextContent("permissions");
     expect(list).not.toHaveTextContent("Token name");
     expect(list).not.toHaveTextContent("Lifetime");
@@ -188,11 +216,15 @@ describe("TerraformAuthorize consent", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
-  it("reaches Authorize then Deny by keyboard", async () => {
+  it("reaches the choices, then Authorize, then Deny by keyboard", async () => {
     stubApi();
     const { user } = renderPage();
-    await user.tab();
-    expect(screen.getByRole("button", { name: t.authorize })).toHaveFocus();
+    const authorize = screen.getByRole("button", { name: t.authorize });
+    // The registries and the lifetime come first; Authorize is the first button after them.
+    for (let i = 0; i < 6 && document.activeElement !== authorize; i++) {
+      await user.tab();
+    }
+    expect(authorize).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: t.deny })).toHaveFocus();
   });
@@ -214,7 +246,11 @@ describe("approve", () => {
     const sent = posts(fn, "/oauth/terraform/authorize");
     expect(sent).toHaveLength(1);
     const [, init] = sent[0]!;
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual(request);
+    // The lifetime on the page is sent as shown; no registries means all of them.
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      ...request,
+      expires_in_days: 30,
+    });
     expect((init as RequestInit).headers).toMatchObject({
       "X-Kurra-Session": "1",
     });
@@ -431,6 +467,190 @@ describe("a request that cannot be used", () => {
   });
 });
 
+describe("what the token is given", () => {
+  const sentBody = (fn: ReturnType<typeof stubApi>) =>
+    JSON.parse(
+      (posts(fn, "/oauth/terraform/authorize")[0]![1] as RequestInit)
+        .body as string,
+    );
+  const daysBox = () =>
+    screen.getByRole("textbox", { name: /Days until expiry/ });
+  const open: Me = { ...me, token_lifetime: { default_days: 90 } };
+
+  it("sends the lifetime the person chooses", async () => {
+    const fn = stubApi();
+    const { user } = renderPage();
+    await user.clear(daysBox());
+    await user.type(daysBox(), "7");
+    await user.click(screen.getByRole("button", { name: t.authorize }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sentBody(fn).expires_in_days).toBe(7);
+  });
+
+  it("refuses a lifetime above the maximum on the page, without asking the server", async () => {
+    const fn = stubApi();
+    const { user } = renderPage();
+    await user.clear(daysBox());
+    await user.type(daysBox(), "91");
+    await user.click(screen.getByRole("button", { name: t.authorize }));
+    expect(
+      (await screen.findAllByText("Enter at most 90 days.")).length,
+    ).toBeGreaterThan(0);
+    expect(posts(fn, "/oauth/terraform/authorize")).toHaveLength(0);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("offers never expires only when no maximum is set, and then sends it", async () => {
+    const fn = stubApi();
+    const first = renderPage();
+    expect(screen.queryByRole("checkbox", { name: "Never expires" })).toBeNull();
+    first.unmount();
+
+    const { user } = renderPage({}, open);
+    await user.click(screen.getByRole("checkbox", { name: "Never expires" }));
+    expect(
+      screen.queryByRole("textbox", { name: /Days until expiry/ }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: t.authorize }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    const body = sentBody(fn);
+    expect(body.never_expires).toBe(true);
+    expect(body).not.toHaveProperty("expires_in_days");
+  });
+
+  it("puts a lifetime the server rejects at the field, not on the can't-be-used page", async () => {
+    stubApi({
+      authorize: () =>
+        json(
+          {
+            error: {
+              code: "validation_error",
+              message: "invalid",
+              details: [{ field: "expires_in_days", message: "too long" }],
+            },
+          },
+          422,
+        ),
+    });
+    const { user } = renderPage();
+    await user.click(screen.getByRole("button", { name: t.authorize }));
+    expect(
+      (
+        await screen.findAllByText(
+          "Enter a number of days within the limit set by your organization or tenant.",
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("heading", { name: t.invalidTitle })).toBeNull();
+    expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+  });
+
+  describe("registries", () => {
+    it("lets a console login choose registries, and sends them", async () => {
+      const fn = stubApi();
+      const { user } = renderPage();
+      await user.click(screen.getByRole("combobox", { name: "Registries" }));
+      await user.click(
+        await screen.findByRole("option", { name: /terraform main/ }),
+      );
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(sentBody(fn).registry_ids).toEqual(["reg-a"]);
+    });
+
+    it("sends none for a login with no choice, which means all of them", async () => {
+      const fn = stubApi();
+      const { user } = renderPage();
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(sentBody(fn)).not.toHaveProperty("registry_ids");
+    });
+
+    it("offers no choice for a login that names a registry, which is limited to it", async () => {
+      const fn = stubApi();
+      const { user } = renderPage({
+        client_id: "kurra-terraform-cli:tf.example.com",
+      });
+      expect(screen.queryByRole("combobox", { name: "Registries" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(sentBody(fn)).not.toHaveProperty("registry_ids");
+    });
+
+    it("puts a registry the server rejects at the field", async () => {
+      stubApi({
+        authorize: () =>
+          json(
+            {
+              error: {
+                code: "validation_error",
+                message: "invalid",
+                details: [{ field: "registry_ids", message: "not found" }],
+              },
+            },
+            422,
+          ),
+      });
+      const { user } = renderPage();
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      expect(
+        (await screen.findAllByText("Choose registries that exist in this tenant."))
+          .length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByRole("heading", { name: t.invalidTitle })).toBeNull();
+    });
+  });
+
+  describe("without the terraform:pull permission", () => {
+    const without: Me = {
+      ...me,
+      permissions: me.permissions.filter((p) => p !== "terraform:pull"),
+    };
+
+    it("says so before approving, and leaves Authorize available", async () => {
+      stubApi();
+      renderPage({}, without);
+      expect(
+        screen.getByText(
+          "Your account doesn't have the permission this login needs, so authorizing will fail. Ask an organization owner to grant it.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+
+    it("shows no such note when you hold it", () => {
+      stubApi();
+      renderPage();
+      expect(screen.queryByText(/doesn't have the permission this login needs/)).toBeNull();
+    });
+
+    it("explains the server's refusal, and offers another try", async () => {
+      stubApi({
+        authorize: () =>
+          json(
+            {
+              error: {
+                code: "permission_escalation",
+                message: "you cannot grant a token permissions you do not hold yourself",
+                details: [{ field: "permissions", message: "terraform:pull" }],
+              },
+            },
+            403,
+          ),
+      });
+      const { user } = renderPage({}, without);
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      const alert = await findFailure();
+      expect(alert).toHaveTextContent("Can't authorize Terraform CLI");
+      expect(alert).toHaveTextContent(
+        "You can only give the command line permissions you hold yourself.",
+      );
+      expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+  });
+});
+
 describe("tenants", () => {
   it("shows no chooser when the person has one tenant", async () => {
     stubApi();
@@ -438,7 +658,9 @@ describe("tenants", () => {
     await waitFor(() =>
       expect(screen.getByText("platform-team")).toBeVisible(),
     );
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: "Tenant for the token" }),
+    ).toBeNull();
   });
 
   it("lets a person with several tenants choose, then reloads the same request in that tenant", async () => {

@@ -5,6 +5,12 @@ import type { Page } from "@playwright/test";
 
 import { mockApi as mockShell, viewerMe } from "./shell";
 
+export interface TokenScope {
+  permissions: string[];
+  registry_scope: "all" | "selected";
+  registry_ids: string[];
+}
+
 export interface Token {
   id: string;
   tenant_id: string;
@@ -15,7 +21,64 @@ export interface Token {
   created_at: string;
   last_used_at?: string;
   expires_at?: string;
+  scope: TokenScope;
 }
+
+// GET /permissions: every key, and whether it acts on one registry.
+export const catalog = [
+  ["artifacts:read", false],
+  ["npm:pull", true],
+  ["npm:publish", true],
+  ["oci:pull", true],
+  ["oci:push", true],
+  ["tokens:write", false],
+].map(([key, scoped]) => ({
+  key,
+  description: `About ${key as string}.`,
+  registry_scoped: scoped,
+}));
+
+const registryRows = [
+  { id: "reg-a", display_name: "npm main", ecosystem: "npm" },
+  { id: "reg-b", display_name: "PyPI main", ecosystem: "pypi" },
+].map((r) => ({
+  ...r,
+  tenant_id: "t1",
+  kind: "mirror",
+  addressing: "path",
+  slug: r.id,
+  settings: {},
+  retention_days: 30,
+  state: "active",
+  created_at: "2026-09-01T10:00:00Z",
+  updated_at: "2026-09-01T10:00:00Z",
+}));
+
+/** The tenant's registries as full rows (the shell mock's rows carry only an id), for the registry chooser. */
+export async function mockRegistries(page: Page) {
+  await page.route(
+    (url) => url.pathname === "/api/v1/tenants/t1/registries",
+    (route) => {
+      const kind = new URL(route.request().url()).searchParams.get("kind");
+      return route.fulfill({
+        json: {
+          data: registryRows.filter((r) => r.kind === kind),
+          meta: { has_more: false },
+        },
+      });
+    },
+  );
+}
+
+// What the signed-in person holds, so the create page has something to offer.
+export const holderPermissions = [
+  "artifacts:read",
+  "upstreams:read",
+  "npm:pull",
+  "npm:publish",
+  "oci:pull",
+  "tokens:write",
+];
 
 export interface Session {
   id: string;
@@ -40,6 +103,11 @@ export const tokens: Token[] = [
     role: "viewer",
     created_at: "2026-09-01T10:00:00Z",
     last_used_at: "2026-09-10T09:00:00Z",
+    scope: {
+      permissions: ["npm:pull", "oci:pull"],
+      registry_scope: "all",
+      registry_ids: [],
+    },
   },
   {
     id: "k2",
@@ -49,6 +117,11 @@ export const tokens: Token[] = [
     role: "viewer",
     created_at: "2026-08-15T10:00:00Z",
     expires_at: "2027-01-01T00:00:00Z",
+    scope: {
+      permissions: ["npm:publish"],
+      registry_scope: "selected",
+      registry_ids: ["reg-a", "reg-b"],
+    },
   },
 ];
 
@@ -90,9 +163,11 @@ export interface AccountOptions {
   tokensStatus?: number;
   createStatus?: number;
   /** The `token_lifetime` GET /me reports; absent means no expiry configured (or an older server). */
-  tokenLifetime?: { default_days: number; max_days: number };
+  tokenLifetime?: { default_days: number; max_days?: number };
   /** Answer a create that carries expires_in_days with a 422 on that field (a ceiling the client did not know). */
   rejectDays?: string;
+  /** What the signed-in person holds. Defaults to `holderPermissions`. */
+  permissions?: string[];
 }
 
 export interface Recorded {
@@ -119,11 +194,15 @@ export async function mockAccount(
   await mockShell(page, {
     me: {
       ...viewerMe,
-      ...(options.tokenLifetime
-        ? { token_lifetime: options.tokenLifetime }
-        : {}),
+      permissions: options.permissions ?? holderPermissions,
+      token_lifetime: options.tokenLifetime ?? { default_days: 90 },
     },
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/permissions",
+    (route) => route.fulfill({ json: { data: catalog } }),
+  );
+  await mockRegistries(page);
   await page.route(
     (url) => url.pathname.startsWith("/api/v1/me/"),
     (route) => {
@@ -144,7 +223,10 @@ export async function mockAccount(
         if (options.createStatus) return fail(options.createStatus, "no room");
         const body = route.request().postDataJSON() as {
           name: string;
+          permissions: string[];
+          registry_ids?: string[];
           expires_in_days?: number;
+          never_expires?: boolean;
         };
         recorded.created.push(body);
         if (options.rejectDays && body.expires_in_days !== undefined) {
@@ -169,14 +251,26 @@ export async function mockAccount(
           role: "viewer",
           created_at: "2026-09-30T00:00:00Z",
           plaintext: "cg_0123456789abcdef0123456789abcdef",
-          expires_at:
-            body.expires_in_days === undefined
-              ? "2026-12-01T00:00:00Z"
-              : new Date(
-                  Date.UTC(2026, 8, 30) + body.expires_in_days * 86_400_000,
-                )
-                  .toISOString()
-                  .replace(".000Z", "Z"),
+          ...(body.never_expires
+            ? {}
+            : {
+                expires_at:
+                  body.expires_in_days === undefined
+                    ? "2026-12-01T00:00:00Z"
+                    : new Date(
+                        Date.UTC(2026, 8, 30) +
+                          body.expires_in_days * 86_400_000,
+                      )
+                        .toISOString()
+                        .replace(".000Z", "Z"),
+              }),
+          scope: {
+            permissions: body.permissions,
+            registry_scope: body.registry_ids?.length
+              ? ("selected" as const)
+              : ("all" as const),
+            registry_ids: body.registry_ids ?? [],
+          },
         };
         list.push({ ...created, plaintext: undefined });
         return route.fulfill({ status: 201, json: created });

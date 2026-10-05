@@ -4,6 +4,8 @@
 export interface PermissionInfo {
   key: string;
   description: string;
+  /** True when the permission only ever acts on one registry, so a token limited to chosen registries may hold it. */
+  registry_scoped?: boolean;
 }
 
 /** A system role (`is_system`, no tenant_id) or one of the tenant's own custom roles. */

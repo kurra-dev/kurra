@@ -5,17 +5,24 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Avatar } from "@/components/avatar";
-import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
+import { Checkbox } from "@/components/checkbox";
 import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
-import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldFormScope,
+  FieldLabel,
+} from "@/components/field";
 import { InlineAlert } from "@/components/inline-alert";
 import { Spinner } from "@/components/loading-indicator";
+import { NumberInput } from "@/components/number-input";
 import {
   Select,
   SelectContent,
@@ -28,7 +35,19 @@ import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { APP_BASE, goToSignIn } from "../../lib/paths";
 import { shellApi, useMyTenantsInOrg } from "../../lib/queries/shell";
-import { useTerraformAuthorize } from "../../lib/queries/terraform";
+import {
+  useTerraformAuthorize,
+  type TerraformAuthorizeInput,
+} from "../../lib/queries/terraform";
+import { useLifetimeMessages } from "../account/account.messages";
+import {
+  lifetimeHelper,
+  mayNeverExpire,
+  policyFromMe,
+  validateDays,
+} from "../account/token-lifetime";
+import { RegistryMultiSelect } from "../account/token-registries";
+import { useTokenScopeMessages } from "../account/token-scope.messages";
 import {
   approvedTarget,
   checkRequest,
@@ -37,6 +56,9 @@ import {
   type RequestProblem,
 } from "./request";
 import { useTerraformAuthorizeMessages } from "./terraform-authorize.messages";
+
+/** The one permission a Terraform login gives the command line. */
+const TERRAFORM_PULL = "terraform:pull";
 
 function CenteredCard({ children }: { children: ReactNode }) {
   return (
@@ -104,10 +126,7 @@ export function TerraformAuthorize({ search }: { search: AuthorizeRequest }) {
   const checked = checkRequest(search);
   if (!checked.ok) return <InvalidRequest problem={checked.problem} />;
   return (
-    <Consent
-      request={checked.request}
-      registryHost={checked.registryHost}
-    />
+    <Consent request={checked.request} registryHost={checked.registryHost} />
   );
 }
 
@@ -119,11 +138,22 @@ function Consent({
   registryHost: string | null;
 }) {
   const t = useTerraformAuthorizeMessages();
+  const lifetimeCopy = useLifetimeMessages();
+  const scopeCopy = useTokenScopeMessages();
   const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
   const authorize = useTerraformAuthorize();
   const tenants = useMyTenantsInOrg(me.organization.id);
   useDocumentTitle(t.documentTitle);
+
+  const policy = policyFromMe(me);
+  const [days, setDays] = useState<number | null>(policy.defaultDays);
+  const [never, setNever] = useState(false);
+  const [lifetimeError, setLifetimeError] = useState<string | null>(null);
+  const [registryIds, setRegistryIds] = useState<readonly string[]>([]);
+  const [registryError, setRegistryError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  const lacksPull = !me.permissions.includes(TERRAFORM_PULL);
 
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [refused, setRefused] = useState(false);
@@ -151,7 +181,27 @@ function Consent({
   const onAuthorize = () => {
     if (busy) return;
     setFailure(null);
-    authorize.mutate(request, {
+    setRegistryError(null);
+    // From now on the fields show their errors without waiting for a blur.
+    setAttempted(true);
+    const lifetimeProblem = never
+      ? null
+      : validateDays(days, policy, lifetimeCopy);
+    setLifetimeError(lifetimeProblem);
+    if (lifetimeProblem) return;
+    const body: TerraformAuthorizeInput = {
+      ...request,
+      ...(never
+        ? { never_expires: true }
+        : days === null
+          ? {}
+          : { expires_in_days: days }),
+      // A login for a registry host is limited to that registry by the server; only a console login chooses.
+      ...(registryHost === null && registryIds.length > 0
+        ? { registry_ids: [...registryIds] }
+        : {}),
+    };
+    authorize.mutate(body, {
       onSuccess: (answer) => {
         const target = approvedTarget(request, answer.redirect_uri);
         if (target === null) {
@@ -170,11 +220,32 @@ function Consent({
           goToSignIn();
           return;
         }
+        if (error instanceof APIError && error.status === 422) {
+          // A lifetime or registry the server won't take belongs at its field, not on the "can't be used" page.
+          const fields = (error.details ?? []).map((d) => d.field);
+          if (
+            fields.some((f) => f === "expires_in_days" || f === "never_expires")
+          ) {
+            setLifetimeError(lifetimeCopy.serverRejected);
+            return;
+          }
+          if (fields.includes("registry_ids")) {
+            setRegistryError(t.registryRejected);
+            return;
+          }
+        }
         if (
           error instanceof APIError &&
           (error.status === 400 || error.status === 422)
         ) {
           setRefused(true);
+          return;
+        }
+        if (
+          error instanceof APIError &&
+          error.code === "permission_escalation"
+        ) {
+          setFailure({ title: t.noPullTitle, body: t.noPullBody });
           return;
         }
         // The server's own message is written for a person on 403 (signed in to another tenant than the registry's).
@@ -279,10 +350,70 @@ function Consent({
             {me.tenant.name}
           </DescriptionListItem>
         )}
-        <DescriptionListItem term={t.termRole}>
-          <Badge>{me.role}</Badge>
+        <DescriptionListItem term={t.termAccess}>
+          <Trans
+            id="terraform-authorize.value-access"
+            comment="Says what the token can do: install modules and providers. The code is the permission key and is not translated."
+          >
+            Install modules and providers, with the{" "}
+            <code className="text-mono">{TERRAFORM_PULL}</code> permission
+          </Trans>
         </DescriptionListItem>
       </DescriptionList>
+
+      {lacksPull ? (
+        <InlineAlert tone="warning">{t.noPullNote}</InlineAlert>
+      ) : null}
+
+      <FieldFormScope submitted={attempted} busy={authorize.isPending}>
+        {registryHost === null ? (
+          <Field error={registryError}>
+            <FieldLabel>{scopeCopy.registriesLabel}</FieldLabel>
+            <RegistryMultiSelect
+              tenantId={me.tenant.id}
+              value={registryIds}
+              onValueChange={(next) => {
+                setRegistryError(null);
+                setRegistryIds(next);
+              }}
+            />
+            <FieldDescription>{scopeCopy.registriesHelp}</FieldDescription>
+          </Field>
+        ) : null}
+
+        {never ? null : (
+          <Field error={lifetimeError}>
+            <FieldLabel>{lifetimeCopy.label}</FieldLabel>
+            <NumberInput
+              value={days}
+              onValueChange={(next) => {
+                setLifetimeError(null);
+                setDays(next);
+              }}
+              min={1}
+              {...(policy.ceilingDays !== null
+                ? { max: policy.ceilingDays }
+                : {})}
+              unit={lifetimeCopy.unit}
+            />
+            <FieldDescription>
+              {lifetimeHelper(policy, lifetimeCopy)}
+            </FieldDescription>
+          </Field>
+        )}
+        {mayNeverExpire(policy) ? (
+          <Checkbox
+            checked={never}
+            onCheckedChange={(next) => {
+              setLifetimeError(null);
+              setNever(next);
+            }}
+          >
+            {lifetimeCopy.never}
+          </Checkbox>
+        ) : null}
+      </FieldFormScope>
+
       <p className="m-0 text-small text-fg-muted">{t.afterNote}</p>
 
       {failure ? (

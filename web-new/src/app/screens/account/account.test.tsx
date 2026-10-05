@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
@@ -12,7 +13,9 @@ import type {
   MySession,
   MyToken,
 } from "../../lib/types-account";
+import type { PermissionInfo } from "../../lib/types-roles";
 import { Account } from "./account";
+import type { AccountSearch } from "./account-state";
 // The English copy the tests look for, written out so a wording change shows up here.
 const t = {
   pageTitle: "Account",
@@ -35,12 +38,12 @@ const t = {
   noExpiry: "No expiry",
   tokensEmptyTitle: "No personal tokens yet",
   createToken: "Create token",
-  createTitle: "Create personal token",
+  formTitle: "Create personal token",
   createSubmit: "Create token",
   createNameRequired: "Enter a name for the token.",
   createScope: (tenant: string) => `Tenant ${tenant}`,
   revealTitle: "Token created",
-  revealRole: "Role",
+  revealAccess: "Scope",
   summaryName: "Name",
   summaryExpires: "Expires",
   tokenCreated: (name: string) => `Token ${name} created`,
@@ -75,13 +78,39 @@ const lifetimeMessages = {
 const me: Me = {
   user_id: "u1",
   role: "viewer",
-  // A viewer: the page needs no permission at all.
-  permissions: ["artifacts:read"],
+  // The page needs no permission at all. These are what a token could be given.
+  permissions: [
+    "artifacts:read",
+    "npm:pull",
+    "npm:publish",
+    "oci:pull",
+    "tokens:write",
+  ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
   name: "Ada Lovelace",
 };
+
+// GET /permissions: every key, with whether it acts on one registry.
+const CATALOG: PermissionInfo[] = [
+  ["artifacts:read", false],
+  ["npm:pull", true],
+  ["npm:publish", true],
+  ["oci:pull", true],
+  ["oci:push", true],
+  ["tokens:write", false],
+  ["users:read", false],
+].map(([key, scoped]) => ({
+  key: key as string,
+  description: `About ${key as string}.`,
+  registry_scoped: scoped as boolean,
+}));
+
+const REGISTRIES = [
+  { id: "reg-a", display_name: "npm main", ecosystem: "npm", kind: "mirror" },
+  { id: "reg-b", display_name: "PyPI main", ecosystem: "pypi", kind: "mirror" },
+];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -99,6 +128,7 @@ const token = (id: string, extra: Partial<MyToken> = {}): MyToken => ({
   name: `token-${id}`,
   role: "viewer",
   created_at: "2026-09-01T10:00:00Z",
+  scope: { permissions: ["npm:pull"], registry_scope: "all", registry_ids: [] },
   ...extra,
 });
 
@@ -132,8 +162,12 @@ interface World {
   tokensFailures?: number;
   sessionsStatus?: number;
   createStatus?: number;
+  /** Answer GET /permissions with this status. */
+  catalogStatus?: number;
   /** Answer the create with a 422 on this field. */
   createRejects?: { field: string; message: string };
+  /** Answer the create with a 403 permission_escalation naming these keys. */
+  createEscalates?: string[];
   revokeStatus?: number;
   revokeOthersStatus?: number;
 }
@@ -157,6 +191,21 @@ function stubApi(world: World = {}) {
     }
     if (p === "/api/v1/me/tokens" && method === "POST") {
       if (world.createStatus) return errorBody(world.createStatus, "no room");
+      if (world.createEscalates)
+        return json(
+          {
+            error: {
+              code: "permission_escalation",
+              message:
+                "you cannot grant a token permissions you do not hold yourself",
+              details: world.createEscalates.map((message) => ({
+                field: "permissions",
+                message,
+              })),
+            },
+          },
+          403,
+        );
       if (world.createRejects)
         return json(
           {
@@ -169,13 +218,40 @@ function stubApi(world: World = {}) {
           422,
         );
       const body = JSON.parse(String(init?.body));
+      const ids: string[] = body.registry_ids ?? [];
       const created = token("new", {
         name: body.name,
         plaintext: "cg_0123456789abcdef0123456789abcdef",
-        expires_at: "2026-12-01T00:00:00Z",
+        ...(body.never_expires ? {} : { expires_at: "2026-12-01T00:00:00Z" }),
+        scope: {
+          permissions: body.permissions ?? [],
+          registry_scope: ids.length > 0 ? "selected" : "all",
+          registry_ids: ids,
+        },
       });
       tokens.push({ ...created, plaintext: undefined });
       return json(created, 201);
+    }
+    if (p === "/api/v1/permissions") {
+      if (world.catalogStatus) return errorBody(world.catalogStatus, "down");
+      return json({ data: CATALOG });
+    }
+    if (p === "/api/v1/tenants/t1/registries") {
+      const kind = url.searchParams.get("kind");
+      return json({
+        data: REGISTRIES.filter((r) => r.kind === kind).map((r) => ({
+          ...r,
+          tenant_id: "t1",
+          addressing: "path",
+          slug: r.id,
+          settings: {},
+          retention_days: 30,
+          state: "active",
+          created_at: "2026-09-01T10:00:00Z",
+          updated_at: "2026-09-01T10:00:00Z",
+        })),
+        meta: { has_more: false },
+      });
     }
     let m = p.match(/^\/api\/v1\/me\/tokens\/([^/]+)$/);
     if (m && method === "DELETE") {
@@ -235,14 +311,22 @@ const calls = (fn: ReturnType<typeof stubApi>, method: string, path: string) =>
       ((init as RequestInit | undefined)?.method ?? "GET") === method,
   );
 
-function renderAccount(current: Me = me) {
+// Account takes its search from the router; a test keeps it in state, as the route does.
+function AccountHarness({ initial }: { initial: AccountSearch }) {
+  const [search, setSearch] = useState<AccountSearch>(initial);
+  return (
+    <Account search={search} onSearchChange={(patch) => setSearch(patch)} />
+  );
+}
+
+function renderAccount(current: Me = me, initial: AccountSearch = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
       <AuthProvider me={current}>
-        <Account />
+        <AccountHarness initial={initial} />
       </AuthProvider>
     </QueryClientProvider>,
     { toast: true },
@@ -361,8 +445,7 @@ describe("Account: appearance", () => {
     const zone = await screen.findByRole("combobox", { name: t.zoneLabel });
     const language = screen.getByRole("combobox", { name: t.languageLabel });
     expect(
-      zone.compareDocumentPosition(language) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      zone.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -421,172 +504,6 @@ describe("Account: personal tokens", () => {
     stubApi();
     renderAccount();
     expect(await screen.findByText(t.tokensEmptyTitle)).toBeInTheDocument();
-  });
-
-  it("refuses an empty name, then creates a token and shows its secret once", async () => {
-    const fetchMock = stubApi();
-    const { user } = renderAccount();
-    await screen.findByText(t.tokensEmptyTitle);
-    await user.click(
-      screen.getAllByRole("button", { name: t.createToken })[0]!,
-    );
-    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
-    await user.click(
-      within(dialog).getByRole("button", { name: t.createSubmit }),
-    );
-    expect(
-      await within(dialog).findAllByText(t.createNameRequired),
-    ).not.toHaveLength(0);
-    expect(calls(fetchMock, "POST", "/api/v1/me/tokens")).toHaveLength(0);
-
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /name/i }),
-      " my laptop ",
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: t.createSubmit }),
-    );
-    const secretDialog = await screen.findByRole("group", {
-      name: t.revealTitle,
-    });
-    const post = calls(fetchMock, "POST", "/api/v1/me/tokens")[0];
-    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({
-      name: "my laptop",
-    });
-    expect(within(secretDialog).getByText("my laptop")).toBeInTheDocument();
-    // The secret is not in the DOM while masked, and the list refreshed behind the dialog.
-    expect(secretDialog.textContent).not.toContain("0123456789abcdef");
-    await waitFor(() =>
-      expect(
-        calls(fetchMock, "GET", "/api/v1/me/tokens").length,
-      ).toBeGreaterThan(1),
-    );
-  });
-
-  it("keeps the dialog open and says what to do when creating fails", async () => {
-    stubApi({ createStatus: 500 });
-    const { user } = renderAccount();
-    await screen.findByText(t.tokensEmptyTitle);
-    await user.click(
-      screen.getAllByRole("button", { name: t.createToken })[0]!,
-    );
-    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /name/i }),
-      "ci",
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: t.createSubmit }),
-    );
-    expect(
-      await within(dialog).findByText("Something went wrong. Try again."),
-    ).toBeInTheDocument();
-    // The server's own wording is not the message.
-    expect(within(dialog).queryByText(/no room/)).toBeNull();
-    expect(
-      screen.getByRole("dialog", { name: t.createTitle }),
-    ).toBeInTheDocument();
-  });
-
-  describe("token lifetime", () => {
-    const capped: Me = {
-      ...me,
-      token_lifetime: { default_days: 30, max_days: 90 },
-    };
-    async function openDialog(current: Me, world: World = {}) {
-      const fetchMock = stubApi(world);
-      const utils = renderAccount(current);
-      await screen.findByText(t.tokensEmptyTitle);
-      await utils.user.click(
-        screen.getAllByRole("button", { name: t.createToken })[0]!,
-      );
-      const dialog = await screen.findByRole("dialog", { name: t.createTitle });
-      await utils.user.type(
-        within(dialog).getByRole("textbox", { name: /name/i }),
-        "ci",
-      );
-      return { ...utils, dialog, fetchMock };
-    }
-    const submit = (dialog: HTMLElement) =>
-      within(dialog).getByRole("button", { name: t.createSubmit });
-    const body = (fn: ReturnType<typeof stubApi>) =>
-      JSON.parse(
-        String(
-          (calls(fn, "POST", "/api/v1/me/tokens")[0]?.[1] as RequestInit).body,
-        ),
-      );
-    const daysBox = (dialog: HTMLElement) =>
-      within(dialog).getByRole("textbox", { name: /Days until expiry/ });
-
-    it("shows the default and sends it as expires_in_days", async () => {
-      const { dialog, user, fetchMock } = await openDialog(capped);
-      expect(daysBox(dialog)).toHaveValue("30");
-      await user.click(submit(dialog));
-      await screen.findByRole("group", { name: t.revealTitle });
-      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 30 });
-      // The reveal shows what the server returned.
-      expect(document.querySelector("dl time")?.getAttribute("datetime")).toBe(
-        "2026-12-01T00:00:00Z",
-      );
-    });
-
-    it("sends a shorter chosen value", async () => {
-      const { dialog, user, fetchMock } = await openDialog(capped);
-      await user.clear(daysBox(dialog));
-      await user.type(daysBox(dialog), "7");
-      await user.click(submit(dialog));
-      await screen.findByRole("group", { name: t.revealTitle });
-      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 7 });
-    });
-
-    it("refuses a value above the ceiling without calling the server", async () => {
-      const { dialog, user, fetchMock } = await openDialog(capped);
-      await user.clear(daysBox(dialog));
-      await user.type(daysBox(dialog), "91");
-      await user.click(submit(dialog));
-      expect(
-        (await within(dialog).findAllByText(lifetimeMessages.aboveCeiling(90)))
-          .length,
-      ).toBeGreaterThan(0);
-      expect(calls(fetchMock, "POST", "/api/v1/me/tokens")).toHaveLength(0);
-    });
-
-    it("puts a server 422 on the field, in kurra's own words", async () => {
-      const { dialog, user } = await openDialog(capped, {
-        createRejects: {
-          field: "expires_in_days",
-          message: "must be at most 20 days",
-        },
-      });
-      await user.click(submit(dialog));
-      expect(
-        (
-          await within(dialog).findAllByText(
-            "Enter a number of days within the limit set by your organization or tenant.",
-          )
-        ).length,
-      ).toBeGreaterThan(0);
-      expect(within(dialog).queryByText("must be at most 20 days")).toBeNull();
-      expect(
-        screen.getByRole("dialog", { name: t.createTitle }),
-      ).toBeInTheDocument();
-    });
-
-    it("with no lifetime configured (or an older server) the field is optional and blank sends the name only", async () => {
-      const { dialog, user, fetchMock } = await openDialog(me);
-      expect(daysBox(dialog)).toHaveValue("");
-      await user.click(submit(dialog));
-      await screen.findByRole("group", { name: t.revealTitle });
-      expect(body(fetchMock)).toEqual({ name: "ci" });
-    });
-
-    it("with no lifetime configured a chosen value is sent unbounded", async () => {
-      const { dialog, user, fetchMock } = await openDialog(me);
-      await user.type(daysBox(dialog), "365");
-      await user.click(submit(dialog));
-      await screen.findByRole("group", { name: t.revealTitle });
-      expect(body(fetchMock)).toEqual({ name: "ci", expires_in_days: 365 });
-    });
   });
 
   it("revokes after a confirmation, and reports it", async () => {
@@ -665,6 +582,358 @@ describe("Account: personal tokens", () => {
         calls(fetchMock, "GET", "/api/v1/me/tokens").length,
       ).toBeGreaterThan(before),
     );
+  });
+});
+
+describe("Account: create token page", () => {
+  const capped: Me = {
+    ...me,
+    token_lifetime: { default_days: 30, max_days: 90 },
+  };
+  async function openForm(current: Me = me, world: World = {}) {
+    const fetchMock = stubApi(world);
+    const utils = renderAccount(current);
+    await screen.findByText(t.tokensEmptyTitle);
+    await utils.user.click(
+      screen.getAllByRole("button", { name: t.createToken })[0]!,
+    );
+    await screen.findByRole("heading", { name: t.formTitle });
+    // The permission list arrives after the page.
+    await screen.findByRole("checkbox", { name: /npm:pull/ });
+    return { ...utils, fetchMock };
+  }
+  const perm = (key: string) => screen.getByRole("checkbox", { name: key });
+  const nameBox = () => screen.getByRole("textbox", { name: /^name/i });
+  const submit = () => screen.getByRole("button", { name: t.createSubmit });
+  const daysBox = () =>
+    screen.getByRole("textbox", { name: /Days until expiry/ });
+  const body = (fn: ReturnType<typeof stubApi>) =>
+    JSON.parse(
+      String(
+        (calls(fn, "POST", "/api/v1/me/tokens")[0]?.[1] as RequestInit).body,
+      ),
+    );
+  const noPost = (fn: ReturnType<typeof stubApi>) =>
+    expect(calls(fn, "POST", "/api/v1/me/tokens")).toHaveLength(0);
+
+  it("is a page, not a dialog, and says which tenant the token belongs to", async () => {
+    await openForm();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getAllByText(t.createScope("platform-team")).length).toBe(1);
+    expect(document.title).toBe("Create personal token | kurra");
+  });
+
+  it("starts from install and pull, and offers only what you hold yourself", async () => {
+    await openForm();
+    expect(perm("npm:pull")).toBeChecked();
+    expect(perm("oci:pull")).toBeChecked();
+    // Held, so offered, but not part of the starting set.
+    expect(perm("npm:publish")).not.toBeChecked();
+    expect(perm("tokens:write")).not.toBeChecked();
+    // Not held, so not offered at all.
+    expect(screen.queryByRole("checkbox", { name: "oci:push" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "users:read" })).toBeNull();
+  });
+
+  it("refuses an empty name, then creates the token and shows its secret once", async () => {
+    const { user, fetchMock } = await openForm();
+    await user.click(submit());
+    expect(await screen.findAllByText(t.createNameRequired)).not.toHaveLength(
+      0,
+    );
+    noPost(fetchMock);
+
+    await user.type(nameBox(), " my laptop ");
+    await user.click(submit());
+    const reveal = await screen.findByRole("group", { name: t.revealTitle });
+    expect(body(fetchMock)).toEqual({
+      name: "my laptop",
+      permissions: ["npm:pull", "oci:pull"],
+      expires_in_days: 90,
+    });
+    // Back on the account page, with the secret in its own dialog and not in the DOM while masked.
+    expect(
+      screen.queryByRole("heading", { name: t.formTitle }),
+    ).not.toBeInTheDocument();
+    expect(within(reveal).getByText("my laptop")).toBeInTheDocument();
+    expect(reveal.textContent).not.toContain("0123456789abcdef");
+    await waitFor(() =>
+      expect(
+        calls(fetchMock, "GET", "/api/v1/me/tokens").length,
+      ).toBeGreaterThan(1),
+    );
+  });
+
+  it("changes the selection with Start from, and by hand", async () => {
+    const { user, fetchMock } = await openForm();
+    await user.click(screen.getByRole("combobox", { name: "Start from" }));
+    await user.click(
+      await screen.findByRole("option", { name: "Install, pull, and publish" }),
+    );
+    expect(perm("npm:publish")).toBeChecked();
+    await user.click(perm("npm:pull"));
+    await user.type(nameBox(), "ci");
+    await user.click(submit());
+    await screen.findByRole("group", { name: t.revealTitle });
+    expect(body(fetchMock).permissions).toEqual(["npm:publish", "oci:pull"]);
+  });
+
+  it("won't create a token with no permissions", async () => {
+    const { user, fetchMock } = await openForm();
+    await user.click(screen.getByRole("combobox", { name: "Start from" }));
+    await user.click(
+      await screen.findByRole("option", { name: "No permissions" }),
+    );
+    await user.type(nameBox(), "ci");
+    await user.click(submit());
+    expect(
+      await screen.findByText("Choose at least one permission."),
+    ).toBeInTheDocument();
+    noPost(fetchMock);
+  });
+
+  it("says when you hold no permission a token could have", async () => {
+    stubApi();
+    renderAccount({ ...me, permissions: [] }, { form: "token" });
+    expect(
+      await screen.findByText(
+        "Your account has no permissions that a token can have.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  describe("registries", () => {
+    async function chooseRegistry(
+      user: Awaited<ReturnType<typeof openForm>>["user"],
+      name: RegExp,
+    ) {
+      await user.click(screen.getByRole("combobox", { name: "Registries" }));
+      await user.click(await screen.findByRole("option", { name }));
+      await user.keyboard("{Escape}");
+    }
+
+    it("sends no registries when none is chosen, which means all of them", async () => {
+      const { user, fetchMock } = await openForm();
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock)).not.toHaveProperty("registry_ids");
+      expect(
+        screen.getByRole("dialog").querySelector("dl")?.textContent,
+      ).toContain("2 permissions on all registries");
+    });
+
+    it("limits the token to the chosen registries and lists only permissions that apply to one registry", async () => {
+      const { user, fetchMock } = await openForm();
+      await chooseRegistry(user, /npm main/);
+      expect(
+        screen.queryByRole("checkbox", { name: "tokens:write" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("checkbox", { name: "artifacts:read" }),
+      ).toBeNull();
+      expect(perm("npm:pull")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Only permissions that apply to one registry are listed, because you chose registries.",
+        ),
+      ).toBeInTheDocument();
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock).registry_ids).toEqual(["reg-a"]);
+      expect(
+        screen.getByRole("dialog").querySelector("dl")?.textContent,
+      ).toContain("2 permissions on 1 registry");
+    });
+
+    it("sets aside a selected tenant-wide permission, says so, and brings it back when the registries are cleared", async () => {
+      const { user, fetchMock } = await openForm();
+      await user.click(perm("tokens:write"));
+      await chooseRegistry(user, /npm main/);
+      expect(
+        screen.getByText(/selected permission applies to the whole tenant/),
+      ).toBeInTheDocument();
+      // Clearing the registry restores the permission.
+      await user.click(screen.getByRole("button", { name: /Remove npm main/ }));
+      expect(perm("tokens:write")).toBeChecked();
+      expect(
+        screen.queryByText(/selected permission applies to the whole tenant/),
+      ).toBeNull();
+      // Chosen again, it stays out of the request.
+      await chooseRegistry(user, /npm main/);
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock).permissions).not.toContain("tokens:write");
+    });
+  });
+
+  describe("lifetime", () => {
+    it("shows the default and sends it as expires_in_days", async () => {
+      const { user, fetchMock } = await openForm(capped);
+      expect(daysBox()).toHaveValue("30");
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock).expires_in_days).toBe(30);
+      expect(document.querySelector("dl time")?.getAttribute("datetime")).toBe(
+        "2026-12-01T00:00:00Z",
+      );
+    });
+
+    it("sends a chosen value", async () => {
+      const { user, fetchMock } = await openForm(capped);
+      await user.clear(daysBox());
+      await user.type(daysBox(), "7");
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      expect(body(fetchMock).expires_in_days).toBe(7);
+    });
+
+    it("refuses a value above the ceiling without calling the server", async () => {
+      const { user, fetchMock } = await openForm(capped);
+      await user.clear(daysBox());
+      await user.type(daysBox(), "91");
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      expect(
+        (await screen.findAllByText(lifetimeMessages.aboveCeiling(90))).length,
+      ).toBeGreaterThan(0);
+      noPost(fetchMock);
+    });
+
+    it("puts a server 422 on the field, in kurra's own words", async () => {
+      const { user } = await openForm(capped, {
+        createRejects: {
+          field: "expires_in_days",
+          message: "must be at most 20 days",
+        },
+      });
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      expect(
+        (
+          await screen.findAllByText(
+            "Enter a number of days within the limit set by your organization or tenant.",
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText("must be at most 20 days")).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: t.formTitle }),
+      ).toBeInTheDocument();
+    });
+
+    it("with no maximum, offers never expires, which takes the days away and sends never_expires", async () => {
+      const { user, fetchMock } = await openForm();
+      expect(daysBox()).toHaveValue("90");
+      await user.click(screen.getByRole("checkbox", { name: "Never expires" }));
+      expect(
+        screen.queryByRole("textbox", { name: /Days until expiry/ }),
+      ).toBeNull();
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      await screen.findByRole("group", { name: t.revealTitle });
+      const sent = body(fetchMock);
+      expect(sent.never_expires).toBe(true);
+      expect(sent).not.toHaveProperty("expires_in_days");
+    });
+
+    it("with a maximum, offers no never expires", async () => {
+      await openForm(capped);
+      expect(
+        screen.queryByRole("checkbox", { name: "Never expires" }),
+      ).toBeNull();
+    });
+  });
+
+  describe("when it fails", () => {
+    it("keeps the page and your choices, and says what to do", async () => {
+      const { user } = await openForm(me, { createStatus: 500 });
+      await user.type(nameBox(), "ci");
+      await user.click(screen.getByRole("combobox", { name: "Start from" }));
+      await user.click(
+        await screen.findByRole("option", {
+          name: "Install, pull, and publish",
+        }),
+      );
+      await user.click(submit());
+      expect(
+        await screen.findByText(
+          "Couldn't create the token. Something went wrong. Try again.",
+        ),
+      ).toBeInTheDocument();
+      // The server's own wording is not the message.
+      expect(screen.queryByText(/no room/)).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: t.formTitle }),
+      ).toBeInTheDocument();
+      expect(nameBox()).toHaveValue("ci");
+      expect(perm("npm:publish")).toBeChecked();
+    });
+
+    it("names the permissions the server refused", async () => {
+      const { user } = await openForm(me, { createEscalates: ["npm:publish"] });
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      expect(
+        await screen.findByText("Can't create this token"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "You can only give a token permissions you hold yourself. Remove this permission and try again.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByText("npm:publish").some((el) => el.tagName === "CODE"),
+      ).toBe(true);
+    });
+
+    it("puts a rejected registry on the registries field", async () => {
+      const { user } = await openForm(me, {
+        createRejects: { field: "registry_ids", message: "not found" },
+      });
+      await user.type(nameBox(), "ci");
+      await user.click(submit());
+      expect(
+        (
+          await screen.findAllByText(
+            "Choose registries that exist in this tenant.",
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it("says when the permission list can't load, and loads it again", async () => {
+      const fetchMock = stubApi({ catalogStatus: 500 });
+      const { user } = renderAccount(me, { form: "token" });
+      expect(
+        await screen.findByText("Couldn't load permissions."),
+      ).toBeInTheDocument();
+      const before = calls(fetchMock, "GET", "/api/v1/permissions").length;
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() =>
+        expect(
+          calls(fetchMock, "GET", "/api/v1/permissions").length,
+        ).toBeGreaterThan(before),
+      );
+    });
+  });
+
+  it("closes without asking when nothing was changed, and shows the sections again", async () => {
+    const { user } = await openForm();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      await screen.findByRole("region", { name: t.sectionTokens }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t.formTitle })).toBeNull();
+  });
+
+  it("has no axe violations", async () => {
+    await openForm();
+    expect(await axe(document.body)).toHaveNoViolations();
   });
 });
 
@@ -920,7 +1189,7 @@ describe("Account: section headers and dialogs", () => {
       const action = header.querySelector("button[data-action]")!;
       expect(
         description.compareDocumentPosition(action) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+          Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
   });
@@ -941,47 +1210,23 @@ describe("Account: section headers and dialogs", () => {
   });
 });
 
-describe("Account: create token is one dialog with one message", () => {
-  async function createToken() {
-    const fetchMock = stubApi();
-    const { user } = renderAccount();
-    await screen.findByText(t.tokensEmptyTitle);
-    await user.click(
-      screen.getAllByRole("button", { name: t.createToken })[0]!,
-    );
-    const dialog = await screen.findByRole("dialog", { name: t.createTitle });
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /name/i }),
-      "tata",
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: t.createSubmit }),
-    );
-    await screen.findByRole("group", { name: t.revealTitle });
-    return { user, fetchMock };
-  }
+// Creates a token through the form page and waits for its secret to be shown.
+async function createToken(current: Me = me) {
+  const fetchMock = stubApi();
+  const { user } = renderAccount(current);
+  await screen.findByText(t.tokensEmptyTitle);
+  await user.click(screen.getAllByRole("button", { name: t.createToken })[0]!);
+  await screen.findByRole("checkbox", { name: /npm:pull/ });
+  await user.type(screen.getByRole("textbox", { name: /^name/i }), "tata");
+  await user.click(screen.getByRole("button", { name: t.createSubmit }));
+  await screen.findByRole("group", { name: t.revealTitle });
+  return { user, fetchMock };
+}
 
-  it("shows the name form, then swaps the same dialog to the reveal: one dialog, one heading, one close", async () => {
-    stubApi();
-    const { user } = renderAccount();
-    await screen.findByText(t.tokensEmptyTitle);
-    await user.click(
-      screen.getAllByRole("button", { name: t.createToken })[0]!,
-    );
-    const step1 = await screen.findByRole("dialog", { name: t.createTitle });
-    expect(within(step1).getAllByRole("heading")).toHaveLength(1);
-    expect(
-      within(step1).getAllByRole("button", { name: "Close" }),
-    ).toHaveLength(1);
-    await user.type(
-      within(step1).getByRole("textbox", { name: /name/i }),
-      "tata",
-    );
-    await user.click(
-      within(step1).getByRole("button", { name: t.createSubmit }),
-    );
-    await screen.findByRole("group", { name: t.revealTitle });
-    // Same count after the swap; the title changed with the step.
+describe("Account: the new token is shown once, in its own dialog, with one message", () => {
+  it("closes the form page and opens one dialog: one heading, one close, the tenant once", async () => {
+    await createToken();
+    expect(screen.queryByRole("heading", { name: t.formTitle })).toBeNull();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
@@ -991,7 +1236,6 @@ describe("Account: create token is one dialog with one message", () => {
     expect(
       within(dialog).getAllByRole("button", { name: "Close" }),
     ).toHaveLength(1);
-    expect(dialog.textContent).not.toContain(t.createTitle);
     expect(
       within(dialog).getAllByText(t.createScope("platform-team")),
     ).toHaveLength(1);
@@ -1017,7 +1261,7 @@ describe("Account: create token is one dialog with one message", () => {
     const terms = Array.from(dialog.querySelectorAll("dt")).map(
       (d) => d.textContent,
     );
-    expect(terms).toEqual([t.summaryName, t.revealRole, t.summaryExpires]);
+    expect(terms).toEqual([t.summaryName, t.revealAccess, t.summaryExpires]);
     const done = within(dialog).getByRole("button", { name: "Done" });
     expect(done).toHaveAttribute("aria-disabled", "true");
     await user.keyboard("{Escape}");
@@ -1035,25 +1279,7 @@ describe("Account: create token is one dialog with one message", () => {
 
 describe("Account: token expiry", () => {
   it("shows the server's real expiry in the reveal summary, with UTC on hover, not a generic chip", async () => {
-    const { user } = await (async () => {
-      stubApi();
-      const r = renderAccount();
-      await screen.findByText(t.tokensEmptyTitle);
-      await r.user.click(
-        screen.getAllByRole("button", { name: t.createToken })[0]!,
-      );
-      const d = await screen.findByRole("dialog", { name: t.createTitle });
-      await r.user.type(
-        within(d).getByRole("textbox", { name: /name/i }),
-        "tata",
-      );
-      await r.user.click(
-        within(d).getByRole("button", { name: t.createSubmit }),
-      );
-      await screen.findByRole("group", { name: t.revealTitle });
-      return r;
-    })();
-    void user;
+    await createToken();
     const dialog = screen.getByRole("dialog");
     const time = dialog.querySelector("dl time")!;
     expect(time.getAttribute("datetime")).toBe("2026-12-01T00:00:00Z");
@@ -1186,16 +1412,7 @@ describe("Account: every time is in the chosen zone, with the UTC time as its de
   });
 
   it("the reveal summary shows the expiry in the zone, with UTC as its description", async () => {
-    stubApi();
-    const { user } = renderAccount();
-    await screen.findByText(t.tokensEmptyTitle);
-    await user.click(
-      screen.getAllByRole("button", { name: t.createToken })[0]!,
-    );
-    const d = await screen.findByRole("dialog", { name: t.createTitle });
-    await user.type(within(d).getByRole("textbox", { name: /name/i }), "tata");
-    await user.click(within(d).getByRole("button", { name: t.createSubmit }));
-    await screen.findByRole("group", { name: t.revealTitle });
+    await createToken();
     const time = screen.getByRole("dialog").querySelector("dl time")!;
     expect(time.textContent).toBe("2026-12-01 13:00:00 GMT+13");
     expect(time).toHaveAccessibleDescription("2026-12-01 00:00:00 UTC");

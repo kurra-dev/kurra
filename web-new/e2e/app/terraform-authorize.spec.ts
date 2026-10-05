@@ -1,7 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockApi, mockOldApp, tenantsByOrg } from "./fixtures/shell";
+import { mockRegistries } from "./fixtures/account";
+import {
+  adminPermissions,
+  me,
+  mockApi,
+  mockOldApp,
+  tenantsByOrg,
+} from "./fixtures/shell";
 
 const CHALLENGE = "k".repeat(43);
 const params = {
@@ -65,8 +72,16 @@ async function theme(page: Page, value: "light" | "dark") {
   }, value);
 }
 
+// The person holds terraform:pull, and the tenant caps token lifetimes at 90 days (30 by default).
+const holder = {
+  ...me,
+  permissions: [...adminPermissions, "terraform:pull"],
+  token_lifetime: { default_days: 30, max_days: 90 },
+};
+
 async function setup(page: Page, fixture: Parameters<typeof mockApi>[1] = {}) {
-  await mockApi(page, fixture);
+  await mockApi(page, { me: holder, ...fixture });
+  await mockRegistries(page);
   await mockOldApp(page);
 }
 
@@ -83,7 +98,9 @@ test.describe("consent", () => {
     await expect(page.locator('[data-slot="shell"]')).toHaveCount(0);
     const details = page.getByLabel("What you're approving");
     await expect(details).toContainText("Terraform or OpenTofu command line");
-    await expect(details).toContainText("admin");
+    // What the token is limited to, not the role of the person approving.
+    await expect(details).toContainText("terraform:pull");
+    await expect(details).not.toContainText("admin");
     await expect(details).not.toContainText("Token name");
     await expect(details).not.toContainText("Lifetime");
     await expect(details).not.toContainText("Sent to");
@@ -138,10 +155,44 @@ test.describe("approve", () => {
     await page.goto(link());
     await page.getByRole("button", { name: "Authorize Terraform CLI" }).click();
     await expect(page.locator("#cli")).toBeVisible();
-    expect(bodies).toEqual([params]);
+    // The request, plus the lifetime shown on the page; no registries means all of them.
+    expect(bodies).toEqual([{ ...params, expires_in_days: 30 }]);
     expect(seen).toEqual([
       "http://localhost:10000/callback?code=signed.code&state=state-abc",
     ]);
+  });
+
+  test("sends the lifetime the person chooses, and refuses one above the maximum on the page", async ({
+    page,
+  }) => {
+    await setup(page);
+    await mockCli(page);
+    const bodies = await mockAuthorize(page, approveOk);
+    await page.goto(link());
+    const days = page.getByRole("textbox", { name: /Days until expiry/ });
+    await days.fill("91");
+    await page.getByRole("button", { name: "Authorize Terraform CLI" }).click();
+    await expect(
+      page.getByText("Enter at most 90 days.").first(),
+    ).toBeVisible();
+    expect(bodies).toEqual([]);
+    await days.fill("7");
+    await page.getByRole("button", { name: "Authorize Terraform CLI" }).click();
+    await expect(page.locator("#cli")).toBeVisible();
+    expect(bodies).toEqual([{ ...params, expires_in_days: 7 }]);
+  });
+
+  test("says before approving that the permission is missing, and leaves Authorize available", async ({
+    page,
+  }) => {
+    await setup(page, { me: { ...holder, permissions: adminPermissions } });
+    await page.goto(link());
+    await expect(
+      page.getByText(/doesn't have the permission this login needs/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Authorize Terraform CLI" }),
+    ).toBeEnabled();
   });
 
   test("a refused approval stays on the page with a plain error and can be retried", async ({

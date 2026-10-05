@@ -1,33 +1,119 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { AnchorNav } from "@/components/anchor-nav";
+import { Button } from "@/components/button";
+import type { NavigationBlocker } from "@/components/create-edit-form";
+import { InlineAlert } from "@/components/inline-alert";
+import { Spinner } from "@/components/loading-indicator";
 import {
   PageHeader,
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
+import { StickyScope } from "@/components/sticky-regions";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useAuth } from "../../lib/auth";
+import { useCreateMyToken } from "../../lib/queries/account";
+import { usePermissionCatalog } from "../../lib/queries/roles";
+import type { MyToken } from "../../lib/types-account";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { useAccountMessages } from "./account.messages";
+import type { AccountSearch } from "./account-state";
 import { Appearance } from "./appearance";
 import { InvitationsSection } from "./invitations";
 import { MyActivitySection } from "./my-activity";
 import { Profile } from "./profile";
 import { Section } from "./section";
 import { SessionsSection } from "./sessions";
+import { TokenForm } from "./token-form";
+import { policyFromMe } from "./token-lifetime";
+import { TokenReveal } from "./token-reveal";
 import { TokensSection } from "./tokens";
+import { useTokenMessages } from "./tokens.messages";
 
 const ROUTE_KEY = "account";
 
+export interface AccountProps {
+  search: AccountSearch;
+  onSearchChange: (
+    patch: AccountSearch,
+    options?: { replace?: boolean },
+  ) => void;
+  /** The router's blocker: leaving the create token page with unsaved changes asks first. */
+  navigationBlocker?: NavigationBlocker;
+}
+
 /**
  * The signed-in person's own account: profile, appearance, personal tokens, browser sessions and recent activity.
- * One long page with a right-hand section list (anchor-nav) rather than tabs: the sections are short, none is a
- * form, and every one is reachable by its heading. Nothing here needs a permission: every route it calls is
- * self service. See ./README.md.
+ * One long page with a right-hand section list (anchor-nav) rather than tabs: the sections are short, and every one is
+ * reachable by its heading. Creating a token is a form with far more than five controls, so it is a page of its own
+ * (CEF-01) that replaces the sections while it is open. Nothing here needs a permission: every route it calls is self
+ * service. See ./README.md.
  */
-export function Account() {
+export function Account({
+  search,
+  onSearchChange,
+  navigationBlocker,
+}: AccountProps) {
   const t = useAccountMessages();
+  const tokenCopy = useTokenMessages();
+  const { me } = useAuth();
+  const [zone, setZone] = useTimeZonePreference();
+  const iana = resolveZone(zone);
+  /** The token just created, until its secret has been shown and dismissed. */
+  const [created, setCreated] = useState<MyToken | null>(null);
+
+  const formOpen = search.form === "token";
+  const documentTitle = formOpen
+    ? tokenCopy.formDocumentTitle
+    : t.documentTitle;
+
+  // Before the header's own effect checks the title (PGH-05).
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, [documentTitle]);
+
+  const closeForm = () => onSearchChange({}, { replace: true });
+  const reveal = created ? (
+    <TokenReveal
+      token={created}
+      tenantName={me.tenant.name}
+      zone={iana}
+      onDone={() => setCreated(null)}
+    />
+  ) : null;
+
+  if (formOpen) {
+    return (
+      <div
+        data-slot="account-token-form"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <PageHeader variant="object" routeKey={ROUTE_KEY}>
+          <PageHeaderTitle>{tokenCopy.formTitle}</PageHeaderTitle>
+          <PageHeaderDescription>
+            {tokenCopy.formDescription}
+          </PageHeaderDescription>
+        </PageHeader>
+        <CreateTokenBody
+          {...(navigationBlocker ? { navigationBlocker } : {})}
+          onCancel={closeForm}
+          onCreated={(token) => {
+            setCreated(token);
+            closeForm();
+          }}
+        />
+        {reveal}
+      </div>
+    );
+  }
+
   const SECTIONS = [
     { id: "profile", label: t.sectionProfile },
     { id: "invitations", label: t.sectionInvitations },
@@ -36,17 +122,6 @@ export function Account() {
     { id: "sessions", label: t.sectionSessions },
     { id: "activity", label: t.sectionActivity },
   ] as const;
-  const [zone, setZone] = useTimeZonePreference();
-  const iana = resolveZone(zone);
-
-  // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
 
   return (
     <div data-slot="account" className="flex min-w-0 flex-col gap-4 pb-24">
@@ -78,7 +153,10 @@ export function Account() {
           <Section id="appearance" title={t.sectionAppearance}>
             <Appearance zone={zone} onZoneChange={setZone} />
           </Section>
-          <TokensSection zone={iana} />
+          <TokensSection
+            zone={iana}
+            onCreate={() => onSearchChange({ form: "token" })}
+          />
           <SessionsSection zone={iana} />
           <MyActivitySection
             zone={iana}
@@ -87,6 +165,58 @@ export function Account() {
           />
         </div>
       </div>
+      {reveal}
     </div>
+  );
+}
+
+/** Loads what the form needs (the permission catalog) and draws it, or the reason it can't. */
+function CreateTokenBody({
+  navigationBlocker,
+  onCancel,
+  onCreated,
+}: {
+  navigationBlocker?: NavigationBlocker;
+  onCancel: () => void;
+  onCreated: (token: MyToken) => void;
+}) {
+  const tokenCopy = useTokenMessages();
+  const apiCopy = useApiErrorCopy();
+  const { me } = useAuth();
+  const catalog = usePermissionCatalog(true);
+  const create = useCreateMyToken();
+
+  if (catalog.isError) {
+    return (
+      <InlineAlert tone="error" insertion="dynamic">
+        <strong>{tokenCopy.catalogLoadFailed}.</strong>{" "}
+        <span>{apiCopy(catalog.error).reason}</span>{" "}
+        <Button onClick={() => void catalog.refetch()}>
+          {tokenCopy.retry}
+        </Button>
+      </InlineAlert>
+    );
+  }
+  if (!catalog.data) {
+    return (
+      <div className="flex min-h-40 items-center justify-center">
+        <Spinner label={tokenCopy.loadingPermissions} />
+      </div>
+    );
+  }
+  return (
+    <StickyScope>
+      <TokenForm
+        catalog={catalog.data}
+        held={me.permissions}
+        tenantId={me.tenant.id}
+        tenantName={me.tenant.name}
+        policy={policyFromMe(me)}
+        {...(navigationBlocker ? { navigationBlocker } : {})}
+        onCreate={(input) => create.mutateAsync(input)}
+        onCancel={onCancel}
+        onCreated={onCreated}
+      />
+    </StickyScope>
   );
 }

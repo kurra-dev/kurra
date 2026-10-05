@@ -16,13 +16,15 @@ guard as `_authenticated` (and `AuthProvider`) and no `AppLayout`; any later she
    The server validates it (below) and redirects to this page with the same five parameters, rebuilt from the validated
    values. The redirect always targets this console: `/dashboard-new/terraform-authorize`.
 3. This page asks the person. Approve: `POST /oauth/terraform/authorize` (session cookie plus the `X-Kurra-Session` header)
-   with the five parameters. The server validates again, checks the signed-in person's tenant owns the registry when the client
-   id names one, and answers `{ redirect_uri }`: the CLI's callback with `code` and `state` added. The code is an HMAC-signed,
-   five minute, single use value carrying the person's tenant, role, user id, the callback, the client id and the PKCE
-   challenge. It is minted at approval, not when the page loads.
+   with the five parameters, plus the lifetime and, for a login that names no registry, the registries chosen on the page. The
+   server validates again, checks the signed-in person's tenant owns the registry when the client id names one, checks the person
+   holds `terraform:pull` themselves, and answers `{ redirect_uri }`: the CLI's callback with `code` and `state` added. The code is
+   an HMAC-signed, five minute, single use value carrying the person's tenant, role, user id, the callback, the client id, the PKCE
+   challenge, the registries and the lifetime. It is minted at approval, not when the page loads.
 4. The browser goes to that callback. The CLI calls `POST /oauth/terraform/token` with the code and its PKCE verifier. Only then
-   does the server create the token: an ordinary personal token named `terraform login`, in the person's tenant, with their role,
-   and the lifetime from the token lifetime settings (the tenant's effective policy; none set means no expiry).
+   does the server create the token: an ordinary personal token named `terraform login`, in the person's tenant, holding the
+   `terraform:pull` permission and nothing else, limited to the registry when the login named one, and living for the chosen
+   lifetime (90 days, or the tenant's lower maximum, when none is chosen).
 
 Server rules the page relies on and must not weaken: `redirect_uri` is `http` on `127.0.0.1`, `localhost` or `::1` with a port from
 10000 to 10010; PKCE with `S256` and a challenge of at least 43 characters; a non-empty `state`; a known `client_id`; the code is
@@ -52,9 +54,15 @@ way out, "Open kurra" (the console home). A valid request shows, in this order:
 - The heading "Authorize Terraform CLI" (it takes focus on load), and one sentence: a terminal asks for access because someone ran
   `terraform login` or `tofu login`, continue only if that was you.
 - A description list, "What you're approving": application (Terraform or OpenTofu command line), registry (only when the client id
-  names one), tenant, role, permissions ("The same as your own, N permissions"), token name (`terraform login`), lifetime
-  ("Expires after N days" from `GET /me` `token_lifetime.default_days`; "Set by your organization's token policy" when the server
-  does not say, which covers an older server), and where the result is sent ("localhost:10000 on this computer").
+  names one), tenant, and scope ("Install modules and providers, with the `terraform:pull` permission"). It no longer lists the
+  signed-in person's role: the token holds one permission whatever the role. It still doesn't list the token name or where the
+  result is sent.
+- When the person lacks `terraform:pull`, a warning before approving says authorizing will fail and who to ask. Authorize stays
+  available (it is not disabled), and the server's refusal is explained if they go ahead.
+- Choices, each with a default so approving without touching them is the safe path: **Registries** (only for a login that names no
+  registry; none chosen means all; a login for a registry host is limited to that registry, so the page doesn't offer it) and
+  **Days until expiry** (the default from `GET /me` `token_lifetime`, at most its `max_days`; "Never expires" only while there is no
+  maximum, and choosing it takes the days field away). Errors show on the field after the first Authorize.
 - A note: the token is created when the command line collects it, and can be revoked under Account, Personal tokens.
 - One primary action, "Authorize Terraform CLI", and a secondary "Deny access".
 
@@ -66,7 +74,9 @@ way out, "Open kurra" (the console home). A valid request shows, in this order:
 | Authorize, answer points elsewhere                    | Error alert, no navigation, can retry                                                                                                                                                               | nothing                          |
 | Deny                                                  | No request. The browser goes to the callback with `error=access_denied` and the `state` (RFC 6749 4.1.2.1)                                                                                          | `error=access_denied`            |
 | 401 on authorize                                      | Full navigation to sign-in with `next` set to this exact address, parameters included                                                                                                               | nothing (the CLI keeps waiting)  |
-| 400 or 422 on authorize                               | The "can't be used" page with "kurra refused the request"; no retry                                                                                                                                 | nothing                          |
+| 422 on a lifetime or registry                         | The error on that field, in kurra's wording; the page stays and the person can change it and try again                                                                                              | nothing                          |
+| 403 `permission_escalation` (lacks `terraform:pull`)  | Alert "Can't authorize Terraform CLI" saying the person can only give permissions they hold; can retry                                                                                              | nothing                          |
+| 400, or 422 on anything else                          | The "can't be used" page with "kurra refused the request"; no retry                                                                                                                                 | nothing                          |
 | 403 (signed in to another tenant than the registry's) | Alert showing the server's own sentence (it is written for a person); can retry, and the tenant chooser is there                                                                                    | nothing                          |
 | 404, 5xx, network                                     | Alert with the shared `useApiErrorCopy` wording; can retry                                                                                                                                          | nothing                          |
 
@@ -93,7 +103,7 @@ says plainly that this also switches the tenant they work in. A person with one 
   computer. The page never shows or stores the code, the challenge or the state (not in the DOM, title, storage or logs).
 - CSRF: the approve call carries `X-Kurra-Session`; the server rejects a session call without it. A link can pre-fill the
   request but only a click on Authorize can approve it, and focus starts on the heading so Enter cannot approve by accident.
-- Consent clarity: the person sees the account, tenant, role, permissions, token name, lifetime and destination before
+- Consent clarity: the person sees the account, tenant, registry and scope, and the lifetime and registries as choices, before
   approving, and denying tells the CLI.
 - Double submit: both buttons lock while a request is in flight and after success or deny (`busy`), so one click is one code.
 - Clickjacking: the SPA is served with the console CSP (`internal/api/spa.go`); the page adds no framing.
@@ -110,7 +120,9 @@ as typed.
 ## Files
 
 `terraform-authorize.tsx` (page), `request.ts` (parameter and callback checks, the two navigation targets),
-`terraform-authorize.messages.ts` (all copy), `../../lib/queries/terraform.ts` (the approve call), `../../routes/_focused.tsx`
+`terraform-authorize.messages.ts` (all copy; the lifetime and registries copy and fields are shared with the create token page:
+`../account/token-lifetime.ts`, `../account/token-registries.tsx`, `../account/token-scope.messages.ts`),
+`../../lib/queries/terraform.ts` (the approve call), `../../routes/_focused.tsx`
 (shell-less guard layout), `../../routes/_focused.terraform-authorize.tsx` (route). Tests: `request.test.ts` (callback and
 target rules), `terraform-authorize.test.tsx` (behavior, navigation spy, axe), `terraform-authorize.pseudo.test.tsx` (copy);
 e2e: `e2e/app/terraform-authorize.spec.ts`.

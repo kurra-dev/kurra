@@ -63,11 +63,37 @@ export function useTerraformAuthorizeMessages() {
         comment:
           "Label of the row naming the tenant (a team or business unit) the token belongs to.",
       }),
-      termRole: t({
-        id: "terraform-authorize.term-role",
-        message: "Role",
+      termAccess: t({
+        id: "terraform-authorize.term-access",
+        message: "Scope",
         comment:
-          "Label of the row naming the role (a named set of permissions) the token carries.",
+          "Label of the row saying what the token is limited to. The permission key in the row is not translated.",
+      }),
+      noPullNote: t({
+        id: "terraform-authorize.no-pull-note",
+        message:
+          "Your account doesn't have the permission this login needs, so authorizing will fail. Ask an organization owner to grant it.",
+        comment:
+          "Shown before approving when you lack the permission the token would hold. An organization owner is a person who manages the organization.",
+      }),
+      noPullTitle: t({
+        id: "terraform-authorize.no-pull-title",
+        message: "Can't authorize Terraform CLI",
+        comment:
+          "Heading of the error shown when the server refuses the login because you lack the permission it would give.",
+      }),
+      noPullBody: t({
+        id: "terraform-authorize.no-pull-body",
+        message:
+          "You can only give the command line permissions you hold yourself. Ask an organization owner to grant you this one.",
+        comment:
+          "Body of the error shown when the server refuses the login because you lack the permission it would give.",
+      }),
+      registryRejected: t({
+        id: "terraform-authorize.registry-rejected",
+        message: "Choose registries that exist in this tenant.",
+        comment:
+          "Error shown at the registries field when the server rejects one of the chosen registries.",
       }),
       afterNote: t({
         id: "terraform-authorize.after-note",
