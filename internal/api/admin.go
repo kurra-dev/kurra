@@ -82,10 +82,11 @@ type createTokenRequest struct {
 	// multi-admin tenant can issue an accountable token to a named
 	// person rather than a shared one.
 	UserID string `json:"user_id,omitempty"`
-	// Permissions are the permission keys the token holds: at least one,
-	// and none the caller does not hold itself. Effective access is these
-	// intersected with the token owner's live permissions.
-	Permissions []string `json:"permissions"`
+	// Permissions narrows the token to these permission keys, none of which
+	// the caller may lack itself. Omitted, the token holds the permissions of
+	// `role`. Effective access is the token's permissions intersected with
+	// its owner's live permissions.
+	Permissions []string `json:"permissions,omitempty"`
 	// RegistryIDs limits the token to these registries of the tenant, which
 	// then may only be given registry permissions. Empty means every
 	// registry of the tenant, including ones created later.
@@ -109,8 +110,9 @@ type createTenantUserRequest struct {
 // @Description	Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly
 // @Description	once, in this response; it is never retrievable again afterward. Attributed
 // @Description	to the caller by default, or to `user_id` (see POST .../users) when set.
-// @Description	The token holds only the `permissions` requested, each of which the caller
-// @Description	must hold itself (403 permission_escalation otherwise); its owner's own
+// @Description	The token holds the permissions of `role`, or only the `permissions` requested
+// @Description	when given, each of which the caller must hold itself (403 permission_escalation
+// @Description	otherwise); its owner's own
 // @Description	permissions still bound it at every request. `registry_ids` limits it to
 // @Description	those registries (registry permissions only); empty means every registry
 // @Description	of the tenant. Lifetime works as on POST /api/v1/me/tokens.
@@ -123,7 +125,7 @@ type createTenantUserRequest struct {
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission, role or registry the caller does not hold"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role, missing permissions, unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role (or one with no permissions), unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens [post]
 func createTokenHandler(deps Deps) gin.HandlerFunc {
@@ -150,7 +152,20 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 		if !ok || refuseEscalation(c, deps, roleRec.ID, escalationGrantMessage) {
 			return
 		}
-		scope, ok := tokenScopeFromRequest(c, deps, tenantID, req.Permissions, req.RegistryIDs)
+		// A caller that names only a role gets that role's permissions, as it always has;
+		// naming permissions narrows the token below it.
+		permissions := req.Permissions
+		if len(permissions) == 0 {
+			granted, err := deps.RBAC.PermissionsForRole(ctx, roleRec.ID)
+			if err != nil {
+				WriteInternalError(c, err, "role permissions")
+				return
+			}
+			for key := range granted {
+				permissions = append(permissions, key)
+			}
+		}
+		scope, ok := tokenScopeFromRequest(c, deps, tenantID, permissions, req.RegistryIDs)
 		if !ok {
 			return
 		}

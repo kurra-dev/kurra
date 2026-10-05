@@ -54,6 +54,7 @@ func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requested
 			return auth.TokenScope{}, false
 		}
 		if callerLimited && !mayUseRegistry(principal, id) {
+			recordTokenCreateRefused(c, "registry_not_held", "registry="+id)
 			WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
 				FieldError{Field: "registry_ids", Message: id})
 			return auth.TokenScope{}, false
@@ -96,6 +97,7 @@ func refuseTokenMinting(c *gin.Context) bool {
 	if principal.TokenID == "" || HasPermission(principal, rbac.PermissionTokensWrite) {
 		return false
 	}
+	recordTokenCreateRefused(c, "tokens_write_required", "")
 	WriteError(c, http.StatusForbidden, CodeForbidden, "this token cannot create tokens")
 	return true
 }
@@ -118,6 +120,11 @@ func grantablePermissions(c *gin.Context, requested []string) ([]string, bool) {
 		}
 	}
 	if len(above) > 0 {
+		held := make([]string, len(above))
+		for i, a := range above {
+			held[i] = a.Message
+		}
+		recordTokenCreateRefused(c, "permissions_not_held", "permissions="+strings.Join(held, ","))
 		WriteError(c, http.StatusForbidden, CodePermissionEscalation, escalationTokenMessage, above...)
 		return nil, false
 	}

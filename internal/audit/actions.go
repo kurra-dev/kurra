@@ -87,9 +87,18 @@ const (
 	ActionOrganizationSettingsUpdate = "organization.settings.update"
 	ActionTokenCreate                = "token.create"
 	ActionTokenRevoke                = "token.revoke"
-	ActionSessionRevoke              = "session.revoke"
-	ActionBucketSet                  = "bucket.set"
-	ActionBucketDelete               = "bucket.delete"
+	// ActionTokenCreateRefused records a token that was not created because
+	// it would hold permissions or registries its creator does not, or because
+	// the creator may not create tokens. Detail carries a reason code and the
+	// offending keys.
+	ActionTokenCreateRefused = "token.create_refused"
+	// ActionTokenRegistryDenied records a token turned away from a registry it
+	// is not scoped to. Sampled to one a minute per token and registry, so a
+	// client that keeps retrying doesn't flood the trail.
+	ActionTokenRegistryDenied = "token.registry_denied"
+	ActionSessionRevoke       = "session.revoke"
+	ActionBucketSet           = "bucket.set"
+	ActionBucketDelete        = "bucket.delete"
 	// ActionAuthFailure covers every rejected authentication attempt —
 	// an invalid/expired/revoked bearer token or session cookie, a failed
 	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's

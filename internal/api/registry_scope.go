@@ -44,6 +44,7 @@ func onlyRegistryScoped(perms map[string]struct{}) map[string]struct{} {
 // Every admin route that acts on one registry has that path shape.
 func registryScopeGuard(c *gin.Context) {
 	if id := c.Param("registry_id"); id != "" && !mayUseRegistry(PrincipalFrom(c), id) {
+		recordRegistryDenied(c, id)
 		WriteError(c, http.StatusForbidden, CodeForbidden, registryScopeDenied)
 		return
 	}
@@ -52,7 +53,8 @@ func registryScopeGuard(c *gin.Context) {
 
 // ociRegistryAccess is registryScopeGuard for a registry host's OCI routes.
 func ociRegistryAccess(c *gin.Context) {
-	if !mayUseRegistry(PrincipalFrom(c), RegistryFrom(c).ID) {
+	if id := RegistryFrom(c).ID; !mayUseRegistry(PrincipalFrom(c), id) {
+		recordRegistryDenied(c, id)
 		ociError(c, http.StatusForbidden, "DENIED", registryScopeDenied)
 	}
 }
@@ -61,7 +63,8 @@ func ociRegistryAccess(c *gin.Context) {
 // Terraform routes. Archive downloads authenticate by a signed URL that only
 // these routes issue, so they need no check of their own.
 func terraformRegistryAccess(c *gin.Context) {
-	if !mayUseRegistry(PrincipalFrom(c), RegistryFrom(c).ID) {
+	if id := RegistryFrom(c).ID; !mayUseRegistry(PrincipalFrom(c), id) {
+		recordRegistryDenied(c, id)
 		terraformError(c, http.StatusForbidden, registryScopeDenied)
 	}
 }
