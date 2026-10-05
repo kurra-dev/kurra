@@ -1846,10 +1846,29 @@ definitions:
         type: string
       registry_scoped:
         description: |-
-          RegistryScoped is true when the permission only ever acts on one
-          registry, so a token limited to chosen registries may hold it. Set
-          by the API from RegistryScopedPermissions, not stored.
+          RegistryScoped is true when scope is registry: a token limited to
+          chosen registries may hold the permission.
         type: boolean
+      scope:
+        description: |-
+          Scope is what the permission acts on: one registry, the tenant, or the
+          organization. An org permission is never valid in a custom role.
+        enum:
+        - registry
+        - tenant
+        - org
+        type: string
+      verb_class:
+        description: VerbClass is the kind of action the permission grants.
+        enum:
+        - pull
+        - publish
+        - delete
+        - read
+        - write
+        - action
+        - admin
+        type: string
     type: object
   ProvenanceBuilder:
     properties:
@@ -5106,6 +5125,11 @@ paths:
         Every fine-grained permission a role (a built-in system role, or, once your
         organization is licensed for custom roles, a custom role) can be built from.
         Available to any authenticated principal, any role, any license tier.
+        Each entry carries its verb_class (pull, publish, delete, read, write, action,
+        admin) and scope (registry: acts on one registry; tenant: within the tenant;
+        org: across the organization, never valid in a custom role). registry_scoped
+        is scope == registry: only those permissions may be held by a token limited
+        to chosen registries.
       produces:
       - application/json
       responses:

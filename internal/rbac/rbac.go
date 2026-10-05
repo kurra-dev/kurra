@@ -65,8 +65,8 @@ var ErrInvalidPermissionKey = errors.New("rbac: unknown permission key")
 // API can give a more specific 422 message than "unknown permission."
 var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped, not valid for a tenant role")
 
-// PermissionInfo is a catalog entry's full wire shape (key + description)
-// — Phase 4's `GET /permissions` DTO. Distinct from the typed Permission
+// PermissionInfo is a catalog entry's full wire shape (key, description and
+// classification) — Phase 4's `GET /permissions` DTO. Distinct from the typed Permission
 // string constants in permissions.go (decision 15): those are for
 // Go-side call sites checking one specific permission, this is for
 // listing the whole catalog with its human-readable descriptions. The
@@ -76,11 +76,24 @@ var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped
 type PermissionInfo struct {
 	Key         string `json:"key"`
 	Description string `json:"description"`
-	// RegistryScoped is true when the permission only ever acts on one
-	// registry, so a token limited to chosen registries may hold it. Set
-	// by the API from RegistryScopedPermissions, not stored.
+	// VerbClass is the kind of action the permission grants.
+	VerbClass VerbClass `json:"verb_class" swaggertype:"string" enums:"pull,publish,delete,read,write,action,admin"`
+	// Scope is what the permission acts on: one registry, the tenant, or the
+	// organization. An org permission is never valid in a custom role.
+	Scope Scope `json:"scope" swaggertype:"string" enums:"registry,tenant,org"`
+	// RegistryScoped is true when scope is registry: a token limited to
+	// chosen registries may hold the permission.
 	RegistryScoped bool `json:"registry_scoped"`
 } //@name Permission
+
+// NewPermissionInfo fills RegistryScoped from scope.
+func NewPermissionInfo(key, description string, class VerbClass, scope Scope) PermissionInfo {
+	return PermissionInfo{
+		Key: key, Description: description,
+		VerbClass: class, Scope: scope,
+		RegistryScoped: scope == ScopeRegistry,
+	}
+}
 
 // Role is a named bundle of permissions — a system role (TenantID nil,
 // seeded by migration, immutable, available regardless of license) or a

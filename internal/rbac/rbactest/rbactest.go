@@ -259,10 +259,10 @@ func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[stri
 // human-readable wording, only completeness — see
 // TestCatalog_CoversEveryPermission below).
 func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, error) {
-	all := rbac.AllPermissions()
+	all := rbac.Catalog()
 	out := make([]rbac.PermissionInfo, len(all))
-	for i, p := range all {
-		out[i] = rbac.PermissionInfo{Key: string(p), Description: string(p)}
+	for i, e := range all {
+		out[i] = rbac.NewPermissionInfo(string(e.Key), string(e.Key), e.Class, e.Scope)
 	}
 	return out, nil
 }
@@ -418,14 +418,7 @@ func validatePermissionKeys(keys []string) (map[string]struct{}, error) {
 		if rbac.IsOrgScoped(k) {
 			return nil, rbac.ErrOrgScopedPermission
 		}
-		valid := false
-		for _, p := range rbac.AllPermissions() {
-			if string(p) == k {
-				valid = true
-				break
-			}
-		}
-		if !valid {
+		if _, ok := rbac.Lookup(k); !ok {
 			return nil, rbac.ErrInvalidPermissionKey
 		}
 		out[k] = struct{}{}
