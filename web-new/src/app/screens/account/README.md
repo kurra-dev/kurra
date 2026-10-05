@@ -67,6 +67,15 @@ its description, at most one ghost action (SCH-03):
 Times use `lib/timestamp.tsx` in the person's chosen zone, exact UTC on hover and focus (G-43); changing the zone in Appearance
 redraws them at once (one `useTimeZonePreference` in the page, resolved once and passed down).
 
+## Invitations (sixth section, second on the page)
+
+`invitations.tsx`, copy in `invitations.messages.ts`. A `table` (registry) of `GET /me/invites`: tenant in organization, role, invited
+by, expires, Accept and Decline. Accept (`POST /me/invites/{id}/accept`) invalidates the list, identity, organizations and tenants,
+then shows a success notice with "Switch to <tenant>" (`POST /tenants/{id}/sessions`, then a full navigation to the app root) and "Stay
+here". Decline is a one-click `confirm-dialog` (`POST /me/invites/{id}/decline`): it can't be undone from here. Errors: 404 reads
+as gone, 403 `forbidden` shows the server's message (no verified email), 403 `quota_exceeded` is the seat limit. The account menu's
+Account item also says how many invitations are waiting. See the handoff notes.
+
 ## States
 
 Loading: each table's own skeleton. Error: each table's error row with Try again (one automatic retry for a 5xx, none for a 4xx).

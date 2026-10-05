@@ -106,6 +106,7 @@ function stubApi() {
             },
           ],
         });
+      if (p === "/api/v1/me/invites") return json({ data: [] });
       if (p === "/api/v1/me/activity")
         return json({
           data: [

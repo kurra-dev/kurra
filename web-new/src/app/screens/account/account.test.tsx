@@ -205,6 +205,7 @@ function stubApi(world: World = {}) {
       sessions = sessions.filter((s) => s.id !== m![1]);
       return empty();
     }
+    if (p === "/api/v1/me/invites") return json({ data: [] });
     if (p === "/api/v1/me/activity") {
       const action = url.searchParams.get("action");
       const cursor = Number(url.searchParams.get("cursor") ?? 0);

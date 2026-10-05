@@ -33,6 +33,12 @@ export function useAccountMessages() {
         message: "Profile",
         comment: "Heading of the section that shows who you are.",
       }),
+      sectionInvitations: t({
+        id: "account.section-invitations",
+        message: "Invitations",
+        comment:
+          "Heading of the section that lists invitations to join other organizations or tenants.",
+      }),
       sectionAppearance: t({
         id: "account.section-appearance",
         message: "Appearance",
