@@ -289,12 +289,36 @@ func packageArtifact(reg registries.Registry, p apkpackage.Package) registry.Art
 	}
 }
 
-// servePackage serves a .apk at its repository path. The path must be the one
-// the package is listed under, so a package has one URL, and only a repository
+// listedPackage finds the package a path names. apk-tools asks for a noarch
+// package under noarch/, which is no repository of its own: the package is
+// listed in each accepted architecture, so the first one that lists it
+// answers and ref becomes that repository.
+func (h *Handler) listedPackage(c *gin.Context, reg registries.Registry, ref *apkpackage.RepoRef, name, version string) (apkpackage.Package, error) {
+	ctx := c.Request.Context()
+	if ref.Arch != noArch {
+		return h.Store.GetListedPackage(ctx, reg.TenantID, reg.ID, *ref, name, version)
+	}
+	for _, arch := range registries.ApkHostedArchitectures(reg.Settings) {
+		listed := apkpackage.RepoRef{Branch: ref.Branch, Repo: ref.Repo, Arch: arch}
+		pkg, err := h.Store.GetListedPackage(ctx, reg.TenantID, reg.ID, listed, name, version)
+		if errors.Is(err, apkpackage.ErrNotFound) {
+			continue
+		}
+		if err == nil && pkg.Arch != noArch {
+			return apkpackage.Package{}, apkpackage.ErrNotFound
+		}
+		*ref = listed
+		return pkg, err
+	}
+	return apkpackage.Package{}, apkpackage.ErrNotFound
+}
+
+// servePackage serves a .apk at its repository path: the repository the
+// package is listed in (see listedPackage for noarch), and only a repository
 // that serves an index serves packages.
 func (h *Handler) servePackage(c *gin.Context, reg registries.Registry, ref apkpackage.RepoRef, file, name, version string) {
 	ctx := c.Request.Context()
-	pkg, err := h.Store.GetListedPackage(ctx, reg.TenantID, reg.ID, ref, name, version)
+	pkg, err := h.listedPackage(c, reg, &ref, name, version)
 	if errors.Is(err, apkpackage.ErrNotFound) || (err == nil && pkg.FileName() != file) {
 		c.String(http.StatusNotFound, "unknown package")
 		return
