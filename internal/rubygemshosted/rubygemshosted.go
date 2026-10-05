@@ -106,13 +106,7 @@ func lookupFailed(c *gin.Context, what string, err error) {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // report records ev through the governance seam. An audit failure is logged:

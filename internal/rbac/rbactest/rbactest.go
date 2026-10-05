@@ -53,10 +53,11 @@ var catalog = map[string][]rbac.Permission{
 	}),
 
 	// auditor: reads every compliance-relevant surface, including the
-	// tenant's people, tokens, roles and credentials metadata; pulls
-	// nothing and changes nothing.
+	// tenant's people, service principals, tokens, roles and credentials
+	// metadata; pulls nothing and changes nothing.
 	"auditor": slices.Concat(contentRead, complianceRead, []rbac.Permission{
 		rbac.PermissionUsersRead,
+		rbac.PermissionServicePrincipalsRead,
 		rbac.PermissionTokensRead,
 		rbac.PermissionRolesRead,
 		rbac.PermissionCredentialsRead,

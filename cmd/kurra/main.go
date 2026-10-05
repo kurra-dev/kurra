@@ -41,6 +41,8 @@
 // @tag.description			Tenant users, GitHub invites, and forcing a user's sessions to end.
 // @tag.name					tokens
 // @tag.description			Tenant-scoped API token issuance and revocation.
+// @tag.name					service-principals
+// @tag.description			Tenant-owned machine identities whose tokens belong to no person, bounded by a registry-only role.
 // @tag.name					upstreams
 // @tag.description			Upstream mirror and APT upstream configuration.
 // @tag.name					credentials
@@ -113,7 +115,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -545,7 +547,8 @@ func main() {
 	// bearer token across every ecosystem this process serves records an
 	// ActionAuthFailure event through it — see instrumented.go's
 	// VerifyToken doc.
-	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider, auditLogger)
+	authStore := authpg.New(database, rbacStore)
+	tokenStore := auth.NewInstrumentedTokenStore(authStore, providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
 	bucketStore := bucketpg.New(database)
 	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
@@ -1572,6 +1575,7 @@ func main() {
 		UpstreamHTTPClient:    upstreamHTTPClient,
 		Gateway:               gateway,
 		Tokens:                tokenStore,
+		ServicePrincipals:     authStore,
 		Tenancy:               tenancyStore,
 		Org:                   orgStore,
 		UpstreamCredentials:   upstreamCredStore,

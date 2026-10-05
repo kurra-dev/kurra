@@ -94,13 +94,7 @@ func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
 
 // principalActor is the audit actor of an authenticated principal.
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // report records ev through the governance seam; an audit failure is logged,

@@ -48,7 +48,7 @@ var (
 		"license_policy:write", "network_allowlist:read", "network_allowlist:write",
 		"workload_identity:read", "workload_identity:write", "roles:read", "roles:write",
 		"organizations:read", "organizations:write", "tenants:read", "tenants:write",
-		"registries:read", "registries:admin", "registries:hard_delete",
+		"service_principals:read", "service_principals:write", "registries:read", "registries:admin", "registries:hard_delete",
 		"helm:publish", "go:publish", "terraform:publish", "composer:publish",
 		"rpm:publish", "apt:publish", "apk:publish",
 	}, append(slices.Clone(pinnedPull), pinnedDelete...)...)

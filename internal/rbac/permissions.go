@@ -142,6 +142,13 @@ const (
 	// reservations. PermissionRegistriesHardDelete gates the irreversible
 	// purge of a removed registry's content, kept apart so it can be
 	// withheld from ordinary admins in a custom role.
+	// PermissionServicePrincipalsRead/Write gate a tenant's service
+	// principals (machine identities whose tokens belong to no person) and
+	// their tokens: listing them, and creating, changing, disabling,
+	// deleting them and minting or revoking their tokens.
+	PermissionServicePrincipalsRead  Permission = "service_principals:read"
+	PermissionServicePrincipalsWrite Permission = "service_principals:write"
+
 	PermissionRegistriesRead       Permission = "registries:read"
 	PermissionRegistriesAdmin      Permission = "registries:admin"
 	PermissionRegistriesHardDelete Permission = "registries:hard_delete"

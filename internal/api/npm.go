@@ -268,6 +268,8 @@ func npmWhoami(c *gin.Context, deps Deps) {
 		switch {
 		case principal.UserID != "":
 			username = "user:" + principal.UserID
+		case principal.ServicePrincipalID != "":
+			username = principal.Actor()
 		case principal.TokenID != "":
 			username = "token:" + principal.TokenID
 		default:

@@ -312,13 +312,7 @@ func (h *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 func actor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the client supplied before it reaches the audit line.

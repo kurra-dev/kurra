@@ -156,7 +156,17 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 	tokens := newFakeTokenStore()
 	tokens.tokens[walkToken] = principal
 
-	store := newFakeRegistryStore()
+	engine, ok := NewRouter(routeWalkDeps(t, tokens, permissions, newFakeRegistryStore())).(*gin.Engine)
+	if !ok {
+		t.Fatal("NewRouter did not return a *gin.Engine")
+	}
+	return &routeWalkEnv{engine: engine}
+}
+
+// routeWalkDeps is every fake Deps the walk wires, with a mirror and a hosted
+// registry of each path ecosystem in store.
+func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *PermissionResolver, store *fakeRegistryStore) Deps {
+	t.Helper()
 	for _, eco := range pathEcosystems {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			slug := string(kind)
@@ -170,7 +180,7 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 		}
 	}
 
-	deps := Deps{
+	return Deps{
 		Tokens:               tokens,
 		PermissionResolver:   permissions,
 		Sessions:             &fakeAdminSessionStore{sessions: map[string]session.Session{}},
@@ -188,11 +198,6 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 			RegisterBillingNotAvailable(admin, deps)
 		},
 	}
-	engine, ok := NewRouter(deps).(*gin.Engine)
-	if !ok {
-		t.Fatalf("NewRouter returned %T, want *gin.Engine", NewRouter(deps))
-	}
-	return &routeWalkEnv{engine: engine}
 }
 
 // ecosystemAuthorization is the Authorization value the ecosystem's real
@@ -273,6 +278,24 @@ func TestRouteWalk_AdminRoutesDenyEmptyPermissions(t *testing.T) {
 			t.Errorf("allowlisted route %s is not registered; drop it from the allowlist", key)
 		}
 	}
+	for _, key := range mustWalkAdminRoutes {
+		if !registered[key] {
+			t.Errorf("route %s is not registered, so the walk does not cover it", key)
+		}
+	}
+}
+
+// mustWalkAdminRoutes are routes the walk must reach, so registering one
+// conditionally on a Deps field the walk leaves unset fails loudly.
+var mustWalkAdminRoutes = []string{
+	"POST /api/v1/tenants/:tenant_id/service-principals",
+	"GET /api/v1/tenants/:tenant_id/service-principals",
+	"GET /api/v1/tenants/:tenant_id/service-principals/:service_principal_id",
+	"PATCH /api/v1/tenants/:tenant_id/service-principals/:service_principal_id",
+	"DELETE /api/v1/tenants/:tenant_id/service-principals/:service_principal_id",
+	"POST /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens",
+	"GET /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens",
+	"DELETE /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens/:token_id",
 }
 
 func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {

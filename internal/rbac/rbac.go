@@ -32,11 +32,11 @@ var ErrNotFound = errors.New("rbac: not found")
 var ErrImmutable = errors.New("rbac: role is immutable")
 
 // ErrRoleInUse is returned by DeleteRole when a custom role is still
-// referenced by a membership or token's role_id — the role_id FK stays
-// Postgres's default RESTRICT (decision 8) precisely so this fails
-// loudly. The admin API translates this to a 409 conflict, not a raw
-// FK-violation 500.
-var ErrRoleInUse = errors.New("rbac: role is still assigned to a membership or token")
+// referenced by a membership, token or service principal's role_id — the
+// role_id FK stays Postgres's default RESTRICT (decision 8) precisely so
+// this fails loudly. The admin API translates this to a 409 conflict, not a
+// raw FK-violation 500.
+var ErrRoleInUse = errors.New("rbac: role is still assigned to a membership, token or service principal")
 
 // ErrDuplicateName is returned by CreateRole/UpdateRole when the new name
 // collides with another role already visible to the same tenant (a

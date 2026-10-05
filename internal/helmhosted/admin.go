@@ -216,13 +216,7 @@ func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, en
 }
 
 func actor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // reportAdmin audits a change an administrator or a ChartMuseum client made to

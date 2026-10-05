@@ -87,8 +87,13 @@ const (
 	ActionTenantCreate               = "tenant.create"
 	ActionTenantSettingsUpdate       = "tenant.settings.update"
 	ActionOrganizationSettingsUpdate = "organization.settings.update"
-	ActionTokenCreate                = "token.create"
-	ActionTokenRevoke                = "token.revoke"
+	ActionServicePrincipalCreate     = "service_principal.create"
+	ActionServicePrincipalUpdate     = "service_principal.update"
+	// ActionServicePrincipalDelete records a deleted service principal;
+	// Detail carries how many of its tokens were revoked with it.
+	ActionServicePrincipalDelete = "service_principal.delete"
+	ActionTokenCreate            = "token.create"
+	ActionTokenRevoke            = "token.revoke"
 	// ActionTokenCreateRefused records a token that was not created because
 	// it would hold permissions or registries its creator does not, or because
 	// the creator may not create tokens. Detail carries a reason code and the
