@@ -395,6 +395,18 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Token revoked",
     comment: "Name of an event in the activity feed.",
   }),
+  "token.create_refused": msg({
+    id: "activity.action.token-create-refused",
+    message: "Token creation refused",
+    comment:
+      "Name of an event in the activity feed: a token was not created because it would have more permissions or registries than the person creating it.",
+  }),
+  "token.registry_denied": msg({
+    id: "activity.action.token-registry-denied",
+    message: "Token refused a registry",
+    comment:
+      "Name of an event in the activity feed: a token tried to use a registry it is not limited to.",
+  }),
   "bucket.set": msg({
     id: "activity.action.bucket-set",
     message: "Storage bucket set",

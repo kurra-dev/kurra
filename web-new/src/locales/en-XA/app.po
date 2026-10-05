@@ -13,10 +13,6 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/app/screens/account/tokens.messages.ts
-msgid "{n, plural, one {# registry} other {# registries}}"
-msgstr ""
-
 #. Filter option that shows every kind of action.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -1485,6 +1481,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.token-create"
+msgstr ""
+
+#. Name of an event in the activity feed: a token was not created because it would have more permissions or registries than the person creating it.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.token-create-refused"
+msgstr ""
+
+#. Name of an event in the activity feed: a token tried to use a registry it is not limited to.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.token-registry-denied"
 msgstr ""
 
 #. Name of an event in the activity feed.
@@ -6596,10 +6604,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.warnings-title"
-msgstr ""
-
-#: src/app/screens/account/tokens.messages.ts
-msgid "{n, plural, one {# permission} other {# permissions}}"
 msgstr ""
 
 #. Item in the account menu that opens the page with the person's own tokens, sessions and activity.
@@ -12110,28 +12114,16 @@ msgstr ""
 msgid "tokens.access-selected"
 msgstr ""
 
-#. Shown in the Registries column for a token that can reach every registry in its tenant.
-#. js-lingui-explicit-id
-#: src/app/screens/account/tokens.messages.ts
-msgid "tokens.all-registries"
-msgstr ""
-
 #. Title of the error shown when the list of permissions fails to load on the create token page.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.catalog-load-failed"
 msgstr ""
 
-#. Column header: how many permissions a token has.
+#. Column header: what a token is limited to, which is its permissions and the registries it can reach.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
-msgid "tokens.col-permissions"
-msgstr ""
-
-#. Column header: which registries a token can reach.
-#. js-lingui-explicit-id
-#: src/app/screens/account/tokens.messages.ts
-msgid "tokens.col-registries"
+msgid "tokens.col-scope"
 msgstr ""
 
 #. Error above the create token form. The placeholder is the reason the server gave, written for a person.
