@@ -893,6 +893,88 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 	}
 }
 
+// enterpriseOnlyClassification is how the saas-only keys, absent from the Go
+// catalog, must be classified when their migration ran.
+var enterpriseOnlyClassification = map[string][2]string{
+	"billing:read":  {"read", "org"},
+	"billing:write": {"write", "org"},
+}
+
+// Every seeded permission row carries the verb_class and scope the Go
+// catalog gives its key, and the store returns them.
+func TestRBACPermissions_ClassificationMatchesCatalog(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	if err := database.NewSelect().Table("permissions").Column("key", "verb_class", "scope").Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("no seeded permissions")
+	}
+	for _, r := range rows {
+		got := [2]string{r.VerbClass, r.Scope}
+		if e, ok := rbac.Lookup(r.Key); ok {
+			if want := [2]string{string(e.Class), string(e.Scope)}; got != want {
+				t.Errorf("%s: verb_class/scope = %v, want %v", r.Key, got, want)
+			}
+		} else if want, ok := enterpriseOnlyClassification[r.Key]; ok {
+			if got != want {
+				t.Errorf("%s: verb_class/scope = %v, want %v", r.Key, got, want)
+			}
+		} else {
+			t.Errorf("seeded permission %q is in neither the Go catalog nor the known enterprise-only keys", r.Key)
+		}
+	}
+
+	infos, err := rbacpg.New(database).ListPermissions(ctx)
+	if err != nil {
+		t.Fatalf("ListPermissions: %v", err)
+	}
+	for _, p := range infos {
+		e, ok := rbac.Lookup(p.Key)
+		if !ok {
+			continue
+		}
+		if p.VerbClass != e.Class || p.Scope != e.Scope || p.RegistryScoped != (e.Scope == rbac.ScopeRegistry) {
+			t.Errorf("ListPermissions %s = %s/%s registry_scoped=%v, want %s/%s", p.Key, p.VerbClass, p.Scope, p.RegistryScoped, e.Class, e.Scope)
+		}
+	}
+
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description) VALUES ('unclassified:test', 'x')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'unclassified:test'")
+		t.Error("a permission without verb_class/scope was accepted")
+	}
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description, verb_class, scope) VALUES ('badclass:test', 'x', 'manage', 'tenant')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'badclass:test'")
+		t.Error("a permission with an unknown verb_class was accepted")
+	}
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description, verb_class, scope) VALUES ('badscope:test', 'x', 'read', 'global')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'badscope:test'")
+		t.Error("a permission with an unknown scope was accepted")
+	}
+}
+
 // enterpriseOnlyPermissions are keys seeded by enterprise migrations that sit
 // outside the Go catalog; they appear in the admin bundle only when those
 // migrations ran against the test database.

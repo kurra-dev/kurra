@@ -56,6 +56,8 @@ type dbPermission struct {
 
 	Key         string `bun:"key,pk"`
 	Description string `bun:"description,notnull"`
+	VerbClass   string `bun:"verb_class,notnull"`
+	Scope       string `bun:"scope,notnull"`
 }
 
 type dbRolePermission struct {
@@ -124,7 +126,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, err
 	}
 	out := make([]rbac.PermissionInfo, len(rows))
 	for i, r := range rows {
-		out[i] = rbac.PermissionInfo{Key: r.Key, Description: r.Description}
+		out[i] = rbac.NewPermissionInfo(r.Key, r.Description, rbac.VerbClass(r.VerbClass), rbac.Scope(r.Scope))
 	}
 	return out, nil
 }

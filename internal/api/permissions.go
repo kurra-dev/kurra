@@ -207,6 +207,11 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 // @Description	Every fine-grained permission a role (a built-in system role, or, once your
 // @Description	organization is licensed for custom roles, a custom role) can be built from.
 // @Description	Available to any authenticated principal, any role, any license tier.
+// @Description	Each entry carries its verb_class (pull, publish, delete, read, write, action,
+// @Description	admin) and scope (registry: acts on one registry; tenant: within the tenant;
+// @Description	org: across the organization, never valid in a custom role). registry_scoped
+// @Description	is scope == registry: only those permissions may be held by a token limited
+// @Description	to chosen registries.
 // @Tags			permissions
 // @Produce		json
 // @Security		BearerAuth
@@ -223,9 +228,6 @@ func listPermissionsHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			WriteInternalError(c, err, "list permissions")
 			return
-		}
-		for i := range perms {
-			perms[i].RegistryScoped = rbac.IsRegistryScoped(perms[i].Key)
 		}
 		c.JSON(http.StatusOK, gin.H{"data": perms})
 	}

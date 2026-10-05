@@ -97,6 +97,29 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 			t.Errorf("registry_scoped for %s = %v (present %v), want %v", key, got, ok, want)
 		}
 	}
+
+	var raw struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]any{}
+	for _, p := range raw.Data {
+		got[p["key"].(string)] = [2]any{p["verb_class"], p["scope"]}
+	}
+	for key, want := range map[string][2]any{
+		"npm:pull":          {"pull", "registry"},
+		"npm:unpublish":     {"delete", "registry"},
+		"tokens:write":      {"write", "tenant"},
+		"registries:admin":  {"admin", "tenant"},
+		"sessions:revoke":   {"action", "tenant"},
+		"org_settings:read": {"read", "org"},
+	} {
+		if got[key] != want {
+			t.Errorf("%s verb_class/scope = %v, want %v", key, got[key], want)
+		}
+	}
 }
 
 func TestRegistryLimitedToken_PathRoutes(t *testing.T) {

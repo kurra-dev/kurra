@@ -2752,7 +2752,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every fine-grained permission a role (a built-in system role, or, once your\norganization is licensed for custom roles, a custom role) can be built from.\nAvailable to any authenticated principal, any role, any license tier.",
+                "description": "Every fine-grained permission a role (a built-in system role, or, once your\norganization is licensed for custom roles, a custom role) can be built from.\nAvailable to any authenticated principal, any role, any license tier.\nEach entry carries its verb_class (pull, publish, delete, read, write, action,\nadmin) and scope (registry: acts on one registry; tenant: within the tenant;\norg: across the organization, never valid in a custom role). registry_scoped\nis scope == registry: only those permissions may be held by a token limited\nto chosen registries.",
                 "produces": [
                     "application/json"
                 ],
@@ -22789,8 +22789,30 @@
                     "type": "string"
                 },
                 "registry_scoped": {
-                    "description": "RegistryScoped is true when the permission only ever acts on one\nregistry, so a token limited to chosen registries may hold it. Set\nby the API from RegistryScopedPermissions, not stored.",
+                    "description": "RegistryScoped is true when scope is registry: a token limited to\nchosen registries may hold the permission.",
                     "type": "boolean"
+                },
+                "scope": {
+                    "description": "Scope is what the permission acts on: one registry, the tenant, or the\norganization. An org permission is never valid in a custom role.",
+                    "type": "string",
+                    "enum": [
+                        "registry",
+                        "tenant",
+                        "org"
+                    ]
+                },
+                "verb_class": {
+                    "description": "VerbClass is the kind of action the permission grants.",
+                    "type": "string",
+                    "enum": [
+                        "pull",
+                        "publish",
+                        "delete",
+                        "read",
+                        "write",
+                        "action",
+                        "admin"
+                    ]
                 }
             }
         },

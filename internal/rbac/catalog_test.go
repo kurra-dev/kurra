@@ -38,6 +38,44 @@ func TestScopedPermissions_AreInCatalog(t *testing.T) {
 	}
 }
 
+func TestCatalog_EntriesAreUniqueAndClassified(t *testing.T) {
+	seen := map[Permission]bool{}
+	for _, e := range Catalog() {
+		if e.Key == "" {
+			t.Error("catalog holds an empty key")
+		}
+		if seen[e.Key] {
+			t.Errorf("catalog lists %q more than once", e.Key)
+		}
+		seen[e.Key] = true
+		if !e.Class.Valid() {
+			t.Errorf("%q has invalid class %q", e.Key, e.Class)
+		}
+		if !e.Scope.Valid() {
+			t.Errorf("%q has invalid scope %q", e.Key, e.Scope)
+		}
+		if got, ok := Lookup(string(e.Key)); !ok || got != e {
+			t.Errorf("Lookup(%q) = %v, %v; want %v", e.Key, got, ok, e)
+		}
+	}
+	if _, ok := Lookup("billing:read"); ok {
+		t.Error("billing:read is saas-only and must not be in the Go catalog")
+	}
+}
+
+func TestVerbClassAndScope_Valid(t *testing.T) {
+	for _, c := range []VerbClass{"", "Pull", "push", "manage"} {
+		if c.Valid() {
+			t.Errorf("VerbClass(%q).Valid() = true", c)
+		}
+	}
+	for _, s := range []Scope{"", "Org", "global", "organization"} {
+		if s.Valid() {
+			t.Errorf("Scope(%q).Valid() = true", s)
+		}
+	}
+}
+
 // A permission is scoped to an organization or to a registry, never both.
 func TestOrgAndRegistryScopesDoNotOverlap(t *testing.T) {
 	for _, p := range OrgScopedPermissions() {
