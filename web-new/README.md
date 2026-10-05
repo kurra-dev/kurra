@@ -79,6 +79,26 @@ to `VITE_PROXY_TARGET` (default `https://localhost:8080`). The session cookie is
 in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard-new/`. Signed out, the app does
 a full navigation to `/dashboard/?next=<requested /dashboard-new/ URL>` (the old sign-in, then back).
 
+**Switching roles locally.** To see the app as each system role, custom tenant role and tenant, run the stack with the dev
+persona switcher (local development only):
+
+```sh
+make dev-up-personas           # builds kurra with the devlogin tag and seeds one user per role
+make webnew-app-dev
+# https://localhost:5174/dashboard-new/dev-signin.html   pick a persona to sign in (dev server only)
+```
+
+The pill at the bottom left of every page (dev server only) shows `role @ tenant`; open it to sign in as another persona.
+A switch is a real session for a seeded user, so the server enforces that role: a route it cannot reach shows the 403 page.
+The panel also lists the effective permissions. Personas: the five system roles, custom roles `publisher`,
+`registry-operator` and `no-access`, `multi` (admin in `default`, read_only in `secondary`) and three users in a second
+organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. For the
+enterprise stack use `KURRA_DEV_BUILD_TAGS=devlogin make dev-up-ee`, then `make dev-personas-seed`.
+
+Live specs sign in with `signInAs(request, { role: "read_only" })` from `e2e/live/support.ts`. None of this is in the
+production build: the server code needs `-tags devlogin` (`make check-no-devlogin`, part of `make ci`), and the panel and
+`dev-signin.html` exist only on the Vite dev server.
+
 | Task                              | npm                  | make                    |
 | --------------------------------- | -------------------- | ----------------------- |
 | Dev server (port 5174)            | `npm run dev:app`    | `make webnew-app-dev`   |
