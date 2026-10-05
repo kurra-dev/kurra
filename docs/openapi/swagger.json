@@ -2627,7 +2627,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `org_id`. tenant_id must belong to this organization.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.",
+                "description": "Requires the `admin` role on `org_id`. tenant_id must belong to this organization.\nThe caller must hold every permission of the policy's role (a scoped token is judged\nby its own subset), and may only target its own tenant unless an org-owner check is\nwired and passes. A policy would otherwise mint authority its author lacks.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.",
                 "produces": [
                     "application/json"
                 ],
@@ -2668,7 +2668,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch or unlicensed",
+                        "description": "forbidden: organization mismatch, unlicensed or another tenant; permission_escalation: the role holds permissions the caller does not",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -3134,7 +3134,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `read_only` role on `tenant_id`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status \"not_available\" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.",
+                "description": "Requires the `artifacts:read` permission and the ecosystem's pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path query parameters as GET .../artifacts/lookup. status \"not_available\" (still a 200 response, with a reason) means this tenant's storage backend can't currently mint a presigned URL, for example no S3-compatible bucket configured, or the blob has since been evicted from storage.",
                 "produces": [
                     "application/json"
                 ],
@@ -3187,6 +3187,12 @@
                     },
                     "400": {
                         "description": "bad_request: missing ecosystem/name/path",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: the caller lacks the ecosystem's pull permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -18019,6 +18025,12 @@
                     },
                     "401": {
                         "description": "no session or bearer token",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: a bearer token without tokens:write, or a principal with no user; permission_escalation: terraform:pull not held",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

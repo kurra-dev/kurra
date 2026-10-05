@@ -5013,6 +5013,9 @@ paths:
     post:
       description: |-
         Requires the `admin` role on `org_id`. tenant_id must belong to this organization.
+        The caller must hold every permission of the policy's role (a scoped token is judged
+        by its own subset), and may only target its own tenant unless an org-owner check is
+        wired and passes. A policy would otherwise mint authority its author lacks.
         repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
         crosses a "/"); environment is exact-match only. A policy that would tie an existing
         one's specificity score while still able to match overlapping claims is rejected.
@@ -5041,7 +5044,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization mismatch, unlicensed or another tenant;
+            permission_escalation: the role holds permissions the caller does not'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -5352,7 +5356,9 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/artifacts/download:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Uses the same ecosystem/name/version/path
+      description: Requires the `artifacts:read` permission and the ecosystem's pull
+        permission (for example `npm:pull`) on `tenant_id`. Each URL minted is recorded
+        in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path
         query parameters as GET .../artifacts/lookup. status "not_available" (still
         a 200 response, with a reason) means this tenant's storage backend can't currently
         mint a presigned URL, for example no S3-compatible bucket configured, or the
@@ -5392,6 +5398,10 @@ paths:
             $ref: '#/definitions/ArtifactDownload'
         "400":
           description: 'bad_request: missing ecosystem/name/path'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: the caller lacks the ecosystem''s pull permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -16606,6 +16616,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "401":
           description: no session or bearer token
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: a bearer token without tokens:write, or a principal
+            with no user; permission_escalation: terraform:pull not held'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       summary: Terraform CLI authorize
