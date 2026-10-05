@@ -323,17 +323,78 @@ func parseNpmMirrorPath(pkgPath string) (name, version string, ok bool) {
 	if len(parts) < n || len(parts) > n+1 {
 		return "", "", false
 	}
-	for _, p := range parts {
-		if p == "" || p == "." || p == ".." {
+	name = strings.Join(parts[:n], "/")
+	if !validNpmPackageName(name) {
+		return "", "", false
+	}
+	if len(parts) == n+1 {
+		version = parts[n]
+		if !validNpmFileSegment(version) {
 			return "", "", false
 		}
 	}
-	name = strings.Join(parts[:n], "/")
-	if len(parts) == n+1 {
-		version = parts[n]
-	}
 	return name, version, true
 }
+
+// validNpmNamePart reports whether s is one name component (an unscoped name
+// or a scope without its "@"): npm name characters only, no leading "." or "-".
+func validNpmNamePart(s string) bool {
+	if s == "" || s[0] == '.' || s[0] == '-' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '.', c == '_', c == '~':
+		default:
+			return false
+		}
+	}
+	return !strings.Contains(s, "..")
+}
+
+// validNpmPackageName reports whether name is an unscoped name or exactly
+// "@scope/name".
+func validNpmPackageName(name string) bool {
+	if rest, scoped := strings.CutPrefix(name, "@"); scoped {
+		scope, base, ok := strings.Cut(rest, "/")
+		return ok && validNpmNamePart(scope) && validNpmNamePart(base)
+	}
+	return validNpmNamePart(name)
+}
+
+// validNpmFileSegment reports whether s is a single path segment of version
+// or tarball-file characters.
+func validNpmFileSegment(s string) bool {
+	if s == "" || s == "." || strings.Contains(s, "..") {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '.', c == '_', c == '~', c == '+':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// validNpmTarball reports whether tarball is the file of a package named
+// name: one segment, "<unscoped name>-<rest>.tgz".
+func validNpmTarball(name, tarball string) bool {
+	if !validNpmPackageName(name) || !validNpmFileSegment(tarball) {
+		return false
+	}
+	base := name[strings.LastIndexByte(name, '/')+1:]
+	rest, ok := strings.CutPrefix(tarball, base+"-")
+	return ok && len(rest) > len(".tgz") && strings.HasSuffix(rest, ".tgz")
+}
+
+// npmMirrorPassthrough is the set of "-/" paths a mirror forwards to its
+// upstream with the registry's credential. Anything else under "-/" is not
+// package data and is never sent upstream.
+var npmMirrorPassthrough = map[string]bool{"-/ping": true}
 
 // npmMirrorAdapter builds the adapter for reg's own upstream. The upstream
 // URL was validated when the registry was written and again at dial time by
@@ -352,6 +413,12 @@ func npmMirrorAdapter(deps Deps, reg registries.Registry) (*npm.Adapter, string,
 // registry's upstream, cache-through. The cached object lives under the
 // registry's own storage prefix, so removing the registry removes it.
 func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, name, tarball string) {
+	// name and tarball together form the cache key, so they must split
+	// unambiguously: "/@s/p/-/p-1.0.tgz" is the only way to ask for @s/p.
+	if !validNpmTarball(name, tarball) {
+		npmError(c, http.StatusNotFound, "not found")
+		return
+	}
 	if !checkNpmMirrorDenied(c, deps, principal, reg, name) {
 		return
 	}
@@ -373,8 +440,14 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, reg re
 // (serveArtifact/serveArtifactWithAdapter) — see the typosquatting design.
 func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, pkgPath string) {
 	name, version := pkgPath, ""
-	// Paths under "-/" (ping, search, keys, ...) are not package names.
-	if !strings.HasPrefix(pkgPath, "-/") {
+	// Paths under "-/" are not package names; only the allowlisted ones go
+	// upstream, and only if they carry nothing that escapes the path.
+	if strings.HasPrefix(pkgPath, "-/") {
+		if !npmMirrorPassthrough[pkgPath] || !npm.SafePath(pkgPath) {
+			npmError(c, http.StatusNotFound, "not found")
+			return
+		}
+	} else {
 		var ok bool
 		name, version, ok = parseNpmMirrorPath(pkgPath)
 		if !ok {
