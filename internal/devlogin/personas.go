@@ -27,6 +27,9 @@ type Persona struct {
 	OrgName    string `json:"org_name"`
 	RoleName   string `json:"role_name"`
 	IsSystem   bool   `json:"is_system"`
+	// OrgRole is the user's enterprise org-level role in the tenant's
+	// organization; empty when they have none or the table doesn't exist.
+	OrgRole string `json:"org_role,omitempty"`
 }
 
 // PersonaStore lists the personas available to switch to. It is queried

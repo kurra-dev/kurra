@@ -104,12 +104,36 @@ var personas = []persona{
 	{"acme-admin", tenantAcme, string(tenancy.RoleAdmin)},
 	{"acme-member", tenantAcme, string(tenancy.RoleMember)},
 	{"acme-viewer", tenantAcme, string(tenancy.RoleReadOnly)},
+	// Minimal tenant access, so what they can do at org level comes from the org role alone.
+	{"org-owner", tenantDefault, string(tenancy.RoleReadOnly)},
+	{"org-auditor", tenantDefault, string(tenancy.RoleReadOnly)},
+	{"org-viewer", tenantDefault, string(tenancy.RoleReadOnly)},
+}
+
+// orgGrant is an organization-level role (enterprise). A user with no grant in an organization that has
+// any grants has no org-level access, so the personas without one (admin, member, ...) show that state.
+// The dev login user gets owner so the fixed dev sign-in keeps working once the first grant exists.
+type orgGrant struct {
+	email  string
+	tenant tenantRef // names the organization: the one this tenant belongs to
+	role   tenancy.OrgRole
+}
+
+var orgGrants = []orgGrant{
+	{devlogin.Username, tenantDefault, tenancy.OrgRoleOwner},
+	{"org-owner" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleOwner},
+	{"org-auditor" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleAuditor},
+	{"org-viewer" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleViewer},
+	{"acme-admin" + devlogin.PersonaEmailSuffix, tenantAcme, tenancy.OrgRoleOwner},
+	{"acme-viewer" + devlogin.PersonaEmailSuffix, tenantAcme, tenancy.OrgRoleViewer},
 }
 
 type stores struct {
 	orgs    org.Store
 	tenancy tenancy.Store
 	rbac    rbac.Store
+	// addOrgMember grants an org-level role; nil in a build without enterprise, where the grants are skipped.
+	addOrgMember func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error
 }
 
 func main() {
@@ -127,12 +151,16 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer func() { _ = database.Close() }()
+	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
 
 	rbacStore := rbacpg.New(database)
-	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	s := stores{
+		orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore,
+		addOrgMember: orgMemberWriter(database),
+	}
 	if err := seed(ctx, s, defaultSlugs); err != nil {
 		log.Fatalf("devpersonas: %v", err)
 	}
@@ -186,6 +214,29 @@ func seed(ctx context.Context, s stores, sl slugs) error {
 		}
 		if _, err := s.tenancy.AddMembership(ctx, user.ID, t.ID, tenancy.Role(p.role)); err != nil {
 			return fmt.Errorf("membership %s in %s: %w", email, t.Slug, err)
+		}
+	}
+	return seedOrgGrants(ctx, s, tenants)
+}
+
+// seedOrgGrants grants the org-level roles, or says why it skips them.
+func seedOrgGrants(ctx context.Context, s stores, tenants map[tenantRef]tenancy.Tenant) error {
+	if s.addOrgMember == nil {
+		slog.Info("devpersonas: org-level roles skipped; build with -tags enterprise (make dev-personas-seed does when enterprise/ is present)")
+		return nil
+	}
+	for _, g := range orgGrants {
+		orgID := tenants[g.tenant].OrganizationID
+		user, err := s.tenancy.GetUserByEmail(ctx, orgID, g.email)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			slog.Info("devpersonas: no such user for an org role, skipping", "email", g.email)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("user %s: %w", g.email, err)
+		}
+		if err := s.addOrgMember(ctx, user.ID, orgID, g.role); err != nil {
+			return fmt.Errorf("org role %s for %s: %w", g.role, g.email, err)
 		}
 	}
 	return nil

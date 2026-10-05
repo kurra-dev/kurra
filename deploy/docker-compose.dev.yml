@@ -348,7 +348,9 @@ services:
       - kurra-gomod-cache:/go/pkg/mod
     environment:
       <<: *kurra-common-env
-    command: ["go", "run", "./cmd/devpersonas"]
+    # KURRA_DEVPERSONAS_TAGS=enterprise (set by `make dev-personas-seed` when enterprise/ is
+    # checked out) also seeds the org-level roles.
+    command: ["go", "run", "-tags", "${KURRA_DEVPERSONAS_TAGS:-}", "./cmd/devpersonas"]
     restart: "no"
 
   # Local trace viewer for KURRA_TRACING_ENABLED — receives OTLP/http on
