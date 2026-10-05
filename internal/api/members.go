@@ -17,7 +17,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -45,26 +44,7 @@ func validUUID(s string) bool {
 // when one is offered, else the organization row's own value. 0 means
 // unlimited.
 func effectiveMaxMembers(ctx context.Context, deps Deps, organizationID string) (int, error) {
-	limit := 0
-	if deps.Org != nil {
-		o, err := deps.Org.GetOrganization(ctx, organizationID)
-		switch {
-		case err == nil:
-			limit = o.MaxMembers
-		case !errors.Is(err, org.ErrNotFound):
-			return 0, err
-		}
-	}
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, organizationID)
-		if err != nil {
-			return 0, err
-		}
-		if limits.MaxMembers > 0 {
-			limit = limits.MaxMembers
-		}
-	}
-	return limit, nil
+	return tenancy.EffectiveMaxMembers(ctx, deps.Org, deps.Entitlement, organizationID)
 }
 
 func writeSeatLimit(c *gin.Context, lim *tenancy.SeatLimitError) {
@@ -214,6 +194,72 @@ func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 	event.TenantID = tenantID
 	recordAudit(c, deps, event)
 	c.JSON(http.StatusCreated, tenantUserResponse{User: user, Role: roleName})
+}
+
+// grantOrgTenantMemberWithMembers is the org-level grant on a MemberStore:
+// a new member goes through AddMember (seat limit) and an existing one
+// through ChangeMemberRole (last-admin guard, token revocation), both
+// under the escalation rule. It writes the error response and returns
+// false on failure.
+func grantOrgTenantMemberWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, orgID, tenantID, email string, role tenancy.Role) (tenancy.User, tenancy.Membership, bool) {
+	ctx := c.Request.Context()
+	target, ok := resolveRoleForWrite(c, deps, tenantID, string(role))
+	if !ok || refuseEscalation(c, deps, target.ID, escalationGrantMessage) {
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+
+	user, err := deps.Tenancy.GetUserByEmail(ctx, orgID, email)
+	if err != nil && !errors.Is(err, tenancy.ErrNotFound) {
+		WriteInternalError(c, err, "user lookup")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	if err == nil {
+		current, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
+		switch {
+		case err == nil:
+			if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) {
+				return tenancy.User{}, tenancy.Membership{}, false
+			}
+			res, err := ms.ChangeMemberRole(ctx, tenantID, user.ID, role)
+			switch {
+			case errors.Is(err, tenancy.ErrLastAdmin):
+				writeLastAdmin(c, "demote")
+				return tenancy.User{}, tenancy.Membership{}, false
+			case err != nil:
+				WriteInternalError(c, err, "grant membership")
+				return tenancy.User{}, tenancy.Membership{}, false
+			}
+			return user, res.Membership, true
+		case !errors.Is(err, tenancy.ErrNotFound):
+			WriteInternalError(c, err, "membership lookup")
+			return tenancy.User{}, tenancy.Membership{}, false
+		}
+	}
+
+	maxMembers, err := effectiveMaxMembers(ctx, deps, orgID)
+	if err != nil {
+		WriteInternalError(c, err, "member limit lookup")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	user, err = ms.AddMember(ctx, tenancy.AddMemberParams{
+		OrganizationID: orgID, TenantID: tenantID, Email: email,
+		Role: role, MaxMembers: maxMembers,
+	})
+	var lim *tenancy.SeatLimitError
+	switch {
+	case errors.As(err, &lim):
+		writeSeatLimit(c, lim)
+		return tenancy.User{}, tenancy.Membership{}, false
+	case err != nil:
+		WriteInternalError(c, err, "grant membership")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	membership, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "membership lookup")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	return user, membership, true
 }
 
 // splitQueryList reads a repeatable and/or comma-separated query

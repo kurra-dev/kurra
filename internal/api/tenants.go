@@ -294,19 +294,30 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		user, err := deps.Tenancy.GetUserByEmail(ctx, orgID, req.Email)
-		if errors.Is(err, tenancy.ErrNotFound) {
-			user, err = deps.Tenancy.CreateUser(ctx, orgID, req.Email)
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create user")
-			return
-		}
+		var (
+			user       tenancy.User
+			membership tenancy.Membership
+		)
+		if ms := memberStoreOf(deps); ms != nil {
+			user, membership, ok = grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, req.Email, role)
+			if !ok {
+				return
+			}
+		} else {
+			user, err = deps.Tenancy.GetUserByEmail(ctx, orgID, req.Email)
+			if errors.Is(err, tenancy.ErrNotFound) {
+				user, err = deps.Tenancy.CreateUser(ctx, orgID, req.Email)
+			}
+			if err != nil {
+				WriteInternalError(c, err, "create user")
+				return
+			}
 
-		membership, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
-		if err != nil {
-			WriteInternalError(c, err, "grant membership")
-			return
+			membership, err = deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
+			if err != nil {
+				WriteInternalError(c, err, "grant membership")
+				return
+			}
 		}
 
 		if deps.Audit != nil {

@@ -574,12 +574,11 @@ func (s *capturingSessions) Create(ctx context.Context, userID, tenantID, userAg
 	return "cgs_test", session.Session{ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-// TestCallbackHandler_ProvisionsFromInvite confirms a brand-new GitHub
-// login matching a pending invite lands directly in the invite's
-// tenant/role — bypassing Config.DefaultTenantID entirely, even though
-// it's configured here specifically to prove the invite branch is
-// checked first (see provision()'s doc).
-func TestCallbackHandler_ProvisionsFromInvite(t *testing.T) {
+// TestCallbackHandler_PendingInviteDoesNotAutoProvision confirms a
+// brand-new GitHub login matching a pending invite is NOT silently placed
+// in the invite's tenant: it goes to onboarding, and the invite stays
+// unconsumed until AcceptInvite.
+func TestCallbackHandler_PendingInviteDoesNotAutoProvision(t *testing.T) {
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/login/oauth/access_token":
@@ -602,7 +601,7 @@ func TestCallbackHandler_ProvisionsFromInvite(t *testing.T) {
 		Org:      fakeOrg{},
 		Sessions: sessions,
 		Config: Config{
-			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "default-tenant",
+			ClientID: "gh-id", ClientSecret: "gh-secret", AllowSignup: true,
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}
@@ -618,14 +617,63 @@ func TestCallbackHandler_ProvisionsFromInvite(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if sessions.gotTenantID != "invited-tenant" {
-		t.Fatalf("session tenant = %q, want the invited tenant %q, not Config.DefaultTenantID", sessions.gotTenantID, "invited-tenant")
+	if loc := rec.Result().Header.Get("Location"); !strings.HasPrefix(loc, "/dashboard-new/onboarding?token=") { //nolint:bodyclose
+		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
-	if tenancyStore.gotRole != tenancy.RoleSecurityManager {
-		t.Fatalf("AddMembership role = %q, want the invite's role %q", tenancyStore.gotRole, tenancy.RoleSecurityManager)
+	if sessions.gotTenantID != "" {
+		t.Fatalf("a session was created for tenant %q, want none before acceptance", sessions.gotTenantID)
 	}
-	if tenancyStore.consumedID != "invite-1" {
-		t.Fatalf("ConsumeInvite called with %q, want %q", tenancyStore.consumedID, "invite-1")
+	if tenancyStore.gotRole != "" || tenancyStore.consumedID != "" {
+		t.Fatalf("invite was acted on without acceptance: role=%q consumed=%q", tenancyStore.gotRole, tenancyStore.consumedID)
+	}
+}
+
+// TestAcceptInvite confirms explicit acceptance joins the invite's
+// tenant with its role and consumes it, matching the login
+// case-insensitively, and refuses a mismatched invite id or a token
+// without a verified email.
+func TestAcceptInvite(t *testing.T) {
+	newHandler := func() (*Handler, *invitedTenancy) {
+		ts := &invitedTenancy{fakeTenancy: fakeTenancy{invite: &tenancy.Invite{
+			ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RoleSecurityManager,
+		}}}
+		return &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}}, ts
+	}
+	tok := OnboardingToken{Subject: "42", Email: "person@example.com", Login: "OctoCat"}
+
+	h, ts := newHandler()
+	if _, _, ok := h.PendingInvite(context.Background(), tok); !ok {
+		t.Fatal("PendingInvite: want the invite offered (case-insensitive login match)")
+	}
+	_, tenantID, err := h.AcceptInvite(context.Background(), tok, "invite-1")
+	if err != nil {
+		t.Fatalf("AcceptInvite: %v", err)
+	}
+	if tenantID != "invited-tenant" || ts.gotRole != tenancy.RoleSecurityManager || ts.consumedID != "invite-1" {
+		t.Fatalf("tenant=%q role=%q consumed=%q, want invited-tenant/security_manager/invite-1", tenantID, ts.gotRole, ts.consumedID)
+	}
+
+	h, ts = newHandler()
+	if _, _, err := h.AcceptInvite(context.Background(), tok, "some-other-invite"); !errors.Is(err, ErrInviteNotFound) {
+		t.Fatalf("mismatched invite id: err = %v, want ErrInviteNotFound", err)
+	}
+	other := tok
+	other.Login = "someone-else"
+	if _, _, err := h.AcceptInvite(context.Background(), other, "invite-1"); !errors.Is(err, ErrInviteNotFound) {
+		t.Fatalf("other login: err = %v, want ErrInviteNotFound", err)
+	}
+	extra := tok
+	extra.IsAdditionalOrganization = true
+	if _, _, err := h.AcceptInvite(context.Background(), extra, "invite-1"); !errors.Is(err, ErrInviteNotFound) {
+		t.Fatalf("additional-organization token: err = %v, want ErrInviteNotFound", err)
+	}
+	noEmail := tok
+	noEmail.Email = ""
+	if _, _, err := h.AcceptInvite(context.Background(), noEmail, "invite-1"); !errors.Is(err, ErrEmailRequired) {
+		t.Fatalf("no email: err = %v, want ErrEmailRequired", err)
+	}
+	if ts.consumedID != "" {
+		t.Fatalf("invite consumed (%q) despite refusals", ts.consumedID)
 	}
 }
 

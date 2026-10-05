@@ -3,6 +3,7 @@ package apkhosted
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"log/slog"
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
@@ -20,11 +21,18 @@ type indexContent struct {
 // checksum a client verifies is that of the uploaded file. The output is
 // deterministic: the same list always gives the same bytes.
 func buildIndex(ref apkpackage.RepoRef, listed []apkpackage.Package) (indexContent, error) {
-	entries := make([]apkfile.IndexEntry, len(listed))
-	for i, p := range listed {
-		entries[i] = p.Entry
-		entries[i].Checksum = p.Checksum
-		entries[i].Size = p.SizeBytes
+	entries := make([]apkfile.IndexEntry, 0, len(listed))
+	for _, p := range listed {
+		e := p.Entry
+		e.Checksum = p.Checksum
+		e.Size = p.SizeBytes
+		// A stored entry that cannot be indexed is left out so it cannot
+		// freeze the whole repository.
+		if err := e.Validate(); err != nil {
+			slog.Warn("apk index: skipping unindexable package", "registry", ref.String(), "name", e.Name, "version", e.Version, "err", err)
+			continue
+		}
+		entries = append(entries, e)
 	}
 	data, err := apkfile.WriteIndex(entries, ref.String())
 	if err != nil {

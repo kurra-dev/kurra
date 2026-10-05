@@ -342,7 +342,7 @@ func (e *Handler) storageFailed(c *gin.Context, what string, err error) {
 func (e *Handler) claimFailed(c *gin.Context, p mavenpackage.Path, err error) {
 	switch {
 	case errors.Is(err, mavenpackage.ErrFileExists):
-		c.String(http.StatusConflict, p.FilePath+" is already deployed with different content; a published file never changes, deploy a new version")
+		c.String(http.StatusConflict, p.FilePath+" is already deployed with different content, or is not part of the released version; a published version never changes, deploy a new version")
 	case errors.Is(err, mavenpackage.ErrLeaseHeld):
 		c.String(http.StatusConflict, "version being deployed by another principal; use a distinct token per pipeline")
 	case errors.Is(err, mavenpackage.ErrVersionRemoved):

@@ -171,6 +171,12 @@ func (s *Store) ListSeedCandidateTenants(ctx context.Context, afterID string, li
 	return ids, err
 }
 
+func (s *Store) CountMirrors(ctx context.Context, tenantID string) (int, error) {
+	return s.db.NewSelect().Model((*dbRegistry)(nil)).
+		Where("tenant_id = ? AND kind = ? AND state = ?", tenantID, string(registries.KindMirror), string(registries.StateActive)).
+		Count(ctx)
+}
+
 func (s *Store) List(ctx context.Context, tenantID string, filter registries.ListFilter) (registries.Page, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 

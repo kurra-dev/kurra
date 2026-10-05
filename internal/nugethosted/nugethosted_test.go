@@ -75,6 +75,12 @@ func TestPushThenRead(t *testing.T) {
 		if !strings.HasPrefix(rec.Body.String(), `<?xml version="1.0"?>`) || !strings.Contains(rec.Body.String(), "<id>Acme.Widgets</id>") {
 			t.Fatalf("the served nuspec is not the pushed XML: %s", rec.Body.String())
 		}
+		if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
+			t.Errorf("nuspec Content-Type = %q, want text/plain", got)
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("nuspec X-Content-Type-Options = %q", got)
+		}
 	})
 }
 

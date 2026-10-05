@@ -292,6 +292,10 @@ type Store interface {
 	ListSeedKeys(ctx context.Context, tenantID string) ([]string, error)
 
 	List(ctx context.Context, tenantID string, filter ListFilter) (Page, error)
+
+	// CountMirrors returns the tenant's active (not removed) mirror
+	// registries, the count the upstream quota applies to.
+	CountMirrors(ctx context.Context, tenantID string) (int, error)
 	Update(ctx context.Context, tenantID, id string, u Update) (Registry, error)
 
 	// Remove soft-deletes an active registry: state becomes removed and

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -279,6 +280,69 @@ func TestAdapterFetch_ChallengeResponse_WithCredential(t *testing.T) {
 	}
 	if gotUser != "robot" || gotPass != "docker-pat" {
 		t.Fatalf("credential presented to token endpoint = %q/%q, want robot/docker-pat", gotUser, gotPass)
+	}
+}
+
+// TestAdapterFetch_ChallengeResponse_ForeignRealmGetsNoCredential checks the
+// stored credential is withheld from a token realm on another host.
+func TestAdapterFetch_ChallengeResponse_ForeignRealmGetsNoCredential(t *testing.T) {
+	var gotAuth string
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		json.NewEncoder(w).Encode(map[string]string{"token": "tok"})
+	}))
+	defer tokenSrv.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer tok" {
+			w.Write([]byte("blob-bytes"))
+			return
+		}
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm=%q,service="example"`, tokenSrv.URL+"/token"))
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer upstream.Close()
+
+	a := &Adapter{ecosystem: "docker", Upstream: testHost(t, upstream), Scheme: "http", Client: upstream.Client()}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaa"}
+	rc, err := a.FetchWithCredential(context.Background(), art, registry.Credential{Scheme: "basic", Username: "robot", Password: "secret"})
+	if err != nil {
+		t.Fatalf("FetchWithCredential: %v", err)
+	}
+	rc.Close()
+	if gotAuth != "" {
+		t.Fatalf("foreign realm received Authorization %q, want none", gotAuth)
+	}
+}
+
+func TestRealmMayReceiveCredential(t *testing.T) {
+	cases := []struct {
+		name, scheme, upstream, realm string
+		want                          bool
+	}{
+		{"same host https", "", "ghcr.io", "https://ghcr.io/token", true},
+		{"same host with port", "", "reg.example:5000", "https://reg.example:5000/token", true},
+		{"docker hub auth realm", "", "registry-1.docker.io", "https://auth.docker.io/token", true},
+		{"docker hub auth realm, index host", "", "index.docker.io", "https://auth.docker.io/token", true},
+		{"docker hub auth realm over http", "", "registry-1.docker.io", "http://auth.docker.io/token", false},
+		{"docker auth realm for other upstream", "", "ghcr.io", "https://auth.docker.io/token", false},
+		{"lookalike docker realm", "", "registry-1.docker.io", "https://auth.docker.io.attacker.com/token", false},
+		{"lookalike docker subdomain", "", "registry-1.docker.io", "https://evil.docker.io.attacker.com/token", false},
+		{"other host", "", "reg.example", "https://auth.example/token", false},
+		{"other port", "", "reg.example:5000", "https://reg.example:6000/token", false},
+		{"http realm on https upstream", "", "ghcr.io", "http://ghcr.io/token", false},
+		{"http realm on http upstream", "http", "reg.local", "http://reg.local/token", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &Adapter{Upstream: tc.upstream, Scheme: tc.scheme}
+			u, err := url.Parse(tc.realm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := a.realmMayReceiveCredential(u); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -21,7 +21,7 @@ import (
 func newOrgAccessChecker(database *bun.DB, entitlementChecker entitlement.Checker) (api.OrgAccessChecker, func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	checker := &orgrbac.Checker{Store: orgrbacpg.New(database), Entitlement: entitlementChecker}
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		orgrbac.RegisterAdminRoutes(admin, checker)
+		orgrbac.RegisterAdminRoutes(admin, checker, deps.Tenancy)
 	}
 	return checker, extendRoutes
 }

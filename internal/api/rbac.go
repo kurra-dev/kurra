@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 
@@ -67,26 +68,33 @@ func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRo
 // APIError envelope.
 func RequireUpstreamAccess(deps Deps, upstreamID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if deps.UpstreamAccess == nil {
-			c.Next()
-			return
-		}
-		host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
-		if err != nil {
-			host = c.Request.RemoteAddr // no port present — use as-is
-		}
-		remoteIP := net.ParseIP(host)
-		ok, err := deps.UpstreamAccess.Allowed(c.Request.Context(), upstreamID, PrincipalFrom(c), remoteIP)
-		if err != nil {
-			c.String(http.StatusInternalServerError, "upstream access check failed")
-			c.Abort()
-			return
-		}
-		if !ok {
-			c.String(http.StatusForbidden, "not permitted to reach this upstream")
+		if status, msg := checkUpstreamAccess(c, deps.UpstreamAccess, upstreamID); status != 0 {
+			c.String(status, msg)
 			c.Abort()
 			return
 		}
 		c.Next()
 	}
+}
+
+// checkUpstreamAccess asks access whether the request may reach upstreamID.
+// It returns a zero status to allow, else the status and message to refuse
+// with; a checker error refuses (fails closed). A nil access allows.
+func checkUpstreamAccess(c *gin.Context, access UpstreamAccessChecker, upstreamID string) (int, string) {
+	if access == nil {
+		return 0, ""
+	}
+	host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
+	if err != nil {
+		host = c.Request.RemoteAddr // no port present — use as-is
+	}
+	ok, err := access.Allowed(c.Request.Context(), upstreamID, PrincipalFrom(c), net.ParseIP(host))
+	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "upstream access check", "error", err)
+		return http.StatusInternalServerError, "upstream access check failed"
+	}
+	if !ok {
+		return http.StatusForbidden, "not permitted to reach this upstream"
+	}
+	return 0, ""
 }

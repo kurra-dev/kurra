@@ -208,7 +208,9 @@ func contentType(path string) string {
 	case strings.HasSuffix(path, ".jar"), strings.HasSuffix(path, ".war"), strings.HasSuffix(path, ".ear"):
 		return "application/java-archive"
 	case strings.HasSuffix(path, ".pom"), strings.HasSuffix(path, ".xml"):
-		return "application/xml"
+		// Never an XML type: a browser would render uploaded markup as a
+		// document on the console's origin. Maven clients ignore the type.
+		return "text/plain; charset=utf-8"
 	case strings.HasSuffix(path, ".module"), strings.HasSuffix(path, ".json"):
 		return "application/json"
 	case strings.HasSuffix(path, ".asc"):
@@ -352,11 +354,13 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 	if p.Checksum != "" {
 		// A sidecar is small: it answers conditional, HEAD and Range requests
 		// like any buffered body.
+		c.Header("X-Content-Type-Options", "nosniff")
 		api.ServeBuffered(c, "text/plain", fileETag(f.ContentDigest, p.Checksum), modified, []byte(checksumOf(f, p.Checksum)))
 		return
 	}
 
 	c.Header("Content-Type", contentType(p.Filename))
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Accept-Ranges", "bytes")
 	if api.WriteNotModified(c, fileETag(f.ContentDigest, ""), modified) {
 		return
@@ -470,7 +474,8 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, p maven
 		api.ServeBuffered(c, "text/plain", fileETag(g.sha256, p.Checksum), modified, []byte(g.checksum(p.Checksum)))
 		return
 	}
-	api.ServeBuffered(c, "application/xml", fileETag(g.sha256, ""), modified, g.body)
+	c.Header("X-Content-Type-Options", "nosniff")
+	api.ServeBuffered(c, "text/plain; charset=utf-8", fileETag(g.sha256, ""), modified, g.body)
 }
 
 // metadataFor builds the document at the directory dirs (the path without

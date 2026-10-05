@@ -280,15 +280,25 @@ func (e *IndexEntry) validate() error {
 	if e.Checksum == "" {
 		return invalid("index entry %s-%s has no checksum", e.Name, e.Version)
 	}
+	return e.validateFields()
+}
+
+// Validate reports whether the entry can be written to an index.
+func (e *IndexEntry) Validate() error { return e.validate() }
+
+// validateFields checks the free-text fields and dependency lists, the part
+// of an entry that comes from a package's metadata. Upload and index
+// generation share it, so a package accepted at upload always indexes.
+func (e *IndexEntry) validateFields() error {
 	for _, s := range e.textFields() {
 		if strings.ContainsAny(s, "\r\n") {
-			return invalid("index entry %s-%s has a line break in a field", e.Name, e.Version)
+			return invalid("package %s-%s has a line break in a field", e.Name, e.Version)
 		}
 	}
 	for _, l := range [][]string{e.Depends, e.Provides, e.InstallIf} {
 		for _, s := range l {
 			if s == "" || strings.ContainsAny(s, " \t\r\n") {
-				return invalid("index entry %s-%s has a bad list item %q", e.Name, e.Version, s)
+				return invalid("package %s-%s has a bad dependency item %q", e.Name, e.Version, s)
 			}
 		}
 	}

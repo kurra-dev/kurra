@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -130,8 +131,43 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		}
 		sessions := newFakeSwitchSessionStore()
 		sessions.seed("current-session", auth.Principal{UserID: "u1", TenantID: "t1", OrganizationID: "org1"})
-		return Deps{Tenancy: tenancyStore, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{}}, Sessions: sessions}, sessions
+		// u1 signed in through GitHub, so its email is a verified one.
+		gh := &githubauth.Handler{Store: &fakeGithubIdentityStore{identities: []githubauth.Identity{{ExternalSubject: "42", TenancyUserID: "u1", OrganizationID: "org1"}}}}
+		return Deps{Tenancy: tenancyStore, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{}}, Sessions: sessions, GitHubAuth: gh}, sessions
 	}
+
+	t.Run("refuses a cross-org switch when the caller's email is not GitHub-verified", func(t *testing.T) {
+		deps, sessions := newDeps()
+		// No GitHub identity for u1: e.g. an SSO-asserted or admin-typed email.
+		deps.GitHubAuth = &githubauth.Handler{Store: &fakeGithubIdentityStore{}}
+		c, rec := newSwitchRequest("t3", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 0 {
+			t.Fatalf("sessions created = %+v, want none", sessions.created)
+		}
+	})
+
+	t.Run("refuses a cross-org switch for an empty email even when another org has an empty-email user", func(t *testing.T) {
+		deps, sessions := newDeps()
+		tenancyStore := deps.Tenancy.(*fakeAdminTenancyStore)
+		tenancyStore.users["u1"] = tenancy.User{ID: "u1", OrganizationID: "org1", Email: ""}
+		tenancyStore.users["u3"] = tenancy.User{ID: "u3", OrganizationID: "org2", Email: ""}
+		c, rec := newSwitchRequest("t3", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 0 {
+			t.Fatalf("sessions created = %+v, want none", sessions.created)
+		}
+	})
 
 	t.Run("switches into a sibling tenant of the same org", func(t *testing.T) {
 		deps, sessions := newDeps()
@@ -373,7 +409,9 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 			},
 			memberships: map[string]bool{"u1|t1": true, "u3|t3": true},
 		}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{
+			identities: []githubauth.Identity{{ExternalSubject: "42", TenancyUserID: "u1", OrganizationID: "org1"}},
+		}}}
 
 		// The caller's CURRENT session is org1/t1, but they're asking
 		// about org2 — a real cross-org account (u3) still resolves.
@@ -393,6 +431,39 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 		}
 		if len(got.Data) != 1 || got.Data[0].ID != "t3" {
 			t.Fatalf("got %+v, want exactly [t3]", got.Data)
+		}
+	})
+
+	t.Run("a caller whose email is not GitHub-verified gets no cross-org tenants", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{
+			tenants: map[string]tenancy.Tenant{
+				"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform Team"},
+				"t3": {ID: "t3", OrganizationID: "org2", Name: "Other Org's Tenant"},
+			},
+			users: map[string]tenancy.User{
+				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
+				"u3": {ID: "u3", OrganizationID: "org2", Email: "person@example.com"},
+			},
+			memberships: map[string]bool{"u1|t1": true, "u3|t3": true},
+		}
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{}}}
+
+		c, rec := newRequest("org2")
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", TenantID: "t1", UserID: "u1"})
+
+		listMyTenantsInOrgHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Data []tenancy.Tenant `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(got.Data) != 0 {
+			t.Fatalf("got %+v, want an empty list", got.Data)
 		}
 	})
 

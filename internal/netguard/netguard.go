@@ -77,15 +77,111 @@ func IsSafeHost(host string) bool {
 	return true
 }
 
-func isSafeIP(ip net.IP) bool {
-	return !ip.IsLoopback() &&
-		!ip.IsPrivate() && // RFC1918 (IPv4) and RFC4193 ULA (IPv6)
-		!ip.IsLinkLocalUnicast() && // includes the 169.254.169.254 cloud metadata range
-		!ip.IsLinkLocalMulticast() &&
-		!ip.IsInterfaceLocalMulticast() &&
-		!ip.IsMulticast() &&
-		!ip.IsUnspecified()
+// ipClass sorts an address into what may ever reach it: ipSafe is
+// ordinary public space, ipPrivate is internal space an operator can
+// approve (RFC1918, ULA, CGNAT), ipHard is never a legitimate target.
+type ipClass int
+
+const (
+	ipSafe ipClass = iota
+	ipPrivate
+	ipHard
+)
+
+func mustCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
 }
+
+var (
+	cgnatNet = mustCIDR("100.64.0.0/10")
+
+	// hardBlockedV4 are non-routable or special-purpose IPv4 ranges (the
+	// Go net.IP predicates already cover loopback, link-local, multicast
+	// and the unspecified address).
+	hardBlockedV4 = []*net.IPNet{
+		mustCIDR("0.0.0.0/8"),
+		mustCIDR("192.0.0.0/24"),
+		mustCIDR("192.0.2.0/24"),
+		mustCIDR("198.18.0.0/15"),
+		mustCIDR("198.51.100.0/24"),
+		mustCIDR("203.0.113.0/24"),
+		mustCIDR("240.0.0.0/4"),
+	}
+
+	// metadataAlibaba sits inside CGNAT, which is otherwise approvable.
+	metadataAlibaba = net.IPv4(100, 100, 100, 200).To4()
+
+	nat64WellKnown = mustCIDR("64:ff9b::/96")
+	nat64LocalUse  = mustCIDR("64:ff9b:1::/48")
+	sixToFourNet   = mustCIDR("2002::/16")
+	teredoNet      = mustCIDR("2001::/32")
+	v4CompatNet    = mustCIDR("::/96")
+)
+
+func inAny(nets []*net.IPNet, ip net.IP) bool {
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func maxClass(a, b ipClass) ipClass {
+	if b > a {
+		return b
+	}
+	return a
+}
+
+func classifyV4(ip net.IP) ipClass {
+	switch {
+	case ip.Equal(metadataAlibaba),
+		ip.IsLoopback(), ip.IsLinkLocalUnicast(), ip.IsLinkLocalMulticast(),
+		ip.IsInterfaceLocalMulticast(), ip.IsMulticast(), ip.IsUnspecified(),
+		inAny(hardBlockedV4, ip):
+		return ipHard
+	case ip.IsPrivate(), cgnatNet.Contains(ip):
+		return ipPrivate
+	}
+	return ipSafe
+}
+
+func classifyIP(ip net.IP) ipClass {
+	if v4 := ip.To4(); v4 != nil { // plain and IPv4-mapped
+		return classifyV4(v4)
+	}
+	v6 := ip.To16()
+	if v6 == nil {
+		return ipHard
+	}
+	switch {
+	case ip.IsLoopback(), ip.IsLinkLocalUnicast(), ip.IsLinkLocalMulticast(),
+		ip.IsInterfaceLocalMulticast(), ip.IsMulticast(), ip.IsUnspecified():
+		return ipHard
+	case v4CompatNet.Contains(v6), teredoNet.Contains(v6):
+		// Deprecated IPv4-compatible and Teredo forms are never a
+		// legitimate target.
+		return ipHard
+	case nat64WellKnown.Contains(v6):
+		return classifyV4(v6[12:16])
+	case nat64LocalUse.Contains(v6):
+		// RFC 6052 /48 layout: the IPv4 address skips the reserved u octet.
+		embedded := net.IP{v6[6], v6[7], v6[9], v6[10]}
+		return maxClass(ipPrivate, classifyV4(embedded))
+	case sixToFourNet.Contains(v6):
+		return classifyV4(v6[2:6])
+	case ip.IsPrivate(): // RFC4193 ULA
+		return ipPrivate
+	}
+	return ipSafe
+}
+
+func isSafeIP(ip net.IP) bool { return classifyIP(ip) == ipSafe }
 
 // IsSafeHostPort is IsSafeHost for a "host" or "host:port" value.
 func IsSafeHostPort(hostport string) bool {
@@ -228,15 +324,13 @@ func IsSafeHostContext(ctx context.Context, host string) bool {
 // IsHardBlockedIP reports whether ip is never a legitimate outbound
 // target even when private addressing is approved (a bucket's
 // AllowPrivateEndpoint): loopback, link-local (including the
-// 169.254.169.254 cloud-metadata range), unspecified and multicast.
-// RFC1918/ULA private ranges are deliberately not blocked here.
+// 169.254.169.254 cloud-metadata range), unspecified, multicast,
+// reserved/documentation/benchmarking space, the 100.100.100.200
+// metadata address, and IPv6 forms (NAT64, 6to4, IPv4-mapped) wrapping
+// any of those. RFC1918/ULA/CGNAT private ranges are deliberately not
+// blocked here.
 func IsHardBlockedIP(ip net.IP) bool {
-	return ip.IsLoopback() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsInterfaceLocalMulticast() ||
-		ip.IsMulticast() ||
-		ip.IsUnspecified()
+	return classifyIP(ip) == ipHard
 }
 
 // IsPrivateApprovableHost reports whether host (bare hostname or IP) may

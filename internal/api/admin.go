@@ -126,6 +126,11 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		roleRec, ok := resolveRoleForWrite(c, deps, tenantID, string(role))
+		if !ok || refuseEscalation(c, deps, roleRec.ID, escalationGrantMessage) {
+			return
+		}
+
 		createdBy := PrincipalFrom(c).UserID
 		if req.UserID != "" {
 			user, err := deps.Tenancy.GetUser(ctx, req.UserID)
@@ -138,12 +143,16 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "user lookup")
 				return
 			}
-			if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
+			target, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
+			if errors.Is(err, tenancy.ErrNotFound) {
 				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "user_id does not belong to this tenant",
 					FieldError{Field: "user_id", Message: "does not belong to this tenant"})
 				return
 			} else if err != nil {
 				WriteInternalError(c, err, "membership lookup")
+				return
+			}
+			if user.ID != createdBy && refuseEscalation(c, deps, target.RoleID, escalationModifyMessage) {
 				return
 			}
 			createdBy = user.ID

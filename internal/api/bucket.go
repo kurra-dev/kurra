@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/bucket"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -77,8 +78,11 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		if req.AllowPrivateEndpoint && !sameOrg(c, deps, PrincipalFrom(c).OrganizationID, tenancy.OrgRoleOwner) {
-			return
+		if req.AllowPrivateEndpoint {
+			if !privateEndpointLicensed(c, deps) ||
+				!sameOrg(c, deps, PrincipalFrom(c).OrganizationID, tenancy.OrgRoleOwner) {
+				return
+			}
 		}
 
 		details := validatePutBucketRequest(c.Request.Context(), PrincipalFrom(c).OrganizationID, deps, req)
@@ -345,11 +349,45 @@ func bucketTestConnectionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if err := deps.BucketTester.Test(ctx, b); err != nil {
-			c.JSON(http.StatusOK, bucketTestConnectionResponse{OK: false, Reason: err.Error()})
+			slog.WarnContext(ctx, "bucket test connection failed", "tenant_id", tenantID, "error", err)
+			c.JSON(http.StatusOK, bucketTestConnectionResponse{OK: false, Reason: describeBucketTestError(err)})
 			return
 		}
 		c.JSON(http.StatusOK, bucketTestConnectionResponse{OK: true})
 	}
+}
+
+// privateEndpointLicensed reports whether the principal's organization holds
+// the private-network allowlist feature, which allow_private_endpoint needs.
+// Without an entitlement checker (OSS) or the feature (SaaS) it writes a 403.
+func privateEndpointLicensed(c *gin.Context, deps Deps) bool {
+	if deps.Entitlement == nil {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "private endpoints are not available")
+		return false
+	}
+	ok, err := deps.Entitlement.HasFeature(c.Request.Context(), PrincipalFrom(c).OrganizationID, entitlement.FeaturePrivateNetworkAllowlist)
+	if err != nil {
+		WriteInternalError(c, err, "entitlement lookup")
+		return false
+	}
+	if !ok {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "private endpoints are not available")
+		return false
+	}
+	return true
+}
+
+var errUnclassifiedProbe = errors.New("unclassified")
+
+// describeBucketTestError maps a bucket test error to a fixed sentence: the
+// network classes describeProbeError knows, else a generic bucket failure.
+// The raw error can carry endpoints, resolved addresses and provider detail,
+// so it is never returned.
+func describeBucketTestError(err error) string {
+	if msg := describeProbeError(err); msg != describeProbeError(errUnclassifiedProbe) {
+		return msg
+	}
+	return "The bucket check failed. Verify the bucket name, region, credentials and role."
 }
 
 // isValidRoleARN checks the coarse shape of an IAM role ARN

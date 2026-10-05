@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -182,6 +184,56 @@ func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) bool {
 	return false
 }
 
+// requireCredentialsWrite gates attaching, changing or clearing a mirror's
+// upstream credential, or repointing a credentialed mirror, on the
+// permission that manages the credentials themselves.
+func requireCredentialsWrite(c *gin.Context) bool {
+	if !HasPermission(PrincipalFrom(c), rbac.PermissionCredentialsWrite) {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission: changing a mirror's upstream credential requires credentials:write")
+		return false
+	}
+	return true
+}
+
+// checkMirrorQuota writes a 403 quota_exceeded and returns false when the
+// tenant already holds its limit of active mirrors. The limit is the lower
+// of the tenant's own non-zero value and the license's; 0 is unlimited.
+func checkMirrorQuota(c *gin.Context, deps Deps, tenantID string) bool {
+	ctx := c.Request.Context()
+	limit := 0
+	if deps.Tenancy != nil {
+		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return false
+		}
+		limit = tenant.MaxUpstreams
+	}
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, PrincipalFrom(c).OrganizationID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return false
+		}
+		if limits.MaxUpstreams > 0 && (limit <= 0 || limits.MaxUpstreams < limit) {
+			limit = limits.MaxUpstreams
+		}
+	}
+	if limit <= 0 {
+		return true
+	}
+	n, err := deps.Registries.CountMirrors(ctx, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "count mirror registries")
+		return false
+	}
+	if n >= limit {
+		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its upstream limit (%d)", limit))
+		return false
+	}
+	return true
+}
+
 func checkDisplayName(c *gin.Context, name string) bool {
 	if name == "" || len(name) > maxRegistryDisplayNameLen {
 		validationFailure(c, "display_name", "must be 1 to "+strconv.Itoa(maxRegistryDisplayNameLen)+" characters")
@@ -269,7 +321,13 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			if !checkUpstreamURL(c, req.UpstreamURL) {
 				return
 			}
+			if req.UpstreamCredentialID != "" && !requireCredentialsWrite(c) {
+				return
+			}
 			if req.UpstreamCredentialID != "" && !checkCredentialRef(c, deps, tenantID, req.UpstreamCredentialID) {
+				return
+			}
+			if !checkMirrorQuota(c, deps, tenantID) {
 				return
 			}
 		case registries.KindHosted:
@@ -524,6 +582,11 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.UpstreamURL != nil && !checkUpstreamURL(c, *req.UpstreamURL) {
 			return
 		}
+		if (req.UpstreamCredentialID != nil ||
+			(req.UpstreamURL != nil && *req.UpstreamURL != current.UpstreamURL && current.UpstreamCredentialID != "")) &&
+			!requireCredentialsWrite(c) {
+			return
+		}
 		if req.UpstreamCredentialID != nil && *req.UpstreamCredentialID != "" &&
 			!checkCredentialRef(c, deps, tenantID, *req.UpstreamCredentialID) {
 			return
@@ -650,6 +713,14 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		current, err := deps.Registries.GetAny(c.Request.Context(), tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "restore registry")
+			return
+		}
+		if current.Kind == registries.KindMirror && current.State == registries.StateRemoved && !checkMirrorQuota(c, deps, tenantID) {
 			return
 		}
 		restored, err := deps.Registries.Restore(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now())

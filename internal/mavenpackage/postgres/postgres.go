@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -568,6 +569,18 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 			Where("version_id = ?", ver.ID).Where("path = ?", req.File.Path).For("UPDATE").Scan(ctx)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
+			// A ready release or build is closed: a new path would skip the
+			// promotion check and the signature policy. Only a signature or
+			// bundle for a file it already holds may still be added.
+			if !containerStaged && !mutable {
+				ok, err := hasSignedFile(ctx, tx, ver.ID, file.BuildID, req.File)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return mavenpackage.ErrFileExists
+				}
+			}
 			if _, err := tx.NewInsert().Model(&file).Returning("*").Exec(ctx); err != nil {
 				return err
 			}
@@ -614,6 +627,29 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 		return claim, mavenpackage.ErrUnchanged
 	}
 	return claim, nil
+}
+
+// hasSignedFile reports whether f is a signature or bundle whose content file
+// is already complete in the same version or build.
+func hasSignedFile(ctx context.Context, tx bun.Tx, versionID string, buildID *string, f mavenpackage.File) (bool, error) {
+	var content string
+	switch {
+	case f.Kind == mavenpackage.KindSignature && strings.HasSuffix(f.Path, ".asc"):
+		content = strings.TrimSuffix(f.Path, ".asc")
+	case f.Kind == mavenpackage.KindSigstore && strings.HasSuffix(f.Path, ".sigstore.json"):
+		content = strings.TrimSuffix(f.Path, ".sigstore.json")
+	default:
+		return false, nil
+	}
+	q := tx.NewSelect().Model((*dbFile)(nil)).
+		Where("version_id = ?", versionID).Where("path = ?", content).
+		Where("kind = ?", mavenpackage.KindContent).Where("state = ?", mavenpackage.FileStateComplete)
+	if buildID != nil {
+		q = q.Where("build_id = ?", *buildID)
+	} else {
+		q = q.Where("build_id IS NULL")
+	}
+	return q.Exists(ctx)
 }
 
 func sigState(s string) string {

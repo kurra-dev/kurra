@@ -136,7 +136,7 @@ func TestCallbackHandler_SelfSignupRedirectsToOnboarding(t *testing.T) {
 		t.Fatalf("status = %d, want 302 (body: %s)", rec.Code, rec.Body.String())
 	}
 	loc := rec.Result().Header.Get("Location") //nolint:bodyclose
-	if !strings.HasPrefix(loc, "/dashboard/onboarding?token=") {
+	if !strings.HasPrefix(loc, "/dashboard-new/onboarding?token=") {
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 
