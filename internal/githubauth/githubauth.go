@@ -57,6 +57,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -73,6 +74,12 @@ var ErrNotFound = errors.New("githubauth: not found")
 // stops resolving mid-flow fails closed with a clear error rather than
 // falling through to provisionNewOrganization unintentionally.
 var ErrSignupDisabled = errors.New("githubauth: no account for this login, and self-signup is not enabled")
+
+// ErrEmailRequired is returned when a sign-in would create or reuse a
+// tenancy user but the GitHub account released no verified email. Users
+// are unique per (organization, email), so an empty email would collapse
+// every email-less account in an organization into one shared user.
+var ErrEmailRequired = errors.New("githubauth: a verified email address is required; add one to your GitHub account (and grant email access) and sign in again")
 
 // ErrOnboardingRequired is returned by provision in place of a
 // concrete tenantID when a brand-new GitHub account has no existing
@@ -248,6 +255,10 @@ type Handler struct {
 	// SeedRegistries, if set, gives a tenant created by self-signup its
 	// default mirror registries. Best-effort: it logs its own failures.
 	SeedRegistries func(ctx context.Context, tenantID string)
+
+	// Entitlement, if set, supplies a license member limit that overrides
+	// the organization's own max_members for seat checks.
+	Entitlement entitlement.Checker
 }
 
 // tracer returns h.Tracer, or a genuine no-op tracer if it was never set
@@ -320,6 +331,8 @@ func isSafeRedirectPath(raw string) bool {
 func (h *Handler) LoginHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		state := randomToken()
+		// Lax: GitHub redirects back cross-site, so Strict would drop the cookie.
+		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(oauthStateCookie, state, 600, "/", "", false, true)
 
 		if next := c.Query("next"); isSafeRedirectPath(next) {
@@ -365,6 +378,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "invalid or missing oauth state")
 			return
 		}
+		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(oauthStateCookie, "", -1, "/", "", false, true) // one-time use
 
 		// One-time use, same as the state cookie above. Re-validated
@@ -407,6 +421,17 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
 			return
 		}
+		if errors.Is(err, ErrEmailRequired) {
+			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
+			c.String(http.StatusForbidden, "%s", ErrEmailRequired.Error())
+			return
+		}
+		var seatErr *tenancy.SeatLimitError
+		if errors.As(err, &seatErr) {
+			span.SetAttributes(attribute.String("githubauth.outcome", "seat_limit"))
+			c.String(http.StatusForbidden, "this organization has reached its member limit; ask an administrator to free a seat")
+			return
+		}
 		if errors.Is(err, ErrOnboardingRequired) {
 			token := SignOnboardingToken(OnboardingToken{
 				Subject:   subject,
@@ -415,7 +440,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
-			c.Redirect(http.StatusFound, "/dashboard/onboarding?token="+url.QueryEscape(token))
+			c.Redirect(http.StatusFound, "/dashboard-new/onboarding?token="+url.QueryEscape(token))
 			return
 		}
 		if errors.Is(err, ErrSelectOrganizationRequired) {
@@ -492,6 +517,7 @@ const internalErrorPage = `<!doctype html>
 // that package's JSON envelope.
 func writeInternalErrorPage(c *gin.Context, err error, action string) {
 	slog.ErrorContext(c.Request.Context(), action, "error", err)
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	c.Data(http.StatusInternalServerError, "text/html; charset=utf-8", []byte(internalErrorPage))
 }
 
@@ -680,10 +706,12 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 
 	switch len(identities) {
 	case 0:
-		if invite, ierr := h.Tenancy.FindPendingInviteByLogin(ctx, profile.Login); ierr == nil {
-			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_invite"))
-			return h.provisionFromInvite(ctx, subject, email, profile, invite)
+		if email == "" {
+			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
+			return "", "", ErrEmailRequired
 		}
+		// A pending invite never provisions here: it is surfaced on the
+		// onboarding screen and joined only by an explicit AcceptInvite.
 		switch {
 		case h.Config.DefaultTenantID != "":
 			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"))
@@ -736,14 +764,8 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 	if err != nil {
 		return "", "", err
 	}
-	user, err := h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
-	if errors.Is(err, tenancy.ErrNotFound) {
-		user, err = h.Tenancy.CreateUser(ctx, tenant.OrganizationID, email)
-	}
+	user, err := h.joinTenant(ctx, tenant, email, h.Config.DefaultRole, true)
 	if err != nil {
-		return "", "", err
-	}
-	if _, err := h.Tenancy.AddMembership(ctx, user.ID, h.Config.DefaultTenantID, h.Config.DefaultRole); err != nil {
 		return "", "", err
 	}
 	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
@@ -752,28 +774,71 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 	return user.ID, h.Config.DefaultTenantID, nil
 }
 
-// provisionFromInvite lands a brand-new GitHub identity straight into
-// invite's tenant/role — modeled on provisionIntoDefaultTenant above,
-// including the same get-or-create User lookup, but sourcing tenant+role
-// from the invite instead of Config, and consuming the invite once done.
-// No ErrOnboardingRequired/ErrSelectOrganizationRequired: the whole point
-// of a pre-authorized invite is skipping both interactive screens
-// entirely, so this resolves synchronously inside the callback, same as
-// provisionIntoDefaultTenant — no signed token needed to survive a
-// browser round-trip.
-func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string, profile Profile, invite tenancy.Invite) (userID, tenantID string, err error) {
-	tenant, err := h.Tenancy.GetTenant(ctx, invite.TenantID)
-	if err != nil {
-		return "", "", err
+// HasVerifiedEmail reports whether userID's email is one GitHub
+// verified: only a user provisioned through GitHub sign-in qualifies (its
+// email is always a verified one, see fetchIdentity). Cross-organization
+// matching by email relies on this; emails asserted by SSO IdPs or typed
+// by an admin never qualify.
+func (h *Handler) HasVerifiedEmail(ctx context.Context, userID string) (bool, error) {
+	if h == nil || h.Store == nil {
+		return false, nil
+	}
+	_, err := h.Store.GetIdentityByUserID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// joinTenant finds or creates the organization's user for email and
+// grants role in tenant. Refuses an empty email. With a MemberStore the
+// seat limit is enforced when enforceSeats is set; otherwise (and for
+// stores without one) it falls back to the plain upsert.
+func (h *Handler) joinTenant(ctx context.Context, tenant tenancy.Tenant, email string, role tenancy.Role, enforceSeats bool) (tenancy.User, error) {
+	if email == "" {
+		return tenancy.User{}, ErrEmailRequired
+	}
+	p := tenancy.AddMemberParams{OrganizationID: tenant.OrganizationID, TenantID: tenant.ID, Email: email, Role: role}
+	if enforceSeats {
+		user, err := tenancy.AddMemberWithinLimit(ctx, h.Tenancy, h.Org, h.Entitlement, p)
+		if errors.Is(err, tenancy.ErrMemberExists) {
+			return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
+		}
+		return user, err
+	}
+	if ms, ok := h.Tenancy.(tenancy.MemberStore); ok {
+		user, err := ms.AddMember(ctx, p)
+		if errors.Is(err, tenancy.ErrMemberExists) {
+			return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
+		}
+		return user, err
 	}
 	user, err := h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
 	if errors.Is(err, tenancy.ErrNotFound) {
 		user, err = h.Tenancy.CreateUser(ctx, tenant.OrganizationID, email)
 	}
 	if err != nil {
+		return tenancy.User{}, err
+	}
+	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, role); err != nil {
+		return tenancy.User{}, err
+	}
+	return user, nil
+}
+
+// provisionFromInvite lands a brand-new GitHub identity in invite's
+// tenant/role (get-or-create User as provisionIntoDefaultTenant does) and
+// consumes the invite. Only reached through AcceptInvite, never from a
+// bare sign-in.
+func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string, profile Profile, invite tenancy.Invite) (userID, tenantID string, err error) {
+	tenant, err := h.Tenancy.GetTenant(ctx, invite.TenantID)
+	if err != nil {
 		return "", "", err
 	}
-	if _, err := h.Tenancy.AddMembership(ctx, user.ID, invite.TenantID, invite.Role); err != nil {
+	// The invite already holds its seat (counted when it was created), so
+	// joining it is not seat-checked again.
+	user, err := h.joinTenant(ctx, tenant, email, invite.Role, false)
+	if err != nil {
 		return "", "", err
 	}
 	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {

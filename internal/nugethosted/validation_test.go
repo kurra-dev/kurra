@@ -77,6 +77,14 @@ func TestPushValidation(t *testing.T) {
 			raw := `<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd"><metadata><id>Old.Pkg</id><version>1.0.0</version><authors>a</authors><description>d</description></metadata></package>`
 			return zipOf(t, map[string]string{"Old.Pkg.nuspec": raw})
 		}, http.StatusCreated, ""},
+		{"nuspec in the XHTML namespace", func(t *testing.T) []byte {
+			raw := `<package xmlns="http://www.w3.org/1999/xhtml"><metadata><id>X.Pkg</id><version>1.0.0</version><authors>a</authors><description>d</description></metadata></package>`
+			return zipOf(t, map[string]string{"X.Pkg.nuspec": raw})
+		}, http.StatusBadRequest, "namespace"},
+		{"nuspec in the SVG namespace", func(t *testing.T) []byte {
+			raw := `<package xmlns="http://www.w3.org/2000/svg"><metadata><id>X.Pkg</id><version>1.0.0</version><authors>a</authors><description>d</description></metadata></package>`
+			return zipOf(t, map[string]string{"X.Pkg.nuspec": raw})
+		}, http.StatusBadRequest, "namespace"},
 		{"nuspec named unlike the id", func(t *testing.T) []byte {
 			return buildNupkg(t, pkgOpts{id: "Named.Differently", nuspecName: "something-else.nuspec"})
 		}, http.StatusCreated, ""},

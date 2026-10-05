@@ -144,6 +144,21 @@ func (f *fakeRegistryStore) FindByHostname(_ context.Context, hostname string) (
 	return registries.Registry{}, registries.ErrNotFound
 }
 
+func (f *fakeRegistryStore) CountMirrors(_ context.Context, tenantID string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWith != nil {
+		return 0, f.failWith
+	}
+	n := 0
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.Kind == registries.KindMirror && r.State == registries.StateActive {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRegistryStore) ListSeedKeys(_ context.Context, tenantID string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

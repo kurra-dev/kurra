@@ -107,6 +107,9 @@ type SelectOrganizationToken struct {
 // instant that membership row exists — there's no window where the
 // organization exists but its creator can't yet act on it.
 func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, orgName, tenantName string) (userID, tenantID string, err error) {
+	if t.Email == "" {
+		return "", "", ErrEmailRequired
+	}
 	slug := deriveTenantSlug(t.Login)
 
 	organization, err := h.Org.CreateOrganization(ctx, orgName)
@@ -153,6 +156,204 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 		}
 	}
 	return user.ID, tenant.ID, nil
+}
+
+// ErrInviteNotFound is returned by AcceptInvite when the token's login
+// has no live invite matching the one named.
+var ErrInviteNotFound = errors.New("githubauth: no matching pending invite")
+
+// PendingInvite returns the live invite for t's GitHub login and the
+// tenant it targets, for display on the onboarding screen. ok is false
+// when there is none, or for an identity that already has an account
+// (an additional-organization token): joining an invite is only offered
+// to a brand-new identity.
+func (h *Handler) PendingInvite(ctx context.Context, t OnboardingToken) (invite tenancy.Invite, tenant tenancy.Tenant, ok bool) {
+	if t.IsAdditionalOrganization || t.Login == "" {
+		return tenancy.Invite{}, tenancy.Tenant{}, false
+	}
+	invite, err := h.Tenancy.FindPendingInviteByLogin(ctx, t.Login)
+	if err != nil {
+		return tenancy.Invite{}, tenancy.Tenant{}, false
+	}
+	tenant, err = h.Tenancy.GetTenant(ctx, invite.TenantID)
+	if err != nil {
+		return tenancy.Invite{}, tenancy.Tenant{}, false
+	}
+	return invite, tenant, true
+}
+
+// AcceptInvite is the explicit acceptance of the pending invite
+// inviteID by the identity in t: the invite must still be live and be
+// the one PendingInvite offers t's login. Provisions the user into the
+// invite's tenant and consumes it; the caller signs the returned user in.
+func (h *Handler) AcceptInvite(ctx context.Context, t OnboardingToken, inviteID string) (userID, tenantID string, err error) {
+	invite, _, ok := h.PendingInvite(ctx, t)
+	if !ok || inviteID == "" || invite.ID != inviteID {
+		return "", "", ErrInviteNotFound
+	}
+	return h.provisionFromInvite(ctx, t.Subject, t.Email, Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}, invite)
+}
+
+// UserInvite is a live invite addressed to a signed-in member's GitHub
+// login, with the names a screen needs to show it.
+type UserInvite struct {
+	Invite           tenancy.Invite
+	Tenant           tenancy.Tenant
+	OrganizationName string
+}
+
+// InvitesForUser lists the live invites addressed to userID's GitHub login
+// (from its linked identity) for tenants the user is not already in.
+// Empty for a user with no GitHub identity, or a store that cannot list
+// invites by login.
+func (h *Handler) InvitesForUser(ctx context.Context, userID string) ([]UserInvite, error) {
+	_, _, offers, err := h.userInvites(ctx, userID)
+	return offers, err
+}
+
+func (h *Handler) userInvites(ctx context.Context, userID string) (tenancy.User, Identity, []UserInvite, error) {
+	identity, err := h.Store.GetIdentityByUserID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return tenancy.User{}, Identity{}, nil, nil
+	}
+	if err != nil {
+		return tenancy.User{}, Identity{}, nil, err
+	}
+	lister, ok := h.Tenancy.(tenancy.PendingInviteLister)
+	if !ok || identity.ExternalLogin == "" {
+		return tenancy.User{}, identity, nil, nil
+	}
+	user, err := h.Tenancy.GetUser(ctx, userID)
+	if err != nil {
+		return tenancy.User{}, identity, nil, err
+	}
+	invites, err := lister.ListPendingInvitesByLogin(ctx, identity.ExternalLogin)
+	if err != nil {
+		return tenancy.User{}, identity, nil, err
+	}
+	var offers []UserInvite
+	for _, invite := range invites {
+		tenant, err := h.Tenancy.GetTenant(ctx, invite.TenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return tenancy.User{}, identity, nil, err
+		}
+		member, err := h.isMember(ctx, user, tenant)
+		if err != nil {
+			return tenancy.User{}, identity, nil, err
+		}
+		if member {
+			continue
+		}
+		organization, err := h.Org.GetOrganization(ctx, tenant.OrganizationID)
+		if err != nil {
+			return tenancy.User{}, identity, nil, err
+		}
+		offers = append(offers, UserInvite{Invite: invite, Tenant: tenant, OrganizationName: organization.Name})
+	}
+	return user, identity, offers, nil
+}
+
+// isMember reports whether user's email already has a membership in
+// tenant, in user's own organization or another one.
+func (h *Handler) isMember(ctx context.Context, user tenancy.User, tenant tenancy.Tenant) (bool, error) {
+	target := user
+	if tenant.OrganizationID != user.OrganizationID {
+		var err error
+		target, err = h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, user.Email)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	_, err := h.Tenancy.GetMembership(ctx, target.ID, tenant.ID)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// AcceptInviteForUser joins the signed-in userID to inviteID's tenant: the
+// invite must be one InvitesForUser offers. Another organization gets its
+// own user for the member's email, linked to the same GitHub identity,
+// like a sign-in-time invite. The session is left alone; switching into
+// the tenant is the existing switch-tenant call.
+func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID string) (UserInvite, error) {
+	user, identity, offers, err := h.userInvites(ctx, userID)
+	if err != nil {
+		return UserInvite{}, err
+	}
+	var offer UserInvite
+	for _, o := range offers {
+		if o.Invite.ID == inviteID {
+			offer = o
+			break
+		}
+	}
+	if offer.Invite.ID == "" {
+		return UserInvite{}, ErrInviteNotFound
+	}
+	// Reached with a GitHub identity, so the email is a verified one.
+	if user.Email == "" {
+		return UserInvite{}, ErrEmailRequired
+	}
+	// The invite already holds its seat, so joining is not seat-checked.
+	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role, false)
+	if err != nil {
+		return UserInvite{}, err
+	}
+	if target.ID != user.ID {
+		identities, err := h.Store.ListIdentitiesBySubject(ctx, identity.ExternalSubject)
+		if err != nil {
+			return UserInvite{}, err
+		}
+		linked := false
+		for _, existing := range identities {
+			if existing.OrganizationID == offer.Tenant.OrganizationID {
+				linked = true
+				break
+			}
+		}
+		if !linked {
+			profile := Profile{Login: identity.ExternalLogin, Name: identity.Name, AvatarURL: identity.AvatarURL}
+			if _, err := h.Store.CreateIdentity(ctx, identity.ExternalSubject, target.ID, offer.Tenant.OrganizationID, profile); err != nil {
+				return UserInvite{}, err
+			}
+		}
+	}
+	if err := h.Tenancy.ConsumeInvite(ctx, offer.Invite.ID); err != nil {
+		if errors.Is(err, tenancy.ErrNotFound) {
+			return UserInvite{}, ErrInviteNotFound
+		}
+		return UserInvite{}, err
+	}
+	return offer, nil
+}
+
+// DeclineInviteForUser deletes inviteID, one InvitesForUser offers userID,
+// the way an admin's revoke does: the inviter can invite again.
+func (h *Handler) DeclineInviteForUser(ctx context.Context, userID, inviteID string) (UserInvite, error) {
+	_, _, offers, err := h.userInvites(ctx, userID)
+	if err != nil {
+		return UserInvite{}, err
+	}
+	for _, o := range offers {
+		if o.Invite.ID != inviteID {
+			continue
+		}
+		if err := h.Tenancy.RevokeInvite(ctx, o.Tenant.ID, o.Invite.ID); err != nil {
+			if errors.Is(err, tenancy.ErrNotFound) {
+				return UserInvite{}, ErrInviteNotFound
+			}
+			return UserInvite{}, err
+		}
+		return o, nil
+	}
+	return UserInvite{}, ErrInviteNotFound
 }
 
 // SignInAfterOnboarding creates a session for (userID, tenantID) and

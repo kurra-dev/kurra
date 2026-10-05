@@ -226,7 +226,7 @@ func TestListMyTokensHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("unattributed bearer token only sees its own tenant", func(t *testing.T) {
+	t.Run("unattributed bearer token is refused", func(t *testing.T) {
 		tokens := &fakeMyTokenStore{tokens: []auth.Token{
 			{ID: "tok1", TenantID: "t1", Name: "Bootstrap"},
 		}}
@@ -242,11 +242,8 @@ func TestListMyTokensHandler(t *testing.T) {
 
 		listMyTokensHandler(deps)(c)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if want := `"id":"tok1"`; !strings.Contains(rec.Body.String(), want) {
-			t.Fatalf("body = %s, want it to contain %s", rec.Body.String(), want)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 }

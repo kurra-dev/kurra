@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,18 @@ import (
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
+
+// canMatchAcrossOrgs reports whether me's email may identify the same
+// person in another organization. Rule: the email must be non-empty and
+// a GitHub-verified one (me signed in through GitHub). Emails asserted
+// by an SSO IdP, which its organization's owner controls, or typed in by
+// an admin are free text and never match across organizations.
+func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User) (bool, error) {
+	if me.Email == "" || deps.GitHubAuth == nil {
+		return false, nil
+	}
+	return deps.GitHubAuth.HasVerifiedEmail(ctx, me.ID)
+}
 
 // listMyTenantsInOrgHandler returns every tenant within org_id the
 // caller can switch into. When org_id is the caller's own organization,
@@ -77,6 +90,13 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 			me, err := deps.Tenancy.GetUser(ctx, principal.UserID)
 			if err != nil {
 				WriteInternalError(c, err, "current user lookup")
+				return
+			}
+			if ok, err := canMatchAcrossOrgs(ctx, deps, me); err != nil {
+				WriteInternalError(c, err, "verified email lookup")
+				return
+			} else if !ok {
+				c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{}, "meta": paginationMeta{}})
 				return
 			}
 			sibling, err := deps.Tenancy.GetUserByEmail(ctx, orgID, me.Email)
@@ -209,6 +229,13 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 			me, err := deps.Tenancy.GetUser(ctx, current.UserID)
 			if err != nil {
 				WriteInternalError(c, err, "current user lookup")
+				return
+			}
+			if ok, err := canMatchAcrossOrgs(ctx, deps, me); err != nil {
+				WriteInternalError(c, err, "verified email lookup")
+				return
+			} else if !ok {
+				WriteError(c, http.StatusForbidden, CodeForbidden, "you don't have an account in this tenant")
 				return
 			}
 			targetUser, err := deps.Tenancy.GetUserByEmail(ctx, targetTenant.OrganizationID, me.Email)

@@ -140,13 +140,11 @@ type Membership struct {
 } //@name TenantMembership
 
 // Invite pre-authorizes a GitHub login for tenant membership before that
-// person has ever signed in — see internal/githubauth's provision(),
-// which consumes a matching live invite on that login's first sign-in
-// instead of falling through to the ordinary onboarding-required/
-// signup-disabled paths. Scoped to one tenant + one role, matching
-// Membership's own shape (an org with multiple tenants needs one invite
-// per tenant, same as AddMembership does) — see
-// the GitHub invite design.
+// person has ever signed in. A matching live invite is offered on that
+// login's onboarding screen and consumed only when the person explicitly
+// accepts it (internal/githubauth's AcceptInvite). Scoped to one tenant +
+// one role, matching Membership's own shape (an org with multiple
+// tenants needs one invite per tenant, same as AddMembership does).
 type Invite struct {
 	ID          string `json:"id"`
 	TenantID    string `json:"tenant_id"`
@@ -364,12 +362,11 @@ type Store interface {
 	// exist under tenantID.
 	RevokeInvite(ctx context.Context, tenantID, inviteID string) error
 	// FindPendingInviteByLogin looks up a live (unconsumed, unexpired)
-	// invite by GitHub login (case-insensitive) — internal/githubauth's
-	// provision() calls this for every brand-new GitHub identity, before
-	// falling back to DefaultTenantID/AllowSignup. Not tenant-scoped —
-	// the whole point is resolving an identity that doesn't belong
-	// anywhere yet — so more than one tenant can hold a live invite for
-	// the same login at once; the oldest-created one wins, deterministically.
+	// invite by GitHub login (case-insensitive) — internal/githubauth
+	// offers it on the onboarding screen of a brand-new GitHub identity.
+	// Not tenant-scoped, so more than one tenant can hold a live invite
+	// for the same login at once; the oldest-created one is returned,
+	// deterministically, with InvitedByEmail filled in when known.
 	// Returns ErrNotFound on no match, including an expired or
 	// already-consumed invite.
 	FindPendingInviteByLogin(ctx context.Context, githubLogin string) (Invite, error)

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -33,21 +34,112 @@ import (
 // @Tags			oauth
 // @Produce		json
 // @Param			token	query	string	true	"Signed onboarding token from the redirect"
-// @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool}
+// @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool,pending_invite=pendingInviteInfo}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing/invalid/expired token"
 // @Router			/oauth/github/onboarding [get]
-func githubOnboardingInfoHandler(c *gin.Context) {
-	t, err := githubauth.PeekOnboardingToken(c.Query("token"))
-	if err != nil {
-		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
-		return
+func githubOnboardingInfoHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		t, err := githubauth.PeekOnboardingToken(c.Query("token"))
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
+			return
+		}
+		resp := gin.H{
+			"login":                   t.Login,
+			"name":                    t.Name,
+			"avatar_url":              t.AvatarURL,
+			"has_existing_membership": t.IsAdditionalOrganization,
+		}
+		if invite, tenant, ok := deps.GitHubAuth.PendingInvite(c.Request.Context(), t); ok {
+			resp["pending_invite"] = pendingInviteInfo{
+				ID: invite.ID, TenantName: tenant.Name, Role: string(invite.Role),
+				InvitedByEmail: invite.InvitedByEmail, ExpiresAt: invite.ExpiresAt,
+			}
+		}
+		c.JSON(http.StatusOK, resp)
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"login":                   t.Login,
-		"name":                    t.Name,
-		"avatar_url":              t.AvatarURL,
-		"has_existing_membership": t.IsAdditionalOrganization,
-	})
+}
+
+// pendingInviteInfo is the invite an onboarding screen offers: joining it
+// is explicit (POST /oauth/github/onboarding/accept-invite).
+type pendingInviteInfo struct {
+	ID             string    `json:"id"`
+	TenantName     string    `json:"tenant_name"`
+	Role           string    `json:"role"`
+	InvitedByEmail string    `json:"invited_by_email,omitempty"`
+	ExpiresAt      time.Time `json:"expires_at"`
+} //@name PendingInviteInfo
+
+type acceptInviteBody struct {
+	Token    string `json:"token"`
+	InviteID string `json:"invite_id"`
+} //@name AcceptInviteRequest
+
+// githubAcceptInviteHandler serves POST /oauth/github/onboarding/accept-invite:
+// the explicit acceptance of the invite the onboarding screen offered.
+// Consumes the token, joins the invite's tenant and signs in.
+//
+// @Summary		Accept a pending invite
+// @Description	Consumes a single-use onboarding token and joins the tenant of the
+// @Description	pending invite offered for its GitHub login, then signs the browser in.
+// @Tags			oauth
+// @Accept			json
+// @Produce		json
+// @Param			body	body	acceptInviteBody	true	"token plus the offered invite's id"
+// @Success		200	{object}	object{ok=bool}
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid request body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: no verified email on the GitHub account"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: no such pending invite"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
+// @Router			/oauth/github/onboarding/accept-invite [post]
+func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var body acceptInviteBody
+		if err := c.ShouldBindJSON(&body); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		ctx := c.Request.Context()
+		// Check the invite before spending the single-use token.
+		peeked, err := githubauth.PeekOnboardingToken(body.Token)
+		if err != nil {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+				FieldError{Field: "token", Message: err.Error()})
+			return
+		}
+		if invite, _, ok := deps.GitHubAuth.PendingInvite(ctx, peeked); !ok || body.InviteID == "" || invite.ID != body.InviteID {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "no such pending invite")
+			return
+		}
+		t, err := githubauth.ParseAndConsumeOnboardingToken(body.Token)
+		if err != nil {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+				FieldError{Field: "token", Message: err.Error()})
+			return
+		}
+		userID, tenantID, err := deps.GitHubAuth.AcceptInvite(ctx, t, body.InviteID)
+		var seatErr *tenancy.SeatLimitError
+		switch {
+		case errors.Is(err, githubauth.ErrInviteNotFound):
+			WriteError(c, http.StatusNotFound, CodeNotFound, "no such pending invite")
+			return
+		case errors.Is(err, githubauth.ErrEmailRequired):
+			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
+			return
+		case errors.As(err, &seatErr):
+			writeSeatLimit(c, seatErr)
+			return
+		case err != nil:
+			WriteInternalError(c, err, "github onboarding: accept invite")
+			return
+		}
+		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile); err != nil {
+			WriteInternalError(c, err, "github onboarding: create session")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
 }
 
 type completeOnboardingBody struct {
@@ -104,6 +196,10 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		userID, tenantID, err := deps.GitHubAuth.CompleteOnboarding(ctx, t, orgName, tenantName)
+		if errors.Is(err, githubauth.ErrEmailRequired) {
+			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "github onboarding: complete")
 			return

@@ -182,6 +182,9 @@ func validateModuleArchive(p string) error {
 	var total int64
 	entries := 0
 	hasConfig := false
+	seen := map[string]struct{}{}
+	links := map[string]string{}     // symlink path -> target
+	hardlinks := map[string]string{} // hard link path -> target
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -197,15 +200,23 @@ func validateModuleArchive(p string) error {
 		if path.IsAbs(hdr.Name) || name == ".." || strings.HasPrefix(name, "../") {
 			return fmt.Errorf("entry %q is outside the archive root", hdr.Name)
 		}
+		if name != "." {
+			if _, dup := seen[name]; dup && (hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink || links[name] != "" || hardlinks[name] != "") {
+				return fmt.Errorf("link %q is repeated in the archive", hdr.Name)
+			}
+			seen[name] = struct{}{}
+		}
 		switch hdr.Typeflag {
 		case tar.TypeSymlink:
-			if linkEscapes(path.Dir(name), hdr.Linkname) {
+			if hdr.Linkname == "" || path.IsAbs(hdr.Linkname) {
 				return fmt.Errorf("symbolic link %q points outside the archive", hdr.Name)
 			}
+			links[name] = hdr.Linkname
 		case tar.TypeLink:
-			if linkEscapes("", hdr.Linkname) {
+			if hdr.Linkname == "" || path.IsAbs(hdr.Linkname) {
 				return fmt.Errorf("hard link %q points outside the archive", hdr.Name)
 			}
+			hardlinks[name] = hdr.Linkname
 		case tar.TypeReg:
 			if !strings.Contains(name, "/") && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
 				hasConfig = true
@@ -219,18 +230,79 @@ func validateModuleArchive(p string) error {
 			return fmt.Errorf("expands to more than %d bytes", int64(maxUncompressedBytes))
 		}
 	}
+	if err := validateLinks(seen, links, hardlinks); err != nil {
+		return err
+	}
 	if !hasConfig {
 		return errors.New("no .tf or .tf.json file at the archive root; Terraform installs the root of the archive as the module")
 	}
 	return nil
 }
 
-// linkEscapes reports whether a link in dir with the given target leaves the
-// archive root.
-func linkEscapes(dir, target string) bool {
-	if path.IsAbs(target) {
-		return true
+// maxLinkHops caps how many symbolic links resolving one path may follow.
+const maxLinkHops = 40
+
+// validateLinks checks the links of an archive against a virtual tree of its
+// entries: no entry may sit under a symbolic link, and every link must
+// resolve, following chains of links, to a path inside the archive root.
+func validateLinks(entries map[string]struct{}, links, hardlinks map[string]string) error {
+	if len(links) == 0 && len(hardlinks) == 0 {
+		return nil
 	}
-	resolved := path.Clean(path.Join(dir, target))
-	return resolved == ".." || strings.HasPrefix(resolved, "../")
+	for name := range entries {
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			if _, ok := links[dir]; ok {
+				return fmt.Errorf("entry %q is written through the symbolic link %q", name, dir)
+			}
+		}
+	}
+	for name, target := range links {
+		if err := resolveLink(links, path.Dir(name), target); err != nil {
+			return fmt.Errorf("symbolic link %q: %v", name, err)
+		}
+	}
+	for name, target := range hardlinks {
+		if err := resolveLink(links, "", target); err != nil {
+			return fmt.Errorf("hard link %q: %v", name, err)
+		}
+	}
+	return nil
+}
+
+// resolveLink walks target from dir, following any symbolic link on the way,
+// and fails when it leaves the archive root or follows too many links.
+func resolveLink(links map[string]string, dir, target string) error {
+	var cur []string
+	if dir != "." && dir != "" {
+		cur = strings.Split(dir, "/")
+	}
+	pending := strings.Split(target, "/")
+	hops := 0
+	for len(pending) > 0 {
+		c := pending[0]
+		pending = pending[1:]
+		switch c {
+		case "", ".":
+		case "..":
+			if len(cur) == 0 {
+				return errors.New("points outside the archive")
+			}
+			cur = cur[:len(cur)-1]
+		default:
+			cur = append(cur, c)
+			next, ok := links[strings.Join(cur, "/")]
+			if !ok {
+				continue
+			}
+			if hops++; hops > maxLinkHops {
+				return errors.New("follows too many links")
+			}
+			if path.IsAbs(next) {
+				return errors.New("points outside the archive")
+			}
+			cur = cur[:len(cur)-1]
+			pending = append(strings.Split(next, "/"), pending...)
+		}
+	}
+	return nil
 }

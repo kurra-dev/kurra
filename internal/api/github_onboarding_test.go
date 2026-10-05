@@ -284,7 +284,10 @@ var _ githubauth.Store = (*fakeGithubIdentityStore)(nil)
 func TestGithubOnboardingInfoHandler(t *testing.T) {
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Login: "octocat", Name: "The Octocat"})
 
-	rec := doJSONRequest(githubOnboardingInfoHandler, http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
+	gh, _, _, _, _ := newOnboardingTestHandler()
+	infoHandler := githubOnboardingInfoHandler(Deps{GitHubAuth: gh})
+
+	rec := doJSONRequest(infoHandler, http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -296,7 +299,7 @@ func TestGithubOnboardingInfoHandler(t *testing.T) {
 		t.Fatalf("got %+v, want login=octocat has_existing_membership=false", got)
 	}
 
-	rec = doJSONRequest(githubOnboardingInfoHandler, http.MethodGet, "/oauth/github/onboarding?token=garbage", nil)
+	rec = doJSONRequest(infoHandler, http.MethodGet, "/oauth/github/onboarding?token=garbage", nil)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for a garbage token", rec.Code)
 	}

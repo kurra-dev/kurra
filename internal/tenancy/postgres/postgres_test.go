@@ -574,6 +574,48 @@ func TestFindPendingInviteByLogin_Expired(t *testing.T) {
 	}
 }
 
+// TestListPendingInvitesByLogin confirms the login's live invites come back
+// across organizations, oldest first and case-insensitively, and that a
+// revoked or consumed one does not.
+func TestListPendingInvitesByLogin(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	login := uniqueSlug("octocat")
+	var ids []string
+	for _, name := range []string{"Acme", "Globex", "Initech"} {
+		organization, err := orgStore.CreateOrganization(ctx, name)
+		if err != nil {
+			t.Fatalf("CreateOrganization: %v", err)
+		}
+		tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform", uniqueSlug("tenant"))
+		if err != nil {
+			t.Fatalf("CreateTenant: %v", err)
+		}
+		invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, "")
+		if err != nil {
+			t.Fatalf("CreateInvite: %v", err)
+		}
+		ids = append(ids, invite.ID)
+	}
+	if err := tenancyStore.ConsumeInvite(ctx, ids[1]); err != nil {
+		t.Fatalf("ConsumeInvite: %v", err)
+	}
+
+	got, err := tenancyStore.ListPendingInvitesByLogin(ctx, strings.ToUpper(login))
+	if err != nil {
+		t.Fatalf("ListPendingInvitesByLogin: %v", err)
+	}
+	if len(got) != 2 || got[0].ID != ids[0] || got[1].ID != ids[2] || got[0].Role != tenancy.RoleMember {
+		t.Fatalf("got %+v, want invites %s then %s as member", got, ids[0], ids[2])
+	}
+
+	none, err := tenancyStore.ListPendingInvitesByLogin(ctx, uniqueSlug("nobody"))
+	if err != nil || len(none) != 0 {
+		t.Fatalf("no invites: got (%+v, %v), want empty", none, err)
+	}
+}
+
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }

@@ -33,6 +33,22 @@ type fakeVersion struct {
 	builds map[string]*fakeBuild // timestamp|number
 }
 
+// hasSignedFile mirrors the store: a signature or bundle may join a closed
+// container when its content file is already complete in it.
+func (v *fakeVersion) hasSignedFile(f mavenpackage.File) bool {
+	var content string
+	switch {
+	case f.Kind == mavenpackage.KindSignature && strings.HasSuffix(f.Path, ".asc"):
+		content = strings.TrimSuffix(f.Path, ".asc")
+	case f.Kind == mavenpackage.KindSigstore && strings.HasSuffix(f.Path, ".sigstore.json"):
+		content = strings.TrimSuffix(f.Path, ".sigstore.json")
+	default:
+		return false
+	}
+	c := v.files[content]
+	return c != nil && c.f.Kind == mavenpackage.KindContent && c.f.State == mavenpackage.FileStateComplete && c.f.BuildID == f.BuildID
+}
+
 type fakeFile struct {
 	f     mavenpackage.File
 	token string
@@ -341,6 +357,9 @@ func (f *fakeStore) ClaimFile(_ context.Context, tenantID, registryID string, re
 	mutable := ver.v.Snapshot && req.BuildTimestamp == ""
 	existing := ver.files[req.File.Path]
 	if existing == nil {
+		if !containerStaged && !mutable && !ver.hasSignedFile(file) {
+			return mavenpackage.Claim{}, mavenpackage.ErrFileExists
+		}
 		file.ID = f.id("file")
 		ver.files[req.File.Path] = &fakeFile{f: file, token: token}
 		claim.FileID = file.ID

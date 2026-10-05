@@ -242,8 +242,8 @@ func TestStore_WriterLease(t *testing.T) {
 }
 
 // A file of a version that is available never changes: identical bytes are a
-// success that writes nothing, different bytes a conflict. A new path may
-// still be added.
+// success that writes nothing, different bytes a conflict. A new path is a
+// conflict too, so a released version's file set is closed.
 func TestStore_PublishedFilesAreImmutable(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -257,10 +257,45 @@ func TestStore_PublishedFilesAreImmutable(t *testing.T) {
 	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("1.0.0", "billing-1.0.0.jar", "bb", p1)); !errors.Is(err, mavenpackage.ErrFileExists) {
 		t.Fatalf("different bytes: %v, want ErrFileExists", err)
 	}
-	f.deploy(t, f.a, claimReq("1.0.0", "billing-1.0.0-sources.jar", "cc", p2))
-	if !f.served(t, f.a, f.tenant, "1.0.0", "billing-1.0.0-sources.jar") {
-		t.Fatal("a file added to an available version is not served")
+	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("1.0.0", "billing-1.0.0-sources.jar", "cc", p2)); !errors.Is(err, mavenpackage.ErrFileExists) {
+		t.Fatalf("new path on a ready version: %v, want ErrFileExists", err)
 	}
+	if f.served(t, f.a, f.tenant, "1.0.0", "billing-1.0.0-sources.jar") {
+		t.Fatal("a refused file is served")
+	}
+
+	// A signature for a file the version holds may still join; one for a file
+	// it does not hold may not.
+	sig := func(file, digest string) mavenpackage.ClaimRequest {
+		req := claimReq("1.0.0", file, digest, p1)
+		req.File.Kind = mavenpackage.KindSignature
+		return req
+	}
+	f.deploy(t, f.a, sig("billing-1.0.0.jar.asc", "dd"))
+	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, sig("billing-1.0.0-sources.jar.asc", "ee")); !errors.Is(err, mavenpackage.ErrFileExists) {
+		t.Fatalf("signature of an absent file: %v, want ErrFileExists", err)
+	}
+}
+
+// A ready snapshot build is closed to new paths; a later build and the
+// snapshot's own mutable files are not.
+func TestStore_ReadySnapshotBuildIsClosed(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	build := func(stamp string, n int, file, digest string) mavenpackage.ClaimRequest {
+		req := claimReq("1.0-SNAPSHOT", file, digest, p1)
+		req.BuildTimestamp, req.BuildNumber = stamp, n
+		return req
+	}
+	f.deploy(t, f.a, build("20260101.100000", 1, "billing-1.0-20260101.100000-1.jar", "b1"))
+	if _, err := f.store.CommitSnapshotBuild(ctx, f.tenant, f.a, group, artifact, "1.0-SNAPSHOT", mavenpackage.SnapshotCommit{Principal: p1, Timestamp: "20260101.100000", Number: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, build("20260101.100000", 1, "billing-1.0-20260101.100000-1-sources.jar", "b2")); !errors.Is(err, mavenpackage.ErrFileExists) {
+		t.Fatalf("new path on a ready build: %v, want ErrFileExists", err)
+	}
+	f.deploy(t, f.a, build("20260101.110000", 2, "billing-1.0-20260101.110000-2.jar", "b3"))
 }
 
 // A claim blocks the same path until it completes or goes stale; a stale claim

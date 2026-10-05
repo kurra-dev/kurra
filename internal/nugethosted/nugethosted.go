@@ -321,7 +321,10 @@ func (e *Handler) ServePackageFile(c *gin.Context, reg registries.Registry, id, 
 func (e *Handler) serveNuspec(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version) {
 	body := []byte(v.NuspecXML)
 	c.Header("Cache-Control", cacheControl)
-	api.ServeBuffered(c, "text/xml", bytesETag(body), v.PublishedAt, body)
+	// Plain text, never an XML type: uploaded markup must not render as a
+	// document on the console's origin. NuGet clients parse the body only.
+	c.Header("X-Content-Type-Options", "nosniff")
+	api.ServeBuffered(c, "text/plain; charset=utf-8", bytesETag(body), v.PublishedAt, body)
 	if c.Writer.Status() == http.StatusOK && c.Request.Method == http.MethodGet {
 		e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(len(body)))
 	}
@@ -341,6 +344,7 @@ func (e *Handler) servePackage(c *gin.Context, reg registries.Registry, pkg nuge
 		return
 	}
 	c.Header("Content-Type", "application/octet-stream")
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
 	art := packageArtifact(reg, pkg.Key, v)

@@ -360,6 +360,9 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 	if !netguard.IsSafeHostContext(ctx, reqURL.Hostname()) {
 		return "", fmt.Errorf("oci: token realm %q is not a safe fetch target", c.realm)
 	}
+	if cred != nil && !a.realmMayReceiveCredential(reqURL) {
+		cred = nil
+	}
 	q := reqURL.Query()
 	if c.service != "" {
 		q.Set("service", c.service)
@@ -392,6 +395,22 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 		return tr.Token, nil
 	}
 	return tr.AccessToken, nil
+}
+
+// realmMayReceiveCredential reports whether the stored credential may be
+// sent to the token realm: only the upstream's own host, over https unless
+// the upstream itself is plain http. Any other realm gets an anonymous request.
+func (a *Adapter) realmMayReceiveCredential(realm *url.URL) bool {
+	if realm.Scheme == "https" && strings.EqualFold(realm.Host, "auth.docker.io") {
+		switch strings.ToLower(a.Upstream) {
+		case "registry-1.docker.io", "index.docker.io", "registry.docker.io":
+			return true
+		}
+	}
+	if !strings.EqualFold(realm.Host, a.Upstream) && !strings.EqualFold(realm.Hostname(), a.Upstream) {
+		return false
+	}
+	return realm.Scheme == "https" || (realm.Scheme == "http" && a.Scheme == "http")
 }
 
 // acceptManifests lists both OCI and legacy Docker manifest media types,

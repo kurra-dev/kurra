@@ -199,7 +199,7 @@ func TestMetadata_GeneratedFromReadyVersions(t *testing.T) {
 				t.Errorf("metadata%s = %q, want %q", ext, got, want)
 			}
 		}
-		if body.Header().Get("x-checksum-sha1") != s1 || body.Header().Get("Content-Type") != "application/xml" {
+		if body.Header().Get("x-checksum-sha1") != s1 || body.Header().Get("Content-Type") != "text/plain; charset=utf-8" || body.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("metadata headers: %v", body.Header())
 		}
 	})
@@ -308,7 +308,7 @@ func TestDeploy_RerunOfAnInterruptedDeploy(t *testing.T) {
 }
 
 // A release that is available never changes: different bytes at a deployed
-// path are a 409, the original stays, and a new file may still be added.
+// path are a 409, the original stays, and a new file cannot be added.
 func TestDeploy_PublishedFilesNeverChange(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
@@ -328,9 +328,10 @@ func TestDeploy_PublishedFilesNeverChange(t *testing.T) {
 		// Identical bytes by anyone are a success.
 		requireStatus(t, put(router, hostedURL+"/"+jarPath, tokenB, []byte("jar-1.0.0")), http.StatusCreated)
 
-		// A new file in an available version is served at once.
-		mustPut(t, router, filePath("1.0.0", "billing-1.0.0-sources.jar"), []byte("src"))
-		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0-sources.jar")), http.StatusOK)
+		// A new file cannot join an available version.
+		sources := filePath("1.0.0", "billing-1.0.0-sources.jar")
+		requireStatus(t, put(router, hostedURL+"/"+sources, tokenA, []byte("src")), http.StatusConflict)
+		requireStatus(t, get(router, hostedURL+"/"+sources), http.StatusNotFound)
 	})
 }
 
@@ -375,8 +376,8 @@ func TestDeploy_ExpiredLeaseIsTakenOver(t *testing.T) {
 		if got := get(router, hostedURL+"/"+pomPath).Body.String(); got != "<project>b</project>" {
 			t.Fatalf("pom = %q", got)
 		}
-		// The first principal no longer holds anything.
-		requireStatus(t, put(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0-sources.jar"), tokenA, []byte("x")), http.StatusCreated)
+		// The first principal no longer holds anything, and the version is closed.
+		requireStatus(t, put(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0-sources.jar"), tokenA, []byte("x")), http.StatusConflict)
 	})
 }
 

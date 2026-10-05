@@ -126,6 +126,10 @@ func parseNuspec(raw []byte) (nuspec, error) {
 	if err := xml.Unmarshal(raw, &doc); err != nil {
 		return nuspec{}, fmt.Errorf("parse .nuspec: %w", err)
 	}
+	switch doc.XMLName.Space {
+	case "http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg":
+		return nuspec{}, fmt.Errorf(".nuspec root element is in the %s namespace", doc.XMLName.Space)
+	}
 	m := doc.Metadata
 	out := nuspec{ID: strings.TrimSpace(m.ID), Version: strings.TrimSpace(m.Version), XML: string(raw)}
 	for _, required := range []struct{ field, value string }{

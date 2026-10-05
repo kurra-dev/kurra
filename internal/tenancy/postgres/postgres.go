@@ -584,8 +584,11 @@ func (s *Store) RevokeInvite(ctx context.Context, tenantID, inviteID string) err
 func (s *Store) FindPendingInviteByLogin(ctx context.Context, githubLogin string) (tenancy.Invite, error) {
 	row := new(dbPendingInvite)
 	err := s.db.NewSelect().Model(row).
-		Where("lower(github_login) = lower(?) AND consumed_at IS NULL AND expires_at > now()", githubLogin).
-		OrderExpr("created_at ASC").
+		ColumnExpr("pi.*").
+		ColumnExpr("iu.email AS invited_by_email").
+		Join("LEFT JOIN users iu ON iu.id = pi.invited_by").
+		Where("lower(pi.github_login) = lower(?) AND pi.consumed_at IS NULL AND pi.expires_at > now()", githubLogin).
+		OrderExpr("pi.created_at ASC").
 		Limit(1).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -601,6 +604,33 @@ func (s *Store) FindPendingInviteByLogin(ctx context.Context, githubLogin string
 	inv := row.toDomain()
 	inv.Role = roleName
 	return inv, nil
+}
+
+// ListPendingInvitesByLogin is FindPendingInviteByLogin's whole result set:
+// the same match and ordering, without the limit.
+func (s *Store) ListPendingInvitesByLogin(ctx context.Context, githubLogin string) ([]tenancy.Invite, error) {
+	var rows []dbPendingInvite
+	err := s.db.NewSelect().Model(&rows).
+		ColumnExpr("pi.*").
+		ColumnExpr("iu.email AS invited_by_email").
+		Join("LEFT JOIN users iu ON iu.id = pi.invited_by").
+		Where("lower(pi.github_login) = lower(?) AND pi.consumed_at IS NULL AND pi.expires_at > now()", githubLogin).
+		OrderExpr("pi.created_at ASC, pi.id ASC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	invites := make([]tenancy.Invite, len(rows))
+	for i, row := range rows {
+		roleName, err := roleNameByID(ctx, s.db, row.RoleID)
+		if err != nil {
+			return nil, err
+		}
+		inv := row.toDomain()
+		inv.Role = roleName
+		invites[i] = inv
+	}
+	return invites, nil
 }
 
 // ConsumeInvite only updates a row still unconsumed — RowsAffected == 0
@@ -632,3 +662,4 @@ func isUniqueViolation(err error) bool {
 }
 
 var _ tenancy.Store = (*Store)(nil)
+var _ tenancy.PendingInviteLister = (*Store)(nil)

@@ -94,6 +94,9 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		principal := PrincipalFrom(c)
+		if refuseUnattributedTokens(c, principal) {
+			return
+		}
 		ctx := c.Request.Context()
 		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID, days)
 		var above errTokenLifetimeAboveCeiling
@@ -151,6 +154,17 @@ func reachableTenantsForIdentity(ctx context.Context, deps Deps, principal auth.
 	return page.Records, nil
 }
 
+// refuseUnattributedTokens writes a 403 and reports true for a principal
+// with no user (workload identity, bootstrap or unattributed tokens): an
+// empty owner would match every token in the tenant.
+func refuseUnattributedTokens(c *gin.Context, principal auth.Principal) bool {
+	if principal.UserID != "" {
+		return false
+	}
+	WriteError(c, http.StatusForbidden, CodeForbidden, "personal tokens are only available to signed-in users")
+	return true
+}
+
 // myTokenResponse is a token's details plus the display name of the
 // tenant it belongs to (including a sibling tenant in the caller's own
 // organization), so callers never need to resolve a tenant ID to a name
@@ -189,6 +203,9 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		principal := PrincipalFrom(c)
+		if refuseUnattributedTokens(c, principal) {
+			return
+		}
 
 		reachable, err := reachableTenantsForIdentity(ctx, deps, principal)
 		if err != nil {
@@ -244,6 +261,9 @@ func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		principal := PrincipalFrom(c)
 		tokenID := c.Param("token_id")
+		if refuseUnattributedTokens(c, principal) {
+			return
+		}
 
 		reachable, err := reachableTenantsForIdentity(ctx, deps, principal)
 		if err != nil {
@@ -261,7 +281,7 @@ func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			for _, t := range page.Records {
-				if t.ID == tokenID {
+				if t.ID == tokenID && t.CreatedBy == principal.UserID {
 					if err := deps.Tokens.RevokeToken(ctx, tenant.ID, tokenID); err != nil {
 						WriteInternalError(c, err, "revoke my token")
 						return

@@ -5,7 +5,64 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/org"
 )
+
+// EffectiveMaxMembers is the organization's seat limit: a license limit
+// when one is offered, else the organization row's own value. 0 means
+// unlimited. Either source may be nil.
+func EffectiveMaxMembers(ctx context.Context, orgs org.Store, ent entitlement.Checker, organizationID string) (int, error) {
+	limit := 0
+	if orgs != nil {
+		o, err := orgs.GetOrganization(ctx, organizationID)
+		switch {
+		case err == nil:
+			limit = o.MaxMembers
+		case !errors.Is(err, org.ErrNotFound):
+			return 0, err
+		}
+	}
+	if ent != nil {
+		limits, err := ent.LimitsFor(ctx, organizationID)
+		if err != nil {
+			return 0, err
+		}
+		if limits.MaxMembers > 0 {
+			limit = limits.MaxMembers
+		}
+	}
+	return limit, nil
+}
+
+// AddMemberWithinLimit finds or creates the organization's user for
+// p.Email and grants p.Role in the tenant, refusing with *SeatLimitError
+// past the organization's seat limit (p.MaxMembers is filled in from
+// EffectiveMaxMembers). A store without MemberStore (a test double) gets
+// the plain create-and-grant with no limit.
+func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent entitlement.Checker, p AddMemberParams) (User, error) {
+	ms, ok := store.(MemberStore)
+	if !ok {
+		user, err := store.GetUserByEmail(ctx, p.OrganizationID, p.Email)
+		if errors.Is(err, ErrNotFound) {
+			user, err = store.CreateUser(ctx, p.OrganizationID, p.Email)
+		}
+		if err != nil {
+			return User{}, err
+		}
+		if _, err := store.AddMembership(ctx, user.ID, p.TenantID, p.Role); err != nil {
+			return User{}, err
+		}
+		return user, nil
+	}
+	limit, err := EffectiveMaxMembers(ctx, orgs, ent, p.OrganizationID)
+	if err != nil {
+		return User{}, err
+	}
+	p.MaxMembers = limit
+	return ms.AddMember(ctx, p)
+}
 
 // ErrLastAdmin is returned when a role change or removal would leave the
 // tenant without a holder of the system admin role.
@@ -192,4 +249,15 @@ type MemberStore interface {
 	// *SeatLimitError when members plus live invites already reach
 	// maxMembers (0 = unlimited), serialized per organization.
 	CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role Role, invitedBy string, maxMembers int) (Invite, error)
+}
+
+// PendingInviteLister lists every live invite a GitHub login holds, across
+// tenants and organizations: what a signed-in member is offered to join
+// further tenants. A separate interface, like MemberStore, so a Store
+// without it only loses that offer.
+type PendingInviteLister interface {
+	// ListPendingInvitesByLogin returns the live (unconsumed, unexpired)
+	// invites for githubLogin (case-insensitive), oldest first, with
+	// InvitedByEmail filled in when known. Empty, nil when there are none.
+	ListPendingInvitesByLogin(ctx context.Context, githubLogin string) ([]Invite, error)
 }

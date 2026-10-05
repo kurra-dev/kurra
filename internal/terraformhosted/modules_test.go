@@ -282,6 +282,39 @@ func TestModule_ArchiveValidation(t *testing.T) {
 			"symlink out of root":   buildArchive(t, []tarEntry{{name: "main.tf", body: "x"}, {name: "link", typeflag: tar.TypeSymlink, link: "../../etc/passwd"}}),
 			"absolute symlink":      buildArchive(t, []tarEntry{{name: "main.tf", body: "x"}, {name: "link", typeflag: tar.TypeSymlink, link: "/etc/passwd"}}),
 			"hard link out of root": buildArchive(t, []tarEntry{{name: "main.tf", body: "x"}, {name: "link", typeflag: tar.TypeLink, link: "../x"}}),
+			"link chain escapes": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "sub", typeflag: tar.TypeSymlink, link: "."},
+				{name: "a", typeflag: tar.TypeSymlink, link: "sub/.."},
+			}),
+			"write through link chain": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "sub", typeflag: tar.TypeSymlink, link: "."},
+				{name: "a", typeflag: tar.TypeSymlink, link: "sub/.."},
+				{name: "a/pwn", body: "x"},
+			}),
+			"write through directory link": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "modules/", typeflag: tar.TypeDir},
+				{name: "lib", typeflag: tar.TypeSymlink, link: "modules"},
+				{name: "lib/extra.tf", body: "x"},
+			}),
+			"escape via linked directory": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "d/", typeflag: tar.TypeDir},
+				{name: "d/up", typeflag: tar.TypeSymlink, link: ".."},
+				{name: "out", typeflag: tar.TypeSymlink, link: "d/up/.."},
+			}),
+			"link loop": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "a", typeflag: tar.TypeSymlink, link: "b"},
+				{name: "b", typeflag: tar.TypeSymlink, link: "a"},
+			}),
+			"hard link through symlink": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "s", typeflag: tar.TypeSymlink, link: "."},
+				{name: "h", typeflag: tar.TypeLink, link: "s/../../x"},
+			}),
 		}
 		for name, archive := range bad {
 			rec := e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "1.0.0", archive)
@@ -294,6 +327,13 @@ func TestModule_ArchiveValidation(t *testing.T) {
 			"dot-slash prefix":    buildArchive(t, []tarEntry{{name: "./main.tf", body: "x"}, {name: "./modules/a/main.tf", body: "x"}}),
 			"links inside":        buildArchive(t, []tarEntry{{name: "main.tf", body: "x"}, {name: "examples/a/main.tf", typeflag: tar.TypeSymlink, link: "../../main.tf"}}),
 			"directories present": buildArchive(t, []tarEntry{{name: "modules/", typeflag: tar.TypeDir}, {name: "main.tf", body: "x"}}),
+			"link to a sibling directory": buildArchive(t, []tarEntry{
+				{name: "main.tf", body: "x"},
+				{name: "modules/", typeflag: tar.TypeDir},
+				{name: "modules/a/main.tf", body: "x"},
+				{name: "examples/b", typeflag: tar.TypeSymlink, link: "../modules/a"},
+				{name: "lib", typeflag: tar.TypeSymlink, link: "modules"},
+			}),
 		}
 		version := 0
 		for name, archive := range good {

@@ -674,7 +674,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
@@ -701,7 +701,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
@@ -729,7 +729,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "u1"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
@@ -747,7 +747,7 @@ func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "n", "role": "member", "user_id": "does-not-exist"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		createTokenHandler(deps)(c)
 
@@ -835,7 +835,7 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		// The CSRF-header requirement is enforced by withAdminAuth
 		// upstream of this handler (the session auth design D4), not
@@ -873,7 +873,7 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "calling-admin"})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin"})
 
 		revokeUserSessionsHandler(deps)(c)
 
@@ -1182,7 +1182,7 @@ func TestRemoveTenantUserHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		removeTenantUserHandler(deps)(c)
 
@@ -1204,7 +1204,7 @@ func TestRemoveTenantUserHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/admin-1", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "admin-1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		removeTenantUserHandler(deps)(c)
 
@@ -1221,7 +1221,7 @@ func TestRemoveTenantUserHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/ghost", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "ghost"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		removeTenantUserHandler(deps)(c)
 
@@ -1271,7 +1271,7 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		putTenantUserRoleHandler(deps)(c)
 
@@ -1295,7 +1295,7 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "superuser"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		putTenantUserRoleHandler(deps)(c)
 
@@ -1319,7 +1319,7 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		removeTenantUserHandler(deps)(c)
 
@@ -1342,7 +1342,7 @@ func TestTokenHandlers_RecordAudit(t *testing.T) {
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]string{"name": "ci-pipeline", "role": "member"}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		createTokenHandler(deps)(c)
 
@@ -1365,7 +1365,7 @@ func TestTokenHandlers_RecordAudit(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/tokens/tok1", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "token_id", Value: "tok1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
 
 		revokeTokenHandler(deps)(c)
 

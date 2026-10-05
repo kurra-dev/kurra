@@ -110,6 +110,11 @@ func TestParse_Rejects(t *testing.T) {
 		"bad size":         bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "size = -3"),
 		"bad datahash":     bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "datahash = zz"),
 		"no equals":        bad("pkgname = a", "pkgver", "arch = x86_64"),
+		"depend space":     bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "depend = b c"),
+		"depend mid CR":    bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "depend = b\rP:evil"),
+		"depend empty":     bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "depend ="),
+		"provides space":   bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "provides = b\tc"),
+		"pkgdesc mid CR":   bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "pkgdesc = x\ry"),
 		"oversize pkginfo": bad("pkgname = a", "pkgver = 1.0-r0", "arch = x86_64", "pkgdesc = "+strings.Repeat("x", apkfile.MaxPkgInfoBytes)),
 		"signature only":   apkfiletest.BuildSegments(apkfiletest.Options{SignKey: testKey(t)}).Signature,
 	}

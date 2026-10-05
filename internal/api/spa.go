@@ -47,7 +47,13 @@ func registerSPA(engine *gin.Engine, prefix string, webFS fs.FS, strictAssets bo
 
 	fileServer := http.StripPrefix(prefix, http.FileServer(http.FS(webFS)))
 
+	csp := apiCSP
+	if index, err := fs.ReadFile(webFS, "index.html"); err == nil {
+		csp = pageCSP(index)
+	}
+
 	engine.GET(prefix+"/*any", func(c *gin.Context) {
+		c.Header("Content-Security-Policy", csp)
 		upath := strings.TrimPrefix(c.Param("any"), "/")
 		if upath == "" {
 			upath = "index.html"

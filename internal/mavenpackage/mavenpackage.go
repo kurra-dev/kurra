@@ -24,9 +24,9 @@ import (
 var ErrNotFound = errors.New("mavenpackage: not found")
 
 // ErrFileExists is returned by ClaimFile when the path is already deployed
-// with different bytes in a version that is ready: a published file never
-// changes.
-var ErrFileExists = errors.New("mavenpackage: file already deployed with different content")
+// with different bytes in a version that is ready, or the path is new to a
+// ready release or snapshot build: a published version never changes.
+var ErrFileExists = errors.New("mavenpackage: file already deployed with different content, or not part of the released version")
 
 // ErrUnchanged is returned by ClaimFile when the path is already deployed
 // with exactly these bytes. A re-run of an interrupted deploy is therefore
@@ -380,8 +380,8 @@ type Store interface {
 	//   ErrVersionRemoved  the version was removed (release tombstones included)
 	//   ErrLeaseHeld       another principal holds the staged version or build
 	//   ErrUnchanged       the file exists complete with identical bytes
-	//   ErrFileExists      the file exists complete with different bytes and
-	//                      its version is ready
+	//   ErrFileExists      the file exists complete with different bytes, or
+	//                      is a new path, and its version or build is ready
 	//   ErrFilePending     another unfinished claim holds the path
 	//
 	// A staged version's lease holder may replace its files. A principal may

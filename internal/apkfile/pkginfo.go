@@ -138,5 +138,15 @@ func ParsePkgInfo(b []byte) (*PkgInfo, error) {
 	if p.Origin != "" && !ValidName(p.Origin) {
 		return nil, invalid("bad origin %q", p.Origin)
 	}
+	probe := IndexEntry{
+		Name: p.Name, Version: p.Version, Description: p.Description, URL: p.URL, License: p.License,
+		Origin: p.Origin, Maintainer: p.Maintainer, Commit: p.Commit, Depends: p.Depends, Provides: p.Provides,
+	}
+	for _, l := range p.InstallIf {
+		probe.InstallIf = append(probe.InstallIf, strings.Fields(l)...)
+	}
+	if err := probe.validateFields(); err != nil {
+		return nil, err
+	}
 	return &p, nil
 }

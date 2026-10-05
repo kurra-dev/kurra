@@ -825,7 +825,8 @@ func NewRouter(deps Deps) http.Handler {
 	// exist in context) and before RequestLogger/Recovery (the header has
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery())
+	engine.Use(SecurityHeaders())
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess))
 
 	engine.GET("/healthz", handleHealth)
 
@@ -840,7 +841,9 @@ func NewRouter(deps Deps) http.Handler {
 	// UI-library wildcard handler: docs/openapi embeds exactly the spec,
 	// the Redoc bundle, and the page that wires them together, so there's
 	// nothing left for a router to dispatch across.
+	docsCSP := pageCSP(openapi.IndexHTML)
 	engine.GET("/docs", func(c *gin.Context) {
+		c.Header("Content-Security-Policy", docsCSP)
 		c.Data(http.StatusOK, "text/html; charset=utf-8", openapi.IndexHTML)
 	})
 	engine.GET("/docs/openapi.json", func(c *gin.Context) {
@@ -946,8 +949,9 @@ func NewRouter(deps Deps) http.Handler {
 		// signing straight in — see githubauth.ErrOnboardingRequired/
 		// ErrSelectOrganizationRequired's docs and
 		// github_onboarding.go's package doc.
-		githubGroup.GET("/onboarding", githubOnboardingInfoHandler)
+		githubGroup.GET("/onboarding", githubOnboardingInfoHandler(deps))
 		githubGroup.POST("/onboarding", githubCompleteOnboardingHandler(deps))
+		githubGroup.POST("/onboarding/accept-invite", githubAcceptInviteHandler(deps))
 		githubGroup.GET("/select-organization", githubSelectOrganizationInfoHandler(deps))
 		githubGroup.POST("/select-organization", githubCompleteSelectOrganizationHandler(deps))
 		githubGroup.POST("/select-organization/new-organization", githubSelectOrganizationNewOrgHandler)
@@ -1018,6 +1022,12 @@ func NewRouter(deps Deps) http.Handler {
 	// "+ Create organization" from the org/tenant switcher — see
 	// createMyOrganizationOnboardingTokenHandler's doc.
 	admin.POST("/me/organizations/onboarding-token", createMyOrganizationOnboardingTokenHandler(deps))
+	// Invites addressed to the caller's GitHub login — see
+	// listMyInvitesHandler's doc. Same "no RequireAdminPermission"
+	// posture: answering your own invite needs no role.
+	admin.GET("/me/invites", listMyInvitesHandler(deps))
+	admin.POST("/me/invites/:invite_id/accept", acceptMyInviteHandler(deps))
+	admin.POST("/me/invites/:invite_id/decline", declineMyInviteHandler(deps))
 	// The caller's own recent activity — see listMyActivityHandler's
 	// doc. Same "no RequireAdminPermission" posture as /me/tokens
 	// above: every role gets to see their own activity, regardless of

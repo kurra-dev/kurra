@@ -16,6 +16,22 @@ import (
 // under, next to its place in the request context.
 const registryContextKey = "registry"
 
+// upstreamAccessContextKey holds the UpstreamAccessChecker WithUpstreamAccess
+// installed, which ResolveRegistry applies to mirror registries.
+const upstreamAccessContextKey = "upstream_access"
+
+// WithUpstreamAccess is engine-level middleware making ResolveRegistry apply
+// access (per-registry IP allowlists and token scopes) to every mirror it
+// resolves. A nil access installs nothing.
+func WithUpstreamAccess(access UpstreamAccessChecker) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if access != nil {
+			c.Set(upstreamAccessContextKey, access)
+		}
+		c.Next()
+	}
+}
+
 // RegistryFrom returns the registry ResolveRegistry attached to c.
 func RegistryFrom(c *gin.Context) registries.Registry {
 	return c.MustGet(registryContextKey).(registries.Registry)
@@ -162,6 +178,19 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		if perm := RegistryPermission(ecosystem, method); !skip && perm != "" && !HasPermission(principal, perm) {
 			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
+		}
+
+		if reg.Kind == registries.KindMirror {
+			if access, _ := c.Get(upstreamAccessContextKey); access != nil {
+				if status, msg := checkUpstreamAccess(c, access.(UpstreamAccessChecker), reg.ID); status != 0 {
+					code := CodeForbidden
+					if status == http.StatusInternalServerError {
+						code = CodeInternalError
+					}
+					writeError(c, status, code, msg)
+					return
+				}
+			}
 		}
 
 		c.Set(registryContextKey, reg)
