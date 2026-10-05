@@ -14,8 +14,7 @@ guard as `_authenticated` (and `AuthProvider`) and no `AppLayout`; any later she
    `ports` 10000 to 10010.
 2. The CLI opens `GET /oauth/terraform/authz?redirect_uri&state&client_id&code_challenge&code_challenge_method` in the browser.
    The server validates it (below) and redirects to this page with the same five parameters, rebuilt from the validated
-   values. Which console it redirects to is `KURRA_TERRAFORM_LOGIN_NEW_CONSOLE` (default off: `/dashboard/terraform-authorize`;
-   on: `/dashboard-new/terraform-authorize`).
+   values. The redirect always targets this console: `/dashboard-new/terraform-authorize`.
 3. This page asks the person. Approve: `POST /oauth/terraform/authorize` (session cookie plus the `X-Kurra-Session` header)
    with the five parameters. The server validates again, checks the signed-in person's tenant owns the registry when the client
    id names one, and answers `{ redirect_uri }`: the CLI's callback with `code` and `state` added. The code is an HMAC-signed,

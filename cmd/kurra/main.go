@@ -1648,7 +1648,6 @@ func main() {
 		WebUI:    webUI,
 		WebNewUI: webNewUI,
 
-		TerraformLoginNewConsole: cfg.TerraformLoginNewConsole,
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
 			extendOrgAccessRoutes,
