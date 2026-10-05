@@ -3,7 +3,7 @@ import { useState } from "react";
 import { switchPersona, usePersonas, type Persona } from "./personas-api";
 
 export const UNAVAILABLE_HINT =
-  "No persona endpoints. Start the stack with make dev-up-personas (or a -tags devlogin server).";
+  "No persona endpoints. Start the stack with make dev-up (or a -tags devlogin server).";
 
 interface Group {
   key: string;

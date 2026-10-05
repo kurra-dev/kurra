@@ -162,7 +162,7 @@ describe("PersonaSwitcher", () => {
 
     await user.click(screen.getByRole("button", { name: "Dev personas" }));
 
-    expect(await screen.findByText(/make dev-up-personas/)).toBeInTheDocument();
+    expect(await screen.findByText(/make dev-up /)).toBeInTheDocument();
   });
 
   it("reports a failed switch and stays put", async () => {

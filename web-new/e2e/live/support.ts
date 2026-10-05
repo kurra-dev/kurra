@@ -31,7 +31,7 @@ export async function signInAs(
   const list = await request.get("/oauth/devlogin/personas");
   if (!list.ok()) {
     throw new Error(
-      `persona list failed (${list.status()}): start the stack with make dev-up-personas`,
+      `persona list failed (${list.status()}): start the stack with make dev-up`,
     );
   }
   const { data } = (await list.json()) as {

@@ -79,11 +79,12 @@ to `VITE_PROXY_TARGET` (default `https://localhost:8080`). The session cookie is
 in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard-new/`. Signed out, the app does
 a full navigation to `/dashboard/?next=<requested /dashboard-new/ URL>` (the old sign-in, then back).
 
-**Switching roles locally.** To see the app as each system role, custom tenant role and tenant, run the stack with the dev
-persona switcher (local development only):
+**Switching roles locally.** To see the app as each system role, custom tenant role and tenant, use the dev persona
+switcher (local development only). `make dev-up` and `make dev-up-ee` build kurra with it and seed one user per role, so
+there is nothing extra to run:
 
 ```sh
-make dev-up-personas           # builds kurra with the devlogin tag and seeds one user per role
+make dev-up                    # or make dev-up-ee
 make webnew-app-dev
 # https://localhost:5174/dashboard-new/dev-signin.html   pick a persona to sign in (dev server only)
 ```
@@ -92,10 +93,10 @@ The pill at the bottom left of every page (dev server only) shows `role @ tenant
 A switch is a real session for a seeded user, so the server enforces that role: a route it cannot reach shows the 403 page.
 The panel also lists the effective permissions. Personas: the five system roles, custom roles `publisher`,
 `registry-operator` and `no-access`, `multi` (admin in `default`, read_only in `secondary`) and three users in a second
-organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. For the
-enterprise stack use `KURRA_DEV_BUILD_TAGS=devlogin make dev-up-ee`, then `make dev-personas-seed`.
+organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. CI runs
+`make dev-up DEV_UP_PERSONAS=` to skip them, since it runs a release image.
 
-With `enterprise/` checked out, the seed also grants org-level roles (`org-owner`, `org-auditor`, `org-viewer`, the dev
+On the enterprise stack the seed also grants org-level roles (`org-owner`, `org-auditor`, `org-viewer`, the dev
 login user as owner, and two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no
 org role, which is a state worth seeing: once an organization has any org-level role, a user without one is refused on
 org routes (`insufficient organization role`), as is an unattributed token such as the bootstrap or `devseed` admin token.
