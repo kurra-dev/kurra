@@ -105,11 +105,11 @@ func TestCreateToken_EscalationRule(t *testing.T) {
 
 func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 	store, _ := rbacWithUserAdmin(t)
-	owner := principalWithRole(t, store, "admin", uidAlice)
+	owner := withOrgRolePermissions(principalWithRole(t, store, "admin", uidAlice), tenancy.OrgRoleOwner)
 
 	run := func(ft *fakeMemberTenancy, role string) *httptest.ResponseRecorder {
 		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
-		deps := Deps{Tenancy: ft, RBAC: store, OrgAccess: orgOwnerAccess("org1", owner.UserID)}
+		deps := Deps{Tenancy: ft, RBAC: store}
 		c, rec := memberRequest(t, http.MethodPost, "/members", map[string]string{"email": "bob@example.com", "role": role}, owner,
 			gin.Params{{Key: "org_id", Value: "org1"}})
 		grantOrgTenantMemberHandler(deps)(c)

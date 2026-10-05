@@ -93,7 +93,10 @@ var catalog = []CatalogEntry{
 	{PermissionProvenanceRead, ClassRead, ScopeTenant},
 	{PermissionProvenanceWrite, ClassWrite, ScopeTenant},
 	{PermissionAuditRead, ClassRead, ScopeTenant},
+	{PermissionOrgAuditRead, ClassRead, ScopeOrg},
+	{PermissionOrgMembershipsRead, ClassRead, ScopeOrg},
 	{PermissionOrgMembershipsWrite, ClassWrite, ScopeOrg},
+	{PermissionSSOConnectionsRead, ClassRead, ScopeOrg},
 	{PermissionSSOConnectionsWrite, ClassWrite, ScopeOrg},
 	{PermissionUpstreamAccessWrite, ClassWrite, ScopeTenant},
 	{PermissionLicensePolicyRead, ClassRead, ScopeTenant},
@@ -203,8 +206,9 @@ func IsRegistryScoped(key string) bool {
 	return ok && e.Scope == ScopeRegistry
 }
 
-// OrgScopedPermissions are the ScopeOrg permissions, which a tenant-scoped
-// custom role may not hold — see ErrOrgScopedPermission.
+// OrgScopedPermissions are the ScopeOrg permissions. Only an organization
+// role grants them (internal/orgaccess); no tenant role, system or custom,
+// may hold one — see ErrOrgScopedPermission.
 func OrgScopedPermissions() []Permission {
 	return permissionsWhere(func(e CatalogEntry) bool { return e.Scope == ScopeOrg })
 }

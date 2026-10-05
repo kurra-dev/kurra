@@ -29,9 +29,10 @@ var (
 	pinnedOrgScoped      = []string{
 		"org_tenants:read", "org_tenants:write", "org_settings:read", "org_settings:write",
 		"entitlements:read", "organizations:read", "organizations:write",
-		"org_memberships:write", "sso_connections:write",
+		"org_memberships:read", "org_memberships:write",
+		"sso_connections:read", "sso_connections:write",
 		"network_allowlist:read", "network_allowlist:write",
-		"workload_identity:read", "workload_identity:write",
+		"workload_identity:read", "workload_identity:write", "org_audit:read",
 	}
 	pinnedAll = append([]string{
 		"users:read", "users:write", "sessions:revoke", "tokens:read", "tokens:write",
@@ -41,7 +42,8 @@ var (
 		"org_settings:read", "org_settings:write", "entitlements:read", "oci:publish",
 		"npm:publish", "maven:publish", "nuget:publish", "cargo:publish", "pypi:publish",
 		"rubygems:publish", "governance:read", "governance:write", "sbom:read", "sbom:retry",
-		"provenance:read", "provenance:write", "audit:read", "org_memberships:write",
+		"provenance:read", "provenance:write", "audit:read", "org_audit:read",
+		"org_memberships:read", "org_memberships:write", "sso_connections:read",
 		"sso_connections:write", "upstream_access:write", "license_policy:read",
 		"license_policy:write", "network_allowlist:read", "network_allowlist:write",
 		"workload_identity:read", "workload_identity:write", "roles:read", "roles:write",

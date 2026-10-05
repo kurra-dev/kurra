@@ -108,7 +108,6 @@ func newWorkloadIdentityExtension(ctx context.Context, database *bun.DB, tokenSt
 		Audit:       auditLogger,
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		h.OrgAccess = deps.OrgAccess
 		h.RBAC = deps.RBAC
 		workloadidentity.RegisterRoutes(engine, admin, h)
 	}

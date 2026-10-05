@@ -35,6 +35,6 @@ func newNetAllowlistExtension(database *bun.DB, entitlementChecker entitlement.C
 	resolver := &netallowlist.Resolver{Store: store, Entitlement: entitlementChecker}
 	netguard.SetPrivateNetworkAllowlistResolver(resolver)
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		netallowlist.RegisterAdminRoutes(admin, store, resolver, auditLogger, deps.OrgAccess)
+		netallowlist.RegisterAdminRoutes(admin, store, resolver, auditLogger)
 	}
 }

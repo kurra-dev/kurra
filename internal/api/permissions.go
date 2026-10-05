@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -15,33 +16,30 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// permissionCacheTTL mirrors tenancy.settingsCacheTTL / oci.go's
-// upstreamCacheTTL exactly — see
-// the RBAC model review's decision 10: a role's
-// permission bundle changing takes up to 30s to reach an already-issued
-// token/session, the same accepted tradeoff already in production for
-// tenant settings and upstream lookups.
+// permissionCacheTTL is how long a change to a role's permission bundle, or
+// to a user's organization role made through another process, takes to
+// reach an already-issued token or session. Same TTL as the tenant settings
+// and upstream caches.
 const permissionCacheTTL = 30 * time.Second
 
-// PermissionResolver resolves a role_id to its permission set, backed by
-// rbac.Store, cached with a permissionCacheTTL TTL — same short-TTL
-// read-through shape as tenancy.CachedEffectiveSettings/oci.go's
-// upstreamCache. Keyed by role_id, not role name (Phase 4,
-// the RBAC model review's task list item 1): a role's
-// name alone doesn't identify it uniquely once a tenant's own custom role
-// can share a name with a system role (see
-// rbac.Store.ResolveRoleForTenant's doc) — role_id, already present on
-// every membership/token row since Phase 3's cutover, is the only
-// identifier that works for a system role and a custom role alike.
+// PermissionResolver resolves a principal's permissions: its tenant role's
+// keys, by role_id, from rbac.Store, and its organization role's keys from
+// the org memberships. Both lookups are cached for permissionCacheTTL. Keyed
+// by role_id, not role name: a tenant's custom role can share a name with a
+// system role.
 type PermissionResolver struct {
 	store  rbac.Store
+	orgs   orgaccess.Reader
 	tracer trace.Tracer
 
-	mu      sync.Mutex
-	entries map[string]cachedPermissions
+	mu       sync.Mutex
+	entries  map[string]cachedPermissions
+	orgRoles map[orgRoleKey]cachedOrgRole
 }
 
 type cachedPermissions struct {
@@ -49,23 +47,103 @@ type cachedPermissions struct {
 	expiresAt time.Time
 }
 
-// NewPermissionResolver wraps store with a permissionCacheTTL cache. tp
-// is optional — a nil tp (as every existing caller/test passes today)
-// falls back to a genuine no-op tracer, same "unconditional and free"
-// posture cache.WithObservability's tp param has. Pass internal/
-// observability.Providers.TracerProvider from cmd/kurra to make
-// PermissionsForRoleID's own cache-hit/miss span real.
-func NewPermissionResolver(store rbac.Store, tp trace.TracerProvider) *PermissionResolver {
+type orgRoleKey struct{ userID, organizationID string }
+
+// cachedOrgRole caches a membership lookup; an empty role means none.
+type cachedOrgRole struct {
+	role      tenancy.OrgRole
+	expiresAt time.Time
+}
+
+// orgRoleCacheSweepAt is the cache size past which expired org roles are
+// dropped on the next insert.
+const orgRoleCacheSweepAt = 4096
+
+// PermissionResolverOption configures a PermissionResolver.
+type PermissionResolverOption func(*PermissionResolver)
+
+// WithOrgMemberships resolves organization roles from orgs. Without it no
+// principal holds an org-scoped permission.
+func WithOrgMemberships(orgs orgaccess.Reader) PermissionResolverOption {
+	return func(r *PermissionResolver) { r.orgs = orgs }
+}
+
+// NewPermissionResolver wraps store with a permissionCacheTTL cache. A nil
+// tp falls back to a no-op tracer.
+func NewPermissionResolver(store rbac.Store, tp trace.TracerProvider, opts ...PermissionResolverOption) *PermissionResolver {
 	if tp == nil {
 		tp = tracenoop.NewTracerProvider()
 	}
-	return &PermissionResolver{store: store, tracer: tp.Tracer("kurra/api"), entries: make(map[string]cachedPermissions)}
+	r := &PermissionResolver{
+		store: store, tracer: tp.Tracer("kurra/api"),
+		entries: make(map[string]cachedPermissions), orgRoles: make(map[orgRoleKey]cachedOrgRole),
+	}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
-// PermissionsForRoleID returns roleID's resolved permission set, serving
-// a cached value when one hasn't expired yet. Works for a system role's
-// id or a custom role's id alike — rbac.Store.PermissionsForRole doesn't
-// distinguish the two.
+// OrgRole returns userID's role in organizationID, or "" when it has no
+// membership, serving a cached answer when one hasn't expired yet.
+func (r *PermissionResolver) OrgRole(ctx context.Context, userID, organizationID string) (tenancy.OrgRole, error) {
+	if r.orgs == nil || userID == "" || organizationID == "" {
+		return "", nil
+	}
+	ctx, span := r.tracer.Start(ctx, "permissions.resolve_org_role", trace.WithAttributes(attribute.String("organization_id", organizationID)))
+	defer span.End()
+
+	key := orgRoleKey{userID: userID, organizationID: organizationID}
+	r.mu.Lock()
+	entry, ok := r.orgRoles[key]
+	r.mu.Unlock()
+	if ok && time.Now().Before(entry.expiresAt) {
+		span.SetAttributes(attribute.Bool("permissions.cache_hit", true))
+		return entry.role, nil
+	}
+	span.SetAttributes(attribute.Bool("permissions.cache_hit", false))
+
+	var role tenancy.OrgRole
+	m, err := r.orgs.GetMembership(ctx, userID, organizationID)
+	switch {
+	case errors.Is(err, orgaccess.ErrNotFound):
+	case err != nil:
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return "", err
+	default:
+		role = m.Role
+	}
+
+	now := time.Now()
+	r.mu.Lock()
+	if len(r.orgRoles) >= orgRoleCacheSweepAt {
+		for k, e := range r.orgRoles {
+			if !now.Before(e.expiresAt) {
+				delete(r.orgRoles, k)
+			}
+		}
+	}
+	r.orgRoles[key] = cachedOrgRole{role: role, expiresAt: now.Add(permissionCacheTTL)}
+	r.mu.Unlock()
+	return role, nil
+}
+
+// ForgetOrgRole drops the cached role of userID in organizationID, so a
+// membership change made through this process applies to the next request.
+func (r *PermissionResolver) ForgetOrgRole(userID, organizationID string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	delete(r.orgRoles, orgRoleKey{userID: userID, organizationID: organizationID})
+	r.mu.Unlock()
+}
+
+// PermissionsForRoleID returns roleID's tenant permission set, serving a
+// cached value when one hasn't expired yet. Org-scoped keys are dropped: a
+// tenant role never grants one. The returned map is shared; never modify
+// it.
 func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID string) (map[string]struct{}, error) {
 	ctx, span := r.tracer.Start(ctx, "permissions.resolve", trace.WithAttributes(attribute.String("rbac.role_id", roleID)))
 	defer span.End()
@@ -85,6 +163,7 @@ func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID st
 		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
+	perms = withoutOrgPermissions(perms)
 
 	r.mu.Lock()
 	r.entries[roleID] = cachedPermissions{perms: perms, expiresAt: time.Now().Add(permissionCacheTTL)}
@@ -94,16 +173,15 @@ func (r *PermissionResolver) PermissionsForRoleID(ctx context.Context, roleID st
 }
 
 // resolvePrincipalPermissions populates principal.Permissions from
-// resolver — called from every with*Auth path (withToken, withAdminAuth,
-// WithOCIAuth) right after token/session verification, the "resolve once
-// at the choke point" pattern the architecture doc already uses for
-// tenant_id. A no-op (leaving Permissions nil) when resolver is nil — no
-// PermissionResolver wired into this deployment/test at all — or when
-// the lookup fails: a transient DB error here shouldn't take down every
-// authenticated request, and leaving Permissions nil just means
-// HasPermission fails closed for this principal (see its doc). Resolves
-// by principal.RoleID, not principal.Role's name (Phase 4) — see
-// PermissionResolver's doc.
+// resolver, called from every with*Auth path right after token or session
+// verification. The set is the tenant role's keys plus the org-scoped keys
+// of the principal's role in its own organization, narrowed to a token's
+// own subset when it has one. A principal with no user, or a token limited
+// to chosen registries, holds no org-scoped key.
+//
+// A no-op (leaving Permissions nil, so HasPermission fails closed) when
+// resolver is nil or the tenant role lookup fails. A failed org role lookup
+// only withholds the org-scoped keys.
 func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolver, principal *auth.Principal) {
 	if resolver == nil {
 		return
@@ -119,10 +197,66 @@ func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolv
 		slog.ErrorContext(ctx, "permission resolution failed", "role", principal.Role, "role_id", roleID, "err", err)
 		return
 	}
+	if orgPerms := resolver.orgPermissions(ctx, principal); len(orgPerms) > 0 {
+		ceiling := make(map[string]struct{}, len(perms)+len(orgPerms))
+		for k := range perms {
+			ceiling[k] = struct{}{}
+		}
+		for _, k := range orgPerms {
+			ceiling[string(k)] = struct{}{}
+		}
+		perms = ceiling
+	}
 	principal.Permissions = effectivePermissions(principal.TokenPermissions, perms)
-	if principal.TokenPermissions != nil && principal.RegistryScope != auth.RegistryScopeAll && principal.RegistryScope != "" {
+	if registryLimited(*principal) {
 		principal.Permissions = onlyRegistryScoped(principal.Permissions)
 	}
+}
+
+// withoutOrgPermissions returns perms without its org-scoped keys, copying
+// only when there is one to drop.
+func withoutOrgPermissions(perms map[string]struct{}) map[string]struct{} {
+	if !hasOrgPermission(perms) {
+		return perms
+	}
+	out := make(map[string]struct{}, len(perms))
+	for k := range perms {
+		if !orgaccess.IsOrgPermission(k) {
+			out[k] = struct{}{}
+		}
+	}
+	return out
+}
+
+func hasOrgPermission(perms map[string]struct{}) bool {
+	for k := range perms {
+		if orgaccess.IsOrgPermission(k) {
+			return true
+		}
+	}
+	return false
+}
+
+func registryLimited(p auth.Principal) bool {
+	return p.TokenPermissions != nil && p.RegistryScope != auth.RegistryScopeAll && p.RegistryScope != ""
+}
+
+// orgPermissions returns the org-scoped keys principal's organization role
+// grants, or nil when it could hold none anyway: no user, a token limited
+// to registries, or a token minted without any org-scoped key.
+func (r *PermissionResolver) orgPermissions(ctx context.Context, principal *auth.Principal) []rbac.Permission {
+	if principal.UserID == "" || principal.OrganizationID == "" || registryLimited(*principal) {
+		return nil
+	}
+	if principal.TokenPermissions != nil && !hasOrgPermission(principal.TokenPermissions) {
+		return nil
+	}
+	role, err := r.OrgRole(ctx, principal.UserID, principal.OrganizationID)
+	if err != nil {
+		slog.ErrorContext(ctx, "organization role resolution failed", "organization_id", principal.OrganizationID, "err", err)
+		return nil
+	}
+	return orgaccess.Permissions(role)
 }
 
 // effectivePermissions is what a principal may do: its owner's permissions,
@@ -209,7 +343,8 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 // @Description	Available to any authenticated principal, any role, any license tier.
 // @Description	Each entry carries its verb_class (pull, publish, delete, read, write, action,
 // @Description	admin) and scope (registry: acts on one registry; tenant: within the tenant;
-// @Description	org: across the organization, never valid in a custom role). registry_scoped
+// @Description	org: across the organization, granted only by an organization role (owner,
+// @Description	auditor, viewer), never by a tenant role, system or custom). registry_scoped
 // @Description	is scope == registry: only those permissions may be held by a token limited
 // @Description	to chosen registries.
 // @Tags			permissions

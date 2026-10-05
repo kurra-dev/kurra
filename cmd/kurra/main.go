@@ -198,7 +198,6 @@ import (
 	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
-	"github.com/kurra-dev/kurra/internal/orgaccess"
 	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
@@ -554,7 +553,10 @@ func main() {
 	var bucketTester bucket.Tester
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
-	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider)
+	// Organization memberships are the only source of org-scoped
+	// permissions, in every build; see internal/orgaccess.
+	orgMembershipStore := orgaccesspg.New(database)
+	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider, api.WithOrgMemberships(orgMembershipStore))
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
@@ -1328,11 +1330,8 @@ func main() {
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
 
-	// Org-scoped routes check the caller's organization membership in
-	// every build; see internal/orgaccess. Per-upstream RBAC/IP
-	// allowlisting is enterprise-only, nil in the OSS build.
-	orgMembershipStore := orgaccesspg.New(database)
-	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(&orgaccess.Checker{Store: orgMembershipStore}, providers.TracerProvider)
+	// Per-upstream RBAC/IP allowlisting is enterprise-only, nil in the OSS
+	// build.
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
 	// An organization's private-network SSRF allowlist is likewise an
@@ -1365,7 +1364,7 @@ func main() {
 	// second, independent lightweight wrapper — same "cheap, stateless,
 	// fine to construct more than once" posture as Deps.AuditStore's own
 	// below.
-	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, orgAccessChecker, tenancyStore, orgStore, profileResolver)
+	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, tenancyStore, orgStore, profileResolver)
 
 	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
 	// are an enterprise-only capability — nil in the OSS build, same
@@ -1696,7 +1695,6 @@ func main() {
 		RateLimitRejections:             rateLimitRejections,
 
 		Entitlement:    entitlementChecker,
-		OrgAccess:      orgAccessChecker,
 		OrgMemberships: orgMembershipStore,
 		UpstreamAccess: upstreamAccessChecker,
 

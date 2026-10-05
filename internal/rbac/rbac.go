@@ -53,16 +53,10 @@ var ErrDuplicateName = errors.New("rbac: a role with this name already exists")
 var ErrInvalidPermissionKey = errors.New("rbac: unknown permission key")
 
 // ErrOrgScopedPermission is returned by CreateRole/UpdateRole when
-// permissionKeys names a real catalog key, but one that only makes
-// sense at the organization level (org_settings:*, organizations:*,
-// tenants:*, org_tenants:*, entitlements:read — see
-// OrgScopedPermissions) — every role this package creates is
-// tenant-scoped (CreateRole takes a tenantID; there is no
-// organization-scoped custom-role concept), so a tenant-scoped role
-// granting one of these would let its holder act outside the tenant it
-// was even created in. Distinct from ErrInvalidPermissionKey (that's an
-// unknown key entirely; this is a real key, wrong scope) so the admin
-// API can give a more specific 422 message than "unknown permission."
+// permissionKeys names an org-scoped key (see OrgScopedPermissions). Those
+// come only from an organization role; every role this package creates is
+// tenant-scoped. Distinct from ErrInvalidPermissionKey (an unknown key) so
+// the admin API can give a more specific 422 message.
 var ErrOrgScopedPermission = errors.New("rbac: permission is organization-scoped, not valid for a tenant role")
 
 // PermissionInfo is a catalog entry's full wire shape (key, description and
@@ -79,7 +73,8 @@ type PermissionInfo struct {
 	// VerbClass is the kind of action the permission grants.
 	VerbClass VerbClass `json:"verb_class" swaggertype:"string" enums:"pull,publish,delete,read,write,action,admin"`
 	// Scope is what the permission acts on: one registry, the tenant, or the
-	// organization. An org permission is never valid in a custom role.
+	// organization. An org permission comes only from an organization role,
+	// never from a tenant role.
 	Scope Scope `json:"scope" swaggertype:"string" enums:"registry,tenant,org"`
 	// RegistryScoped is true when scope is registry: a token limited to
 	// chosen registries may hold the permission.

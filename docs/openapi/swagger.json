@@ -473,7 +473,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `tokens:self` permission. Always attributed\nto the caller. The token holds only the `permissions` requested, each of\nwhich the caller must hold itself (403 permission_escalation otherwise),\nand its owner's own permissions still bound it at every request. With\n`registry_ids` it reaches only those registries and may hold only\nregistry permissions; without, every registry of the tenant. A token\nauthenticated by a bearer token (not a session) needs tokens:write to\ncreate another. See POST /api/v1/tenants/{tenant_id}/tokens for the\ntenant-wide, admin-only equivalent. Lifetime: omitted, the token lives\n90 days, or the effective token_max_lifetime_days when that is shorter;\nexpires_in_days sets it, up to that maximum when one is set (422 above it);\nnever_expires gives a token that does not expire, only while no maximum is set.",
+                "description": "Requires the `tokens:self` permission. Always attributed\nto the caller. The token holds only the `permissions` requested, each of\nwhich the caller must hold itself (403 permission_escalation otherwise),\nand its owner's own permissions still bound it at every request. An org-scoped\npermission is held only through the caller's organization role, and the token\nkeeps it only while its owner's organization role grants it. With\n`registry_ids` it reaches only those registries and may hold only\nregistry permissions; without, every registry of the tenant. A token\nauthenticated by a bearer token (not a session) needs tokens:write to\ncreate another. See POST /api/v1/tenants/{tenant_id}/tokens for the\ntenant-wide, admin-only equivalent. Lifetime: omitted, the token lives\n90 days, or the effective token_max_lifetime_days when that is shorter;\nexpires_in_days sets it, up to that maximum when one is set (422 above it);\nnever_expires gives a token that does not expire, only while no maximum is set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -641,7 +641,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `organizations:read` permission and an organization role on `org_id`.",
+                "description": "Requires the `organizations:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -665,6 +665,12 @@
                             "$ref": "#/definitions/Organization"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found",
                         "schema": {
@@ -685,7 +691,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `organizations:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -724,6 +730,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found",
                         "schema": {
@@ -750,7 +762,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. Soft-deletes `org_id` and every tenant under it.",
+                "description": "Requires the `organizations:write` permission on `org_id`, held by the owner organization role.\nSoft-deletes `org_id` and every tenant under it.",
                 "produces": [
                     "application/json"
                 ],
@@ -770,6 +782,12 @@
                 "responses": {
                     "204": {
                         "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
                     },
                     "404": {
                         "description": "not_found",
@@ -793,7 +811,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` (same requirement as\nGET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters.",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters.",
                 "produces": [
                     "application/json"
                 ],
@@ -889,7 +907,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization",
+                        "description": "forbidden: organization mismatch, insufficient permission, or `tenant_id` belongs to another organization",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -910,7 +928,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and a license that includes audit trail\nexport for the organization, the same gate as /audit-events/export.\nEvery tenant-scoped event across every live tenant of the organization,\nplus organization-level events, optionally narrowed to one tenant\n(`tenant_id`, which excludes organization-level rows) or one identity\n(actor); the export counterpart to GET .../activity. As with the tenant\nexport, the downloaded file is not the authoritative record. This call also\ncreates its own entry in the organization's audit trail, which is.",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization\nroles, and a license that includes audit trail export for the organization, the same gate as /audit-events/export.\nEvery tenant-scoped event across every live tenant of the organization,\nplus organization-level events, optionally narrowed to one tenant\n(`tenant_id`, which excludes organization-level rows) or one identity\n(actor); the export counterpart to GET .../activity. As with the tenant\nexport, the downloaded file is not the authoritative record. This call also\ncreates its own entry in the organization's audit trail, which is.",
                 "produces": [
                     "application/json"
                 ],
@@ -990,7 +1008,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient organization role, `tenant_id` belongs to another organization, or not licensed",
+                        "description": "forbidden: organization mismatch, insufficient permission, `tenant_id` belongs to another organization, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1005,7 +1023,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`, a compliance-sensitive\nsurface, with the same restrictive posture as the tenant-scoped equivalent's\naudit:read requirement. Only returns events with no single tenant (organization\nrename/delete, org settings updates), never a tenant-scoped event just because\nthat tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events\nfor those. Newest first (created_at DESC).",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles; a tenant's `audit:read` does not grant it. Only returns events\nwith no single tenant (organization rename/delete, org settings updates), never a\ntenant-scoped event just because that tenant belongs to this organization; see\nGET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).",
                 "produces": [
                     "application/json"
                 ],
@@ -1077,7 +1095,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient organization role",
+                        "description": "forbidden: organization mismatch, or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1098,7 +1116,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` (same posture as the paginated list endpoint)\nand a license that includes audit trail export for the organization. Only\norganization-level events with no single tenant; see\nGET .../tenants/{tenant_id}/audit-events/export for tenant-scoped events. As with\nthe tenant export, the downloaded file is not the authoritative record. This\ncall also creates its own entry in the organization's audit trail, which is.",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization\nroles (same as the paginated list endpoint), and a license that includes audit trail export for the organization. Only\norganization-level events with no single tenant; see\nGET .../tenants/{tenant_id}/audit-events/export for tenant-scoped events. As with\nthe tenant export, the downloaded file is not the authoritative record. This\ncall also creates its own entry in the organization's audit trail, which is.",
                 "produces": [
                     "application/json"
                 ],
@@ -1154,7 +1172,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient organization role, or not licensed",
+                        "description": "forbidden: organization mismatch, insufficient permission, or not licensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1169,7 +1187,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the\n`billing:write` permission. Returns a Stripe-hosted checkout URL to redirect the\nbrowser to.",
+                "description": "Requires the `billing:write` permission on `org_id`, held by the owner organization role.\nReturns a Stripe-hosted checkout URL to redirect the browser to.",
                 "produces": [
                     "application/json"
                 ],
@@ -1237,7 +1255,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the `billing:read` permission.",
+                "description": "Requires the `billing:read` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -1286,7 +1304,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the `billing:read`\npermission. An organization with no subscription at all reports `plan_id` \"\": its\nfree tier.",
+                "description": "Requires the `billing:read` permission on `org_id`, held by the owner organization role.\nAn organization with no subscription at all reports `plan_id` \"\": its free tier.",
                 "produces": [
                     "application/json"
                 ],
@@ -1333,7 +1351,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `entitlements:read` permission and an organization role on `org_id`. `max_members` is the effective member (seat)\nlimit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).",
+                "description": "Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.\n`max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use\n(members plus live invites).",
                 "produces": [
                     "application/json"
                 ],
@@ -1357,6 +1375,12 @@
                             "$ref": "#/definitions/Entitlements"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -1373,7 +1397,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:read` permission and an organization role on `org_id`. One entry per distinct email across every\ntenant in the organization, each carrying the tenants/roles they already hold.",
+                "description": "Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.\nOne entry per distinct email across every tenant in the organization, each carrying the tenants/roles they already hold.",
                 "produces": [
                     "application/json"
                 ],
@@ -1405,6 +1429,12 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -1421,7 +1451,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.",
+                "description": "Requires the `org_memberships:read` permission on `org_id`, held by the owner and auditor organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -1473,7 +1503,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.\nThe `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization\nhas no owner, the bootstrap admin token may add its first owner.",
+                "description": "Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.\nThe `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization\nhas no owner, the bootstrap admin token may add its first owner.",
                 "produces": [
                     "application/json"
                 ],
@@ -1552,7 +1582,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.\nThe last owner cannot be removed.",
+                "description": "Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.\nThe last owner cannot be removed.",
                 "produces": [
                     "application/json"
                 ],
@@ -1614,7 +1644,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -1648,7 +1678,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient organization role",
+                        "description": "forbidden: organization mismatch, or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1667,7 +1697,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.\nprefix is a CIDR (e.g. \"10.20.0.0/16\") or a\nhostname pattern (e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR\nmust be entirely within a private/loopback/link-local range and can never include\nthe cloud-metadata address.",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.\nprefix is a CIDR (e.g. \"10.20.0.0/16\") or a\nhostname pattern (e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR\nmust be entirely within a private/loopback/link-local range and can never include\nthe cloud-metadata address.",
                 "produces": [
                     "application/json"
                 ],
@@ -1708,7 +1738,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient organization role",
+                        "description": "forbidden: organization mismatch, or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1741,7 +1771,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -1771,7 +1801,7 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient organization role",
+                        "description": "forbidden: organization mismatch, or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1798,7 +1828,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV\nsync. Stops the hourly background sync from doing further work for this\necosystem; vulnerability data already imported is left in place, not purged.",
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV\nsync. Stops the hourly background sync from doing further work for this\necosystem; vulnerability data already imported is left in place, not purged.",
                 "produces": [
                     "application/json"
                 ],
@@ -1849,7 +1879,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV\nsync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's\necosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it\ndoes not re-trigger the initial sync. Triggers a one-time full-archive import;\nan hourly background sync picks this ecosystem up automatically from then on.",
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV\nsync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's\necosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it\ndoes not re-trigger the initial sync. Triggers a one-time full-archive import;\nan hourly background sync picks this ecosystem up automatically from then on.",
                 "produces": [
                     "application/json"
                 ],
@@ -1909,7 +1939,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_settings:read` permission and an organization role on `org_id`.",
+                "description": "Requires the `org_settings:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -1934,6 +1964,12 @@
                             "additionalProperties": true
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -1948,7 +1984,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -1984,6 +2020,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -2000,7 +2042,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. Secrets are never included.",
+                "description": "Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles.\nSecrets are never included.",
                 "produces": [
                     "application/json"
                 ],
@@ -2033,6 +2075,12 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -2047,7 +2095,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. The client secret is write-only: never\nechoed back, here or by GET; the response is metadata only.",
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.\nThe client secret is write-only: never echoed back, here or by GET; the response is metadata only.",
                 "produces": [
                     "application/json"
                 ],
@@ -2087,6 +2135,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "422": {
                         "description": "validation_error: bad protocol or default_role",
                         "schema": {
@@ -2109,7 +2163,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2138,6 +2192,12 @@
                     "204": {
                         "description": "no body"
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -2154,7 +2214,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:read` permission and an organization role on `org_id`.",
+                "description": "Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -2207,6 +2267,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -2221,7 +2287,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. Creating an organization itself isn't\nself-serve.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreating an organization itself isn't self-serve.",
                 "produces": [
                     "application/json"
                 ],
@@ -2261,7 +2327,7 @@
                         }
                     },
                     "403": {
-                        "description": "quota_exceeded: organization has reached its tenant limit",
+                        "description": "forbidden, or quota_exceeded: organization has reached its tenant limit",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2351,7 +2417,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2397,6 +2463,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found: `tenant_id` not found, or belongs to a different organization",
                         "schema": {
@@ -2423,7 +2495,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2451,6 +2523,12 @@
                     "204": {
                         "description": "no body"
                     },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found: `tenant_id` not found, or belongs to a different organization",
                         "schema": {
@@ -2473,7 +2551,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. Creates an account for email within the\norganization if one doesn't already exist, then grants them role access to\n`tenant_id`, or updates their existing access, if they already have some.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreates an account for email within the organization if one doesn't already exist, then grants\nthem role access to `tenant_id`, or updates their existing access, if they already have some.",
                 "produces": [
                     "application/json"
                 ],
@@ -2515,6 +2593,12 @@
                     },
                     "400": {
                         "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2613,7 +2697,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `workload_identity:read` permission on `org_id`, held by the owner and auditor organization roles.",
                 "produces": [
                     "application/json"
                 ],
@@ -2647,7 +2731,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch or unlicensed",
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2666,7 +2750,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`. tenant_id must belong to this organization.\nThe caller must hold every permission of the policy's role (a scoped token is judged\nby its own subset), and may only target its own tenant unless an org-owner check is\nwired and passes. A policy would otherwise mint authority its author lacks.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.",
+                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.\ntenant_id must belong to this organization. The caller must hold every permission of the\npolicy's role (a scoped token is judged by its own subset); a policy would otherwise mint\nauthority its author lacks.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.",
                 "produces": [
                     "application/json"
                 ],
@@ -2707,7 +2791,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, unlicensed or another tenant; permission_escalation: the role holds permissions the caller does not",
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed; permission_escalation: the role holds permissions the caller does not",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2734,7 +2818,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `owner` organization role on `org_id`.",
+                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2764,7 +2848,7 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch or unlicensed",
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2791,7 +2875,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every fine-grained permission a role (a built-in system role, or, once your\norganization is licensed for custom roles, a custom role) can be built from.\nAvailable to any authenticated principal, any role, any license tier.\nEach entry carries its verb_class (pull, publish, delete, read, write, action,\nadmin) and scope (registry: acts on one registry; tenant: within the tenant;\norg: across the organization, never valid in a custom role). registry_scoped\nis scope == registry: only those permissions may be held by a token limited\nto chosen registries.",
+                "description": "Every fine-grained permission a role (a built-in system role, or, once your\norganization is licensed for custom roles, a custom role) can be built from.\nAvailable to any authenticated principal, any role, any license tier.\nEach entry carries its verb_class (pull, publish, delete, read, write, action,\nadmin) and scope (registry: acts on one registry; tenant: within the tenant;\norg: across the organization, granted only by an organization role (owner,\nauditor, viewer), never by a tenant role, system or custom). registry_scoped\nis scope == registry: only those permissions may be held by a token limited\nto chosen registries.",
                 "produces": [
                     "application/json"
                 ],
@@ -4086,7 +4170,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. auth_mode \"assume_role\" (real AWS, cross-account\nSTS) returns the IAM trust policy and bucket policy documents the tenant pastes\ninto their own AWS account. auth_mode \"static\" (any S3-compatible endpoint,\ne.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment\nto allow tenant-managed buckets, and auth_mode \"assume_role\" requires this\ndeployment to have an AWS role it can assume on the tenant's behalf.",
+                "description": "Requires the `admin` role on `tenant_id`. auth_mode \"assume_role\" (real AWS, cross-account\nSTS) returns the IAM trust policy and bucket policy documents the tenant pastes\ninto their own AWS account. auth_mode \"static\" (any S3-compatible endpoint,\ne.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment\nto allow tenant-managed buckets, and auth_mode \"assume_role\" requires this\ndeployment to have an AWS role it can assume on the tenant's behalf.\n`allow_private_endpoint` also needs the private-network allowlist feature and the\n`network_allowlist:write` permission, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -14187,7 +14271,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the caller by default, or to `user_id` (see POST .../users) when set.\nThe token holds the permissions of `role`, or only the `permissions` requested\nwhen given, each of which the caller must hold itself (403 permission_escalation\notherwise); its owner's own\npermissions still bound it at every request. `registry_ids` limits it to\nthose registries (registry permissions only); empty means every registry\nof the tenant. Lifetime works as on POST /api/v1/me/tokens.",
+                "description": "Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the caller by default, or to `user_id` (see POST .../users) when set.\nThe token holds the permissions of `role`, or only the `permissions` requested\nwhen given, each of which the caller must hold itself (403 permission_escalation\notherwise); its owner's own\npermissions still bound it at every request. A role never carries an org-scoped\npermission; one listed in `permissions` must be held through the caller's\norganization role, and is kept only while the owner's organization role grants it.\n`registry_ids` limits it to\nthose registries (registry permissions only); empty means every registry\nof the tenant. Lifetime works as on POST /api/v1/me/tokens.",
                 "consumes": [
                     "application/json"
                 ],
@@ -22832,7 +22916,7 @@
                     "type": "boolean"
                 },
                 "scope": {
-                    "description": "Scope is what the permission acts on: one registry, the tenant, or the\norganization. An org permission is never valid in a custom role.",
+                    "description": "Scope is what the permission acts on: one registry, the tenant, or the\norganization. An org permission comes only from an organization role,\nnever from a tenant role.",
                     "type": "string",
                     "enum": [
                         "registry",
@@ -23494,7 +23578,7 @@
                     "type": "string"
                 },
                 "allow_private_endpoint": {
-                    "description": "AuthModeStatic; org owner only — permit endpoint to resolve to a private (RFC1918) address",
+                    "description": "AuthModeStatic; needs network_allowlist:write (an org owner) — permit endpoint to resolve to a private (RFC1918) address",
                     "type": "boolean"
                 },
                 "auth_mode": {

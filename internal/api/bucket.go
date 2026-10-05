@@ -16,7 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/netguard"
-	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 type putBucketRequest struct {
@@ -25,7 +25,7 @@ type putBucketRequest struct {
 	AuthMode             bucket.AuthMode `json:"auth_mode"`
 	Endpoint             string          `json:"endpoint,omitempty"`               // AuthModeStatic; custom S3-compatible endpoint (MinIO/RustFS), blank = real AWS
 	PublicEndpoint       string          `json:"public_endpoint,omitempty"`        // AuthModeStatic; host presigned URLs are signed against when clients reach the bucket differently than kurra does; blank = endpoint
-	AllowPrivateEndpoint bool            `json:"allow_private_endpoint,omitempty"` // AuthModeStatic; org owner only — permit endpoint to resolve to a private (RFC1918) address
+	AllowPrivateEndpoint bool            `json:"allow_private_endpoint,omitempty"` // AuthModeStatic; needs network_allowlist:write (an org owner) — permit endpoint to resolve to a private (RFC1918) address
 	ForcePathStyle       bool            `json:"force_path_style,omitempty"`       // AuthModeStatic; required by most self-hosted S3-compatible backends
 	RoleARN              string          `json:"role_arn,omitempty"`               // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
 	AccessKeyID          string          `json:"access_key_id,omitempty"`          // AuthModeStatic
@@ -55,6 +55,8 @@ type bucketResponse struct {
 // @Description	e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
 // @Description	to allow tenant-managed buckets, and auth_mode "assume_role" requires this
 // @Description	deployment to have an AWS role it can assume on the tenant's behalf.
+// @Description	`allow_private_endpoint` also needs the private-network allowlist feature and the
+// @Description	`network_allowlist:write` permission, held by the owner organization role.
 // @Tags			storage
 // @Produce		json
 // @Security		BearerAuth
@@ -78,9 +80,11 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// A private endpoint bypasses the SSRF guard, the same power as
+		// managing the organization's private-network allowlist.
 		if req.AllowPrivateEndpoint {
 			if !privateEndpointLicensed(c, deps) ||
-				!sameOrg(c, deps, PrincipalFrom(c).OrganizationID, tenancy.OrgRoleOwner) {
+				!RequireOrgPermission(c, PrincipalFrom(c).OrganizationID, rbac.PermissionNetworkAllowlistWrite) {
 				return
 			}
 		}

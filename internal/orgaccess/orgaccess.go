@@ -1,18 +1,20 @@
-// Package orgaccess holds organization memberships and the check every
-// org-scoped route applies. The tenant is the security boundary and the
-// organization an administrative layer above it: a tenant role, however
-// broad, never grants an org-level action. Only a membership in
-// org_memberships does, at a rank of at least the action's minimum
-// (owner > auditor > viewer). The check fails closed: no membership, no
-// access, whatever the deployment is licensed for.
+// Package orgaccess holds organization memberships and the fixed permission
+// bundle of each organization role. The tenant is the security boundary and
+// the organization an administrative layer above it: a tenant role, however
+// broad, never grants an org-scoped permission. Only a membership in
+// org_memberships does, and only the keys of its role's bundle. No
+// membership, no org-scoped permission, whatever the deployment is licensed
+// for.
 package orgaccess
 
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -39,7 +41,7 @@ type Membership struct {
 	CreatedAt      time.Time       `json:"created_at"`
 } //@name OrgMembership
 
-// Reader looks up one membership. All the Checker needs.
+// Reader looks up one membership. All permission resolution needs.
 type Reader interface {
 	// GetMembership returns ErrNotFound when userID has no membership in
 	// organizationID.
@@ -64,26 +66,81 @@ type Store interface {
 	RemoveMembership(ctx context.Context, userID, organizationID string) (removed tenancy.OrgRole, err error)
 }
 
-// rank orders the organization roles. An owner can do everything an
-// auditor can, an auditor everything a viewer can.
-var rank = map[tenancy.OrgRole]int{
-	tenancy.OrgRoleViewer:  1,
-	tenancy.OrgRoleAuditor: 2,
-	tenancy.OrgRoleOwner:   3,
+// viewerPermissions read the organization's record, tenants, settings and
+// entitlements.
+var viewerPermissions = []rbac.Permission{
+	rbac.PermissionOrganizationsRead,
+	rbac.PermissionOrgTenantsRead,
+	rbac.PermissionOrgSettingsRead,
+	rbac.PermissionEntitlementsRead,
+}
+
+// auditorPermissions add every other org-scoped read: memberships, SSO,
+// security configuration and the audit trail.
+var auditorPermissions = slices.Concat(viewerPermissions, []rbac.Permission{
+	rbac.PermissionOrgMembershipsRead,
+	rbac.PermissionSSOConnectionsRead,
+	rbac.PermissionNetworkAllowlistRead,
+	rbac.PermissionWorkloadIdentityRead,
+	rbac.PermissionOrgAuditRead,
+})
+
+var (
+	extraMu sync.RWMutex
+	// extraOrgPermissions are org-scoped keys declared outside the core
+	// catalog by a build-tagged package; owner holds them too.
+	extraOrgPermissions []rbac.Permission
+)
+
+// RegisterOrgPermissions declares org-scoped keys that live outside the
+// core catalog, such as a SaaS-only permission. Owner holds them, and they
+// are stripped from tenant roles like every catalog org key. Call it from
+// an init function.
+func RegisterOrgPermissions(keys ...rbac.Permission) {
+	extraMu.Lock()
+	defer extraMu.Unlock()
+	for _, k := range keys {
+		if !slices.Contains(extraOrgPermissions, k) {
+			extraOrgPermissions = append(extraOrgPermissions, k)
+		}
+	}
+}
+
+func registeredOrgPermissions() []rbac.Permission {
+	extraMu.RLock()
+	defer extraMu.RUnlock()
+	return slices.Clone(extraOrgPermissions)
+}
+
+// IsOrgPermission reports whether key is org-scoped: a catalog org key or
+// one declared through RegisterOrgPermissions.
+func IsOrgPermission(key string) bool {
+	return rbac.IsOrgScoped(key) || slices.Contains(registeredOrgPermissions(), rbac.Permission(key))
+}
+
+// Permissions returns role's fixed bundle of org-scoped permissions, nil
+// for a role that is not an OrgRole. Owner holds every org-scoped key,
+// auditor every org-scoped read, viewer the organization's record,
+// tenants, settings and entitlements.
+func Permissions(role tenancy.OrgRole) []rbac.Permission {
+	switch role {
+	case tenancy.OrgRoleOwner:
+		return slices.Concat(rbac.OrgScopedPermissions(), registeredOrgPermissions())
+	case tenancy.OrgRoleAuditor:
+		return slices.Clone(auditorPermissions)
+	case tenancy.OrgRoleViewer:
+		return slices.Clone(viewerPermissions)
+	}
+	return nil
 }
 
 // ValidRole reports whether role is an organization role.
 func ValidRole(role tenancy.OrgRole) bool {
-	_, ok := rank[role]
-	return ok
-}
-
-// AtLeast reports whether have meets min. An unknown role on either side
-// never does.
-func AtLeast(have, min tenancy.OrgRole) bool {
-	h, okHave := rank[have]
-	m, okMin := rank[min]
-	return okHave && okMin && h >= m
+	switch role {
+	case tenancy.OrgRoleOwner, tenancy.OrgRoleAuditor, tenancy.OrgRoleViewer:
+		return true
+	}
+	return false
 }
 
 // Licensed reports whether assigning role needs the advanced RBAC
@@ -91,30 +148,4 @@ func AtLeast(have, min tenancy.OrgRole) bool {
 // not.
 func Licensed(role tenancy.OrgRole) bool {
 	return role == tenancy.OrgRoleAuditor || role == tenancy.OrgRoleViewer
-}
-
-// Checker implements internal/api's OrgAccessChecker against a Reader.
-type Checker struct {
-	Store Reader
-}
-
-// CanActOnOrg reports whether principal holds a membership in
-// organizationID of at least min. A principal of another organization,
-// or one with no user (the bootstrap token, a workload identity token),
-// never does.
-func (c *Checker) CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error) {
-	if c == nil || c.Store == nil {
-		return false, errors.New("orgaccess: no membership store")
-	}
-	if principal.UserID == "" || organizationID == "" || principal.OrganizationID != organizationID {
-		return false, nil
-	}
-	m, err := c.Store.GetMembership(ctx, principal.UserID, organizationID)
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return AtLeast(m.Role, min), nil
 }

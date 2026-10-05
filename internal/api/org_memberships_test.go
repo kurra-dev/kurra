@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
+	"github.com/kurra-dev/kurra/internal/orgaccess/orgaccesstest"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -39,7 +42,6 @@ func newMembershipsFixture(advancedRBAC bool) *membershipsFixture {
 		store: store,
 		audit: rec,
 		deps: Deps{
-			OrgAccess:      &orgaccess.Checker{Store: store},
 			OrgMemberships: store,
 			Audit:          logger,
 			Entitlement:    &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvancedRBAC: advancedRBAC}},
@@ -53,7 +55,21 @@ func newMembershipsFixture(advancedRBAC bool) *membershipsFixture {
 	}
 }
 
+// resolveWith resolves p's permissions as the auth middleware does: its
+// tenant role from the rbactest fixture, its organization role from
+// memberships.
+func resolveWith(memberships orgaccess.Reader, p auth.Principal) auth.Principal {
+	resolvePrincipalPermissions(context.Background(), NewPermissionResolver(rbactest.NewStore(), nil, WithOrgMemberships(memberships)), &p)
+	return p
+}
+
+// membershipRequest runs h as principal. A principal with no resolved
+// permissions is resolved with memOwner as memOrg's only owner, as every
+// fixture starts.
 func membershipRequest(h gin.HandlerFunc, method, body string, principal auth.Principal, params ...gin.Param) *httptest.ResponseRecorder {
+	if principal.Permissions == nil {
+		principal = resolveWith(orgaccesstest.Owner(memOrg, memOwner), principal)
+	}
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(method, "/api/v1/organizations/"+memOrg+"/memberships", strings.NewReader(body))
@@ -70,10 +86,10 @@ func grantBody(userID string, role tenancy.OrgRole) string {
 }
 
 var (
-	ownerPrincipal       = auth.Principal{UserID: memOwner, OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin}
-	tenantAdminPrincipal = auth.Principal{UserID: memAdmin, OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin}
-	bootstrapPrincipal   = auth.Principal{OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, BootstrapToken: true}
-	workloadPrincipal    = auth.Principal{OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, TokenID: "wi-token"}
+	ownerPrincipal       = auth.Principal{UserID: memOwner, OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
+	tenantAdminPrincipal = auth.Principal{UserID: memAdmin, OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
+	bootstrapPrincipal   = auth.Principal{OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), BootstrapToken: true}
+	workloadPrincipal    = auth.Principal{OrganizationID: memOrg, TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), TokenID: "wi-token"}
 )
 
 func TestCreateOrgMembership_OwnerGrantsOwner(t *testing.T) {
@@ -255,11 +271,9 @@ func TestOrgRoutes_RequireAnOrgMembership(t *testing.T) {
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{memOrg: {ID: memOrg, Name: "Acme"}}}
 	tenants := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: memOrg}}}
 	auditLogger, _ := newRecordingAudit()
-	store := newFakeOrgMemberships()
-	store.m[memOwner+"/"+memOrg] = tenancy.OrgRoleOwner
 	deps := Deps{
 		Org: orgStore, Tenancy: tenants, Audit: auditLogger, AuditStore: &fakeAuditStore{},
-		Entitlement: &fakeEntitlementChecker{}, OrgAccess: &orgaccess.Checker{Store: store},
+		Entitlement: &fakeEntitlementChecker{},
 	}
 
 	routes := []struct {

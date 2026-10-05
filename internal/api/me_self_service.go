@@ -63,7 +63,9 @@ type createMyTokenRequest struct {
 // @Description	Requires the `tokens:self` permission. Always attributed
 // @Description	to the caller. The token holds only the `permissions` requested, each of
 // @Description	which the caller must hold itself (403 permission_escalation otherwise),
-// @Description	and its owner's own permissions still bound it at every request. With
+// @Description	and its owner's own permissions still bound it at every request. An org-scoped
+// @Description	permission is held only through the caller's organization role, and the token
+// @Description	keeps it only while its owner's organization role grants it. With
 // @Description	`registry_ids` it reaches only those registries and may hold only
 // @Description	registry permissions; without, every registry of the tenant. A token
 // @Description	authenticated by a bearer token (not a session) needs tokens:write to

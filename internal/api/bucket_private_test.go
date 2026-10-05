@@ -33,17 +33,18 @@ func TestPutBucket_AllowPrivateEndpointNeedsEntitlement(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			deps := Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{}}, Entitlement: tt.ent, OrgAccess: orgOwnerAccess("o1", testOrgOwner)}
-			userID := "tenant-admin"
+			deps := Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{}}, Entitlement: tt.ent}
+			principal := auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "tenant-admin", Role: tenancy.RoleAdmin, Permissions: map[string]struct{}{}}
 			if tt.orgOwner {
-				userID = testOrgOwner
+				principal.UserID = testOrgOwner
+				principal = withOrgRolePermissions(principal, tenancy.OrgRoleOwner)
 			}
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/bucket", bytes.NewReader([]byte(body)))
 			c.Request.Header.Set("Content-Type", "application/json")
 			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-			c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: userID, Role: tenancy.RoleAdmin})
+			c.Set(principalContextKey, principal)
 			putBucketHandler(deps)(c)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.status, rec.Body.String())

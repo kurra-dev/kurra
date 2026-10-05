@@ -1,93 +1,122 @@
 package orgaccess_test
 
 import (
-	"context"
-	"errors"
+	"slices"
 	"testing"
 
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-type fakeReader struct {
-	memberships map[string]tenancy.OrgRole // userID+"/"+orgID
-	err         error
+func keys(ps []rbac.Permission) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = string(p)
+	}
+	slices.Sort(out)
+	return out
 }
 
-func (f fakeReader) GetMembership(_ context.Context, userID, organizationID string) (orgaccess.Membership, error) {
-	if f.err != nil {
-		return orgaccess.Membership{}, f.err
-	}
-	role, ok := f.memberships[userID+"/"+organizationID]
-	if !ok {
-		return orgaccess.Membership{}, orgaccess.ErrNotFound
-	}
-	return orgaccess.Membership{UserID: userID, OrganizationID: organizationID, Role: role}, nil
+func sorted(s ...string) []string {
+	out := slices.Clone(s)
+	slices.Sort(out)
+	return out
 }
 
-func TestCanActOnOrg_NoMembershipDenies(t *testing.T) {
-	c := &orgaccess.Checker{Store: fakeReader{}}
-	ok, err := c.CanActOnOrg(context.Background(), auth.Principal{UserID: "u1", OrganizationID: "o1", Role: tenancy.RoleAdmin}, "o1", tenancy.OrgRoleViewer)
-	if err != nil || ok {
-		t.Fatalf("tenant admin with no org membership: ok=%v err=%v, want denied", ok, err)
+// Owner holds every org-scoped catalog key, and nothing else from the
+// catalog.
+func TestOwnerHoldsEveryOrgScopedKey(t *testing.T) {
+	owner := orgaccess.Permissions(tenancy.OrgRoleOwner)
+	for _, p := range rbac.OrgScopedPermissions() {
+		if !slices.Contains(owner, p) {
+			t.Errorf("owner lacks org-scoped %q", p)
+		}
 	}
-}
-
-func TestCanActOnOrg_RankComparison(t *testing.T) {
-	roles := []tenancy.OrgRole{tenancy.OrgRoleViewer, tenancy.OrgRoleAuditor, tenancy.OrgRoleOwner}
-	for hi, have := range roles {
-		for mi, min := range roles {
-			c := &orgaccess.Checker{Store: fakeReader{memberships: map[string]tenancy.OrgRole{"u1/o1": have}}}
-			ok, err := c.CanActOnOrg(context.Background(), auth.Principal{UserID: "u1", OrganizationID: "o1"}, "o1", min)
-			if err != nil {
-				t.Fatalf("%s vs %s: %v", have, min, err)
-			}
-			if want := hi >= mi; ok != want {
-				t.Errorf("have %s, min %s: ok=%v, want %v", have, min, ok, want)
-			}
+	for _, p := range owner {
+		if e, ok := rbac.Lookup(string(p)); ok && e.Scope != rbac.ScopeOrg {
+			t.Errorf("owner holds %q of scope %s", p, e.Scope)
 		}
 	}
 }
 
-func TestCanActOnOrg_UnknownRolesDeny(t *testing.T) {
-	c := &orgaccess.Checker{Store: fakeReader{memberships: map[string]tenancy.OrgRole{"u1/o1": "superuser", "u2/o1": tenancy.OrgRoleOwner}}}
-	p1 := auth.Principal{UserID: "u1", OrganizationID: "o1"}
-	if ok, _ := c.CanActOnOrg(context.Background(), p1, "o1", tenancy.OrgRoleViewer); ok {
-		t.Error("an unknown stored role must not meet any minimum")
-	}
-	p2 := auth.Principal{UserID: "u2", OrganizationID: "o1"}
-	if ok, _ := c.CanActOnOrg(context.Background(), p2, "o1", "superuser"); ok {
-		t.Error("an unknown minimum must not be met")
-	}
-}
-
-func TestCanActOnOrg_UnattributedAndForeignPrincipalsDeny(t *testing.T) {
-	c := &orgaccess.Checker{Store: fakeReader{memberships: map[string]tenancy.OrgRole{"u1/o1": tenancy.OrgRoleOwner, "/o1": tenancy.OrgRoleOwner}}}
-	cases := map[string]auth.Principal{
-		"bootstrap token":         {OrganizationID: "o1", Role: tenancy.RoleAdmin, BootstrapToken: true},
-		"workload identity token": {OrganizationID: "o1", Role: tenancy.RoleAdmin},
-		"owner of another org":    {UserID: "u1", OrganizationID: "o2"},
-	}
-	for name, p := range cases {
-		ok, err := c.CanActOnOrg(context.Background(), p, "o1", tenancy.OrgRoleViewer)
-		if err != nil || ok {
-			t.Errorf("%s: ok=%v err=%v, want denied", name, ok, err)
+func TestRoleBundles_MatchPinnedSets(t *testing.T) {
+	viewer := []string{"organizations:read", "org_tenants:read", "org_settings:read", "entitlements:read"}
+	auditor := append(slices.Clone(viewer),
+		"org_memberships:read", "sso_connections:read", "network_allowlist:read",
+		"workload_identity:read", "org_audit:read")
+	for role, want := range map[tenancy.OrgRole][]string{
+		tenancy.OrgRoleViewer:  viewer,
+		tenancy.OrgRoleAuditor: auditor,
+	} {
+		if got := keys(orgaccess.Permissions(role)); !slices.Equal(got, sorted(want...)) {
+			t.Errorf("%s = %v, want %v", role, got, sorted(want...))
 		}
 	}
 }
 
-func TestCanActOnOrg_StoreErrorsFailClosed(t *testing.T) {
-	boom := errors.New("boom")
-	c := &orgaccess.Checker{Store: fakeReader{err: boom}}
-	ok, err := c.CanActOnOrg(context.Background(), auth.Principal{UserID: "u1", OrganizationID: "o1"}, "o1", tenancy.OrgRoleViewer)
-	if ok || !errors.Is(err, boom) {
-		t.Fatalf("ok=%v err=%v, want denied with the store error", ok, err)
+// Each role holds everything the role below it does; auditor and viewer
+// only read.
+func TestRoleBundles_AreNestedAndReadOnlyBelowOwner(t *testing.T) {
+	owner := orgaccess.Permissions(tenancy.OrgRoleOwner)
+	auditor := orgaccess.Permissions(tenancy.OrgRoleAuditor)
+	viewer := orgaccess.Permissions(tenancy.OrgRoleViewer)
+	for _, p := range auditor {
+		if !slices.Contains(owner, p) {
+			t.Errorf("auditor holds %q, owner does not", p)
+		}
 	}
+	for _, p := range viewer {
+		if !slices.Contains(auditor, p) {
+			t.Errorf("viewer holds %q, auditor does not", p)
+		}
+	}
+	for _, p := range auditor {
+		e, ok := rbac.Lookup(string(p))
+		if !ok || e.Class != rbac.ClassRead || e.Scope != rbac.ScopeOrg {
+			t.Errorf("auditor holds %q (%v), want only org-scoped reads", p, e)
+		}
+	}
+}
 
-	var nilChecker *orgaccess.Checker
-	if ok, err := nilChecker.CanActOnOrg(context.Background(), auth.Principal{UserID: "u1", OrganizationID: "o1"}, "o1", tenancy.OrgRoleViewer); ok || err == nil {
-		t.Fatalf("nil checker: ok=%v err=%v, want denied with an error", ok, err)
+func TestPermissions_UnknownRoleHoldsNothing(t *testing.T) {
+	for _, role := range []tenancy.OrgRole{"", "admin", "superuser", "Owner"} {
+		if got := orgaccess.Permissions(role); got != nil {
+			t.Errorf("Permissions(%q) = %v, want nil", role, got)
+		}
+		if orgaccess.ValidRole(role) {
+			t.Errorf("ValidRole(%q) = true", role)
+		}
+	}
+	for _, role := range []tenancy.OrgRole{tenancy.OrgRoleOwner, tenancy.OrgRoleAuditor, tenancy.OrgRoleViewer} {
+		if !orgaccess.ValidRole(role) {
+			t.Errorf("ValidRole(%q) = false", role)
+		}
+	}
+}
+
+// A key registered outside the core catalog is org-scoped and held by owner
+// only.
+func TestRegisterOrgPermissions(t *testing.T) {
+	const extra rbac.Permission = "orgaccess_test_extra:read"
+	if orgaccess.IsOrgPermission(string(extra)) {
+		t.Fatalf("%q is org-scoped before registration", extra)
+	}
+	orgaccess.RegisterOrgPermissions(extra, extra)
+	if !orgaccess.IsOrgPermission(string(extra)) {
+		t.Errorf("%q is not org-scoped after registration", extra)
+	}
+	owner := orgaccess.Permissions(tenancy.OrgRoleOwner)
+	if n := len(slices.DeleteFunc(slices.Clone(owner), func(p rbac.Permission) bool { return p != extra })); n != 1 {
+		t.Errorf("owner holds %q %d times, want once", extra, n)
+	}
+	for _, role := range []tenancy.OrgRole{tenancy.OrgRoleAuditor, tenancy.OrgRoleViewer} {
+		if slices.Contains(orgaccess.Permissions(role), extra) {
+			t.Errorf("%s holds the registered key", role)
+		}
+	}
+	if !orgaccess.IsOrgPermission("org_settings:write") || orgaccess.IsOrgPermission("settings:write") {
+		t.Error("IsOrgPermission disagrees with the catalog")
 	}
 }
 
