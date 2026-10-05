@@ -1,7 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ensureMe, leaveToSignIn } from "./guards";
+import { NetworkError } from "./api";
+import { ensureMe, leaveToSignIn, requirePermission } from "./guards";
 import { signInUrl } from "./paths";
 
 const me = {
@@ -37,9 +38,37 @@ describe("ensureMe", () => {
     await expect(ensureMe(client())).resolves.toBeNull();
   });
 
-  it("returns null when the network fails", async () => {
+  it("throws when the network fails, so the router shows the unavailable page", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
-    await expect(ensureMe(client())).resolves.toBeNull();
+    await expect(ensureMe(client())).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("throws on a server error instead of treating it as signed out", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(null, { status: 503 })),
+    );
+    await expect(ensureMe(client())).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("requirePermission", () => {
+  const person = { ...me, permissions: ["governance:read"] };
+
+  it("passes when the person has the permission", () => {
+    expect(() => requirePermission(person, "governance:read")).not.toThrow();
+  });
+
+  it("throws a 403 that names the permission and the area", () => {
+    expect(() =>
+      requirePermission(person, "org_tenants:read", "organization.tenants"),
+    ).toThrowError(
+      expect.objectContaining({
+        status: 403,
+        permission: "org_tenants:read",
+        navId: "organization.tenants",
+      }),
+    );
   });
 });
 
