@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -38,7 +39,7 @@ func recordOrgMembershipAudit(c *gin.Context, deps Deps, action, orgID, detail s
 // listOrgMembershipsHandler lists org_id's memberships.
 //
 // @Summary		List organization memberships
-// @Description	Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+// @Description	Requires the `org_memberships:read` permission on `org_id`, held by the owner and auditor organization roles.
 // @Tags			memberships
 // @Produce		json
 // @Security		BearerAuth
@@ -50,7 +51,7 @@ func recordOrgMembershipAudit(c *gin.Context, deps Deps, action, orgID, detail s
 func listOrgMembershipsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgMembershipsRead) {
 			return
 		}
 		memberships, err := deps.OrgMemberships.ListMemberships(c.Request.Context(), orgID)
@@ -65,21 +66,21 @@ func listOrgMembershipsHandler(deps Deps) gin.HandlerFunc {
 // createOrgMembershipHandler grants a user of org_id an organization role,
 // or changes the role of an existing membership.
 //
-// Only an owner may grant, and the user must belong to the organization.
-// Owner is available in every build; auditor and viewer need the advanced
-// RBAC entitlement. Demoting the last owner is refused.
+// Granting needs org_memberships:write, and the user must belong to the
+// organization. Owner is available in every build; auditor and viewer need
+// the advanced RBAC entitlement. Demoting the last owner is refused.
 //
-// The one exception to "only an owner": the bootstrap token, unattributed
-// and short-lived, may make a user the organization's first owner while
-// the organization has no owner at all. That is how a fresh deployment
-// gets its first human owner: with the bootstrap token, create a user in
-// the tenant (POST /tenants/{tenant_id}/users), make them owner here, then
-// mint them a token (POST /tenants/{tenant_id}/tokens with user_id). Once
-// any owner exists the bootstrap token is refused like every other
-// unattributed principal, and workload identity tokens never act here.
+// The one exception: the bootstrap token, unattributed and short-lived, may
+// make a user the organization's first owner while the organization has no
+// owner at all. That is how a fresh deployment gets its first human owner:
+// with the bootstrap token, create a user in the tenant (POST
+// /tenants/{tenant_id}/users), make them owner here, then mint them a token
+// (POST /tenants/{tenant_id}/tokens with user_id). Once any owner exists the
+// bootstrap token is refused like every other unattributed principal, and
+// workload identity tokens never act here.
 //
 // @Summary		Grant an organization role
-// @Description	Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+// @Description	Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
 // @Description	The `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization
 // @Description	has no owner, the bootstrap admin token may add its first owner.
 // @Tags			memberships
@@ -104,7 +105,7 @@ func createOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		firstOwner := principal.UserID == "" && principal.BootstrapToken
-		if !firstOwner && !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !firstOwner && !RequireOrgPermission(c, orgID, rbac.PermissionOrgMembershipsWrite) {
 			return
 		}
 
@@ -185,6 +186,7 @@ func createOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 			detail += " via=bootstrap_token"
 			metadata["via"] = "bootstrap_token"
 		}
+		deps.PermissionResolver.ForgetOrgRole(user.ID, orgID)
 		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipGrant, orgID, detail, metadata)
 
 		status := http.StatusCreated
@@ -203,7 +205,7 @@ func writeUserNotInOrg(c *gin.Context) {
 // removeOrgMembershipHandler removes user_id's membership in org_id.
 //
 // @Summary		Remove an organization membership
-// @Description	Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+// @Description	Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
 // @Description	The last owner cannot be removed.
 // @Tags			memberships
 // @Produce		json
@@ -219,7 +221,7 @@ func writeUserNotInOrg(c *gin.Context) {
 func removeOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgMembershipsWrite) {
 			return
 		}
 		userID := c.Param("user_id")
@@ -235,6 +237,7 @@ func removeOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "remove organization membership")
 			return
 		}
+		deps.PermissionResolver.ForgetOrgRole(userID, orgID)
 		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipRemove, orgID,
 			fmt.Sprintf("target_user=%s role=%s", userID, removed),
 			map[string]any{"target_user": userID, "role": string(removed)})

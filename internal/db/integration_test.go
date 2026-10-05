@@ -1059,8 +1059,9 @@ func systemRolePermissions(ctx context.Context, t *testing.T, store rbac.Store, 
 	return perms
 }
 
-// The seeded admin role must hold every key of the Go catalog, and nothing
-// else beyond the known enterprise-only keys.
+// The seeded admin role must hold every key of the Go catalog that is not
+// org-scoped, and nothing else: org-scoped permissions come only from an
+// organization role.
 func TestRBACAdminHoldsFullCatalog(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -1081,13 +1082,69 @@ func TestRBACAdminHoldsFullCatalog(t *testing.T) {
 	catalog := map[string]bool{}
 	for _, p := range rbac.AllPermissions() {
 		catalog[string(p)] = true
-		if _, ok := admin[string(p)]; !ok {
+		_, held := admin[string(p)]
+		if rbac.IsOrgScoped(string(p)) {
+			if held {
+				t.Errorf("seeded admin role holds org-scoped %q", p)
+			}
+			continue
+		}
+		if !held {
 			t.Errorf("seeded admin role lacks catalog permission %q", p)
 		}
 	}
 	for k := range admin {
-		if !catalog[k] && !enterpriseOnlyPermissions[k] {
-			t.Errorf("seeded admin role holds %q, which is neither in the Go catalog nor a known enterprise-only key", k)
+		if !catalog[k] {
+			t.Errorf("seeded admin role holds %q, which is not in the Go catalog", k)
+		}
+	}
+}
+
+// No role, system or custom, and no API token holds an org-scoped
+// permission: those come only from an organization role. The org-scoped
+// reads the organization roles use are seeded and classified.
+func TestRBACNoTenantRoleOrTokenHoldsOrgScoped(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	for _, table := range []string{"role_permissions", "api_token_permissions"} {
+		var keys []string
+		if err := database.NewRaw("SELECT DISTINCT t.permission_key FROM "+table+" t JOIN permissions p ON p.key = t.permission_key WHERE p.scope = 'org'").
+			Scan(ctx, &keys); err != nil {
+			t.Fatalf("select %s: %v", table, err)
+		}
+		if len(keys) != 0 {
+			t.Errorf("%s holds org-scoped permissions %v", table, keys)
+		}
+	}
+
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	added := []string{"org_memberships:read", "sso_connections:read", "org_audit:read"}
+	if err := database.NewRaw("SELECT key, verb_class, scope FROM permissions WHERE key IN (?)", bun.In(added)).Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) != len(added) {
+		t.Fatalf("seeded %+v, want %v", rows, added)
+	}
+	for _, r := range rows {
+		if r.VerbClass != "read" || r.Scope != "org" {
+			t.Errorf("%s: verb_class/scope = %s/%s, want read/org", r.Key, r.VerbClass, r.Scope)
 		}
 	}
 }

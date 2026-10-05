@@ -223,8 +223,8 @@ func newOrgAuditEventsRequest(deps Deps, orgID, query string, principal auth.Pri
 
 // TestListOrgAuditEventsHandler mirrors TestListAuditEventsHandler's
 // coverage for the organization-scoped counterpart — same behaviors,
-// gated by organization membership (sameOrg) instead of tenant identity
-// (SameAdminTenant).
+// gated by the organization role's org_audit:read (RequireOrgPermission)
+// instead of tenant identity (SameAdminTenant).
 func TestListOrgAuditEventsHandler(t *testing.T) {
 	checkedAt := time.Now().Truncate(time.Second)
 	row := audit.Event{
@@ -292,8 +292,8 @@ func TestListOrgAuditEventsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/audit-events", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "tenant-admin", Role: tenancy.RoleAdmin})
-		listOrgAuditEventsHandler(Deps{AuditStore: store, OrgAccess: orgOwnerAccess("org1", testOrgOwner)})(c)
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "tenant-admin", Role: tenancy.RoleAdmin, Permissions: map[string]struct{}{string(rbac.PermissionAuditRead): {}}})
+		listOrgAuditEventsHandler(Deps{AuditStore: store})(c)
 		if w.Code != http.StatusForbidden || store.gotOrg != "" {
 			t.Fatalf("status = %d, store called for %q; want 403 and no store call", w.Code, store.gotOrg)
 		}
@@ -391,7 +391,7 @@ func newOrgActivityRequest(deps Deps, orgID, query string, principal auth.Princi
 
 // TestListOrgActivityHandler covers listOrgActivityHandler's own
 // concerns beyond what TestListOrgAuditEventsHandler already proves for
-// the shared sameOrg/parseAuditListQuery machinery: tenant-scope
+// the shared RequireOrgPermission/parseAuditListQuery machinery: tenant-scope
 // resolution (all-org-tenants vs. one tenant_id, validated against the
 // path organization) and the available_actions meta field. fakeAuditStore
 // here is the enterprise/auditexport-style fixture, extended in

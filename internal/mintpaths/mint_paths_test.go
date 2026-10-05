@@ -70,10 +70,10 @@ var mintAllowlist = map[string]string{
 	"internal/api/members.go:createTenantUserWithMembers":     "refuseEscalation on the granted role, seat limit via AddMember",
 	"internal/api/members.go:grantOrgTenantMemberWithMembers": "refuseEscalation on the granted and the current role, last-admin guard in ChangeMemberRole",
 	"internal/api/members.go:putTenantUserRoleWithMembers":    "refuseEscalation on the new and the current role, last-admin guard and token revocation in ChangeMemberRole",
-	"internal/api/tenants.go:grantOrgTenantMemberHandler":     "TODO: sameOrg(owner) only; the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants with no refuseEscalation",
+	"internal/api/tenants.go:grantOrgTenantMemberHandler":     "TODO: RequireOrgPermission(org_tenants:write, owner only) only; the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants with no refuseEscalation",
 
 	// Organization roles.
-	"internal/api/org_memberships.go:createOrgMembershipHandler": "RequireAdminPermission(org_memberships:write), owner organization role (sameOrg), auditor/viewer need the advanced RBAC entitlement, user must belong to the organization, last-owner guard in GrantOrgRole; the bootstrap token may only add the first owner (GrantFirstOwner, refused once any owner exists); audited",
+	"internal/api/org_memberships.go:createOrgMembershipHandler": "RequireOrgPermission(org_memberships:write, owner only), auditor/viewer need the advanced RBAC entitlement, user must belong to the organization, last-owner guard in GrantOrgRole; the bootstrap token may only add the first owner (GrantFirstOwner, refused once any owner exists); audited",
 
 	// Invite acceptance and GitHub sign-in.
 	"internal/api/github_onboarding.go:githubAcceptInviteHandler":  "invite must be live and match the verified GitHub login; the role was fixed when the invite was created (see Handler.joinTenant for the acceptance-time gap)",
@@ -98,7 +98,7 @@ var mintAllowlist = map[string]string{
 	"enterprise/customroles/routes.go:createRoleHandler":                     "RequireAdminPermission, licence check, escalatedKeys (no permission the caller lacks)",
 	"enterprise/customroles/routes.go:updateRoleHandler":                     "licence check, escalatedKeys on the permissions being added",
 	"enterprise/sso/handler.go:Handler.provision":                            "TODO: provisions with the connection's DefaultRole without checking it against the permissions of the admin who configured the connection; seat limit applies",
-	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, owner organization role (requireOrgOwner, fails closed), and RefuseGrantEscalation on the policy role (scoped tokens judged by their subset)",
+	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, RequireOrgPermission(workload_identity:write, owner only), and RefuseGrantEscalation on the policy role (scoped tokens judged by their subset)",
 	"enterprise/workloadidentity/routes.go:Handler.exchangeHandler":          "TODO: re-checks that the policy's role still exists, but mints with an empty creator and does not re-verify that the policy author still holds the role's permissions; a policy should carry an explicit permission and registry subset instead of a role",
 }
 

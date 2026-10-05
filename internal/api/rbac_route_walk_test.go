@@ -31,24 +31,22 @@ const (
 // no RequireAdminPermission: any authenticated principal may call them, so
 // the walk never expects a 403 from them. Keyed "METHOD /registered/path".
 var adminRoutesWithoutPermission = map[string]string{
-	"GET /api/v1/me":                                         "the caller's own identity, needed to render anything after sign-in",
-	"GET /api/v1/storage":                                    "deployment-wide, non-secret default storage description",
-	"GET /api/v1/permissions":                                "the permission catalog is non-sensitive and shown to every role",
-	"GET /api/v1/organizations":                              "lists only the caller's own memberships",
-	"GET /api/v1/me/tokens":                                  "lists only the caller's own tokens",
-	"DELETE /api/v1/me/tokens/:token_id":                     "revokes only a token the caller owns",
-	"GET /api/v1/me/sessions":                                "lists only the caller's own sessions",
-	"DELETE /api/v1/me/sessions":                             "revokes only the caller's own other sessions",
-	"DELETE /api/v1/me/sessions/:session_id":                 "revokes only a session the caller owns",
-	"POST /api/v1/me/organizations/onboarding-token":         "mints a token for creating a new organization of the caller's own",
-	"GET /api/v1/me/invites":                                 "lists invites addressed to the caller",
-	"POST /api/v1/me/invites/:invite_id/accept":              "answers an invite addressed to the caller",
-	"POST /api/v1/me/invites/:invite_id/decline":             "answers an invite addressed to the caller",
-	"GET /api/v1/me/activity":                                "the caller's own recent activity",
-	"POST /api/v1/tenants/:tenant_id/sessions":               "switches the caller's own session to a sibling tenant; the handler checks identity",
-	"GET /api/v1/organizations/:org_id/tenants/mine":         "lists only the tenants of the organization the caller belongs to",
-	"GET /api/v1/organizations/:org_id/billing/plans":        "billing stub answering not_available; no tenant data",
-	"GET /api/v1/organizations/:org_id/billing/subscription": "billing stub answering not_available; no tenant data",
+	"GET /api/v1/me":                                 "the caller's own identity, needed to render anything after sign-in",
+	"GET /api/v1/storage":                            "deployment-wide, non-secret default storage description",
+	"GET /api/v1/permissions":                        "the permission catalog is non-sensitive and shown to every role",
+	"GET /api/v1/organizations":                      "lists only the caller's own memberships",
+	"GET /api/v1/me/tokens":                          "lists only the caller's own tokens",
+	"DELETE /api/v1/me/tokens/:token_id":             "revokes only a token the caller owns",
+	"GET /api/v1/me/sessions":                        "lists only the caller's own sessions",
+	"DELETE /api/v1/me/sessions":                     "revokes only the caller's own other sessions",
+	"DELETE /api/v1/me/sessions/:session_id":         "revokes only a session the caller owns",
+	"POST /api/v1/me/organizations/onboarding-token": "mints a token for creating a new organization of the caller's own",
+	"GET /api/v1/me/invites":                         "lists invites addressed to the caller",
+	"POST /api/v1/me/invites/:invite_id/accept":      "answers an invite addressed to the caller",
+	"POST /api/v1/me/invites/:invite_id/decline":     "answers an invite addressed to the caller",
+	"GET /api/v1/me/activity":                        "the caller's own recent activity",
+	"POST /api/v1/tenants/:tenant_id/sessions":       "switches the caller's own session to a sibling tenant; the handler checks identity",
+	"GET /api/v1/organizations/:org_id/tenants/mine": "lists only the tenants of the organization the caller belongs to",
 }
 
 // ecosystemException is a route and registry kind that is expected to answer
@@ -179,6 +177,7 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 		Registries:           store,
 		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
 		Entitlement:          &fakeEntitlement{licensed: true},
+		OrgMemberships:       newFakeOrgMemberships(),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 

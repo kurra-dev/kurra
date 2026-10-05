@@ -20,8 +20,14 @@ func (r Reader) GetMembership(_ context.Context, userID, organizationID string) 
 	return orgaccess.Membership{UserID: userID, OrganizationID: organizationID, Role: role}, nil
 }
 
-// Owner returns a checker under which userID owns organizationID and
+// Owner returns a reader under which userID owns organizationID and
 // nobody holds anything else.
-func Owner(organizationID, userID string) *orgaccess.Checker {
-	return &orgaccess.Checker{Store: Reader{userID + "/" + organizationID: tenancy.OrgRoleOwner}}
+func Owner(organizationID, userID string) Reader {
+	return Role(organizationID, userID, tenancy.OrgRoleOwner)
+}
+
+// Role returns a reader under which userID holds role in organizationID
+// and nobody holds anything else.
+func Role(organizationID, userID string, role tenancy.OrgRole) Reader {
+	return Reader{userID + "/" + organizationID: role}
 }

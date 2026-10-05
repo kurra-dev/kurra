@@ -68,8 +68,13 @@ const (
 	// compliance-sensitive surface reserved for the auditor persona
 	// (plus admin/security_manager), not granted to reader/publisher
 	// just because the key happens to end in `:read`.
-	PermissionAuditRead           Permission = "audit:read"
+	PermissionAuditRead Permission = "audit:read"
+	// PermissionOrgAuditRead gates the organization's audit trail and
+	// activity feed, and their exports; audit:read covers one tenant's.
+	PermissionOrgAuditRead        Permission = "org_audit:read"
+	PermissionOrgMembershipsRead  Permission = "org_memberships:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
+	PermissionSSOConnectionsRead  Permission = "sso_connections:read"
 	PermissionSSOConnectionsWrite Permission = "sso_connections:write"
 	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
 	// PermissionLicensePolicyRead/Write gate a tenant's SPDX license

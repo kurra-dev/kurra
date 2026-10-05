@@ -62,20 +62,21 @@ const (
 )
 
 // OrgRole is an organization-scoped role, distinct from Role: no tenant
-// role implies one. Held through an organization membership (see
-// internal/orgaccess), which every org-scoped route checks.
+// role implies one. Held through an organization membership; it is the
+// only source of org-scoped permissions (see internal/orgaccess.Permissions
+// for each role's fixed bundle).
 type OrgRole string //@name OrgRole
 
 const (
-	// OrgRoleOwner can perform mutating org-scoped actions: create a
-	// tenant, change org settings, manage org memberships. Every
-	// organization has at least one.
+	// OrgRoleOwner holds every org-scoped permission. Every organization
+	// has at least one.
 	OrgRoleOwner OrgRole = "owner"
-	// OrgRoleAuditor is a read-only, cross-tenant compliance role.
+	// OrgRoleAuditor reads every org-scoped surface, including memberships,
+	// SSO, security configuration and the audit trail, and changes nothing.
 	// Assigning it needs the advanced RBAC entitlement.
 	OrgRoleAuditor OrgRole = "auditor"
-	// OrgRoleViewer reads org-scoped routes. Assigning it needs the
-	// advanced RBAC entitlement.
+	// OrgRoleViewer reads the organization's record, tenants, settings and
+	// entitlements. Assigning it needs the advanced RBAC entitlement.
 	OrgRoleViewer OrgRole = "viewer"
 )
 
@@ -265,7 +266,7 @@ type Store interface {
 	// TenantListFilter) — backs the web console's org-scoped tenant
 	// management screen. Unlike ListSwitchableTenants, this is not
 	// filtered by any caller identity: the handler calling this is
-	// expected to have already confirmed org-owner access via sameOrg.
+	// expected to have already checked the caller's org-scoped permission.
 	ListTenantsForOrg(ctx context.Context, organizationID string, filter TenantListFilter) (TenantPage, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
 	// UpdateTenant renames id. Slug is immutable post-creation, same

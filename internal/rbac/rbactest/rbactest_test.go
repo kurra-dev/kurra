@@ -9,10 +9,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
-// TestCatalog_AdminHasEveryPermission guards against this fixture's
-// "admin" bundle drifting from rbac.AllPermissions() as new permissions
-// are added — admin must always be the full set.
-func TestCatalog_AdminHasEveryPermission(t *testing.T) {
+// The admin bundle is every permission that is not org-scoped, so it keeps
+// up with new permissions and never holds an org-scoped one.
+func TestCatalog_AdminHasEveryTenantPermission(t *testing.T) {
 	store := NewStore()
 	role, err := store.GetSystemRoleByName(context.Background(), "admin")
 	if err != nil {
@@ -22,13 +21,37 @@ func TestCatalog_AdminHasEveryPermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PermissionsForRole(admin): %v", err)
 	}
-	all := rbac.AllPermissions()
-	if len(perms) != len(all) {
-		t.Fatalf("admin has %d permissions, want %d (rbac.AllPermissions())", len(perms), len(all))
-	}
-	for _, p := range all {
-		if _, ok := perms[string(p)]; !ok {
+	want := 0
+	for _, p := range rbac.AllPermissions() {
+		_, held := perms[string(p)]
+		if rbac.IsOrgScoped(string(p)) {
+			if held {
+				t.Errorf("admin holds org-scoped %q", p)
+			}
+			continue
+		}
+		want++
+		if !held {
 			t.Errorf("admin missing permission %q", p)
+		}
+	}
+	if len(perms) != want {
+		t.Fatalf("admin has %d permissions, want %d", len(perms), want)
+	}
+}
+
+// No system role holds an org-scoped permission.
+func TestCatalog_NoSystemRoleHoldsOrgScoped(t *testing.T) {
+	store := NewStore()
+	for name := range catalog {
+		perms, err := store.PermissionsForRole(context.Background(), name)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", name, err)
+		}
+		for k := range perms {
+			if rbac.IsOrgScoped(k) {
+				t.Errorf("%s holds org-scoped %q", name, k)
+			}
 		}
 	}
 }
@@ -106,21 +129,17 @@ func perEcosystem(verb string) []string {
 // so a change to a bundle has to be made here too.
 func TestCatalog_SystemRoleBundlesAreExact(t *testing.T) {
 	contentRead := []string{"registries:read", "artifacts:read", "oci_images:read", "sbom:read", "provenance:read", "tenants:read"}
-	memberOrg := []string{"entitlements:read", "organizations:read", "org_settings:read", "org_tenants:read"}
 	want := map[string][]string{
-		"reader": slices.Concat(contentRead, perEcosystem("pull"), memberOrg, []string{"tokens:self"}),
-		"publisher": slices.Concat(contentRead, perEcosystem("pull"), perEcosystem("publish"), memberOrg,
+		"reader": slices.Concat(contentRead, perEcosystem("pull"), []string{"tokens:self"}),
+		"publisher": slices.Concat(contentRead, perEcosystem("pull"), perEcosystem("publish"),
 			[]string{"tokens:self"}),
 		"auditor": slices.Concat(contentRead, []string{
 			"settings:read", "usage:read", "governance:read", "license_policy:read", "audit:read",
 			"users:read", "tokens:read", "roles:read", "credentials:read", "bucket:read",
-			"organizations:read", "org_tenants:read", "network_allowlist:read", "workload_identity:read",
 		}),
 		"security_manager": slices.Concat(contentRead, []string{
 			"settings:read", "usage:read", "governance:read", "governance:write", "sbom:retry",
 			"provenance:write", "license_policy:read", "license_policy:write", "audit:read",
-			"entitlements:read", "organizations:read", "org_settings:read", "org_tenants:read",
-			"network_allowlist:read", "workload_identity:read",
 		}),
 	}
 	store := NewStore()

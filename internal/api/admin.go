@@ -113,7 +113,10 @@ type createTenantUserRequest struct {
 // @Description	The token holds the permissions of `role`, or only the `permissions` requested
 // @Description	when given, each of which the caller must hold itself (403 permission_escalation
 // @Description	otherwise); its owner's own
-// @Description	permissions still bound it at every request. `registry_ids` limits it to
+// @Description	permissions still bound it at every request. A role never carries an org-scoped
+// @Description	permission; one listed in `permissions` must be held through the caller's
+// @Description	organization role, and is kept only while the owner's organization role grants it.
+// @Description	`registry_ids` limits it to
 // @Description	those registries (registry permissions only); empty means every registry
 // @Description	of the tenant. Lifetime works as on POST /api/v1/me/tokens.
 // @Tags			tokens
@@ -853,7 +856,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // tenant management screen.
 //
 // @Summary		List an organization's tenants
-// @Description	Requires the `org_tenants:read` permission and an organization role on `org_id`.
+// @Description	Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -862,12 +865,13 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [get]
 func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsRead) {
 			return
 		}
 
@@ -895,8 +899,8 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant
-// @Description	Requires the `owner` organization role on `org_id`. Creating an organization itself isn't
-// @Description	self-serve.
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	Creating an organization itself isn't self-serve.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -904,13 +908,13 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body	body	createTenantRequest	true	"Tenant name/slug"
 // @Success		201	{object}	tenancy.Tenant
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"quota_exceeded: organization has reached its tenant limit"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, or quota_exceeded: organization has reached its tenant limit"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}
 
@@ -986,18 +990,19 @@ func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 // getOrgSettingsHandler returns the organization's own settings.
 //
 // @Summary		Get organization settings
-// @Description	Requires the `org_settings:read` permission and an organization role on `org_id`.
+// @Description	Requires the `org_settings:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	map[string]interface{}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [get]
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgSettingsRead) {
 			return
 		}
 
@@ -1013,7 +1018,7 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // putOrgSettingsHandler sets the organization's own settings.
 //
 // @Summary		Set organization settings
-// @Description	Requires the `owner` organization role on `org_id`.
+// @Description	Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1021,12 +1026,13 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body	body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgSettingsWrite) {
 			return
 		}
 
@@ -1093,24 +1099,24 @@ type entitlementsResponse struct {
 
 // getEntitlementsHandler returns what organizationID is currently
 // licensed for — what drives the web console's locked/upsell rendering
-// on the Org RBAC, SSO, and package-detail/Governance panels (see
-// OrgAccessChecker's doc and the functional design §3.5's "licensed"
-// toggle).
+// on the Org RBAC, SSO, and package-detail/Governance panels.
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires the `entitlements:read` permission and an organization role on `org_id`. `max_members` is the effective member (seat)
-// @Description	limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
+// @Description	Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+// @Description	`max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
+// @Description	(members plus live invites).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	entitlementsResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/entitlements [get]
 func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionEntitlementsRead) {
 			return
 		}
 

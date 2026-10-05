@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -185,12 +186,11 @@ func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
 }
 
 // @Summary		List an organization's durable, organization-scoped audit trail
-// @Description	Requires the `owner` organization role on `org_id`, a compliance-sensitive
-// @Description	surface, with the same restrictive posture as the tenant-scoped equivalent's
-// @Description	audit:read requirement. Only returns events with no single tenant (organization
-// @Description	rename/delete, org settings updates), never a tenant-scoped event just because
-// @Description	that tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events
-// @Description	for those. Newest first (created_at DESC).
+// @Description	Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+// @Description	organization roles; a tenant's `audit:read` does not grant it. Only returns events
+// @Description	with no single tenant (organization rename/delete, org settings updates), never a
+// @Description	tenant-scoped event just because that tenant belongs to this organization; see
+// @Description	GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
 // @Tags			audit
 // @Produce		json
 // @Security		BearerAuth
@@ -202,13 +202,13 @@ func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, or insufficient organization role"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, or insufficient permission"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/audit-events [get]
 func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgAuditRead) {
 			return
 		}
 		if deps.AuditStore == nil {
@@ -321,8 +321,8 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 }
 
 // @Summary		List an organization's aggregate activity feed
-// @Description	Requires the `owner` organization role on `org_id` (same requirement as
-// @Description	GET .../audit-events). Returns every tenant-scoped event across every live
+// @Description	Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+// @Description	organization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live
 // @Description	tenant of the organization, plus the organization's own organization-scoped
 // @Description	events: the "everything relevant to this organization" view that
 // @Description	GET .../audit-events deliberately doesn't provide. Optionally narrowed to
@@ -345,13 +345,13 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=orgActivityMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, a malformed from/to, or an unknown `tenant_id`"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, insufficient permission, or `tenant_id` belongs to another organization"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/activity [get]
 func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgAuditRead) {
 			return
 		}
 		if deps.AuditStore == nil {

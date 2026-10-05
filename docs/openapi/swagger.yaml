@@ -1852,7 +1852,8 @@ definitions:
       scope:
         description: |-
           Scope is what the permission acts on: one registry, the tenant, or the
-          organization. An org permission is never valid in a custom role.
+          organization. An org permission comes only from an organization role,
+          never from a tenant role.
         enum:
         - registry
         - tenant
@@ -2370,8 +2371,8 @@ definitions:
         description: AuthModeStatic
         type: string
       allow_private_endpoint:
-        description: AuthModeStatic; org owner only — permit endpoint to resolve to
-          a private (RFC1918) address
+        description: AuthModeStatic; needs network_allowlist:write (an org owner)
+          — permit endpoint to resolve to a private (RFC1918) address
         type: boolean
       auth_mode:
         $ref: '#/definitions/BucketAuthMode'
@@ -3528,7 +3529,9 @@ paths:
         Requires the `tokens:self` permission. Always attributed
         to the caller. The token holds only the `permissions` requested, each of
         which the caller must hold itself (403 permission_escalation otherwise),
-        and its owner's own permissions still bound it at every request. With
+        and its owner's own permissions still bound it at every request. An org-scoped
+        permission is held only through the caller's organization role, and the token
+        keeps it only while its owner's organization role grants it. With
         `registry_ids` it reaches only those registries and may hold only
         registry permissions; without, every registry of the tenant. A token
         authenticated by a bearer token (not a session) needs tokens:write to
@@ -3650,8 +3653,9 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}:
     delete:
-      description: Requires the `owner` organization role on `org_id`. Soft-deletes
-        `org_id` and every tenant under it.
+      description: |-
+        Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
+        Soft-deletes `org_id` and every tenant under it.
       parameters:
       - description: Organization ID
         in: path
@@ -3663,6 +3667,10 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3677,8 +3685,8 @@ paths:
       tags:
       - organizations
     get:
-      description: Requires the `organizations:read` permission and an organization
-        role on `org_id`.
+      description: Requires the `organizations:read` permission on `org_id`, held
+        by the owner, auditor and viewer organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -3692,6 +3700,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Organization'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3706,7 +3718,8 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `organizations:write` permission on `org_id`, held
+        by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -3730,6 +3743,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3750,8 +3767,8 @@ paths:
   /api/v1/organizations/{org_id}/activity:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id` (same requirement as
-        GET .../audit-events). Returns every tenant-scoped event across every live
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+        organization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live
         tenant of the organization, plus the organization's own organization-scoped
         events: the "everything relevant to this organization" view that
         GET .../audit-events deliberately doesn't provide. Optionally narrowed to
@@ -3824,8 +3841,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, or `tenant_id` belongs to another organization'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            or `tenant_id` belongs to another organization'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -3840,8 +3857,8 @@ paths:
   /api/v1/organizations/{org_id}/activity/export:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id` and a license that includes audit trail
-        export for the organization, the same gate as /audit-events/export.
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization
+        roles, and a license that includes audit trail export for the organization, the same gate as /audit-events/export.
         Every tenant-scoped event across every live tenant of the organization,
         plus organization-level events, optionally narrowed to one tenant
         (`tenant_id`, which excludes organization-level rows) or one identity
@@ -3901,8 +3918,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, `tenant_id` belongs to another organization, or not licensed'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            `tenant_id` belongs to another organization, or not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -3914,12 +3931,11 @@ paths:
   /api/v1/organizations/{org_id}/audit-events:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id`, a compliance-sensitive
-        surface, with the same restrictive posture as the tenant-scoped equivalent's
-        audit:read requirement. Only returns events with no single tenant (organization
-        rename/delete, org settings updates), never a tenant-scoped event just because
-        that tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events
-        for those. Newest first (created_at DESC).
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+        organization roles; a tenant's `audit:read` does not grant it. Only returns events
+        with no single tenant (organization rename/delete, org settings updates), never a
+        tenant-scoped event just because that tenant belongs to this organization; see
+        GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
       parameters:
       - description: Organization ID
         in: path
@@ -3965,8 +3981,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -3981,8 +3996,8 @@ paths:
   /api/v1/organizations/{org_id}/audit-events/export:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id` (same posture as the paginated list endpoint)
-        and a license that includes audit trail export for the organization. Only
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization
+        roles (same as the paginated list endpoint), and a license that includes audit trail export for the organization. Only
         organization-level events with no single tenant; see
         GET .../tenants/{tenant_id}/audit-events/export for tenant-scoped events. As with
         the tenant export, the downloaded file is not the authoritative record. This
@@ -4021,8 +4036,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, or not licensed'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            or not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -4034,9 +4049,8 @@ paths:
   /api/v1/organizations/{org_id}/billing/checkout:
     post:
       description: |-
-        Requires the `owner` organization role on `org_id` and the
-        `billing:write` permission. Returns a Stripe-hosted checkout URL to redirect the
-        browser to.
+        Requires the `billing:write` permission on `org_id`, held by the owner organization role.
+        Returns a Stripe-hosted checkout URL to redirect the browser to.
       parameters:
       - description: Organization ID
         in: path
@@ -4080,8 +4094,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/billing/plans:
     get:
-      description: Requires the `owner` organization role on `org_id` and the `billing:read`
-        permission.
+      description: Requires the `billing:read` permission on `org_id`, held by the
+        owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4113,9 +4127,8 @@ paths:
   /api/v1/organizations/{org_id}/billing/subscription:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id` and the `billing:read`
-        permission. An organization with no subscription at all reports `plan_id` "": its
-        free tier.
+        Requires the `billing:read` permission on `org_id`, held by the owner organization role.
+        An organization with no subscription at all reports `plan_id` "": its free tier.
       parameters:
       - description: Organization ID
         in: path
@@ -4146,8 +4159,9 @@ paths:
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: |-
-        Requires the `entitlements:read` permission and an organization role on `org_id`. `max_members` is the effective member (seat)
-        limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
+        Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        `max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
+        (members plus live invites).
       parameters:
       - description: Organization ID
         in: path
@@ -4161,6 +4175,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Entitlements'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4173,8 +4191,8 @@ paths:
   /api/v1/organizations/{org_id}/members:
     get:
       description: |-
-        Requires the `org_tenants:read` permission and an organization role on `org_id`. One entry per distinct email across every
-        tenant in the organization, each carrying the tenants/roles they already hold.
+        Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        One entry per distinct email across every tenant in the organization, each carrying the tenants/roles they already hold.
       parameters:
       - description: Organization ID
         in: path
@@ -4193,6 +4211,10 @@ paths:
                   $ref: '#/definitions/OrgMember'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4204,8 +4226,8 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/memberships:
     get:
-      description: Requires the `owner` organization role on `org_id` and the `org_memberships:write`
-        permission.
+      description: Requires the `org_memberships:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4239,7 +4261,7 @@ paths:
       - memberships
     post:
       description: |-
-        Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+        Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
         The `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization
         has no owner, the bootstrap admin token may add its first owner.
       parameters:
@@ -4294,7 +4316,7 @@ paths:
   /api/v1/organizations/{org_id}/memberships/{user_id}:
     delete:
       description: |-
-        Requires the `owner` organization role on `org_id` and the `org_memberships:write` permission.
+        Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
         The last owner cannot be removed.
       parameters:
       - description: Organization ID
@@ -4335,7 +4357,8 @@ paths:
       - memberships
   /api/v1/organizations/{org_id}/network-allowlist:
     get:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `network_allowlist:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4355,8 +4378,7 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4371,7 +4393,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`.
+        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.
         prefix is a CIDR (e.g. "10.20.0.0/16") or a
         hostname pattern (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR
         must be entirely within a private/loopback/link-local range and can never include
@@ -4400,8 +4422,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -4425,7 +4446,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `network_allowlist:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4443,8 +4465,7 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -4464,7 +4485,7 @@ paths:
   /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable:
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV
+        Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV
         sync. Stops the hourly background sync from doing further work for this
         ecosystem; vulnerability data already imported is left in place, not purged.
       parameters:
@@ -4500,7 +4521,7 @@ paths:
   /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable:
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`, and a license that includes proactive OSV
+        Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV
         sync. ecosystem is OSV's own directory name (e.g. "npm", "PyPI"), not kurra's
         ecosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it
         does not re-trigger the initial sync. Triggers a one-time full-archive import;
@@ -4543,8 +4564,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
-      description: Requires the `org_settings:read` permission and an organization
-        role on `org_id`.
+      description: Requires the `org_settings:read` permission on `org_id`, held by
+        the owner, auditor and viewer organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4559,6 +4580,10 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4569,7 +4594,8 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `org_settings:write` permission on `org_id`, held
+        by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4591,6 +4617,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4602,8 +4632,9 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/sso-connections:
     get:
-      description: Requires the `owner` organization role on `org_id`. Secrets are
-        never included.
+      description: |-
+        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles.
+        Secrets are never included.
       parameters:
       - description: Organization ID
         in: path
@@ -4622,6 +4653,10 @@ paths:
                   $ref: '#/definitions/SsoConnection'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4634,8 +4669,8 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`. The client secret is write-only: never
-        echoed back, here or by GET; the response is metadata only.
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.
+        The client secret is write-only: never echoed back, here or by GET; the response is metadata only.
       parameters:
       - description: Organization ID
         in: path
@@ -4659,6 +4694,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad protocol or default_role'
           schema:
@@ -4675,7 +4714,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
     delete:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `sso_connections:write` permission on `org_id`, held
+        by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4692,6 +4732,10 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4704,8 +4748,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/tenants:
     get:
-      description: Requires the `org_tenants:read` permission and an organization
-        role on `org_id`.
+      description: Requires the `org_tenants:read` permission on `org_id`, held by
+        the owner, auditor and viewer organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4738,6 +4782,10 @@ paths:
           description: 'bad_request: invalid cursor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4749,8 +4797,8 @@ paths:
       - tenants
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`. Creating an organization itself isn't
-        self-serve.
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        Creating an organization itself isn't self-serve.
       parameters:
       - description: Organization ID
         in: path
@@ -4775,7 +4823,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'quota_exceeded: organization has reached its tenant limit'
+          description: 'forbidden, or quota_exceeded: organization has reached its
+            tenant limit'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4789,7 +4838,8 @@ paths:
       - tenants
   /api/v1/organizations/{org_id}/tenants/{tenant_id}:
     delete:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `org_tenants:write` permission on `org_id`, held by
+        the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4806,6 +4856,10 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
@@ -4821,7 +4875,8 @@ paths:
       tags:
       - tenants
     put:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `org_tenants:write` permission on `org_id`, held by
+        the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4850,6 +4905,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
@@ -4871,9 +4930,9 @@ paths:
   /api/v1/organizations/{org_id}/tenants/{tenant_id}/members:
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`. Creates an account for email within the
-        organization if one doesn't already exist, then grants them role access to
-        `tenant_id`, or updates their existing access, if they already have some.
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        Creates an account for email within the organization if one doesn't already exist, then grants
+        them role access to `tenant_id`, or updates their existing access, if they already have some.
       parameters:
       - description: Organization ID
         in: path
@@ -4900,6 +4959,10 @@ paths:
             $ref: '#/definitions/TenantMembership'
         "400":
           description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -5018,7 +5081,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies:
     get:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `workload_identity:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -5038,7 +5102,8 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5053,10 +5118,10 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `owner` organization role on `org_id`. tenant_id must belong to this organization.
-        The caller must hold every permission of the policy's role (a scoped token is judged
-        by its own subset), and may only target its own tenant unless an org-owner check is
-        wired and passes. A policy would otherwise mint authority its author lacks.
+        Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.
+        tenant_id must belong to this organization. The caller must hold every permission of the
+        policy's role (a scoped token is judged by its own subset); a policy would otherwise mint
+        authority its author lacks.
         repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
         crosses a "/"); environment is exact-match only. A policy that would tie an existing
         one's specificity score while still able to match overlapping claims is rejected.
@@ -5085,8 +5150,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, unlicensed or another tenant;
-            permission_escalation: the role holds permissions the caller does not'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed; permission_escalation: the role holds permissions the caller
+            does not'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -5106,7 +5172,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
     delete:
-      description: Requires the `owner` organization role on `org_id`.
+      description: Requires the `workload_identity:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -5124,7 +5191,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -5149,7 +5217,8 @@ paths:
         Available to any authenticated principal, any role, any license tier.
         Each entry carries its verb_class (pull, publish, delete, read, write, action,
         admin) and scope (registry: acts on one registry; tenant: within the tenant;
-        org: across the organization, never valid in a custom role). registry_scoped
+        org: across the organization, granted only by an organization role (owner,
+        auditor, viewer), never by a tenant role, system or custom). registry_scoped
         is scope == registry: only those permissions may be held by a token limited
         to chosen registries.
       produces:
@@ -6085,6 +6154,8 @@ paths:
         e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
         to allow tenant-managed buckets, and auth_mode "assume_role" requires this
         deployment to have an AWS role it can assume on the tenant's behalf.
+        `allow_private_endpoint` also needs the private-network allowlist feature and the
+        `network_allowlist:write` permission, held by the owner organization role.
       parameters:
       - description: Tenant ID
         in: path
@@ -13579,7 +13650,10 @@ paths:
         The token holds the permissions of `role`, or only the `permissions` requested
         when given, each of which the caller must hold itself (403 permission_escalation
         otherwise); its owner's own
-        permissions still bound it at every request. `registry_ids` limits it to
+        permissions still bound it at every request. A role never carries an org-scoped
+        permission; one listed in `permissions` must be held through the caller's
+        organization role, and is kept only while the owner's organization role grants it.
+        `registry_ids` limits it to
         those registries (registry permissions only); empty means every registry
         of the tenant. Lifetime works as on POST /api/v1/me/tokens.
       parameters:

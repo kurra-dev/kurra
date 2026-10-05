@@ -307,14 +307,6 @@ type HelmHosted interface {
 	HandleDelete(c *gin.Context, name, version string)
 }
 
-// OrgAccessChecker decides whether a principal holds an organization role
-// of at least min — see RequireOrgRole. Implementations resolve the role
-// from the principal's org membership (internal/orgaccess.Checker), never
-// from its tenant role.
-type OrgAccessChecker interface {
-	CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error)
-}
-
 // UpstreamAccessChecker optionally restricts which principal/source IP
 // combinations may reach a mirror registry, beyond ordinary
 // tenant-role gating — see Deps.UpstreamAccess's doc. nil (the OSS
@@ -744,13 +736,9 @@ type Deps struct {
 	// capability.
 	Entitlement entitlement.Checker
 
-	// OrgAccess gates every org-scoped route on the caller's organization
-	// membership — see RequireOrgRole. nil refuses every org-scoped
-	// request; cmd/kurra always wires one.
-	OrgAccess OrgAccessChecker
-
 	// OrgMemberships backs the organization membership routes. nil leaves
-	// them unregistered.
+	// them unregistered. Org-scoped permissions are resolved from the
+	// memberships by PermissionResolver (WithOrgMemberships), not here.
 	OrgMemberships orgaccess.Store
 
 	// Profile optionally resolves a signed-in principal's display
@@ -1223,16 +1211,13 @@ func NewRouter(deps Deps) http.Handler {
 	// Organization-scoped audit trail (org rename/delete, org settings
 	// updates — events with no single tenant) — the counterpart to
 	// tenants.GET("/audit-events") above for what that route can never
-	// surface. Same audit:read permission tier gates entry, sameOrg's own
-	// OrgRoleOwner check inside the handler is the actual org-membership
-	// gate, same two-layer posture as every other orgs.* route here.
-	orgs.GET("/audit-events", RequireAdminPermission(rbac.PermissionAuditRead), listOrgAuditEventsHandler(deps))
+	// surface.
+	orgs.GET("/audit-events", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgAuditEventsHandler(deps))
 	// The org-wide Activity feed: every tenant-scoped event across every
 	// live tenant of the org, plus the org-level events above — see
 	// listOrgActivityHandler's own doc for why this needs a separate
-	// path from /audit-events rather than overloading it. Same two-layer
-	// gate as every other orgs.* route here.
-	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionAuditRead), listOrgActivityHandler(deps))
+	// path from /audit-events rather than overloading it.
+	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
 	// CSV/NDJSON evidence download (both /audit-events/export and
 	// /activity/export) is an enterprise-only capability — see
 	// enterprise/auditexport, registered via ExtendRoutes below.
@@ -1242,10 +1227,13 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
 	orgs.DELETE("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), deleteOrganizationHandler(deps))
 	if deps.OrgMemberships != nil {
-		memberships := orgs.Group("/memberships", RequireAdminPermission(rbac.PermissionOrgMembershipsWrite))
-		memberships.GET("", listOrgMembershipsHandler(deps))
+		memberships := orgs.Group("/memberships")
+		memberships.GET("", RequireAdminPermission(rbac.PermissionOrgMembershipsRead), listOrgMembershipsHandler(deps))
+		// No route-level permission: the bootstrap token, which holds no
+		// org-scoped permission, may add an organization's first owner.
+		// The handler requires org_memberships:write of everyone else.
 		memberships.POST("", createOrgMembershipHandler(deps))
-		memberships.DELETE("/:user_id", removeOrgMembershipHandler(deps))
+		memberships.DELETE("/:user_id", RequireAdminPermission(rbac.PermissionOrgMembershipsWrite), removeOrgMembershipHandler(deps))
 	}
 
 	if deps.ExtendRoutes != nil {

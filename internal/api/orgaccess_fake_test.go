@@ -28,38 +28,39 @@ func newFakeOrgMemberships() *fakeOrgMemberships {
 	return &fakeOrgMemberships{m: map[string]tenancy.OrgRole{}}
 }
 
-// orgOwnerAccess returns a checker under which userID owns orgID.
-func orgOwnerAccess(orgID, userID string) OrgAccessChecker {
-	return orgRoleAccess(orgID, userID, tenancy.OrgRoleOwner)
+// withOrgRolePermissions returns p also holding role's org-scoped
+// permissions, as permission resolution grants them to a member of p's
+// organization.
+func withOrgRolePermissions(p auth.Principal, role tenancy.OrgRole) auth.Principal {
+	perms := make(map[string]struct{}, len(p.Permissions))
+	for k := range p.Permissions {
+		perms[k] = struct{}{}
+	}
+	for _, k := range orgaccess.Permissions(role) {
+		perms[string(k)] = struct{}{}
+	}
+	p.Permissions = perms
+	return p
 }
 
-// asOrgOwner makes principal the owner of its own organization under deps.
+// asOrgOwner makes principal the owner of its own organization.
 func asOrgOwner(deps Deps, principal auth.Principal) (Deps, auth.Principal) {
 	principal.UserID = testOrgOwner
-	deps.OrgAccess = orgOwnerAccess(principal.OrganizationID, testOrgOwner)
-	return deps, principal
+	return deps, withOrgRolePermissions(principal, tenancy.OrgRoleOwner)
 }
 
 // signInAsOrgOwner makes the principal already on c the owner of its own
-// organization, returning deps with the matching checker.
+// organization.
 func signInAsOrgOwner(c *gin.Context, deps Deps) Deps {
 	deps, p := asOrgOwner(deps, PrincipalFrom(c))
 	c.Set(principalContextKey, p)
 	return deps
 }
 
-// withOrgRole returns deps with a checker under which userID holds role in
-// orgID.
-func withOrgRole(deps Deps, orgID, userID string, role tenancy.OrgRole) Deps {
-	deps.OrgAccess = orgRoleAccess(orgID, userID, role)
-	return deps
-}
-
-// orgRoleAccess returns a checker under which userID holds role in orgID.
-func orgRoleAccess(orgID, userID string, role tenancy.OrgRole) OrgAccessChecker {
-	f := newFakeOrgMemberships()
-	f.m[userID+"/"+orgID] = role
-	return &orgaccess.Checker{Store: f}
+// signInWithOrgRole makes the principal already on c hold role in its own
+// organization.
+func signInWithOrgRole(c *gin.Context, role tenancy.OrgRole) {
+	c.Set(principalContextKey, withOrgRolePermissions(PrincipalFrom(c), role))
 }
 
 func (f *fakeOrgMemberships) owners(orgID string) int {

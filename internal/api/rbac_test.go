@@ -64,68 +64,45 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	}
 }
 
-// fakeOrgAccessChecker is a minimal OrgAccessChecker for exercising
-// sameOrg without a membership store.
-type fakeOrgAccessChecker struct {
-	allow bool
-	err   error
-	// gotMin records the min passed on the most recent call, so tests can
-	// assert sameOrg forwards it unchanged.
-	gotMin tenancy.OrgRole
-}
-
-func (f *fakeOrgAccessChecker) CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error) {
-	f.gotMin = min
-	return f.allow, f.err
-}
-
-func TestSameOrg_NilOrgAccessFailsClosed(t *testing.T) {
-	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1", UserID: "u1", Role: tenancy.RoleAdmin})
-	if sameOrg(c, Deps{}, "org1", tenancy.OrgRoleViewer) {
-		t.Fatal("expected sameOrg to refuse with a nil OrgAccess, even for a matching org")
+func TestRequireOrgPermission(t *testing.T) {
+	owner := withOrgRolePermissions(auth.Principal{OrganizationID: "org1", UserID: "u1"}, tenancy.OrgRoleOwner)
+	tenantAdmin := principalOf(t, tenancy.RoleAdmin)
+	tenantAdmin.OrganizationID, tenantAdmin.UserID = "org1", "u2"
+	cases := []struct {
+		name      string
+		principal auth.Principal
+		orgID     string
+		want      bool
+	}{
+		{"owner of the path organization", owner, "org1", true},
+		{"owner of another organization", owner, "org2", false},
+		{"empty path organization", owner, "", false},
+		{"tenant admin without an organization role", tenantAdmin, "org1", false},
+		{"unresolved permissions", auth.Principal{OrganizationID: "org1", UserID: "u1"}, "org1", false},
 	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
-	}
-
-	c2, rec2 := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c2, Deps{}, "org2", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail on org mismatch")
-	}
-	if rec2.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rec2.Code)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, rec := newRBACTestContext(tc.principal)
+			if got := RequireOrgPermission(c, tc.orgID, rbac.PermissionOrgSettingsWrite); got != tc.want {
+				t.Fatalf("RequireOrgPermission = %v, want %v", got, tc.want)
+			}
+			if !tc.want && rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403", rec.Code)
+			}
+		})
 	}
 }
 
-func TestSameOrg_OrgAccessCheckerConsulted(t *testing.T) {
-	checker := &fakeOrgAccessChecker{allow: true}
-	c, _ := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if !sameOrg(c, Deps{OrgAccess: checker}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to pass when checker allows")
+// principalOf resolves a principal holding the system tenant role through
+// the rbactest fixture.
+func principalOf(t *testing.T, role tenancy.Role) auth.Principal {
+	t.Helper()
+	p := auth.Principal{Role: role, RoleID: string(role)}
+	resolvePrincipalPermissions(context.Background(), NewPermissionResolver(rbactest.NewStore(), nil), &p)
+	if p.Permissions == nil {
+		t.Fatalf("resolve %s: no permissions", role)
 	}
-	if checker.gotMin != tenancy.OrgRoleOwner {
-		t.Fatalf("checker.gotMin = %q, want %q", checker.gotMin, tenancy.OrgRoleOwner)
-	}
-
-	checker2 := &fakeOrgAccessChecker{allow: false}
-	c2, rec2 := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c2, Deps{OrgAccess: checker2}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail when checker denies")
-	}
-	if rec2.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rec2.Code)
-	}
-}
-
-func TestSameOrg_OrgAccessCheckerError(t *testing.T) {
-	checker := &fakeOrgAccessChecker{err: context.DeadlineExceeded}
-	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c, Deps{OrgAccess: checker}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail when checker errors")
-	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
-	}
+	return p
 }
 
 // fakeUpstreamAccessChecker is a minimal UpstreamAccessChecker for

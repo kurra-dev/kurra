@@ -34,28 +34,22 @@ import (
 
 // catalog mirrors the five seeded system-role bundles. Built from
 // rbac.Permission constants, not raw strings, so a rename of a constant
-// here is a compile error, not a silent drift from the real catalog.
+// here is a compile error, not a silent drift from the real catalog. No
+// tenant role holds an org-scoped permission: those come only from an
+// organization role.
 var catalog = map[string][]rbac.Permission{
-	// admin: every permission.
-	"admin": rbac.AllPermissions(),
+	// admin: every permission that is not org-scoped.
+	"admin": slices.DeleteFunc(rbac.AllPermissions(), func(p rbac.Permission) bool { return rbac.IsOrgScoped(string(p)) }),
 
 	// reader: pulls from every registry and sees what the tenant holds,
 	// but not its configuration, people or tokens.
 	"reader": slices.Concat(contentRead, rbac.PullPermissions(), []rbac.Permission{
 		rbac.PermissionTokensSelf,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
 	}),
 
 	// publisher: reader plus publishing to every ecosystem; never delete.
 	"publisher": slices.Concat(contentRead, rbac.PullPermissions(), rbac.PublishPermissions(), []rbac.Permission{
 		rbac.PermissionTokensSelf,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
 	}),
 
 	// auditor: reads every compliance-relevant surface, including the
@@ -67,10 +61,6 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionRolesRead,
 		rbac.PermissionCredentialsRead,
 		rbac.PermissionBucketRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionNetworkAllowlistRead,
-		rbac.PermissionWorkloadIdentityRead,
 	}),
 
 	// security_manager: owns governance, SBOM, provenance and license
@@ -80,12 +70,6 @@ var catalog = map[string][]rbac.Permission{
 		rbac.PermissionSBOMRetry,
 		rbac.PermissionProvenanceWrite,
 		rbac.PermissionLicensePolicyWrite,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
-		rbac.PermissionNetworkAllowlistRead,
-		rbac.PermissionWorkloadIdentityRead,
 	}),
 }
 

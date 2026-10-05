@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -72,19 +73,20 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 // getOrgSettingsHandler, which only ever serialized .Settings.
 //
 // @Summary		Get an organization
-// @Description	Requires the `organizations:read` permission and an organization role on `org_id`.
+// @Description	Requires the `organizations:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	org.Organization
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id} [get]
 func getOrganizationHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrganizationsRead) {
 			return
 		}
 
@@ -108,7 +110,7 @@ type updateOrganizationRequest struct {
 // updateOrganizationHandler renames org_id.
 //
 // @Summary		Rename an organization
-// @Description	Requires the `owner` organization role on `org_id`.
+// @Description	Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -116,6 +118,7 @@ type updateOrganizationRequest struct {
 // @Param			body	body	updateOrganizationRequest	true	"New name"
 // @Success		200	{object}	org.Organization
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -123,7 +126,7 @@ type updateOrganizationRequest struct {
 func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrganizationsWrite) {
 			return
 		}
 
@@ -171,19 +174,21 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 // deleted_at-filtered tenant joins.
 //
 // @Summary		Delete an organization
-// @Description	Requires the `owner` organization role on `org_id`. Soft-deletes `org_id` and every tenant under it.
+// @Description	Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
+// @Description	Soft-deletes `org_id` and every tenant under it.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		204	"no body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id} [delete]
 func deleteOrganizationHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrganizationsWrite) {
 			return
 		}
 

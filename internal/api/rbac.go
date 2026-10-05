@@ -1,14 +1,13 @@
 package api
 
 import (
-	"errors"
 	"log/slog"
 	"net"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // SameAdminTenant reports whether the principal belongs to tenantID, writing a
@@ -22,35 +21,20 @@ func SameAdminTenant(c *gin.Context, tenantID string) bool {
 	return true
 }
 
-var errNoOrgAccessChecker = errors.New("api: no organization access checker configured")
-
-// sameOrg is RequireOrgRole with deps.OrgAccess.
-func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRole) bool {
-	return RequireOrgRole(c, deps.OrgAccess, organizationID, min)
-}
-
-// RequireOrgRole reports whether the principal holds an organization
-// membership in organizationID of at least min, writing an error and
-// returning false if not. A tenant role never suffices, and a nil checker
-// refuses everything. Every org-scoped admin route goes through this,
-// including the enterprise ones outside this package.
-func RequireOrgRole(c *gin.Context, checker OrgAccessChecker, organizationID string, min tenancy.OrgRole) bool {
+// RequireOrgPermission reports whether the principal belongs to
+// organizationID and holds perm, writing a 403 and returning false if not.
+// Org-scoped permissions come only from the principal's role in its own
+// organization, so a tenant role never suffices. Every org-scoped admin
+// handler calls this, including the enterprise ones outside this package,
+// on top of its route's RequireAdminPermission.
+func RequireOrgPermission(c *gin.Context, organizationID string, perm rbac.Permission) bool {
 	principal := PrincipalFrom(c)
-	if principal.OrganizationID != organizationID {
+	if organizationID == "" || principal.OrganizationID != organizationID {
 		WriteError(c, http.StatusForbidden, CodeForbidden, "organization mismatch")
 		return false
 	}
-	if checker == nil {
-		WriteInternalError(c, errNoOrgAccessChecker, "organization access check")
-		return false
-	}
-	ok, err := checker.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
-	if err != nil {
-		WriteInternalError(c, err, "organization access check")
-		return false
-	}
-	if !ok {
-		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient organization role")
+	if !HasPermission(principal, perm) {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 		return false
 	}
 	return true

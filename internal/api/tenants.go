@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -115,7 +116,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // to a different org_id 404s, never 403.
 //
 // @Summary		Rename a tenant within an organization
-// @Description	Requires the `owner` organization role on `org_id`.
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -124,6 +125,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	updateTenantRequest	true	"New name"
 // @Success		200	{object}	tenancy.Tenant
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -131,7 +133,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}
 
@@ -186,23 +188,24 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 // role) pairs they already hold — backs the web console's "add an
 // existing org member to this tenant" picker on the tenant-creation
 // flow (see tenancy.Store.ListOrgMembers's doc for why this can't just
-// be the tenant-scoped Users list). Read-only: OrgRoleViewer is enough,
-// same tier as listOrgTenantsHandler.
+// be the tenant-scoped Users list). Read-only: org_tenants:read, same as
+// listOrgTenantsHandler.
 //
 // @Summary		List an organization's members
-// @Description	Requires the `org_tenants:read` permission and an organization role on `org_id`. One entry per distinct email across every
-// @Description	tenant in the organization, each carrying the tenants/roles they already hold.
+// @Description	Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+// @Description	One entry per distinct email across every tenant in the organization, each carrying the tenants/roles they already hold.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	object{data=[]tenancy.OrgMember}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/members [get]
 func listOrgMembersHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsRead) {
 			return
 		}
 
@@ -229,7 +232,7 @@ type grantOrgTenantMemberRequest struct {
 // which nobody can satisfy for a brand-new tenant right after creating
 // it (see createOrgTenantHandler's doc — "every new tenant starts
 // empty," no admin token scoped to it exists yet). This is the
-// org-level escape hatch, gated the same sameOrg way as
+// org-level escape hatch, gated on org_tenants:write like
 // create/update/deleteOrgTenantHandler.
 //
 // Upserts rather than requiring email be brand new to tenant_id — a
@@ -238,9 +241,9 @@ type grantOrgTenantMemberRequest struct {
 // itself already takes.
 //
 // @Summary		Grant an org member access to a tenant
-// @Description	Requires the `owner` organization role on `org_id`. Creates an account for email within the
-// @Description	organization if one doesn't already exist, then grants them role access to
-// @Description	`tenant_id`, or updates their existing access, if they already have some.
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	Creates an account for email within the organization if one doesn't already exist, then grants
+// @Description	them role access to `tenant_id`, or updates their existing access, if they already have some.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -249,6 +252,7 @@ type grantOrgTenantMemberRequest struct {
 // @Param			body		body	grantOrgTenantMemberRequest	true	"Email + role"
 // @Success		200	{object}	tenancy.Membership
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -256,7 +260,7 @@ type grantOrgTenantMemberRequest struct {
 func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}
 
@@ -342,20 +346,21 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 // internal/session/postgres's deleted_at-filtered tenant joins.
 //
 // @Summary		Delete a tenant
-// @Description	Requires the `owner` organization role on `org_id`.
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id		path	string	true	"Organization ID"
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Success		204	"no body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [delete]
 func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}
 

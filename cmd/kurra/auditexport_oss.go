@@ -17,6 +17,6 @@ import (
 // enterprise-tagged twin of this file; the OSS paginated JSON read paths
 // (GET .../audit-events, GET .../activity) are unaffected and stay
 // available regardless.
-func newAuditExportExtension(auditStore audit.Store, auditLogger *audit.Logger, entitlementChecker entitlement.Checker, orgAccess api.OrgAccessChecker, tenancyStore tenancy.Store, orgStore org.Store, profileResolver api.ProfileResolver) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+func newAuditExportExtension(auditStore audit.Store, auditLogger *audit.Logger, entitlementChecker entitlement.Checker, tenancyStore tenancy.Store, orgStore org.Store, profileResolver api.ProfileResolver) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	return nil
 }
