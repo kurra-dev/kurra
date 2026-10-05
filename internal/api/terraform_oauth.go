@@ -61,6 +61,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -78,6 +79,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -318,6 +320,7 @@ func terraformLoginScope(registryIDs []string) auth.TokenScope {
 // @Success		200	{object}	object	"{redirect_uri}"
 // @Failure		400	{object}	ErrorEnvelope	"invalid request"
 // @Failure		401	{object}	ErrorEnvelope	"no session or bearer token"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token without tokens:write, or a principal with no user; permission_escalation: terraform:pull not held"
 // @Router			/oauth/terraform/authorize [post]
 func terraformAuthorizeHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) { terraformAuthorize(c, deps) }
@@ -346,6 +349,17 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 	// caller — this is what web/src/routes/terraform-authorize.tsx
 	// sends) or, harmlessly, a bearer token.
 	principal := c.MustGet(principalContextKey).(auth.Principal)
+
+	// Approving a login mints a token, so it follows the rules of POST
+	// /me/tokens: only a user, and a bearer caller only with tokens:write.
+	if principal.UserID == "" {
+		recordTokenCreateRefused(c, "unattributed_principal", "")
+		refuseUnattributedTokens(c, principal)
+		return
+	}
+	if refuseTokenMinting(c) {
+		return
+	}
 
 	// The token this login mints holds terraform:pull and nothing else, so
 	// the approver must hold it themselves.
@@ -474,18 +488,66 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// Authorization never signs a code for an unattributed principal.
+		if code.UserID == "" {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
+			return
+		}
+
+		ctx := c.Request.Context()
 		scope := terraformLoginScope(code.RegistryIDs)
-		issued, err := issueUserTokenWithLifetime(c.Request.Context(), deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID, code.Lifetime, &scope)
+		issued, err := issueUserTokenWithLifetime(ctx, deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID, cappedTerraformLifetime(ctx, deps, code), &scope)
 		if err != nil {
-			slog.ErrorContext(c.Request.Context(), "terraform oauth: mint token failed", "err", err)
+			slog.ErrorContext(ctx, "terraform oauth: mint token failed", "err", err)
 			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "failed to issue token")
 			return
 		}
+		recordTerraformLoginMint(c, deps, code, scope, issued)
 
 		c.JSON(http.StatusOK, gin.H{
 			"access_token": issued.Plaintext,
 			"token_type":   "bearer",
 		})
+	}
+}
+
+// cappedTerraformLifetime is the lifetime the approver asked for, lowered to
+// the tenant's current ceiling if it was tightened since approval. A token that
+// never expires becomes one that lives for the ceiling.
+func cappedTerraformLifetime(ctx context.Context, deps Deps, code terraformOAuthCode) tokenLifetime {
+	_, err := resolveTokenLifetime(ctx, deps, code.TenantID, code.Lifetime)
+	var above errTokenLifetimeAboveCeiling
+	var never errTokenNeverAboveCeiling
+	switch {
+	case errors.As(err, &above):
+		return tokenLifetime{Days: int(above.ceilingDays)}
+	case errors.As(err, &never):
+		return tokenLifetime{Days: int(never.ceilingDays)}
+	}
+	return code.Lifetime
+}
+
+// recordTerraformLoginMint audits the token a login exchange minted. The
+// exchange is unauthenticated, so the actor and tenant come from the code the
+// approving session signed.
+func recordTerraformLoginMint(c *gin.Context, deps Deps, code terraformOAuthCode, scope auth.TokenScope, token auth.Token) {
+	if deps.Audit == nil {
+		return
+	}
+	ctx := c.Request.Context()
+	event := audit.Event{
+		Actor:    code.UserID,
+		Action:   audit.ActionTokenCreate,
+		TenantID: code.TenantID,
+		Detail: fmt.Sprintf("name=%q role=%s permissions=%s registries=%s via=terraform_login",
+			"terraform login", code.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope)),
+		Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+	}
+	if token.ExpiresAt != nil {
+		event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	if err := deps.Audit.Record(ctx, event); err != nil {
+		slog.WarnContext(ctx, "audit record failed", "err", err)
 	}
 }
 

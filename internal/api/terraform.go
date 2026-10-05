@@ -632,6 +632,9 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 		}
 		principal := auth.Principal{TenantID: tenantID, OrganizationID: organizationID}
 		setPrincipal(c, principal)
+		if !terraformUpstreamAccess(c, deps, reg) {
+			return
+		}
 		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
 		if !allowed {
 			return
