@@ -305,6 +305,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		TokenPermissions: tokenPerms,
 		RegistryScope:    scope.RegistryScope,
 		RegistryIDs:      registryIDs,
+		BootstrapToken:   row.CreatedBy == nil && row.Name == auth.BootstrapTokenName,
 	}, nil
 }
 

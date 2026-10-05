@@ -81,6 +81,10 @@ type Principal struct {
 	// touch. RegistryIDs is only meaningful under RegistryScopeSelected.
 	RegistryScope RegistryScope
 	RegistryIDs   map[string]struct{}
+	// BootstrapToken is set for the unattributed token named
+	// BootstrapTokenName. Its one org-level use is adding an organization's
+	// first owner; see internal/api's createOrgMembershipHandler.
+	BootstrapToken bool
 }
 
 // RegistryScope is whether a token reaches every registry in its tenant or

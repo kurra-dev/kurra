@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // TestBillingNotAvailableHandler covers the OSS/unlicensed-build
@@ -21,9 +22,9 @@ func TestBillingNotAvailableHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/billing/plans", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner})
 
-		billingNotAvailableHandler(Deps{})(c)
+		billingNotAvailableHandler(Deps{OrgAccess: orgRoleAccess("org1", testOrgOwner, tenancy.OrgRoleViewer)})(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())

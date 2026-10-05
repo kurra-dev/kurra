@@ -140,6 +140,13 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
+		// The bootstrap token is recognised by its name; nothing else may
+		// carry it.
+		if req.Name == auth.BootstrapTokenName {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is reserved",
+				FieldError{Field: "name", Message: "is reserved"})
+			return
+		}
 		ctx := c.Request.Context()
 		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
 		if !ok {
@@ -846,7 +853,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // tenant management screen.
 //
 // @Summary		List an organization's tenants
-// @Description	Requires the `org_tenants:read` permission on `org_id`.
+// @Description	Requires the `org_tenants:read` permission and an organization role on `org_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -888,7 +895,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant
-// @Description	Requires the `admin` role on `org_id`. Creating an organization itself isn't
+// @Description	Requires the `owner` organization role on `org_id`. Creating an organization itself isn't
 // @Description	self-serve.
 // @Tags			tenants
 // @Produce		json
@@ -979,7 +986,7 @@ func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 // getOrgSettingsHandler returns the organization's own settings.
 //
 // @Summary		Get organization settings
-// @Description	Requires the `org_settings:read` permission on `org_id`.
+// @Description	Requires the `org_settings:read` permission and an organization role on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1006,7 +1013,7 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // putOrgSettingsHandler sets the organization's own settings.
 //
 // @Summary		Set organization settings
-// @Description	Requires the `admin` role on `org_id`.
+// @Description	Requires the `owner` organization role on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1091,7 +1098,7 @@ type entitlementsResponse struct {
 // toggle).
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires the `entitlements:read` permission on `org_id`. `max_members` is the effective member (seat)
+// @Description	Requires the `entitlements:read` permission and an organization role on `org_id`. `max_members` is the effective member (seat)
 // @Description	limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
 // @Tags			organizations
 // @Produce		json

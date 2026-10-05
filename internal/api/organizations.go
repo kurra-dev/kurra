@@ -72,7 +72,7 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 // getOrgSettingsHandler, which only ever serialized .Settings.
 //
 // @Summary		Get an organization
-// @Description	Requires the `organizations:read` permission on `org_id`.
+// @Description	Requires the `organizations:read` permission and an organization role on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -108,7 +108,7 @@ type updateOrganizationRequest struct {
 // updateOrganizationHandler renames org_id.
 //
 // @Summary		Rename an organization
-// @Description	Requires the `admin` role on `org_id`.
+// @Description	Requires the `owner` organization role on `org_id`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -171,7 +171,7 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 // deleted_at-filtered tenant joins.
 //
 // @Summary		Delete an organization
-// @Description	Requires the `admin` role on `org_id`. Soft-deletes `org_id` and every tenant under it.
+// @Description	Requires the `owner` organization role on `org_id`. Soft-deletes `org_id` and every tenant under it.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth

@@ -840,7 +840,7 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 	c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	getEntitlementsHandler(deps)(c)
+	getEntitlementsHandler(signInAsOrgOwner(c, deps))(c)
 	var got map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if got["max_members"] != float64(10) || got["member_count"] != float64(9) {
@@ -854,7 +854,7 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 	c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	getEntitlementsHandler(deps)(c)
+	getEntitlementsHandler(signInAsOrgOwner(c, deps))(c)
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if got["max_members"] != float64(25) {
 		t.Fatalf("max_members = %v, want the license's 25", got["max_members"])

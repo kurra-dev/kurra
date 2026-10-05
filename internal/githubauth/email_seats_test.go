@@ -80,7 +80,7 @@ func TestCompleteOnboarding_RefusesEmptyEmail(t *testing.T) {
 	if !errors.Is(err, ErrEmailRequired) {
 		t.Fatalf("err = %v, want ErrEmailRequired", err)
 	}
-	if orgs.createdName != "" || ts.createdUser.ID != "" {
+	if orgs.createdName != "" || ts.provisioned.Name != "" || ts.createdUser.ID != "" {
 		t.Fatalf("organization %q / user %q created despite the refusal", orgs.createdName, ts.createdUser.ID)
 	}
 }

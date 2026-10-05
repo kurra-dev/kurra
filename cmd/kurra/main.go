@@ -198,6 +198,8 @@ import (
 	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/orgaccess"
+	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
@@ -1326,14 +1328,11 @@ func main() {
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
 
-	// Org-level RBAC and per-upstream RBAC/IP allowlisting are both
-	// enterprise-only capabilities — nil in the OSS build. Each
-	// degrades gracefully to OSS-equivalent behavior on its own
-	// whenever entitlementChecker doesn't report the relevant feature,
-	// so both are wired in unconditionally rather than gated here. See
-	// their _oss.go/_enterprise.go twins.
-	orgAccessCheckerRaw, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
-	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(orgAccessCheckerRaw, providers.TracerProvider)
+	// Org-scoped routes check the caller's organization membership in
+	// every build; see internal/orgaccess. Per-upstream RBAC/IP
+	// allowlisting is enterprise-only, nil in the OSS build.
+	orgMembershipStore := orgaccesspg.New(database)
+	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(&orgaccess.Checker{Store: orgMembershipStore}, providers.TracerProvider)
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
 	// An organization's private-network SSRF allowlist is likewise an
@@ -1650,7 +1649,6 @@ func main() {
 
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
-			extendOrgAccessRoutes,
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
 			extendAdvisoryQuarantineRoutes,
@@ -1699,6 +1697,7 @@ func main() {
 
 		Entitlement:    entitlementChecker,
 		OrgAccess:      orgAccessChecker,
+		OrgMemberships: orgMembershipStore,
 		UpstreamAccess: upstreamAccessChecker,
 
 		TracerProvider: providers.TracerProvider,
@@ -1866,6 +1865,10 @@ const seededTenantSlug = "default"
 
 // bootstrap creates a default organization/tenant/admin token on first run
 // against an empty database. See the architecture doc.
+//
+// The organization starts with no owner, since no human exists yet. The
+// bootstrap token's one org-level power is adding the first owner, only
+// while there is none (see internal/api's createOrgMembershipHandler).
 //
 // The minted token is never logged — only its plaintext is written to
 // tokenFile (mode 0600, mirroring cmd/devseed's own tokenFilePath

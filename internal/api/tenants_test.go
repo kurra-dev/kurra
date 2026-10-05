@@ -153,7 +153,7 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "Platform Team (renamed)"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrgTenantHandler(deps)(c)
+		updateOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -176,7 +176,7 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": ""})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrgTenantHandler(deps)(c)
+		updateOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
@@ -192,7 +192,7 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "New Name"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrgTenantHandler(deps)(c)
+		updateOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -205,7 +205,7 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "does-not-exist", map[string]string{"name": "New Name"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrgTenantHandler(deps)(c)
+		updateOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -218,7 +218,7 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "New Name"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
-		updateOrgTenantHandler(deps)(c)
+		updateOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
@@ -236,7 +236,7 @@ func TestDeleteOrgTenantHandler(t *testing.T) {
 		c, rec := newDeleteOrgTenantRequest("org1", "t1")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		deleteOrgTenantHandler(deps)(c)
+		deleteOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
@@ -255,7 +255,7 @@ func TestDeleteOrgTenantHandler(t *testing.T) {
 		c, rec := newDeleteOrgTenantRequest("org1", "t1")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		deleteOrgTenantHandler(deps)(c)
+		deleteOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -268,7 +268,7 @@ func TestDeleteOrgTenantHandler(t *testing.T) {
 		c, rec := newDeleteOrgTenantRequest("org1", "does-not-exist")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		deleteOrgTenantHandler(deps)(c)
+		deleteOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -281,7 +281,7 @@ func TestDeleteOrgTenantHandler(t *testing.T) {
 		c, rec := newDeleteOrgTenantRequest("org1", "t1")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
-		deleteOrgTenantHandler(deps)(c)
+		deleteOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
@@ -321,7 +321,7 @@ func TestListOrgMembersHandler(t *testing.T) {
 		c, rec := newOrgMembersRequest("org1")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		listOrgMembersHandler(deps)(c)
+		listOrgMembersHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -348,7 +348,7 @@ func TestListOrgMembersHandler(t *testing.T) {
 		c, rec := newOrgMembersRequest("org1")
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
-		listOrgMembersHandler(deps)(c)
+		listOrgMembersHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
@@ -380,7 +380,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -406,7 +406,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "admin"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -424,7 +424,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
@@ -439,7 +439,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "superuser"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
@@ -454,7 +454,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -467,7 +467,7 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
-		grantOrgTenantMemberHandler(deps)(c)
+		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())

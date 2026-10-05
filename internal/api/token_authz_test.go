@@ -109,7 +109,7 @@ func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 
 	run := func(ft *fakeMemberTenancy, role string) *httptest.ResponseRecorder {
 		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, OrgAccess: orgOwnerAccess("org1", owner.UserID)}
 		c, rec := memberRequest(t, http.MethodPost, "/members", map[string]string{"email": "bob@example.com", "role": role}, owner,
 			gin.Params{{Key: "org_id", Value: "org1"}})
 		grantOrgTenantMemberHandler(deps)(c)

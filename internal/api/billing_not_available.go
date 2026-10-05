@@ -22,13 +22,11 @@ import (
 // same fact: this deployment simply doesn't have hosted billing built
 // in, same posture as any other unlicensed/unbuilt capability.
 //
-// Gated the same way the real handlers are (organization membership via
-// sameOrg — see its own doc for the OSS-default "any org member" vs.
-// enterprise OrgAccessChecker split) minus their billing:read permission
-// check, which doesn't resolve to anything meaningful here: this build
-// has no billing feature for a role to be granted access to, only the
-// fact that it doesn't exist, which every org member is equally allowed
-// to be told.
+// Gated on an organization membership (sameOrg, viewer or above) but not
+// the real handlers' billing:read permission, which doesn't resolve to
+// anything meaningful here: this build has no billing feature for a role
+// to be granted access to, only the fact that it doesn't exist, which
+// every org member is equally allowed to be told.
 func RegisterBillingNotAvailable(admin *gin.RouterGroup, deps Deps) {
 	billing := admin.Group("/organizations/:org_id/billing")
 	billing.GET("/plans", billingNotAvailableHandler(deps))

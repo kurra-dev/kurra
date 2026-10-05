@@ -17,7 +17,8 @@ type Feature string
 const (
 	// FeatureSSO gates SAML/OIDC login (enterprise/sso).
 	FeatureSSO Feature = "sso"
-	// FeatureAdvancedRBAC gates org-level roles (enterprise/orgrbac) and
+	// FeatureAdvancedRBAC gates assigning the auditor and viewer
+	// organization roles (internal/orgaccess; owner needs no licence) and
 	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
 	FeatureAdvancedRBAC Feature = "advanced_rbac"
 	// FeatureArtifactGovernance gates manual artifact block/quarantine

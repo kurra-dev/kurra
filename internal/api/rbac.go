@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,24 +22,29 @@ func SameAdminTenant(c *gin.Context, tenantID string) bool {
 	return true
 }
 
-// sameOrg reports whether the principal may act on organizationID at
-// role min, writing a 403 and returning false if not. When deps.OrgAccess
-// is nil (the OSS default), this is exactly today's behavior: any admin
-// token for a tenant within the organization can act on it — min is
-// ignored, since there's no org-level role system to check it against.
-// A real OrgAccessChecker (see Deps.OrgAccess's doc) is an
-// enterprise-only capability. Admin-API-only (every caller is in
-// admin.go), so this uses the APIError envelope directly.
+var errNoOrgAccessChecker = errors.New("api: no organization access checker configured")
+
+// sameOrg is RequireOrgRole with deps.OrgAccess.
 func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRole) bool {
+	return RequireOrgRole(c, deps.OrgAccess, organizationID, min)
+}
+
+// RequireOrgRole reports whether the principal holds an organization
+// membership in organizationID of at least min, writing an error and
+// returning false if not. A tenant role never suffices, and a nil checker
+// refuses everything. Every org-scoped admin route goes through this,
+// including the enterprise ones outside this package.
+func RequireOrgRole(c *gin.Context, checker OrgAccessChecker, organizationID string, min tenancy.OrgRole) bool {
 	principal := PrincipalFrom(c)
 	if principal.OrganizationID != organizationID {
 		WriteError(c, http.StatusForbidden, CodeForbidden, "organization mismatch")
 		return false
 	}
-	if deps.OrgAccess == nil {
-		return true
+	if checker == nil {
+		WriteInternalError(c, errNoOrgAccessChecker, "organization access check")
+		return false
 	}
-	ok, err := deps.OrgAccess.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
+	ok, err := checker.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
 	if err != nil {
 		WriteInternalError(c, err, "organization access check")
 		return false

@@ -385,10 +385,10 @@ func TestListOrgTenantsHandler(t *testing.T) {
 			"t2": {ID: "t2", OrganizationID: "org1", Name: "Data"},
 			"t3": {ID: "t3", OrganizationID: "other-org", Name: "Other"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		deps := Deps{Tenancy: tenancyStore, OrgAccess: orgRoleAccess("org1", testOrgOwner, tenancy.OrgRoleViewer)}
 
 		c, rec := newListOrgTenantsRequest("org1")
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner})
 
 		listOrgTenantsHandler(deps)(c)
 
@@ -447,13 +447,13 @@ func TestCreateOrgTenantHandler_EntitlementOverridesMaxTenants(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}, tenantsPerOrg: tc.tenantsPerOrg}
-			deps := Deps{Org: orgStore, Tenancy: tenancyStore}
+			deps := Deps{Org: orgStore, Tenancy: tenancyStore, OrgAccess: orgOwnerAccess("org1", testOrgOwner)}
 			if tc.entitlement != nil {
 				deps.Entitlement = tc.entitlement
 			}
 
 			c, rec := newCreateOrgTenantRequest("org1")
-			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
+			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleAdmin})
 			createOrgTenantHandler(deps)(c)
 
 			if rec.Code != tc.wantStatus {
@@ -472,10 +472,10 @@ func TestCreateOrgTenantHandler_SeedFailureDoesNotFailCreation(t *testing.T) {
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
 	regs := newFakeRegistryStore()
 	regs.failWith = errors.New("store unavailable")
-	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Registries: regs}
+	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Registries: regs, OrgAccess: orgOwnerAccess("org1", testOrgOwner)}
 
 	c, rec := newCreateOrgTenantRequest("org1")
-	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
+	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleAdmin})
 	createOrgTenantHandler(deps)(c)
 
 	if rec.Code != http.StatusCreated {
@@ -554,7 +554,7 @@ func TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep
 func TestOrgAndTenantSettingsHandlers_RecordAudit(t *testing.T) {
 	t.Run("org settings", func(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}, Audit: auditLogger}
+		deps := Deps{Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}, Audit: auditLogger, OrgAccess: orgOwnerAccess("org1", "admin-1")}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -603,7 +603,7 @@ func TestCreateOrgTenantHandler_RecordAudit(t *testing.T) {
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
 	auditLogger, auditStore := newRecordingAudit()
-	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Audit: auditLogger}
+	deps := Deps{Org: orgStore, Tenancy: tenancyStore, Audit: auditLogger, OrgAccess: orgOwnerAccess("org1", "admin-1")}
 
 	c, rec := newCreateOrgTenantRequest("org1")
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "admin-1", Role: tenancy.RoleAdmin})
@@ -1437,9 +1437,9 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
 
-		getEntitlementsHandler(deps)(c)
+		getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -1467,9 +1467,9 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
 
-		getEntitlementsHandler(deps)(c)
+		getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -1495,7 +1495,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org", Role: tenancy.RoleReader})
 
-		getEntitlementsHandler(deps)(c)
+		getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
@@ -1516,9 +1516,9 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
 
-		getEntitlementsHandler(deps)(c)
+		getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -1547,9 +1547,9 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
 
-		getEntitlementsHandler(deps)(c)
+		getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -1578,9 +1578,9 @@ func TestGetEntitlementsHandler(t *testing.T) {
 			c, _ := gin.CreateTestContext(rec)
 			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 			c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleReader})
+			c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
 
-			getEntitlementsHandler(deps)(c)
+			getEntitlementsHandler(withOrgRole(deps, "org1", testOrgOwner, tenancy.OrgRoleViewer))(c)
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())

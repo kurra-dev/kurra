@@ -95,7 +95,7 @@ func TestCreateOrgTenantHandler_SeedsDefaultRegistries(t *testing.T) {
 
 	c, rec := newCreateOrgTenantRequest("org1")
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	createOrgTenantHandler(deps)(c)
+	createOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
@@ -118,7 +118,7 @@ func TestCreateOrgTenantHandler_SeedRegistryFailureDoesNotFailCreation(t *testin
 
 	c, rec := newCreateOrgTenantRequest("org1")
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	createOrgTenantHandler(deps)(c)
+	createOrgTenantHandler(signInAsOrgOwner(c, deps))(c)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 even though seeding failed (body: %s)", rec.Code, rec.Body.String())

@@ -29,6 +29,8 @@ const (
 	ActionOrganizationUpdate         = "organization.update"
 	ActionOrganizationDelete         = "organization.delete"
 	ActionOrganizationSelfSignup     = "organization.self_signup"
+	ActionOrgMembershipGrant         = "organization.membership.grant"
+	ActionOrgMembershipRemove        = "organization.membership.remove"
 	ActionSessionCreate              = "session.create"
 	ActionSessionSwitchTenant        = "session.switch_tenant"
 	ActionSessionRevokeAll           = "session.revoke_all"
