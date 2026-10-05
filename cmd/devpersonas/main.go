@@ -7,15 +7,21 @@
 // has data: every row is get-or-created, and re-running re-syncs the
 // custom roles' permission bundles and the personas' roles to the
 // definitions below. It needs the default tenant cmd/devseed creates.
+// Enterprise org-level roles are granted too when the org_memberships
+// table exists (see -wait-org-roles).
 package main
 
 import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"log/slog"
+	"time"
+
+	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
@@ -137,6 +143,10 @@ type stores struct {
 }
 
 func main() {
+	waitOrgRoles := flag.Duration("wait-org-roles", 0,
+		"how long to wait for the enterprise org_memberships table (the enterprise stack's server creates it at startup) before skipping the org-level roles")
+	flag.Parse()
+
 	ctx := context.Background()
 	cfg := config.Load()
 
@@ -151,15 +161,15 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer func() { _ = database.Close() }()
-	registerEnterpriseMigrations()
 	if err := db.Migrate(ctx, database); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
 
 	rbacStore := rbacpg.New(database)
-	s := stores{
-		orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore,
-		addOrgMember: orgMemberWriter(database),
+	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	// Org-level roles live in a table only the enterprise server's migrations create.
+	if waitForOrgMemberships(ctx, database, *waitOrgRoles) {
+		s.addOrgMember = orgMemberWriter(database)
 	}
 	if err := seed(ctx, s, defaultSlugs); err != nil {
 		log.Fatalf("devpersonas: %v", err)
@@ -219,10 +229,43 @@ func seed(ctx context.Context, s stores, sl slugs) error {
 	return seedOrgGrants(ctx, s, tenants)
 }
 
+// waitForOrgMemberships reports whether the enterprise org_memberships table exists, polling for up to
+// wait (once when it is zero).
+func waitForOrgMemberships(ctx context.Context, database *bun.DB, wait time.Duration) bool {
+	deadline := time.Now().Add(wait)
+	for {
+		var exists bool
+		err := database.NewRaw(`SELECT to_regclass('org_memberships') IS NOT NULL`).Scan(ctx, &exists)
+		if err == nil && exists {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// orgMemberWriter upserts into the enterprise org_memberships table. The SQL mirrors the enterprise
+// store's; going through the table directly keeps this command free of the enterprise build tag.
+func orgMemberWriter(database *bun.DB) func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error {
+	return func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error {
+		_, err := database.ExecContext(ctx,
+			`INSERT INTO org_memberships (user_id, organization_id, role) VALUES (?, ?, ?)
+			 ON CONFLICT (user_id, organization_id) DO UPDATE SET role = EXCLUDED.role`,
+			userID, organizationID, string(role))
+		return err
+	}
+}
+
 // seedOrgGrants grants the org-level roles, or says why it skips them.
 func seedOrgGrants(ctx context.Context, s stores, tenants map[tenantRef]tenancy.Tenant) error {
 	if s.addOrgMember == nil {
-		slog.Info("devpersonas: org-level roles skipped; build with -tags enterprise (make dev-personas-seed does when enterprise/ is present)")
+		slog.Info("devpersonas: org-level roles skipped, no org_memberships table (the enterprise server creates it)")
 		return nil
 	}
 	for _, g := range orgGrants {
