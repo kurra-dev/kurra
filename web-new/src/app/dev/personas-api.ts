@@ -11,6 +11,8 @@ export interface Persona {
   org_name: string;
   role_name: string;
   is_system: boolean;
+  /** Enterprise org-level role (owner, auditor, viewer); absent when none. */
+  org_role?: string;
 }
 
 const CSRF_HEADER = "X-Kurra-Session";

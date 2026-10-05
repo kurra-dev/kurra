@@ -95,6 +95,12 @@ The panel also lists the effective permissions. Personas: the five system roles,
 organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. For the
 enterprise stack use `KURRA_DEV_BUILD_TAGS=devlogin make dev-up-ee`, then `make dev-personas-seed`.
 
+With `enterprise/` checked out, the seed also grants org-level roles (`org-owner`, `org-auditor`, `org-viewer`, the dev
+login user as owner, and two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no
+org role, which is a state worth seeing: once an organization has any org-level role, a user without one is refused on
+org routes (`insufficient organization role`), as is an unattributed token such as the bootstrap or `devseed` admin token.
+That only applies on a licensed enterprise stack (`make dev-up-ee`); without a license every org member passes.
+
 Live specs sign in with `signInAs(request, { role: "read_only" })` from `e2e/live/support.ts`. None of this is in the
 production build: the server code needs `-tags devlogin` (`make check-no-devlogin`, part of `make ci`), and the panel and
 `dev-signin.html` exist only on the Vite dev server.

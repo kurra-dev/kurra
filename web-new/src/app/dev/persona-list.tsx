@@ -94,9 +94,14 @@ export function PersonaList({
                         {p.email.split("@")[0]}
                       </span>
                     </span>
-                    <span className="text-fg-subtle">
-                      {current ? "current" : p.is_system ? "" : "custom"}
-                      {busy === id ? " signing in" : ""}
+                    <span className="text-right text-fg-subtle">
+                      {[
+                        p.org_role ? `org ${p.org_role}` : "",
+                        current ? "current" : p.is_system ? "" : "custom",
+                        busy === id ? "signing in" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                     </span>
                   </button>
                 </li>
