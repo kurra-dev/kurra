@@ -33,6 +33,7 @@ var mintCalls = map[string]bool{
 	// Token issuing helpers that wrap the store calls above.
 	"issueUserToken":             true,
 	"issueUserTokenWithLifetime": true,
+	"MintServicePrincipalToken":  true,
 	// tenancy.Store and tenancy.MemberStore.
 	"AddMembership":           true,
 	"AddMember":               true,
@@ -69,7 +70,8 @@ var mintAllowlist = map[string]string{
 	// Admin API: service principals.
 	"internal/api/service_principals.go:createServicePrincipalHandler":      "RequireAdminPermission(service_principals:write), resolveCeilingRole (publisher, reader or a registry-only custom role; refuseEscalation on the role's registry permissions); audited",
 	"internal/api/service_principals.go:updateServicePrincipalHandler":      "RequireAdminPermission(service_principals:write), resolveCeilingRole on a new role (same rules as create); existing tokens are bounded by the live role at each request; audited",
-	"internal/api/service_principals.go:createServicePrincipalTokenHandler": "requireServicePrincipalMint (service_principals:write), live and enabled principal, registry permissions only, tokenScopeFromRequest (grantablePermissions, caller's registries), every permission within the principal's live role, explicit registry scope, lifetime ceiling in resolveTokenLifetime; the store re-checks the principal under a share lock; every refusal and the mint audited",
+	"internal/api/service_principals.go:createServicePrincipalTokenHandler": "requireServicePrincipalMint (service_principals:write), live and enabled principal, ServicePrincipalScope (registry permissions only, tokenScopeFromRequest with grantablePermissions and the caller's registries, explicit registry scope, every permission within the principal's live role), lifetime ceiling in resolveTokenLifetime, minted through MintServicePrincipalToken; every refusal and the mint audited",
+	"internal/api/service_principal_mint.go:MintServicePrincipalToken":      "mint primitive for principal-owned tokens: live and enabled principal, non-empty subset of registry permissions all within the principal's live role, a selected scope needs a registry; the store re-checks the principal under a share lock; callers judge the requester",
 
 	// Admin API: members, roles, invites.
 	"internal/api/admin.go:createTenantUserHandler":           "RequireAdminPermission(users:write); MemberStore path uses refuseEscalation; the plain-store fallback only grants the reader baseline role",
@@ -107,8 +109,8 @@ var mintAllowlist = map[string]string{
 	"enterprise/customroles/routes.go:createRoleHandler":                     "RequireAdminPermission, licence check, escalatedKeys (no permission the caller lacks)",
 	"enterprise/customroles/routes.go:updateRoleHandler":                     "licence check, escalatedKeys on the permissions being added",
 	"enterprise/sso/handler.go:Handler.provision":                            "TODO: provisions with the connection's DefaultRole without checking it against the permissions of the admin who configured the connection; seat limit applies",
-	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, RequireOrgPermission(workload_identity:write, owner only), and RefuseGrantEscalation on the policy role (scoped tokens judged by their subset)",
-	"enterprise/workloadidentity/routes.go:Handler.exchangeHandler":          "TODO: re-checks that the policy's role still exists, but mints with an empty creator and does not re-verify that the policy author still holds the role's permissions; a policy should carry an explicit permission and registry subset instead of a role",
+	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, RequireOrgPermission(workload_identity:write, owner only), tenant must be the caller's own, service_principals:write there, live principal of that tenant, api.ServicePrincipalScope (registry permissions held by the caller and within the principal's role, registries of the tenant the caller may use); every refusal audited",
+	"enterprise/workloadidentity/routes.go:Handler.exchangeHandler":          "licence check, verified provider token, most-specific live policy (deleted principals never match); mints through api.MintServicePrincipalToken a token owned by the policy's service principal holding exactly the policy's subset and registry scope, bounded by the principal's live role, refused when disabled, deleted or narrowed; lifetime is the organization's workload-identity TTL; refusals and the mint audited naming the principal",
 }
 
 const todoPrefix = "TODO:"

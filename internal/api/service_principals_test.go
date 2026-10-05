@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -709,6 +710,49 @@ func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 			t.Fatal("no token minted")
 		}
 	})
+}
+
+// MintServicePrincipalToken checks the principal's live state and role, not
+// the caller, and mints exactly the scope it is given.
+func TestMintServicePrincipalToken(t *testing.T) {
+	ctx := context.Background()
+	world := newSPWorld()
+	deps := Deps{ServicePrincipals: world, RBAC: rbactest.NewStore()}
+	sp, err := world.CreateServicePrincipal(ctx, walkTenant, "ci", "", "reader", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pull := auth.TokenScope{Permissions: []string{"npm:pull"}, RegistryScope: auth.RegistryScopeAll}
+	expires := time.Now().Add(time.Hour)
+
+	tok, got, err := MintServicePrincipalToken(ctx, deps, walkTenant, sp.ID, "ci", &expires, pull)
+	if err != nil || tok.ServicePrincipalID != sp.ID || got.ID != sp.ID || tok.Scope.Permissions[0] != "npm:pull" || tok.ExpiresAt == nil {
+		t.Fatalf("mint = %+v, %v", tok, err)
+	}
+
+	refusal := func(what, reason string, tenantID, id string, scope auth.TokenScope) {
+		t.Helper()
+		_, _, err := MintServicePrincipalToken(ctx, deps, tenantID, id, "ci", &expires, scope)
+		var r *ServicePrincipalMintRefusal
+		if !errors.As(err, &r) || r.Reason != reason {
+			t.Fatalf("%s: err = %v, want refusal %s", what, err, reason)
+		}
+	}
+	refusal("outside the role", SPRefusalOutsideRole, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"npm:publish"}, RegistryScope: auth.RegistryScopeAll})
+	refusal("a tenant permission", SPRefusalNotRegistry, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"settings:read"}, RegistryScope: auth.RegistryScopeAll})
+	refusal("no permissions", SPRefusalNoPermissions, walkTenant, sp.ID, auth.TokenScope{RegistryScope: auth.RegistryScopeAll})
+	refusal("selected without registries", SPRefusalNoRegistries, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"npm:pull"}, RegistryScope: auth.RegistryScopeSelected})
+	refusal("another tenant", SPRefusalNotFound, "other-tenant", sp.ID, pull)
+
+	disabled := true
+	if _, err := world.UpdateServicePrincipal(ctx, walkTenant, sp.ID, auth.ServicePrincipalUpdate{Disabled: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+	refusal("disabled", SPRefusalDisabled, walkTenant, sp.ID, pull)
+	if _, err := world.DeleteServicePrincipal(ctx, walkTenant, sp.ID); err != nil {
+		t.Fatal(err)
+	}
+	refusal("deleted", SPRefusalNotFound, walkTenant, sp.ID, pull)
 }
 
 func TestResolvePrincipalPermissions_ServicePrincipal(t *testing.T) {

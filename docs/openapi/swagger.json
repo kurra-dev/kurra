@@ -2638,7 +2638,7 @@
         },
         "/api/v1/organizations/{org_id}/workload-identity/exchange": {
             "post": {
-                "description": "No kurra credential required — that's the point. The presented token is verified\nagainst the named provider's own issuer/audience/signature, matched against this\norganization's configured trust policies (most-specific match wins), and exchanged\nfor a short-lived token scoped to the matched tenant/role. Requires\nentitlement.FeatureWorkloadIdentity to be licensed for this organization.",
+                "description": "No kurra credential required — that's the point. The presented token is verified\nagainst the named provider's own issuer/audience/signature, matched against this\norganization's configured trust policies (most-specific match wins; a policy whose\nservice principal is deleted never matches), and exchanged for a short-lived token\nowned by the policy's service principal, holding exactly the policy's permissions and\nregistry scope. Like every token of that principal, it is bounded by the principal's\nlive role and stops working when the principal is disabled or deleted. The lifetime is\nthe organization's workload-identity token TTL. Refused (403, audited) when the\nprincipal is disabled or deleted, its role no longer grants a permission of the policy,\nor a selected-registries policy has no registry left. Requires\nentitlement.FeatureWorkloadIdentity to be licensed for this organization.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2688,7 +2688,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: unlicensed, or no trust policy matched",
+                        "description": "forbidden: unlicensed, no trust policy matched, or the matched policy's service principal cannot hold the token",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2762,7 +2762,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.\ntenant_id must belong to this organization. The caller must hold every permission of the\npolicy's role (a scoped token is judged by its own subset); a policy would otherwise mint\nauthority its author lacks.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.",
+                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in `tenant_id`, which must be the caller's current\ntenant: an owner manages another tenant's policies by switching to it.\nA matching workload gets a token owned by `service_principal_id` (a service principal\nof the tenant) holding exactly `permissions` and the registry scope. `permissions`:\nregistry permissions only, each held by the caller (403 permission_escalation\notherwise) and granted by the principal's role (422 otherwise). `registry_scope`:\n`all`, or `selected` with `registry_ids` of the tenant that the caller may use.\n`role` is no longer accepted (422).\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.\nEvery refusal after the organization checks is audited as\n`workload_identity.trust_policy.create_refused`.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2797,19 +2800,25 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: malformed body, unknown provider/role, or tenant_id not in this organization",
+                        "description": "bad_request: malformed body",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed; permission_escalation: the role holds permissions the caller does not",
+                        "description": "forbidden: organization or tenant mismatch, insufficient permission or unlicensed; permission_escalation: a permission or registry the caller does not hold",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "409": {
                         "description": "conflict: identical or ambiguously-overlapping policy already exists",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: role sent, unknown provider, unknown service principal, a permission that is not a registry permission or that the principal's role does not grant, bad registry scope or unknown registry, bad repository ids",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -22346,11 +22355,32 @@
                 "environment": {
                     "type": "string"
                 },
+                "permissions": {
+                    "description": "Permissions every minted token holds: registry permissions only,\neach held by the caller and granted by the service principal's role.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "provider": {
                     "type": "string"
                 },
                 "ref": {
                     "type": "string"
+                },
+                "registry_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "description": "RegistryScope is \"all\" (every registry of the tenant, including later\nones) or \"selected\" (only registry_ids).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
+                        }
+                    ]
                 },
                 "repository": {
                     "type": "string"
@@ -22362,10 +22392,12 @@
                 "repository_owner_id": {
                     "type": "string"
                 },
-                "role": {
+                "service_principal_id": {
+                    "description": "ServicePrincipalID owns every token the policy mints; a service\nprincipal of tenant_id.",
                     "type": "string"
                 },
                 "tenant_id": {
+                    "description": "TenantID must be the caller's current tenant.",
                     "type": "string"
                 }
             }
@@ -25081,7 +25113,23 @@
                 "expires_at": {
                     "type": "string"
                 },
-                "role": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
+                },
+                "service_principal_id": {
+                    "description": "ServicePrincipalID owns the token.",
                     "type": "string"
                 },
                 "tenant_id": {
@@ -25110,11 +25158,26 @@
                 "organization_id": {
                     "type": "string"
                 },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "provider": {
                     "type": "string"
                 },
                 "ref": {
                     "type": "string"
+                },
+                "registry_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
                 },
                 "repository": {
                     "type": "string"
@@ -25125,7 +25188,11 @@
                 "repository_owner_id": {
                     "type": "string"
                 },
-                "role": {
+                "service_principal_deleted": {
+                    "description": "ServicePrincipalDeleted is true once the service principal has been\ndeleted; the policy then never matches and can only be deleted.",
+                    "type": "boolean"
+                },
+                "service_principal_id": {
                     "type": "string"
                 },
                 "tenant_id": {

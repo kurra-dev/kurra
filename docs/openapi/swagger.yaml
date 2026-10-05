@@ -975,10 +975,27 @@ definitions:
     properties:
       environment:
         type: string
+      permissions:
+        description: |-
+          Permissions every minted token holds: registry permissions only,
+          each held by the caller and granted by the service principal's role.
+        items:
+          type: string
+        type: array
       provider:
         type: string
       ref:
         type: string
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        allOf:
+        - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+        description: |-
+          RegistryScope is "all" (every registry of the tenant, including later
+          ones) or "selected" (only registry_ids).
       repository:
         type: string
       repository_id:
@@ -988,9 +1005,13 @@ definitions:
         type: string
       repository_owner_id:
         type: string
-      role:
+      service_principal_id:
+        description: |-
+          ServicePrincipalID owns every token the policy mints; a service
+          principal of tenant_id.
         type: string
       tenant_id:
+        description: TenantID must be the caller's current tenant.
         type: string
     type: object
   CustomRole:
@@ -3014,7 +3035,18 @@ definitions:
     properties:
       expires_at:
         type: string
-      role:
+      permissions:
+        items:
+          type: string
+        type: array
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+      service_principal_id:
+        description: ServicePrincipalID owns the token.
         type: string
       tenant_id:
         type: string
@@ -3033,17 +3065,32 @@ definitions:
         type: string
       organization_id:
         type: string
+      permissions:
+        items:
+          type: string
+        type: array
       provider:
         type: string
       ref:
         type: string
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
       repository:
         type: string
       repository_id:
         type: string
       repository_owner_id:
         type: string
-      role:
+      service_principal_deleted:
+        description: |-
+          ServicePrincipalDeleted is true once the service principal has been
+          deleted; the policy then never matches and can only be deleted.
+        type: boolean
+      service_principal_id:
         type: string
       tenant_id:
         type: string
@@ -5146,8 +5193,14 @@ paths:
       description: |-
         No kurra credential required — that's the point. The presented token is verified
         against the named provider's own issuer/audience/signature, matched against this
-        organization's configured trust policies (most-specific match wins), and exchanged
-        for a short-lived token scoped to the matched tenant/role. Requires
+        organization's configured trust policies (most-specific match wins; a policy whose
+        service principal is deleted never matches), and exchanged for a short-lived token
+        owned by the policy's service principal, holding exactly the policy's permissions and
+        registry scope. Like every token of that principal, it is bounded by the principal's
+        live role and stops working when the principal is disabled or deleted. The lifetime is
+        the organization's workload-identity token TTL. Refused (403, audited) when the
+        principal is disabled or deleted, its role no longer grants a permission of the policy,
+        or a selected-registries policy has no registry left. Requires
         entitlement.FeatureWorkloadIdentity to be licensed for this organization.
       parameters:
       - description: Organization ID
@@ -5177,7 +5230,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: unlicensed, or no trust policy matched'
+          description: 'forbidden: unlicensed, no trust policy matched, or the matched
+            policy''s service principal cannot hold the token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5226,14 +5280,23 @@ paths:
       - workload-identity
       - enterprise
     post:
+      consumes:
+      - application/json
       description: |-
-        Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.
-        tenant_id must belong to this organization. The caller must hold every permission of the
-        policy's role (a scoped token is judged by its own subset); a policy would otherwise mint
-        authority its author lacks.
+        Requires the `workload_identity:write` permission on `org_id` (owner organization role)
+        and `service_principals:write` in `tenant_id`, which must be the caller's current
+        tenant: an owner manages another tenant's policies by switching to it.
+        A matching workload gets a token owned by `service_principal_id` (a service principal
+        of the tenant) holding exactly `permissions` and the registry scope. `permissions`:
+        registry permissions only, each held by the caller (403 permission_escalation
+        otherwise) and granted by the principal's role (422 otherwise). `registry_scope`:
+        `all`, or `selected` with `registry_ids` of the tenant that the caller may use.
+        `role` is no longer accepted (422).
         repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
         crosses a "/"); environment is exact-match only. A policy that would tie an existing
         one's specificity score while still able to match overlapping claims is rejected.
+        Every refusal after the organization checks is audited as
+        `workload_identity.trust_policy.create_refused`.
       parameters:
       - description: Organization ID
         in: path
@@ -5254,19 +5317,25 @@ paths:
           schema:
             $ref: '#/definitions/WorkloadIdentityTrustPolicy'
         "400":
-          description: 'bad_request: malformed body, unknown provider/role, or tenant_id
-            not in this organization'
+          description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed; permission_escalation: the role holds permissions the caller
-            does not'
+          description: 'forbidden: organization or tenant mismatch, insufficient permission
+            or unlicensed; permission_escalation: a permission or registry the caller
+            does not hold'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: identical or ambiguously-overlapping policy already
             exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: role sent, unknown provider, unknown service
+            principal, a permission that is not a registry permission or that the
+            principal''s role does not grant, bad registry scope or unknown registry,
+            bad repository ids'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
