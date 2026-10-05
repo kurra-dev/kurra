@@ -17,11 +17,11 @@
 x-kurra-common-env: &kurra-common-env
   KURRA_ADDR: ":8080"
   # Hostname-addressed registries (Docker, Helm OCI, Terraform):
-  # <slug>.kurra.test, served on :8443 over TLS with the same dev
-  # certificate (make dev-tls-cert covers *.kurra.test). Clients must
-  # resolve the name to this machine; see tests/terraform/README.md and
-  # tests/docker/README.md.
-  KURRA_REGISTRY_BASE_DOMAIN: "kurra.test"
+  # <slug>.local.kurra.dev, served on :8443 over TLS with the same dev
+  # certificate (make dev-tls-cert covers *.local.kurra.dev). The wildcard
+  # resolves to 127.0.0.1 in public DNS, so no /etc/hosts entry is needed;
+  # see tests/terraform/README.md and tests/docker/README.md.
+  KURRA_REGISTRY_BASE_DOMAIN: "local.kurra.dev"
   KURRA_REGISTRY_LISTEN_ADDR: ":8443"
   KURRA_REGISTRY_TLS_CERT_FILE: "/certs/cert.pem"
   KURRA_REGISTRY_TLS_KEY_FILE: "/certs/key.pem"

@@ -5,11 +5,11 @@
 #
 # A Terraform registry is addressed by hostname (<slug>.<registry base
 # domain>), served by the registry listener `make dev-up` starts on
-# KURRA_REGISTRY_PORT (8443) under KURRA_REGISTRY_BASE_DOMAIN (kurra.test).
+# KURRA_REGISTRY_PORT (8443) under KURRA_REGISTRY_BASE_DOMAIN (local.kurra.dev).
 # The client needs that name to resolve to this machine and the listener's
 # certificate to be trusted: Terraform's registry client has no
 # -insecure/skip-verify equivalent. The dev certificate `make dev-tls-cert`
-# makes covers *.kurra.test, so on Linux installing it into the system CA store
+# makes covers *.local.kurra.dev, so on Linux installing it into the system CA store
 # is enough (Terraform's Go TLS stack reads /etc/ssl/certs directly there; the
 # macOS build validates against the keychain, which `make setup-dev` handles).
 set -euo pipefail

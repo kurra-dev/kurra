@@ -17,7 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
 registry_port="${KURRA_REGISTRY_PORT:-8443}"
-base_domain="${KURRA_REGISTRY_BASE_DOMAIN:-kurra.test}"
+base_domain="${KURRA_REGISTRY_BASE_DOMAIN:-local.kurra.dev}"
 tenant_id="$(kurra_tenant_id)"
 version="1.0.$(date +%s)"
 slug="func-tf-$$"

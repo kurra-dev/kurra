@@ -15,17 +15,19 @@ carries no path, so every Terraform registry has a hostname of its own:
 `<slug>.<registry base domain>`. kurra serves those hostnames on the registry
 listener (`KURRA_REGISTRY_LISTEN_ADDR`, base domain
 `KURRA_REGISTRY_BASE_DOMAIN`), not on the API host. `make dev-up` starts it on
-`:8443` with base domain `kurra.test`, using the same certificate as the API.
+`:8443` with base domain `local.kurra.dev`, using the same certificate as the API.
 
 The client needs two things the dev stack cannot do for you:
 
-- **The name must resolve to this machine.** Add `127.0.0.1 <slug>.kurra.test`
-  to `/etc/hosts` (the registry's hostname is in its `hostname` field; the
-  mirror every tenant is seeded with is `terraform-<random>.kurra.test`, find it
-  with `GET /api/v1/tenants/{tenant}/registries?ecosystem=terraform`).
-- **The certificate must be trusted**, with `*.kurra.test` in it:
-  `make dev-tls-cert` now adds that name. A certificate generated earlier does
-  not have it; remove `deploy/dev-tls/` and run `make setup-dev` again.
+- **The name must resolve to this machine.** `*.local.kurra.dev` resolves to
+  `127.0.0.1` in public DNS, so no `/etc/hosts` entry is needed (the registry's
+  hostname is in its `hostname` field; the mirror every tenant is seeded with is
+  `terraform-<random>.local.kurra.dev`, find it with
+  `GET /api/v1/tenants/{tenant}/registries?ecosystem=terraform`).
+- **The certificate must be trusted**, with `*.local.kurra.dev` in it:
+  `make dev-tls-cert` adds that name, and regenerates a certificate generated
+  earlier that lacks it; run `make setup-dev` to trust the new one (or
+  `make dev-tls-reset` to start from scratch), then `make dev-restart`.
   Terraform's registry client has no `-insecure`/skip-verify equivalent, and the
   macOS build ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`: the certificate has to be
   trusted in the keychain itself (`make setup-dev` does that; undo it with
@@ -36,7 +38,7 @@ The client needs two things the dev stack cannot do for you:
 
 ```sh
 cd tests/terraform
-HOST=terraform-xxxx.kurra.test:8443          # the mirror's hostname and the listener port
+HOST=terraform-xxxx.local.kurra.dev:8443          # the mirror's hostname and the listener port
 # versions.tf names the registry as KURRA_TERRAFORM_HOST: put $HOST there (do not commit it)
 sed -i.bak "s/KURRA_TERRAFORM_HOST/$HOST/" versions.tf
 sed "s/KURRA_TOKEN_PLACEHOLDER/$(cat ../../.dev-admin-token)/; s/KURRA_TERRAFORM_HOST/$HOST/" \
@@ -97,7 +99,7 @@ does all of this with curl):
 TENANT=...   # your tenant id
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"terraform","kind":"hosted","slug":"acme"}' \
-  https://localhost:8080/api/v1/tenants/$TENANT/registries    # -> hostname acme.kurra.test
+  https://localhost:8080/api/v1/tenants/$TENANT/registries    # -> hostname acme.local.kurra.dev
 
 mkdir -p /tmp/kurra-tf-publish && cd /tmp/kurra-tf-publish
 echo 'output "hello" { value = "world" }' > main.tf
@@ -109,7 +111,7 @@ curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   https://localhost:8080/api/v1/tenants/$TENANT/registries/<registry-id>/terraform-modules   # -> 201
 ```
 
-Then `source = "acme.kurra.test:8443/kurra/publish-test/aws"` in a `module`
+Then `source = "acme.local.kurra.dev:8443/kurra/publish-test/aws"` in a `module`
 block installs it. Uploading the same version again, or the same release with
 build metadata (`1.0.0+rebuild`), is `409`; a module the registry does not have is
 `404` and never reaches the public registry.

@@ -52,9 +52,10 @@ cache; pushes are refused with `405` `UNSUPPORTED`.
 ## Local dev stack
 
 `make dev-up` starts the registry listener on `:8443` under
-`KURRA_REGISTRY_BASE_DOMAIN` (`kurra.test`) and `cmd/devseed` creates the Docker
+`KURRA_REGISTRY_BASE_DOMAIN` (`local.kurra.dev`) and `cmd/devseed` creates the Docker
 mirror registries `local-dev` (the throwaway registry the stack starts on
 `:5001`), `ghcr`, `quay` and `registry-k8s-io`, besides the default Docker Hub
 mirror every tenant gets. The Docker daemon has to resolve
-`<slug>.kurra.test` to the machine running the stack and trust the stack's
+`<slug>.local.kurra.dev` to the machine running the stack (public DNS already
+points the wildcard at `127.0.0.1`) and trust the stack's
 certificate; the real-client matrix above does both in containers.
