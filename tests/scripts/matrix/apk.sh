@@ -102,6 +102,7 @@ apk_build \$D ${PLAIN} 1.1-r0
 APK_TAG=-other apk_build /work/apks-other ${PLAIN} 1.0-r0
 apk_build \$D ${LIB} 1.0-r0
 apk_build \$D ${APP} 1.0-r0 ${LIB}
+APK_TAG=-hosted apk_build \$D ${SHADOW} 1.0-r0
 apk_build \$D ${STRICT} 1.0-r0
 apk_build \$D ${RMP} 1.0-r0
 apk_build \$D ${RMQ} 1.0-r0
@@ -114,9 +115,9 @@ printf 'not an apk' >\$D/${NS}-junk-1.0-r0.apk
 # The upstream: one signed index per architecture directory.
 for a in x86_64 aarch64; do
   U=/work/up/${BRANCH}/main/\$a
-  apk_build \$U ${UPN} 1.0-r0
-  apk_build \$U ${UPC} 1.0-r0
-  APK_TAG=-upstream apk_build \$U ${SHADOW} 9.0-r0
+  APK_ARCH=\$a apk_build \$U ${UPN} 1.0-r0
+  APK_ARCH=\$a apk_build \$U ${UPC} 1.0-r0
+  APK_ARCH=\$a APK_TAG=-upstream apk_build \$U ${SHADOW} 9.0-r0
   apk_index \$U /work/keys upstream-${RUNID}
 done
 chown -R $(id -u):$(id -g) /work
@@ -344,22 +345,22 @@ index_validators() {
 mx_check "the index has an ETag, answers 304 to If-None-Match and HEAD" index_validators
 
 # ------------------------------------------------------------- upgrade
-for v in 320 3; do CLIENT=$v; mx_check "[alpine ${v}] install 1.0-r0 and keep the index that lists it" installs "$(conf "$SA")" "${PLAIN}=1.0-r0" "$PLAIN" "${PLAIN}@1.0-r0"; done
+for v in 320 3; do CLIENT=$v; mx_check "[alpine ${v}] install 1.0-r0 and keep the index that lists it" installs "$(conf "$SA")" "$PLAIN" "$PLAIN" "${PLAIN}@1.0-r0"; done
 mx_check "upload the second version (1.1-r0), unsigned until the tenant signs" upload_ok "$REG_A" "$(apkfile "$PLAIN" 1.1-r0)"
 pending_not_served() { CK_KEEP=1 client "$(conf "$SA")" "apk update >/dev/null; apk version ${PLAIN} | grep -q ' = '"; }
 both "while the new index waits for a signature, clients still see the signed one" pending_not_served
 mx_check "the tenant signs the new index" sign "$REG_A"
 upgrades() {
   local out
-  out="$(CK_KEEP=1 client "$(conf "$SA")" "apk update >/dev/null; apk upgrade >/dev/null 2>&1; cat $(marker "$PLAIN")")" || { printf '%s\n' "$out"; return 1; }
-  [ "$(printf '%s' "$out" | tail -n 1)" = "${PLAIN}@1.1-r0" ] || { printf '%s\n' "$out" | tail -n 3; return 1; }
+  out="$(CK_KEEP=1 client "$(conf "$SA")" "apk update >/dev/null; apk upgrade 2>&1; cat $(marker "$PLAIN")")" || { printf '%s\n' "$out"; return 1; }
+  [ "$(printf '%s' "$out" | tail -n 1)" = "${PLAIN}@1.1-r0" ] || { printf '%s\n' "$out" | tail -n 8; return 1; }
 }
 both "apk update and apk upgrade move 1.0-r0 to 1.1-r0" upgrades
 mx_check "the superseded 1.0-r0 is still served (a supersede is not a removal)" http 200 "$POOL1"
 dependency() {
   local out
   out="$(client "$(conf "$SA")" "apk update >/dev/null; apk add ${APP} >/dev/null 2>&1; cat $(marker "$APP") $(marker "$LIB")")" || { printf '%s\n' "$out"; return 1; }
-  [ "$out" = "${APP}@1.0-r0${LIB}@1.0-r0" ] || { echo "got '${out}'"; return 1; }
+  [ "$out" = "$(printf '%s@1.0-r0\n%s@1.0-r0' "$APP" "$LIB")" ] || { echo "got '${out}'"; return 1; }
 }
 mx_check "upload the library" publish "$REG_A" "$LIB" 1.0-r0 nosign
 mx_check "upload the package that depends on it and sign" publish "$REG_A" "$APP" 1.0-r0
@@ -373,7 +374,7 @@ every_arch() { # an architecture-independent package is in the index of each arc
 mx_check "a noarch package is listed in the index of each declared architecture" every_arch
 
 # ------------------------------------------------------- unsigned registries
-mx_check "upload to the registry that is never signed" upload_ok "$REG_U" "$(apkfile "$UNS" 1.0-r0)"
+mx_check "upload to the registry that is never signed" upload_ok "$REG_U" "$(apkfile "$LIB" 1.0-r0)"
 unsigned_pending() { http 404 "$(repo_url "$SU")/x86_64/APKINDEX.tar.gz"; }
 mx_check "a registry whose index was never signed serves no index (404)" unsigned_pending
 mx_check "upload to the registry that signs nothing (signing none)" upload_ok "$REG_B" "$(apkfile "$UNS" 1.0-r0)"
@@ -427,7 +428,8 @@ removed_not_listed() {
   ! index_text "$SA" x86_64 | grep -q "^P:${RMP}\$"
 }
 mx_check "the new index no longer lists the removed package" removed_not_listed
-fresh_add_fails() { client "$(conf "$SA")" "apk update >/dev/null; apk add ${RMP} 2>&1"; }
+# The failed add leaves the name in world; clear it so later installs are not blocked by it.
+fresh_add_fails() { client "$(conf "$SA")" "apk update >/dev/null; rc=0; apk add ${RMP} 2>&1 || rc=\$?; sed -i '/${RMP}/d' /etc/apk/world; exit \$rc"; }
 both_fails "an install after a fresh update fails: the package is unknown" 'unable to select|no such package|not found' fresh_add_fails
 mx_check "the same name in registry B is still served" http 200 "$(pkg_url "$SB" "$RMP" 1.0-r0)"
 mx_check "another package of registry A still installs" installs "$(conf "$SA")" "$PLAIN" "$PLAIN" "${PLAIN}@1.1-r0"
