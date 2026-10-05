@@ -58,26 +58,22 @@ export function TokensSection({
       cell: (r) => r.tenant_name,
     },
     {
-      id: "permissions",
-      header: access.colPermissions,
+      id: "scope",
+      header: access.colScope,
       priority: 2,
-      minWidth: 110,
-      cell: (r) => access.permissionCount(r.scope.permissions.length),
-    },
-    {
-      id: "registries",
-      header: access.colRegistries,
-      priority: 2,
-      minWidth: 120,
+      minWidth: 200,
       cell: (r) =>
         r.scope.registry_scope === "selected"
-          ? access.registryCount(r.scope.registry_ids.length)
-          : access.allRegistries,
+          ? access.accessSelected(
+              r.scope.permissions.length,
+              r.scope.registry_ids.length,
+            )
+          : access.accessAll(r.scope.permissions.length),
     },
     {
       id: "created",
       header: t.colCreated,
-      priority: 3,
+      priority: 2,
       width: 200,
       cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
     },

@@ -500,6 +500,45 @@ describe("Account: personal tokens", () => {
     expect(within(table).getAllByText(t.never).length).toBeGreaterThan(0);
   });
 
+  it("shows what each token is limited to, in one Scope column", async () => {
+    stubApi({
+      tokens: [
+        token("1", {
+          scope: {
+            permissions: ["npm:pull", "oci:pull"],
+            registry_scope: "all",
+            registry_ids: [],
+          },
+        }),
+        token("2", {
+          scope: {
+            permissions: ["npm:publish"],
+            registry_scope: "selected",
+            registry_ids: ["reg-a", "reg-b"],
+          },
+        }),
+      ],
+    });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    const rowOf = (name: string) =>
+      within(table)
+        .getByText(name)
+        .closest("[data-slot=table-row]") as HTMLElement;
+    await within(table).findByText("token-1");
+    expect(
+      within(rowOf("token-1")).getByText("2 permissions on all registries"),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf("token-2")).getByText("1 permission on 2 registries"),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: "Scope" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the empty state", async () => {
     stubApi();
     renderAccount();

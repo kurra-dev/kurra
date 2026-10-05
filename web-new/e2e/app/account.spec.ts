@@ -44,7 +44,7 @@ test.describe("page", () => {
     await mockOldApp(page);
     await page.goto("/dashboard-new/packages");
     await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Profile settings" }).click();
+    await page.getByRole("menuitem", { name: "Account", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard-new\/account$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Account" }),
@@ -107,7 +107,7 @@ test.describe("appearance", () => {
     // The account menu reads the same choice.
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Switch to light mode" }),
+      page.getByRole("menuitem", { name: "Switch to light theme" }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -148,11 +148,9 @@ test.describe("personal tokens", () => {
     await page.goto(BASE);
     const rows = tokensTable(page).locator("[data-slot=table-row]");
     const laptop = rows.filter({ hasText: "my laptop" });
-    await expect(laptop).toContainText("2 permissions");
-    await expect(laptop).toContainText("All registries");
+    await expect(laptop).toContainText("2 permissions on all registries");
     const runner = rows.filter({ hasText: "ci runner" });
-    await expect(runner).toContainText("1 permission");
-    await expect(runner).toContainText("2 registries");
+    await expect(runner).toContainText("1 permission on 2 registries");
   });
 
   test("creates a token on a page of its own: name is required, the secret is shown once", async ({
@@ -416,30 +414,28 @@ test.describe("personal tokens", () => {
   }) => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
-    await page.getByRole("button", { name: "Revoke ci runner" }).click();
-    const dialog = page.getByRole("alertdialog", {
-      name: "Revoke token ci runner",
-    });
+    await page.getByRole("button", { name: "Revoke token ci runner" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Revoke token?" });
     await expect(dialog).toBeVisible();
     expect(rec.revokedTokens).toEqual([]);
-    await dialog.getByRole("button", { name: "Revoke ci runner" }).click();
+    await dialog.getByRole("button", { name: "Revoke token" }).click();
     await expect(
       page.locator("[data-slot=toast-message]", {
-        hasText: "Revoked token ci runner",
+        hasText: "Token ci runner revoked",
       }),
     ).toBeVisible();
     expect(rec.revokedTokens).toEqual(["k2"]);
     await expect(tokensTable(page)).not.toContainText("ci runner");
   });
 
-  test("shows an error with Retry when the list cannot load", async ({
+  test("shows an error with Try again when the list cannot load", async ({
     page,
   }) => {
     await mockAccount(page, { tokensStatus: 500 });
     await page.goto(BASE);
-    await expect(page.getByText("Could not load your tokens.")).toBeVisible();
+    await expect(page.getByText("Couldn't load personal tokens")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Retry" }).first(),
+      page.getByRole("button", { name: "Try again" }).first(),
     ).toBeVisible();
   });
 
@@ -451,46 +447,44 @@ test.describe("personal tokens", () => {
 });
 
 test.describe("sessions", () => {
-  test("marks this session and signs out another at once", async ({ page }) => {
+  test("marks this session and revokes another at once", async ({ page }) => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
     const table = sessionsTable(page);
     await expect(table).toContainText("Chrome on macOS");
     await expect(table).toContainText("This session");
     await expect(table).toContainText("Firefox on Windows");
-    await expect(table.getByRole("button", { name: /^Sign out / })).toHaveCount(
-      1,
-    );
+    await expect(
+      table.getByRole("button", { name: /^Revoke session on / }),
+    ).toHaveCount(1);
     await table
-      .getByRole("button", { name: "Sign out Firefox on Windows" })
+      .getByRole("button", { name: "Revoke session on Firefox on Windows" })
       .click();
     await expect(
       page.locator("[data-slot=toast-message]", {
-        hasText: "Signed out Firefox on Windows",
+        hasText: "Session on Firefox on Windows revoked",
       }),
     ).toBeVisible();
     expect(rec.revokedSessions).toEqual(["s2"]);
   });
 
-  test("signing out every other session asks first", async ({ page }) => {
+  test("revoking every other session asks first", async ({ page }) => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
-    await page.getByRole("button", { name: "Sign out other sessions" }).click();
+    await page.getByRole("button", { name: "Revoke other sessions" }).click();
     const dialog = page.getByRole("alertdialog", {
-      name: "Sign out all other sessions",
+      name: "Revoke other sessions?",
     });
     expect(rec.revokedOthers).toBe(0);
-    await dialog
-      .getByRole("button", { name: "Sign out other sessions" })
-      .click();
+    await dialog.getByRole("button", { name: "Revoke other sessions" }).click();
     await expect(
       page.locator("[data-slot=toast-message]", {
-        hasText: "Signed out all other sessions",
+        hasText: "Other sessions revoked",
       }),
     ).toBeVisible();
     expect(rec.revokedOthers).toBe(1);
     await expect(
-      page.getByRole("button", { name: "Sign out other sessions" }),
+      page.getByRole("button", { name: "Revoke other sessions" }),
     ).toHaveCount(0);
   });
 
@@ -499,7 +493,7 @@ test.describe("sessions", () => {
   }) => {
     await mockAccount(page, { sessionsStatus: 404 });
     await page.goto(BASE);
-    await expect(page.getByText("Sessions are not available")).toBeVisible();
+    await expect(page.getByText("Sessions aren't available")).toBeVisible();
   });
 });
 
@@ -508,14 +502,14 @@ test.describe("recent activity", () => {
     const rec = await mockAccount(page);
     await page.goto(BASE);
     const table = page.getByRole("table", { name: "Your recent activity" });
-    await expect(table).toContainText("Token create");
-    await page.getByRole("button", { name: "Load more" }).click();
-    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
-      0,
-    );
+    await expect(table).toContainText("Token created");
+    await page.getByRole("button", { name: "Load more events" }).click();
+    await expect(
+      page.getByRole("button", { name: "Load more events" }),
+    ).toHaveCount(0);
     expect(rec.activity.some((q) => q.get("cursor") === "25")).toBe(true);
     await page.getByRole("button", { name: /^Action:/ }).click();
-    await page.getByRole("menuitemradio", { name: "Upstream create" }).click();
+    await page.getByRole("menuitemradio", { name: "Registry created" }).click();
     await expect
       .poll(() =>
         rec.activity.some((q) => q.get("action") === "upstream.create"),
@@ -644,9 +638,10 @@ test.describe("layout", () => {
     await page.goto(BASE);
     const table = tokensTable(page);
     await expect(table).toContainText("token-0");
+    // The region around the tokens table; the invitations table above it has its own.
     const scroller = page
       .locator("[data-slot=table-scroll][data-scroll=self]")
-      .first();
+      .filter({ has: table });
     const header = table.locator("thead");
     const check = async () => {
       const s = await box(scroller);
@@ -662,6 +657,8 @@ test.describe("layout", () => {
       });
       expect(covered).toBe(true);
     };
+    // The tokens table is below the invitations; bring it into the viewport so there is something to hit.
+    await scroller.scrollIntoViewIfNeeded();
     await check();
     await scroller.evaluate((el) => {
       el.scrollTop = 900;
@@ -694,12 +691,13 @@ test.describe("layout", () => {
     await expect(tokensTable(page)).toContainText("token-0");
     const scroller = page
       .locator("[data-slot=table-scroll][data-scroll=self]")
-      .first();
+      .filter({ has: tokensTable(page) });
     const b = await box(scroller);
     expect(b.height).toBeLessThanOrEqual(28 * 16 + 4);
+    // Invitations, tokens, sessions and activity: each its own bounded region.
     expect(
       await page.locator("[data-slot=table-scroll][data-scroll=self]").count(),
-    ).toBe(3);
+    ).toBe(4);
   });
 });
 
@@ -872,7 +870,7 @@ test.describe("period picker popup", () => {
 
 test.describe("sessions table spacing", () => {
   for (const width of [1440, 1024, 390]) {
-    test(`the Sign out button does not touch the last-active text (${width}px)`, async ({
+    test(`the Revoke button does not touch the last-active text (${width}px)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -883,7 +881,9 @@ test.describe("sessions table spacing", () => {
         hasText: "Firefox on Windows",
       });
       await expect(row).toBeVisible();
-      const button = await box(row.getByRole("button", { name: /^Sign out / }));
+      const button = await box(
+        row.getByRole("button", { name: /^Revoke session on / }),
+      );
       const cells = row.locator(
         "[data-slot=table-cell], [data-slot=table-row] > td:not([data-slot=table-actions-cell])",
       );

@@ -173,26 +173,12 @@ export function useTokenMessages() {
       }),
 
       // What a token can do, in the table and in the one-time summary.
-      colPermissions: t({
-        id: "tokens.col-permissions",
-        message: "Permissions",
-        comment: "Column header: how many permissions a token has.",
-      }),
-      colRegistries: t({
-        id: "tokens.col-registries",
-        message: "Registries",
-        comment: "Column header: which registries a token can reach.",
-      }),
-      permissionCount: (n: number) =>
-        plural(n, { one: "# permission", other: "# permissions" }),
-      allRegistries: t({
-        id: "tokens.all-registries",
-        message: "All registries",
+      colScope: t({
+        id: "tokens.col-scope",
+        message: "Scope",
         comment:
-          "Shown in the Registries column for a token that can reach every registry in its tenant.",
+          "Column header: what a token is limited to, which is its permissions and the registries it can reach.",
       }),
-      registryCount: (n: number) =>
-        plural(n, { one: "# registry", other: "# registries" }),
       revealAccessLabel: t({
         id: "tokens.reveal-access-label",
         message: "Scope",
