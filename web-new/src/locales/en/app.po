@@ -11729,3 +11729,237 @@ msgstr "This server accepts one value for each of these filters: {filters}. Only
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.table-label"
 msgstr "Cached versions with advisories"
+
+#. Says when the token is created and where to revoke it. Account and Personal tokens are names of console sections.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.after-note"
+msgstr "The token is created when the command line collects it. You can revoke it at any time under Account, then Personal tokens."
+
+#. Button that approves the request and sends the person back to the terminal.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.authorize"
+msgstr "Authorize Terraform CLI"
+
+#. Heading of the error shown when approving the request fails.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.authorize-failed-title"
+msgstr "Couldn't authorize Terraform CLI"
+
+#. Says the result goes to a program on the same computer as the browser. The placeholder is the address, such as localhost:10000.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.callback-value"
+msgstr "{host} on this computer"
+
+#. Explains that nothing was approved and what to do next.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.denied-failed-body"
+msgstr "The request was not approved. Close this tab and stop the command in your terminal."
+
+#. Heading of the error shown when the browser can't tell the terminal the request was denied.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.denied-failed-title"
+msgstr "Couldn't return to your terminal"
+
+#. Button that refuses the request and tells the terminal it was refused.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.deny"
+msgstr "Deny access"
+
+#. Accessible name of the list that says exactly what approving creates and where it goes.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.details-label"
+msgstr "What you're approving"
+
+#. Browser tab title of the page where a person approves the Terraform or OpenTofu command line tool. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.document-title"
+msgstr "Authorize Terraform CLI | kurra"
+
+#. Shown when the answer from the server pointed anywhere other than the terminal's own address.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.hand-off-failed-body"
+msgstr "The address to return to wasn't one kurra can trust, so the browser stayed here. Run the command again."
+
+#. Explains the request. terraform login and tofu login are commands typed in a terminal and are not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.intro"
+msgstr "A terminal is asking for access to kurra because someone ran terraform login or tofu login. Only continue if that was you."
+
+#. Explains a link whose return address is not a program on the same computer. This can be an attack, so it says nothing was approved.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-callback"
+msgstr "The link asks kurra to send access to an address that isn't on this computer. Nothing was approved. If you didn't run a login command, close this tab."
+
+#. Explains a link from an unknown application. terraform login and tofu login are commands and are not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-client"
+msgstr "The link names an application that kurra doesn't recognize. Go back to your terminal and run terraform login or tofu login again."
+
+#. Explains an incomplete link. terraform login and tofu login are commands and are not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-missing"
+msgstr "The link is missing required information. Go back to your terminal and run terraform login or tofu login again."
+
+#. Explains a link that lacks the PKCE code challenge, a security check that stops a stolen code from being used.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-pkce"
+msgstr "The link doesn't include the security check kurra requires. Update Terraform or OpenTofu, then run the command again."
+
+#. Shown when the server rejects the request as invalid. terraform login and tofu login are commands and are not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-refused"
+msgstr "kurra refused the request. Go back to your terminal and run terraform login or tofu login again."
+
+#. Heading shown when the link from the terminal is missing information or is not valid.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.invalid-title"
+msgstr "This login request can't be used"
+
+#. How long the token works before it expires, in whole days.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.lifetime-days"
+msgstr "{n, plural, one {Expires after # day} other {Expires after # days}}"
+
+#. Says the token lifetime follows the organization's rules when the exact number of days is not known here.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.lifetime-policy"
+msgstr "Set by your organization's token policy"
+
+#. Button on the error page that leaves for the console's home page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.open-console"
+msgstr "Open kurra"
+
+#. Says the token can do what the signed in person can do. The number counts their permissions.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.permissions-value"
+msgstr "{n, plural, one {The same as your own, # permission} other {The same as your own, # permissions}}"
+
+#. Accessible name of the loading indicator while the browser hands the result back to the terminal.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.returning"
+msgstr "Returning to your terminal"
+
+#. Status shown after the person approved the request, while the browser hands the result back to the terminal.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.returning-approved"
+msgstr "Access authorized. Returning to your terminal."
+
+#. Status shown after the person denied the request, while the browser tells the terminal.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.returning-denied"
+msgstr "Access denied. Returning to your terminal."
+
+#. Names the person who is signed in to kurra and is about to approve the request. The placeholder is their name.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.signed-in-as"
+msgstr "Signed in as {name}"
+
+#. Help text under the tenant field: the choice changes the person's current tenant everywhere in the console.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.tenant-description"
+msgstr "Choosing another tenant also switches the tenant you're working in."
+
+#. Label of the field for choosing which tenant (a team or business unit) the token belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.tenant-label"
+msgstr "Tenant for the token"
+
+#. Heading of the error shown when switching tenant fails.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.tenant-switch-failed"
+msgstr "Couldn't switch tenant"
+
+#. Label of the row naming the program that asks for access.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-application"
+msgstr "Application"
+
+#. Label of the row saying where the result of the request is delivered.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-callback"
+msgstr "Sent to"
+
+#. Label of the row saying how long the token works.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-lifetime"
+msgstr "Lifetime"
+
+#. Label of the row saying what the token is allowed to do.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-permissions"
+msgstr "Permissions"
+
+#. Label of the row naming the Terraform registry the login is for.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-registry"
+msgstr "Registry"
+
+#. Label of the row naming the role (a named set of permissions) the token carries.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-role"
+msgstr "Role"
+
+#. Label of the row naming the tenant (a team or business unit) the token belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-tenant"
+msgstr "Tenant"
+
+#. Label of the row giving the name of the token that is created.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.term-token"
+msgstr "Token name"
+
+#. Heading of the page where a person approves the Terraform or OpenTofu command line tool.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.title"
+msgstr "Authorize Terraform CLI"
+
+#. The name given to the token that is created. It is also shown in the list of personal tokens, so it stays the same in every language.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.token-name"
+msgstr "terraform login"
+
+#. Names the program that asks for access. Terraform and OpenTofu are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.value-application"
+msgstr "Terraform or OpenTofu command line"
