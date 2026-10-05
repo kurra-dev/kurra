@@ -6,7 +6,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 
 import { DesignSystemProviders } from "../providers";
-import { NotFound } from "../screens/not-found";
+import { RootNotFound } from "../screens/error-pages";
 
 // Shared with every route's beforeLoad and loader (see router.ts).
 interface RouterContext {
@@ -16,7 +16,7 @@ interface RouterContext {
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
   // Any URL that matches no route: the router decides what a bad URL shows, not a server 404.
-  notFoundComponent: NotFound,
+  notFoundComponent: RootNotFound,
 });
 
 function RootLayout() {

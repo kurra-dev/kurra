@@ -31,6 +31,23 @@ export class APIError extends Error {
   }
 }
 
+/** The request never got an answer (server down, connection dropped). Kept apart from render bugs, which are also TypeErrors. */
+export class NetworkError extends Error {
+  constructor(cause?: unknown) {
+    super("network request failed", { cause });
+    this.name = "NetworkError";
+  }
+}
+
+/** The whole backend looks down: a gateway error from the proxy in front of it, or no answer at all. */
+export function isOutage(error: unknown): boolean {
+  if (error instanceof NetworkError) return true;
+  return (
+    error instanceof APIError &&
+    (error.status === 502 || error.status === 503 || error.status === 504)
+  );
+}
+
 export async function request<T>(
   method: string,
   path: string,
@@ -40,12 +57,17 @@ export async function request<T>(
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (STATE_CHANGING.has(method)) headers[CSRF_HEADER] = "1";
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    credentials: "include",
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: "include",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
 
   // The session is gone. The auth guards redirect to sign-in with `next`; a 401 from a later call
   // inside a screen is handled by the query client (lib/query-client.ts).
