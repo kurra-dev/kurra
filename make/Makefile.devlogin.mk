@@ -13,8 +13,8 @@ dev-up-personas: ## Start the dev stack with the persona switcher built in (devl
 	KURRA_DEV_BUILD_TAGS=devlogin KURRA_DEV_IMAGE_SUFFIX=-personas $(MAKE) dev-up
 	@$(MAKE) dev-personas-seed
 	@echo ""
-	@echo "==> Persona switcher ready. Run 'make webnew-app-dev', open https://localhost:5174/dashboard-new/,"
-	@echo "    sign in once via POST /oauth/devlogin/login (see web-new/README.md), then use the persona pill."
+	@echo "==> Persona switcher ready. Run 'make webnew-app-dev', then sign in at"
+	@echo "    https://localhost:5174/dashboard-new/dev-signin.html and use the persona pill (see web-new/README.md)."
 
 .PHONY: dev-personas-seed
 dev-personas-seed: ## Seed or re-sync the persona users (one per system and custom role, across two tenants and two orgs) against the running dev stack — idempotent
