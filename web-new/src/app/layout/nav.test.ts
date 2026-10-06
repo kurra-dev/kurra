@@ -92,13 +92,7 @@ describe("nav table", () => {
     expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
       [
         "Registry",
-        [
-          "Mirrors",
-          "Hosted",
-          "Upstream credentials",
-          "Object storage",
-          "Registry access",
-        ],
+        ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
       ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
@@ -254,7 +248,6 @@ describe("permission gating (SHL-08)", () => {
     expect(ids(["registries:read"])).toEqual([
       "registry.mirrors",
       "registry.hosted",
-      "registry.access",
     ]);
     expect(ids(["credentials:read", "tokens:read"])).toEqual([
       "registry.credentials",

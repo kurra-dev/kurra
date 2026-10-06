@@ -71,7 +71,6 @@ test.describe("signed-in render", () => {
     }
     // Pages not built yet are entries that are not links: no href, focusable, disabled, named by the label.
     for (const label of [
-      "Registry access",
       "Tokens",
       "Settings",
       "Tenants",
