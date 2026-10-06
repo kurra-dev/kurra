@@ -18,13 +18,15 @@ export interface Tenant {
   created_at: string;
 }
 
-// GET /api/v1/organizations/{org}/entitlements
+// GET /api/v1/organizations/{org}/entitlements, or the tenant's view GET /api/v1/tenants/{tenant}/entitlements: the
+// same flags and max_upstreams, without the organization's tenant and seat fields.
 export interface Entitlements {
-  max_tenants: number;
+  /** Organization route only. */
+  max_tenants?: number;
   max_upstreams: number;
-  /** Newer server: the organization's seat limit; 0 means unlimited. Absent on a server without member limits. */
+  /** Organization route only: the seat limit; 0 means unlimited. */
   max_members?: number;
-  /** Newer server: seats in use, members plus live invites. */
+  /** Organization route only: seats in use, members plus live invites. */
   member_count?: number;
   sso: boolean;
   advanced_rbac: boolean;

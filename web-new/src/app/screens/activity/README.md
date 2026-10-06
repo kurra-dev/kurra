@@ -44,7 +44,9 @@ them for any instant), **Action** (a plain-words event name from `activity.messa
 the id when the person is unknown; "System" when empty; "Deployment configuration" for `operator:config`; "Service principal <name>" for
 `service_principal:<id>`, named from the current tenant's principals when the caller holds `service_principals:read`, else the first 8
 characters of the id; a workload identity exchange adds ", run by <CI actor>" from `metadata.ci_actor` and the detail shows it as CI actor.
-The feed doesn't return `metadata` yet, so the CI actor appears once it does), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
+`metadata` is the event's structured context, keys varying by action and absent when there are none; the feed never includes the
+request origin (`ip`, `user_agent`). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
+as recorded), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
 API is newest-first only. There is no Result or IP column because the API records neither.
 

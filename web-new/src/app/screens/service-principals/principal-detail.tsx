@@ -252,7 +252,6 @@ export function PrincipalDetail({
     },
   ];
 
-  const count = rows.length;
   return (
     <>
       {principal.disabled ? (
@@ -273,9 +272,7 @@ export function PrincipalDetail({
           {principal.disabled ? t.statusOff : t.statusActive}
         </DescriptionListItem>
         <DescriptionListItem term={t.factTokens}>
-          {tokens.isSuccess
-            ? t.tokenCount(count, tokens.hasNextPage)
-            : undefined}
+          {t.tokenCount(principal.token_count)}
         </DescriptionListItem>
         <DescriptionListItem term={t.factCreated}>
           <Timestamp iso={principal.created_at} timeZone={zone} />

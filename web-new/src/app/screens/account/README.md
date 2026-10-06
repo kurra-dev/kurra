@@ -13,7 +13,7 @@ console keeps its own.
 
 | Section         | Does                                                                                                                                     | API                                                                                   |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Profile         | Read name, username, role, user id (copy), organization, current tenant                                                                  | `GET /me` (already loaded by the shell)                                               |
+| Profile         | Read name, username, user id (copy), organization, organization role, current tenant, tenant role                                        | `GET /me` (already loaded by the shell)                                               |
 | Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)                                                                   | none: this browser's storage (see below)                                              |
 | Personal tokens | List (all tenants of the organization), create on a page of its own (name, permissions, registries, lifetime; secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET /permissions`, registries lists |
 | Sessions        | List, revoke one other session, revoke all other sessions                                                                                | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}`                                 |
@@ -49,7 +49,10 @@ sections). Five sections, each a plain `section-header` whose title is an `Ancho
 its description, at most one ghost action (SCH-03):
 
 1. **Profile**: `panel` with `avatar` (paired with the name), then a `description-list` (grid). Read only: a note says the
-   identity comes from the sign-in provider (DSC-06: no edit action here because there is nothing to edit).
+   identity comes from the sign-in provider (DSC-06: no edit action here because there is nothing to edit). Each role sits
+   under its scope: Organization role after Organization (`org_role` from `/me`, named as on Organization members: Owner,
+   Auditor or Viewer; "None" when null; the row is left out when an older server doesn't send the field), Tenant role after
+   Current tenant (`role`, the raw role name, which may be a custom role's).
 2. **Appearance**: `panel` (flush) around a `settings-row-group` with `apply="immediate"` (SET-01, SET-04): every row applies the
    moment it changes, so there is no Save button and no unsaved-changes guard to raise; the result is announced through the
    single live region (`useAnnounce`, keys `account:theme` and `account:zone`). Theme is a `segmented-control` (3 fixed

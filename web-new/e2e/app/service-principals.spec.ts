@@ -67,6 +67,9 @@ test.describe("page", () => {
     await expect(rowFor(page, "release")).toContainText("Publisher");
     await expect(rowFor(page, "release")).toContainText("Active");
     await expect(rowFor(page, "nightly")).toContainText("Turned off");
+    await expect(
+      list(page).getByRole("columnheader", { name: "Tokens" }),
+    ).toBeVisible();
   });
 
   for (const mode of ["light", "dark"] as const) {
@@ -266,6 +269,8 @@ test.describe("tokens", () => {
         .getByRole("table", { name: "Tokens of release" })
         .getByText("release pipeline"),
     ).toBeVisible();
+    // The facts read the server's token_count, refreshed after the mint.
+    await expect(page.getByText("2 tokens", { exact: true })).toBeVisible();
     await expect(page.locator("body")).not.toContainText(SECRET);
   });
 
@@ -289,6 +294,7 @@ test.describe("tokens", () => {
     await mockServicePrincipals(page, world);
     await page.goto(`${BASE}?principal=sp1`);
     const tokens = page.getByRole("table", { name: "Tokens of release" });
+    await expect(page.getByText("1 token", { exact: true })).toBeVisible();
     await tokens.getByRole("button", { name: "Revoke token ci" }).click();
     await page
       .getByRole("alertdialog")
@@ -296,5 +302,6 @@ test.describe("tokens", () => {
       .click();
     await expect(toast(page, "Token ci revoked")).toBeVisible();
     expect(world.revokes).toEqual(["k1"]);
+    await expect(page.getByText("0 tokens", { exact: true })).toBeVisible();
   });
 });

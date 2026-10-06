@@ -46,6 +46,8 @@ export interface Principal {
   role: string;
   disabled: boolean;
   disabled_at?: string;
+  /** Live tokens; the mock sets it from `SpWorld.tokens` on every read, as the server counts them. */
+  token_count: number;
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +91,7 @@ export const principal = (
   name,
   role,
   disabled: false,
+  token_count: 0,
   created_at: at,
   updated_at: at,
   ...extra,
@@ -216,10 +219,17 @@ export async function mockServicePrincipals(
         .split("/")
         .filter(Boolean);
       const [id, sub, tokenId] = rest;
+      const live = (p: Principal): Principal => ({
+        ...p,
+        token_count: (world.tokens[p.id] ?? []).length,
+      });
       if (!id) {
         if (method === "GET")
           return route.fulfill({
-            json: { data: world.principals, meta: { has_more: false } },
+            json: {
+              data: world.principals.map(live),
+              meta: { has_more: false },
+            },
           });
         const body = req.postDataJSON() as {
           name: string;
@@ -279,7 +289,7 @@ export async function mockServicePrincipals(
           error(404, "not_found", "service principal not found"),
         );
       if (!sub) {
-        if (method === "GET") return route.fulfill({ json: sp });
+        if (method === "GET") return route.fulfill({ json: live(sp) });
         if (method === "PATCH") {
           const body = req.postDataJSON() as Partial<Principal>;
           world.patches.push({ id, body });
@@ -292,7 +302,7 @@ export async function mockServicePrincipals(
           Object.assign(sp, body, {
             ...(body.disabled === true ? { disabled_at: at } : {}),
           });
-          return route.fulfill({ json: sp });
+          return route.fulfill({ json: live(sp) });
         }
         if (method === "DELETE") {
           world.deletes.push(id);

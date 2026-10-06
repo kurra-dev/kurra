@@ -7,11 +7,13 @@ import {
 import { Panel, PanelBody } from "@/components/panel";
 
 import { useAuth } from "../../lib/auth";
+import { useOrgMembersMessages } from "../org-members/org-members.messages";
 import { useAccountMessages } from "./account.messages";
 
 /** Who you are, read only: the identity comes from the sign-in provider, and the API has no endpoint to change it. */
 export function Profile() {
   const t = useAccountMessages();
+  const orgMembers = useOrgMembersMessages();
   const { me } = useAuth();
   const name = me.name || me.login || me.tenant.name;
   return (
@@ -35,9 +37,6 @@ export function Profile() {
           <DescriptionListItem term={t.termUsername} mono>
             {me.login}
           </DescriptionListItem>
-          <DescriptionListItem term={t.termRole}>
-            <Badge>{me.role}</Badge>
-          </DescriptionListItem>
           <DescriptionListItem
             term={t.termUserId}
             mono
@@ -48,8 +47,21 @@ export function Profile() {
           <DescriptionListItem term={t.termOrganization}>
             {me.organization.name}
           </DescriptionListItem>
+          {/* An older server sends no org_role: the row is left out rather than guessed. */}
+          {me.org_role !== undefined ? (
+            <DescriptionListItem term={t.termOrgRole}>
+              {me.org_role ? (
+                <Badge>{orgMembers.roleName(me.org_role)}</Badge>
+              ) : (
+                t.noOrgRole
+              )}
+            </DescriptionListItem>
+          ) : null}
           <DescriptionListItem term={t.termTenant}>
             {me.tenant.name}
+          </DescriptionListItem>
+          <DescriptionListItem term={t.termRole}>
+            <Badge>{me.role}</Badge>
           </DescriptionListItem>
         </DescriptionList>
         <p className="m-0 text-small text-fg-muted">{t.profileNote}</p>

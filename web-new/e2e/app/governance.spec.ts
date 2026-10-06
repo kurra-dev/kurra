@@ -7,6 +7,7 @@ import {
   entitlementsCore,
   me,
   mockOldApp,
+  ownerOrgKeys,
 } from "./fixtures/shell";
 
 const BASE = "/dashboard-new/compliance/governance";
@@ -545,6 +546,31 @@ test.describe("states", () => {
       page.getByRole("link", { name: "Contact sales" }),
     ).toHaveAttribute("href", /^mailto:sales@kurra\.dev/);
     expect(rec.lists).toBe(0);
+  });
+
+  test("a tenant admin without an organization role: the tenant's view of the plan shows the locked state", async ({
+    page,
+  }) => {
+    const planRequests: string[] = [];
+    page.on("request", (req) => {
+      const p = new URL(req.url()).pathname;
+      if (p.endsWith("/entitlements")) planRequests.push(p);
+    });
+    const rec = await openQueue(page, {
+      me: {
+        ...me,
+        org_role: null,
+        permissions: [
+          ...adminPermissions.filter((p) => !ownerOrgKeys.includes(p)),
+          "tenants:read",
+        ],
+      },
+      entitlements: entitlementsCore,
+    });
+    await expect(page.getByText("Governance isn't in your plan")).toBeVisible();
+    expect(rec.lists).toBe(0);
+    expect(planRequests).toContain("/api/v1/tenants/t1/entitlements");
+    expect(planRequests).not.toContain("/api/v1/organizations/o1/entitlements");
   });
 
   test("without governance:read: the no-permission state", async ({ page }) => {
