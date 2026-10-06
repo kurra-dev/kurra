@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/mod/module"
@@ -142,7 +143,65 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 		goMetadataFailed(c, art, err)
 		return
 	}
+	if res.StatusCode == http.StatusOK {
+		if f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
+			var hidden bool
+			res, hidden = goFilterMeta(c, f, art, res)
+			if hidden {
+				c.String(http.StatusNotFound, "not found")
+				return
+			}
+		}
+	}
 	writeGoMetadata(c, art, res, "text/plain; charset=utf-8")
+}
+
+// goFilterMeta hides too-new versions from a 200 @v/list or @latest. A list
+// is rewritten in res; hidden is true when @latest names a hidden version
+// (the go command then falls back to the filtered list). The listings carry
+// no times, so they are resolved through f; any failure serves res as it came
+// and leaves the download gate to refuse.
+func goFilterMeta(c *gin.Context, f *ageFilter, art registry.Artifact, res cache.MetadataResponse) (cache.MetadataResponse, bool) {
+	esc := func(v string) string {
+		if e, err := module.EscapeVersion(v); err == nil {
+			return e
+		}
+		return v
+	}
+	switch art.Path {
+	case "@v/list":
+		versions := gomodreg.ListVersions(res.Body)
+		if len(versions) == 0 {
+			return res, false
+		}
+		escaped := make([]string, len(versions))
+		for i, v := range versions {
+			escaped[i] = esc(v)
+		}
+		byEscaped := f.Times(escaped)
+		if c.Request.Context().Err() != nil {
+			return res, false
+		}
+		times := make(map[string]time.Time, len(versions))
+		for i, v := range versions {
+			times[v] = byEscaped[escaped[i]]
+		}
+		body, changed := gomodreg.FilterList(res.Body, func(v string, at time.Time) bool { return f.Hides(esc(v), at) }, times)
+		if changed {
+			res.Body = body
+		}
+	case "@latest":
+		version, at, ok := gomodreg.LatestInfo(res.Body)
+		if !ok {
+			slog.WarnContext(c.Request.Context(), "go @latest not filtered: unreadable body", "name", art.Name)
+			return res, false
+		}
+		if at.IsZero() {
+			at = f.Times([]string{esc(version)})[esc(version)]
+		}
+		return res, f.Hides(esc(version), at)
+	}
+	return res, false
 }
 
 // serveGoMirrorContent serves a version's .info, .mod or .zip through the

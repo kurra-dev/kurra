@@ -229,13 +229,32 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter *composerregistry.Adapte
 	if !ok {
 		return
 	}
-	rewritten, ok := rewriteOrFail(c, "composer", res.Body, func(b []byte) ([]byte, error) {
+	art.Name = strings.ToLower(m[1] + "/" + m[2])
+	body := composerAgeFilterP2(c, deps, principal, art, adapter, res.Body)
+	rewritten, ok := rewriteOrFail(c, "composer", body, func(b []byte) ([]byte, error) {
 		return rewriteComposerP2DistURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), reg.ID, principal.TenantID)
 	})
 	if !ok {
 		return
 	}
 	serveComposerMirrorDoc(c, res, rewritten)
+}
+
+// composerAgeFilterP2 drops the versions the minimum-release-age policy hides
+// from a p2 document, so Composer resolves to an older one. Without a policy,
+// or on a filter error, the document is returned as it came. The served ETag
+// is derived from the bytes sent, so a changed listing revalidates cleanly.
+func composerAgeFilterP2(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) []byte {
+	f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter)
+	if !f.Active() {
+		return body
+	}
+	out, _, err := composerregistry.FilterP2(body, f.Hides)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "composer age filter failed, serving the document unfiltered", "path", art.Path, "err", err)
+		return body
+	}
+	return out
 }
 
 // composerServeDistByReference serves dists/{vendor}/{package}/{reference}.{type}.

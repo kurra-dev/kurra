@@ -615,12 +615,26 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 		c.String(http.StatusBadGateway, "upstream refused the request")
 		return
 	case http.StatusOK:
+		body := res.Body
+		if f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
+			// A crate with every version too new does not exist yet as far as
+			// cargo can tell: a 404, the sparse index's answer for an unknown
+			// crate, rather than an empty file.
+			filtered, changed := cargoreg.FilterIndex(body, f.Hides)
+			if changed && len(bytes.TrimSpace(filtered)) == 0 {
+				cargoError(c, http.StatusNotFound, "not found")
+				return
+			}
+			body = filtered
+		}
 		// The upstream's own ETag is not passed through, so one derived from
-		// the bytes lets cargo's If-None-Match be answered with a 304.
+		// the bytes served (filtered or not) lets cargo's If-None-Match be
+		// answered with a 304. no-cache makes cargo revalidate every time, as
+		// what a filter hides changes with the clock, not only the upstream.
 		setStaleHeaders(c, res)
-		sum := sha256.Sum256(res.Body)
+		sum := sha256.Sum256(body)
 		c.Header("Cache-Control", "private, no-cache")
-		ServeBuffered(c, res.ContentType, `"`+hex.EncodeToString(sum[:16])+`"`, time.Time{}, res.Body)
+		ServeBuffered(c, res.ContentType, `"`+hex.EncodeToString(sum[:16])+`"`, time.Time{}, body)
 		return
 	}
 	c.Data(res.StatusCode, res.ContentType, res.Body)
