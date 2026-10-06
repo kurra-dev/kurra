@@ -415,21 +415,25 @@ mx_bucket_public() {
   [ "$(mx_api -o /dev/null -w '%{http_code}' -X PUT -d "$body" "/api/v1/tenants/${MX_TENANT_ID}/bucket")" = 200 ]
 }
 
-# mx_dlv_downgrade REG CMD...: with the bucket's public endpoint on plain http
-# (a redirect from https kurra to http storage) and the registry in redirect
-# mode, CMD (a real client download) must FAIL; the https endpoint is put back
-# afterwards.
+# mx_dlv_downgrade REGEX REG CMD...: with the bucket's public endpoint on plain
+# http (a redirect from https kurra to http storage) and the registry in
+# redirect mode, CMD (a real client download) must FAIL with output matching
+# REGEX (the client's own refusal) and never reach storage; the https
+# endpoint is put back afterwards.
 mx_dlv_downgrade() {
-  local reg="$1" rc
-  shift
+  local re="$1" reg="$2" rc out
+  shift 2
   mx_bucket_public "http://${MX_STORAGE_HOST}" || { echo "could not set an http public endpoint"; return 1; }
   mx_delivery "$reg" redirect || return 1
+  mx_storage_reset
   set +e
-  "$@" >/dev/null 2>&1
+  out="$("$@" 2>&1)"
   rc=$?
   set -e
   mx_bucket_public "https://${MX_STORAGE_HOST}" || { echo "could not restore the https public endpoint"; return 1; }
   [ "$rc" -ne 0 ] || { echo "the client followed a redirect from https to http"; return 1; }
+  printf '%s' "$out" | grep -Eqi "$re" || { printf '%s\n' "$out" | tail -n 8; echo "the client failed, but not with its https-to-http refusal (/${re}/)"; return 1; }
+  mx_storage_untouched
 }
 
 # mx_dlv_restore REG...: put registries back to proxy delivery at exit.

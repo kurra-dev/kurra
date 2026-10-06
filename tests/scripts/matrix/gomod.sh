@@ -499,6 +499,6 @@ for dlv_img in "$GO_IMG" "$GO_OLD"; do
   mx_check "delivery redirect: ${dlv_img} downloads through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_go "$dlv_img" "$URL_M" c-mn
 done
 mx_check "delivery redirect: go refuses a redirect from https kurra to http storage" \
-  mx_dlv_downgrade "$REG_A" dl_go "$GO_IMG" "$URL_A" c-basic
+  mx_dlv_downgrade 'redirected from secure URL .* to insecure URL' "$REG_A" dl_go "$GO_IMG" "$URL_A" c-basic
 
 mx_finish

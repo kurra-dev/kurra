@@ -95,6 +95,57 @@ test-clients` or one with `make test-clients-<name>`; `make help` lists them.
 See [Delivery mode results](#delivery-mode-results) for what each ecosystem's
 clients did with a redirect.
 
+### Delivery mode results
+
+Each ecosystem script runs its real clients against a mirror and a hosted
+registry in both delivery modes (see
+[`docs/delivery-mode.md`](../docs/delivery-mode.md)). In `proxy` mode the
+storage proxy must see no request at all. In `redirect` mode kurra must answer
+the artifact file with a `307` to `https://storage.local.kurra.dev/...`, the
+client must fetch it there with no `Authorization` header, and the bytes must
+hash to what was published (or to the upstream's file). Metadata, indexes and
+unauthenticated requests are checked to stream or answer 401, never redirect.
+Results of the last full run against the isolated stack:
+
+| Ecosystem | Kind | Clients that followed the redirect without credentials | Notes |
+|---|---|---|---|
+| Docker / OCI | hosted, mirror | crane, skopeo, oras, podman, ctr (containerd), Docker 29 with the classic and with the containerd image store | Only blobs redirect; manifests and tag lists stream |
+| Helm OCI | hosted | Helm 4, Helm 3 | The same registry's classic repository keeps streaming with the registry on redirect |
+| Helm classic | hosted, mirror | none, by design | Proxy only: redirect is refused with 422, and with the tenant on redirect Helm 4 and Helm 3 still pull through kurra without touching storage |
+| PyPI | hosted | pip, pip 22.1, uv, Poetry | `.metadata` and the index stream |
+| PyPI | mirror | pip, uv, Poetry | |
+| npm | hosted, mirror | npm 10, npm 11, pnpm 9, Yarn 4 | **Yarn 1 installs, but sends its registry token to storage too.** The check pins that behaviour and the npm capability carries a warning: keep proxy while Yarn 1 clients use a registry |
+| Maven | hosted | Maven 3.9 (default transport, preemptive auth, wagon transport), Gradle 8 | POMs, checksums and metadata stream |
+| Maven | mirror | Maven 3.9 (default transport, preemptive auth), Gradle 8 | |
+| NuGet | hosted, mirror | dotnet 8 | `.nuspec`, version lists and registration stream |
+| Cargo | hosted, mirror | cargo | `config.json` and the index stream |
+| Go | hosted, mirror | go (golang:latest and golang:1.26) | `.info`, `.mod` and the list stream |
+| RubyGems | hosted, mirror | Bundler | `gem install` is not run against these registries (it needs the Marshal indexes kurra does not serve) |
+| Composer | hosted, mirror | Composer 2 | |
+| Terraform | hosted, mirror | terraform and OpenTofu, modules and providers | SHA256SUMS, its signature and version lists stream |
+| apt | hosted | apt 2.6 (Debian 12), apt 3.0 (Debian 13) | `Release` and `InRelease` stream |
+| apt | mirror | none in this run | The tenant's hosted registries uploaded packages, so the mirror has a deny list and streams every `.deb` (it reads each control file), as its capability says. The redirect of an apt mirror without a deny list is covered by the Go tests only |
+| rpm | hosted, mirror | dnf5 (Fedora), dnf4 and yum (Rocky Linux 9) | `repomd.xml` streams |
+| apk | hosted, mirror | none, by design | Proxy only: redirect is refused with 422, and with the tenant on redirect apk-tools 2 and 3 still install through kurra without touching storage |
+
+Refusing a redirect from https kurra to plain http storage
+(`mx_dlv_downgrade`, the public endpoint switched to `http://` for the check):
+go and apt (2.6 and 3.0) refuse it with their own error and never reach
+storage. The other clients were not checked for it; a public endpoint must be
+https in production anyway.
+
+`test-clients-delivery` covers the failure modes with npm 10: storage
+unreachable (the install fails; switching the registry to proxy fixes it), a
+proxy that rewrites `Host` (`signature_mismatch` in the public-endpoint check,
+403 from storage, the install fails), a URL and a resumed `Range` used after
+the presign TTL (403, and asking kurra again resumes the download), and a
+denylisted version (451, no redirect, storage untouched).
+
+Not covered here: Docker Hub and other public registries (no external
+traffic), AWS S3 itself (the stack runs RustFS), and a Docker daemon on the
+host pulling through the redirect (the matrix daemons run in containers that
+resolve the storage host to the holder).
+
 ## Prerequisites
 
 ```sh

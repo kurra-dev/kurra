@@ -813,7 +813,7 @@ for v in 12 13; do
   mx_check "[debian ${v}] delivery redirect: apt installs through the mirror with a deny list, streamed, storage untouched" \
     dl_mirror_redirect_streams
   mx_check "[debian ${v}] delivery redirect: apt refuses a redirect from https kurra to http storage" \
-    mx_dlv_downgrade "$REG_A" dl_apt "$(conf "$SA")" "${PLAIN}=1.1-1" "$PLAIN" "${PLAIN}@1.1-1"
+    mx_dlv_downgrade 'Redirection from https to .* is forbidden' "$REG_A" dl_apt "$(conf "$SA")" "${PLAIN}=1.1-1" "$PLAIN" "${PLAIN}@1.1-1"
 done
 
 mx_finish

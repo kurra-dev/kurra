@@ -74,7 +74,7 @@ mkdir -p "$WORK/pkg"
 printf '{"name":"%s","version":"1.0.0","main":"index.js"}\n' "$PKG" >"$WORK/pkg/package.json"
 echo "module.exports = '${PKG}@1.0.0'" >"$WORK/pkg/index.js"
 dd if=/dev/urandom of="$WORK/pkg/blob.bin" bs=1024 count=64 2>/dev/null
-npm_run "cd pkg && npm publish --registry ${URL_A}/" >/dev/null || fail_setup "publish ${PKG}"
+npm_run "cd pkg && npm publish --registry ${URL_A}/" >/dev/null 2>&1 || fail_setup "publish ${PKG}"
 
 TGZ="$(npm_run "npm view ${PKG}@1.0.0 dist.tarball --registry ${URL_A}/")" || fail_setup "npm view"
 mx_delivery "$REG_A" proxy || fail_setup "proxy delivery"
