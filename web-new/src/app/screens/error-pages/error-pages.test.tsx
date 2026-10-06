@@ -57,7 +57,7 @@ describe("status pages", () => {
     expect(screen.getByText("Error 401")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      "/dashboard/?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
+      "/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
     );
     expect(document.title).toBe("Signed out | kurra");
     window.history.replaceState({}, "", "/");

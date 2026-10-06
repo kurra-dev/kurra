@@ -937,6 +937,7 @@ func NewRouter(deps Deps) http.Handler {
 	// registered once configured (see Deps.GitHubAuth's doc). Arbitrary
 	// non-GitHub IdPs (enterprise/sso, /sso/:connection_id/...) are an
 	// enterprise-only capability registered via ExtendRoutes below.
+	engine.GET("/oauth/providers", listSignInProvidersHandler(deps))
 	if deps.GitHubAuth != nil {
 		githubGroup := engine.Group("/oauth/github")
 		githubGroup.GET("/login", deps.GitHubAuth.LoginHandler())

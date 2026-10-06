@@ -89,7 +89,7 @@ A code the CLI collects after five minutes, or twice, is refused by the token en
 ## Not signed in, and tenants
 
 Cold load of the deep link: the `_focused` guard calls `GET /me`; on failure it does a full navigation to
-`/dashboard/?next=<this address>` (the classic console's sign-in, same session cookie), and the full query string survives
+`/dashboard-new/sign-in?next=<this address>` (this app's sign-in page), and the full query string survives
 because `next` carries the whole path and search. After sign-in the person lands back on the page.
 
 A person who belongs to several tenants of the organization gets a "Tenant for the token" chooser (`GET

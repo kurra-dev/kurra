@@ -1,0 +1,84 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { untranslatedText } from "@/test/pseudo";
+import { renderWithProviders } from "@/test/render";
+
+import { SignIn } from "./sign-in";
+import { SIGN_IN_ERROR_CODES } from "./sign-in.messages";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+function stubProviders(providers: unknown[] | number) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const p = new URL(input, "http://x").pathname;
+      if (p === "/oauth/providers")
+        return typeof providers === "number"
+          ? json({}, providers)
+          : json({ data: providers });
+      return json({}, 404);
+    }),
+  );
+}
+
+function renderPage(error?: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <SignIn next="/dashboard-new/" error={error} />
+    </QueryClientProvider>,
+    { locale: "en-XA" },
+  );
+}
+
+// The product's web address is a fixed string, not copy.
+const allow = [/^kurra\.dev$/];
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  vi.stubGlobal("fetch", realFetch);
+});
+
+describe("sign-in page under the pseudo-locale", () => {
+  it("the page with the GitHub button: every word comes from the catalog", async () => {
+    stubProviders([{ id: "github" }]);
+    const { container } = renderPage();
+    await screen.findByRole("link");
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("no method configured", async () => {
+    stubProviders([]);
+    const { container } = renderPage();
+    await screen.findByRole("heading", { level: 1 });
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector("[data-slot=inline-alert]"),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("the check failing", async () => {
+    stubProviders(500);
+    const { container } = renderPage();
+    await screen.findByRole("button");
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it.each(SIGN_IN_ERROR_CODES)("the %s failure message", async (code) => {
+    stubProviders([{ id: "github" }]);
+    const { container } = renderPage(code);
+    await screen.findByRole("link");
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+});
