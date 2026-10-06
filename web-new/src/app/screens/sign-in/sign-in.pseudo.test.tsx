@@ -40,8 +40,11 @@ function renderPage(error?: string) {
   );
 }
 
-// The product's web address is a fixed string, not copy.
-const allow = [/^kurra\.dev$/];
+// The product's web address and the ecosystem names are fixed product names, not copy.
+const allow = [
+  /^kurra\.dev$/,
+  /^(Cargo|Composer|Docker|Go|Helm|Maven|NuGet|PyPI|RubyGems|Terraform)$/,
+];
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
