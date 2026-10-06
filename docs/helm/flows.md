@@ -122,6 +122,27 @@ sequenceDiagram
     end
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, a blob `GET` on a Helm OCI registry (hosted or
+mirror) is answered with a `307` instead of the bytes. Manifests and `HEAD`
+requests never redirect. Classic chart repositories are proxy only: their charts
+always stream, as in the flows above.
+
+```mermaid
+sequenceDiagram
+    participant Helm as helm CLI
+    participant K as kurra (registry hostname)
+    participant S as tenant bucket (public endpoint)
+
+    Helm->>K: GET /v2/charts/mychart/blobs/sha256:<digest> (Bearer)
+    K->>K: same tenant? helm:pull? chart name reserved?
+    K->>K: blob stored, size >= KURRA_REDIRECT_MIN_BYTES
+    K-->>Helm: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Helm->>S: GET presigned URL (no Authorization)
+    S-->>Helm: 200 blob bytes
+```
+
 ## Remove, restore, purge
 
 ```mermaid

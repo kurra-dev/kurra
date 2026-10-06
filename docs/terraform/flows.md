@@ -188,6 +188,29 @@ sequenceDiagram
     end
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, a provider zip or module archive `GET` on a mirror
+or hosted registry is answered with a `307` instead of the bytes. `SHA256SUMS`,
+its signature, version lists, download metadata and `HEAD` requests never
+redirect.
+
+```mermaid
+sequenceDiagram
+    participant TF as terraform CLI
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    TF->>CG: GET /terraform/providers/v1/archive/acme/random/3.7.2/linux/amd64/{token}
+    CG->>CG: verify the signed token, deny list, cached or published, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>TF: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    TF->>S: GET presigned URL (no Authorization)
+    S-->>TF: 200 zip bytes
+    TF->>CG: GET .../shasums/{token} (streamed by kurra)
+    CG-->>TF: 200 SHA256SUMS
+    TF->>TF: check the zip against SHA256SUMS
+```
+
 ## `terraform login` / `tofu login`
 
 ```mermaid

@@ -10,7 +10,7 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 |---|---|---|---|
 | `GET` | `/nuget/{slug}/v3/index.json` | both | Service index. A mirror lists what its upstream's index offers that kurra serves (flat container, registration, search, autocomplete) under the registry's prefix and leaves out publish, signature, catalog and vulnerability resources; a hosted registry's is generated. |
 | `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/index.json` | both | Version list; `id` lowercased. Mirror: the upstream's, live, served stale when it is down. Hosted: every ready version, listed or not, canonical and in NuGet order. |
-| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/{version}/{filename}` | both | `.nupkg` or `.nuspec` (mirror: cache-through, the file name must be `{id}.{version}.nupkg` or `{id}.nuspec`; hosted: from storage, `.nuspec` as pushed). |
+| `GET` | `/nuget/{slug}/v3-flatcontainer/{id}/{version}/{filename}` | both | `.nupkg` or `.nuspec` (mirror: cache-through, the file name must be `{id}.{version}.nupkg` or `{id}.nuspec`; hosted: from storage, `.nuspec` as pushed). A `.nupkg` `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the package is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. `.nuspec` and `HEAD` are always streamed. |
 | `GET` | `/nuget/{slug}/v3/registration/{id}/index.json` | both | Registration index, plain hive (no SemVer 2.0.0 packages). A mirror serves its upstream's, rewritten to the registry. |
 | `GET` | `/nuget/{slug}/v3/registration/{id}/page/{lower}/{upper}.json` | both | A registration page. |
 | `GET` | `/nuget/{slug}/v3/registration/{id}/{version}.json` | both | A registration leaf. |

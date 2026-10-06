@@ -346,6 +346,38 @@ credential budget or a setting.
 - **Not gated by the license.** Mirrors, and creating or reading them, never
   need the hosted-registry feature.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how blob
+bytes reach clients, for mirrors and hosted registries alike. The default is
+`proxy`: kurra streams every blob, with `Range` support. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/v2/{repo}/blobs/{digest}` for a blob of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published (hosted) is a
+  `307` to a short-lived presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** manifests and tags, `tags/list`, referrers,
+  every `HEAD`, blobs under the minimum size, and every blob when the
+  tenant's store cannot presign.
+- **Mirror misses:** a blob miss in `cache_first` mode (the default) is stored
+  first and then redirected like a hit. In `direct` mode the miss streams to the
+  client while it is stored; later pulls redirect.
+- Authentication and the mirror's deny list are checked before a URL is minted: an
+  unauthenticated request is `401` and a refused repository is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: an OCI client checks each blob against the digest in the manifest it
+pulled, so a blob changed in the bucket is refused. Manifests are still served by
+kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Missing features / known gaps
 
 - Tag protection is not built for Docker yet.

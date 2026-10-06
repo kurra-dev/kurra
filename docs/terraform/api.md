@@ -17,7 +17,7 @@ host. The upload routes and the login endpoints are on the API host.
 |---|---|---|---|
 | `GET`, `HEAD` | `/terraform/providers/v1/{namespace}/{type}/versions` | Bearer, tenant of the registry | Hosted: the published versions with their protocols and platforms, with a strong `ETag` and `304` on `If-None-Match`. Mirror: live-proxied from the mirror's upstream, served stale when it is down, `GET` only; `403` for a namespace a hosted registry reserves. |
 | `GET`, `HEAD` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Bearer, tenant of the registry | Hosted: the platform's file name, `shasum`, the three download URLs and the signing key, `Cache-Control: no-store`. Mirror: live-proxied, `GET` only, `download_url`, `shasums_url` and `shasums_signature_url` rewritten to signed archive URLs. |
-| `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage with `ETag`, `Range` and conditional requests. Mirror: cache-through. |
+| `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage with `ETag`, `Range` and conditional requests. Mirror: cache-through. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the zip is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 | `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{token}` | signed token | `SHA256SUMS`. Hosted: exactly as uploaded, with `ETag`, `Range` and conditional requests. Mirror: cache-through, `GET` only. |
 | `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{token}` | signed token | The binary detached signature of `SHA256SUMS`. Same as `SHA256SUMS`. |
 
@@ -27,7 +27,11 @@ host. The upload routes and the login endpoints are on the API host.
 |---|---|---|---|
 | `GET`, `HEAD` | `/terraform/modules/v1/{namespace}/{name}/{system}/versions` | Bearer, tenant of the registry | Hosted: published versions in semantic version order, with a strong `ETag` and `304` on `If-None-Match`. Mirror: live-proxied, `GET` only. |
 | `GET`, `HEAD` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | Bearer, tenant of the registry | `204` with the source in `X-Terraform-Get`. Hosted: always a root-relative archive URL with `archive=tar.gz` and `checksum=sha256:<digest>`. Mirror: always `204`, rewritten (with `archive=` and the upstream's `checksum=`) only if the source is a plain `http(s)` archive, otherwise passed through or, with `module_passthrough: block`, a `502`. |
-| `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. Hosted: also `ETag` (the content's sha256), `Last-Modified`, `Accept-Ranges`, `Range`/`If-Range` and conditional requests. |
+| `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. Hosted: also `ETag` (the content's sha256), `Last-Modified`, `Accept-Ranges`, `Range`/`If-Range` and conditional requests. `GET` is `307` to a presigned storage URL under the same conditions as a provider zip; otherwise streamed. |
+
+`SHA256SUMS` and its signature, the version lists, the discovery document and
+every `HEAD` are always streamed. A redirect needs a valid download token: an
+invalid one is `401`, never a redirect. See [README.md](README.md#delivery-mode).
 
 A mirror answers in the same shape: `404` for a document the upstream does not
 have, `403` for a reserved namespace, and `502` when the upstream is unavailable,

@@ -221,14 +221,14 @@ type VersionResponse struct {
 // @Param			registry_id		path	string	true	"Registry ID"
 // @Param			group_id		path	string	true	"Maven groupId"
 // @Param			artifact_id		path	string	true	"Maven artifactId"
-// @Param			version_action	path	string	true	"Version followed by :promote, :restore or :purge"
+// @Param			version			path	string	true	"Version followed by :promote, :restore or :purge, e.g. 1.0.0:promote"
 // @Success		200	{object}	VersionResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: the registry's signature policy refuses the version"
 // @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: registry, version or action"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the registry is a mirror, the version is removed, not removed, past retention or purged, or files are still being written"
 // @Failure		500	{object}	api.ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action} [post]
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version} [post]
 func (e *Handler) versionActionHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		segment := c.Param("version_action")

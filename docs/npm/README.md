@@ -345,6 +345,43 @@ same never-seen version at the same moment each independently call
 correctness bug (the same already happens today for concurrent live
 `npm audit` calls from different tenants).
 
+### Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+tarball bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a tarball, `/npm/<slug>/<pkg>/-/<file>.tgz`, of at
+  least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published
+  (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** packuments and per-version documents,
+  `HEAD`, small tarballs, the audit routes, every tarball Yarn 1 asks for (see
+  below), and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401`, and a reserved or governance-denied
+  package is refused (`403`, or `451` for a block), never redirected.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. npm, pnpm and Yarn 2 and later follow the `307` and send storage no
+kurra token. Yarn 1 (classic) would send its registry token to the redirect
+target too, so storage and its access logs would receive it (and S3 refuses a
+request authenticated twice). kurra recognises Yarn 1 by its `User-Agent`
+(`yarn/1.`) and always streams to it, metering those bytes as served, so a
+registry in `redirect` mode serves Yarn 1 and newer clients side by side with
+no setting to change. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the packument still comes from kurra and carries each version's
+`dist.integrity` (sha512) and `dist.shasum`, which the client checks against the
+downloaded tarball and the lockfile, so a tarball changed in the bucket is
+refused. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Write classification
 
 npm sends several different commands to the same URL shapes, and none of the

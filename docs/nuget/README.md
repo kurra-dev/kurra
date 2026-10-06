@@ -452,6 +452,38 @@ asks the tenant's mirror for an id the tenant hosts finds nothing there:
 /work/app2/app2.csproj : error NU1101: Unable to find package Acme.Core. No packages exist with this id in source(s): kurra
 ```
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+package bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a `.nupkg` on
+  `/nuget/<slug>/v3-flatcontainer/<id>/<version>/` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or pushed (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `.nuspec` files, the service index, version
+  lists, registration documents, search and autocomplete, every `HEAD`, small
+  packages, and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved id is `404`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: kurra gives NuGet clients no checksum to verify a package against, so
+with `redirect` a package's integrity rests on trusting the bucket: anyone who
+can write to it can change what clients receive. Use `proxy` where that matters.
+Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Current features
 
 - Mirror: service index, version list, registration, search and autocomplete

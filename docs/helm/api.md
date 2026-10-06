@@ -37,7 +37,7 @@ differences:
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET`/`HEAD` | `/v2/...` | Need `helm:pull`, not `oci:pull`. The version probe (`/v2/`) and `/v2/token` need only a valid token. |
+| `GET`/`HEAD` | `/v2/...` | Need `helm:pull`, not `oci:pull`. The version probe (`/v2/`) and `/v2/token` need only a valid token. A blob `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the blob is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. Manifests and `HEAD` are always streamed. See [README.md](README.md#delivery-mode). |
 | `POST`/`PUT`/`PATCH` | uploads, `PUT /v2/{repo}/manifests/{ref}` | Need `helm:publish` and the hosted-registry license. In strict mode the chart name (the last component of `{repo}`) must be reserved. A manifest push runs Helm's rules ([README.md](README.md)): `400 MANIFEST_INVALID` or `TAG_INVALID` for a malformed chart, `409 DENIED` for a version that changed, was removed, is bound to another repository or would drop provenance. |
 | `DELETE` | `/v2/{repo}/manifests/{tag or digest}` | Needs `helm:delete`, no license. Removes the chart version (every manifest it was pushed as) and tombstones it; deleting a tag does the same. |
 | `DELETE` | `/v2/{repo}/blobs/{digest}` | Unlinks the blob from the repository; `409` while a manifest names it. Needs `helm:delete`. |

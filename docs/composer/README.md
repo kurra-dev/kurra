@@ -440,6 +440,40 @@ nothing, and is audited as an unsupported operation on a hosted registry. A
 hosted registry advertises no security-advisory API, so Composer never posts to
 it.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how dist
+archive bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a dist archive of at least
+  `KURRA_REDIRECT_MIN_BYTES` is a `307` to a presigned URL on the tenant's
+  bucket: `/composer/<slug>/dists/<vendor>/<package>/<reference>.<type>` and
+  `/composer/<slug>/dist/<vendor>/<package>/<token>` on a mirror once cached, and
+  `/composer/<slug>/files/<vendor>/<package>/<version>/<reference>.zip` on a
+  hosted registry.
+- **Always streamed through kurra:** `packages.json`, `p2/` metadata, the
+  package list, the advisory route, every `HEAD`, small archives, and
+  everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved name is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: Composer checks a dist against the `dist.shasum` in the metadata kurra
+serves. A hosted registry always sets it. A mirror passes on what the upstream
+sent, which is often empty, and for such a dist integrity rests on trusting the
+bucket. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Missing features / known gaps
 
 - **Verified with real Composer 2** (`composer:2` image): a hosted registry

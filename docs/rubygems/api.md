@@ -19,6 +19,12 @@ found`; a token without the permission for a write is 403.
 | GET, HEAD | `/rubygems/{slug}/gems/{filename}` | Cache-through `.gem`, verified against the info checksum and stored under the registry's prefix. 404 for a gem the upstream lacks or has yanked; 403 for a reserved or ever-hosted gem, also when cached. HEAD is 405. | The pushed `.gem`, with `ETag` (its sha256), `Last-Modified`, `Accept-Ranges`; 304, 206 and 416 as for any file. 404 for a missing or removed version; 502 if storage fails. |
 | GET, HEAD | `/rubygems/{slug}/specs.4.8.gz`, `latest_specs.4.8.gz`, `prerelease_specs.4.8.gz`, `quick/*`, `api/v1/dependencies[.json]` | 404 | 404 with a plain-text note that the registry serves Bundler only, or that it has no gems yet. |
 
+A `.gem` `GET` on either kind is `307` to a presigned storage URL when the
+registry's delivery mode is `redirect`, the gem is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD` and the compact index documents are always streamed. See
+[README.md](README.md#delivery-mode).
+
 Index documents of both kinds carry `ETag: "<md5 of the body served>"`, a
 `Repr-Digest: sha-256=:<base64>:` of the whole body, `Accept-Ranges: bytes` and
 `Cache-Control: private, no-cache`. A matching `If-None-Match` is a 304, a `Range`

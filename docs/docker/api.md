@@ -34,7 +34,7 @@ Served at the root of the registry's host, for both kinds unless noted:
 | `GET`/`POST` | `/v2/token` | Token exchange; see [auth.md](auth.md). |
 | `GET` | `/v2/{repo}/tags/list` | Mirror: live-proxied with `n` and `last` forwarded and a kurra-relative `Link`; `n=0` is an empty list. Hosted: byte order, `n` and `last`, `Link` header. |
 | `GET`/`HEAD` | `/v2/{repo}/manifests/{ref}` | Mirror: a tag is live-proxied and hashed (media type, digest and length on `HEAD` too), a digest is cached. Hosted: from the repository; `HEAD` answers the digest, media type and length. |
-| `GET`/`HEAD` | `/v2/{repo}/blobs/{digest}` | Mirror: `307` to a presigned URL when the store supports it, else proxied. Hosted: streamed with `Range`. |
+| `GET`/`HEAD` | `/v2/{repo}/blobs/{digest}` | Mirror and hosted: streamed with `Range` by default. `GET` is a `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the blob is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; `HEAD` is never redirected. See [Delivery mode](README.md#delivery-mode). |
 | `POST` | `/v2/{repo}/blobs/uploads/` | Hosted: start an upload, a monolithic upload (`?digest=`) or a mount (`?mount=&from=`). |
 | `GET`/`PATCH`/`PUT`/`DELETE` | `/v2/{repo}/blobs/uploads/{id}` | Hosted: status, chunk, finish (`?digest=`) and cancel of a resumable session (cancel needs `oci:publish`). |
 | `PUT` | `/v2/{repo}/manifests/{ref}` | Hosted: referenced blobs and child manifests must exist in the repository. A digest removed from the repository (and not restored or cleaned up) is `409` `DENIED` with the digest in `detail`. |

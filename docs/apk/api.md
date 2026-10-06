@@ -34,6 +34,7 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 | `repositories` | both | list of names such as `main`, `community` | Hosted: the repositories the registry has (default `main`). Mirror: the repositories it serves (default any). |
 | `architectures` | both | list of names such as `x86_64`, `aarch64` | Hosted: the architectures it accepts and indexes (default `x86_64`, `aarch64`). Mirror: the architectures it serves (default any). |
 | `branches` | mirror | list of names such as `v3.20`, `edge` | The branches a mirror serves (default any). |
+| `delivery_mode` | both | `proxy` | apk registries always stream, so `redirect` is refused with `422` `validation_error` on `settings.delivery_mode`. See [README.md](README.md#delivery-mode). |
 
 Lists hold at most 32 lowercase names (letters, digits and `_`; branch and repository names also take `.` and `-`).
 
@@ -194,6 +195,9 @@ a `HEAD` on a package, 429 or 503 with `Retry-After` while the upstream
 throttles, and 502 when the upstream or the storage is unavailable, the
 registry's credential cannot be resolved (no request is made without it), or
 the upstream refused kurra's credential.
+
+Packages and indexes are always streamed through kurra, never redirected,
+whatever the delivery mode of the tenant. See [README.md](README.md#delivery-mode).
 
 A 404 ("registry not found") is returned if `{slug}` does not match one of the
 authenticated tenant's own apk registries.

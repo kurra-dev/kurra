@@ -411,6 +411,37 @@ the registry, crate, version, actor and outcome. Removal, restore and purge
 are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and
 `hosted.purge`.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how crate
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/cargo/<slug>/api/v1/crates/{crate}/{version}/download`
+  for a crate of at least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or
+  published (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `config.json`, the sparse index files,
+  search, every `HEAD`, small crates, and everything when the tenant's store
+  cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against
+  the index `cksum`, stored and then redirected like a hit. In `direct` mode the
+  miss streams to the client.
+- An unauthenticated request is `401` and a reserved name is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the index still comes from kurra and carries each version's `cksum`
+(the crate's sha256), which Cargo checks against the downloaded file, so a crate
+changed in the bucket is refused. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## Current features
 
 - Mirror: per-registry upstream and credential, `config.json` rewrite,

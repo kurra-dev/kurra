@@ -24,6 +24,12 @@ Protocol references: [registry index](https://doc.rust-lang.org/cargo/reference/
 | `api/v1/crates/{crate}/owners` | 404 | the tenant as the sole owner of a crate the registry has; 404 for any other |
 | anything else (a sparse-index path, e.g. `li/bc/libc`) | live-proxied per-crate index file with an `ETag` derived from the bytes (a matching `If-None-Match` is a 304), stale when the upstream is down; 403 for a reserved name; 404 if the path doesn't match the crate name's own computed index location | built from the registry's rows, with an `ETag` and `Last-Modified` that change on every publish, every yank or unyank that changes a flag, and every removal and restore, so `If-None-Match` and `If-Modified-Since` are answered 304 from one indexed read; HEAD works; one line per version, a removed or purged version marked `yanked`; 404 for a crate with no published version |
 
+A crate download `GET` on either kind is `307` to a presigned storage URL when
+the registry's delivery mode is `redirect`, the crate is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD`, `config.json` and the index are always streamed. See
+[README.md](README.md#delivery-mode).
+
 `HEAD` is answered on a hosted registry (headers only); a mirror answers it
 405. Cargo itself sends only GET, PUT and DELETE.
 

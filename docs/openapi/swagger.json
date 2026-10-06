@@ -9076,7 +9076,7 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action}": {
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}": {
             "post": {
                 "security": [
                     {
@@ -9122,8 +9122,8 @@
                     },
                     {
                         "type": "string",
-                        "description": "Version followed by :promote, :restore or :purge",
-                        "name": "version_action",
+                        "description": "Version followed by :promote, :restore or :purge, e.g. 1.0.0:promote",
+                        "name": "version",
                         "in": "path",
                         "required": true
                     }
@@ -9166,9 +9166,7 @@
                         }
                     }
                 }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}": {
+            },
             "delete": {
                 "security": [
                     {
@@ -20112,16 +20110,30 @@
         },
         "/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
+                "description": "Authenticated by the signed URL in enc, issued by the module download endpoint.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a file of a Terraform mirror",
+                "summary": "Fetch a module archive of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Namespace",
                         "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Module target system",
+                        "name": "system",
                         "in": "path",
                         "required": true
                     },
@@ -20148,7 +20160,7 @@
                         }
                     },
                     "307": {
-                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
+                        "description": "a GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
                     },
                     "401": {
                         "description": "invalid or expired archive token",
@@ -20303,11 +20315,11 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
+                "description": "Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,\nwhatever the registry's delivery mode.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a file of a Terraform mirror",
+                "summary": "Fetch a provider's SHA256SUMS from a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
@@ -20318,7 +20330,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Provider type, or module name",
+                        "description": "Provider type",
                         "name": "type",
                         "in": "path",
                         "required": true
@@ -20344,9 +20356,6 @@
                         "schema": {
                             "type": "file"
                         }
-                    },
-                    "307": {
-                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
                     },
                     "401": {
                         "description": "invalid or expired archive token",
@@ -20371,11 +20380,11 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
+                "description": "Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,\nwhatever the registry's delivery mode.",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a file of a Terraform mirror",
+                "summary": "Fetch a provider's SHA256SUMS signature from a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
@@ -20386,7 +20395,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Provider type, or module name",
+                        "description": "Provider type",
                         "name": "type",
                         "in": "path",
                         "required": true
@@ -20412,9 +20421,6 @@
                         "schema": {
                             "type": "file"
                         }
-                    },
-                    "307": {
-                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
                     },
                     "401": {
                         "description": "invalid or expired archive token",
@@ -20439,11 +20445,11 @@
         },
         "/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc}": {
             "get": {
-                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint (or the module download endpoint) for exactly this registry, address\nand version. It carries its own tenant identity, so this endpoint is\nauthenticated by that signed URL rather than a bearer token like its siblings.",
+                "description": "enc is a signed, short-lived download URL issued by the download-metadata\nendpoint for exactly this registry, address and version. It carries its own\ntenant identity, so this endpoint is authenticated by that signed URL rather\nthan a bearer token like its siblings. The shasums, signature and module archive\nroutes are served by the same handler (see openapi_terraform_doc.go).",
                 "tags": [
                     "terraform"
                 ],
-                "summary": "Fetch a file of a Terraform mirror",
+                "summary": "Fetch a provider zip of a Terraform mirror",
                 "parameters": [
                     {
                         "type": "string",
@@ -20454,7 +20460,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Provider type, or module name",
+                        "description": "Provider type",
                         "name": "type",
                         "in": "path",
                         "required": true
@@ -20463,6 +20469,20 @@
                         "type": "string",
                         "description": "Version",
                         "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Operating system",
+                        "name": "os",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Architecture",
+                        "name": "arch",
                         "in": "path",
                         "required": true
                     },
@@ -20482,7 +20502,7 @@
                         }
                     },
                     "307": {
-                        "description": "a provider zip or module archive GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store); SHA256SUMS and signatures always stream"
+                        "description": "a GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
                     },
                     "401": {
                         "description": "invalid or expired archive token",

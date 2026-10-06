@@ -97,15 +97,28 @@ console's Object storage screen, or with
 rustfs, use endpoint `http://rustfs:9000` (kurra's address for it on the
 compose network), the `RUSTFS_*` credentials and bucket from `.env`, and
 force-path-style on. kurra refuses a bucket endpoint that resolves to a
-private address unless an organization owner approves it
-(`allow_private_endpoint`, which needs the private-network allowlist
-entitlement), and a compose service name resolves to one. Add a `public_endpoint` (an https address clients can
-reach) only if a registry should send clients to storage directly.
+private address, and a compose service name resolves to one: either an
+organization owner approves it on the bucket (`allow_private_endpoint`,
+which needs the private-network allowlist entitlement), or, on a
+single-organization install you control, set
+`KURRA_ALLOW_PRIVATE_UPSTREAMS=true`, which lets every tenant-configured
+address be private. Add a `public_endpoint` (an https address clients can
+reach) only if a registry should send clients to storage directly. One
+bucket belongs to one tenant, and a tenant with stored content can't be
+switched to a different bucket. See [docs/storage.md](../docs/storage.md)
+for both backends, a Kubernetes example and troubleshooting.
 
 Delivery mode is a per-registry setting and defaults to `proxy`: bytes
 stream through kurra. Nothing is redirected unless a registry is set to
 `redirect`, and then only large artifact files of ecosystems whose clients
-handle it (a 307 to a short-lived presigned URL).
+handle it (a 307 to a short-lived presigned URL). See
+[docs/delivery-mode.md](../docs/delivery-mode.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_PRESIGN_TTL` | `15m` | How long a presigned URL stays valid; greater than zero, at most `168h`. |
+| `KURRA_REDIRECT_MIN_BYTES` | `1048576` | Smallest artifact a registry in redirect mode sends to storage. |
+| `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT` | `false` | Allow a plain-http bucket public endpoint (dev and test only). |
 
 ## TLS
 
