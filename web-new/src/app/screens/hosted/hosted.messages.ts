@@ -375,32 +375,6 @@ export function useHostedMessages() {
           comment:
             "The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.",
         }),
-      storageNoBucketTitle: t({
-        id: "hosted.storage-no-bucket-title",
-        message: "No storage bucket of its own",
-        comment:
-          "Title of a warning: this tenant has not configured its own object storage bucket.",
-      }),
-      storageNoBucketDescription: t({
-        id: "hosted.storage-no-bucket-description",
-        message:
-          "This tenant has no storage bucket of its own. Published packages go to the default bucket when the deployment has one.",
-        comment:
-          "The default bucket is the shared bucket a self-hosted install uses when a tenant has none of its own.",
-      }),
-      storageNoBucketAskOwner: t({
-        id: "hosted.storage-no-bucket-ask-owner",
-        message:
-          "The bucket is set on the tenant's page under Organization, which needs an organization role. An organization owner can set it or grant you a role.",
-        comment:
-          "Shown after the no bucket warning to someone without an organization role. Organization is the name of a menu section. Owner is an organization role.",
-      }),
-      storageLink: t({
-        id: "hosted.storage-link",
-        message: "Configure tenant bucket",
-        comment:
-          "Link to the page where the tenant's storage bucket is set up.",
-      }),
       storageUnknown: t({
         id: "hosted.storage-unknown",
         message:

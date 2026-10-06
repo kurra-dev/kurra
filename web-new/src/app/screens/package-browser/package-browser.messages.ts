@@ -209,10 +209,6 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
 
 export type ColdStartMessages = {
   loadError: string;
-  bucketTitle: string;
-  bucketBody: string;
-  bucketAction: string;
-  bucketAskOwner: string;
 };
 
 export function useColdStartMessages(): ColdStartMessages {
@@ -224,31 +220,6 @@ export function useColdStartMessages(): ColdStartMessages {
         message: "Couldn't check this tenant's setup. Try again.",
         comment:
           "Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.",
-      }),
-      bucketTitle: t({
-        id: "package-browser.cold-start.bucket-title",
-        message: "No storage bucket connected",
-        comment:
-          "Title of a warning on the first-use page. A bucket is the object storage where cached packages are kept.",
-      }),
-      bucketBody: t({
-        id: "package-browser.cold-start.bucket-body",
-        message:
-          "kurra keeps cached packages in a storage bucket. Connect an S3-compatible bucket for this tenant.",
-        comment:
-          "Body of the missing bucket warning. kurra is the product name.",
-      }),
-      bucketAction: t({
-        id: "package-browser.cold-start.bucket-action",
-        message: "Connect bucket",
-        comment: "Button that opens the tenant's bucket settings.",
-      }),
-      bucketAskOwner: t({
-        id: "package-browser.cold-start.bucket-ask-owner",
-        message:
-          "The bucket is set on the tenant's page under Organization, which needs an organization role. An organization owner can connect it or grant you a role.",
-        comment:
-          "Shown in the missing bucket warning to someone without an organization role, instead of the button. Organization is the name of a menu section. Owner is an organization role.",
       }),
     }),
     [t],

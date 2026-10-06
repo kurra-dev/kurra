@@ -3,10 +3,10 @@ import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
-  CreateEditDialog,
   CreateEditField,
   type CreateEditResult,
   type FormErrors,
+  type NavigationBlocker,
 } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
 import { Link } from "@/components/link";
@@ -29,6 +29,8 @@ import type {
 } from "../../lib/types-registries";
 import { CHOICES, choiceById } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
+import { createFieldCount, settingName } from "./form-fields";
+import { RegistryFormShell } from "./form-shell";
 import { useRegistryCommonMessages } from "./registry-common.messages";
 import {
   addressingFor,
@@ -39,10 +41,13 @@ import {
   validateUpstreamUrl,
 } from "./registry-model";
 import { serverError } from "./server-error";
+import { SettingControl } from "./setting-control";
+import { DELIVERY_KEY, INHERIT, deliveryField } from "./settings-model";
+import { useCreateCapability, useDeliveryContext } from "./use-delivery";
 
 const NONE = "none";
 
-export interface CreateRegistryDialogProps {
+export interface CreateRegistryFormProps {
   kind: RegistryKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -56,20 +61,25 @@ export interface CreateRegistryDialogProps {
   credentialsHref?: string | undefined;
   /** Mirrors: where private networks are allowed (organization settings), when this person may change it. */
   allowlistHref?: string | undefined;
+  /** Where the tenant's object storage is set up, for the delivery mode help. */
+  storageHref?: string | undefined;
   /** Hosted: false when the plan has no hosted registries (the primary is then unavailable). */
   licensed?: boolean | undefined;
-  /** The new registry, after the dialog has closed. */
+  /** The router's blocker, for the page form's unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker | undefined;
+  /** The new registry, after the form has closed. */
   onCreated: (created: Registry) => void;
 }
 
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
 /**
- * The Add dialog for both kinds (CEF-01: at most five controls, so a dialog). An ecosystem choice first, then the name, the
- * slug (immutable, never reused: said before submit), and either the upstream and credential (a mirror) or the retention (a
- * hosted registry). Settings that depend on the ecosystem are edited after creation.
+ * The Add form for both kinds: an ecosystem choice first, then the name, the slug (immutable, never reused: said before
+ * submit), either the upstream and credential (a mirror) or the retention (a hosted registry), and the delivery mode. A mirror
+ * has six controls, so it is a page (CEF-01); a hosted registry has five, so it is a dialog. The ecosystem's other settings are
+ * edited after creation.
  */
-export function CreateRegistryDialog({
+export function CreateRegistryForm({
   kind,
   open,
   onOpenChange,
@@ -80,9 +90,11 @@ export function CreateRegistryDialog({
   credentials,
   credentialsHref,
   allowlistHref,
+  storageHref,
   licensed,
+  navigationBlocker,
   onCreated,
-}: CreateRegistryDialogProps) {
+}: CreateRegistryFormProps) {
   const create = useCreateRegistry(tenantId);
   const m = useCreateMessages();
   const common = useRegistryCommonMessages();
@@ -90,6 +102,8 @@ export function CreateRegistryDialog({
   const copy = copyFor(m, kind);
   const selected = choiceById(choice) ?? CHOICES[0]!;
   const addressing = addressingFor(selected.ecosystem, selected.settings);
+  const capability = useCreateCapability(selected.ecosystem, kind, addressing);
+  const delivery = deliveryField(useDeliveryContext(tenantId, capability));
   const [slug, setSlug] = useState("");
   const created = useRef<Registry | null>(null);
   const mirror = kind === "mirror";
@@ -121,19 +135,27 @@ export function CreateRegistryDialog({
     const name = text(values.get("display_name")).trim();
     const credentialId = text(values.get("upstream_credential_id"));
     const retention = text(values.get("retention_days")).trim();
+    // Inherit sends no key: the registry then follows the tenant's delivery mode.
+    const mode = delivery.type === "select" && delivery.disabled
+      ? INHERIT
+      : text(values.get(settingName(DELIVERY_KEY))) || INHERIT;
+    const settings = {
+      ...selected.settings,
+      ...(mode !== INHERIT ? { [DELIVERY_KEY]: mode } : {}),
+    };
     const input: CreateRegistryInput = {
       ecosystem: selected.ecosystem,
       kind,
       slug: text(values.get("slug")).trim(),
       ...(name ? { display_name: name } : {}),
-      ...(selected.settings ? { settings: selected.settings } : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
       ...(mirror
         ? {
-          upstream_url: text(values.get("upstream_url")).trim(),
-          ...(credentialId && credentialId !== NONE
-            ? { upstream_credential_id: credentialId }
-            : {}),
-        }
+            upstream_url: text(values.get("upstream_url")).trim(),
+            ...(credentialId && credentialId !== NONE
+              ? { upstream_credential_id: credentialId }
+              : {}),
+          }
         : retention
           ? { retention_days: Number(retention) }
           : {}),
@@ -155,7 +177,7 @@ export function CreateRegistryDialog({
 
   const locked = !mirror && licensed === false;
   return (
-    <CreateEditDialog
+    <RegistryFormShell
       open={open}
       onOpenChange={(next) => {
         if (!next) setSlug("");
@@ -164,15 +186,15 @@ export function CreateRegistryDialog({
       title={copy.title}
       description={copy.description}
       scope={<Chip>{common.scope(tenantName)}</Chip>}
-      fieldCount={mirror ? 5 : 4}
+      fieldCount={createFieldCount(kind)}
       submitLabel={copy.submit}
       validate={validate}
       onSubmit={onSubmit}
       onSuccess={() => {
         if (created.current) onCreated(created.current);
       }}
+      {...(navigationBlocker ? { navigationBlocker } : {})}
       {...(locked ? { unavailable: { reason: copy.licenseReason } } : {})}
-      size="lg"
     >
       <CreateEditField name="ecosystem" required>
         <FieldLabel>{m.ecosystemLabel}</FieldLabel>
@@ -279,9 +301,17 @@ export function CreateRegistryDialog({
           <FieldDescription>{m.retentionDescription}</FieldDescription>
         </CreateEditField>
       )}
+
+      {/* Its options depend on the ecosystem, so a new choice starts it again from Inherit. */}
+      <SettingControl
+        key={selected.id}
+        field={delivery}
+        settings={{}}
+        storageHref={storageHref}
+      />
       {!mirror ? (
         <p className="m-0 text-small text-fg-muted">{m.strictNote}</p>
       ) : null}
-    </CreateEditDialog>
+    </RegistryFormShell>
   );
 }

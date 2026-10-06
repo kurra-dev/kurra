@@ -189,7 +189,7 @@ describe("unselected", () => {
     expect(await screen.findByText("Get started")).toBeInTheDocument();
     expect(screen.getByText("0 of 3 steps done")).toBeInTheDocument();
     expect(
-      await screen.findByText("No storage bucket connected"),
+      await screen.findByText("No object storage is configured"),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "npm" }),

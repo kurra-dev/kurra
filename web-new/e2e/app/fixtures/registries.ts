@@ -17,6 +17,9 @@ export const adminMe = {
     "registries:hard_delete",
     "upstream_access:write",
     "bucket:read",
+    "bucket:write",
+    "bucket:test",
+    "settings:read",
   ],
 };
 
@@ -24,7 +27,7 @@ export const adminMe = {
 export const readOnlyMe = {
   ...me,
   role: "auditor",
-  permissions: [...base, "bucket:read"],
+  permissions: [...base, "bucket:read", "settings:read"],
 };
 
 export const noAccessMe = {
@@ -53,8 +56,49 @@ export interface Registry {
   updated_at: string;
   deleted_at?: string;
   warnings?: string[];
+  delivery?: {
+    mode: "proxy" | "redirect";
+    source: "registry" | "tenant" | "default";
+    effective: "proxy" | "redirect";
+    reason?: string;
+  };
+  delivery_capability?: Capability;
   [key: string]: unknown;
 }
+
+export interface Capability {
+  redirect: boolean;
+  proxy_only_reason?: string;
+  warnings?: string[];
+}
+
+/** The reason the server gives for a registry that can only proxy (apk, and the classic Helm repository). */
+export const PROXY_ONLY_REASON =
+  "apk-tools sends its credentials again to the redirect target, which object storage rejects, so apk registries always stream through kurra.";
+
+/** The delivery capability of an ecosystem, as the server's table has it (only the cases the specs use). */
+export const capabilityFor = (ecosystem: string, oci = false): Capability => {
+  if (ecosystem === "apk" || (ecosystem === "helm" && !oci))
+    return { redirect: false, proxy_only_reason: PROXY_ONLY_REASON };
+  if (ecosystem === "nuget")
+    return {
+      redirect: true,
+      warnings: [
+        "kurra gives clients no checksum to verify these files against, so their integrity rests on trusting the bucket.",
+      ],
+    };
+  return { redirect: true };
+};
+
+const deliveryOf = (settings: Record<string, unknown>) => {
+  const own = settings.delivery_mode;
+  const mode = own === "redirect" ? "redirect" : "proxy";
+  return {
+    mode,
+    source: own === undefined ? "default" : "registry",
+    effective: mode,
+  } as const;
+};
 
 export const reg = (
   over: Partial<Registry> & { id: string; slug: string },
@@ -65,6 +109,8 @@ export const reg = (
       ? `${over.slug}.registry.acme.test`
       : undefined;
   return {
+    delivery: deliveryOf(over.settings ?? {}),
+    delivery_capability: capabilityFor(ecosystem, over.settings?.oci === true),
     tenant_id: "t1",
     ecosystem,
     kind: "mirror",
@@ -191,9 +237,78 @@ export interface RegistriesWorld {
   listStatus?: number;
   /** The release of an ever-hosted name needs `confirm=true`. */
   releaseNeedsConfirm?: boolean;
-  /** The tenant's bucket; null answers 404. */
+  /** The tenant's bucket; null answers 404 `bucket_not_configured`. */
   bucket?: string | null;
+  /** More of the bucket answer: `can_presign` (default true), `has_content` and so on. */
+  bucketInfo?: Record<string, unknown>;
+  /** The tenant's effective settings (the delivery mode registries inherit). */
+  tenantSettings?: Record<string, unknown>;
 }
+
+/** GET /api/v1/delivery-capabilities: every ecosystem once per kind, Helm twice (classic by path, OCI by host). */
+export const capabilityTable = () => {
+  const rows: unknown[] = [];
+  for (const kind of ["mirror", "hosted"])
+    for (const ecosystem of [
+      "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk", "docker",
+    ]) // prettier-ignore
+      rows.push({
+        ecosystem,
+        kind,
+        addressing:
+          ecosystem === "docker" || ecosystem === "terraform"
+            ? "hostname"
+            : "path",
+        capability: capabilityFor(ecosystem),
+      });
+  for (const kind of ["mirror", "hosted"]) {
+    rows.push({
+      ecosystem: "helm",
+      kind,
+      addressing: "path",
+      capability: capabilityFor("helm"),
+    });
+    rows.push({
+      ecosystem: "helm",
+      kind,
+      addressing: "hostname",
+      capability: capabilityFor("helm", true),
+    });
+  }
+  return rows;
+};
+
+/** The server's 422 for redirect on a registry that can only proxy, or undefined when the body is acceptable. */
+const deliveryRefusal = (
+  ecosystem: string,
+  settings: Record<string, unknown> | undefined,
+  current: Record<string, unknown> = {},
+) => {
+  if (settings?.delivery_mode !== "redirect") return undefined;
+  const capability = capabilityFor(
+    ecosystem,
+    settings.oci === true || current.oci === true,
+  );
+  if (capability.redirect) return undefined;
+  return {
+    error: {
+      code: "validation_error",
+      message: "settings are invalid",
+      details: [
+        {
+          field: "settings.delivery_mode",
+          message: `can't be redirect: ${capability.proxy_only_reason}`,
+        },
+      ],
+    },
+  };
+};
+
+/** The open Add or Edit form: a dialog of five or fewer controls, a page of six or more (the page form is the only one). */
+export const formOf = (page: Page, name: string) =>
+  page
+    .locator('form[data-variant="page"]')
+    .or(page.getByRole("dialog", { name }));
 
 export const newWorld = (
   init: Partial<RegistriesWorld> = {},
@@ -234,17 +349,38 @@ export async function mockRegistries(
   });
   await page.route(
     (url) =>
-      /^\/api\/v1\/tenants\/t1\/(upstream-credentials|bucket)$/.test(
+      /^\/api\/v1\/tenants\/t1\/(upstream-credentials|bucket|settings)$/.test(
         url.pathname,
-      ),
+      ) || url.pathname === "/api/v1/delivery-capabilities",
     (route) => {
-      if (route.request().url().endsWith("/bucket"))
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/bucket"))
         return world.bucket === null
           ? route.fulfill({
               status: 404,
-              json: { error: { code: "not_found", message: "none" } },
+              json: {
+                error: {
+                  code: "bucket_not_configured",
+                  message: "no storage configured",
+                },
+              },
             })
-          : route.fulfill({ json: { bucket: world.bucket ?? "acme-kurra" } });
+          : route.fulfill({
+              json: {
+                tenant_id: "t1",
+                bucket: world.bucket ?? "acme-kurra",
+                region: "us-east-1",
+                auth_mode: "static",
+                created_at: at,
+                can_presign: true,
+                has_content: false,
+                ...world.bucketInfo,
+              },
+            });
+      if (path.endsWith("/settings"))
+        return route.fulfill({ json: world.tenantSettings ?? {} });
+      if (path.endsWith("/delivery-capabilities"))
+        return route.fulfill({ json: { data: capabilityTable() } });
       return route.fulfill({
         json: { data: credentials, meta: { has_more: false } },
       });
@@ -308,6 +444,11 @@ export async function mockRegistries(
             const { status, ...error } = world.postError;
             return fulfill(status, { error });
           }
+          const refused = deliveryRefusal(
+            String(body.ecosystem),
+            body.settings as Record<string, unknown> | undefined,
+          );
+          if (refused) return fulfill(422, refused);
           const created = reg({
             id: "new-1",
             slug: String(body.slug),
@@ -404,7 +545,15 @@ export async function mockRegistries(
         if (method === "PATCH") {
           const body = req.postDataJSON() as Record<string, unknown>;
           world.patches.push({ path, body });
+          const refused = deliveryRefusal(
+            r.ecosystem,
+            body.settings as Record<string, unknown> | undefined,
+            r.settings,
+          );
+          if (refused) return fulfill(422, refused);
           Object.assign(r, body);
+          if (body.settings)
+            r.delivery = deliveryOf(body.settings as Record<string, unknown>);
           return fulfill(200, r);
         }
         if (method === "DELETE") {

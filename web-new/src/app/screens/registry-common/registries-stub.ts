@@ -5,11 +5,14 @@ import { vi } from "vitest";
 
 import type {
   AllowlistEntry,
+  DeliveryCapability,
+  DeliveryCapabilityEntry,
   EverHostedName,
   Registry,
   Reservation,
   UpstreamCredential,
 } from "../../lib/types-registries";
+import type { TenantBucket } from "../../lib/types-storage";
 
 export const AT = "2026-03-01T10:00:00Z";
 
@@ -26,6 +29,66 @@ export const failure = (
   details?: { field: string; message: string }[],
 ) => json({ error: { code, message, details } }, status);
 
+/** The proxy-only registries: apk, and the classic (path-addressed) Helm repository. */
+const PROXY_ONLY_REASON =
+  "clients of this registry can't follow a redirect to storage";
+const isProxyOnly = (ecosystem: string, oci: boolean) =>
+  ecosystem === "apk" || (ecosystem === "helm" && !oci);
+
+/** What the server's capability table says for one ecosystem, kind and addressing. */
+export function capabilityFor(
+  ecosystem: string,
+  oci: boolean,
+): DeliveryCapability {
+  return isProxyOnly(ecosystem, oci)
+    ? { redirect: false, proxy_only_reason: PROXY_ONLY_REASON }
+    : {
+        redirect: true,
+        redirectable_routes: ["large files"],
+        always_proxied: ["metadata"],
+        ...(ecosystem === "docker"
+          ? {
+              // eslint-disable-next-line lingui/no-unlocalized-strings -- fake server response in a test double
+              warnings: ["Clients must reach the storage endpoint for layers."],
+            }
+          : {}),
+      };
+}
+
+/** GET /api/v1/delivery-capabilities as the server answers it: Helm twice, every other ecosystem once per kind. */
+export function capabilityTable(): DeliveryCapabilityEntry[] {
+  const rows: DeliveryCapabilityEntry[] = [];
+  for (const kind of ["mirror", "hosted"] as const)
+    for (const ecosystem of [
+      "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk",
+      "docker",
+    ]) // prettier-ignore
+      rows.push({
+        ecosystem,
+        kind,
+        addressing:
+          ecosystem === "docker" || ecosystem === "terraform"
+            ? "hostname"
+            : "path",
+        capability: capabilityFor(ecosystem, false),
+      });
+  for (const kind of ["mirror", "hosted"] as const) {
+    rows.push({
+      ecosystem: "helm",
+      kind,
+      addressing: "path",
+      capability: capabilityFor("helm", false),
+    });
+    rows.push({
+      ecosystem: "helm",
+      kind,
+      addressing: "hostname",
+      capability: capabilityFor("helm", true),
+    });
+  }
+  return rows;
+}
+
 /** A registry as the server returns it; override what a test cares about. */
 export function reg(over: Partial<Registry> & { id: string }): Registry {
   const ecosystem = over.ecosystem ?? "npm";
@@ -34,6 +97,9 @@ export function reg(over: Partial<Registry> & { id: string }): Registry {
     ecosystem === "docker" || ecosystem === "terraform"
       ? `${slug}.registry.test`
       : undefined;
+  const settings = over.settings ?? {};
+  const own = settings.delivery_mode;
+  const mode = own === "redirect" ? "redirect" : "proxy";
   return {
     tenant_id: "t1",
     ecosystem,
@@ -47,6 +113,12 @@ export function reg(over: Partial<Registry> & { id: string }): Registry {
     state: "active",
     created_at: AT,
     updated_at: AT,
+    delivery: {
+      mode,
+      source: own === undefined ? "default" : "registry",
+      effective: mode,
+    },
+    delivery_capability: capabilityFor(ecosystem, settings.oci === true),
     ...over,
   };
 }
@@ -76,8 +148,15 @@ export interface RegistryWorld {
   removeStatus?: number;
   restoreError?: () => Response;
   purgeError?: () => Response;
-  /** The bucket the tenant keeps hosted content in; `null` answers 404. */
+  /** The bucket the tenant keeps hosted content in; `null` answers 404 `bucket_not_configured`. */
   bucket?: string | null;
+  /** More of the bucket answer: `can_presign` (default true), `has_content`, the auth mode and so on. */
+  bucketInfo?: Partial<TenantBucket>;
+  /** GET .../settings: the tenant's effective settings. A status answers that instead. */
+  tenantSettings?: Record<string, unknown>;
+  settingsStatus?: number;
+  /** GET /api/v1/delivery-capabilities; the default is the server's table. */
+  capabilities?: DeliveryCapabilityEntry[];
   /** The mirror allowlist: rows, or a status to answer instead (404 = not in this edition). */
   allowlist?: AllowlistEntry[];
   allowlistStatus?: number;
@@ -98,6 +177,26 @@ const idOf = (path: string, tail = "") => {
   );
   return m?.[1];
 };
+
+/** The server's refusal of redirect on a registry that can only proxy: a 422 on `settings.delivery_mode`. */
+function deliveryRefusal(
+  ecosystem: string,
+  settings: Record<string, unknown> | undefined,
+  current: Record<string, unknown> = {},
+): Response | undefined {
+  if (settings?.delivery_mode !== "redirect") return undefined;
+  const capability = capabilityFor(
+    ecosystem,
+    settings.oci === true || current.oci === true,
+  );
+  if (capability.redirect) return undefined;
+  return failure(422, "validation_error", "settings are invalid", [
+    {
+      field: "settings.delivery_mode",
+      message: `can't be redirect: ${capability.proxy_only_reason}`,
+    },
+  ]);
+}
 
 export function stubRegistriesApi(world: RegistryWorld) {
   const find = (id: string | undefined) =>
@@ -235,13 +334,30 @@ export function stubRegistriesApi(world: RegistryWorld) {
     }
     if (p === "/api/v1/tenants/t1/bucket")
       return world.bucket === null
-        ? failure(404, "not_found", "none")
-        : json({ bucket: world.bucket ?? "kurra-data" });
+        ? failure(404, "bucket_not_configured", "no storage configured")
+        : json({
+            tenant_id: "t1",
+            bucket: world.bucket ?? "kurra-data",
+            region: "us-east-1",
+            auth_mode: "static",
+            created_at: AT,
+            can_presign: true,
+            has_content: false,
+            ...world.bucketInfo,
+          });
+    if (p === "/api/v1/delivery-capabilities")
+      return json({ data: world.capabilities ?? capabilityTable() });
+    if (p === "/api/v1/tenants/t1/settings")
+      return world.settingsStatus
+        ? failure(world.settingsStatus, "forbidden", "no")
+        : json(world.tenantSettings ?? {});
 
     if (p === "/api/v1/tenants/t1/registries") {
       if (method === "POST") {
         if (world.postError) return world.postError();
         const b = body();
+        const refused = deliveryRefusal(b.ecosystem, b.settings);
+        if (refused) return refused;
         const created = reg({
           id: "new-1",
           ecosystem: b.ecosystem,
@@ -358,7 +474,23 @@ export function stubRegistriesApi(world: RegistryWorld) {
       if (!r) return failure(404, "not_found", "registry not found");
       if (method === "PATCH") {
         if (world.patchError) return world.patchError();
-        Object.assign(r, body());
+        const patch = body();
+        const refused = deliveryRefusal(
+          r.ecosystem,
+          patch.settings,
+          r.settings,
+        );
+        if (refused) return refused;
+        Object.assign(r, patch);
+        if (patch.settings) {
+          const own = patch.settings.delivery_mode;
+          const mode = own === "redirect" ? "redirect" : "proxy";
+          r.delivery = {
+            mode,
+            source: own === undefined ? "default" : "registry",
+            effective: mode,
+          };
+        }
         return json(r);
       }
       if (method === "DELETE") {

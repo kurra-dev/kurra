@@ -237,6 +237,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Fetch mode changed",
     comment: "Name of an event in the activity feed.",
   }),
+  "registry.delivery_mode": msg({
+    id: "activity.action.registry-delivery-mode",
+    message: "Delivery mode changed",
+    comment:
+      "Name of an event in the activity feed: a registry's setting for streaming downloads through kurra or redirecting clients to storage.",
+  }),
   "registry.merge_pruned_versions": msg({
     id: "activity.action.registry-merge-pruned-versions",
     message: "Pruned version merging changed",
@@ -428,6 +434,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.bucket-delete",
     message: "Storage bucket setting deleted",
     comment: "Name of an event in the activity feed.",
+  }),
+  "bucket.refused": msg({
+    id: "activity.action.bucket-refused",
+    message: "Storage bucket change refused",
+    comment:
+      "Name of an event in the activity feed: a change to the tenant's storage bucket that kurra refused, for example a different bucket after content was stored.",
   }),
   "audit.export": msg({
     id: "activity.action.audit-export",

@@ -41,6 +41,13 @@ webnew-visual: webnew-install ## Visual + axe suite against the specimen: `make 
 	cd web-new && npx playwright install chromium
 	cd web-new && npm run test:visual -- $(C)
 
+# Runs the mocked-API app suite (web-new/e2e/app) on its own dev server; `make webnew-e2e-app T=mirrors` runs one spec file.
+# The port comes from KURRA_WEBNEW_APP_PORT (default 5174): set it when another dev server already holds that port.
+.PHONY: webnew-e2e-app
+webnew-e2e-app: webnew-install ## Run web-new's mocked-API app e2e suite (Playwright): `make webnew-e2e-app` (all) or `make webnew-e2e-app T=mirrors`
+	cd web-new && npx playwright install chromium
+	cd web-new && npm run e2e:app -- $(T)
+
 .PHONY: webnew-app-dev
 webnew-app-dev: ## Run the web-new app dev server at https://localhost:5174/dashboard-new/ (proxies /api and /oauth to VITE_PROXY_TARGET, default https://localhost:8080)
 	cd web-new && npm run dev:app

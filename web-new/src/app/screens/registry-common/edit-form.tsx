@@ -3,10 +3,10 @@ import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
-  CreateEditDialog,
   CreateEditField,
   type CreateEditResult,
   type FormErrors,
+  type NavigationBlocker,
 } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
 import { Link } from "@/components/link";
@@ -28,6 +28,8 @@ import type {
   UpstreamCredential,
 } from "../../lib/types-registries";
 import { useCreateMessages } from "./create-copy";
+import { settingName } from "./form-fields";
+import { RegistryFormShell } from "./form-shell";
 import { serverError } from "./server-error";
 import { useEditMessages } from "./edit-copy";
 import {
@@ -37,20 +39,19 @@ import {
   validateRetention,
   validateUpstreamUrl,
 } from "./registry-model";
+import { SettingControl } from "./setting-control";
 import {
-  fieldValue,
   mergeSettings,
   settingFields,
   validateInt,
   type FieldInput,
-  type SettingField,
 } from "./settings-model";
+import { useDeliveryContext } from "./use-delivery";
 
 const NONE = "none";
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
-const settingName = (key: string) => `setting_${key}`;
 
-export interface EditRegistryDialogProps {
+export interface EditRegistryFormProps {
   registry: Registry;
   tenantId: string;
   tenantName: string;
@@ -58,37 +59,46 @@ export interface EditRegistryDialogProps {
   credentials?: readonly UpstreamCredential[] | undefined;
   credentialsHref?: string | undefined;
   allowlistHref?: string | undefined;
+  /** Where the tenant's object storage is set up, for the delivery mode help. */
+  storageHref?: string | undefined;
   /** Hosted: false when the plan has no hosted registries (strict mode is then fixed). */
   licensed?: boolean | undefined;
+  /** The router's blocker, for the page form's unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker | undefined;
   onClose: () => void;
   onSaved: (registry: Registry) => void;
 }
 
 /**
  * Edit for both kinds: only what the API patches (name, upstream and credential, retention, strict mode, the ecosystem's
- * settings), and only the changed fields are sent. Identity fields are not offered. CEF-01: five controls at most.
+ * settings and the delivery mode), and only the changed fields are sent. Identity fields are not offered. A form of six or
+ * more controls is a page, not a dialog (CEF-01), so the screen asks `usesPage(editFieldCount(registry))` first.
  */
-export function EditRegistryDialog({
+export function EditRegistryForm({
   registry,
   tenantId,
   tenantName,
   credentials,
   credentialsHref,
   allowlistHref,
+  storageHref,
   licensed,
+  navigationBlocker,
   onClose,
   onSaved,
-}: EditRegistryDialogProps) {
+}: EditRegistryFormProps) {
   const update = useUpdateRegistry(tenantId);
   const m = useEditMessages();
   const cm = useCreateMessages();
   const describe = useApiErrorCopy();
   const [saved, setSaved] = useState<Registry | null>(null);
   const mirror = registry.kind === "mirror";
+  const delivery = useDeliveryContext(tenantId, registry.delivery_capability);
   const fields = settingFields(
     registry.ecosystem,
     registry.kind,
     registry.settings,
+    delivery,
   );
   const count = (mirror ? 4 : 3) + fields.length;
   const strictNow = registry.strict_mode ?? true;
@@ -143,6 +153,8 @@ export function EditRegistryDialog({
       input.retention_days = Number(retention);
     const inputs: Record<string, FieldInput> = {};
     for (const f of fields) {
+      // A control that isn't available sends nothing, so it can't change.
+      if (f.type === "select" && f.disabled) continue;
       const raw = values.get(settingName(f.key));
       inputs[f.key] = f.type === "switch" ? raw === "on" : text(raw).trim();
     }
@@ -166,7 +178,7 @@ export function EditRegistryDialog({
   };
 
   return (
-    <CreateEditDialog
+    <RegistryFormShell
       open
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -182,7 +194,7 @@ export function EditRegistryDialog({
       onSuccess={() => {
         if (saved) onSaved(saved);
       }}
-      size="lg"
+      {...(navigationBlocker ? { navigationBlocker } : {})}
     >
       <CreateEditField name="display_name" required>
         <FieldLabel>{m.nameLabel}</FieldLabel>
@@ -273,60 +285,13 @@ export function EditRegistryDialog({
       </CreateEditField>
 
       {fields.map((f) => (
-        <SettingControl key={f.key} field={f} registry={registry} />
+        <SettingControl
+          key={f.key}
+          field={f}
+          settings={registry.settings}
+          storageHref={storageHref}
+        />
       ))}
-    </CreateEditDialog>
-  );
-}
-
-function SettingControl({
-  field,
-  registry,
-}: {
-  field: SettingField;
-  registry: Registry;
-}) {
-  const name = settingName(field.key);
-  const current = fieldValue(registry.settings, field);
-  if (field.type === "switch")
-    return (
-      <CreateEditField name={name}>
-        <Switch
-          name={name}
-          defaultChecked={current === true}
-          description={field.help}
-        >
-          {field.label}
-        </Switch>
-      </CreateEditField>
-    );
-  if (field.type === "select")
-    return (
-      <CreateEditField name={name}>
-        <FieldLabel>{field.label}</FieldLabel>
-        <Select name={name} defaultValue={String(current)}>
-          <SelectTrigger />
-          <SelectContent>
-            {field.options.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldDescription>{field.help}</FieldDescription>
-      </CreateEditField>
-    );
-  return (
-    <CreateEditField name={name}>
-      <FieldLabel>{field.label}</FieldLabel>
-      <NumberInput
-        name={name}
-        {...(current !== "" ? { defaultValue: Number(current) } : {})}
-        min={field.min}
-        max={field.max}
-      />
-      <FieldDescription>{field.help}</FieldDescription>
-    </CreateEditField>
+    </RegistryFormShell>
   );
 }

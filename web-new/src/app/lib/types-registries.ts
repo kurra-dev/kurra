@@ -33,6 +33,38 @@ export const REGISTRY_ECOSYSTEMS = [
 ] as const;
 export type RegistryEcosystem = (typeof REGISTRY_ECOSYSTEMS)[number];
 
+/** How a registry delivers artifact bytes: streamed through kurra, or a redirect to a presigned storage URL. */
+export type DeliveryMode = "proxy" | "redirect";
+/** Where a registry's delivery mode comes from. */
+export type DeliverySource = "registry" | "tenant" | "default";
+
+/** registries.Delivery: the configured mode and the mode actually used. Computed on every response, read only. */
+export interface RegistryDelivery {
+  mode: DeliveryMode;
+  source: DeliverySource;
+  effective: DeliveryMode;
+  /** Why `effective` differs from `mode`. */
+  reason?: string;
+}
+
+/** What the redirect delivery mode can do for one ecosystem and kind. Read only. */
+export interface DeliveryCapability {
+  /** False: proxy only, for the reason in `proxy_only_reason`. */
+  redirect: boolean;
+  proxy_only_reason?: string;
+  redirectable_routes?: string[];
+  always_proxied?: string[];
+  warnings?: string[];
+}
+
+/** One row of GET /api/v1/delivery-capabilities. Helm appears twice: classic (path) and OCI (hostname). */
+export interface DeliveryCapabilityEntry {
+  ecosystem: string;
+  kind: RegistryKind;
+  addressing: RegistryAddressing;
+  capability: DeliveryCapability;
+}
+
 /** registries.Registry. Optional fields are omitted by the server when empty. */
 export interface Registry {
   id: string;
@@ -45,7 +77,10 @@ export interface Registry {
   display_name: string;
   /** The full public host of a hostname-addressed registry. */
   hostname?: string;
-  /** Kind- and ecosystem-specific (PyPI attestations, Maven policies, apt/RPM/apk signing, Docker blob_fetch_mode, ...). */
+  /**
+   * Kind- and ecosystem-specific (PyPI attestations, Maven policies, apt/RPM/apk signing, Docker blob_fetch_mode, ...).
+   * Every registry also accepts `delivery_mode` ("proxy" or "redirect"); unset inherits from the tenant.
+   */
   settings: Record<string, unknown>;
   /** Mirrors only. */
   upstream_url?: string;
@@ -66,6 +101,9 @@ export interface Registry {
   content_deleted_at?: string;
   /** A Docker Hub mirror with no credential (anonymous pull limit). */
   credential_recommended?: boolean;
+  /** Present when the server could compute the tenant's delivery environment. */
+  delivery?: RegistryDelivery;
+  delivery_capability?: DeliveryCapability;
   warnings?: string[];
 }
 
