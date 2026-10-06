@@ -6774,12 +6774,6 @@ msgstr "Organization members"
 msgid "navigation.item-policies"
 msgstr "Policies"
 
-#. Menu link to the page that limits who can use a mirror, by token and by network address.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-registry-access"
-msgstr "Registry access"
-
 #. Menu link to the list of roles, a role being a named set of permissions.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6941,12 +6935,6 @@ msgstr "Hosted registries require the Enterprise plan."
 #: src/app/layout/layout.messages.ts
 msgid "navigation.locked-name"
 msgstr "{label}, requires Enterprise"
-
-#. Tooltip on a locked menu link. The page limits who can use a mirror.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.locked-registry-access"
-msgstr "Registry access requires the Enterprise plan."
 
 #. Accessible name of the kurra logo in the top bar. It links to the Search page, the start page. kurra is a product name and stays lowercase.
 #. js-lingui-explicit-id

@@ -172,20 +172,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
-    id: "registry.access",
-    section: "registry",
-    label: msg({
-      id: "navigation.item-registry-access",
-      message: "Registry access",
-      comment:
-        "Menu link to the page that limits who can use a mirror, by token and by network address.",
-    }),
-    path: "/registry/access",
-    implemented: false,
-    permission: "registries:read",
-    entitlement: "advanced_rbac",
-  },
-  {
     id: "access.members",
     section: "access",
     label: msg({
@@ -480,12 +466,6 @@ const allowed = (permission: string | undefined, access: NavAccess) =>
   permission === undefined || access.permissions.includes(permission);
 
 const LOCKED_REASONS: Partial<Record<keyof Entitlements, MessageDescriptor>> = {
-  advanced_rbac: msg({
-    id: "navigation.locked-registry-access",
-    message: "Registry access requires the Enterprise plan.",
-    comment:
-      "Tooltip on a locked menu link. The page limits who can use a mirror.",
-  }),
   artifact_governance: msg({
     id: "navigation.locked-governance",
     message: "Governance requires the Enterprise plan.",
