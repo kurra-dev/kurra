@@ -373,8 +373,9 @@ mx_dlv_tenant_init
 dlv_pull_mirror() {
   local v="$1" dir="pull/dlv$1$RANDOM"
   mkdir -p "${WORK}/${dir}"
-  helm "$v" a pull "r${v}/${CH}" --version 1.0.0 -d "/work/${dir}" || return 1
-  [ "$(sha_of "${WORK}/${dir}/${CH}-1.0.0.tgz")" = "$(sha_of "${WORK}/up-plain/${CH}-1.0.0.tgz")" ] ||
+  # 1.1.0: the pruned-versions checks above drop 1.0.0 from the upstream index.
+  helm "$v" a pull "r${v}/${CH}" --version 1.1.0 -d "/work/${dir}" || return 1
+  [ "$(sha_of "${WORK}/${dir}/${CH}-1.1.0.tgz")" = "$(sha_of "${WORK}/up-plain/${CH}-1.1.0.tgz")" ] ||
     { echo "the pulled chart differs from the upstream's"; return 1; }
 }
 for V in 4 3; do

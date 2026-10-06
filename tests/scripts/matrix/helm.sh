@@ -564,13 +564,14 @@ dlv_pull_classic() {
 }
 dlv_layer_307() {
   local got
+  mx_delivery "$REG_A" redirect || return 1
   got="$(hc "$HA" -o /dev/null -w '%{http_code} %{redirect_url}' -u "matrix:${MX_TOKEN}" "https://${PA}/v2/charts/${DLV_CHART}/blobs/${DLV_LAYER}")"
   case "$got" in "307 https://${MX_STORAGE_HOST}/"*) ;; *) echo "expected a 307 to storage, got: ${got%%\?*}"; return 1 ;; esac
 }
 for V in 4 3; do
   mx_check "delivery proxy: Helm ${V} pulls oci:// without touching storage" mx_dlv_proxy "$REG_A" dlv_pull_oci "$V"
 done
-mx_check "delivery redirect: the chart layer answers 307 to storage" mx_dlv_307 "$REG_A" dlv_layer_307
+mx_check "delivery redirect: the chart layer answers 307 to storage" dlv_layer_307
 for V in 4 3; do
   mx_check "delivery redirect: Helm ${V} pulls oci:// from storage (same bytes, no Authorization)" \
     mx_dlv_redirect "$REG_A" dlv_pull_oci "$V"
