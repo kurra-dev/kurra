@@ -368,29 +368,36 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.callback")
 		defer span.End()
 
+		// Re-validated here (not just trusted from LoginHandler's own
+		// check) in case a browser carries a next cookie set by an older
+		// kurra version, or one an attacker set directly rather than
+		// through this flow's own LoginHandler. Read before the state
+		// check so a failure can go back to the console that started the
+		// sign-in; cleared (one-time use) once the state is accepted.
+		next := ""
+		if v, err := c.Cookie(oauthNextCookie); err == nil && isSafeRedirectPath(v) {
+			next = v
+		}
+
 		cookieState, err := c.Cookie(oauthStateCookie)
 		if err != nil || cookieState == "" || cookieState != c.Query("state") {
 			span.SetStatus(codes.Error, "invalid or missing oauth state")
 			h.recordAuthFailure(ctx, c, "invalid or missing oauth state")
+			if redirectFailure(c, next, failInvalidState) {
+				return
+			}
 			c.String(http.StatusBadRequest, "invalid or missing oauth state")
 			return
 		}
 		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(oauthStateCookie, "", -1, "/", "", false, true) // one-time use
-
-		// One-time use, same as the state cookie above. Re-validated
-		// here (not just trusted from LoginHandler's own check) in case
-		// a browser carries a next cookie set by an older kurra version,
-		// or one an attacker set directly rather than through this
-		// flow's own LoginHandler.
-		next := ""
-		if v, err := c.Cookie(oauthNextCookie); err == nil && isSafeRedirectPath(v) {
-			next = v
-		}
-		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)
+		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)  // one-time use
 
 		if errParam := c.Query("error"); errParam != "" {
 			span.SetStatus(codes.Error, "github authorization denied: "+errParam)
+			if redirectFailure(c, next, failureCodeForProviderError(errParam)) {
+				return
+			}
 			c.String(http.StatusBadRequest, "github authorization denied: %s", errParam)
 			return
 		}
@@ -400,6 +407,9 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 			h.recordAuthFailure(ctx, c, "github oauth code exchange failed")
+			if redirectFailure(c, next, failExchange) {
+				return
+			}
 			c.String(http.StatusBadRequest, "code exchange failed: %v", err)
 			return
 		}
@@ -408,6 +418,9 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
+			if redirectFailure(c, next, failIdentity) {
+				return
+			}
 			c.String(http.StatusBadGateway, "fetching github identity failed: %v", err)
 			return
 		}
@@ -415,17 +428,26 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		userID, tenantID, err := h.provision(ctx, subject, email, profile)
 		if errors.Is(err, ErrSignupDisabled) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
+			if redirectFailure(c, next, failSignupOff) {
+				return
+			}
 			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
 			return
 		}
 		if errors.Is(err, ErrEmailRequired) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
+			if redirectFailure(c, next, failEmailRequired) {
+				return
+			}
 			c.String(http.StatusForbidden, "%s", ErrEmailRequired.Error())
 			return
 		}
 		var seatErr *tenancy.SeatLimitError
 		if errors.As(err, &seatErr) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "seat_limit"))
+			if redirectFailure(c, next, failSeatLimit) {
+				return
+			}
 			c.String(http.StatusForbidden, "this organization has reached its member limit; ask an administrator to free a seat")
 			return
 		}
@@ -454,7 +476,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
-			writeInternalErrorPage(c, err, "github oauth: provisioning user failed")
+			writeLoginInternalError(c, err, "github oauth: provisioning user failed", next)
 			return
 		}
 		span.SetAttributes(attribute.String("tenant_id", tenantID))
@@ -904,7 +926,7 @@ const postLoginRedirectPath = "/dashboard/"
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
 	if err := h.createSession(c, userID, tenantID, profile); err != nil {
-		writeInternalErrorPage(c, err, "github oauth: creating session failed")
+		writeLoginInternalError(c, err, "github oauth: creating session failed", redirectPath)
 		return
 	}
 
