@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -12,6 +13,7 @@ import { Table } from "@/components/table";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import { useGovernanceOverrides } from "../../lib/queries/governance";
 import {
   planAllows,
@@ -47,6 +49,7 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
   const t = useGovernanceMessages();
   const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const canRead = me.permissions.includes("governance:read");
   const canWrite = me.permissions.includes("governance:write");
   const entitlements = useEntitlements(me.organization.id);
@@ -151,7 +154,14 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
       <PageHeader variant="list" routeKey={GOVERNANCE_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="governance.description"
+            comment="Description under the page title. The placeholder is the name of the current tenant, shown emphasized. A manual decision is a decision a person set on a package or one version."
+          >
+            Quarantines and blocks that people set in the{" "}
+            <TenantName>{tenant}</TenantName> tenant. A manual decision beats
+            any automatic decision and stays until a person clears it.
+          </Trans>
         </PageHeaderDescription>
       </PageHeader>
       {body}

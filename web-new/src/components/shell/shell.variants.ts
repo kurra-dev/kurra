@@ -85,14 +85,14 @@ export const footerControlClass =
 export const collapseControlClass =
   "hidden h-4 items-center gap-1 @cq-xl/x-shell:inline-flex";
 
+// Beside the menu or rail the panel runs to the right edge with no cap (owner decision, see the spec feedback notes).
 export const contentClass =
-  "flex min-w-0 flex-1 flex-col pb-4 pl-2 pr-4 @min-[768px]/x-shell:pr-6 @cq-xl/x-shell:pr-8 @max-[768px]/x-shell:pl-4";
-export const contentInnerClass =
-  "mx-auto flex min-h-0 w-full max-w-content flex-1 flex-col";
+  "flex min-w-0 flex-1 flex-col pb-4 pl-2 @max-[768px]/x-shell:px-4";
+export const contentInnerClass = "flex min-h-0 w-full flex-1 flex-col";
 
 // --x-panel-pad is the panel's own padding, so a sticky bar inside can bleed to the panel edges.
 export const panelClass =
-  "@container/vp [--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface p-4 text-body text-fg-default outline-none";
+  "@container/vp [--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface p-4 text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
 
 export const flyoutClass = "w-flyout p-2 text-body text-fg-default";
 export const flyoutHeadingClass =

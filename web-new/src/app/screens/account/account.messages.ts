@@ -240,13 +240,6 @@ export function useAccountMessages() {
       }),
 
       // Personal tokens.
-      tokensDescription: (organization: string) =>
-        t({
-          id: "account.tokens-description",
-          message: `A personal token acts as you, with only the permissions you give it. This list shows your tokens in every tenant of ${{ organization }}.`,
-          comment:
-            "Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.",
-        }),
       createToken: t({
         id: "account.create-token",
         message: "Create token",

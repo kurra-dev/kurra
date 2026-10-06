@@ -95,6 +95,7 @@ export function MintToken({
           nameHelp: t.mintNameHelp,
           permissionsHelp: t.mintPermissionsHelp,
           nothingToGive: t.mintNothingToGive,
+          publishUnavailable: t.mintPublishUnavailable,
           registryNote: false,
         }}
         note={

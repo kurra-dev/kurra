@@ -76,9 +76,9 @@ export function usePoliciesMessages() {
       comparisonCaption: (name: string) =>
         t({
           id: "policies.comparison-caption",
-          message: `Effective settings for ${{ name }}`,
+          message: `Effective settings for the ${{ name }} tenant`,
           comment:
-            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name.",
+            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.",
         }),
 
       groupEcosystems: t({

@@ -16,7 +16,7 @@ import {
 } from "@/components/page-header";
 import {
   Panel,
-  PanelActions,
+  PanelBody,
   PanelDescription,
   PanelHeader,
   PanelTitle,
@@ -31,6 +31,7 @@ import {
   useRemoveBucket,
   useTenantBucket,
 } from "../../lib/queries/storage";
+import { TenantName } from "../../lib/tenant-name";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { StoragePolicies } from "./storage-policies";
 import { StorageForm } from "./storage-form";
@@ -56,6 +57,7 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
   const canWrite = has("bucket:write");
   const canTest = has("bucket:test");
   const tenantId = me.tenant.id;
+  const tenantName = me.tenant.name;
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
   const bucket = useTenantBucket(tenantId, canRead);
@@ -103,61 +105,74 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
       <StickyScope>
         <div className="grid min-w-0 gap-6">
           {saved ? (
-            <InlineAlert tone={saved.can_presign ? "info" : "warning"} insertion="static">
+            <InlineAlert
+              tone={saved.can_presign ? "info" : "warning"}
+              insertion="static"
+            >
               {saved.can_presign ? t.canPresign : t.cannotPresign}
             </InlineAlert>
           ) : (
-            <InlineAlert
-              tone="warning"
-              insertion="static"
-              title={t.noneTitle}
-            >
+            <InlineAlert tone="warning" insertion="static" title={t.noneTitle}>
               {canWrite ? t.noneBodyWrite : t.noneBodyReadOnly}
             </InlineAlert>
           )}
 
-          <StorageForm
-            bucket={saved}
-            tenantId={tenantId}
-            tenantName={me.tenant.name}
-            canWrite={canWrite}
-            navigationBlocker={navigationBlocker}
-            onSaved={() => undefined}
-          />
+          {/* The form on the left; testing and removing the saved configuration beside it once the panel is wide
+              enough, below it otherwise (removing last). */}
+          <div className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,var(--form-max))_minmax(0,1fr)] @cq-lg/vp:gap-x-8">
+            <div className="grid min-w-0 gap-6">
+              <StorageForm
+                bucket={saved}
+                tenantId={tenantId}
+                tenantName={me.tenant.name}
+                canWrite={canWrite}
+                navigationBlocker={navigationBlocker}
+                onSaved={() => undefined}
+              />
 
-          {saved?.auth_mode === "assume_role" ? (
-            <StoragePolicies bucket={saved} />
-          ) : null}
+              {saved?.auth_mode === "assume_role" ? (
+                <StoragePolicies bucket={saved} />
+              ) : null}
+            </div>
 
-          {saved ? (
-            <StorageTest tenantId={tenantId} canTest={canTest} zone={iana} />
-          ) : null}
+            {saved ? (
+              <div className="grid min-w-0 gap-6">
+                <StorageTest
+                  tenantId={tenantId}
+                  canTest={canTest}
+                  zone={iana}
+                />
 
-          {saved && canWrite ? (
-            <Panel aria-label={t.removeTitle} data-slot="storage-remove">
-              <PanelHeader>
-                <PanelTitle>{t.removeTitle}</PanelTitle>
-                <PanelDescription>
-                  {saved.has_content ? t.removeBlocked : t.removeDescription}
-                </PanelDescription>
-                <PanelActions>
-                  <Button
-                    variant="danger"
-                    aria-haspopup="dialog"
-                    onClick={() => {
-                      setRemoveError(null);
-                      setRemoving(true);
-                    }}
-                    {...(saved.has_content
-                      ? { unavailable: { reason: t.removeBlocked } }
-                      : {})}
-                  >
-                    {t.removeAction}
-                  </Button>
-                </PanelActions>
-              </PanelHeader>
-            </Panel>
-          ) : null}
+                {canWrite ? (
+                  <Panel aria-label={t.removeTitle} data-slot="storage-remove">
+                    <PanelHeader>
+                      <PanelTitle>{t.removeTitle}</PanelTitle>
+                      <PanelDescription>
+                        {saved.has_content
+                          ? t.removeBlocked
+                          : t.removeDescription}
+                      </PanelDescription>
+                    </PanelHeader>
+                    <PanelBody>
+                      <Button
+                        variant="danger"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setRemoveError(null);
+                          setRemoving(true);
+                        }}
+                        {...(saved.has_content
+                          ? { unavailable: { reason: t.removeBlocked } }
+                          : {})}
+                      >
+                        {t.removeAction}
+                      </Button>
+                    </PanelBody>
+                  </Panel>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       </StickyScope>
     );
@@ -168,7 +183,14 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
       <PageHeader variant="object" routeKey={STORAGE_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="object-storage.description"
+            comment="Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written."
+          >
+            The S3-compatible bucket where kurra keeps the packages it caches
+            and the packages that the <TenantName>{tenantName}</TenantName>{" "}
+            tenant publishes.
+          </Trans>
         </PageHeaderDescription>
       </PageHeader>
       {body}
@@ -187,8 +209,7 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
               comment="Effect line of the remove object storage confirmation. The placeholder is the bucket name, shown in bold."
             >
               This removes the object storage configuration that points to the
-              bucket{" "}
-              <ConfirmName className="font-semibold">{name}</ConfirmName>
+              bucket <ConfirmName className="font-semibold">{name}</ConfirmName>
               .
             </Trans>
           }
@@ -207,7 +228,9 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
               </InlineAlert>
             ) : null
           }
-          onError={(error) => setRemoveError(t.removeFailed(describe(error).reason))}
+          onError={(error) =>
+            setRemoveError(t.removeFailed(describe(error).reason))
+          }
           onConfirm={async () => {
             await remove.mutateAsync();
             toast.success(t.removed);

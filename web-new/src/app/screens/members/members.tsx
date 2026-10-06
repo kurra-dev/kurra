@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -34,6 +35,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useMemberSessions,
   useMembersLedger,
@@ -118,6 +120,7 @@ export function Members({
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();
   const activityOptions: FilterOption[] = useMemo(
@@ -643,7 +646,14 @@ export function Members({
           />
         ) : null}
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="members.description"
+            comment="Page description under the Members heading. The placeholder is the tenant name, shown emphasized."
+          >
+            Members are the people with access to the{" "}
+            <TenantName>{tenant}</TenantName> tenant. Each has one role, which
+            decides what they can do.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-run empty state carries its own primary Add: the header's steps back to secondary (EMP-02).

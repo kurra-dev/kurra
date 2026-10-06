@@ -42,12 +42,6 @@ export function useServicePrincipalsMessages() {
           comment:
             "Browser tab title of the page that creates a token for a service principal. The placeholder is its name. kurra stays untranslated.",
         }),
-      description: (tenant: string) =>
-        t({
-          id: "service-principals.description",
-          message: `Machine identities of ${tenant} for CI jobs and other automation. Their tokens belong to the service principal, not to a person, so they keep working when people leave.`,
-          comment: "Page description. The placeholder is the tenant name.",
-        }),
       scope: (tenant: string) =>
         t({
           id: "service-principals.scope",
@@ -726,6 +720,13 @@ export function useServicePrincipalsMessages() {
         message:
           "Only registry permissions that the service principal’s role allows and that you hold yourself are listed.",
         comment: "Help above the permission list of the create token page.",
+      }),
+      mintPublishUnavailable: t({
+        id: "service-principals.mint-publish-unavailable",
+        message:
+          "This service principal’s role allows no publishing, or you don’t hold a publish permission yourself, so its tokens can only install and pull.",
+        comment:
+          "Helper text under the Start from choice of the create token page when no publish permission can be given, so the Install, pull, and publish starting set is turned off.",
       }),
       mintNothingToGive: t({
         id: "service-principals.mint-nothing-to-give",

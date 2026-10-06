@@ -18,7 +18,7 @@ const t = {
   declineTitle: "Decline this invitation?",
   declineConfirm: "Decline invitation",
   declined: "Declined the invitation to Platform",
-  joined: "You joined Platform",
+  joined: "You joined the Platform tenant",
   switchTo: "Switch to Platform",
   stayHere: "Stay here",
   gone: /It was withdrawn, has expired, or isn't yours/,

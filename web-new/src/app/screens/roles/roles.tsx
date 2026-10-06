@@ -21,6 +21,7 @@ import { useToast } from "@/components/toast";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useCreateRole,
   useDeleteRole,
@@ -277,11 +278,22 @@ export function Roles({
       >
         <PageHeaderTitle>{heading}</PageHeaderTitle>
         <PageHeaderDescription>
-          {showForm
-            ? formRole
-              ? t.editDescription
-              : t.createDescription
-            : t.description(me.tenant.name)}
+          {showForm ? (
+            formRole ? (
+              t.editDescription
+            ) : (
+              t.createDescription
+            )
+          ) : (
+            <Trans
+              id="roles.description"
+              comment="Page description under the Roles heading. The placeholder is the tenant name, shown emphasized."
+            >
+              Each member and token in the <TenantName>{tenantName}</TenantName>{" "}
+              tenant has exactly one role. System roles are fixed, and you can
+              create your own custom roles.
+            </Trans>
+          )}
         </PageHeaderDescription>
         {!forbidden && !locked && !showForm ? (
           <PageHeaderActions

@@ -74,6 +74,8 @@ export interface TokenFormCopy {
   nameHelp?: string;
   permissionsHelp?: string;
   nothingToGive?: string;
+  /** Why the publish starting set is off when it would select nothing more than install and pull. */
+  publishUnavailable?: string;
   /** False hides the note that choosing registries narrows the list (every permission offered acts on a registry). */
   registryNote?: boolean;
 }
@@ -137,6 +139,13 @@ export function TokenForm({
   );
   const groups = useMemo(() => groupCatalog(offered), [offered]);
   const { kept, dropped } = reconcile(selected, offered);
+  // Publish adds nothing when no publish permission can be given (a reader, or a reader-bounded principal).
+  const canPublish = useMemo(
+    () =>
+      presetKeys("publish", catalog, heldSet).size >
+      presetKeys("pull", catalog, heldSet).size,
+    [catalog, heldSet],
+  );
 
   const changeSelected = (next: Set<string>) => {
     setEscalated([]);
@@ -255,11 +264,17 @@ export function TokenForm({
             <SelectTrigger />
             <SelectContent>
               <SelectItem value="pull">{t.presetPull}</SelectItem>
-              <SelectItem value="publish">{t.presetPublish}</SelectItem>
+              <SelectItem value="publish" disabled={!canPublish}>
+                {t.presetPublish}
+              </SelectItem>
               <SelectItem value="none">{t.presetNone}</SelectItem>
             </SelectContent>
           </Select>
-          <FieldDescription>{t.startFromHelp}</FieldDescription>
+          <FieldDescription>
+            {canPublish
+              ? t.startFromHelp
+              : `${t.startFromHelp} ${copy?.publishUnavailable ?? t.presetPublishUnavailable}`}
+          </FieldDescription>
         </CreateEditField>
         <p data-slot="token-summary" className="m-0 text-small text-fg-muted">
           <span className="tabular-nums">

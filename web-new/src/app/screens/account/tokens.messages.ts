@@ -86,6 +86,13 @@ export function useTokenMessages() {
         comment:
           "Starting set of permissions that lets a client install, pull, and publish packages.",
       }),
+      presetPublishUnavailable: t({
+        id: "tokens.preset-publish-unavailable",
+        message:
+          "You hold no permission that publishes, so this token can only install and pull.",
+        comment:
+          "Helper text under the Start from choice when the person holds no publish permission, so the Install, pull, and publish starting set is turned off.",
+      }),
       presetNone: t({
         id: "tokens.preset-none",
         message: "No permissions",

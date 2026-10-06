@@ -4,9 +4,12 @@ import { cva } from "class-variance-authority";
 export const panelClass =
   "group/panel min-w-panel overflow-clip rounded-panel border border-border-default bg-bg-surface contrast-more:border-border-strong in-data-[slot=drawer-body]:rounded-none in-data-[slot=drawer-body]:border-0";
 
-// Strip: SectionHeader supplies the surface, edge and radius; the spacer and empty group are set here.
+// Strip: SectionHeader supplies the surface, edge and radius; the spacer and empty group are set here. The vertical
+// padding is always there (the bottom one less the 1px edge): one line of content (at most 32px) still centers in the
+// minimum height, and when the description wraps under the title (a panel in a narrow column) the title keeps its
+// distance from the top edge.
 export const headerClass =
-  "min-h-panel-header justify-start gap-x-2 rounded-t-none py-0 compact:py-0 @max-cq-md/vp:py-2 @max-cq-md/vp:compact:py-0 [&>div:empty]:hidden group-data-[state=closed]/panel:border-b-0 contrast-more:border-border-strong";
+  "min-h-panel-header justify-start gap-x-2 rounded-t-none pt-2 pb-[calc(var(--space-2)-1px)] compact:pt-1 compact:pb-[calc(var(--space-1)-1px)] [&>div:empty]:hidden group-data-[state=closed]/panel:border-b-0 contrast-more:border-border-strong";
 
 export const titleClass =
   "m-0 min-w-0 text-fg-default text-sub compact:text-body-strong";

@@ -1,6 +1,7 @@
 // The single table behind the menu, the command palette and the go-to chains. Labels and sub-links are the
-// console's own tabs (web/src/screens/*-layout.tsx); gating mirrors web/ (Compliance needs governance:read,
-// Organization Settings and Tenants use the permissions its landing logic checks). Every Organization item needs an
+// console's own tabs (web/src/screens/*-layout.tsx). Every sub-link names the read permission its page needs, so a
+// person never sees a link to a page that would only show them a no-access state (SHL-08; Compliance needs
+// governance:read, Organization Settings and Tenants use the permissions its landing logic checks). Every Organization item needs an
 // organization key, which only an organization role grants, so a tenant admin without one sees no Organization
 // section. Paths are the same as under /dashboard/. Flip `implemented` when a route exists in this app.
 //
@@ -70,7 +71,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       id: "navigation.section-access",
       message: "Access",
       comment:
-        "Name of the menu section that holds members, tokens, permissions and roles.",
+        "Name of the menu section that holds members, tokens, service principals and roles.",
     }),
     icon: "section-access",
   },
@@ -109,6 +110,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/mirrors",
     implemented: true,
+    permission: "registries:read",
     count: "mirrors",
     keywords: msg({
       id: "navigation.keywords-mirrors",
@@ -128,6 +130,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/hosted",
     implemented: true,
+    permission: "registries:read",
     entitlement: "hosted_registry",
     count: "hosted",
     keywords: msg({
@@ -148,6 +151,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/credentials",
     implemented: true,
+    permission: "credentials:read",
     count: "credentials",
   },
   {
@@ -180,6 +184,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/access",
     implemented: false,
+    permission: "registries:read",
     entitlement: "advanced_rbac",
   },
   {
@@ -193,6 +198,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/users",
     implemented: true,
+    permission: "users:read",
     count: "members",
     keywords: msg({
       id: "navigation.keywords-members",
@@ -212,6 +218,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/tokens",
     implemented: false,
+    permission: "tokens:read",
     count: "tokens",
   },
   {
@@ -234,24 +241,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
-    id: "access.permissions",
-    section: "access",
-    label: msg({
-      id: "navigation.item-permissions",
-      message: "Permissions",
-      comment:
-        "Menu link to the page that shows which permissions each role has.",
-    }),
-    path: "/access/rbac",
-    implemented: false,
-    keywords: msg({
-      id: "navigation.keywords-permissions",
-      message: "rbac, roles",
-      comment:
-        "Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.",
-    }),
-  },
-  {
     id: "access.roles",
     section: "access",
     label: msg({
@@ -262,6 +251,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/rbac/roles",
     implemented: true,
+    permission: "roles:read",
     entitlement: "custom_roles",
     keywords: msg({
       id: "navigation.keywords-roles",

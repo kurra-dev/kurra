@@ -81,13 +81,6 @@ export function useOnboardingMessages() {
         comment:
           "Heading of the page when an administrator has invited the signing in person to a tenant.",
       }),
-      inviteSentence: (inviter: string, tenant: string, role: string) =>
-        t({
-          id: "onboarding.invite-sentence",
-          message: `${{ inviter }} invited you to join ${{ tenant }} as ${{ role }}.`,
-          comment:
-            "Says who invited the person, to which tenant (a team or business unit) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.",
-        }),
       inviterFallback: t({
         id: "onboarding.inviter-fallback",
         message: "An administrator",

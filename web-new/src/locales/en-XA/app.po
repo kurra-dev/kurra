@@ -283,13 +283,13 @@ msgstr ""
 msgid "account.invitations-accept-name"
 msgstr ""
 
-#. Explains the joined notice. The first placeholder is the organization name, the second the role (a named set of permissions).
+#. Explains the joined notice. The first placeholder is the organization name, shown emphasized, the second the role (a named set of permissions).
 #. js-lingui-explicit-id
-#: src/app/screens/account/invitations.messages.ts
+#: src/app/screens/account/invitations.tsx
 msgid "account.invitations-accepted-body"
 msgstr ""
 
-#. Heading of the notice shown after accepting an invitation. The placeholder is the tenant name.
+#. Heading of the notice shown after accepting an invitation. The placeholder is the tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/account/invitations.messages.ts
 msgid "account.invitations-accepted-title"
@@ -337,9 +337,9 @@ msgstr ""
 msgid "account.invitations-decline-confirm"
 msgstr ""
 
-#. Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name.
+#. Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name, both shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/account/invitations.messages.ts
+#: src/app/screens/account/invitations.tsx
 msgid "account.invitations-decline-effect"
 msgstr ""
 
@@ -931,9 +931,9 @@ msgstr ""
 msgid "account.token-revoked"
 msgstr ""
 
-#. Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.
+#. Description under the Personal tokens heading. The placeholder is the organization's name, shown emphasized. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
+#: src/app/screens/account/tokens.tsx
 msgid "account.tokens-description"
 msgstr ""
 
@@ -2520,9 +2520,9 @@ msgstr ""
 msgid "credentials.deleted"
 msgstr ""
 
-#. Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant. kurra is the product name.
+#. Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant, shown emphasized. kurra is the product name.
 #. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
+#: src/app/screens/credentials/credentials.tsx
 msgid "credentials.description"
 msgstr ""
 
@@ -3624,9 +3624,9 @@ msgstr ""
 msgid "governance.copy-name"
 msgstr ""
 
-#. Description under the page title. The tenant placeholder is the name of the current tenant. A manual decision is a decision a person set on a package or one version.
+#. Description under the page title. The placeholder is the name of the current tenant, shown emphasized. A manual decision is a decision a person set on a package or one version.
 #. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
+#: src/app/screens/governance/governance.tsx
 msgid "governance.description"
 msgstr ""
 
@@ -3972,7 +3972,7 @@ msgstr ""
 msgid "governance.table-quarantine"
 msgstr ""
 
-#. Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name.
+#. Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.tenant-scope"
@@ -4140,9 +4140,9 @@ msgstr ""
 msgid "hosted.copy-id"
 msgstr ""
 
-#. Page description. The placeholder is a tenant name. A tenant is a team or business unit with its own registries.
+#. Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries.
 #. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
+#: src/app/screens/hosted/hosted.tsx
 msgid "hosted.description"
 msgstr ""
 
@@ -5328,9 +5328,9 @@ msgstr ""
 msgid "members.copy-id"
 msgstr ""
 
-#. Page description under the Members heading. The placeholder is the tenant name.
+#. Page description under the Members heading. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
+#: src/app/screens/members/members.tsx
 msgid "members.description"
 msgstr ""
 
@@ -6336,9 +6336,9 @@ msgstr ""
 msgid "mirrors.default-tag"
 msgstr ""
 
-#. Description under the Mirrors heading. The placeholder is the tenant name. The upstream is the external registry a mirror fetches from.
+#. Description under the Mirrors heading. The placeholder is the tenant name, shown emphasized. The upstream is the external registry a mirror fetches from.
 #. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
+#: src/app/screens/mirrors/mirrors.tsx
 msgid "mirrors.description"
 msgstr ""
 
@@ -6768,12 +6768,6 @@ msgstr ""
 msgid "navigation.item-organization-members"
 msgstr ""
 
-#. Menu link to the page that shows which permissions each role has.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-permissions"
-msgstr ""
-
 #. Menu link to the rules that decide which packages are quarantined or blocked automatically.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6876,12 +6870,6 @@ msgstr ""
 msgid "navigation.keywords-organization-members"
 msgstr ""
 
-#. Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.keywords-permissions"
-msgstr ""
-
 #. Words people may type in the command palette to find the Policies page. Comma separated. Not shown.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6972,7 +6960,7 @@ msgstr ""
 msgid "navigation.no-tenant-in-organization"
 msgstr ""
 
-#. Name of the menu section that holds members, tokens, permissions and roles.
+#. Name of the menu section that holds members, tokens, service principals and roles.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.section-access"
@@ -7152,9 +7140,9 @@ msgstr ""
 msgid "object-storage.conditions-title"
 msgstr ""
 
-#. Description under the Object storage heading. The placeholder is the tenant name. S3 is the storage protocol and stays as written.
+#. Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written.
 #. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
+#: src/app/screens/storage/storage.tsx
 msgid "object-storage.description"
 msgstr ""
 
@@ -7782,9 +7770,9 @@ msgstr ""
 msgid "onboarding.invite-gone-title"
 msgstr ""
 
-#. Says who invited the person, to which tenant (a team or business unit) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.
+#. Says who invited the person, to which tenant (a team or business unit, its name shown emphasized) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.
 #. js-lingui-explicit-id
-#: src/app/screens/onboarding/onboarding.messages.ts
+#: src/app/screens/onboarding/onboarding.tsx
 msgid "onboarding.invite-sentence"
 msgstr ""
 
@@ -7956,9 +7944,9 @@ msgstr ""
 msgid "org-members.current-role"
 msgstr ""
 
-#. Page description. The placeholder is the organization name.
+#. Page description. The placeholder is the organization name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/org-members/org-members.messages.ts
+#: src/app/screens/org-members/org-members.tsx
 msgid "org-members.description"
 msgstr ""
 
@@ -9996,7 +9984,7 @@ msgstr ""
 msgid "policies.changed-settings"
 msgstr ""
 
-#. Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name.
+#. Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.comparison-caption"
@@ -11562,9 +11550,9 @@ msgstr ""
 msgid "roles.deleted-toast"
 msgstr ""
 
-#. Page description under the Roles heading. The placeholder is the tenant name.
+#. Page description under the Roles heading. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
+#: src/app/screens/roles/roles.tsx
 msgid "roles.description"
 msgstr ""
 
@@ -13337,9 +13325,9 @@ msgstr ""
 msgid "service-principals.deleted"
 msgstr ""
 
-#. Page description. The placeholder is the tenant name.
+#. Page description. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/service-principals/service-principals.messages.ts
+#: src/app/screens/service-principals/service-principals.tsx
 msgid "service-principals.description"
 msgstr ""
 
@@ -13539,6 +13527,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
 msgid "service-principals.mint-permissions-help"
+msgstr ""
+
+#. Helper text under the Start from choice of the create token page when no publish permission can be given, so the Install, pull, and publish starting set is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-publish-unavailable"
 msgstr ""
 
 #. Note when the role's permissions aren't known, so the list isn't limited to them.
@@ -14159,6 +14153,30 @@ msgstr ""
 msgid "terraform-authorize.value-application"
 msgstr ""
 
+#. Value of Registries in an expanded token row when the token isn't limited to chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-all-registries"
+msgstr ""
+
+#. Value of Permissions in an expanded token row when the token holds no permission.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-no-permissions"
+msgstr ""
+
+#. Term in an expanded token row before the permission keys the token holds.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-permissions"
+msgstr ""
+
+#. Shown after a registry id in an expanded token row when its name can't be found: the registry was deleted or the person can't view registries.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-registry-gone"
+msgstr ""
+
 #. Helper text under the registries field of a token.
 #. js-lingui-explicit-id
 #: src/app/screens/account/token-scope.messages.ts
@@ -14313,6 +14331,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.preset-publish"
+msgstr ""
+
+#. Helper text under the Start from choice when the person holds no publish permission, so the Install, pull, and publish starting set is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.preset-publish-unavailable"
 msgstr ""
 
 #. Starting set of permissions that lets a client install or pull packages and nothing else. Pull is what Docker clients do.

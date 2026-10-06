@@ -104,16 +104,9 @@ export function useInvitationsMessages() {
       acceptedTitle: (tenant: string) =>
         t({
           id: "account.invitations-accepted-title",
-          message: `You joined ${{ tenant }}`,
+          message: `You joined the ${{ tenant }} tenant`,
           comment:
-            "Heading of the notice shown after accepting an invitation. The placeholder is the tenant name.",
-        }),
-      acceptedBody: (organization: string, role: string) =>
-        t({
-          id: "account.invitations-accepted-body",
-          message: `You're now a member of ${{ organization }} with the ${{ role }} role. Switch to it now, or keep working here.`,
-          comment:
-            "Explains the joined notice. The first placeholder is the organization name, the second the role (a named set of permissions).",
+            "Heading of the notice shown after accepting an invitation. The placeholder is the tenant name, followed by the word tenant.",
         }),
       switchTo: (tenant: string) =>
         t({
@@ -163,13 +156,6 @@ export function useInvitationsMessages() {
         message: "Decline this invitation?",
         comment: "Title of the confirmation for declining an invitation.",
       }),
-      declineEffect: (tenant: string, organization: string) =>
-        t({
-          id: "account.invitations-decline-effect",
-          message: `Declining removes your invitation to ${{ tenant }} in ${{ organization }}. It can't be undone here: an administrator has to invite you again.`,
-          comment:
-            "Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name.",
-        }),
       declineScope: (organization: string) =>
         t({
           id: "account.invitations-decline-scope",

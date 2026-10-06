@@ -176,7 +176,21 @@ function stub(w: World) {
     if (p === "/api/v1/permissions") return json({ data: CATALOG });
     if (p === "/api/v1/tenants/t1/roles") return json({ data: ROLES });
     if (p === "/api/v1/tenants/t1/registries")
-      return json({ data: [], meta: { has_more: false } });
+      return json({
+        data:
+          url.searchParams.get("kind") === "mirror"
+            ? [
+                {
+                  id: "reg-npm",
+                  display_name: "npm-public",
+                  ecosystem: "npm",
+                  kind: "mirror",
+                  state: "active",
+                },
+              ]
+            : [],
+        meta: { has_more: false },
+      });
     if (p === BASE) {
       if (method === "POST") {
         if (w.createError) return w.createError();
@@ -739,6 +753,61 @@ describe("Service principals: detail and tokens", () => {
     ).toBeInTheDocument();
   });
 
+  it("expands a token row to show its permissions by group and its registries by name", async () => {
+    stub(
+      world({
+        tokens: {
+          sp1: [
+            token("k1", "ci", {
+              scope: {
+                permissions: ["npm:publish", "npm:pull"],
+                registry_scope: "selected",
+                registry_ids: ["reg-npm", "reg-gone"],
+              },
+            }),
+          ],
+          sp2: [],
+        },
+      }),
+    );
+    const { user: u } = renderPage(admin, { principal: "sp1" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
+    await within(tokens).findByText("ci");
+    expect(
+      within(tokens).getByText("2 permissions on 2 registries"),
+    ).toBeInTheDocument();
+    expect(within(tokens).queryByText("npm:publish")).toBeNull();
+    await u.click(
+      within(tokens).getByRole("button", { name: "Show details for ci" }),
+    );
+    expect(await within(tokens).findByText("npm-public")).toBeInTheDocument();
+    expect(within(tokens).getByText("reg-gone")).toBeInTheDocument();
+    expect(
+      within(tokens).getByText(/Deleted or not visible to you/),
+    ).toBeInTheDocument();
+    expect(within(tokens).getByText("npm:publish")).toBeInTheDocument();
+    expect(within(tokens).getByText("npm:pull")).toBeInTheDocument();
+  });
+
+  it("says an unrestricted token reaches every registry when expanded", async () => {
+    stub(world());
+    const { user: u } = renderPage(admin, { principal: "sp1" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
+    await within(tokens).findByText("ci");
+    await u.click(
+      within(tokens).getByRole("button", { name: "Show details for ci" }),
+    );
+    expect(
+      await within(tokens).findByText(
+        "Every registry in this tenant, including ones created later",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("revokes a token after a confirmation", async () => {
     const fn = stub(world());
     const { user: u } = renderPage(admin, { principal: "sp1" });
@@ -799,6 +868,33 @@ describe("Service principals: create token", () => {
     // A registry permission outside the role.
     expect(perm("npm:delete")).toBeNull();
     expect(document.title).toBe("Create token for release | kurra");
+  });
+
+  it("adds the role's publish permissions when Start from changes to publish", async () => {
+    const { user: u } = await openMint();
+    expect(perm("npm:pull")).toBeChecked();
+    expect(perm("npm:publish")).not.toBeChecked();
+    await u.click(screen.getByRole("combobox", { name: "Start from" }));
+    await u.click(
+      await screen.findByRole("option", { name: "Install, pull, and publish" }),
+    );
+    expect(perm("npm:publish")).toBeChecked();
+    expect(perm("npm:pull")).toBeChecked();
+  });
+
+  it("turns the publish starting point off, with the reason, for a reader-bounded principal", async () => {
+    const w = world();
+    w.principals.push(principal("sp3", "mirror-sync", "reader"));
+    w.tokens.sp3 = [];
+    stub(w);
+    const { user: u } = renderPage(admin, { principal: "sp3", form: "token" });
+    await screen.findByRole("checkbox", { name: /npm:pull/ });
+    expect(perm("npm:publish")).toBeNull();
+    expect(screen.getByText(/role allows no publishing/)).toBeInTheDocument();
+    await u.click(screen.getByRole("combobox", { name: "Start from" }));
+    expect(
+      await screen.findByRole("option", { name: "Install, pull, and publish" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("creates the token, says registry_scope out loud, and shows the secret once", async () => {

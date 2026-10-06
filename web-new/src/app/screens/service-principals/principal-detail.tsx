@@ -34,6 +34,7 @@ import { useAccountMessages } from "../account/account.messages";
 import { BOUNDED } from "../account/bounded";
 import { expiryState } from "../account/expiry";
 import { Section } from "../account/section";
+import { TokenScopeDetail } from "../account/token-scope-detail";
 import { useTokenMessages } from "../account/tokens.messages";
 import {
   useRoleName,
@@ -214,15 +215,16 @@ export function PrincipalDetail({
       id: "expires",
       header: account.colExpires,
       priority: 2,
-      width: 240,
+      width: 200,
       cell: (r) => {
         if (!r.expires_at) return account.noExpiry;
         const state = expiryState(r.expires_at, Date.now());
+        // The badge keeps its width; the timestamp truncates, with the full value in its tooltip.
         return (
           <span className="inline-flex min-w-0 items-center gap-2">
             <Timestamp iso={r.expires_at} timeZone={zone} />
             {state ? (
-              <Badge>
+              <Badge className="shrink-0">
                 {state === "expired" ? account.expired : account.expiresSoon}
               </Badge>
             ) : null}
@@ -235,7 +237,7 @@ export function PrincipalDetail({
       header: account.colActions,
       kind: "actions",
       priority: 1,
-      width: 20,
+      width: 80,
       cell: (r) => (
         <Button
           variant="ghost"
@@ -302,6 +304,10 @@ export function PrincipalDetail({
           columns={columns}
           rows={rows}
           getRowLabel={(r) => r.name}
+          renderDetail={(r) => (
+            <TokenScopeDetail scope={r.scope} tenantId={tenantId} />
+          )}
+          detailToggle="always"
           {...(status === "error"
             ? {
                 status,

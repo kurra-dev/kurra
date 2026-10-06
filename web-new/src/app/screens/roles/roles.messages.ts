@@ -100,14 +100,6 @@ export function useRolesMessages() {
           comment:
             "Browser tab title. The first placeholder is the page heading. kurra is the product name and stays untranslated.",
         }),
-      description: (tenant: string) =>
-        t({
-          id: "roles.description",
-          message: `Each member and token in ${{ tenant }} has exactly one role. System roles are fixed, and you can create your own custom roles.`,
-          comment:
-            "Page description under the Roles heading. The placeholder is the tenant name.",
-        }),
-
       // Header actions.
       createRole: t({
         id: "roles.create-role",

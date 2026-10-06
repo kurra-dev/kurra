@@ -34,13 +34,6 @@ export function useMembersMessages() {
         comment:
           "Browser tab title. kurra is the product name and stays untranslated.",
       }),
-      description: (tenant: string) =>
-        t({
-          id: "members.description",
-          message: `Members are the people with access to ${{ tenant }}. Each has one role, which decides what they can do.`,
-          comment:
-            "Page description under the Members heading. The placeholder is the tenant name.",
-        }),
       scope: (tenant: string) =>
         t({
           id: "members.scope",
