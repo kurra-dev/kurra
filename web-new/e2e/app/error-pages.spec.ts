@@ -61,24 +61,6 @@ test.describe("404", () => {
     ).toHaveAttribute("href", "/dashboard/packages");
   });
 
-  test("the select-organization address says the page is not available yet, with a way back to sign-in", async ({
-    page,
-  }) => {
-    await failEverything(page, 401);
-    await page.goto("/dashboard/select-organization?token=signed.token.value");
-    await expect(h1(page)).toHaveText(
-      "Choosing an organization isn't available yet",
-    );
-    await expect(page.getByText("Page not found")).toHaveCount(0);
-    await expect(page.getByText("signed.token.value")).toHaveCount(0);
-    await expect(page).toHaveTitle("Choosing an organization | kurra");
-    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/dashboard/sign-in",
-    );
-    await axeClean(page);
-  });
-
   test("signed out: the bare canvas, logo only, no menu", async ({ page }) => {
     await failEverything(page, 401);
     await page.goto("/dashboard/no/such/page");

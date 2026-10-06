@@ -10,18 +10,13 @@ per-status pages (`pages.tsx`) compose it.
 
 ## The five pages
 
-| Status | Title                              | Primary      | Secondary | Notes                                                                                                 |
-| ------ | ---------------------------------- | ------------ | --------- | ----------------------------------------------------------------------------------------------------- |
-| 404    | Page not found                     | Go to Search | Go back   |                                                                                                       |
+| Status | Title                              | Primary      | Secondary | Notes                                                                                             |
+| ------ | ---------------------------------- | ------------ | --------- | ------------------------------------------------------------------------------------------------- |
+| 404    | Page not found                     | Go to Search | Go back   |                                                                                                   |
 | 401    | You're signed out                  | Sign in      |           | A real link to `/dashboard/sign-in?next=<current path>` (`signInUrl`). Never redirects by itself. |
-| 403    | You don't have access to this page | Go to Search | Go back   | Names the area (a `NAV_ITEMS` id) and the permission when the caller has them.                        |
-| 500    | Something went wrong               | Reload page  | Go back   | A copyable reference: `<id> <UTC time> <path>`. The real error goes to `console.error` only.          |
-| 503    | kurra can't reach the server       | Try again    |           | Also 502, 504 and a request that got no answer. "Changes you already saved are not affected."         |
-
-One 404 variant: the sign-in callback sends a person who belongs to several organizations to
-`/dashboard/select-organization?token=...`, a page this app does not have. That exact path shows "Choosing an
-organization isn't available yet" with a Sign in link instead of "Page not found" (`isSelectOrganization` in `pages.tsx`;
-the token in the address is never shown). Remove it when the real page lands.
+| 403    | You don't have access to this page | Go to Search | Go back   | Names the area (a `NAV_ITEMS` id) and the permission when the caller has them.                    |
+| 500    | Something went wrong               | Reload page  | Go back   | A copyable reference: `<id> <UTC time> <path>`. The real error goes to `console.error` only.      |
+| 503    | kurra can't reach the server       | Try again    |           | Also 502, 504 and a request that got no answer. "Changes you already saved are not affected."     |
 
 Every page: the status code as a mono caption ("Error 404", not a heading), one h1 that takes focus on mount
 (`tabIndex={-1}`), a document title per status ("Page not found | kurra"), restored on unmount. No `role="alert"`: these are

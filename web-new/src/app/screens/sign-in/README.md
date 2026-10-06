@@ -28,8 +28,8 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
 4. `CallbackHandler` checks `state`, exchanges the code, reads the identity, then provisions:
    - signed in: session cookie set, redirect to the validated `next`, else `/dashboard/`;
    - new person, no organization: `/dashboard/onboarding?token=...` (this app's Onboarding page);
-   - member of several organizations: `/dashboard/select-organization?token=...` (this app has no such page yet: the not-found
-     page says so, see `screens/error-pages`).
+   - member of several organizations: `/dashboard/select-organization?token=...` (this app's Select organization page, see
+     `screens/select-organization`).
 5. A failure goes back to this page when `next` points into the console (`/dashboard/...`, or the old `/dashboard-new/...`):
    `/dashboard/sign-in?error=<code>&next=<address>`. Anyone else (the Terraform bridge, no `next`) gets the unchanged plain responses.
 

@@ -70,25 +70,6 @@ export function useErrorPagesMessages() {
         message: "The address may be wrong, or the page may have moved.",
         comment: "Explains the page not found heading.",
       }),
-      selectOrganizationDocumentTitle: t({
-        id: "error-pages.select-organization-document-title",
-        message: "Choosing an organization | kurra",
-        comment:
-          "Browser tab title of the page shown when sign-in finds several organizations and this console cannot yet let the person pick one. kurra is the product name and stays lowercase.",
-      }),
-      selectOrganizationTitle: t({
-        id: "error-pages.select-organization-title",
-        message: "Choosing an organization isn't available yet",
-        comment:
-          "Heading shown after sign-in when the person belongs to more than one organization. An organization is the top-level group that owns teams and settings in kurra.",
-      }),
-      selectOrganizationBody: t({
-        id: "error-pages.select-organization-body",
-        message:
-          "You belong to more than one organization, and this version can't ask which one to open. Ask an administrator to help, or sign in with another GitHub account.",
-        comment:
-          "Explains the heading above and what the person can do. An administrator is a person who manages kurra for their organization. GitHub is a product name.",
-      }),
 
       // 401.
       unauthorizedDocumentTitle: t({
