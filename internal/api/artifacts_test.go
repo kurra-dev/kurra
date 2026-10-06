@@ -585,10 +585,8 @@ func TestLookupArtifactHandler(t *testing.T) {
 			Gateway:     gw,
 			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
 		}
-		// A resolved-but-empty set (reader's real intended shape per
-		// the RBAC migration's decision 14 — every *:read permission
-		// except governance:read) must still omit the field, not just a
-		// nil Permissions map.
+		// A resolved set without governance:read (reader's shape) must
+		// still omit the field, not just a nil Permissions map.
 		w := newRequestWithPermissions(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz",
 			map[string]struct{}{string(rbac.PermissionArtifactsRead): {}})
 

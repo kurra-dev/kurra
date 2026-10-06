@@ -68,8 +68,10 @@ expires_at, created_at}` (a newer server adds `invited_by_email` and `expired`, 
   to a member. A newer server filters with `?created_by=<user id>`: one request.
 - `GET /organizations/{o}/entitlements`: a newer server adds `max_members` (the effective seat limit, `0` unlimited) and `member_count` (seats in
   use: distinct members across the organization's tenants plus live invites). The page shows "N of M members" when `max_members > 0`.
-  Reading it needs `entitlements:read`, an organization key: a tenant admin without an organization role gets no seat chip, and the
-  custom roles are still asked for (the server decides).
+  Reading it needs `entitlements:read`, an organization key. A tenant admin without an organization role reads the tenant's view instead
+  (`GET /tenants/{t}/entitlements`, `tenants:read`): the plan's flags, so a plan without custom roles shows the system roles only, but no
+  seats, so there is no seat chip (the page never guesses a limit). With neither readable the plan is unknown and the custom roles are
+  still asked for (the server decides).
 - Roles for the pickers: the five system roles are fixed; custom roles come from `GET /tenants/{t}/roles` (`roles:read`, enterprise, the
   `custom_roles` entitlement), as the Roles page does. Without them the picker offers the system roles only.
 

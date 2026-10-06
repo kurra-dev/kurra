@@ -1,9 +1,7 @@
--- RBAC redesign, Phase 1 — see the RBAC model review.
--- Fine-grained permissions bundled into roles (system, seeded here; custom
--- tenant roles are Phase 4, not yet creatable via any API). memberships/
--- api_tokens gain a nullable role_id alongside their existing `role`
--- enum column — both are read going forward until Phase 3's cutover
--- drops the enum column entirely.
+-- Fine-grained permissions bundled into roles (system roles seeded here;
+-- custom tenant roles come later). memberships/api_tokens gain a nullable
+-- role_id alongside their existing `role` enum column — both are read
+-- until 20260906130000_rbac_role_id_cutover drops the enum column.
 
 CREATE TABLE permissions (
     key         text PRIMARY KEY,
@@ -20,8 +18,8 @@ CREATE TABLE roles (
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- System roles unique by name globally; a tenant's custom roles (Phase 4)
--- unique within that tenant — same COALESCE-on-nullable-column pattern as
+-- System roles unique by name globally; a tenant's custom roles unique
+-- within that tenant — same COALESCE-on-nullable-column pattern as
 -- usage_daily_counters/artifact_governance_overrides.
 CREATE UNIQUE INDEX roles_name_key
     ON roles (COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), name);
@@ -32,28 +30,25 @@ CREATE TABLE role_permissions (
     PRIMARY KEY (role_id, permission_key)
 );
 
--- One role per principal (decision 7 in 1.4) — no multi-role join table.
--- FK stays the Postgres default (RESTRICT): deleting a role still held by
--- someone must fail loudly (see decision 8) — not applicable to system
--- roles yet, since they're never deleted, but the constraint is shared
--- infrastructure with Phase 4's custom roles.
+-- One role per principal — no multi-role join table. FK stays the
+-- Postgres default (RESTRICT): deleting a role still held by someone must
+-- fail loudly — not applicable to system roles, since they're never
+-- deleted, but the constraint is shared with custom roles.
 ALTER TABLE memberships ADD COLUMN role_id uuid REFERENCES roles(id);
 ALTER TABLE api_tokens  ADD COLUMN role_id uuid REFERENCES roles(id);
 
--- membership_role predates `auditor` and, due to a historical bug (see
--- the security manager enum fix, superseded by this
--- document), was never actually extended for `security_manager` either —
--- every existing CreateToken/AddMembership call still writes this enum
--- column (dropped only in Phase 3's cutover), so both values must become
+-- membership_role predates `auditor` and, due to a historical bug, was
+-- never actually extended for `security_manager` either — every existing
+-- CreateToken/AddMembership call still writes this enum column (dropped
+-- only by the role_id cutover migration), so both values must become
 -- valid here or assigning either role through today's write path keeps
--- failing at the database, the exact bug class this redesign exists to
--- close. Additive only — safe to run in the same transaction as long as
+-- failing at the database. Additive only — safe to run in the same transaction as long as
 -- neither new value is used by a write in this same transaction (it
 -- isn't; the backfill below only reads existing values).
 ALTER TYPE membership_role ADD VALUE IF NOT EXISTS 'security_manager';
 ALTER TYPE membership_role ADD VALUE IF NOT EXISTS 'auditor';
 
--- Permission catalog — verbatim from 1.4's audited list. Grouped by
+-- Permission catalog, audited against the gates in code. Grouped by
 -- resource; verb suffix matches the actual gate found in code today.
 INSERT INTO permissions (key, description) VALUES
     -- Core (OSS)
@@ -92,7 +87,7 @@ INSERT INTO permissions (key, description) VALUES
     ('upstream_access:write', 'Configure per-upstream IP/token access restrictions.');
 
 -- Built-in (system) roles — tenant_id NULL, is_system true, immutable
--- (decision 12): never editable via the admin API at any license tier.
+-- never editable via the admin API at any license tier.
 INSERT INTO roles (name, description, is_system) VALUES
     ('admin', 'Full access to every tenant-scoped permission.', true),
     ('member', 'Ordinary operational write access plus ecosystem push/publish — no user, token, settings, or role management.', true),
@@ -108,7 +103,7 @@ WHERE r.tenant_id IS NULL AND r.name = 'admin';
 
 -- read_only: every `*:read`-suffixed permission (the fetch-path read
 -- equivalents — artifacts:read/oci_images:read — are already included by
--- this suffix match), except governance:read (decision 14) — read_only
+-- this suffix match), except governance:read — read_only
 -- stays "metadata/pull visibility only" and must not gain compliance
 -- visibility just because governance's permission happens to end in
 -- `:read`; that visibility is what the auditor role exists for.
@@ -120,13 +115,11 @@ WHERE r.tenant_id IS NULL AND r.name = 'read_only' AND p.key LIKE '%:read' AND p
 -- member: read_only's set, plus ecosystem push/publish and ordinary
 -- write actions on upstreams/credentials/bucket — explicitly NOT
 -- users/tokens/settings/roles. helm_registries:charts:write is included
--- too: 1.4's audited catalog notes chart upload is gated RoleMember
--- today, so member must keep that ability once the route moves to a
--- permission check (see the RBAC model review and this
--- migration's sibling application-code commit for the full reasoning).
+-- too: chart upload is gated on the member role today, so member must
+-- keep that ability once the route moves to a permission check.
 -- governance:read is excluded from the wildcard for the same reason as
--- read_only above (decision 14) — member is an operational write role,
--- not a compliance-visibility one.
+-- read_only above — member is an operational write role, not a
+-- compliance-visibility one.
 INSERT INTO role_permissions (role_id, permission_key)
 SELECT r.id, p.key
 FROM roles r, permissions p
@@ -143,7 +136,7 @@ CROSS JOIN (VALUES
 WHERE r.tenant_id IS NULL AND r.name = 'member';
 
 -- auditor: read-only across compliance-relevant surfaces, including
--- governance:read (decision 14) — this is the whole point of the
+-- governance:read — this is the whole point of the
 -- auditor role: compliance visibility without override-writing power.
 -- governance:write is deliberately not granted here; an auditor reviews,
 -- doesn't act.
@@ -157,7 +150,7 @@ CROSS JOIN (VALUES
 WHERE r.tenant_id IS NULL AND r.name = 'auditor';
 
 -- security_manager: read_only's base set, plus governance and SBOM
--- policy actions. sbom:read and, since decision 14, governance:read are
+-- policy actions. sbom:read and governance:read are
 -- already included via the wildcard join below (both are `*:read`-
 -- suffixed) — only the write-level actions need adding explicitly.
 INSERT INTO role_permissions (role_id, permission_key)

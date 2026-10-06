@@ -6,10 +6,10 @@ SET statement_timeout = 0;
 -- Deliberately restrictive, mirroring license_policy:read/write's
 -- posture (20260923160500_license_policy_permission) and
 -- governance:read/write's original precedent
--- (20260905232415_rbac_permissions_roles' decision 14): this gates a
+-- (20260905232415_rbac_permissions_roles): this gates a
 -- security-relevant capability (excepting specific addresses from the
--- default SSRF block), exactly the kind of thing decision 14 reserves
--- for the auditor persona (read only) and security_manager/admin (read
+-- default SSRF block), exactly the kind of thing reserved for the
+-- auditor persona (read only) and security_manager/admin (read
 -- and write), not something read_only/member should gain just because
 -- the key happens to end in `:read`. Neither role_permissions wildcard
 -- grant (read_only/member's `%:read` match, admin's blanket "every

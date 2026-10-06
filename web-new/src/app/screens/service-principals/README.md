@@ -14,23 +14,25 @@ checked at each request: `publisher`, `reader`, or a custom role whose every per
 ## API (`internal/api/service_principals.go`)
 
 - `GET /tenants/{t}/service-principals` (`service_principals:read`): cursor paged, oldest first, `{data, meta: {has_more,
-  next_cursor}}`. No token count per principal.
+next_cursor}}`. Each principal (here and on `GET /{id}`) carries `token_count`, its live tokens (neither revoked nor
+  expired; turning it off doesn't change it).
 - `POST` (`service_principals:write`): `{name, description?, role}`. `422` with field `role` for a role that can't be a
   ceiling, field `name` or `description` for a bad value; `403 permission_escalation` (details `permissions`) when the role
   holds a registry permission the caller doesn't; `409` for a taken name (unique per tenant, ignoring case).
 - `GET /{id}`, `PATCH /{id}` (`{name?, description?, role?, disabled?}`, only what is sent changes; same refusals),
   `DELETE /{id}` (soft delete; revokes every token of the principal in the same step).
 - `GET /{id}/tokens` (live tokens, paged), `POST /{id}/tokens` (`{name, permissions, registry_scope: all|selected,
-  registry_ids?, expires_in_days | never_expires}`; plaintext returned once), `DELETE /{id}/tokens/{token_id}`.
+registry_ids?, expires_in_days | never_expires}`; plaintext returned once), `DELETE /{id}/tokens/{token_id}`.
 - Mint refusals: `422` for a permission outside the principal's role (detail `"<key> is not granted by the service
-  principal's role"`) or not a registry permission; `403 permission_escalation` for a permission (details `permissions`) or
+principal's role"`) or not a registry permission; `403 permission_escalation` for a permission (details `permissions`) or
   every registry (detail `registry_scope`) the caller doesn't hold; `409` when the principal is turned off; `404` when gone.
 - A build with no store answers `501` everywhere.
 
 ## Page
 
 - **List** (`table`, registry variant): Name (a link that opens the principal in place, with the description under it),
-  Role, Status (Active, or Turned off), Created, and a row menu (View details, Edit, Turn off or Turn on, Delete service
+  Role, Status (Active, or Turned off), Tokens (`token_count`, numeric, right aligned, folds before the identity columns), Created,
+  and a row menu (View details, Edit, Turn off or Turn on, Delete service
   principal). Load more when the server has more pages. Header primary **Create service principal**, unavailable with the
   reason without `service_principals:write`; the first-use empty state carries it instead (EMP-02).
 - **Create and edit** (`create-edit-form` dialog, `?create=true` and `?edit=<id>`): name (required, at most 100), description
@@ -46,7 +48,9 @@ checked at each request: `publisher`, `reader`, or a custom role whose every per
 - **Principal page** (`?principal=<id>`, in place of the list): object header with breadcrumbs (Service principals > name),
   status badge and description; actions Create token (primary, or secondary while the token list is empty), Edit, and an
   overflow with Turn off or on and Delete. A turned off principal shows a warning with Turn on, and Create token is
-  unavailable with the reason. Facts: role, status, token count, created, turned off at, id (copy). Tokens table as on the
+  unavailable with the reason. Facts: role, status, tokens ("3 tokens", the server's `token_count`, so it is exact however
+  many pages the token list has), created, turned off at, id (copy). Creating or revoking a token refreshes the principal and
+  the list as well as its tokens, so both counts follow. Tokens table as on the
   Account page (name, scope, created, last used, expires) with Revoke (`confirm-dialog`, typed when used in the last 24 hours).
 - **Create token page** (`?principal=<id>&form=token`): the personal token form (`account/token-form.tsx`) with a narrower
   catalog: only registry permissions within the principal's role and held by the caller are offered. The role's permissions
@@ -75,14 +79,13 @@ same no-access state; a `501` says the deployment keeps no service principals.
 ## Activity
 
 The feed labels `service_principal.create`, `.update`, `.delete`, and names a principal actor (`service_principal:<id>`) by
-name from this tenant's principals when the caller holds `service_principals:read`, otherwise by the start of its id. See
+name from this tenant's principals when the caller holds `service_principals:read`, otherwise by the start of its id. A
+workload identity exchange made as a principal adds the CI actor from the event's `metadata.ci_actor`. See
 `../activity/README.md`.
 
 ## API gaps
 
-- No token count on the list; the principal page counts its live tokens.
 - `GET /roles` exists only with custom roles; without it only publisher and reader can be chosen.
-- The activity feed returns no `metadata`, so the CI actor of a workload identity exchange isn't shown yet.
 - "Service principal" isn't in the glossary (`contributing/glossary.md`) yet.
 
 ## Files

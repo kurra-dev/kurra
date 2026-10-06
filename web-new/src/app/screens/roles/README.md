@@ -47,8 +47,8 @@ Gates and states
 
 - Entitlement `custom_roles` gates the **whole** page, reads included: on a build without the enterprise routes the endpoints answer 404
   (`cmd/kurra/customroles_*.go`, build tags), so the old UI fetched roles only after the entitlement check. Locked: an enterprise panel with an upsell.
-  The plan is read with `entitlements:read`, an organization key: a caller without an organization role has an unknown plan
-  (nothing requested), so the roles are fetched and a `404` reads as locked.
+  The plan is read with `entitlements:read`, an organization key, or else from the tenant's view (`GET /tenants/{t}/entitlements`,
+  `tenants:read`). A caller with neither has an unknown plan (nothing requested), so the roles are fetched and a `404` reads as locked.
 - `roles:read` for the GETs, `roles:write` plus the Enterprise plan for POST, PUT and DELETE (the plan is checked again server side, `403`).
   Without `roles:write` the old UI hid Create, Edit and Delete; a direct visit to the form showed a "no permission" alert.
 - Loading skeleton; empty custom list ("No custom roles yet"); form errors from the API shown in an alert; a role from another tenant or a

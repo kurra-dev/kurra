@@ -452,7 +452,7 @@ func TestAdapterFetch_ReportsQuotaHeadersOnThrottledResponse(t *testing.T) {
 	}
 
 	if observer.lastHeaders == nil {
-		t.Fatal("ObserveQuota was never called for a 429 response — this is exactly the case D6 needs it for")
+		t.Fatal("ObserveQuota was never called for a 429 response — this is exactly the case quota tracking needs it for")
 	}
 	if got := observer.lastHeaders.Get("Retry-After"); got != "300" {
 		t.Fatalf("Retry-After reported to the observer = %q, want %q", got, "300")

@@ -15,8 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
-// See the reputation verdict plan's Decision
-// 2: three independent "nothing was really evaluated" paths (no checker
+// Three independent "nothing was really evaluated" paths (no checker
 // wired, org not licensed, a transient check error) must each report a
 // distinct not_available/error status — never a silent "allow", which
 // governanceStatus's own nil-Blocklist default already does and which
@@ -141,7 +140,7 @@ func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
 }
 
 // TestReputationForDetail_RedactsRawDetectorReasons is the load-bearing
-// security assertion for Decision 1: enterprise/typosquat's raw,
+// security assertion of redactReputationReasons: enterprise/typosquat's raw,
 // mechanism-revealing reason strings must never reach the API response
 // verbatim — they're a detector-evasion oracle, not just implementation
 // detail.
@@ -163,7 +162,7 @@ func TestReputationForDetail_RedactsRawDetectorReasons(t *testing.T) {
 	}
 	for _, r := range got.Reasons {
 		if strings.Contains(r, "Damerau-Levenshtein") || strings.Contains(r, "left-pad") || strings.Contains(r, "edit(s)") {
-			t.Fatalf("Reasons = %v, want the raw detector string never passed through — this is the recon-surface leak Decision 1 exists to prevent", got.Reasons)
+			t.Fatalf("Reasons = %v, want the raw detector string never passed through — this is the recon-surface leak redaction exists to prevent", got.Reasons)
 		}
 	}
 }

@@ -17,9 +17,11 @@ Section 3 is the server's current contract.
 **Gates.**
 
 - Plan: the `artifact_governance` entitlement (`GET /organizations/{org}/entitlements`). When it is off the page shows a
-  locked state, never a missing page. Nothing is requested while locked. Reading the plan needs `entitlements:read`, which
-  only an organization role grants: without one the plan is unknown (not requested, `null` from `useEntitlements`), the
-  queue loads and the server decides (a `404` list still reads as locked).
+  locked state, never a missing page. Nothing is requested while locked. The plan is the organization's (`entitlements:read`, which
+  only an organization role grants) or else the tenant's view (`GET /tenants/{t}/entitlements`, `tenants:read`, held by every
+  system role), so a tenant admin without an organization role sees the locked state too. With neither readable the plan is
+  unknown (not requested, `null` from `useEntitlements`), the queue loads and the server decides (a `404` list still reads as
+  locked).
 - Permission `governance:read` to see the section (the shell hides Compliance without it); `governance:write` for Clear and
   Block. A reader without it sees the list with no actions that would fail.
 

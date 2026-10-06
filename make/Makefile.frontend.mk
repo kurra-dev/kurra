@@ -2,7 +2,6 @@
 
 # One app, one build — OSS and enterprise-tier screens ship in the same
 # bundle, gated at runtime by license/entitlement, not by build target.
-# See the frontend plan §3, §4.
 
 .PHONY: frontend-install
 frontend-install: ## Install web/ dependencies

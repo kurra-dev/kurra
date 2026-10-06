@@ -95,7 +95,7 @@ describe("actors", () => {
         new Map([[SP, "deploy"]]),
       ),
     ).toBe("Service principal deploy, run by octocat");
-    // Without metadata (the feed doesn't return it yet), only the principal.
+    // An event without metadata names only the principal.
     expect(
       text({
         actor: `service_principal:${SP}`,

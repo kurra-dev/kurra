@@ -844,7 +844,7 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
 
 		// The CSRF-header requirement is enforced by withAdminAuth
-		// upstream of this handler (the session auth design D4), not
+		// upstream of this handler, not
 		// duplicated here — this test calls the handler directly, the
 		// same way every other handler test in this file does.
 		revokeUserSessionsHandler(deps)(c)
@@ -1505,8 +1505,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		}
 	})
 
-	// See the reputation verdict plan's
-	// Decision 8: entitlementsResponse must carry typosquat_detection or
+	// entitlementsResponse must carry typosquat_detection or
 	// the web console's Reputation panel has nothing to gate its
 	// locked/upsell state on, the same regression artifact_governance
 	// hit above.

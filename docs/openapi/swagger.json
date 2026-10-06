@@ -57,7 +57,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Works for any authenticated principal, any role: a bearer token or a\nsession cookie alike. Resolves the tenant's display name/slug and the\norganization's display name inline, so a caller doesn't need a second\nrequest just to get them.",
+                "description": "Works for any authenticated principal, any role: a bearer token or a\nsession cookie alike. Resolves the tenant's display name/slug and the\norganization's display name inline, so a caller doesn't need a second\nrequest just to get them. `org_role` is the caller's organization role (`owner`,\n`auditor` or `viewer`): null without one, and for an unattributed token or a\nservice principal.",
                 "produces": [
                     "application/json"
                 ],
@@ -88,7 +88,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role: never anyone\nelse's activity, regardless of whether the caller separately holds the\n`audit:read` permission. Aggregates across every tenant of the caller's\nown organization where they have an account. Newest first.",
+                "description": "Available to any authenticated principal, any role: never anyone\nelse's activity, regardless of whether the caller separately holds the\n`audit:read` permission. Aggregates across every tenant of the caller's\nown organization where they have an account. Newest first. Events carry no\n`metadata`: it can name other members (a role change's target, for example).",
                 "produces": [
                     "application/json"
                 ],
@@ -848,7 +848,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters.",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live\ntenant of the organization, plus the organization's own organization-scoped\nevents: the \"everything relevant to this organization\" view that\nGET .../audit-events deliberately doesn't provide. Optionally narrowed to\ntenants (`tenant_id`), identities (`actor`) or actions (`action`); each may be\nrepeated (`?tenant_id=a\u0026tenant_id=b`, IN semantics; max 100 values each, comma\nlists are not split). Organization-scoped events are excluded when any\n`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,\nid DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`\nis true when the server supports repeated filters. Each event's `metadata` is its structured\ncontext (for example `ci_actor` and `service_principal_id` of a workload identity exchange),\nwithout the request origin (`ip`, `user_agent`).",
                 "produces": [
                     "application/json"
                 ],
@@ -1060,7 +1060,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles; a tenant's `audit:read` does not grant it. Only returns events\nwith no single tenant (organization rename/delete, org settings updates), never a\ntenant-scoped event just because that tenant belongs to this organization; see\nGET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).",
+                "description": "Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor\norganization roles; a tenant's `audit:read` does not grant it. Only returns events\nwith no single tenant (organization rename/delete, org settings updates), never a\ntenant-scoped event just because that tenant belongs to this organization; see\nGET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).\nEach event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).",
                 "produces": [
                     "application/json"
                 ],
@@ -3276,7 +3276,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
                 "produces": [
                     "application/json"
                 ],
@@ -3914,7 +3914,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).",
+                "description": "Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).\nEach event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).",
                 "produces": [
                     "application/json"
                 ],
@@ -4256,6 +4256,58 @@
                     },
                     "404": {
                         "description": "bucket_not_configured: this tenant has no storage configured",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/entitlements": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant\nmember without an organization role can still see what the plan locks. Returns the plan's\nfeature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.\nSeats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned\nonly by the organization route to holders of an organization role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Get a tenant's view of its organization's plan",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TenantEntitlements"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13636,7 +13688,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
                 "produces": [
                     "application/json"
                 ],
@@ -13737,7 +13789,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`. Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked or quarantined.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked or quarantined.",
                 "produces": [
                     "application/json"
                 ],
@@ -21795,6 +21847,11 @@
                 "detail": {
                     "type": "string"
                 },
+                "metadata": {
+                    "description": "Metadata is the event's structured context (for example ci_actor and\nservice_principal_id on a workload identity exchange), without the\nrequest origin (ip, user_agent). Keys vary by action; absent when the\nevent has none.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
                 "organization_id": {
                     "type": "string"
                 },
@@ -23049,6 +23106,16 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "org_role": {
+                    "description": "OrgRole is the caller's role in its organization: null when it has\nnone, and always null for an unattributed token or a service\nprincipal. The org-scoped permissions it grants are already in\npermissions.",
+                    "type": "string",
+                    "enum": [
+                        "owner",
+                        "auditor",
+                        "viewer"
+                    ],
+                    "x-nullable": true
                 },
                 "organization": {
                     "$ref": "#/definitions/MeOrganization"
@@ -24482,6 +24549,10 @@
                 "tenant_id": {
                     "type": "string"
                 },
+                "token_count": {
+                    "description": "TokenCount is the principal's live tokens: neither revoked nor\nexpired. Disabling the principal does not change it.",
+                    "type": "integer"
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -24762,6 +24833,60 @@
                 },
                 "slug": {
                     "type": "string"
+                }
+            }
+        },
+        "TenantEntitlements": {
+            "type": "object",
+            "properties": {
+                "advanced_rbac": {
+                    "type": "boolean"
+                },
+                "advisory_quarantine": {
+                    "type": "boolean"
+                },
+                "artifact_governance": {
+                    "type": "boolean"
+                },
+                "audit_export": {
+                    "type": "boolean"
+                },
+                "custom_roles": {
+                    "type": "boolean"
+                },
+                "distributed_runtime": {
+                    "type": "boolean"
+                },
+                "hosted_registry": {
+                    "type": "boolean"
+                },
+                "max_upstreams": {
+                    "description": "MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no\noverride (the tenant's own limit applies).",
+                    "type": "integer"
+                },
+                "osv_proactive_sync": {
+                    "type": "boolean"
+                },
+                "private_network_allowlist": {
+                    "type": "boolean"
+                },
+                "private_registry": {
+                    "type": "boolean"
+                },
+                "sbom": {
+                    "type": "boolean"
+                },
+                "slsa_provenance": {
+                    "type": "boolean"
+                },
+                "sso": {
+                    "type": "boolean"
+                },
+                "typosquat_detection": {
+                    "type": "boolean"
+                },
+                "workload_identity": {
+                    "type": "boolean"
                 }
             }
         },

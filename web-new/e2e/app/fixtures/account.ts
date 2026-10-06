@@ -175,6 +175,8 @@ export interface AccountOptions {
   rejectDays?: string;
   /** What the signed-in person holds. Defaults to `holderPermissions`. */
   permissions?: string[];
+  /** The organization role GET /me reports (`org_role`); default null, no organization role. */
+  orgRole?: "owner" | "auditor" | "viewer" | null;
 }
 
 export interface Recorded {
@@ -202,6 +204,7 @@ export async function mockAccount(
     me: {
       ...viewerMe,
       permissions: options.permissions ?? holderPermissions,
+      org_role: options.orgRole ?? null,
       token_lifetime: options.tokenLifetime ?? { default_days: 90 },
     },
   });

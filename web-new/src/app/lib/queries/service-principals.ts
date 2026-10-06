@@ -206,26 +206,33 @@ export function useDeleteServicePrincipal(tenantId: string) {
   });
 }
 
-export function useMintServicePrincipalToken(tenantId: string, id: string) {
+/** After a mint or revoke: the principal's tokens, and its `token_count` on its page and in the list. */
+function useInvalidateTokens(tenantId: string, id: string) {
   const queryClient = useQueryClient();
+  return () =>
+    Promise.all(
+      [
+        servicePrincipalKeys.tokens(tenantId, id),
+        servicePrincipalKeys.one(tenantId, id),
+        servicePrincipalKeys.list(tenantId),
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+}
+
+export function useMintServicePrincipalToken(tenantId: string, id: string) {
+  const invalidate = useInvalidateTokens(tenantId, id);
   return useMutation({
     mutationFn: (input: MintTokenInput) =>
       servicePrincipalsApi.mint(tenantId, id, input),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: servicePrincipalKeys.tokens(tenantId, id),
-      }),
+    onSuccess: invalidate,
   });
 }
 
 export function useRevokeServicePrincipalToken(tenantId: string, id: string) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateTokens(tenantId, id);
   return useMutation({
     mutationFn: (tokenId: string) =>
       servicePrincipalsApi.revoke(tenantId, id, tokenId),
-    onSettled: () =>
-      queryClient.invalidateQueries({
-        queryKey: servicePrincipalKeys.tokens(tenantId, id),
-      }),
+    onSettled: invalidate,
   });
 }

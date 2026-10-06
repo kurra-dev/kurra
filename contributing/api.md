@@ -220,8 +220,7 @@ type errorEnvelope struct {
     Error apiError `json:"error"`
 }
 
-// writeError replaces c.String for every handler in scope — see
-// contributing/api.md.
+// writeError replaces c.String for every handler in scope.
 func writeError(c *gin.Context, status int, code, message string, details ...fieldError) {
     c.JSON(status, gin.H{"error": apiError{Code: code, Message: message, Details: details}})
     c.Abort()
@@ -273,12 +272,12 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   **Exception:** a permission key (`GET /permissions`, and the
   `permissions` array on a role from `/tenants/:tenant_id/roles`) is
   `resource:action` — colon-separated, not underscore-separated
-  (`"credentials:write"`, `"oci_images:read"`, `"registries:hard_delete"`)
-  — see the RBAC model review's decision 9. This is a
-  deliberately narrow, named exception for exactly this one field shape,
-  the same kind of carve-out
-  the artifacts lookup API exception note makes for
-  `/artifacts/lookup`'s verb-shaped path — not precedent for
+  (`"credentials:write"`, `"oci_images:read"`, `"registries:hard_delete"`):
+  the colon separates the resource from the action, so neither half has to
+  give up its own underscores. The full catalog is
+  `internal/rbac/catalog.go`. This is a deliberately narrow, named
+  exception for exactly this one field shape, the same kind of carve-out
+  `/artifacts/lookup`'s verb-shaped path gets — not precedent for
   underscore-vs-colon casing anywhere else.
 - **Omit, don't null.** Use `omitempty` for optional fields
   (`createTokenRequest.user_id` already does this) so an absent

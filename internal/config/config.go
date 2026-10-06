@@ -373,10 +373,9 @@ type Config struct {
 	GitHubAllowSignup     bool
 
 	// SessionIdleTimeout/SessionMaxLifetime bound a browser session
-	// (internal/session) — see the session auth design D8. A
-	// session stops working after SessionIdleTimeout of no activity, or
-	// SessionMaxLifetime after creation regardless of activity,
-	// whichever comes first. Applies to every login flow that creates
+	// (internal/session). A session stops working after
+	// SessionIdleTimeout of no activity, or SessionMaxLifetime after
+	// creation regardless of activity, whichever comes first. Applies to every login flow that creates
 	// one (internal/githubauth today), not just GitHub's.
 	SessionIdleTimeout time.Duration
 	SessionMaxLifetime time.Duration
@@ -384,8 +383,7 @@ type Config struct {
 	// WebUIEnabled gates whether the built web console (web/dist,
 	// go:embed-ed — see internal/api/spa.go) is served at all, under
 	// /dashboard/*. Off by default so this ships dark, matching
-	// internal/githubauth's "only wire up when configured" convention —
-	// see the frontend plan §9.
+	// internal/githubauth's "only wire up when configured" convention.
 	WebUIEnabled bool
 
 	// TelemetryEnabled gates internal/telemetry.Reporter's background
@@ -707,8 +705,8 @@ func Load() Config {
 
 		// Defaults: a work-day's worth of inactivity signs a session
 		// out; 30 days is the outside bound regardless, matching a
-		// fairly ordinary "remember me" posture. Revisit once
-		// the session auth design D9's org-level override exists.
+		// fairly ordinary "remember me" posture. A tenant or
+		// organization can override both through its settings.
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 

@@ -10,8 +10,7 @@ SET statement_timeout = 0;
 -- convention as governance:read/sbom:read's own later siblings (e.g.
 -- terraform_modules:write). provenance:read is treated like sbom:read —
 -- informational, not an enforcement decision — so it is NOT excluded
--- from read_only/member the way governance:read is (decision 14 doesn't
--- apply here). On its own branch, merged before the application code
+-- from read_only/member the way governance:read is. On its own branch, merged before the application code
 -- that checks these keys (CLAUDE.md's migration-isolation rule).
 
 INSERT INTO permissions (key, description) VALUES

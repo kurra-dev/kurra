@@ -110,8 +110,8 @@ services:
 
   # Backs enterprise/ratelimit/valkey, enterprise/quota, and
   # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
-  # — see the Docker Hub rate-limit design and
-  # the session auth design D2. Not started by `make dev-up` (kurra
+  # — see enterprise/docs/design/dockerhub-ratelimit-ha.md. Not started
+  # by `make dev-up` (kurra
   # itself defaults to in-process/Postgres); `make dev-valkey` starts it
   # standalone.
   valkey:
@@ -156,6 +156,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # devlogin compiles in the dev persona switcher (internal/devlogin).
+        # This compose file is local dev only; release builds leave the tags
+        # empty (deploy/Dockerfile's default), see `make check-no-devlogin`.
+        GO_BUILD_TAGS: "devlogin"
     image: kurra:dev
     ports:
       - "8080:8080"
@@ -202,6 +207,11 @@ services:
         condition: service_completed_successfully
       rustfs-init:
         condition: service_completed_successfully
+      # So the personas exist by the time the stack is up; absent when the
+      # "personas" profile is off.
+      devpersonas:
+        condition: service_completed_successfully
+        required: false
 
   # Enterprise build of the same stack, with a dynamically minted, fully
   # featured local dev license — `make dev-up-ee`. Not part of default
@@ -230,7 +240,8 @@ services:
         # unreachable from, every binary actually shipped to a
         # customer — see devkey.go's doc for why that's not just a
         # convention but structurally true.
-        GO_BUILD_TAGS: "enterprise devlicense"
+        # devlogin is the persona switcher — see the "kurra" service.
+        GO_BUILD_TAGS: "enterprise devlicense devlogin"
         GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
     image: kurra:dev-ee
     ports:
@@ -313,6 +324,42 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+
+  # Seeds the persona users for the dev persona switcher (cmd/devpersonas).
+  # Idempotent, so it also runs fine against a preserved volume. "personas"
+  # is a profile only so `make dev-up` can leave it out (DEV_UP_PERSONAS=,
+  # which CI sets since it runs a release image without the switcher).
+  devpersonas: &devpersonas
+    profiles: ["personas"]
+    image: golang:1.26
+    working_dir: /src
+    volumes:
+      - ..:/src
+      - kurra-gomod-cache:/go/pkg/mod
+    environment:
+      <<: *kurra-common-env
+    command: ["go", "run", "./cmd/devpersonas"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      devseed:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # The enterprise stack's seeder, started by `make dev-up-ee` with the rest
+  # of the "enterprise" profile. Also grants the org-level roles, whose table
+  # kurra-ee creates when it starts, so it waits for that.
+  devpersonas-ee:
+    <<: *devpersonas
+    profiles: ["enterprise"]
+    command: ["go", "run", "./cmd/devpersonas", "-wait-org-roles", "120s"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      devseed:
+        condition: service_completed_successfully
+      kurra-ee:
+        condition: service_started
 
   # Local trace viewer for KURRA_TRACING_ENABLED — receives OTLP/http on
   # :4318 and serves the trace UI on :16686. Single container, no config

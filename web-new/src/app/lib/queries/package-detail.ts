@@ -10,7 +10,7 @@ import {
 
 import { APIError, request, unwrap } from "../api";
 import { useAuth } from "../auth";
-import { ENTITLEMENTS_READ } from "./shell";
+import { entitlementsQuery, planRoute } from "./shell";
 import type {
   AdvisoryQuarantineVerdict,
   ArtifactDetail,
@@ -63,7 +63,9 @@ function qs(params: Record<string, string | undefined>): string {
 }
 
 // ecosystem/name/path are query parameters, not path segments: a name or path can itself contain "/".
-const artifactQuery = (p: Required<Pick<ArtifactParams, "path">> & ArtifactParams) =>
+const artifactQuery = (
+  p: Required<Pick<ArtifactParams, "path">> & ArtifactParams,
+) =>
   new URLSearchParams({
     ecosystem: p.ecosystem,
     name: p.name,
@@ -72,10 +74,7 @@ const artifactQuery = (p: Required<Pick<ArtifactParams, "path">> & ArtifactParam
   }).toString();
 
 export const detailApi = {
-  versions: (
-    tenantID: string,
-    params: VersionsFilter & { cursor?: string },
-  ) =>
+  versions: (tenantID: string, params: VersionsFilter & { cursor?: string }) =>
     request<{ data: ArtifactSummary[]; meta: ListMeta }>(
       "GET",
       `${t(tenantID)}/artifacts/versions?${qs({ ...params })}`,
@@ -118,7 +117,10 @@ export const detailApi = {
       `${t(tenantID)}/sbom/download?${qs({ ...params })}`,
     ),
   sbomRetry: (tenantID: string, params: OCIDigestFilter) =>
-    request<SBOMStatus>("POST", `${t(tenantID)}/sbom/retry?${qs({ ...params })}`),
+    request<SBOMStatus>(
+      "POST",
+      `${t(tenantID)}/sbom/retry?${qs({ ...params })}`,
+    ),
   setGovernance: (
     tenantID: string,
     body: {
@@ -153,11 +155,6 @@ export const detailApi = {
       "GET",
       `${t(tenantID)}/security/advisory-quarantine`,
     ).then(unwrap),
-  entitlements: (orgID: string) =>
-    request<DetailEntitlements>(
-      "GET",
-      `/api/v1/organizations/${orgID}/entitlements`,
-    ),
 };
 
 // A 404 is an answer ("not cached", "no such route on this build"), not a fault to retry with backoff.
@@ -394,20 +391,18 @@ export function useAdvisoryQuarantineVerdicts(
   });
 }
 
-export const entitlementsKey = (orgID: string) =>
-  ["entitlements", orgID] as const;
-
-/** The plan's flags the detail reads; `null` (settled, nothing requested) when the caller has no organization role. */
+/**
+ * The plan's flags the detail reads, by the shell's route (the organization's plan, else the tenant's view). `null` when
+ * neither is readable (settled, nothing requested) or the tenant view is refused.
+ */
 export function useEntitlements(orgID: string) {
   const { me } = useAuth();
-  const readable = me.permissions.includes(ENTITLEMENTS_READ);
+  const q = entitlementsQuery(planRoute(me.permissions), orgID, me.tenant.id);
   return useQuery<DetailEntitlements | null>({
-    queryKey: readable
-      ? entitlementsKey(orgID)
-      : [...entitlementsKey(orgID), "unreadable"],
-    queryFn: readable ? () => detailApi.entitlements(orgID) : () => null,
-    initialData: readable ? undefined : null,
-    staleTime: readable ? 0 : Infinity,
+    queryKey: q.queryKey,
+    queryFn: q.queryFn,
+    initialData: q.readable ? undefined : null,
+    staleTime: q.readable ? 0 : Infinity,
     retry: retryUnlessClientError,
   });
 }

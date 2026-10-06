@@ -535,7 +535,8 @@ type myActivityMeta struct {
 // @Description	Available to any authenticated principal, any role: never anyone
 // @Description	else's activity, regardless of whether the caller separately holds the
 // @Description	`audit:read` permission. Aggregates across every tenant of the caller's
-// @Description	own organization where they have an account. Newest first.
+// @Description	own organization where they have an account. Newest first. Events carry no
+// @Description	`metadata`: it can name other members (a role change's target, for example).
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth

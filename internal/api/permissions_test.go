@@ -10,12 +10,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
-// TestHasPermission_UnresolvedFailsClosed covers Phase 3 cutover's
-// decision (the RBAC model review, task step 3): once
-// RequireRole/RequireAdminRole are gone, there is nothing left for an
-// unresolved permission set to defer to, so HasPermission must deny
-// rather than allow when Permissions is nil (no PermissionResolver
-// wired) — undecidable must not mean allowed.
+// TestHasPermission_UnresolvedFailsClosed: the resolved permission set is
+// the only enforcement mechanism, so HasPermission must deny rather than
+// allow when Permissions is nil (no PermissionResolver wired) —
+// undecidable must not mean allowed.
 func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 	principal := auth.Principal{Role: "reader"} // Permissions left nil
 	if HasPermission(principal, rbac.PermissionCredentialsWrite) {
@@ -25,9 +23,8 @@ func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 
 // TestHasPermission_ResolvedAllowsAndDenies covers real enforcement once
 // a permission set has actually been resolved (even to a
-// resolved-but-empty, non-nil set) — the two real permissions exercised
-// here (credentials:write, users:write) come straight from 1.4's audited
-// catalog.
+// resolved-but-empty, non-nil set), using two real catalog permissions
+// (credentials:write, users:write).
 func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	principal := auth.Principal{
 		Role:        "publisher",
@@ -94,18 +91,17 @@ func (s *countingRBACStore) PermissionsForRole(ctx context.Context, roleID strin
 	return s.permsToReturn, nil
 }
 
-// TestPermissionResolver_CachesWithinTTL is the regression test for
-// decision 10 in the RBAC model review: a role's
-// permission set is cached for permissionCacheTTL (30s), not re-resolved
-// on every call. Keyed by role_id (Phase 4, task list item 1), not role
-// name — "role-read-only" stands in for a real roles.id here.
+// TestPermissionResolver_CachesWithinTTL checks a role's permission set
+// is cached for permissionCacheTTL (30s), not re-resolved on every call.
+// Keyed by role_id, not role name — "role-reader" stands in for a real
+// roles.id here.
 func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
 	store := &countingRBACStore{permsToReturn: map[string]struct{}{"artifacts:read": {}}}
 	resolver := NewPermissionResolver(store, nil)
 	ctx := context.Background()
 
 	for i := 0; i < 5; i++ {
-		perms, err := resolver.PermissionsForRoleID(ctx, "role-read-only")
+		perms, err := resolver.PermissionsForRoleID(ctx, "role-reader")
 		if err != nil {
 			t.Fatalf("PermissionsForRoleID: %v", err)
 		}
@@ -121,12 +117,12 @@ func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
 	// tenancy.CachedEffectiveSettings would use) and confirm a re-query
 	// happens — caching within the TTL, not forever.
 	resolver.mu.Lock()
-	entry := resolver.entries["role-read-only"]
+	entry := resolver.entries["role-reader"]
 	entry.expiresAt = time.Now().Add(-time.Second)
-	resolver.entries["role-read-only"] = entry
+	resolver.entries["role-reader"] = entry
 	resolver.mu.Unlock()
 
-	if _, err := resolver.PermissionsForRoleID(ctx, "role-read-only"); err != nil {
+	if _, err := resolver.PermissionsForRoleID(ctx, "role-reader"); err != nil {
 		t.Fatalf("PermissionsForRoleID after expiry: %v", err)
 	}
 	if store.permsCalls != 2 {

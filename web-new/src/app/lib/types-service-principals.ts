@@ -12,6 +12,8 @@ export interface ServicePrincipal {
   /** A disabled principal keeps its tokens, but none of them authenticates until it is enabled again. */
   disabled: boolean;
   disabled_at?: string;
+  /** Live tokens: neither revoked nor expired. Turning the principal off doesn't change it. */
+  token_count: number;
   /** The user who created it; absent once that user is gone. */
   created_by?: string;
   created_at: string;

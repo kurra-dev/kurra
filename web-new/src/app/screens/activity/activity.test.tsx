@@ -335,6 +335,34 @@ describe("table", () => {
     expect(calls(fn, "/service-principals")).toHaveLength(0);
   });
 
+  it("names the CI actor of a workload identity exchange from the event's metadata, in the row and its detail", async () => {
+    stubApi({
+      events: [
+        event(0, {
+          actor: "service_principal:5a5a5a5a-0000-4000-8000-000000000001",
+          action: "workload_identity.exchange.success",
+          metadata: {
+            ci_actor: "octocat",
+            service_principal_id: "5a5a5a5a-0000-4000-8000-000000000001",
+            provider: "github",
+          },
+        }),
+      ],
+    });
+    const { user } = renderActivity();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(
+      await within(table).findByText(
+        "Service principal 5a5a5a5a, run by octocat",
+      ),
+    ).toBeInTheDocument();
+    await user.click(
+      within(table).getByRole("button", { name: /^Show details for/ }),
+    );
+    const term = await screen.findByText("CI actor", { selector: "dt" });
+    expect(term.nextElementSibling).toHaveTextContent(/^octocat$/);
+  });
+
   it("shows a busy table while the first page loads", async () => {
     vi.stubGlobal(
       "fetch",

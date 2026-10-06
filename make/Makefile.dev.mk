@@ -114,9 +114,14 @@ setup-dev: dev-tls-cert ## Local dev setup, safe to re-run: (re)generate the TLS
 # second, redundant build of the same source.
 DEV_UP_BUILD ?= --build
 
+# The persona users the dev persona switcher signs in as (cmd/devpersonas) are
+# seeded by default. ci.yml sets this empty: it runs a release image, which has
+# no switcher, and shouldn't carry the extra tenants and users.
+DEV_UP_PERSONAS ?= 1
+
 .PHONY: dev-up
-dev-up: ## Start the full local dev stack (docker compose up), including the web UI, and seed known fixtures — run `make setup-dev` first
-	docker compose -f deploy/docker-compose.dev.yml --profile oss up -d $(DEV_UP_BUILD)
+dev-up: ## Start the full local dev stack (docker compose up), including the web UI, and seed known fixtures and the persona users — run `make setup-dev` first
+	docker compose -f deploy/docker-compose.dev.yml --profile oss $(if $(DEV_UP_PERSONAS),--profile personas) up -d $(DEV_UP_BUILD)
 	@echo "==> Waiting for kurra's general listener (:8080, TLS — API + web UI)"
 	@echo "    (first build compiles the web console into the image, can take a minute)"
 	@for i in $$(seq 1 90); do \
@@ -141,7 +146,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	if [ -z "$$devToken" ]; then \
 		echo "==> devseed didn't write .dev-admin-token — check: docker compose -f deploy/docker-compose.dev.yml logs devseed" >&2; \
 		echo "    (a preserved volume from before this token file existed has no way to recover the old token;"; \
-		echo "    mint a fresh one against the existing tenant via the admin API instead — see contributing/api.md)"; \
+		echo "    mint a fresh one against the existing tenant via the admin API instead — see docs/openapi)"; \
 		exit 1; \
 	fi; \
 	echo ""; \
@@ -159,11 +164,16 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo "  above), ghcr, quay and registry-k8s-io (real traffic):"; \
 	echo ""; \
 	echo "  echo '$$devToken' | docker login local-dev.local.kurra.dev:8443 -u kurra --password-stdin"; \
-	echo "  docker pull local-dev.local.kurra.dev:8443/library/hello-world:latest"
+	echo "  docker pull local-dev.local.kurra.dev:8443/library/hello-world:latest"; \
+	if [ -n "$(DEV_UP_PERSONAS)" ]; then \
+		echo ""; \
+		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \
+		echo "  https://localhost:5174/dashboard-new/dev-signin.html (see web-new/README.md)"; \
+	fi
 
 .PHONY: dev-down
 dev-down: ## Stop the full local dev stack (docker compose down — keeps volumes, so fixtures/data persist)
-	docker compose -f deploy/docker-compose.dev.yml --profile oss down
+	docker compose -f deploy/docker-compose.dev.yml --profile oss --profile personas down
 
 .PHONY: dev-restart
 dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
