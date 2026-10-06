@@ -44,7 +44,12 @@ const OWNER_KEYS = [
   "org_settings:write",
   "org_memberships:write",
 ];
-const ALL = ["governance:read", "users:read", ...OWNER_KEYS];
+const ALL = [
+  "governance:read",
+  "users:read",
+  "service_principals:read",
+  ...OWNER_KEYS,
+];
 const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_tenants: 5,
   max_upstreams: 10,
@@ -83,7 +88,10 @@ describe("nav table", () => {
         "Registry",
         ["Mirrors", "Hosted", "Upstream credentials", "Registry access"],
       ],
-      ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
+      [
+        "Access",
+        ["Members", "Tokens", "Service principals", "Permissions", "Roles"],
+      ],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
       [
         "Organization",
@@ -130,6 +138,7 @@ describe("nav table", () => {
       "registry.hosted",
       "registry.credentials",
       "access.members",
+      "access.service-principals",
       "access.roles",
       "governance",
       "compliance.advisories",
@@ -185,6 +194,23 @@ describe("permission gating (SHL-08)", () => {
       "Activity",
       "Usage and plan",
     ]);
+  });
+
+  it("shows Service principals only with service_principals:read", () => {
+    const accessItems = (permissions: string[]) =>
+      visibleSections(buildSections({ permissions }, {}))
+        .find((s) => s.id === "access")
+        ?.items.map((i) => i.id);
+    expect(accessItems(["users:read"])).not.toContain(
+      "access.service-principals",
+    );
+    expect(accessItems(["service_principals:read"])).toContain(
+      "access.service-principals",
+    );
+    const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
+    expect(item && hrefFor(item)).toBe(
+      "/dashboard-new/access/service-principals",
+    );
   });
 
   it("visibleItems follows the same gate", () => {

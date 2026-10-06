@@ -32,6 +32,7 @@ import {
   useOrgTenantList,
 } from "../../lib/queries/activity";
 import { isMultiValue, multiOf } from "../../lib/queries/activity";
+import { useServicePrincipalNames } from "../../lib/queries/service-principals";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
@@ -134,6 +135,11 @@ export function Activity({
   );
   const tenants = useOrgTenantList(orgID, canRead);
   const members = useOrgMembers(orgID, canRead);
+  // Service principals are named only for the current tenant, and only with the key to read them.
+  const principals = useServicePrincipalNames(
+    me.tenant.id,
+    canRead && me.permissions.includes("service_principals:read"),
+  );
   const entitlements = useEntitlements(orgID);
 
   const forbidden =
@@ -147,6 +153,7 @@ export function Activity({
     activity.data?.data ?? [],
     actorNames(memberList),
     tenantNames,
+    principals.data,
   );
   const meta = activity.data?.meta;
   const tenantOptions = tenantList.map((x) => ({ value: x.id, label: x.name }));

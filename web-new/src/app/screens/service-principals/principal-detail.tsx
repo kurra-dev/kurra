@@ -1,0 +1,387 @@
+import { useState, type ReactNode } from "react";
+
+import { Badge } from "@/components/badge";
+import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  DescriptionList,
+  DescriptionListItem,
+} from "@/components/description-list";
+import { InlineAlert } from "@/components/inline-alert";
+import {
+  PageHeaderActions,
+  PageHeaderBadges,
+  PageHeaderDescription,
+  PageHeaderTitle,
+  type PageHeaderAction,
+  type PageHeaderOverflowItem,
+} from "@/components/page-header";
+import { Table, type TableColumn } from "@/components/table";
+import { useToast } from "@/components/toast";
+
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import {
+  useRevokeServicePrincipalToken,
+  type useServicePrincipalTokens,
+} from "../../lib/queries/service-principals";
+import { Timestamp } from "../../lib/timestamp";
+import type {
+  ServicePrincipal,
+  ServicePrincipalToken,
+} from "../../lib/types-service-principals";
+import { useAccountMessages } from "../account/account.messages";
+import { BOUNDED } from "../account/bounded";
+import { expiryState } from "../account/expiry";
+import { Section } from "../account/section";
+import { useTokenMessages } from "../account/tokens.messages";
+import {
+  useRoleName,
+  useServicePrincipalsMessages,
+} from "./service-principals.messages";
+
+export interface PrincipalDetailProps {
+  principal: ServicePrincipal;
+  tenantId: string;
+  tenantName: string;
+  zone: string;
+  canWrite: boolean;
+  /** The principal's tokens, read by the page so its header and this list agree on whether there are any. */
+  tokens: ReturnType<typeof useServicePrincipalTokens>;
+  onCreateToken: () => void;
+  onToggle: () => void;
+}
+
+export interface DetailActionsProps {
+  principal: ServicePrincipal;
+  canWrite: boolean;
+  /** The tokens' empty state offers Create token itself, so the header's steps back to secondary (EMP-02). */
+  firstToken?: boolean;
+  onCreateToken: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}
+
+/** The header actions of one principal: Create token first, then Edit, then Turn off or on and Delete. */
+export function DetailActions({
+  principal,
+  canWrite,
+  firstToken = false,
+  onCreateToken,
+  onEdit,
+  onToggle,
+  onDelete,
+}: DetailActionsProps) {
+  const t = useServicePrincipalsMessages();
+  const gate = canWrite ? {} : { unavailable: { reason: t.needsWrite } };
+  const create: PageHeaderAction = {
+    id: "create-token",
+    label: t.createToken,
+    onSelect: onCreateToken,
+    ...(!canWrite
+      ? { unavailable: { reason: t.needsWrite } }
+      : principal.disabled
+        ? { unavailable: { reason: t.createTokenOff } }
+        : {}),
+  };
+  const edit: PageHeaderAction = {
+    id: "edit",
+    label: t.editAction,
+    onSelect: onEdit,
+    ...gate,
+  };
+  const overflow: PageHeaderOverflowItem[] = [
+    {
+      id: "toggle",
+      label: principal.disabled ? t.turnOnAction : t.turnOffAction,
+      onSelect: onToggle,
+      ...gate,
+    },
+    {
+      id: "delete",
+      label: t.deleteAction,
+      onSelect: onDelete,
+      danger: true,
+      ...gate,
+    },
+  ];
+  return firstToken ? (
+    <PageHeaderActions secondary={[create, edit]} overflow={overflow} />
+  ) : (
+    <PageHeaderActions
+      primary={create}
+      secondary={[edit]}
+      overflow={overflow}
+    />
+  );
+}
+
+/** The header's title, status and description for one principal. */
+export function DetailHeading({ principal }: { principal: ServicePrincipal }) {
+  const t = useServicePrincipalsMessages();
+  return (
+    <>
+      <PageHeaderTitle>{principal.name}</PageHeaderTitle>
+      <PageHeaderBadges
+        chips={[
+          principal.disabled ? (
+            <Badge key="status" variant="outline">
+              {t.statusOff}
+            </Badge>
+          ) : (
+            <Badge key="status">{t.statusActive}</Badge>
+          ),
+        ]}
+      />
+      {principal.description ? (
+        <PageHeaderDescription>{principal.description}</PageHeaderDescription>
+      ) : null}
+    </>
+  );
+}
+
+/** One principal: its facts, then its tokens with Revoke. Creating a token is a page of its own. */
+export function PrincipalDetail({
+  principal,
+  tenantId,
+  tenantName,
+  zone,
+  canWrite,
+  tokens,
+  onCreateToken,
+  onToggle,
+}: PrincipalDetailProps) {
+  const t = useServicePrincipalsMessages();
+  const account = useAccountMessages();
+  const access = useTokenMessages();
+  const apiCopy = useApiErrorCopy();
+  const roleName = useRoleName();
+  const toast = useToast();
+  const revoke = useRevokeServicePrincipalToken(tenantId, principal.id);
+  const [revoking, setRevoking] = useState<ServicePrincipalToken | null>(null);
+  const [revokeError, setRevokeError] = useState<ReactNode>(null);
+
+  const rows = tokens.data?.pages.flatMap((p) => p.data) ?? [];
+  const status = tokens.isError
+    ? "error"
+    : tokens.isPending
+      ? "loading"
+      : "ready";
+
+  const columns: readonly TableColumn<ServicePrincipalToken>[] = [
+    {
+      id: "name",
+      header: account.colName,
+      priority: 1,
+      identity: true,
+      minWidth: 160,
+      cell: (r) => r.name,
+    },
+    {
+      id: "scope",
+      header: access.colScope,
+      priority: 2,
+      minWidth: 200,
+      cell: (r) =>
+        r.scope.registry_scope === "selected"
+          ? access.accessSelected(
+              r.scope.permissions.length,
+              r.scope.registry_ids.length,
+            )
+          : access.accessAll(r.scope.permissions.length),
+    },
+    {
+      id: "created",
+      header: account.colCreated,
+      priority: 2,
+      width: 200,
+      cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
+    },
+    {
+      id: "last-used",
+      header: account.colLastUsed,
+      priority: 2,
+      width: 200,
+      cell: (r) =>
+        r.last_used_at ? (
+          <Timestamp iso={r.last_used_at} timeZone={zone} />
+        ) : (
+          account.never
+        ),
+    },
+    {
+      id: "expires",
+      header: account.colExpires,
+      priority: 2,
+      width: 240,
+      cell: (r) => {
+        if (!r.expires_at) return account.noExpiry;
+        const state = expiryState(r.expires_at, Date.now());
+        return (
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Timestamp iso={r.expires_at} timeZone={zone} />
+            {state ? (
+              <Badge>
+                {state === "expired" ? account.expired : account.expiresSoon}
+              </Badge>
+            ) : null}
+          </span>
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: account.colActions,
+      kind: "actions",
+      priority: 1,
+      width: 20,
+      cell: (r) => (
+        <Button
+          variant="ghost"
+          aria-label={account.revokeName(r.name)}
+          {...(canWrite ? {} : { unavailable: { reason: t.needsWrite } })}
+          onClick={() => {
+            setRevokeError(null);
+            setRevoking(r);
+          }}
+        >
+          {account.revoke}
+        </Button>
+      ),
+    },
+  ];
+
+  const count = rows.length;
+  return (
+    <>
+      {principal.disabled ? (
+        <InlineAlert
+          tone="warning"
+          {...(canWrite
+            ? { action: { label: t.turnOnAction, onClick: onToggle } }
+            : {})}
+        >
+          {t.offNotice}
+        </InlineAlert>
+      ) : null}
+      <DescriptionList variant="grid">
+        <DescriptionListItem term={t.factRole}>
+          {roleName(principal.role)}
+        </DescriptionListItem>
+        <DescriptionListItem term={t.factStatus}>
+          {principal.disabled ? t.statusOff : t.statusActive}
+        </DescriptionListItem>
+        <DescriptionListItem term={t.factTokens}>
+          {tokens.isSuccess
+            ? t.tokenCount(count, tokens.hasNextPage)
+            : undefined}
+        </DescriptionListItem>
+        <DescriptionListItem term={t.factCreated}>
+          <Timestamp iso={principal.created_at} timeZone={zone} />
+        </DescriptionListItem>
+        {principal.disabled && principal.disabled_at ? (
+          <DescriptionListItem term={t.factTurnedOff}>
+            <Timestamp iso={principal.disabled_at} timeZone={zone} />
+          </DescriptionListItem>
+        ) : null}
+        <DescriptionListItem
+          term={t.factId}
+          mono
+          copy={{ value: principal.id, label: t.copyId }}
+        >
+          {principal.id}
+        </DescriptionListItem>
+      </DescriptionList>
+
+      <Section
+        id="tokens"
+        title={t.tokensHeading}
+        description={t.tokensDescription}
+      >
+        <Table
+          variant="registry"
+          aria-label={t.tokensTableLabel(principal.name)}
+          columns={columns}
+          rows={rows}
+          getRowLabel={(r) => r.name}
+          {...(status === "error"
+            ? {
+                status,
+                error: {
+                  message: t.tokensLoadFailed(apiCopy(tokens.error).reason),
+                  onRetry: () => void tokens.refetch(),
+                },
+              }
+            : { status })}
+          scroll="self"
+          className={BOUNDED}
+          empty={
+            canWrite && !principal.disabled
+              ? {
+                  variant: "no-data",
+                  title: t.tokensEmptyTitle,
+                  description: t.tokensEmptyDescription,
+                  action: { label: t.createToken, onSelect: onCreateToken },
+                }
+              : {
+                  variant: "no-data",
+                  title: t.tokensEmptyTitle,
+                  description: canWrite
+                    ? t.createTokenOff
+                    : t.tokensEmptyNoWrite,
+                }
+          }
+          footer={
+            tokens.hasNextPage ? (
+              <div className="flex justify-center p-3">
+                <Button
+                  loading={tokens.isFetchingNextPage}
+                  onClick={() => void tokens.fetchNextPage()}
+                >
+                  {t.loadMore}
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
+      </Section>
+
+      {revoking ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setRevoking(null);
+          }}
+          title={account.revokeTokenTitle}
+          scope={<Chip>{t.scope(tenantName)}</Chip>}
+          effect={t.revokeEffect(revoking.name)}
+          clientImpact={account.revokeTokenClientImpact}
+          confirmLabel={account.revokeTokenConfirm}
+          target={{ kind: "single", name: revoking.name }}
+          impact={{
+            tenantCount: 1,
+            cachedItemCount: 0,
+            credentialLastUsedAt: revoking.last_used_at ?? null,
+          }}
+          error={
+            revokeError ? (
+              <InlineAlert tone="error" insertion="dynamic">
+                {revokeError}
+              </InlineAlert>
+            ) : null
+          }
+          onError={(error) =>
+            setRevokeError(
+              account.tokenRevokeFailed(revoking.name, apiCopy(error).reason),
+            )
+          }
+          onConfirm={async () => {
+            await revoke.mutateAsync(revoking.id);
+            toast.success(account.tokenRevoked(revoking.name));
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
