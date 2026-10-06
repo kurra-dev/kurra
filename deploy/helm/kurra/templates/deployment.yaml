@@ -43,8 +43,6 @@ spec:
             # block. See that file for what each one does.
             - name: KURRA_ENV
               value: {{ .Values.env.environment | quote }}
-            - name: KURRA_WEB_UI_ENABLED
-              value: {{ .Values.env.webUIEnabled | quote }}
             - name: KURRA_BASE_URL
               value: {{ .Values.env.baseURL | quote }}
             - name: KURRA_PRESIGN_TTL

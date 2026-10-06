@@ -132,8 +132,6 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
 	@curl -sfk https://localhost:8080/dashboard/ >/dev/null 2>&1 || \
 		echo "    web UI not responding at :8080/dashboard/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
-	@curl -sfk https://localhost:8080/dashboard-new/ >/dev/null 2>&1 || \
-		echo "    new web UI not responding at :8080/dashboard-new/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
@@ -168,7 +166,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	if [ -n "$(DEV_UP_PERSONAS)" ]; then \
 		echo ""; \
 		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \
-		echo "  https://localhost:5174/dashboard-new/dev-signin.html (see web-new/README.md)"; \
+		echo "  https://localhost:5174/dashboard/dev-signin.html (see web-new/README.md)"; \
 	fi
 
 .PHONY: dev-down
@@ -176,7 +174,7 @@ dev-down: ## Stop the full local dev stack (docker compose down — keeps volume
 	docker compose -f deploy/docker-compose.dev.yml --profile oss --profile personas down
 
 .PHONY: dev-restart
-dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
+dev-restart: ## Rebuild + restart just the kurra container (e.g. after web-new/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
 	docker compose -f deploy/docker-compose.dev.yml up -d --build kurra
 	@echo "==> Waiting for kurra's :8080 listener"
 	@for i in $$(seq 1 60); do \
