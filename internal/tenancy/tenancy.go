@@ -524,7 +524,9 @@ func ValidateSeverityFloors(proposedTenantSettings, orgSettings map[string]any) 
 // four severityFloorKeys are the one exception: there, the organization
 // sets a minimum position on the severity vocabulary (low < moderate <
 // high < critical) that a tenant's threshold can't sit below, via
-// floorMergeSeverity — every other key keeps the plain override rule.
+// floorMergeSeverity — and the min-age keys, which merge toward the
+// stricter side (see minage.go) — every other key keeps the plain
+// override rule.
 // See the architecture doc.
 func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantID string) (map[string]any, error) {
 	tenant, err := tenants.GetTenant(ctx, tenantID)
@@ -548,6 +550,9 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 				effective[k] = merged
 				continue
 			}
+		}
+		if mergeMinAgeSetting(effective, k, v) {
+			continue
 		}
 		effective[k] = v // organization always overrides
 	}

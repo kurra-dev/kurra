@@ -144,6 +144,14 @@ const (
 	// convenience. See the workload identity design's "Product
 	// decision" section.
 	FeatureWorkloadIdentity Feature = "workload_identity"
+	// FeatureMinimumAge gates the minimum release age policy
+	// (enterprise/minage): an organization or tenant refuses a version
+	// until it has been published for a configured number of days. Like
+	// FeatureTyposquatDetection, the check runs per organization inside
+	// the enterprise Checker on every request, since one process serves
+	// organizations with different licenses. The settings keys live in
+	// OSS (internal/tenancy) but have no effect without this feature.
+	FeatureMinimumAge Feature = "minimum_age"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/
