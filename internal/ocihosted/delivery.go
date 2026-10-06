@@ -64,7 +64,7 @@ func (h *Handler) redirect(r *http.Request, b ociregistry.Blob) (string, bool) {
 	if gw.Settings != nil {
 		settings, _ = gw.Settings.EffectiveSettings(ctx, reg.TenantID)
 	}
-	if registries.EffectiveDeliveryMode(reg, settings, true).Effective != registries.DeliveryRedirect {
+	if !registries.RedirectsRequest(reg, settings, r.UserAgent()) {
 		return "", false
 	}
 	store, err := h.Storage(ctx, reg.TenantID)

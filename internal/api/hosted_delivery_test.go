@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -179,6 +180,22 @@ func TestServeHostedFile_DeliveryMode(t *testing.T) {
 		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), r.body) || rec.Header().Get("Location") != "" {
 			t.Fatalf("status = %d, Location %q, body %q, want a streamed 200", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 		}
+	})
+	for _, ua := range []string{
+		"npm/10.8.2 node/v20.18.0 linux x64 workspaces/false",
+		"pnpm/9.15.0 npm/? node/v24.0.0 linux x64",
+		"yarn/4.5.3 npm/? node/v24.0.0 linux x64",
+	} {
+		t.Run("redirects "+strings.Fields(ua)[0], func(t *testing.T) {
+			r := newHostedRig(t)
+			r.tenantSettings(redirectSettings)
+			r.wantRedirect(r.do(http.MethodGet, http.Header{"User-Agent": {ua}}))
+		})
+	}
+	t.Run("Yarn 1 is streamed to and metered as streamed", func(t *testing.T) {
+		r := newHostedRig(t)
+		r.tenantSettings(redirectSettings)
+		r.wantStream(r.do(http.MethodGet, http.Header{"User-Agent": {"yarn/1.22.22 npm/? node/v20.18.0 linux x64"}}))
 	})
 	t.Run("HEAD never redirects", func(t *testing.T) {
 		r := newHostedRig(t)

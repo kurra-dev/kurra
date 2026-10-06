@@ -114,7 +114,7 @@ Results of the last full run against the isolated stack:
 | Helm classic | hosted, mirror | none, by design | Proxy only: redirect is refused with 422, and with the tenant on redirect Helm 4 and Helm 3 still pull through kurra without touching storage |
 | PyPI | hosted | pip, pip 22.1, uv, Poetry | `.metadata` and the index stream |
 | PyPI | mirror | pip, uv, Poetry | |
-| npm | hosted, mirror | npm 10, npm 11, pnpm 9, Yarn 4 | **Yarn 1 installs, but sends its registry token to storage too.** The check pins that behaviour and the npm capability carries a warning: keep proxy while Yarn 1 clients use a registry |
+| npm | hosted, mirror | npm 10, npm 11, pnpm 9, Yarn 4 | Yarn 1 would send its registry token to storage too, so kurra recognises it by its User-Agent and always streams to it: with the registry on redirect, Yarn 1 installs and storage sees no request |
 | Maven | hosted | Maven 3.9 (default transport, preemptive auth, wagon transport), Gradle 8 | POMs, checksums and metadata stream |
 | Maven | mirror | Maven 3.9 (default transport, preemptive auth), Gradle 8 | |
 | NuGet | hosted, mirror | dotnet 8 | `.nuspec`, version lists and registration stream |
