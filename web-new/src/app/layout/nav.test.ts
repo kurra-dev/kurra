@@ -44,12 +44,16 @@ const OWNER_KEYS = [
   "org_settings:write",
   "org_memberships:write",
 ];
-const ALL = [
-  "governance:read",
+const TENANT_READ_KEYS = [
+  "registries:read",
+  "credentials:read",
+  "bucket:read",
   "users:read",
+  "tokens:read",
   "service_principals:read",
-  ...OWNER_KEYS,
+  "roles:read",
 ];
+const ALL = ["governance:read", ...TENANT_READ_KEYS, ...OWNER_KEYS];
 const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_tenants: 5,
   max_upstreams: 10,
@@ -86,12 +90,15 @@ describe("nav table", () => {
     expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
       [
         "Registry",
-        ["Mirrors", "Hosted", "Upstream credentials", "Registry access"],
+        [
+          "Mirrors",
+          "Hosted",
+          "Upstream credentials",
+          "Object storage",
+          "Registry access",
+        ],
       ],
-      [
-        "Access",
-        ["Members", "Tokens", "Service principals", "Permissions", "Roles"],
-      ],
+      ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
       [
         "Organization",
@@ -173,7 +180,7 @@ describe("permission gating (SHL-08)", () => {
       ?.items.map((i) => i.label);
 
   it("hides the whole Organization section from a tenant admin with no organization role", () => {
-    const tenantAdmin = ["governance:read", "users:read", "users:write"];
+    const tenantAdmin = ["governance:read", ...TENANT_READ_KEYS, "users:write"];
     expect(orgItems(tenantAdmin)).toBeUndefined();
     expect(
       labels(buildSections({ permissions: tenantAdmin }, {})).map((s) => s[0]),
@@ -212,6 +219,38 @@ describe("permission gating (SHL-08)", () => {
     expect(item && hrefFor(item)).toBe(
       "/dashboard-new/access/service-principals",
     );
+  });
+
+  it("hides every tenant page whose read key is missing", () => {
+    const ids = (permissions: string[]) =>
+      visibleSections(buildSections({ permissions }, {})).flatMap((s) =>
+        s.items.map((i) => i.id),
+      );
+    expect(ids(["registries:read"])).toEqual([
+      "registry.mirrors",
+      "registry.hosted",
+      "registry.access",
+    ]);
+    expect(ids(["credentials:read", "tokens:read"])).toEqual([
+      "registry.credentials",
+      "access.tokens",
+    ]);
+    expect(ids(["users:read", "roles:read"])).toEqual([
+      "access.members",
+      "access.roles",
+    ]);
+  });
+
+  it("hides Registry and Access when no key opens any of their pages", () => {
+    expect(
+      labels(buildSections({ permissions: ["governance:read"] }, {})).map(
+        (s) => s[0],
+      ),
+    ).toEqual(["Compliance"]);
+  });
+
+  it("gives every sub-link a permission, so none shows to a person who cannot open it", () => {
+    expect(NAV_ITEMS.filter((i) => !i.permission).map((i) => i.id)).toEqual([]);
   });
 
   it("visibleItems follows the same gate", () => {
@@ -301,7 +340,7 @@ describe("active state", () => {
     expect(currentNavId("/packages")).toBe("search");
   });
   it("the item whose path is the longest prefix", () => {
-    expect(currentNavId("/access/rbac")).toBe("access.permissions");
+    expect(currentNavId("/access/rbac")).toBeNull();
     expect(currentNavId("/access/rbac/roles/abc")).toBe("access.roles");
     expect(currentNavId("/organization/tenants/t1")).toBe(
       "organization.tenants",

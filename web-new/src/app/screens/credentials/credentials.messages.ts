@@ -25,13 +25,6 @@ export function useCredentialsMessages() {
           "Browser tab title of the upstream credentials page. kurra is the product name.",
       }),
       routeKey: "registry/credentials",
-      description: (tenant: string) =>
-        t({
-          id: "credentials.description",
-          message: `An upstream credential is a stored secret that kurra uses to authenticate to an upstream. Many mirrors in ${{ tenant }} can use the same one. The secret is write-only: once saved, kurra never shows it again.`,
-          comment:
-            "Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant. kurra is the product name.",
-        }),
       scope: (tenant: string) =>
         t({
           id: "credentials.scope",

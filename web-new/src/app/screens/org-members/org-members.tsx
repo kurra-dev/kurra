@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -17,6 +18,7 @@ import { useAuth } from "../../lib/auth";
 import { useOrgMembers } from "../../lib/queries/activity";
 import { useOrgMemberships } from "../../lib/queries/org-members";
 import { planLacks, useEntitlements } from "../../lib/queries/shell";
+import { OrganizationName } from "../../lib/tenant-name";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { orgMemberColumns } from "./columns";
 import {
@@ -55,6 +57,7 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
   const t = useOrgMembersMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const organization = me.organization.name;
   const orgId = me.organization.id;
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("org_memberships:read");
@@ -203,7 +206,15 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
       <PageHeader variant="list" routeKey={ORG_MEMBERS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.organization.name)}
+          <Trans
+            id="org-members.description"
+            comment="Page description. The placeholder is the organization name, shown emphasized."
+          >
+            People with an organization role in the{" "}
+            <OrganizationName>{organization}</OrganizationName> organization.
+            The role decides what they can do across the organization,
+            separately from their role in each tenant.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? <PageHeaderActions primary={grantAction} /> : null}
       </PageHeader>

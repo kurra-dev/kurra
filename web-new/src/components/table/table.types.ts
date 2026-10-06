@@ -117,6 +117,12 @@ export type TableBaseProps<TRow extends { id: string }> = Omit<
   rows: readonly TRow[];
   getRowLabel: (row: TRow) => string;
   renderDetail?: (row: TRow) => ReactNode;
+  /**
+   * When the row detail toggle shows. `auto`: always on a ledger, only below 960px (where columns fold into the detail)
+   * on a registry table. `always`: at every width, for a registry table whose rows have no page of their own and whose
+   * detail holds facts the columns don't.
+   */
+  detailToggle?: "auto" | "always";
   empty?: TableEmpty;
   refreshing?: boolean;
   /** Skeleton row count; default `min(pageSize, 8)` (TBL-17). */

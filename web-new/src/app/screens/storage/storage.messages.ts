@@ -24,14 +24,6 @@ export function useStorageMessages() {
         comment:
           "Browser tab title of the Object storage page. Keep the vertical bar. kurra is the product name and stays untranslated.",
       }),
-      description: (tenant: string) =>
-        t({
-          id: "object-storage.description",
-          message: `The S3-compatible bucket where kurra keeps the packages it caches and the packages that ${tenant} publishes.`,
-          comment:
-            "Description under the Object storage heading. The placeholder is the tenant name. S3 is the storage protocol and stays as written.",
-        }),
-
       // Gates and states.
       noPermissionTitle: t({
         id: "object-storage.no-permission-title",

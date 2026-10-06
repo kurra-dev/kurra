@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { useMyTokens, useRevokeMyToken } from "../../lib/queries/account";
+import { OrganizationName } from "../../lib/tenant-name";
 import { Timestamp } from "../../lib/timestamp";
 import type { MyToken } from "../../lib/types-account";
 import { useAccountMessages } from "./account.messages";
@@ -20,6 +21,7 @@ import { BOUNDED } from "./bounded";
 import { expiryState } from "./expiry";
 import { Section } from "./section";
 import { TOKENS_SELF } from "./token-model";
+import { TokenScopeDetail } from "./token-scope-detail";
 import { useTokenMessages } from "./tokens.messages";
 
 /** Personal tokens: list and revoke. Creating one is its own page (`onCreate` opens it), with tokens:self. */
@@ -34,6 +36,7 @@ export function TokensSection({
   const access = useTokenMessages();
   const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const organization = me.organization.name;
   const toast = useToast();
   const tokens = useMyTokens();
   const revoke = useRevokeMyToken();
@@ -96,15 +99,18 @@ export function TokensSection({
       id: "expires",
       header: t.colExpires,
       priority: 2,
-      width: 240,
+      width: 200,
       cell: (r) => {
         if (!r.expires_at) return t.noExpiry;
         const state = expiryState(r.expires_at, Date.now());
+        // The badge keeps its width; the timestamp truncates, with the full value in its tooltip.
         return (
           <span className="inline-flex min-w-0 items-center gap-2">
             <Timestamp iso={r.expires_at} timeZone={zone} />
             {state ? (
-              <Badge>{state === "expired" ? t.expired : t.expiresSoon}</Badge>
+              <Badge className="shrink-0">
+                {state === "expired" ? t.expired : t.expiresSoon}
+              </Badge>
             ) : null}
           </span>
         );
@@ -115,7 +121,7 @@ export function TokensSection({
       header: t.colActions,
       kind: "actions",
       priority: 1,
-      width: 20,
+      width: 80,
       cell: (r) => (
         <Button
           variant="ghost"
@@ -141,7 +147,16 @@ export function TokensSection({
     <Section
       id="tokens"
       title={t.sectionTokens}
-      description={t.tokensDescription(me.organization.name)}
+      description={
+        <Trans
+          id="account.tokens-description"
+          comment="Description under the Personal tokens heading. The placeholder is the organization's name, shown emphasized. A tenant is a team or business unit inside the organization."
+        >
+          A personal token acts as you, with only the permissions you give it.
+          This list shows your tokens in every tenant of the{" "}
+          <OrganizationName>{organization}</OrganizationName> organization.
+        </Trans>
+      }
       action={{
         id: "create-token",
         label: t.createToken,
@@ -159,6 +174,14 @@ export function TokensSection({
         columns={columns}
         rows={tokens.data ?? []}
         getRowLabel={(r) => r.name}
+        renderDetail={(r) => (
+          <TokenScopeDetail
+            scope={r.scope}
+            tenantId={r.tenant_id}
+            resolveNames={r.tenant_id === me.tenant.id}
+          />
+        )}
+        detailToggle="always"
         {...(status === "error"
           ? {
               status,

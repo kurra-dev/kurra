@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import type { NavigationBlocker } from "@/components/create-edit-form";
@@ -25,6 +26,7 @@ import { Table } from "@/components/table";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
 import {
   useServicePrincipal,
@@ -113,6 +115,17 @@ export function ServicePrincipals({
   const apiCopy = useApiErrorCopy();
   const roleName = useRoleName();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
+  const description = (
+    <Trans
+      id="service-principals.description"
+      comment="Page description. The placeholder is the tenant name, shown emphasized."
+    >
+      Machine identities of the <TenantName>{tenant}</TenantName> tenant for CI
+      jobs and other automation. Their tokens belong to the service principal,
+      not to a person, so they keep working when people leave.
+    </Trans>
+  );
   const tenantId = me.tenant.id;
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has(SP_READ);
@@ -232,7 +245,7 @@ export function ServicePrincipals({
       <PageHeader variant="list" routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          {description}
         </PageHeaderDescription>
       </PageHeader>
     );
@@ -371,7 +384,7 @@ export function ServicePrincipals({
       <PageHeader variant="list" routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          {description}
         </PageHeaderDescription>
         {/* The first-use empty state carries its own primary Create: the header's steps back to secondary (EMP-02). */}
         <PageHeaderActions

@@ -101,14 +101,6 @@ export function useHostedMessages() {
           "Browser tab title of the hosted registries page. kurra is the product name.",
       }),
       routeKey: "registry/hosted",
-      description: (tenant: string) =>
-        t({
-          id: "hosted.description",
-          message: `Hosted registries are registries kurra owns. Teams in ${{ tenant }} publish packages to them, and kurra stores and serves the packages.`,
-          comment:
-            "Page description. The placeholder is a tenant name. A tenant is a team or business unit with its own registries.",
-        }),
-
       // Permission and plan gates.
       noPermissionTitle: t({
         id: "hosted.no-permission-title",

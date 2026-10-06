@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import type { NavigationBlocker } from "@/components/create-edit-form";
@@ -35,6 +36,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useRegistries,
   useRestoreRegistry,
@@ -114,6 +116,7 @@ export function Hosted({
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();
   const has = (p: string) => me.permissions.includes(p);
@@ -606,7 +609,14 @@ export function Hosted({
       <PageHeader variant="list" routeKey={t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="hosted.description"
+            comment="Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries."
+          >
+            Hosted registries are registries kurra owns. Teams in the{" "}
+            <TenantName>{tenant}</TenantName> tenant publish packages to them,
+            and kurra stores and serves the packages.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-use empty state carries its own primary Create: the header's steps back to secondary.

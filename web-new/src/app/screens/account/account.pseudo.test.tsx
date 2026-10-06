@@ -290,9 +290,11 @@ describe("Account under the pseudo-locale", () => {
     const { user } = renderAccount();
     await screen.findByText("token-1");
     const row = screen.getByText("token-1").closest("[data-slot=table-row]")!;
-    await user.click(
-      within(row as HTMLElement).getByRole("button", { name: /token-1$/ }),
-    );
+    // The row's expand control also ends in the token name; Revoke is the last action in the row.
+    const revoke = within(row as HTMLElement)
+      .getAllByRole("button", { name: /token-1$/ })
+      .at(-1)!;
+    await user.click(revoke);
     const dialog = await screen.findByRole("alertdialog");
     expect(untranslatedText(dialog, { allow })).toEqual([]);
     await user.keyboard("{Escape}");

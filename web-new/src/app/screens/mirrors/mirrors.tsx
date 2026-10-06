@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import type { NavigationBlocker } from "@/components/create-edit-form";
@@ -34,6 +35,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
@@ -566,7 +568,7 @@ export function Mirrors({
       <PageHeader variant="list" routeKey={MIRRORS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <MirrorsDescription tenant={me.tenant.name} />
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-use empty state carries its own primary Add: the header's steps back to secondary (EMP-02).
@@ -632,5 +634,19 @@ export function Mirrors({
         />
       ) : null}
     </div>
+  );
+}
+
+/** The page description: the tenant name is set apart and named a tenant. */
+function MirrorsDescription({ tenant }: { tenant: string }) {
+  return (
+    <Trans
+      id="mirrors.description"
+      comment="Description under the Mirrors heading. The placeholder is the tenant name, shown emphasized. The upstream is the external registry a mirror fetches from."
+    >
+      Mirrors in the <TenantName>{tenant}</TenantName> tenant fetch packages
+      from an upstream the first time something asks for them, and keep a copy.
+      Clients use the mirror&apos;s address, not the upstream&apos;s.
+    </Trans>
   );
 }

@@ -114,8 +114,15 @@ describe("landingAfterSwitch (SHL-16)", () => {
   });
   it("falls back to another section, then Search", () => {
     expect(
-      landingAfterSwitch({ ...base, permissions: [], currentId: "governance" }),
+      landingAfterSwitch({
+        ...base,
+        permissions: ["registries:read"],
+        currentId: "governance",
+      }),
     ).toBe("/dashboard-new/registry/mirrors");
+    expect(
+      landingAfterSwitch({ ...base, permissions: [], currentId: "governance" }),
+    ).toBe("/dashboard-new/packages");
   });
   it("keeps Search (and unknown pages) where they are", () => {
     expect(

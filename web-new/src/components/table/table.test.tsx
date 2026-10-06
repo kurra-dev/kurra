@@ -294,6 +294,26 @@ describe("table", () => {
       expect(screen.getByText("Facts of requests")).toBeInTheDocument();
     });
 
+    it("detailToggle: a registry table shows the toggle at every width only with always", () => {
+      const { container, rerender } = renderWithProviders(
+        <Basic renderDetail={(r) => <p>{`Facts of ${r.name}`}</p>} />,
+      );
+      const wide = () =>
+        [
+          ...container.querySelectorAll(
+            "[data-slot=table-toggle-cell], [data-slot=table-toggle-head]",
+          ),
+        ].map((el) => el.getAttribute("data-wide"));
+      expect(new Set(wide())).toEqual(new Set(["off"]));
+      rerender(
+        <Basic
+          renderDetail={(r) => <p>{`Facts of ${r.name}`}</p>}
+          detailToggle="always"
+        />,
+      );
+      expect(new Set(wide())).toEqual(new Set(["on"]));
+    });
+
     it("columnVisibility", async () => {
       const onChange = vi.fn();
       const { user, rerender } = renderWithProviders(

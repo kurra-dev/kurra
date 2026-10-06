@@ -69,13 +69,6 @@ export function useOrgMembersMessages() {
         comment:
           "Browser tab title. kurra is the product name and stays untranslated.",
       }),
-      description: (organization: string) =>
-        t({
-          id: "org-members.description",
-          message: `People with an organization role in ${organization}. The role decides what they can do across the organization, separately from their role in each tenant.`,
-          comment:
-            "Page description. The placeholder is the organization name.",
-        }),
       scope: (organization: string) =>
         t({
           id: "org-members.scope",

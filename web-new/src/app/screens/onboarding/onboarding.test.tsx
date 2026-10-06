@@ -11,8 +11,10 @@ import { Onboarding } from "./onboarding";
 const t = {
   signedInAs: "Signed in as octo",
   viaGithubNoOrg: "via GitHub, not yet a member of any organization",
-  inviteSentence: "ada@acme.test invited you to join Platform as admin.",
-  fallbackSentence: "An administrator invited you to join Platform as admin.",
+  inviteSentence:
+    "ada@acme.test invited you to join the Platform tenant as admin.",
+  fallbackSentence:
+    "An administrator invited you to join the Platform tenant as admin.",
   accept: "Accept invitation",
   createInstead: "Create an organization",
   createSubmit: "Create organization",
@@ -30,6 +32,10 @@ const t = {
   seatLimit:
     "This organization has no free seats. Ask an administrator there to make room, then try again.",
 };
+
+// A paragraph whose whole text is `text`, even when part of it sits in its own element (the tenant name).
+const paragraph = (text: string) => (_: string, el: Element | null) =>
+  el?.tagName === "P" && el.textContent === text;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -132,7 +138,11 @@ describe("Onboarding with an invitation", () => {
     const fn = stubApi({ info: { ...base, pending_invite: invite } });
     const { user } = renderOnboarding();
     expect(await screen.findByText(t.signedInAs)).toBeInTheDocument();
-    expect(screen.getByText(t.inviteSentence)).toBeInTheDocument();
+    expect(screen.getByText(paragraph(t.inviteSentence))).toBeInTheDocument();
+    expect(screen.getByText("Platform")).toHaveAttribute(
+      "data-slot",
+      "tenant-name",
+    );
     // The create form stays hidden until asked for.
     expect(screen.queryByLabelText(t.orgLabel)).toBeNull();
 
@@ -151,7 +161,9 @@ describe("Onboarding with an invitation", () => {
       },
     });
     renderOnboarding();
-    expect(await screen.findByText(t.fallbackSentence)).toBeInTheDocument();
+    expect(
+      await screen.findByText(paragraph(t.fallbackSentence)),
+    ).toBeInTheDocument();
   });
 
   it("cannot be submitted twice while the request is in flight or after it succeeded", async () => {
