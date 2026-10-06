@@ -14,6 +14,8 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   action; Quarantine is the dialog's primary. A quarantined package's menu offers "Block version" (or "Block package")
   and, when the decision is manual, "Clear manual decision", each behind a confirm dialog. Entries stay visible but
   unavailable, with the reason, without `governance:write` or the plan. Which entries exist is `governance-entries.ts`.
+  The plan needs `entitlements:read` (an organization key); without an organization role it is unknown and nothing is
+  marked locked (`entitled()` in `use-package-detail.ts`): the server decides.
 - **Header** never prints the version: the Version drop-down (`VersionRow`) is the one place it is shown, and it is
   always rendered, as a combobox with a single option when only one version exists (tags for images). The subtitle is
   the ecosystem name, then, for a package on a well-known registry, a "View on <registry>" link. The ecosystem tile is

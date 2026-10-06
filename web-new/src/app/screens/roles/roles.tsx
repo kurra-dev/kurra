@@ -29,7 +29,11 @@ import {
   useTenantRoles,
   useUpdateRole,
 } from "../../lib/queries/roles";
-import { useEntitlements } from "../../lib/queries/shell";
+import {
+  planAllows,
+  planLacks,
+  useEntitlements,
+} from "../../lib/queries/shell";
 import type { RoleRecord } from "../../lib/types-roles";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { RoleDetail } from "./role-detail";
@@ -74,7 +78,7 @@ export function Roles({
   const tenantID = me.tenant.id;
   const tenantName = me.tenant.name;
   const entitlements = useEntitlements(me.organization.id);
-  const licensed = entitlements.data?.custom_roles === true;
+  const licensed = planAllows(entitlements.data, "custom_roles");
   const active = canRead && licensed;
   const roles = useTenantRoles(tenantID, active);
   const catalog = usePermissionCatalog(active);
@@ -96,7 +100,8 @@ export function Roles({
   const forbidden = !canRead || listStatus === 403;
   // The routes exist only on an enterprise build: a 404 reads the same as an unlicensed organization.
   const locked =
-    !forbidden && ((entitlements.isSuccess && !licensed) || listStatus === 404);
+    !forbidden &&
+    (planLacks(entitlements.data, "custom_roles") || listStatus === 404);
 
   const all = roles.data ?? [];
   const { system, custom } = sortRoles(all);

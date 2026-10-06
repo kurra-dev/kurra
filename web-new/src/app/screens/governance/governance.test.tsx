@@ -51,11 +51,14 @@ const t = {
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["governance:read", "governance:write"],
+  permissions: ["governance:read", "governance:write", "entitlements:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
 };
-const reader: Me = { ...me, permissions: ["governance:read"] };
+const reader: Me = {
+  ...me,
+  permissions: ["governance:read", "entitlements:read"],
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -778,6 +781,16 @@ describe("states", () => {
       expect.stringContaining("mailto:sales@kurra.dev"),
     );
     expect(calls(fn, "GET")).toHaveLength(0);
+  });
+
+  it("without an organization role the plan is unknown: never asked for, never locked, the server decides", async () => {
+    const fn = stubApi({ licensed: false });
+    renderPage({}, { ...me, permissions: ["governance:read"] });
+    await waitFor(() => expect(calls(fn, "GET").length).toBeGreaterThan(0));
+    expect(screen.queryByText(t.lockedTitle)).toBeNull();
+    expect(
+      fn.mock.calls.some(([u]) => String(u).endsWith("/entitlements")),
+    ).toBe(false);
   });
 
   it("treats a 404 list (no enterprise routes) as locked", async () => {

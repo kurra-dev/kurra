@@ -1243,6 +1243,18 @@ msgstr "Network allowlist entry removed"
 msgid "activity.action.organization-delete"
 msgstr "Organization deleted"
 
+#. Name of an event in the activity feed: a person was given an organization role (owner, auditor or viewer), or their organization role changed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-membership-grant"
+msgstr "Organization role granted"
+
+#. Name of an event in the activity feed: a person's organization role was taken away.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-membership-remove"
+msgstr "Organization role removed"
+
 #. Name of an event in the activity feed: a person signed up and kurra created their organization.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -4782,6 +4794,12 @@ msgstr "kurra stores published packages in the storage bucket {bucket}, each reg
 msgid "hosted.storage-link"
 msgstr "Configure tenant bucket"
 
+#. Shown after the no bucket warning to someone without an organization role. Organization is the name of a menu section. Owner is an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.storage-no-bucket-ask-owner"
+msgstr "The bucket is set on the tenant's page under Organization, which needs an organization role. An organization owner can set it or grant you a role."
+
 #. The default bucket is the shared bucket a self-hosted install uses when a tenant has none of its own.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -6672,6 +6690,12 @@ msgstr "Members"
 msgid "navigation.item-mirrors"
 msgstr "Mirrors"
 
+#. Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-organization-members"
+msgstr "Organization members"
+
 #. Menu link to the page that shows which permissions each role has.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6761,6 +6785,12 @@ msgstr "users, people, invite"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-mirrors"
 msgstr "upstream, cache, pull-through"
+
+#. Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-organization-members"
+msgstr "owner, auditor, viewer, organization roles"
 
 #. Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.
 #. js-lingui-explicit-id
@@ -7098,6 +7128,444 @@ msgstr "via GitHub"
 msgid "onboarding.via-github-no-organization"
 msgstr "via GitHub, not yet a member of any organization"
 
+#. Description in the change role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-description"
+msgstr "The new role applies at once. The person's roles in tenants don't change."
+
+#. Error in the change role dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-failed"
+msgstr "Couldn't change the role. {reason}"
+
+#. Shown when the person being changed has no membership any more.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-gone"
+msgstr "That person no longer has an organization role."
+
+#. Row menu item that changes the person's organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-role"
+msgstr "Change role"
+
+#. Submit button of the change role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-submit"
+msgstr "Change role"
+
+#. Title of the change role dialog. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-title"
+msgstr "Change organization role for {who}"
+
+#. Confirmation after a role change. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.changed"
+msgstr "Changed the organization role of {who} to {role}"
+
+#. Column header of the row actions menu. Hidden visually.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-actions"
+msgstr "Actions"
+
+#. Column header: when the organization role was granted.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-granted"
+msgstr "Granted"
+
+#. Column header: the person (email address).
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-member"
+msgstr "Member"
+
+#. Column header: the person's organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-role"
+msgstr "Organization role"
+
+#. Column header: the tenants where the person has an account.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-tenants"
+msgstr "Tenants"
+
+#. Help in the change role dialog. The placeholder is an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.current-role"
+msgstr "Current role: {role}."
+
+#. Page description. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.description"
+msgstr "People with an organization role in {organization}. The role decides what they can do across the organization, separately from their role in each tenant."
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.document-title"
+msgstr "Organization members | kurra"
+
+#. Body of the empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.empty-description"
+msgstr "An organization role gives a person access to the organization's settings, tenants and activity."
+
+#. Heading when nobody holds an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.empty-title"
+msgstr "No organization roles yet"
+
+#. Button that opens the dialog to give a person an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-action"
+msgstr "Grant role"
+
+#. Description in the grant role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-description"
+msgstr "Choose a person who has an account in this organization and the role they get. Their roles in tenants don't change."
+
+#. Error in the grant dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-failed"
+msgstr "Couldn't grant the role. {reason}"
+
+#. Error when the server refuses to grant because the caller isn't an owner.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-forbidden"
+msgstr "Your organization role can't manage organization roles. An organization owner can."
+
+#. Tooltip on Grant role when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-needs-people"
+msgstr "Granting a role needs the list of people, which didn't load."
+
+#. Submit button of the grant role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-submit"
+msgstr "Grant role"
+
+#. Title of the dialog that gives a person an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-title"
+msgstr "Grant organization role"
+
+#. Confirmation after granting. The placeholders are an organization role name and an email address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.granted"
+msgstr "Granted the {role} role to {email}"
+
+#. Why the only owner's role can't be changed or removed. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner"
+msgstr "{email} is the only owner of this organization. Make someone else an owner first."
+
+#. Shown when the server refuses to demote or remove the last owner of the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner-server"
+msgstr "The organization would be left without an owner. Make someone else an owner first, then try again."
+
+#. Tooltip on Change role and Remove role for the organization's only owner.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner-short"
+msgstr "The only owner can't be changed or removed."
+
+#. Error when the list failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.load-failed"
+msgstr "Couldn't load organization members. {reason}"
+
+#. Shown in the grant role dialog while the organization's people load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.loading-people"
+msgstr "Loading people"
+
+#. Reason an action isn't available, shown in a tooltip (at most 80 characters). org_memberships:write is a permission key and stays untranslated. Owners hold the owner organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.needs-write"
+msgstr "Needs the org_memberships:write permission, which only owners have."
+
+#. Reason the Grant role action isn't available: there is nobody left to grant a role to.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-candidates"
+msgstr "Everyone with an account already has an organization role."
+
+#. Body of the no-access state, at most 140 characters. An organization role (owner, auditor or viewer) is separate from the role in a tenant. Owner and auditor are organization role names.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-permission-description"
+msgstr "Organization access comes from an organization role. Viewing members needs the owner or auditor role, which an organization owner grants."
+
+#. Heading shown to someone who can't see who holds organization roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-permission-title"
+msgstr "You need access to view organization members"
+
+#. Shown when the person has no account in any tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-tenants"
+msgstr "None"
+
+#. Dismisses the not found warning.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-action"
+msgstr "Close"
+
+#. Body of the warning when a link names someone without a membership.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-description"
+msgstr "Their role may have been removed. Grant them a role to give them organization access again."
+
+#. Warning when a link names someone without a membership.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-title"
+msgstr "That person has no organization role"
+
+#. Page heading. The page lists who holds an organization role (owner, auditor or viewer).
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.page-title"
+msgstr "Organization members"
+
+#. Warning when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.people-unavailable"
+msgstr "Names couldn't be loaded, so people are shown by user id. Granting a role needs the list of people."
+
+#. Help under the person picker.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-help"
+msgstr "Only people with an account in a tenant and no organization role are listed."
+
+#. Label of the field that picks a person by email address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-label"
+msgstr "Person"
+
+#. Error when the server says the person is not in the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-not-in-org"
+msgstr "This person doesn't have an account in this organization."
+
+#. Error when no person was picked.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-required"
+msgstr "Choose a person."
+
+#. Shown under the role choice when the organization's plan lacks the advanced RBAC feature. Auditor, viewer and owner are organization role names.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.plan-locked"
+msgstr "The auditor and viewer roles require the Enterprise plan. Owner is available on every plan."
+
+#. Tooltip on an organization role option the plan doesn't include.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.plan-locked-short"
+msgstr "Requires the Enterprise plan."
+
+#. Last consequence in a confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.recorded-in-audit"
+msgstr "Recorded in the audit log."
+
+#. Row menu item that takes away the person's organization role. Their tenant access is not affected.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-action"
+msgstr "Remove role"
+
+#. Confirm button of the remove dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-confirm"
+msgstr "Remove role"
+
+#. What removal does. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-effect"
+msgstr "{who} loses the {role} organization role right away."
+
+#. Error in the remove dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-failed"
+msgstr "Couldn't remove the role. {reason}"
+
+#. Shown when the membership no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-gone"
+msgstr "That organization role was already removed."
+
+#. Consequence when removing your own organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-self"
+msgstr "This is your own role. You lose organization access when it's removed."
+
+#. Consequence in the remove confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-tenants-kept"
+msgstr "Their account and their roles in tenants stay as they are."
+
+#. Title of the remove confirmation. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-title"
+msgstr "Remove organization role from {who}?"
+
+#. Consequence in the remove confirmation: how to undo.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-undo"
+msgstr "An owner can grant the role again later."
+
+#. Confirmation after removal. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.removed"
+msgstr "Removed the organization role of {who}"
+
+#. Heading for screen readers above the table.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.results-heading"
+msgstr "People with an organization role"
+
+#. Name of the organization role that reads everything, including activity, and changes nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-auditor"
+msgstr "Auditor"
+
+#. Explains the Auditor organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-auditor-description"
+msgstr "Reads everything an owner manages, including organization activity. Changes nothing."
+
+#. Label of the organization role choice.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-label"
+msgstr "Role"
+
+#. Error when the server refuses an organization role the plan doesn't include. Owner is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-not-licensed"
+msgstr "This role requires the Enterprise plan. Choose Owner, or upgrade the plan."
+
+#. Name of the organization role that manages the whole organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-owner"
+msgstr "Owner"
+
+#. Explains the Owner organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-owner-description"
+msgstr "Manages the organization: settings, tenants, organization roles, single sign-on and network access."
+
+#. Error when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-required"
+msgstr "Choose a role."
+
+#. Error when the chosen role is the one the person already has.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-unchanged"
+msgstr "Choose a different role."
+
+#. Name of the organization role that reads the organization's settings, tenants and plan.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-viewer"
+msgstr "Viewer"
+
+#. Explains the Viewer organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-viewer-description"
+msgstr "Reads the organization's settings, tenants and plan. Can't see organization roles or activity."
+
+#. Accessible name of a table row. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.row-label"
+msgstr "{who}, {role}"
+
+#. Chip naming the organization an action applies to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.scope"
+msgstr "Organization {organization}"
+
+#. Warning when an owner changes their own organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.self-demote"
+msgstr "This is your own role. If you choose another role, you can't manage organization roles any more."
+
+#. Accessible name of the table of organization roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.table-label"
+msgstr "Organization members"
+
+#. Badge on the row of the person who is signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.you"
+msgstr "You"
+
 #. In a result row. The placeholder is a relative time such as 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
@@ -7139,6 +7607,12 @@ msgstr "Clear search and filters"
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.bucket-action"
 msgstr "Connect bucket"
+
+#. Shown in the missing bucket warning to someone without an organization role, instead of the button. Organization is the name of a menu section. Owner is an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.bucket-ask-owner"
+msgstr "The bucket is set on the tenant's page under Organization, which needs an organization role. An organization owner can connect it or grant you a role."
 
 #. Body of the missing bucket warning. kurra is the product name.
 #. js-lingui-explicit-id
@@ -9060,6 +9534,12 @@ msgstr "The audit log records the change."
 msgid "policies.org-effect-rules"
 msgstr "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant's own list."
 
+#. Information shown when a link asked for the organization's policies and the person has no organization role. An organization role (owner, auditor or viewer) is separate from the role in a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.org-level-unavailable"
+msgstr "Organization policies need an organization role, so this tenant's policies are shown instead. An organization owner can grant you a role."
+
 #. Chip in the confirmation that says which organization is affected. The placeholder is an organization name.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -9072,7 +9552,7 @@ msgstr "Organization {name}"
 msgid "policies.org-title"
 msgstr "Save organization settings?"
 
-#. Information shown above the form when the person can't read the organization's settings.
+#. Information shown above the form when the person can't read the organization's settings. An organization role (owner, auditor or viewer) is separate from the role in a tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.org-unreadable"
@@ -9114,7 +9594,7 @@ msgstr "This tenant's own values can't be read, so editing isn't available. Savi
 msgid "policies.read-only-no-write"
 msgstr "Changing tenant settings needs the settings:write permission."
 
-#. Why the form can't be edited. org_settings:write is a permission key and stays as written.
+#. Why the form can't be edited. org_settings:write is a permission key and stays as written. Owner is the name of an organization role.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.read-only-org-no-write"

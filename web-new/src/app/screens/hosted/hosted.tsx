@@ -483,12 +483,18 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
             tone="warning"
             insertion="static"
             title={t.storageNoBucketTitle}
-            action={{
-              label: t.storageLink,
-              href: `${OLD_APP_BASE}/organization/tenants/${tenantId}`,
-            }}
+            // The bucket is set on the tenant's page under Organization, which needs an organization role.
+            {...(has("org_tenants:read")
+              ? {
+                  action: {
+                    label: t.storageLink,
+                    href: `${OLD_APP_BASE}/organization/tenants/${tenantId}`,
+                  },
+                }
+              : {})}
           >
             {t.storageNoBucketDescription}
+            {has("org_tenants:read") ? null : <> {t.storageNoBucketAskOwner}</>}
           </InlineAlert>
         ) : (
           <p className="m-0 max-w-prose text-small text-fg-muted">

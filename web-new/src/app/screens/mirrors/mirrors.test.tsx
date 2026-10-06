@@ -30,6 +30,7 @@ const admin: Me = {
     "credentials:read",
     "network_allowlist:write",
     "upstream_access:write",
+    "entitlements:read",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },

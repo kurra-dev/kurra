@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { firstPageCount, shellApi, shellCountQueries } from "./shell";
+import {
+  firstPageCount,
+  planAllows,
+  planLacks,
+  shellApi,
+  shellCountQueries,
+} from "./shell";
 
 const page = (n: number, more = false) => ({
   data: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
@@ -142,5 +148,23 @@ describe("shellApi.governanceIsolated", () => {
   it("falls back to counting the whole list from a server that ignores the params", async () => {
     answer({ data: [row("quarantine"), row("block"), row("quarantine")] });
     expect(await shellApi.governanceIsolated("t1")).toBe(2);
+  });
+});
+
+describe("plan checks", () => {
+  const plan = { advanced_rbac: false, custom_roles: true } as never;
+
+  it("planLacks: only a loaded plan without the feature; never while loading or unknown", () => {
+    expect(planLacks(plan, "advanced_rbac")).toBe(true);
+    expect(planLacks(plan, "custom_roles")).toBe(false);
+    expect(planLacks(undefined, "advanced_rbac")).toBe(false);
+    expect(planLacks(null, "advanced_rbac")).toBe(false);
+  });
+
+  it("planAllows: a licensed feature, or a plan unknown to a caller without an organization role", () => {
+    expect(planAllows(plan, "custom_roles")).toBe(true);
+    expect(planAllows(plan, "advanced_rbac")).toBe(false);
+    expect(planAllows(null, "advanced_rbac")).toBe(true);
+    expect(planAllows(undefined, "advanced_rbac")).toBe(false);
   });
 });

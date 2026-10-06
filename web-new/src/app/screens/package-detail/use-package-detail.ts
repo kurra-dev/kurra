@@ -15,7 +15,10 @@ import {
   usePackageVersions,
   useSBOMStatus,
 } from "../../lib/queries/package-detail";
-import type { ArtifactSummary } from "../../lib/types-package-detail";
+import type {
+  ArtifactSummary,
+  DetailEntitlements,
+} from "../../lib/types-package-detail";
 import {
   groupKey,
   imageSize,
@@ -218,6 +221,9 @@ export function usePackageDetail(input: PackageDetailInput) {
   );
 
   const entitlements = useEntitlements(me.organization.id);
+  // A plan this caller can't read (null, no organization role) locks nothing: the server decides.
+  const entitled = (flag: keyof DetailEntitlements) =>
+    entitlements.data === null || entitlements.data?.[flag] === true;
   // advisoryquarantine only has an opinion at npm's version grain; the route 404s harmlessly on OSS.
   const advisoryVerdicts = useAdvisoryQuarantineVerdicts(tenantID, isNpm);
   const advisoryVerdict = advisoryVerdicts.data?.find(
@@ -267,6 +273,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     sbomFilter,
     sbomStatus,
     entitlements,
+    entitled,
     advisoryVerdict,
     canRetrySBOM: me.permissions.includes("sbom:retry"),
     canWriteGovernance: me.permissions.includes("governance:write"),

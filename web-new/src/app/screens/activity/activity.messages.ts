@@ -84,6 +84,18 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Organization deleted",
     comment: "Name of an event in the activity feed.",
   }),
+  "organization.membership.grant": msg({
+    id: "activity.action.organization-membership-grant",
+    message: "Organization role granted",
+    comment:
+      "Name of an event in the activity feed: a person was given an organization role (owner, auditor or viewer), or their organization role changed.",
+  }),
+  "organization.membership.remove": msg({
+    id: "activity.action.organization-membership-remove",
+    message: "Organization role removed",
+    comment:
+      "Name of an event in the activity feed: a person's organization role was taken away.",
+  }),
   "organization.self_signup": msg({
     id: "activity.action.organization-self-signup",
     message: "Organization created by sign-up",

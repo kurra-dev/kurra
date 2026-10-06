@@ -212,6 +212,7 @@ export type ColdStartMessages = {
   bucketTitle: string;
   bucketBody: string;
   bucketAction: string;
+  bucketAskOwner: string;
 };
 
 export function useColdStartMessages(): ColdStartMessages {
@@ -241,6 +242,13 @@ export function useColdStartMessages(): ColdStartMessages {
         id: "package-browser.cold-start.bucket-action",
         message: "Connect bucket",
         comment: "Button that opens the tenant's bucket settings.",
+      }),
+      bucketAskOwner: t({
+        id: "package-browser.cold-start.bucket-ask-owner",
+        message:
+          "The bucket is set on the tenant's page under Organization, which needs an organization role. An organization owner can connect it or grant you a role.",
+        comment:
+          "Shown in the missing bucket warning to someone without an organization role, instead of the button. Organization is the name of a menu section. Owner is an organization role.",
       }),
     }),
     [t],

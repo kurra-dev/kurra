@@ -45,7 +45,9 @@ The page is the tenant's **enforcement policy**, one form built from `settings-i
 discard, the unsaved-changes guard, reset with Undo and the comparison table come with it:
 
 - Page header (list variant) with the description; below it a scope switch (`segmented-control`, "This tenant" or "Organization")
-  shown only to people who may read org settings and tenants. The level is in the URL, so a link opens the right scope.
+  shown only to people who may read org settings and tenants. The level is in the URL, so a link opens the right scope. Both
+  keys come only from an organization role (owner, auditor or viewer; only owner writes): a link to the organization level opened
+  without one shows this tenant's policies with an info alert saying so, and no organization route is called.
 - **Tenant level**: groups npm advisories, OSV.dev, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
   Set by Organization chips); the organization's value is always written under the row. Override edits a draft; Save changes and
   Discard appear in a sticky bar only while dirty; Reset to inherited applies at once with a toast and Undo.

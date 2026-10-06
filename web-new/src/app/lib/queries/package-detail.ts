@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-query";
 
 import { APIError, request, unwrap } from "../api";
+import { useAuth } from "../auth";
+import { ENTITLEMENTS_READ } from "./shell";
 import type {
   AdvisoryQuarantineVerdict,
   ArtifactDetail,
@@ -395,10 +397,17 @@ export function useAdvisoryQuarantineVerdicts(
 export const entitlementsKey = (orgID: string) =>
   ["entitlements", orgID] as const;
 
+/** The plan's flags the detail reads; `null` (settled, nothing requested) when the caller has no organization role. */
 export function useEntitlements(orgID: string) {
-  return useQuery({
-    queryKey: entitlementsKey(orgID),
-    queryFn: () => detailApi.entitlements(orgID),
+  const { me } = useAuth();
+  const readable = me.permissions.includes(ENTITLEMENTS_READ);
+  return useQuery<DetailEntitlements | null>({
+    queryKey: readable
+      ? entitlementsKey(orgID)
+      : [...entitlementsKey(orgID), "unreadable"],
+    queryFn: readable ? () => detailApi.entitlements(orgID) : () => null,
+    initialData: readable ? undefined : null,
+    staleTime: readable ? 0 : Infinity,
     retry: retryUnlessClientError,
   });
 }

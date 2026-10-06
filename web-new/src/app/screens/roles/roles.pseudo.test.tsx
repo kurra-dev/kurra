@@ -13,7 +13,13 @@ import { Roles } from "./roles";
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["roles:read", "roles:write", "users:read", "artifacts:read"],
+  permissions: [
+    "roles:read",
+    "roles:write",
+    "users:read",
+    "artifacts:read",
+    "entitlements:read",
+  ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",

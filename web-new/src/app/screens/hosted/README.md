@@ -105,7 +105,10 @@ marked), shared `Timestamp` for every time.
 
 - **Plan-locked is a state, not a hidden page.** The nav item is marked locked (entitlement `hosted_registry`), but the page opens: the API keeps reading, removing, restoring, purging and releasing
   names available when a plan lapses, so hiding the page would strand a downgraded organization's content. The entitlement is read from `GET /organizations/{o}/entitlements` (`hosted_registry`,
-  added to `Entitlements`); while it loads nothing is locked.
+  added to `Entitlements`); while it loads, and for a caller without an organization role (no `entitlements:read`, so it is
+  never requested), nothing is locked and the server decides.
+- **The bucket link needs an organization role.** The bucket is configured on the tenant's page under Organization
+  (`org_tenants:read`), so without that key the no-bucket warning has no link and says an organization owner can set it.
 - **Strict mode is edited, not chosen at creation** because the API has no field for it on create (it defaults on). The create dialog says so, and the drawer says what an empty reservation list means.
 - **Reserved names live in the drawer**, not a separate page: with strict mode on they are the registry's publish allowlist, and the person who creates a registry needs them at once.
 - **Storage is one line plus a drawer fact**, not a column: every registry of the tenant is in the same bucket, so a column would repeat one value. The drawer shows the exact prefix.

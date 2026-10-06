@@ -39,6 +39,7 @@ const ALL = [
   "sessions:revoke",
   "tokens:read",
   "roles:read",
+  "entitlements:read",
 ];
 const admin: Me = {
   user_id: "u1",

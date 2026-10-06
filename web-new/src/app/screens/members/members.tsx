@@ -43,7 +43,7 @@ import {
   useUserTokens,
 } from "../../lib/queries/members";
 import { useTenantRoles } from "../../lib/queries/roles";
-import { useEntitlements } from "../../lib/queries/shell";
+import { planAllows, useEntitlements } from "../../lib/queries/shell";
 import type {
   MemberInvite,
   MemberSession,
@@ -144,7 +144,7 @@ export function Members({
   const iana = resolveZone(zone);
 
   const entitlements = useEntitlements(me.organization.id);
-  const customRoles = entitlements.data?.custom_roles === true;
+  const customRoles = planAllows(entitlements.data, "custom_roles");
   const rolesQuery = useTenantRoles(
     tenantId,
     canRead && canReadRoles && customRoles,
@@ -173,7 +173,7 @@ export function Members({
   // A newer server filters, sorts and pages the list itself, guards the last admin and escalation, and revokes access on
   // removal; an older one does none of that, so the page keeps its own filtering and guards for it.
   const enhanced = ledger.enhanced;
-  const seat = seatState(entitlements.data);
+  const seat = seatState(entitlements.data ?? undefined);
   const invitesQuery = usePendingInvites(tenantId, canRead);
   const rows = ledger.rows;
   // With a filter on, a server-filtered list is a subset: the "only admin" rules need the whole list.

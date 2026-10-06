@@ -22,12 +22,29 @@ beforeAll(() => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
 });
 
-const ALL = [
-  "governance:read",
-  "org_memberships:write",
+// The organization keys of each organization role (tenant roles hold none).
+const VIEWER_KEYS = [
+  "organizations:read",
   "org_tenants:read",
-  "users:read",
+  "org_settings:read",
+  "entitlements:read",
 ];
+const AUDITOR_KEYS = [
+  ...VIEWER_KEYS,
+  "org_memberships:read",
+  "sso_connections:read",
+  "network_allowlist:read",
+  "workload_identity:read",
+  "org_audit:read",
+];
+const OWNER_KEYS = [
+  ...AUDITOR_KEYS,
+  "organizations:write",
+  "org_tenants:write",
+  "org_settings:write",
+  "org_memberships:write",
+];
+const ALL = ["governance:read", "users:read", ...OWNER_KEYS];
 const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_tenants: 5,
   max_upstreams: 10,
@@ -68,7 +85,16 @@ describe("nav table", () => {
       ],
       ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
-      ["Organization", ["Settings", "Tenants", "Activity", "Usage and plan"]],
+      [
+        "Organization",
+        [
+          "Settings",
+          "Organization members",
+          "Tenants",
+          "Activity",
+          "Usage and plan",
+        ],
+      ],
     ]);
   });
 
@@ -108,8 +134,13 @@ describe("nav table", () => {
       "governance",
       "compliance.advisories",
       "compliance.policies",
+      "organization.members",
       "organization.activity",
     ]);
+    const orgMembers = NAV_ITEMS.find((i) => i.id === "organization.members");
+    expect(orgMembers && hrefFor(orgMembers)).toBe(
+      "/dashboard-new/organization/members",
+    );
   });
 
   it("has unique ids and unique paths", () => {
@@ -126,10 +157,31 @@ describe("permission gating (SHL-08)", () => {
     ).toEqual(["Registry", "Access", "Organization"]);
   });
 
-  it("hides Settings and Tenants without their permissions, keeps Usage and plan", () => {
-    const sections = buildSections({ permissions: [] }, {});
-    const org = visibleSections(sections).find((s) => s.id === "organization");
-    expect(org?.items.map((i) => i.label)).toEqual([
+  const orgItems = (permissions: string[]) =>
+    visibleSections(buildSections({ permissions }, {}))
+      .find((s) => s.id === "organization")
+      ?.items.map((i) => i.label);
+
+  it("hides the whole Organization section from a tenant admin with no organization role", () => {
+    const tenantAdmin = ["governance:read", "users:read", "users:write"];
+    expect(orgItems(tenantAdmin)).toBeUndefined();
+    expect(
+      labels(buildSections({ permissions: tenantAdmin }, {})).map((s) => s[0]),
+    ).toEqual(["Registry", "Access", "Compliance"]);
+  });
+
+  it("shows each organization role the pages its keys open", () => {
+    expect(orgItems(VIEWER_KEYS)).toEqual(["Tenants", "Usage and plan"]);
+    expect(orgItems(AUDITOR_KEYS)).toEqual([
+      "Organization members",
+      "Tenants",
+      "Activity",
+      "Usage and plan",
+    ]);
+    expect(orgItems(OWNER_KEYS)).toEqual([
+      "Settings",
+      "Organization members",
+      "Tenants",
       "Activity",
       "Usage and plan",
     ]);
