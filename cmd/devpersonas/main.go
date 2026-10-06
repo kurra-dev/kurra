@@ -7,8 +7,9 @@
 // has data: every row is get-or-created, and re-running re-syncs the
 // custom roles' permission bundles and the personas' roles to the
 // definitions below. It needs the default tenant cmd/devseed creates.
-// Enterprise org-level roles are granted too when the org_memberships
-// table exists (see -wait-org-roles).
+// Organization roles are granted too; org_memberships is a core table,
+// so it exists once migrations have run (-wait-org-roles only matters
+// against a server that has not migrated yet).
 package main
 
 import (
@@ -57,11 +58,11 @@ type customRole struct {
 // customRoles are created in the default tenant.
 var customRoles = []customRole{
 	{
-		name:        "publisher",
-		description: "Pulls and publishes packages; no configuration access",
+		name:        "npm-publisher",
+		description: "Pulls and publishes npm, PyPI and OCI packages only; no configuration access",
 		permissions: []rbac.Permission{
-			rbac.PermissionArtifactsRead, rbac.PermissionUpstreamsRead, rbac.PermissionOCIPull,
-			rbac.PermissionOCIPush, rbac.PermissionNPMPull, rbac.PermissionNPMPublish,
+			rbac.PermissionArtifactsRead, rbac.PermissionRegistriesRead, rbac.PermissionOCIPull,
+			rbac.PermissionOCIPublish, rbac.PermissionNPMPull, rbac.PermissionNPMPublish,
 			rbac.PermissionPyPIPull, rbac.PermissionPyPIPublish,
 		},
 	},
@@ -69,8 +70,8 @@ var customRoles = []customRole{
 		name:        "registry-operator",
 		description: "Runs registries and upstreams; no user or token management",
 		permissions: []rbac.Permission{
-			rbac.PermissionArtifactsRead, rbac.PermissionUsageRead, rbac.PermissionUpstreamsRead,
-			rbac.PermissionUpstreamsWrite, rbac.PermissionRegistriesAdmin, rbac.PermissionCredentialsRead,
+			rbac.PermissionArtifactsRead, rbac.PermissionUsageRead, rbac.PermissionRegistriesRead,
+			rbac.PermissionRegistriesAdmin, rbac.PermissionCredentialsRead,
 		},
 	},
 	{
@@ -99,26 +100,26 @@ type persona struct {
 var personas = []persona{
 	{"admin", tenantDefault, string(tenancy.RoleAdmin)},
 	{"security-manager", tenantDefault, string(tenancy.RoleSecurityManager)},
-	{"member", tenantDefault, string(tenancy.RoleMember)},
-	{"read-only", tenantDefault, string(tenancy.RoleReadOnly)},
+	{"publisher", tenantDefault, string(tenancy.RolePublisher)},
+	{"reader", tenantDefault, string(tenancy.RoleReader)},
 	{"auditor", tenantDefault, string(tenancy.RoleAuditor)},
-	{"publisher", tenantDefault, "publisher"},
+	{"npm-publisher", tenantDefault, "npm-publisher"},
 	{"registry-operator", tenantDefault, "registry-operator"},
 	{"no-access", tenantDefault, "no-access"},
 	{"multi", tenantDefault, string(tenancy.RoleAdmin)},
-	{"multi", tenantSecondary, string(tenancy.RoleReadOnly)},
+	{"multi", tenantSecondary, string(tenancy.RoleReader)},
 	{"acme-admin", tenantAcme, string(tenancy.RoleAdmin)},
-	{"acme-member", tenantAcme, string(tenancy.RoleMember)},
-	{"acme-viewer", tenantAcme, string(tenancy.RoleReadOnly)},
+	{"acme-publisher", tenantAcme, string(tenancy.RolePublisher)},
+	{"acme-viewer", tenantAcme, string(tenancy.RoleReader)},
 	// Minimal tenant access, so what they can do at org level comes from the org role alone.
-	{"org-owner", tenantDefault, string(tenancy.RoleReadOnly)},
-	{"org-auditor", tenantDefault, string(tenancy.RoleReadOnly)},
-	{"org-viewer", tenantDefault, string(tenancy.RoleReadOnly)},
+	{"org-owner", tenantDefault, string(tenancy.RoleReader)},
+	{"org-auditor", tenantDefault, string(tenancy.RoleReader)},
+	{"org-viewer", tenantDefault, string(tenancy.RoleReader)},
 }
 
-// orgGrant is an organization-level role (enterprise). A user with no grant in an organization that has
-// any grants has no org-level access, so the personas without one (admin, member, ...) show that state.
-// The dev login user gets owner so the fixed dev sign-in keeps working once the first grant exists.
+// orgGrant is an organization role. Org-level access comes only from an org role, so the personas
+// without one (admin, publisher, ...) show the tenant-only state. The dev login user gets owner so the
+// fixed dev sign-in can manage the organization.
 type orgGrant struct {
 	email  string
 	tenant tenantRef // names the organization: the one this tenant belongs to
@@ -138,13 +139,13 @@ type stores struct {
 	orgs    org.Store
 	tenancy tenancy.Store
 	rbac    rbac.Store
-	// addOrgMember grants an org-level role; nil in a build without enterprise, where the grants are skipped.
+	// addOrgMember grants an org role; nil when the org_memberships table is missing, where the grants are skipped.
 	addOrgMember func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error
 }
 
 func main() {
 	waitOrgRoles := flag.Duration("wait-org-roles", 0,
-		"how long to wait for the enterprise org_memberships table (the enterprise stack's server creates it at startup) before skipping the org-level roles")
+		"how long to wait for the org_memberships table (created by migrations) before skipping the org roles")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -167,7 +168,6 @@ func main() {
 
 	rbacStore := rbacpg.New(database)
 	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
-	// Org-level roles live in a table only the enterprise server's migrations create.
 	if waitForOrgMemberships(ctx, database, *waitOrgRoles) {
 		s.addOrgMember = orgMemberWriter(database)
 	}
@@ -229,7 +229,7 @@ func seed(ctx context.Context, s stores, sl slugs) error {
 	return seedOrgGrants(ctx, s, tenants)
 }
 
-// waitForOrgMemberships reports whether the enterprise org_memberships table exists, polling for up to
+// waitForOrgMemberships reports whether the org_memberships table exists, polling for up to
 // wait (once when it is zero).
 func waitForOrgMemberships(ctx context.Context, database *bun.DB, wait time.Duration) bool {
 	deadline := time.Now().Add(wait)
@@ -250,8 +250,8 @@ func waitForOrgMemberships(ctx context.Context, database *bun.DB, wait time.Dura
 	}
 }
 
-// orgMemberWriter upserts into the enterprise org_memberships table. The SQL mirrors the enterprise
-// store's; going through the table directly keeps this command free of the enterprise build tag.
+// orgMemberWriter upserts into org_memberships directly, so dev personas can hold auditor and viewer
+// without the entitlement check the admin API applies.
 func orgMemberWriter(database *bun.DB) func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error {
 	return func(ctx context.Context, userID, organizationID string, role tenancy.OrgRole) error {
 		_, err := database.ExecContext(ctx,
@@ -265,7 +265,7 @@ func orgMemberWriter(database *bun.DB) func(ctx context.Context, userID, organiz
 // seedOrgGrants grants the org-level roles, or says why it skips them.
 func seedOrgGrants(ctx context.Context, s stores, tenants map[tenantRef]tenancy.Tenant) error {
 	if s.addOrgMember == nil {
-		slog.Info("devpersonas: org-level roles skipped, no org_memberships table (the enterprise server creates it)")
+		slog.Info("devpersonas: org roles skipped, no org_memberships table (migrations create it)")
 		return nil
 	}
 	for _, g := range orgGrants {
