@@ -127,9 +127,8 @@ For local dev, `make run` reads a gitignored `.env` file if one exists:
 copy [`.env.example`](../../../.env.example) at the repo root to `.env`
 and set the vars there instead of exporting them by hand each time.
 
-The web console also needs `KURRA_WEB_UI_ENABLED=true` (serving the SPA
-at `/dashboard/*` from the Go binary itself) for a browser to land
-anywhere after signing in. See Troubleshooting if it's off.
+The web console is always served at `/dashboard/*` from the Go binary
+itself, so a browser has somewhere to land after signing in.
 
 ### 5. Try it
 
@@ -159,10 +158,10 @@ See [flows.md](flows.md) for the full sequence of each, and
   kurra's bootstrap mints a fresh random tenant UUID every time, and a
   `.env` pinned to the old one goes stale silently until the next
   restart.
-- **Signed in, but the browser lands on a 404 instead of the console**:
-  `KURRA_WEB_UI_ENABLED` is off (or unset), so `/dashboard/*` isn't
-  registered at all. The session cookie is still valid at this point;
-  it's only the SPA fallback that's missing.
+- **A member of several organizations lands on a "not found" page after
+  signing in**: the console has no select-organization page yet, so
+  `/dashboard/select-organization` shows its not-found page. No session
+  exists at that point; only the signed `token` in the address.
 - **"invalid or missing oauth state"**: the `kurra_github_oauth_state`
   cookie wasn't sent back on the callback. Usually a client blocking
   third-party/short-lived cookies, or the callback landing on a

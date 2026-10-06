@@ -60,21 +60,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "20" # matches deploy/Dockerfile's webbuild stage
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
       - run: make fmt-check
       - run: make vet
 
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.0 # matches .golangci.yml's `version: "2"` config format
-
-      - run: make frontend-lint
-      - run: make frontend-test
 
   unit-tests:
     needs: fast-checks

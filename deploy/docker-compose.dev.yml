@@ -29,7 +29,6 @@ x-kurra-common-env: &kurra-common-env
   KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
   KURRA_TLS_CERT_FILE: "/certs/cert.pem"
   KURRA_TLS_KEY_FILE: "/certs/key.pem"
-  KURRA_WEB_UI_ENABLED: "true"
   # /metrics + /debug/pprof/* — no extra infra needed, so on
   # unconditionally here (unlike tracing below, which needs `make
   # dev-otel` actually running). See Config.MetricsAddr's doc comment.
@@ -146,11 +145,11 @@ services:
   # on <slug>.kurra.test — see the architecture doc.
   #
   # Also serves the web console itself at :8080/dashboard/
-  # (KURRA_WEB_UI_ENABLED — deploy/Dockerfile builds web/dist into this
-  # image) rather than through a separate Vite dev-server container —
-  # one process for both, matching production. Iterating on the
-  # frontend with hot reload is `make frontend-dev` against this
-  # container's :8080, not something this stack starts by default.
+  # (deploy/Dockerfile builds web-new/dist-app into this image) rather
+  # than through a separate Vite dev-server container — one process for
+  # both, matching production. Iterating on the frontend with hot reload
+  # is `make webnew-app-dev` against this container's :8080, not
+  # something this stack starts by default.
   kurra:
     profiles: ["oss"]
     build:
