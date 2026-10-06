@@ -2970,7 +2970,7 @@ msgstr ""
 msgid "credentials.usage-loading"
 msgstr ""
 
-#. Hidden text for an empty Used by cell. upstreams:read is a permission key and must not be translated.
+#. Hidden text for an empty Used by cell. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.usage-unknown"
@@ -2994,7 +2994,7 @@ msgstr ""
 msgid "credentials.used-by-none"
 msgstr ""
 
-#. Shown in the details panel when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown in the details panel when the person can't list mirrors. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.used-by-unknown"
@@ -3078,7 +3078,7 @@ msgstr ""
 msgid "credentials.verify-no-mirror"
 msgstr ""
 
-#. Shown instead of a mirror choice when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown instead of a mirror choice when the person can't list mirrors. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-no-mirror-list"
@@ -3996,7 +3996,7 @@ msgstr ""
 msgid "hosted.connect-title"
 msgstr ""
 
-#. go_modules:write is a permission key and stays in English. API is the kurra REST API.
+#. go:publish is a permission key and stays in English. API is the kurra REST API.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-upload-note"
@@ -4296,7 +4296,7 @@ msgstr ""
 msgid "hosted.no-match-title"
 msgstr ""
 
-#. upstreams:read is a permission key and stays in English. A tenant is a team or business unit.
+#. registries:read is a permission key and stays in English. A tenant is a team or business unit.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.no-permission-description"
@@ -5022,7 +5022,7 @@ msgstr ""
 msgid "members.add.role-beyond-you"
 msgstr ""
 
-#. Help text under the role field. Read only is a role name.
+#. Help text under the role field. Reader is a role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-help"
@@ -5040,7 +5040,7 @@ msgstr ""
 msgid "members.add.role-label"
 msgstr ""
 
-#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Read only is a role name.
+#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Reader is a role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-not-set"
@@ -10392,37 +10392,49 @@ msgstr ""
 msgid "roles.group-summary"
 msgstr ""
 
+#. Name of a group of permissions, one per package ecosystem, that let a client delete packages from a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.delete"
+msgstr ""
+
 #. Name of a group of permissions about governance, SBOMs, provenance, license policy and the audit log. SBOM means software bill of materials.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.governance"
 msgstr ""
 
-#. Name of a group of permissions about Helm registries.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.group.helm"
-msgstr ""
-
-#. Name of a group of permissions about members, sessions, tokens and roles.
+#. Name of a group of permissions about members, service principals, sessions, tokens and roles.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.identity"
 msgstr ""
 
-#. Name of a group of permissions about usage and settings.
+#. Name of a group of permissions about usage, settings and tenants.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.organization"
 msgstr ""
 
-#. Name of a group of permissions about reading and publishing packages.
+#. Name of a group of permissions about seeing cached packages and Docker images, and about the storage bucket.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.group.packages"
+msgid "roles.group.packages-storage"
 msgstr ""
 
-#. Name of a group of permissions about registries, upstream credentials and upstream access. The permission keys in it still use the older word upstreams.
+#. Name of a group of permissions, one per package ecosystem, that let a client publish packages to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.publish"
+msgstr ""
+
+#. Name of a group of permissions, one per package ecosystem, that let a client install or pull packages from a registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.pull"
+msgstr ""
+
+#. Name of a group of permissions about registries, upstream credentials and upstream access.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.registries"
@@ -10673,22 +10685,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.cargo"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.composer-packages"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.credentials"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.go-modules"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10698,32 +10695,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.helm-registries"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.license-policy"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.maven"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.npm"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.nuget"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.oci"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10738,11 +10710,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.pypi"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.registries"
 msgstr ""
 
@@ -10753,17 +10720,12 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.rpm-packages"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.rubygems"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.sbom"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.resource.service-principals"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10778,7 +10740,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.terraform-modules"
+msgid "roles.resource.tenants"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10789,11 +10751,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.upstream-access"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.upstreams"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10890,25 +10847,25 @@ msgstr ""
 msgid "roles.system-blurb.admin"
 msgstr ""
 
-#. One-line summary of the Auditor system role.
+#. One-line summary of the Auditor system role. Access means members, tokens and roles; policy means governance and license policy.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.auditor"
 msgstr ""
 
-#. One-line summary of the Member system role.
+#. One-line summary of the Publisher system role. Pull is what a package client does to install a package.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-blurb.member"
+msgid "roles.system-blurb.publisher"
 msgstr ""
 
-#. One-line summary of the Read only system role.
+#. One-line summary of the Reader system role. Pull is what a package client does to install a package.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-blurb.read-only"
+msgid "roles.system-blurb.reader"
 msgstr ""
 
-#. One-line summary of the Security manager system role. SBOM means software bill of materials.
+#. One-line summary of the Security manager system role. Governance is the allow, quarantine and block decisions on packages. Provenance is where a package was built.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.security-manager"
@@ -10938,16 +10895,16 @@ msgstr ""
 msgid "roles.system-role.auditor"
 msgstr ""
 
-#. Name of the Member system role: the role for everyday use of a tenant.
+#. Name of the Publisher system role: a reader who can also publish packages.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-role.member"
+msgid "roles.system-role.publisher"
 msgstr ""
 
-#. Name of the Read only system role.
+#. Name of the Reader system role: pulls packages and sees what the tenant holds.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-role.read-only"
+msgid "roles.system-role.reader"
 msgstr ""
 
 #. Name of the Security manager system role.
@@ -11982,6 +11939,12 @@ msgstr ""
 msgid "terraform-authorize.no-pull-title"
 msgstr ""
 
+#. Shown before approving, and as the error after, when your role can't create personal tokens, for example the Auditor role. tokens:self is a permission key and stays in English. Terraform CLI is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.no-self-note"
+msgstr ""
+
 #. Button on the error page that leaves for the console's home page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -12114,6 +12077,12 @@ msgstr ""
 msgid "tokens.access-selected"
 msgstr ""
 
+#. Button that leaves the create personal token page and returns to the account page.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.back-to-account"
+msgstr ""
+
 #. Title of the error shown when the list of permissions fails to load on the create token page.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
@@ -12130,6 +12099,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.create-failed"
+msgstr ""
+
+#. Reason the Create token button isn't available. tokens:self is a permission key and stays in English.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.create-needs-self"
+msgstr ""
+
+#. Body of the empty personal tokens table for someone whose role can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.empty-no-self"
 msgstr ""
 
 #. Body of the error shown when a token would have permissions you don't hold yourself. The permission keys follow. The number is how many.
@@ -12160,6 +12141,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.form-document-title"
+msgstr ""
+
+#. Title shown on the create personal token page to someone whose role can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.form-no-self-title"
 msgstr ""
 
 #. Heading of the page for creating a personal token. A token is a secret that authenticates you to kurra.
@@ -12244,6 +12231,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.selected-summary"
+msgstr ""
+
+#. Note in the Personal tokens section and on the create token page for someone whose role can't create tokens, for example the Auditor role. tokens:self is a permission key and stays in English.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.self-missing"
 msgstr ""
 
 #. Shown when registries are chosen after some permissions that apply to the whole tenant were selected. The number is how many are set aside.

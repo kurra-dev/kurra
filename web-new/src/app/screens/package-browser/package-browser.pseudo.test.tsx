@@ -17,7 +17,7 @@ const me: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "tokens:read",
     "bucket:read",
     "registries:admin",

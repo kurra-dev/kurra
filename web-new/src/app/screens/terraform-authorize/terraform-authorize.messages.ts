@@ -76,6 +76,13 @@ export function useTerraformAuthorizeMessages() {
         comment:
           "Shown before approving when you lack the permission the token would hold. An organization owner is a person who manages the organization.",
       }),
+      noSelfNote: t({
+        id: "terraform-authorize.no-self-note",
+        message:
+          "Your role doesn’t include the tokens:self permission, which every Terraform CLI login needs, so authorizing will fail. A tenant admin can give you a role that includes it.",
+        comment:
+          "Shown before approving, and as the error after, when your role can't create personal tokens, for example the Auditor role. tokens:self is a permission key and stays in English. Terraform CLI is a product name.",
+      }),
       noPullTitle: t({
         id: "terraform-authorize.no-pull-title",
         message: "Can't authorize Terraform CLI",

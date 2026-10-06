@@ -19,8 +19,11 @@ console keeps its own.
 | Sessions        | List, revoke one other session, revoke all other sessions                          | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
 | Recent activity | Newest first, one action filter, cursor "Load more"                                | `GET /me/activity` (`action`, `cursor`, `limit`)      |
 
-No permission gates any of it: every route is self service and open to any role (`internal/api/me_self_service.go`), so the
-page renders for a viewer. There is nothing to hide, and no permission empty state.
+Every route is self service (`internal/api/me_self_service.go`), so the page renders for any role. One action needs a
+permission: creating a personal token (`POST /me/tokens`) needs `tokens:self`, which reader, publisher and admin hold and auditor
+and security manager don't. Without it, Create token stays in the header as an unavailable button with the reason, an info note in
+the section says why and that revoking still works, the empty state offers no Create action, and `?form=token` shows the reason with
+"Back to account" instead of the form (and loads no catalog). Listing and revoking your own tokens need nothing.
 
 Kept from web/: every action above, the "This session" mark, no revoke for the current session (the server answers 403; the
 account menu's Sign out is the way to end it), the secret shown exactly once. Changed: a personal token no longer carries the
@@ -162,10 +165,12 @@ with edits asks first, through the router blocker (`lib/use-navigation-blocker.t
    count, and the role form's grouped, filterable `PermissionPicker`.
 
 What a token may be given (`token-model.ts`, all of it also enforced by the server): only permissions the person holds themselves,
-and, once any registry is chosen, only permissions marked `registry_scoped` in `GET /permissions` (the client keeps no list of
-its own). A selected permission that a chosen registry rules out is set aside, not lost: a warning names it, and clearing the
-registries brings it back. Nothing selected is "Choose at least one permission." as a form error. The starting sets come from the
-permission keys (`:pull` and Helm's read key; the publish, push and write actions), so they follow the catalog.
+and, once any registry is chosen, only permissions whose `scope` is `registry` in `GET /permissions` (an older server's
+`registry_scoped` flag when there is no `scope`; the client keeps no list of its own). A selected permission that a chosen registry
+rules out is set aside, not lost: a warning names it, and clearing the registries brings it back. Nothing selected is "Choose at
+least one permission." as a form error. The starting sets come from each key's `verb_class` in the catalog, never from its name:
+Install and pull is every registry permission of class `pull`; Install, pull, and publish adds class `publish`. A `delete` class
+permission is never in a starting set, even for an admin; it has to be chosen by hand.
 
 Errors keep the page and every choice. A refused permission (403 `permission_escalation`) names its keys under "Can't create this
 token"; a refused registry or lifetime (422) lands on its own field, in kurra's wording; anything else shows the reason from

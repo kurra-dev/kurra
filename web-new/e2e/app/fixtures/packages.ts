@@ -11,7 +11,7 @@ export const me = {
     "credentials:write",
     "tokens:read",
     "tokens:write",
-    "upstreams:read",
+    "registries:read",
     "registries:admin",
     "bucket:read",
   ],

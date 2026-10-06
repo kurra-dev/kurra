@@ -33,7 +33,7 @@ export const readOnlyMe = {
 export const noAccessMe = {
   ...me,
   role: "viewer",
-  permissions: ["artifacts:read", "upstreams:read"],
+  permissions: ["artifacts:read", "registries:read"],
 };
 
 export interface UserRow {
@@ -68,10 +68,10 @@ const row = (
 
 export const initialUsers = (): UserRow[] => [
   row("u1", "ada@acme.test", "admin", { last_active_at: recent }),
-  row("u2", "bob@acme.test", "member", {
+  row("u2", "bob@acme.test", "publisher", {
     last_active_at: "2025-01-01T10:00:00Z",
   }),
-  row("u3", "cy@acme.test", "read_only"),
+  row("u3", "cy@acme.test", "reader"),
   row("u4", "dee@acme.test", "security_manager", { last_active_at: recent }),
   row("u5", "eli@acme.test", "admin", { last_active_at: recent }),
 ];
@@ -88,14 +88,14 @@ export const enhancedUsers = (): UserRow[] => [
     session_count: 1,
     token_count: 0,
   }),
-  row("u2", "bob@acme.test", "member", {
+  row("u2", "bob@acme.test", "publisher", {
     last_active_at: "2025-01-01T10:00:00Z",
     status: "active",
     auth_providers: ["sso"],
     session_count: 0,
     token_count: 1,
   }),
-  row("u3", "cy@acme.test", "read_only", {
+  row("u3", "cy@acme.test", "reader", {
     status: "pending",
     session_count: 0,
     token_count: 0,
@@ -159,7 +159,7 @@ export const newWorld = (init: Partial<MembersWorld> = {}): MembersWorld => ({
       id: "i1",
       tenant_id: "t1",
       github_login: "octocat",
-      role: "member",
+      role: "publisher",
       invited_by: "u1",
       ...(init.enhanced
         ? { invited_by_email: "ada@acme.test", expired: false }
@@ -253,8 +253,8 @@ export async function mockMembers(
           data: [
             ["r-admin", "admin"],
             ["r-sec", "security_manager"],
-            ["r-member", "member"],
-            ["r-ro", "read_only"],
+            ["r-publisher", "publisher"],
+            ["r-reader", "reader"],
             ["r-aud", "auditor"],
           ].map(([id, name]) => ({
             id,
@@ -275,7 +275,7 @@ export async function mockMembers(
         {
           id: "k1",
           name: "ci-deploy",
-          role: "member",
+          role: "publisher",
           created_at: at,
           created_by: "u2",
           last_used_at: recent,
@@ -325,7 +325,7 @@ export async function mockMembers(
         const created = row(
           "u-new",
           b.email,
-          world.enhanced ? (b.role ?? "read_only") : "read_only",
+          world.enhanced ? (b.role ?? "reader") : "reader",
           world.enhanced ? { status: "pending", token_count: 0 } : {},
         );
         world.users.push(created);

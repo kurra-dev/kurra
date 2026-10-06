@@ -1,7 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockAccount, tokens as baseTokens } from "./fixtures/account";
+import {
+  holderPermissions,
+  mockAccount,
+  tokens as baseTokens,
+} from "./fixtures/account";
 import { mockOldApp } from "./fixtures/shell";
 
 const BASE = "/dashboard-new/account";
@@ -60,7 +64,7 @@ test.describe("page", () => {
   test("a viewer with no permissions still gets the whole page", async ({
     page,
   }) => {
-    await mockAccount(page);
+    await mockAccount(page, { permissions: [] });
     await page.goto(BASE);
     for (const name of [
       "Profile",
@@ -73,6 +77,31 @@ test.describe("page", () => {
         page.getByRole("heading", { level: 2, name, exact: true }),
       ).toBeVisible();
     }
+  });
+
+  test("without tokens:self, Create token says why and the create page explains instead of opening", async ({
+    page,
+  }) => {
+    await mockAccount(page, {
+      permissions: holderPermissions.filter((p) => p !== "tokens:self"),
+    });
+    await page.goto(BASE);
+    const tokens = page.getByRole("region", { name: "Personal tokens" });
+    await expect(
+      tokens.getByText(/doesn’t include the tokens:self permission/),
+    ).toBeVisible();
+    const create = tokens.getByRole("button", { name: "Create token" });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await expect(create).toHaveAccessibleDescription(
+      "Creating a personal token needs the tokens:self permission.",
+    );
+    await page.goto(`${BASE}?form=token`);
+    await expect(
+      page.getByText("You can’t create personal tokens"),
+    ).toBeVisible();
+    await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to account" }).click();
+    await expect(page).toHaveURL(/\/account$/);
   });
 
   test("the section list scrolls to a section and moves focus to its heading", async ({
@@ -173,9 +202,9 @@ test.describe("personal tokens", () => {
     await expect(
       page.getByRole("checkbox", { name: "npm:publish" }),
     ).not.toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "oci:push" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("checkbox", { name: "oci:publish" }),
+    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Create token" }).click();
     await expect(page.getByText("Enter a name").first()).toBeVisible();
@@ -291,6 +320,10 @@ test.describe("personal tokens", () => {
       await expect(
         page.getByRole("checkbox", { name: "npm:publish" }),
       ).toBeChecked();
+      // Held, but a delete permission is never part of a starting set.
+      await expect(
+        page.getByRole("checkbox", { name: "npm:delete" }),
+      ).not.toBeChecked();
       await create(page).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       // Sent in key order.

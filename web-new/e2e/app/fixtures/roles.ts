@@ -17,28 +17,29 @@ export const readOnlyMe = {
   permissions: [...adminPermissions, "roles:read"],
 };
 
+const entry = (
+  key: string,
+  description: string,
+  verb_class: string,
+  scope = "tenant",
+) => ({
+  key,
+  description,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
+});
+
 export const catalog = [
-  { key: "artifacts:read", description: "Browse cached artifacts" },
-  { key: "oci_images:read", description: "Browse cached container images" },
-  { key: "upstreams:read", description: "See upstream registries" },
-  {
-    key: "upstreams:write",
-    description: "Add, change and remove upstream registries",
-  },
-  { key: "tokens:read", description: "See API tokens" },
-  {
-    key: "tokens:write",
-    description: "Create and revoke API tokens for others",
-  },
-  {
-    key: "governance:read",
-    description: "See isolated and denylisted artifacts",
-  },
-  {
-    key: "governance:write",
-    description: "Isolate, release and denylist artifacts",
-  },
-  { key: "org_settings:write", description: "Change organization settings" },
+  entry("artifacts:read", "Browse cached artifacts", "read"),
+  entry("oci_images:read", "Browse cached container images", "read"),
+  entry("registries:read", "See registries", "read"),
+  entry("registries:admin", "Add, change and remove registries", "admin"),
+  entry("tokens:read", "See API tokens", "read"),
+  entry("tokens:write", "Create and revoke API tokens for others", "write"),
+  entry("governance:read", "See isolated and denylisted artifacts", "read"),
+  entry("governance:write", "Isolate, release and denylist artifacts", "write"),
+  entry("org_settings:write", "Change organization settings", "write", "org"),
 ];
 
 export interface RoleRow {
@@ -80,14 +81,14 @@ export const initialRoles = (): RoleRow[] => [
     "governance:read",
     "governance:write",
   ]),
-  role("r-member", "member", [
+  role("r-publisher", "publisher", [
     "artifacts:read",
     "oci_images:read",
-    "upstreams:read",
+    "registries:read",
   ]),
-  role("r-ro", "read_only", [
+  role("r-reader", "reader", [
     "artifacts:read",
-    "upstreams:read",
+    "registries:read",
     "tokens:read",
   ]),
   role("r-aud", "auditor", ["artifacts:read", "governance:read"]),
@@ -137,13 +138,17 @@ export async function mockRoles(
     (url) => url.pathname === "/api/v1/permissions",
     (route) => route.fulfill({ json: { data: catalog } }),
   );
-  // Members per role: two people hold "member"; none hold the custom roles.
+  // Members per role: two people hold "publisher"; none hold the custom roles.
   await page.route(
     (url) => url.pathname === "/api/v1/tenants/t1/users",
     (route) =>
       route.fulfill({
         json: {
-          data: [{ role: "member" }, { role: "member" }, { role: "admin" }],
+          data: [
+            { role: "publisher" },
+            { role: "publisher" },
+            { role: "admin" },
+          ],
           meta: { has_more: false },
         },
       }),

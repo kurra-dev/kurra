@@ -7,7 +7,7 @@ import { adminPermissions, mockApi as mockShell, me } from "./shell";
 
 const at = "2026-03-01T10:00:00Z";
 
-const base = [...adminPermissions, "upstreams:read", "credentials:read"];
+const base = [...adminPermissions, "registries:read", "credentials:read"];
 
 export const adminMe = {
   ...me,
@@ -29,8 +29,8 @@ export const readOnlyMe = {
 
 export const noAccessMe = {
   ...me,
-  role: "member",
-  permissions: adminPermissions.filter((p) => !p.startsWith("upstreams:")),
+  role: "publisher",
+  permissions: adminPermissions.filter((p) => !p.startsWith("registries:")),
 };
 
 export interface Registry {

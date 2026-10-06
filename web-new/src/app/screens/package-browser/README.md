@@ -47,7 +47,7 @@ Below a 960px container the split stacks as list-then-detail: a selection replac
 button appears. Layout keys off the page's own container (`@cq-lg/x-package-browser`), not the viewport.
 
 Data: `GET /tenants/{id}/artifacts` (cursor, `limit`), plus for the cold start `/registries?kind=mirror`
-(the "add an upstream" step counts active mirrors, which every tenant starts with; needs `upstreams:read`, and the step is
+(the "add an upstream" step counts active mirrors, which every tenant starts with; needs `registries:read`, and the step is
 unavailable without `registries:admin`), `/tokens`, `/bucket` (404 = none). Queries live in `lib/queries/packages.ts` and
 `lib/queries/registries.ts`. The Add-upstream link goes to Registry > Mirrors in this app; the others still go to the existing
 app (`links.ts`) until the new app has those pages.

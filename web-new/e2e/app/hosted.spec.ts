@@ -483,7 +483,7 @@ test.describe("states", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("without upstreams:read the page says so", async ({ page }) => {
+  test("without registries:read the page says so", async ({ page }) => {
     await mockRegistries(page, newWorld(), { me: noAccessMe });
     await page.goto(BASE);
     await expect(

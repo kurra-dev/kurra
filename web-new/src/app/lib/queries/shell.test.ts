@@ -27,7 +27,7 @@ describe("firstPageCount", () => {
 const scope = { tenantId: "t1", orgId: "o1" };
 const all = {
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "credentials:read",
     "users:read",
     "tokens:read",

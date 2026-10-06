@@ -194,7 +194,7 @@ export const purgePending = (registry: Registry) =>
 
 /** The permission keys the pages gate on (internal/rbac). */
 export const PERM = {
-  read: "upstreams:read",
+  read: "registries:read",
   admin: "registries:admin",
   hardDelete: "registries:hard_delete",
   credentials: "credentials:read",

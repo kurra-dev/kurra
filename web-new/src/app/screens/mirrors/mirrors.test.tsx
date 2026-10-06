@@ -24,7 +24,7 @@ const admin: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "registries:admin",
     "registries:hard_delete",
     "credentials:read",
@@ -36,7 +36,7 @@ const admin: Me = {
   login: "ada",
   name: "Ada",
 };
-const viewer: Me = { ...admin, permissions: ["upstreams:read"] };
+const viewer: Me = { ...admin, permissions: ["registries:read"] };
 const nobody: Me = { ...admin, permissions: ["artifacts:read"] };
 
 const CREDS = [
@@ -263,7 +263,7 @@ describe("Mirrors: list", () => {
 
   it("hides the credential column's values without credentials:read, and does not ask for them", async () => {
     const fn = stubRegistriesApi(world());
-    renderPage({ ...admin, permissions: ["upstreams:read"] });
+    renderPage({ ...admin, permissions: ["registries:read"] });
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     expect(urls(fn).some((u) => u.includes("upstream-credentials"))).toBe(
@@ -390,14 +390,14 @@ describe("Mirrors: states", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("says no permission without upstreams:read and fetches nothing", async () => {
+  it("says no permission without registries:read and fetches nothing", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
       await screen.findByText("You can't view mirrors"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/requires the upstreams:read permission/),
+      screen.getByText(/requires the registries:read permission/),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
   });
@@ -731,7 +731,7 @@ describe("Mirrors: add", () => {
     stubRegistriesApi(world());
     const { user } = renderPage({
       ...admin,
-      permissions: ["upstreams:read", "registries:admin"],
+      permissions: ["registries:read", "registries:admin"],
     });
     const dialog = await openAdd(user);
     expect(
@@ -904,7 +904,7 @@ describe("Mirrors: allowlist in the drawer", () => {
 
     const fn = stubRegistriesApi(world());
     renderPage(
-      { ...admin, permissions: ["upstreams:read", "credentials:read"] },
+      { ...admin, permissions: ["registries:read", "credentials:read"] },
       { mirror: "deb" },
     );
     const plain = await screen.findByRole("dialog", { name: "Debian" });
@@ -1203,7 +1203,7 @@ describe("Mirrors: remove, restore and purge", () => {
   it("makes purge unavailable without registries:hard_delete", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(
-      { ...admin, permissions: ["upstreams:read", "registries:admin"] },
+      { ...admin, permissions: ["registries:read", "registries:admin"] },
       { state: "removed" },
     );
     const t = await table();

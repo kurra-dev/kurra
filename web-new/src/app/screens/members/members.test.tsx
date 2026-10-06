@@ -61,8 +61,8 @@ const user = (
 
 const USERS = (): TenantUser[] => [
   user("u1", "ada@acme.test", "admin", { last_active_at: RECENT }),
-  user("u2", "bob@acme.test", "member", { last_active_at: OLD }),
-  user("u3", "cy@acme.test", "read_only"),
+  user("u2", "bob@acme.test", "publisher", { last_active_at: OLD }),
+  user("u3", "cy@acme.test", "reader"),
   user("u4", "dee@acme.test", "Deploy bot", { last_active_at: RECENT }),
 ];
 
@@ -76,8 +76,8 @@ const role = (id: string, name: string, system: boolean): RoleRecord => ({
 });
 const ROLES = [
   role("r-admin", "admin", true),
-  role("r-member", "member", true),
-  role("r-ro", "read_only", true),
+  role("r-publisher", "publisher", true),
+  role("r-reader", "reader", true),
   role("r-bot", "Deploy bot", false),
 ];
 
@@ -102,7 +102,7 @@ const world = (over: Partial<World> = {}): World => ({
       id: "i1",
       tenant_id: "t1",
       github_login: "octocat",
-      role: "member",
+      role: "publisher",
       invited_by: "u1",
       expires_at: new Date(Date.now() + 10 * 86_400_000).toISOString(),
       created_at: AT,
@@ -112,7 +112,7 @@ const world = (over: Partial<World> = {}): World => ({
     {
       id: "k1",
       name: "ci-deploy",
-      role: "member",
+      role: "publisher",
       created_at: AT,
       created_by: "u2",
       last_used_at: RECENT,
@@ -144,7 +144,7 @@ function stub(w: World) {
       if (method === "POST") {
         if (w.userPostError) return w.userPostError();
         const b = body();
-        const created = user("u-new", b.email, "read_only");
+        const created = user("u-new", b.email, "reader");
         w.users = [...w.users, created];
         return json(created, 201);
       }
@@ -434,7 +434,7 @@ describe("Members: search and filters", () => {
 
   it("filters by role and by activity from the URL, and offers Clear filters", async () => {
     stub(world());
-    const first = renderPage(admin, { role: "member,read_only" });
+    const first = renderPage(admin, { role: "publisher,reader" });
     await waitFor(async () =>
       expect(await emails()).toEqual(["bob@acme.test", "cy@acme.test"]),
     );
@@ -554,7 +554,7 @@ describe("Members: gates", () => {
       world({
         users: [
           user("u1", "ada@acme.test", "admin"),
-          user("u2", "bob@acme.test", "member"),
+          user("u2", "bob@acme.test", "publisher"),
         ],
       }),
     );
@@ -589,7 +589,7 @@ describe("Members: add", () => {
     await submit(u, dialog, "Create invite");
     await waitFor(() =>
       expect(calls(fn, "POST", "/api/v1/tenants/t1/invites")).toEqual([
-        { github_login: "hubot", role: "read_only" },
+        { github_login: "hubot", role: "reader" },
       ]),
     );
     expect(
@@ -668,7 +668,7 @@ describe("Members: add", () => {
     await u.click(within(dialog).getByRole("radio", { name: "Add by email" }));
     await u.type(within(dialog).getByLabelText(/^Email/), "new@acme.test");
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Member" }));
+    await u.click(await screen.findByRole("option", { name: "Publisher" }));
     await submit(u, dialog, "Add member");
     await waitFor(() =>
       expect(calls(fn, "POST", "/api/v1/tenants/t1/users")).toEqual([
@@ -677,7 +677,7 @@ describe("Members: add", () => {
     );
     await waitFor(() =>
       expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u-new/role")).toEqual([
-        { role: "member" },
+        { role: "publisher" },
       ]),
     );
     expect(
@@ -740,17 +740,17 @@ describe("Members: change role", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Change role for bob@acme.test",
     });
-    expect(dialog).toHaveTextContent("Current role: Member");
+    expect(dialog).toHaveTextContent("Current role: Publisher");
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Read only" }));
+    await u.click(await screen.findByRole("option", { name: "Reader" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     await waitFor(() =>
       expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u2/role")).toEqual([
-        { role: "read_only" },
+        { role: "reader" },
       ]),
     );
     expect(
-      await screen.findByText("Changed the role of bob@acme.test to Read only"),
+      await screen.findByText("Changed the role of bob@acme.test to Reader"),
     ).toBeInTheDocument();
   });
 
@@ -789,7 +789,7 @@ describe("Members: change role", () => {
       world({
         users: [
           user("u1", "ada@acme.test", "admin"),
-          user("u2", "bob@acme.test", "member"),
+          user("u2", "bob@acme.test", "publisher"),
         ],
       }),
     );
@@ -798,7 +798,7 @@ describe("Members: change role", () => {
       name: "Change role for ada@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Member" }));
+    await u.click(await screen.findByRole("option", { name: "Publisher" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
       (
@@ -824,7 +824,7 @@ describe("Members: change role", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Read only" }));
+    await u.click(await screen.findByRole("option", { name: "Reader" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
       (await within(dialog).findAllByText(/isn't available in this tenant/))
@@ -973,9 +973,12 @@ describe("Members: drawer", () => {
       await within(drawer).findByRole("link", {
         name: "View role details",
       }),
-    ).toHaveAttribute("href", "/dashboard-new/access/rbac/roles?role=r-member");
+    ).toHaveAttribute(
+      "href",
+      "/dashboard-new/access/rbac/roles?role=r-publisher",
+    );
     expect(
-      await within(drawer).findByText("ci-deploy (Member)"),
+      await within(drawer).findByText("ci-deploy (Publisher)"),
     ).toBeInTheDocument();
     expect(within(drawer).queryByText("other (Admin)")).toBeNull();
     expect(

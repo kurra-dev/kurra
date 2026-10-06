@@ -72,10 +72,10 @@ async function theme(page: Page, value: "light" | "dark") {
   }, value);
 }
 
-// The person holds terraform:pull, and the tenant caps token lifetimes at 90 days (30 by default).
+// The person holds terraform:pull and tokens:self, and the tenant caps token lifetimes at 90 days (30 by default).
 const holder = {
   ...me,
-  permissions: [...adminPermissions, "terraform:pull"],
+  permissions: [...adminPermissions, "terraform:pull", "tokens:self"],
   token_lifetime: { default_days: 30, max_days: 90 },
 };
 
@@ -185,7 +185,9 @@ test.describe("approve", () => {
   test("says before approving that the permission is missing, and leaves Authorize available", async ({
     page,
   }) => {
-    await setup(page, { me: { ...holder, permissions: adminPermissions } });
+    await setup(page, {
+      me: { ...holder, permissions: [...adminPermissions, "tokens:self"] },
+    });
     await page.goto(link());
     await expect(
       page.getByText(/doesn't have the permission this login needs/),

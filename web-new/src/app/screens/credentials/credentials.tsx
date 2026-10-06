@@ -172,8 +172,8 @@ export function Credentials({
     [loaded, extra.data],
   );
 
-  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no upstreams:read
-  // needed); else known only with upstreams:read and every state loaded.
+  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no registries:read
+  // needed); else known only with registries:read and every state loaded.
   const usageReason: UsageReason = serverUsage
     ? null
     : !canSeeMirrors

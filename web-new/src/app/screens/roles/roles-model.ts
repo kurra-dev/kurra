@@ -2,34 +2,26 @@
 import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
-import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
+import type {
+  PermissionInfo,
+  PermissionVerbClass,
+  RoleRecord,
+} from "../../lib/types-roles";
 
-/**
- * Catalog keys whose route is organization-wide (internal/rbac.OrgScopedPermissions). The server rejects them in a
- * tenant role (422), so the picker never offers them. Keep in sync with that list.
- */
-export const ORG_SCOPED_KEYS: ReadonlySet<string> = new Set([
-  "org_tenants:read",
-  "org_tenants:write",
-  "org_settings:read",
-  "org_settings:write",
-  "entitlements:read",
-  "organizations:read",
-  "organizations:write",
-  "org_memberships:write",
-  "sso_connections:write",
-  "network_allowlist:read",
-  "network_allowlist:write",
-  "workload_identity:read",
-  "workload_identity:write",
-]);
+/** Acts on one registry, so a token limited to chosen registries may hold it. `registry_scoped` is an older server's flag. */
+export const isRegistryScoped = (p: PermissionInfo): boolean =>
+  p.scope === "registry" ||
+  (p.scope === undefined && p.registry_scoped === true);
 
-/** The five built-in roles, in the order the product presents them (least to most privileged, then the auditor). */
+/** Granted only by an organization role. The server rejects one in a tenant role (422), so the picker never offers it. */
+export const isOrgScoped = (p: PermissionInfo): boolean => p.scope === "org";
+
+/** The five built-in roles, in the order the product presents them (most privileged first, then the auditor). */
 export const SYSTEM_ROLE_ORDER = [
   "admin",
   "security_manager",
-  "member",
-  "read_only",
+  "publisher",
+  "reader",
   "auditor",
 ] as const;
 
@@ -38,61 +30,41 @@ const RESOURCE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   artifacts: msg({ id: "roles.resource.artifacts", message: "Packages" }),
   audit: msg({ id: "roles.resource.audit", message: "Audit log" }),
   bucket: msg({ id: "roles.resource.bucket", message: "Storage bucket" }),
-  cargo: msg({ id: "roles.resource.cargo", message: "Cargo" }),
-  composer_packages: msg({
-    id: "roles.resource.composer-packages",
-    message: "Composer packages",
-  }),
   credentials: msg({
     id: "roles.resource.credentials",
     message: "Upstream credentials",
   }),
-  go_modules: msg({ id: "roles.resource.go-modules", message: "Go modules" }),
   governance: msg({ id: "roles.resource.governance", message: "Governance" }),
-  helm_registries: msg({
-    id: "roles.resource.helm-registries",
-    message: "Helm registries",
-  }),
   license_policy: msg({
     id: "roles.resource.license-policy",
     message: "License policy",
   }),
-  maven: msg({ id: "roles.resource.maven", message: "Maven" }),
-  npm: msg({ id: "roles.resource.npm", message: "npm" }),
-  nuget: msg({ id: "roles.resource.nuget", message: "NuGet" }),
-  oci: msg({ id: "roles.resource.oci", message: "Docker" }),
   oci_images: msg({
     id: "roles.resource.oci-images",
     message: "Docker images",
   }),
   provenance: msg({ id: "roles.resource.provenance", message: "Provenance" }),
-  pypi: msg({ id: "roles.resource.pypi", message: "PyPI" }),
   roles: msg({ id: "roles.resource.roles", message: "Roles" }),
-  rpm_packages: msg({
-    id: "roles.resource.rpm-packages",
-    message: "RPM packages",
-  }),
-  rubygems: msg({ id: "roles.resource.rubygems", message: "RubyGems" }),
   sbom: msg({ id: "roles.resource.sbom", message: "SBOM" }),
+  service_principals: msg({
+    id: "roles.resource.service-principals",
+    message: "Service principals",
+  }),
   sessions: msg({ id: "roles.resource.sessions", message: "Sessions" }),
   settings: msg({ id: "roles.resource.settings", message: "Settings" }),
-  terraform_modules: msg({
-    id: "roles.resource.terraform-modules",
-    message: "Terraform modules",
-  }),
+  tenants: msg({ id: "roles.resource.tenants", message: "Tenants" }),
   tokens: msg({ id: "roles.resource.tokens", message: "Tokens" }),
   upstream_access: msg({
     id: "roles.resource.upstream-access",
     message: "Upstream access",
   }),
-  upstreams: msg({ id: "roles.resource.upstreams", message: "Registries" }),
   registries: msg({ id: "roles.resource.registries", message: "Registries" }),
   usage: msg({ id: "roles.resource.usage", message: "Usage" }),
   users: msg({ id: "roles.resource.users", message: "Members" }),
 };
 
 export const resourceOf = (key: string): string => key.split(":")[0] ?? key;
-/** `charts:write` for `helm_registries:charts:write`. */
+/** `publish` for `npm:publish`. */
 export const actionOf = (key: string): string =>
   key.split(":").slice(1).join(":");
 
@@ -116,13 +88,16 @@ export interface PermissionGroup {
 }
 
 /**
- * The curated groups the old console's role form used (web/src/lib/permission-groups.ts), in its order, widened to the keys
- * the catalog has since gained. A key claimed by none falls back to a group of its own resource, listed after these.
+ * The curated groups, in order. Registry permissions are grouped by what they do (`verb_class`): one group each for
+ * pull, publish and delete across every ecosystem. The rest are grouped by resource, as the old console's role form did
+ * (web/src/lib/permission-groups.ts). A key claimed by none falls back to a group of its own resource, listed after these.
  */
 const CURATED: ReadonlyArray<{
   id: string;
   label: MessageDescriptor;
   resources: readonly string[];
+  /** Registry permissions of this verb class belong here, whatever their ecosystem. */
+  registryClass?: PermissionVerbClass;
 }> = [
   {
     id: "identity",
@@ -130,53 +105,62 @@ const CURATED: ReadonlyArray<{
       id: "roles.group.identity",
       message: "Identity and access",
       comment:
-        "Name of a group of permissions about members, sessions, tokens and roles.",
+        "Name of a group of permissions about members, service principals, sessions, tokens and roles.",
     }),
-    resources: ["users", "sessions", "tokens", "roles"],
+    resources: ["users", "service_principals", "sessions", "tokens", "roles"],
   },
   {
-    id: "upstreams",
+    id: "registries",
     label: msg({
       id: "roles.group.registries",
       message: "Registries and upstream credentials",
       comment:
-        "Name of a group of permissions about registries, upstream credentials and upstream access. The permission keys in it still use the older word upstreams.",
+        "Name of a group of permissions about registries, upstream credentials and upstream access.",
     }),
-    resources: ["upstreams", "credentials", "upstream_access"],
+    resources: ["registries", "credentials", "upstream_access"],
   },
   {
     id: "artifacts",
     label: msg({
-      id: "roles.group.packages",
-      message: "Packages and publishing",
+      id: "roles.group.packages-storage",
+      message: "Packages and storage",
       comment:
-        "Name of a group of permissions about reading and publishing packages.",
+        "Name of a group of permissions about seeing cached packages and Docker images, and about the storage bucket.",
     }),
-    resources: [
-      "artifacts",
-      "oci_images",
-      "oci",
-      "helm",
-      "npm",
-      "maven",
-      "nuget",
-      "cargo",
-      "pypi",
-      "rubygems",
-      "go",
-      "go_modules",
-      "terraform",
-      "terraform_modules",
-      "composer",
-      "composer_packages",
-      "rpm",
-      "rpm_packages",
-      "apt",
-      "apt_packages",
-      "apk",
-      "apk_packages",
-      "bucket",
-    ],
+    resources: ["artifacts", "oci_images", "bucket"],
+  },
+  {
+    id: "pull",
+    label: msg({
+      id: "roles.group.pull",
+      message: "Pull packages",
+      comment:
+        "Name of a group of permissions, one per package ecosystem, that let a client install or pull packages from a registry.",
+    }),
+    resources: [],
+    registryClass: "pull",
+  },
+  {
+    id: "publish",
+    label: msg({
+      id: "roles.group.publish",
+      message: "Publish packages",
+      comment:
+        "Name of a group of permissions, one per package ecosystem, that let a client publish packages to a hosted registry.",
+    }),
+    resources: [],
+    registryClass: "publish",
+  },
+  {
+    id: "delete",
+    label: msg({
+      id: "roles.group.delete",
+      message: "Delete packages",
+      comment:
+        "Name of a group of permissions, one per package ecosystem, that let a client delete packages from a hosted registry.",
+    }),
+    resources: [],
+    registryClass: "delete",
   },
   {
     id: "governance",
@@ -189,33 +173,41 @@ const CURATED: ReadonlyArray<{
     resources: ["governance", "sbom", "provenance", "license_policy", "audit"],
   },
   {
-    id: "helm",
-    label: msg({
-      id: "roles.group.helm",
-      message: "Helm registries",
-      comment: "Name of a group of permissions about Helm registries.",
-    }),
-    resources: ["helm_registries"],
-  },
-  {
     id: "organization",
     label: msg({
       id: "roles.group.organization",
       message: "Organization",
-      comment: "Name of a group of permissions about usage and settings.",
+      comment:
+        "Name of a group of permissions about usage, settings and tenants.",
     }),
-    resources: ["usage", "settings"],
+    resources: ["usage", "settings", "tenants"],
   },
 ];
 
-const curatedOf = (resource: string) =>
-  CURATED.findIndex((g) => g.resources.includes(resource));
+/** The curated group of a permission: by verb class for a registry permission, else by resource; -1 for none. */
+function curatedOf(key: string, info: PermissionInfo | undefined): number {
+  if (info && isRegistryScoped(info) && info.verb_class) {
+    const byClass = CURATED.findIndex(
+      (g) => g.registryClass === info.verb_class,
+    );
+    if (byClass !== -1) return byClass;
+  }
+  const resource = resourceOf(key);
+  return CURATED.findIndex((g) => g.resources.includes(resource));
+}
 
-function build(items: PermissionItem[]): PermissionGroup[] {
+function build(
+  items: PermissionItem[],
+  catalog: readonly PermissionInfo[],
+): PermissionGroup[] {
+  const infoOf = new Map(catalog.map((p) => [p.key, p]));
+  const curated = new Map(
+    items.map((i) => [i.key, curatedOf(i.key, infoOf.get(i.key))]),
+  );
   const groups = new Map<string, PermissionGroup>();
   for (const item of items) {
     const resource = resourceOf(item.key);
-    const c = curatedOf(resource);
+    const c = curated.get(item.key) ?? -1;
     const id = c === -1 ? resource : CURATED[c]!.id;
     const group = groups.get(id) ?? {
       resource: id,
@@ -227,7 +219,8 @@ function build(items: PermissionItem[]): PermissionGroup[] {
   }
   const order = (g: PermissionGroup) =>
     CURATED.findIndex((c) => c.id === g.resource);
-  // Within a curated group the old order holds: by resource as listed above, then read before write (alphabetical).
+  // Within a resource group: by resource as listed above, then by key (read before write). A verb class group is by key,
+  // so its ecosystems are in alphabetical order.
   const within = (c: number, item: PermissionItem) =>
     c === -1 ? 0 : CURATED[c]!.resources.indexOf(resourceOf(item.key));
   return [...groups.values()]
@@ -256,12 +249,13 @@ export function groupCatalog(
 ): PermissionGroup[] {
   return build(
     catalog
-      .filter((p) => !ORG_SCOPED_KEYS.has(p.key))
+      .filter((p) => !isOrgScoped(p))
       .map((p) => ({
         key: p.key,
         action: actionOf(p.key),
         description: p.description,
       })),
+    catalog,
   );
 }
 
@@ -277,6 +271,7 @@ export function groupGranted(
       action: actionOf(key),
       description: known.get(key) ?? "",
     })),
+    catalog,
   );
 }
 

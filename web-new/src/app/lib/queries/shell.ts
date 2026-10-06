@@ -180,13 +180,13 @@ export function shellCountQueries(
       ...base,
       queryKey: registryKeys.list(tenantId, "mirror", "active"),
       queryFn: () => registriesApi.list(tenantId, "mirror", "active"),
-      enabled: shown("registry") && can(access, "upstreams:read"),
+      enabled: shown("registry") && can(access, "registries:read"),
     },
     hosted: {
       ...base,
       queryKey: registryKeys.list(tenantId, "hosted", "active"),
       queryFn: () => registriesApi.list(tenantId, "hosted", "active"),
-      enabled: shown("registry") && can(access, "upstreams:read"),
+      enabled: shown("registry") && can(access, "registries:read"),
     },
     credentials: {
       ...base,

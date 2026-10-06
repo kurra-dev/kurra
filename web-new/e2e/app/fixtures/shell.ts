@@ -12,8 +12,8 @@ export const adminPermissions = [
   "governance:write",
   "org_memberships:write",
   "org_tenants:read",
+  "registries:read",
   "tokens:read",
-  "upstreams:read",
   "users:read",
 ];
 
@@ -36,7 +36,7 @@ export const me = {
 export const viewerMe = {
   ...me,
   role: "viewer",
-  permissions: ["artifacts:read", "upstreams:read"],
+  permissions: ["artifacts:read", "registries:read"],
 };
 
 export const organizations = {
