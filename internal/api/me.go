@@ -71,12 +71,10 @@ type meTokenLifetime struct {
 } //@name MeTokenLifetime
 
 // meHandler serves GET /api/v1/me: the caller's own identity — no
-// RequireAdminRole, since every authenticated principal (any role) needs
-// this to render anything past sign-in. This is the one route the web
-// console can call without already knowing its own tenant_id/org_id —
-// every other admin route needs both in the path. See
-// the frontend plan and
-// the session auth design.
+// RequireAdminPermission, since every authenticated principal (any role)
+// needs this to render anything past sign-in. This is the one route the
+// web console can call without already knowing its own tenant_id/org_id —
+// every other admin route needs both in the path.
 //
 // @Summary		Get the caller's own identity
 // @Description	Works for any authenticated principal, any role: a bearer token or a

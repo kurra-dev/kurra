@@ -11,11 +11,11 @@ import (
 // etc.). See the architecture doc.
 //
 // No Role field: the legacy `role` membership_role-enum column was
-// dropped by the RBAC model review's Phase 3 cutover
-// migration. RoleID (the roles table FK) is the only role a row carries
-// now — CreateToken resolves and sets it on every new row via
-// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
-// tenant's own custom roles); VerifyToken/ListTokens resolve the display
+// dropped by the 20260906130000_rbac_role_id_cutover migration. RoleID
+// (the roles table FK) is the only role a row carries — CreateToken
+// resolves and sets it on every new row via
+// rbac.Store.ResolveRoleForTenant (a system role or one of the tenant's
+// own custom roles); VerifyToken/ListTokens resolve the display
 // role name from it via roleNameByID, not a stored enum value.
 type apiToken struct {
 	bun.BaseModel `bun:"table:api_tokens,alias:tok"`

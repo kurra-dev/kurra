@@ -29,25 +29,23 @@ var ErrInviteAlreadyPending = errors.New("tenancy: invite already pending for th
 // for someone who never joined doesn't linger indefinitely.
 const DefaultInviteExpiry = 14 * 24 * time.Hour
 
-// Role names a membership/token's system role — one of the five bundles
-// internal/rbac's migration seeds. Since the RBAC model review's
-// Phase 3 cutover, this is a display/lookup name only: enforcement is
-// entirely via the resolved permission set internal/api's
-// RequirePermission/RequireAdminPermission/HasPermission check, not a
-// comparison against this value or any rank derived from it (Phase 4
-// custom roles won't have a Role value at all, only a role_id). Still
-// used for the admin API's create/role-change request field, the `/me`
-// response, and audit logging — see the architecture doc.
+// Role names a membership/token's role — one of the five system roles
+// internal/rbac's migrations seed, or a tenant's custom role name. A
+// display/lookup name only: enforcement is entirely via the resolved
+// permission set internal/api's RequirePermission/RequireAdminPermission/
+// HasPermission check, not a comparison against this value or any rank
+// derived from it (role_id, not this name, is what resolution keys off).
+// Used for the admin API's create/role-change request field, the `/me`
+// response, and audit logging.
 type Role string //@name TenantRole
 
 const (
 	RoleAdmin Role = "admin"
-	// RoleSecurityManager is a tenant's risk-decision owner (policy
-	// configuration, quarantine review/approval — see the product scope doc's
-	// Phase 2/3 scanning work), distinct from its infrastructure owner
-	// (upstreams, credentials, tokens — RoleAdmin). Bundles the
-	// governance/SBOM-policy permissions — see this system role's seed in
-	// the RBAC model review.
+	// RoleSecurityManager is a tenant's risk-decision owner (artifact
+	// governance, SBOM, provenance and license policy, quarantine
+	// review/approval), distinct from its infrastructure owner (upstreams,
+	// credentials, tokens — RoleAdmin). It pulls nothing and cannot see
+	// users, tokens or credentials.
 	RoleSecurityManager Role = "security_manager"
 	// RolePublisher pulls from and publishes to every registry of the
 	// tenant, and mints its own personal tokens. It never deletes.
@@ -143,9 +141,8 @@ type Membership struct {
 	Role     Role   `json:"role"`
 	// RoleID is the resolved roles.id backing Role — an internal wiring
 	// detail (never serialized: session stores need it to populate
-	// auth.Principal.RoleID for permission resolution, see
-	// the RBAC model review's Phase 4 task list item 1),
-	// not part of this type's wire shape.
+	// auth.Principal.RoleID for permission resolution), not part of this
+	// type's wire shape.
 	RoleID    string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 } //@name TenantMembership

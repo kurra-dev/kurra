@@ -2,7 +2,8 @@
 -- `role` enum column on both tables (backfilled from the role_id join,
 -- the reverse direction of the up side's own backfill), and makes
 -- role_id nullable again. Rolling back further than this migration (to
--- before role_id existed at all) is Phase 1's own down migration's
+-- before role_id existed at all) is 20260905232415_rbac_permissions_roles'
+-- own down migration's
 -- concern, not this one's.
 CREATE TYPE membership_role AS ENUM ('admin', 'security_manager', 'member', 'read_only', 'auditor');
 

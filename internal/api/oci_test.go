@@ -1307,9 +1307,8 @@ func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string
 // pushPrincipalDeps builds newOCITestDeps but with a token that resolves
 // to a tenancy.RolePublisher principal, so push-gated requests succeed.
 // Wires a real PermissionResolver (rbactest's fixture, mirroring the
-// seeded system-role catalog) — since Phase 3's cutover
-// (the RBAC model review), HasPermission fails closed
-// with no resolver, so OCIRequirePush's oci:publish check would otherwise
+// seeded system-role catalog) — HasPermission fails closed with no
+// resolver, so OCIRequirePush's oci:publish check would otherwise
 // deny every push request here regardless of the token's role.
 func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	t.Helper()
@@ -1317,7 +1316,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	deps.Tokens = &fakeOCITokenStore{
 		validToken: "cg_test",
 		// RoleID set too — resolvePrincipalPermissions resolves by
-		// RoleID now (Phase 4), and rbactest's system-role "id" is just
+		// RoleID, and rbactest's system-role "id" is just
 		// the role's name (see its doc).
 		principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}

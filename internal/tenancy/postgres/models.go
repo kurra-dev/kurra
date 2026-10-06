@@ -80,12 +80,11 @@ func (u dbUser) toDomain() tenancy.User {
 }
 
 // dbMembership carries no Role field: the legacy `role`
-// membership_role-enum column was dropped by
-// the RBAC model review's Phase 3 cutover migration.
-// RoleID (the roles table FK) is the only role a row carries now —
-// AddMembership resolves and sets it on every insert/update via
-// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
-// tenant's own custom roles); GetMembership resolves the display role
+// membership_role-enum column was dropped by the
+// 20260906130000_rbac_role_id_cutover migration. RoleID (the roles table
+// FK) is the only role a row carries — AddMembership resolves and sets it
+// on every insert/update via rbac.Store.ResolveRoleForTenant (a system
+// role or one of the tenant's own custom roles); GetMembership resolves the display role
 // name from it via roleNameByID, not a stored enum value.
 type dbMembership struct {
 	bun.BaseModel `bun:"table:memberships,alias:m"`

@@ -4,13 +4,12 @@
 // gets the same real enforcement a production deployment does, without a
 // Postgres connection.
 //
-// Phase 3's cutover (the RBAC model review) made
-// HasPermission fail closed when no resolver is wired — any test that
+// HasPermission fails closed when no resolver is wired — any test that
 // exercises a route gated by RequirePermission/RequireAdminPermission
 // through the real middleware chain (as opposed to calling a handler
-// function directly, which never runs that middleware) now needs a
-// resolver wired into its Deps.PermissionResolver, or every such request
-// is denied regardless of the token's role. This package is that
+// function directly, which never runs that middleware) needs a resolver
+// wired into its Deps.PermissionResolver, or every such request is denied
+// regardless of the token's role. This package is that
 // resolver's backing store.
 //
 // internal/db's TestRBACPermissions_GoConstantsMatchSeededCatalog is the
@@ -94,7 +93,7 @@ var complianceRead = []rbac.Permission{
 	rbac.PermissionAuditRead,
 }
 
-// customRole is a Phase 4 custom role held in memory — the fake-store
+// customRole is a tenant's custom role held in memory — the fake-store
 // equivalent of a `roles` row plus its `role_permissions` bundle.
 type customRole struct {
 	role  rbac.Role
@@ -104,10 +103,9 @@ type customRole struct {
 // Store is a fake rbac.Store backed by catalog for the five system roles
 // — every system "role ID" is just the role's name, since this fixture
 // never needs the real UUIDs a Postgres-backed rbac.Store assigns — plus
-// an in-memory map of Phase 4 custom roles created through CreateRole, so
-// a test can exercise a full create-role → assign-it → request-succeeds
-// flow (see the RBAC model review's Phase 4 task list,
-// item 8) without a real Postgres connection.
+// an in-memory map of custom roles created through CreateRole, so a test
+// can exercise a full create-role → assign-it → request-succeeds flow
+// without a real Postgres connection.
 type Store struct {
 	mu     sync.Mutex
 	usage  map[string]rbac.RoleUsage // by role id, see SetUsage

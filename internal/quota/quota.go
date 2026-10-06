@@ -46,8 +46,8 @@ func (q Quota) Exhausted(now time.Time) bool {
 }
 
 // Store persists Quota snapshots, keyed by an opaque string the caller
-// composes — internal/cache keys by tenant+upstream (see
-// the Docker Hub rate-limit design's D6). Get's second return is
+// composes — internal/cache keys by tenant+upstream, since one tenant's
+// upstream credential has its own quota. Get's second return is
 // false when nothing has been observed for key yet, not an error; a
 // Store implementation is expected to fail open on its own backend
 // trouble (enterprise/quota/valkey.Store treats a timeout the same as

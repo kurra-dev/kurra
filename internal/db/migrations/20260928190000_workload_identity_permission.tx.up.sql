@@ -5,8 +5,8 @@ SET statement_timeout = 0;
 -- enterprise/workloadidentity, the workload identity design).
 -- Deliberately restrictive, mirroring network_allowlist:read/write's
 -- posture (20260927170000_network_allowlist_permission) and license_policy/
--- governance's original precedent (20260905232415_rbac_permissions_roles'
--- decision 14): a trust policy is functionally "who can self-serve a role
+-- governance's original precedent (20260905232415_rbac_permissions_roles):
+-- a trust policy is functionally "who can self-serve a role
 -- grant," the same weight as granting a token directly — not something
 -- read_only/member should see configured, let alone change. Neither
 -- role_permissions wildcard grant (read_only/member's `%:read` match,

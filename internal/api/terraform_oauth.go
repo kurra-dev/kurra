@@ -25,7 +25,7 @@
 //     (terraformAuthorizeHandler) — an ordinary session-cookie-
 //     authenticated JSON endpoint, behind the same withAdminAuth +
 //     CSRF-header convention every other state-changing session request
-//     in kurra uses (see the session auth design D4) — which mints
+//     in kurra uses (see session.CSRFHeaderName) — which mints
 //     the authorization code and hands back the CLI's loopback
 //     redirect_uri (with ?code=&state=) for the screen to navigate the
 //     browser to.
@@ -303,7 +303,7 @@ func terraformLoginScope(registryIDs []string) auth.TokenScope {
 // clicks "Authorize". Registered behind withAdminAuth, the same
 // session-cookie-plus-CSRF-header (or bearer token) convention every
 // other state-changing session request in kurra uses (see
-// the session auth design D4), so this handler needs no auth logic
+// session.CSRFHeaderName), so this handler needs no auth logic
 // or Deps of its own — the auth.Principal withAdminAuth already resolved
 // and stored under principalContextKey is exactly the identity this
 // mints the code for.

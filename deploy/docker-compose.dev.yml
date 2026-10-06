@@ -131,8 +131,8 @@ services:
 
   # Backs enterprise/ratelimit/valkey, enterprise/quota, and
   # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
-  # — see the Docker Hub rate-limit design and
-  # the session auth design D2. Not started by `make dev-up` (kurra
+  # — see enterprise/docs/design/dockerhub-ratelimit-ha.md. Not started
+  # by `make dev-up` (kurra
   # itself defaults to in-process/Postgres); `make dev-valkey` starts it
   # standalone.
   valkey:
