@@ -698,6 +698,43 @@ describe("shell", () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it("an unavailable item is a focusable, disabled, non-link entry with its reason, and chords skip it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onNavigate = vi.fn();
+    const sections = fixtureSections.map((s) =>
+      s.id === "registry"
+        ? {
+            ...s,
+            items: s.items.map((i, n) =>
+              n === 0 ? { ...i, unavailable: "Not available yet" } : i,
+            ),
+          }
+        : s,
+    );
+    const { user, menu } = renderShell({
+      props: { sections, onNavigate },
+      fake: true,
+    });
+    const entry = within(menu()).getByRole("link", { name: "Upstreams" });
+    expect(entry).not.toHaveAttribute("href");
+    expect(entry).toHaveAttribute("aria-disabled", "true");
+    expect(entry).toHaveAttribute("tabindex", "0");
+    expect(entry).not.toHaveAttribute("aria-current");
+    for (let i = 0; i < 30 && document.activeElement !== entry; i++) {
+      await user.tab();
+    }
+    expect(entry).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Not available yet",
+    );
+    await user.click(entry);
+    await user.keyboard("{Enter}");
+    expect(onNavigate).not.toHaveBeenCalled();
+    // `g r` lands on the first Registry item that has a page.
+    await user.keyboard("gr");
+    expect(onNavigate).toHaveBeenLastCalledWith("#registry/credentials");
+  });
+
   it("V17 [keyboard] [ toggles the collapse at 1280 and up only", async () => {
     const onCollapsedChange = vi.fn();
     const { user, resize, root } = renderShell({

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { APP_BASE } from "../lib/paths";
 import { Credentials, validateCredentialsSearch } from "../screens/credentials";
 
 // q, scheme, use, sort and dir are the list's. `credential` (an id) opens that credential's drawer, `edit` and `rotate` (an id)
@@ -22,7 +23,7 @@ function RouteComponent() {
     <Credentials
       search={search}
       mirrorsPath={
-        mirrorsItem ? hrefFor(mirrorsItem) : "/dashboard/registry/mirrors"
+        mirrorsItem ? hrefFor(mirrorsItem) : `${APP_BASE}/registry/mirrors`
       }
       onSearchChange={(patch, options) =>
         void navigate({

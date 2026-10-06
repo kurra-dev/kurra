@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import { Hosted, validateHostedSearch } from "../screens/hosted";
 
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/registry/hosted")({
 
 const storageHref = (() => {
   const item = NAV_ITEMS.find((i) => i.id === "registry.storage");
-  return item ? hrefFor(item) : "/dashboard";
+  return item ? hrefFor(item) : `${APP_BASE}/`;
 })();
 
 // A thin wrapper handing plain props to Hosted. Tabs, filters, opening a registry or a form push a history entry (Back undoes

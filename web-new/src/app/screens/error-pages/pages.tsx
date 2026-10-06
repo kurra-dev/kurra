@@ -6,7 +6,7 @@ import { CopyControl } from "@/components/copy-control";
 import { AppLink } from "../../layout/links";
 import { useNavigateToHref } from "../../layout/navigate";
 import { labelOf, NAV_ITEMS, searchHref } from "../../layout/nav";
-import { signInUrl } from "../../lib/paths";
+import { APP_BASE, SIGN_IN_PATH, signInUrl } from "../../lib/paths";
 import { ErrorPage, type ErrorPageProps } from "./error-page";
 import { useErrorPagesMessages } from "./error-pages.messages";
 import { buildReference, newErrorId } from "./status";
@@ -39,9 +39,35 @@ function GoBack() {
   );
 }
 
+// The sign-in callback sends a person who belongs to several organizations here with a signed `token`, but this
+// console has no page for choosing one yet. Say so, rather than calling it a wrong address.
+const SELECT_ORGANIZATION_PATH = `${APP_BASE}/select-organization`;
+
+function isSelectOrganization(): boolean {
+  return (
+    window.location.pathname.replace(/\/+$/, "") === SELECT_ORGANIZATION_PATH
+  );
+}
+
 /** 404: nothing matches the address. */
 export function NotFoundPage({ chrome }: ChromeProp) {
   const m = useErrorPagesMessages();
+  if (isSelectOrganization()) {
+    return (
+      <ErrorPage
+        chrome={chrome}
+        status={404}
+        documentTitle={m.selectOrganizationDocumentTitle}
+        title={m.selectOrganizationTitle}
+        description={m.selectOrganizationBody}
+        actions={
+          <Button asChild variant="primary">
+            <a href={SIGN_IN_PATH}>{m.signIn}</a>
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <ErrorPage
       chrome={chrome}
