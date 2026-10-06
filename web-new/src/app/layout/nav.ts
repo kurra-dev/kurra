@@ -196,6 +196,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     count: "tokens",
   },
   {
+    id: "access.service-principals",
+    section: "access",
+    label: msg({
+      id: "navigation.item-service-principals",
+      message: "Service principals",
+      comment:
+        "Menu link to the tenant's machine identities, which own tokens for CI jobs and other automation.",
+    }),
+    path: "/access/service-principals",
+    implemented: true,
+    permission: "service_principals:read",
+    keywords: msg({
+      id: "navigation.keywords-service-principals",
+      message: "machine identity, automation, CI, bot",
+      comment:
+        "Words people may type in the command palette to find the Service principals page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "access.permissions",
     section: "access",
     label: msg({

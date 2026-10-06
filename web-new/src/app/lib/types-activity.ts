@@ -2,7 +2,10 @@
 
 // GET /api/v1/organizations/{org}/activity -> {"data": OrgActivityEvent[], "meta": OrgActivityMeta}
 export interface OrgActivityEvent {
-  /** A tenant-scoped user id (tenancy.User.ID); empty for system events. Resolve it through the org members. */
+  /**
+   * A tenant-scoped user id (tenancy.User.ID); empty for system events. Resolve it through the org members. A service
+   * principal is `service_principal:<id>`, a change applied from the deployment's configuration `operator:config`.
+   */
   actor: string;
   /** Dot and underscore namespaced, for example "tenant.member.grant". */
   action: string;
@@ -12,6 +15,11 @@ export interface OrgActivityEvent {
   tenant_id?: string;
   organization_id?: string;
   created_at: string;
+  /**
+   * Structured context the audit log records (`ci_actor` on a workload identity exchange, `service_principal_id`).
+   * The feed doesn't return it yet; read it when present.
+   */
+  metadata?: Record<string, unknown>;
 }
 
 export interface OrgActivityMeta {

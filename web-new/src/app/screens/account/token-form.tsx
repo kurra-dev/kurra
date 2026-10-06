@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
   CreateEditField,
   CreateEditPage,
   type CreateEditResult,
+  type FormErrors,
   type NavigationBlocker,
 } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
@@ -59,6 +60,22 @@ export interface TokenFormProps {
   onCancel: () => void;
   /** Created: the page closes and shows the secret once. */
   onCreated: (token: MyToken) => void;
+  /** Copy for a token that isn't personal (a service principal's); each falls back to the personal token's. */
+  copy?: TokenFormCopy;
+  /** A refusal the caller explains itself, checked before the form's own; null leaves it to the form. */
+  explainError?: (
+    error: unknown,
+  ) => { message: ReactNode; fields?: FormErrors } | null;
+  /** Shown above the permission list. */
+  note?: ReactNode;
+}
+
+export interface TokenFormCopy {
+  nameHelp?: string;
+  permissionsHelp?: string;
+  nothingToGive?: string;
+  /** False hides the note that choosing registries narrows the list (every permission offered acts on a registry). */
+  registryNote?: boolean;
 }
 
 const isEscalation = (error: unknown): error is APIError =>
@@ -67,7 +84,7 @@ const isEscalation = (error: unknown): error is APIError =>
   error.code === "permission_escalation";
 
 /** Permission keys in code font, one per item, under the error that names them. */
-function KeyList({ keys }: { keys: readonly string[] }) {
+export function KeyList({ keys }: { keys: readonly string[] }) {
   return (
     <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
       {keys.map((k) => (
@@ -94,6 +111,9 @@ export function TokenForm({
   onCreate,
   onCancel,
   onCreated,
+  copy,
+  explainError,
+  note,
 }: TokenFormProps) {
   const t = useTokenMessages();
   const account = useAccountMessages();
@@ -147,6 +167,8 @@ export function TokenForm({
       created.current = token;
       return { ok: true, message: account.tokenCreated(token.name) };
     } catch (error) {
+      const explained = explainError?.(error);
+      if (explained) return { ok: false, error: explained };
       if (isEscalation(error)) {
         setEscalated(
           (error.details ?? [])
@@ -195,7 +217,9 @@ export function TokenForm({
       <CreateEditField name="name" required>
         <FieldLabel>{account.createNameLabel}</FieldLabel>
         <TextInput name="name" autoComplete="off" inputMode="text" />
-        <FieldDescription>{account.createNameDescription}</FieldDescription>
+        <FieldDescription>
+          {copy?.nameHelp ?? account.createNameDescription}
+        </FieldDescription>
       </CreateEditField>
 
       <CreateEditField name="registries">
@@ -218,7 +242,10 @@ export function TokenForm({
         <FormLayoutLegend className="mb-0">
           {t.permissionsLegend}
         </FormLayoutLegend>
-        <p className="m-0 text-small text-fg-muted">{t.permissionsHelp}</p>
+        <p className="m-0 text-small text-fg-muted">
+          {copy?.permissionsHelp ?? t.permissionsHelp}
+        </p>
+        {note}
         <CreateEditField name="startFrom">
           <FieldLabel>{t.startFromLabel}</FieldLabel>
           <Select
@@ -239,7 +266,7 @@ export function TokenForm({
             {t.selectedSummary(kept.length, offered.length)}
           </span>
         </p>
-        {registryLimited ? (
+        {registryLimited && copy?.registryNote !== false ? (
           <InlineAlert tone="info">{t.registryOnly}</InlineAlert>
         ) : null}
         {dropped.length > 0 ? (
@@ -256,7 +283,9 @@ export function TokenForm({
           </InlineAlert>
         ) : null}
         {groups.length === 0 ? (
-          <InlineAlert tone="info">{t.nothingToGive}</InlineAlert>
+          <InlineAlert tone="info">
+            {copy?.nothingToGive ?? t.nothingToGive}
+          </InlineAlert>
         ) : (
           <PermissionPicker
             groups={groups}

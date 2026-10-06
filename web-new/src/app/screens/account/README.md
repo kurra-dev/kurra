@@ -11,13 +11,13 @@ console keeps its own.
 
 ## What the person can do (parity with web/, plus what already existed in this app)
 
-| Section         | Does                                                                               | API                                                   |
-| --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Profile         | Read name, username, role, user id (copy), organization, current tenant            | `GET /me` (already loaded by the shell)               |
-| Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)             | none: this browser's storage (see below)              |
+| Section         | Does                                                                                                                                     | API                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Profile         | Read name, username, role, user id (copy), organization, current tenant                                                                  | `GET /me` (already loaded by the shell)                                               |
+| Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)                                                                   | none: this browser's storage (see below)                                              |
 | Personal tokens | List (all tenants of the organization), create on a page of its own (name, permissions, registries, lifetime; secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET /permissions`, registries lists |
-| Sessions        | List, revoke one other session, revoke all other sessions                          | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
-| Recent activity | Newest first, one action filter, cursor "Load more"                                | `GET /me/activity` (`action`, `cursor`, `limit`)      |
+| Sessions        | List, revoke one other session, revoke all other sessions                                                                                | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}`                                 |
+| Recent activity | Newest first, one action filter, cursor "Load more"                                                                                      | `GET /me/activity` (`action`, `cursor`, `limit`)                                      |
 
 Every route is self service (`internal/api/me_self_service.go`), so the page renders for any role. One action needs a
 permission: creating a personal token (`POST /me/tokens`) needs `tokens:self`, which reader, publisher and admin hold and auditor
@@ -171,6 +171,9 @@ rules out is set aside, not lost: a warning names it, and clearing the registrie
 least one permission." as a form error. The starting sets come from each key's `verb_class` in the catalog, never from its name:
 Install and pull is every registry permission of class `pull`; Install, pull, and publish adds class `publish`. A `delete` class
 permission is never in a starting set, even for an admin; it has to be chosen by hand.
+
+The same form creates a service principal's token (`../service-principals/mint-token.tsx`): the caller passes a narrower
+catalog, its own help text (`copy`), a `note` above the list and `explainError` for refusals only a principal has.
 
 Errors keep the page and every choice. A refused permission (403 `permission_escalation`) names its keys under "Can't create this
 token"; a refused registry or lifetime (422) lands on its own field, in kurra's wording; anything else shows the reason from

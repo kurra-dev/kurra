@@ -4,7 +4,7 @@ import type { TableColumn } from "@/components/table";
 
 import { useActivityMessages } from "./activity.messages";
 import { formatAuditAction } from "./format";
-import { actorLabel, tenantLabel, type ActivityRow } from "./rows";
+import { actorText, tenantLabel, type ActivityRow } from "./rows";
 import { Timestamp } from "../../lib/timestamp";
 
 /** Columns in the order an auditor reads a row. The API is newest-first only, so nothing sorts. */
@@ -32,7 +32,7 @@ export function useActivityColumns(): readonly TableColumn<ActivityRow>[] {
         header: t.colActor,
         priority: 1,
         minWidth: 160,
-        cell: (r) => actorLabel(r) ?? t.systemActor,
+        cell: (r) => actorText(r, t),
       },
       {
         id: "resource",

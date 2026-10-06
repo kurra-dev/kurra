@@ -1003,6 +1003,12 @@ msgstr ""
 msgid "activity.action.artifact-block"
 msgstr ""
 
+#. Name of an event in the activity feed: someone got a temporary link to download a cached package file from the console or the API.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-download"
+msgstr ""
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1273,6 +1279,18 @@ msgstr ""
 msgid "activity.action.organization-update"
 msgstr ""
 
+#. Name of an event in the activity feed: the deployment's configuration turned off regular downloads of security advisories (from OSV) for one ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.osv-sync-disable"
+msgstr ""
+
+#. Name of an event in the activity feed: the deployment's configuration turned on regular downloads of security advisories (from OSV) for one ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.osv-sync-enable"
+msgstr ""
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1373,6 +1391,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.saas-webhook-reject"
+msgstr ""
+
+#. Name of an event in the activity feed. A service principal is a machine identity owned by a tenant, for CI jobs and other automation.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-create"
+msgstr ""
+
+#. Name of an event in the activity feed. Deleting a service principal revokes its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-delete"
+msgstr ""
+
+#. Name of an event in the activity feed: a service principal's name, description or role changed, or it was turned off or on.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-update"
 msgstr ""
 
 #. Name of an event in the activity feed.
@@ -1567,6 +1603,12 @@ msgstr ""
 msgid "activity.action.workload-identity-trust-policy-create"
 msgstr ""
 
+#. Name of an event in the activity feed: a trust policy was not created, for example because it would give more than the person creating it holds.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-trust-policy-create-refused"
+msgstr ""
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1667,6 +1709,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.detail-actor-id"
+msgstr ""
+
+#. Label in the event detail: the CI user who started the job that exchanged its identity for a token.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-ci-actor"
 msgstr ""
 
 #. Label in the event detail: extra recorded information.
@@ -1920,6 +1968,12 @@ msgstr ""
 msgid "activity.no-permission-title"
 msgstr ""
 
+#. Shown as the actor of an event caused by the deployment's own configuration, set by whoever runs kurra, not by a person in the console.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.operator-actor"
+msgstr ""
+
 #. Shown in the Tenant column for an event that belongs to the organization, not to one tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1954,6 +2008,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.period-until"
+msgstr ""
+
+#. Shown as the actor of an event caused by a service principal's token. The placeholder is its name, or the start of its id when the name is unknown.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.principal-actor"
+msgstr ""
+
+#. Actor of a workload identity exchange. The first placeholder names the service principal (for example Service principal deploy), the second is the CI user who started the job.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.principal-via-ci"
 msgstr ""
 
 #. Accessible name of the paging controls under the table.
@@ -6726,6 +6792,12 @@ msgstr ""
 msgid "navigation.item-search"
 msgstr ""
 
+#. Menu link to the tenant's machine identities, which own tokens for CI jobs and other automation.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-service-principals"
+msgstr ""
+
 #. Menu link to the settings that apply to the whole organization.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6814,6 +6886,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-search"
+msgstr ""
+
+#. Words people may type in the command palette to find the Service principals page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-service-principals"
 msgstr ""
 
 #. Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.
@@ -12303,6 +12381,774 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.table-label"
+msgstr ""
+
+#. Action that leaves a service principal's page for the list. At most 24 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.back-to-list"
+msgstr ""
+
+#. Action that leaves the create token page for the service principal's page. At most 24 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.back-to-principal"
+msgstr ""
+
+#. Closes a dialog without changing anything.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.cancel"
+msgstr ""
+
+#. Column header of the row actions menu. Hidden visually.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-actions"
+msgstr ""
+
+#. Column header: when the service principal was created.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-created"
+msgstr ""
+
+#. Column header: the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-name"
+msgstr ""
+
+#. Column header: the role that limits what the service principal's tokens can do.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-role"
+msgstr ""
+
+#. Column header: whether the service principal is active.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-status"
+msgstr ""
+
+#. Accessible name of the button that copies the id.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.copy-id"
+msgstr ""
+
+#. Button that opens the dialog to create a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-action"
+msgstr ""
+
+#. Description in the create service principal dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-description"
+msgstr ""
+
+#. Error in the create dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-failed"
+msgstr ""
+
+#. Submit button of the create dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-submit"
+msgstr ""
+
+#. Title of the dialog that creates a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-title"
+msgstr ""
+
+#. Button that opens the page that creates a token.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-token"
+msgstr ""
+
+#. Reason Create token isn't available while the service principal is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-token-off"
+msgstr ""
+
+#. Confirmation after creating. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.created"
+msgstr ""
+
+#. Help in the edit dialog. The placeholder is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.current-role"
+msgstr ""
+
+#. Menu item that deletes the service principal and revokes all of its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-action"
+msgstr ""
+
+#. Confirm button of the delete dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-confirm"
+msgstr ""
+
+#. What deleting does. The placeholder is the service principal's name. Revoke means to permanently stop a token from working.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-effect"
+msgstr ""
+
+#. Error in the delete dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-failed"
+msgstr ""
+
+#. Consequence in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-name"
+msgstr ""
+
+#. Title of the delete confirmation. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-title"
+msgstr ""
+
+#. Consequence in the delete confirmation. A workload identity trust policy lets a CI job exchange its identity for a token of this service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-trust"
+msgstr ""
+
+#. Confirmation after deleting. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.deleted"
+msgstr ""
+
+#. Page description. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description"
+msgstr ""
+
+#. Help under the description field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-help"
+msgstr ""
+
+#. Label of the service principal's description field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-label"
+msgstr ""
+
+#. Error when the description is too long.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-too-long"
+msgstr ""
+
+#. Browser tab title of one service principal's page. The placeholder is its name. kurra stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.detail-document-title"
+msgstr ""
+
+#. Error when one service principal failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.detail-load-failed"
+msgstr ""
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.document-title"
+msgstr ""
+
+#. Menu item that changes a service principal's name, description or role.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-action"
+msgstr ""
+
+#. Description in the edit service principal dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-description"
+msgstr ""
+
+#. Submit button of the edit dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-submit"
+msgstr ""
+
+#. Title of the dialog that edits a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-title"
+msgstr ""
+
+#. Body of the first-use empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-description"
+msgstr ""
+
+#. Body of the empty state for someone who can't create service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-no-write"
+msgstr ""
+
+#. Heading when the tenant has no service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-title"
+msgstr ""
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-created"
+msgstr ""
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-description"
+msgstr ""
+
+#. Label in the service principal's facts. ID means identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-id"
+msgstr ""
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-role"
+msgstr ""
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-status"
+msgstr ""
+
+#. Label in the facts: how many live tokens it has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-tokens"
+msgstr ""
+
+#. Label in the service principal's facts: when it was turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-turned-off"
+msgstr ""
+
+#. Error when the server refuses a change for lack of access.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.forbidden"
+msgstr ""
+
+#. Browser tab title of the page that creates a token for a service principal. The placeholder is its name. kurra stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.form-document-title"
+msgstr ""
+
+#. Error when the service principal was deleted meanwhile.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.gone"
+msgstr ""
+
+#. Error when the list failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.load-failed"
+msgstr ""
+
+#. Button that loads the next page of the list.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.load-more"
+msgstr ""
+
+#. Shown while one service principal loads.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.loading"
+msgstr ""
+
+#. Description of the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-description"
+msgstr ""
+
+#. Help under the token name field. The example can be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-name-help"
+msgstr ""
+
+#. Title shown on the create token page to someone without the permission.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-no-write-title"
+msgstr ""
+
+#. Shown instead of the permission list when nothing can be given.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-nothing-to-give"
+msgstr ""
+
+#. Error when the server refuses a token because the service principal is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-off"
+msgstr ""
+
+#. Title shown on the create token page of a turned off service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-off-title"
+msgstr ""
+
+#. Help above the permission list of the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-permissions-help"
+msgstr ""
+
+#. Note when the role's permissions aren't known, so the list isn't limited to them.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-role-unknown"
+msgstr ""
+
+#. Heading of the page that creates a token for a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-title"
+msgstr ""
+
+#. Help under the name field. The example name can be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-help"
+msgstr ""
+
+#. Label of the service principal's name field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-label"
+msgstr ""
+
+#. Error when the name is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-required"
+msgstr ""
+
+#. Error when the server says the name is already used.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-taken"
+msgstr ""
+
+#. Error when the name is longer than 100 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-too-long"
+msgstr ""
+
+#. Reason an action isn't available, shown next to the action. service_principals:write is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.needs-write"
+msgstr ""
+
+#. Shown when the service principal has no description.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-description"
+msgstr ""
+
+#. Body of the no-access state, at most 140 characters. service_principals:read is a permission key and stays untranslated. Admin and auditor are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-permission-description"
+msgstr ""
+
+#. Heading shown to someone who can't see service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-permission-title"
+msgstr ""
+
+#. Body of the not available state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-available-description"
+msgstr ""
+
+#. Heading when this deployment of kurra has no store for service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-available-title"
+msgstr ""
+
+#. Body of the not found state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-found-description"
+msgstr ""
+
+#. Heading when a link names a service principal that is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-found-title"
+msgstr ""
+
+#. Error when chosen permissions don't act on a registry. The permission keys follow. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-registry"
+msgstr ""
+
+#. Error when the edit dialog is saved without any change.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.nothing-changed"
+msgstr ""
+
+#. Notice on the page of a turned off service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.off-notice"
+msgstr ""
+
+#. Row menu item that opens the service principal's page with its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.open-details"
+msgstr ""
+
+#. Error when chosen permissions aren't allowed by the service principal's role. The permission keys follow. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.outside-role"
+msgstr ""
+
+#. Title of the error when chosen permissions aren't allowed by the service principal's role.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.outside-role-title"
+msgstr ""
+
+#. Page heading. A service principal is a machine identity owned by the tenant, for CI jobs and other automation. It owns its own tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.page-title"
+msgstr ""
+
+#. Last consequence in a confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.recorded-in-audit"
+msgstr ""
+
+#. Error at the registries field when the person can't give access to every registry.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.registry-not-held"
+msgstr ""
+
+#. Heading for screen readers above the table.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.results-heading"
+msgstr ""
+
+#. Button that loads again after a failure.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.retry"
+msgstr ""
+
+#. What revoking a token does. The placeholder is the token's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.revoke-effect"
+msgstr ""
+
+#. Explains a custom role in the role choice of a service principal. The number is how many registry permissions the role has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-custom-count-help"
+msgstr ""
+
+#. Explains a custom role in the role choice of a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-custom-help"
+msgstr ""
+
+#. Help under the role choice. Publisher and reader are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-help"
+msgstr ""
+
+#. Label of the role choice: the most any token of the service principal can do.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-label"
+msgstr ""
+
+#. Error when the server refuses a role for a service principal. Publisher and reader are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-allowed"
+msgstr ""
+
+#. Error when the server refuses a role because it has permissions the person doesn't hold. The permission keys follow.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-held"
+msgstr ""
+
+#. Reason a role can't be chosen for a service principal: the person doesn't hold all of its permissions.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-held-short"
+msgstr ""
+
+#. Explains the Publisher role when it limits a service principal. Pull is what a package client does to install.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-publisher-help"
+msgstr ""
+
+#. Explains the Reader role when it limits a service principal. Pull is what a package client does to install.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-reader-help"
+msgstr ""
+
+#. Error when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-required"
+msgstr ""
+
+#. Shown while the roles that can be chosen load.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.roles-loading"
+msgstr ""
+
+#. Accessible name of a table row. The placeholders are the service principal's name and its status.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.row-label"
+msgstr ""
+
+#. Error in the edit dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.save-failed"
+msgstr ""
+
+#. Confirmation after editing. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.saved"
+msgstr ""
+
+#. Chip naming the tenant an action applies to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.scope"
+msgstr ""
+
+#. Status of a service principal whose tokens work.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.status-active"
+msgstr ""
+
+#. Status of a service principal whose tokens don't work until it is turned on again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.status-off"
+msgstr ""
+
+#. Accessible name of the table of service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.table-label"
+msgstr ""
+
+#. How many live tokens the service principal has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.token-count"
+msgstr ""
+
+#. How many live tokens the service principal has, when more pages exist. The number is how many are loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.token-count-more"
+msgstr ""
+
+#. Description of the tokens section.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-description"
+msgstr ""
+
+#. Body of the tokens empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-description"
+msgstr ""
+
+#. Body of the tokens empty state for someone who can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-no-write"
+msgstr ""
+
+#. Heading when the service principal has no live tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-title"
+msgstr ""
+
+#. Heading of the service principal's tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-heading"
+msgstr ""
+
+#. Error when the tokens failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-load-failed"
+msgstr ""
+
+#. Accessible name of the tokens table. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-table-label"
+msgstr ""
+
+#. Menu item that stops every token of the service principal from working until it is turned on again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-action"
+msgstr ""
+
+#. What clients see after the service principal is turned off or deleted.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-clients"
+msgstr ""
+
+#. Confirm button of the turn off dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-confirm"
+msgstr ""
+
+#. What turning off does. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-effect"
+msgstr ""
+
+#. Error in the turn off dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-failed"
+msgstr ""
+
+#. Consequence in the turn off confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-kept"
+msgstr ""
+
+#. Title of the confirmation for turning off a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-title"
+msgstr ""
+
+#. Menu item that lets the tokens of a turned off service principal work again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-action"
+msgstr ""
+
+#. Confirm button of the turn on dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-confirm"
+msgstr ""
+
+#. Body of the turn on confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-description"
+msgstr ""
+
+#. Error in the turn on dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-failed"
+msgstr ""
+
+#. Title of the confirmation for turning on a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-title"
+msgstr ""
+
+#. Confirmation after turning off. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turned-off"
+msgstr ""
+
+#. Confirmation after turning on. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turned-on"
 msgstr ""
 
 #. Says when the token is created and where to revoke it. Account and Personal tokens are names of console sections.

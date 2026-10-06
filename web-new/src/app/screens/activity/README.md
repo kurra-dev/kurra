@@ -41,7 +41,10 @@ Ordered by what an auditor scans: **Time** (the person's own zone with its short
 `<time datetime>`; the exact UTC time, `2026-09-29 12:00:07 UTC`, is the tooltip, opens on hover and keyboard focus, and is the
 element's description; the table shows audit times absolute, and the row detail adds "5 minutes ago" for an event under a day old; `Timestamp` and `lib/time.ts` are shared, use
 them for any instant), **Action** (a plain-words event name from `activity.messages.ts`, such as "Registry removed"; an action with no entry shows its code; the raw code is in the row detail and is what the filter and export use), **Actor** (email;
-the id when the person is unknown; "System" when empty), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
+the id when the person is unknown; "System" when empty; "Deployment configuration" for `operator:config`; "Service principal <name>" for
+`service_principal:<id>`, named from the current tenant's principals when the caller holds `service_principals:read`, else the first 8
+characters of the id; a workload identity exchange adds ", run by <CI actor>" from `metadata.ci_actor` and the detail shows it as CI actor.
+The feed doesn't return `metadata` yet, so the CI actor appears once it does), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
 API is newest-first only. There is no Result or IP column because the API records neither.
 
