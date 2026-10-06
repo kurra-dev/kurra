@@ -110,6 +110,7 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 		Redirect:           true,
 		RedirectableRoutes: []string{"package tarballs (<name>/-/<file>.tgz)"},
 		AlwaysProxied:      []string{"package documents"},
+		Warnings:           []string{"Yarn 1 (classic) sends its registry token to the redirect target as well, so storage receives the token and may refuse the download. Keep proxy delivery while yarn 1 clients use this registry; npm, pnpm and Yarn 2 and later do not."},
 	}))
 	add(both(Maven, "", DeliveryCapability{
 		Redirect:           true,

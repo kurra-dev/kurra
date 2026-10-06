@@ -25,6 +25,10 @@
 #     client's own token); a name a hosted registry published is 403 on every
 #     mirror, cached copies included; a mirror refuses uploads and writes
 #   limits: an oversize upload is 413
+#   delivery mode: composer installs a hosted dist and a mirrored one without
+#     touching storage in proxy mode; in redirect mode the dist archive
+#     answers 307 to a presigned URL (packages.json and p2 stream), composer
+#     follows it with no Authorization and checks the archive's shasum
 # A removed release can never be uploaded again, so each run leaves uniquely
 # named packages on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -101,7 +105,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 # The seeded packagist mirror points at the public repository, which the
 # public-name guardrail would probe on every first upload: point it at the
 # fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="composer" and .slug=="packagist") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="composer" and .slug=="packagist") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded packagist mirror"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "{\"upstream_url\":\"${UPSTREAM_URL}\"}" "${T}/registries/${SEED_ID}")" = 200 ] \
   || fail_setup "could not repoint the seeded packagist mirror"
@@ -216,7 +220,7 @@ pkgs() { echo "${T}/registries/$1/composer-packages"; } # REGISTRY
 # --------------------------------------------------------------- versions
 mx_check "composer client (composer:2)" expect_output '^Composer version 2\.' composer_run "composer --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "composer") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -494,5 +498,34 @@ big_upload() {
 }
 mx_check "an upload of a ~2 MiB zip is rejected with 413 (the stack sets 1 MiB)" big_upload
 mx_check "the rejected oversize package was not stored (404)" http 404 "${URL_A}/p2/${BIG}.json"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN 1.0.0, ORIG_SHA; c-a is its locked project) and the
+# mirror (UPN; c-mn is its locked project, cached above).
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="$(lock_field c-a "$PLAIN" .dist.url)"
+DLV_MIRROR_URL="$(lock_field c-mn "$UPN" .dist.url)"
+DLV_UPSTREAM_SHA="$(curl -sf "http://localhost:${FAKE_PORT}/zip/${UPN}.zip" | sha256)"
+dl_known() { [ -n "$ORIG_SHA" ] && [ -n "$DLV_HOSTED_URL" ] && [ -n "$DLV_MIRROR_URL" ] && [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the dist URLs and reference hashes are known" dl_known
+
+# dl_composer DIR NAME EXPECTED: composer installs the locked project on an
+# empty cache and vendor directory.
+dl_composer() {
+  pinned_clean "dl$RANDOM$RANDOM" "$1" || return 1
+  [ "$(cat "$WORK/$1/vendor/$2/src/val.txt")" = "$3" ] || { echo "installed package differs"; return 1; }
+}
+mx_check "delivery proxy: composer installs a hosted dist, storage untouched" mx_dlv_proxy "$REG_A" dl_composer c-a "$PLAIN" "${PLAIN}@1.0.0"
+mx_check "delivery proxy: composer installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_composer c-mn "$UPN" "upstream ${UPN}"
+mx_check "delivery redirect: the hosted dist answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's dist answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "${URL_A}/packages.json" && http 200 "${URL_A}/p2/${PLAIN}.json" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: packages.json and p2 stream (200) and an unauthenticated dist GET is 401" dl_streams
+mx_check "delivery redirect: the hosted dist's bytes through the redirect are what composer archive made" mx_dlv_bytes "$ORIG_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's dist bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+mx_check "delivery redirect: composer installs a hosted dist from storage (shasum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_composer c-a "$PLAIN" "${PLAIN}@1.0.0"
+mx_check "delivery redirect: composer installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_composer c-mn "$UPN" "upstream ${UPN}"
 
 mx_finish

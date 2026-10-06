@@ -53,7 +53,7 @@ mx_pull "$HELM3_IMG"
 mx_init
 
 HOSTREG_PORT="${MX_PORT_HOSTREG:-18443}"
-REGCA="${MX_STATE}/registry-tls/cert.pem"
+REGCA="${MX_CA_BUNDLE}" # the registry listener's certificate and the storage proxy's
 if [ ! -f "$REGCA" ]; then
   echo "no registry certificate at ${REGCA}: run 'make test-clients-stack-up'" >&2
   exit 2
@@ -124,6 +124,7 @@ docker run -d --name "$HELM_NS" --label "kurra-matrix=${MX_RUN}" \
   --entrypoint sh alpine/socat -c '
     socat TCP-LISTEN:8080,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_API}"' &
     socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
+    socat TCP-LISTEN:443,fork,reuseaddr TCP:host.docker.internal:'"${MX_PORT_STORAGE}"' &
     wait' >/dev/null || fail_setup "could not start the network holder"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   docker exec "$HELM_NS" sh -c 'nc -z 127.0.0.1 8080' 2>/dev/null && break
@@ -533,6 +534,58 @@ mx_check "the push is recorded in the audit log" published_audited
 big_chart() { package 4 "$BIG" >/dev/null && helm 4 a push "/work/pkg/${BIG}-1.0.0.tgz" "oci://${PA}/charts"; }
 mx_check_fails "an oversize chart (~2 MiB, the stack sets 1 MiB) is refused over helm push" 'SIZE_INVALID|413|exceeds|too large' big_chart
 mx_check "an oversize chart is refused by the classic upload (413)" expect_status 413 chartmuseum_post "$MX_TOKEN" "$SA" "pkg/${BIG}-1.0.0.tgz"
+
+# ================================================================ delivery mode
+# Registry A serves the same chart over OCI (which may redirect) and from its
+# classic repository (always proxied: Helm sends its credentials again to a
+# redirect target and doesn't check a chart's digest). Registry C is
+# classic only, so the API refuses redirect on it.
+mx_dlv_restore "$REG_A"
+mx_dlv_tenant_init
+DLV_CHART="${WEB}h4"
+DLV_LAYER="sha256:$(sha_of "${WORK}/pkg/${DLV_CHART}-1.0.0.tgz")"
+# dlv_pull_oci V: a fresh Helm V (empty home and cache) logs in and pulls the
+# chart over OCI; the bytes must be the pushed chart's.
+dlv_pull_oci() {
+  local v="$1" name="dlv$1$RANDOM" dir="pull/dlv$1$RANDOM"
+  mkdir -p "${WORK}/${dir}"
+  helm "$v" "$name" registry login "$PA" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 || { echo "login failed"; return 1; }
+  helm "$v" "$name" pull "oci://${PA}/charts/${DLV_CHART}" --version 1.0.0 -d "/work/${dir}" || return 1
+  [ "$(sha_of "${WORK}/${dir}/${DLV_CHART}-1.0.0.tgz")" = "$(sha_of "${WORK}/pkg/${DLV_CHART}-1.0.0.tgz")" ] \
+    || { echo "the pulled chart differs from the pushed one"; return 1; }
+}
+# dlv_pull_classic: Helm 4 pulls the chart from registry A's classic repository.
+dlv_pull_classic() {
+  local dir="pull/dlvc$RANDOM"
+  mkdir -p "${WORK}/${dir}"
+  helm 4 a repo update >/dev/null || return 1
+  helm 4 a pull "mx${RUNID}/${DLV_CHART}" --version 1.0.0 -d "/work/${dir}" || return 1
+  [ "$(sha_of "${WORK}/${dir}/${DLV_CHART}-1.0.0.tgz")" = "$(sha_of "${WORK}/pkg/${DLV_CHART}-1.0.0.tgz")" ]
+}
+dlv_layer_307() {
+  local got
+  got="$(hc "$HA" -o /dev/null -w '%{http_code} %{redirect_url}' -u "matrix:${MX_TOKEN}" "https://${PA}/v2/charts/${DLV_CHART}/blobs/${DLV_LAYER}")"
+  case "$got" in "307 https://${MX_STORAGE_HOST}/"*) ;; *) echo "expected a 307 to storage, got: ${got%%\?*}"; return 1 ;; esac
+}
+for V in 4 3; do
+  mx_check "delivery proxy: Helm ${V} pulls oci:// without touching storage" mx_dlv_proxy "$REG_A" dlv_pull_oci "$V"
+done
+mx_check "delivery redirect: the chart layer answers 307 to storage" mx_dlv_307 "$REG_A" dlv_layer_307
+for V in 4 3; do
+  mx_check "delivery redirect: Helm ${V} pulls oci:// from storage (same bytes, no Authorization)" \
+    mx_dlv_redirect "$REG_A" dlv_pull_oci "$V"
+done
+dlv_classic_stays_proxy() {
+  mx_delivery "$REG_A" redirect || return 1
+  mx_storage_reset
+  dlv_pull_classic || return 1
+  mx_storage_untouched
+}
+mx_check "delivery redirect: the same registry's classic repository still streams (Helm 4)" dlv_classic_stays_proxy
+mx_check "delivery: redirect is refused (422) on a classic-only registry" mx_dlv_refused "$REG_C"
+mx_check "delivery: with the tenant set to redirect, the classic repository still streams" \
+  mx_dlv_proxy_only "$REG_C" dlv_pull_classic
+mx_dlv_tenant_reset
 
 # ------------------------------------------------------------ registry removal
 registry_removed() {

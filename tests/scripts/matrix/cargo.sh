@@ -21,6 +21,11 @@
 #     published is 403 on every mirror, cached copies included; a mirror
 #     refuses a publish
 #   limits: an oversize publish is 413
+#   delivery mode: cargo fetches a hosted crate and a mirrored one without
+#     touching storage in proxy mode; in redirect mode the download route
+#     answers 307 to a presigned URL (the index and config.json stream), cargo
+#     follows it with no Authorization and checks the crate against the
+#     index's cksum
 # Hosted versions cannot be deleted, so each run leaves uniquely named crates
 # on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -84,7 +89,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
 # The seeded crates-io mirror points at the public index, which the public-name
 # guardrail would probe on every first publish: point it at the fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="cargo" and .slug=="crates-io") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="cargo" and .slug=="crates-io") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded crates-io mirror"
 REPOINT_BODY="{\"upstream_url\":\"${UPSTREAM_URL}\"}"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "$REPOINT_BODY" "${T}/registries/${SEED_ID}")" = 200 ] \
@@ -103,7 +108,7 @@ CRED="$(mx_api -X POST -d "{\"name\":\"mx-cargo-cred-${RUNID}\",\"scheme\":\"raw
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"cargo\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"cargo\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"cargo\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"cargo\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}")"
 create_registry "{\"ecosystem\":\"cargo\",\"kind\":\"mirror\",\"slug\":\"${SC}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" >/dev/null
 
 reserve() { # REGISTRY PATTERN -> HTTP status
@@ -197,7 +202,7 @@ admin() { mx_api -o /dev/null -w '%{http_code}' -X "$1" ${3:+-d "$3"} "$2"; } # 
 # --------------------------------------------------------------- versions
 mx_check "cargo client (rust:1-slim)" expect_output '^cargo 1\.' cargo_run "cargo --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "cargo") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -428,5 +433,34 @@ big_publish() {
 }
 mx_check_fails "cargo publish of a ~2 MiB crate is rejected with 413 (the stack sets 1 MiB)" '413|too large|Payload' big_publish
 mx_check "the rejected oversize crate was not stored (404)" http 404 "${URL_A}/$(index_path "$BIG")"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN 1.0.0, ORIG_SHA; c-add is its locked consumer) and
+# the mirror (UPN 1.0.0; c-mn is its locked consumer).
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="${URL_A}/api/v1/crates/${PLAIN}/1.0.0/download"
+DLV_MIRROR_URL="${URL_M}/api/v1/crates/${UPN}/1.0.0/download"
+DLV_UPSTREAM_SHA="$(curl -sfL "http://localhost:${FILES_PORT}/dl/${UPN}/1.0.0" | sha256)"
+dl_known() { [ -n "$ORIG_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+
+# dl_fetch DIR: cargo fetches the locked crates into an empty CARGO_HOME.
+dl_fetch() {
+  clean_home "dl$RANDOM$RANDOM"
+  cargo_run "cd $1 && cargo fetch --locked" || return 1
+  find "$WORK/cargo-home/${CHOME}/registry/cache" -name '*.crate' 2>/dev/null | grep -q . || { echo "no crate was downloaded"; return 1; }
+}
+mx_check "delivery proxy: cargo fetches a hosted crate, storage untouched" mx_dlv_proxy "$REG_A" dl_fetch c-add
+mx_check "delivery proxy: cargo fetches through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_fetch c-mn
+mx_check "delivery redirect: the hosted crate answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's crate answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_TOKEN}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "${URL_A}/config.json" && http 200 "${URL_A}/$(index_path "$PLAIN")" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: config.json and the index stream (200) and an unauthenticated download is 401" dl_streams
+mx_check "delivery redirect: the hosted crate's bytes through the redirect are what was published" mx_dlv_bytes "$ORIG_SHA" -H "Authorization: ${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's crate bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_TOKEN}" "$DLV_MIRROR_URL"
+mx_check "delivery redirect: cargo fetches a hosted crate from storage (cksum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_fetch c-add
+mx_check "delivery redirect: cargo fetches through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_fetch c-mn
 
 mx_finish

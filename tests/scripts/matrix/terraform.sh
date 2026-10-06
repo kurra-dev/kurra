@@ -49,7 +49,7 @@ mx_pull "$PY_IMG"
 mx_init
 
 HOSTREG_PORT="${MX_PORT_HOSTREG:-18443}"
-CA="${MX_STATE}/registry-tls/cert.pem"
+CA="${MX_CA_BUNDLE}" # the registry listener's certificate and the storage proxy's
 if [ ! -f "$CA" ]; then
   echo "no registry certificate at ${CA}: run 'make test-clients-stack-up'" >&2
   exit 2
@@ -186,6 +186,17 @@ PB="${HB}:${HOSTREG_PORT}"
 PM="${HM}:${HOSTREG_PORT}"
 PC="${HC}:${HOSTREG_PORT}"
 
+# The clients share one network namespace in which every registry hostname
+# points at the host and localhost:443 (what storage.local.kurra.dev, the
+# host of a redirected download, resolves to) is forwarded to the storage
+# proxy of the stack.
+TF_NS="kurra-matrix-tfns-${MX_RUN}"
+docker run -d --name "$TF_NS" --label "kurra-matrix=${MX_RUN}" \
+  --add-host "${HA}:host-gateway" --add-host "${HB}:host-gateway" --add-host "${HM}:host-gateway" --add-host "${HC}:host-gateway" \
+  --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
+    socat TCP-LISTEN:443,fork,reuseaddr TCP:host.docker.internal:'"${MX_PORT_STORAGE}"' &
+    wait' >/dev/null || fail_setup "could not start the network holder"
+
 reserve() { # REGISTRY PATTERN -> HTTP status
   mx_api -o /dev/null -w '%{http_code}' -X POST -d "{\"pattern\":\"$2\"}" "${T}/registries/$1/reservations"
 }
@@ -262,8 +273,7 @@ provider_versions() { # HOST NS TYPE
 tf_run() {
   local image="$1" bin="$2" dir="$3"
   shift 3
-  local args=(--rm --label "kurra-matrix=${MX_RUN}"
-    --add-host "${HA}:host-gateway" --add-host "${HB}:host-gateway" --add-host "${HM}:host-gateway" --add-host "${HC}:host-gateway"
+  local args=(--rm --label "kurra-matrix=${MX_RUN}" --network "container:${TF_NS}"
     -v "${dir}:/work" -w /work -v "${CA}:/ca.pem:ro" --tmpfs /tmp
     -e SSL_CERT_FILE=/ca.pem -e TF_CLI_CONFIG_FILE=/work/tfrc -e TF_IN_AUTOMATION=1 -e TF_INPUT=0 -e CHECKPOINT_DISABLE=1)
   if [ -n "$bin" ]; then args+=(--entrypoint "$bin"); fi
@@ -655,5 +665,91 @@ PROVIDERS_URL_A="${T}/registries/${REG_A}/terraform-providers"
 mx_check "an oversize provider upload is rejected with 413" expect_status 413 big_provider
 big_not_stored() { hstatus "$HA" 404 "${AUTH[@]}" "$(module_base "$PA" "$NSA" "$BIGMOD")/versions"; }
 mx_check "the rejected oversize module was not stored (404)" big_not_stored
+
+# ================================================================ delivery mode
+# Hosted registry A (module PLAIN 1.0.0, provider PPLAIN 1.0.0) and the
+# mirror (module MODN, provider PROVN, both cached above). The archive routes
+# are authorised by their signed URL, so no Authorization header is involved.
+# terraform and OpenTofu install into a fresh directory with no plugin cache.
+mx_dlv_restore "$REG_A" "$REG_M"
+# hget HOST URL...: GET through the registry listener, following a redirect
+# to the stack's storage proxy (host port MX_PORT_STORAGE).
+hget() {
+  local host="$1"
+  shift
+  curl -sSL --cacert "$CA" --resolve "${host}:${HOSTREG_PORT}:127.0.0.1" \
+    --connect-to "${MX_STORAGE_HOST}:443:127.0.0.1:${MX_PORT_STORAGE}" "$@"
+}
+dl_expect_307() { # HOST URL
+  local got
+  got="$(hc "$1" -o /dev/null -w '%{http_code} %{redirect_url}' "$2")"
+  case "$got" in
+    "307 https://${MX_STORAGE_HOST}/"*) ;;
+    *) echo "expected a 307 to https://${MX_STORAGE_HOST}/..., got: ${got%%\?*}"; return 1 ;;
+  esac
+}
+dl_bytes() { # HOST URL EXPECTED-SHA256
+  local got
+  got="$(hget "$1" "$2" | sha256_stdin)"
+  [ "$got" = "$3" ] || { echo "bytes of $2 hash to ${got}, expected $3"; return 1; }
+}
+dl_provider_url() { # HOST NS TYPE: the root-relative zip URL of the linux/amd64 download
+  hc "$1" "${AUTH[@]}" "$(provider_base "${1}:${HOSTREG_PORT}" "$2" "$3")/${VER}/download/linux/amd64" | jq -r .download_url
+}
+DLV_MOD_HOSTED="https://${HA}:${HOSTREG_PORT}$(module_location "$HA" "$NSA" "$PLAIN" "$VER")"
+DLV_MOD_MIRROR="https://${HM}:${HOSTREG_PORT}$(module_location "$HM" "$NSU" "$MODN" "$VER")"
+DLV_PROV_HOSTED="https://${HA}:${HOSTREG_PORT}$(dl_provider_url "$HA" "$NSA" "$PPLAIN")"
+DLV_PROV_MIRROR="https://${HM}:${HOSTREG_PORT}$(dl_provider_url "$HM" "$NSU" "$PROVN")"
+DLV_PROV_HOSTED_SHA="$(sha256_of "$WORK/prov-${PPLAIN}/terraform-provider-${PPLAIN}_${VER}_linux_amd64.zip")"
+DLV_PROV_MIRROR_SHA="$(sha256_of "$WORK/up/prov/${PROVN}/terraform-provider-${PROVN}_${VER}_linux_amd64.zip")"
+DLV_MOD_MIRROR_SHA="$(sha256_of "$WORK/up/module.tgz")"
+dl_known() {
+  [ -n "$ORIG_SHA" ] && [ -n "$DLV_MOD_MIRROR_SHA" ] && [ -n "$DLV_PROV_HOSTED_SHA" ] && [ -n "$DLV_PROV_MIRROR_SHA" ] &&
+    [ "$DLV_MOD_HOSTED" != "https://${HA}:${HOSTREG_PORT}" ] && [ "$DLV_PROV_MIRROR" != "https://${HM}:${HOSTREG_PORT}" ] &&
+    [ "$DLV_PROV_HOSTED" != "https://${HA}:${HOSTREG_PORT}" ] && [ "$DLV_MOD_MIRROR" != "https://${HM}:${HOSTREG_PORT}" ]
+}
+mx_check "delivery: the archive URLs and reference hashes are known" dl_known
+
+dl_module() { # CLIENT SOURCE: terraform or tofu init installs the module
+  local d
+  d="$(fresh_dir "dl-m-$RANDOM$RANDOM")"
+  module_config "$d" "$2" "= ${VER}"
+  module_init "$1" "$d" "$MX_TOKEN"
+}
+dl_provider() { # CLIENT SOURCE: terraform or tofu init installs the provider
+  local d
+  d="$(fresh_dir "dl-p-$RANDOM$RANDOM")"
+  provider_config "$d" "$2" "$VER"
+  provider_init "$1" "$d" "$MX_TOKEN"
+}
+for c in tf tofu; do
+  mx_check "delivery proxy: ${c} installs a hosted module, storage untouched" mx_dlv_proxy "$REG_A" dl_module "$c" "${PA}/${NSA}/${PLAIN}/${SYS}"
+  mx_check "delivery proxy: ${c} installs a hosted provider, storage untouched" mx_dlv_proxy "$REG_A" dl_provider "$c" "${PA}/${NSA}/${PPLAIN}"
+  mx_check "delivery proxy: ${c} installs a module through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_module "$c" "${PM}/${NSU}/${MODN}/${SYS}"
+  mx_check "delivery proxy: ${c} installs a provider through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_provider "$c" "${PM}/${NSU}/${PROVN}"
+done
+dl_307s() {
+  mx_delivery "$REG_A" redirect && mx_delivery "$REG_M" redirect &&
+    dl_expect_307 "$HA" "$DLV_MOD_HOSTED" && dl_expect_307 "$HA" "$DLV_PROV_HOSTED" &&
+    dl_expect_307 "$HM" "$DLV_MOD_MIRROR" && dl_expect_307 "$HM" "$DLV_PROV_MIRROR"
+}
+mx_check "delivery redirect: module and provider archives, hosted and mirrored, answer 307 to storage" dl_307s
+dl_streams() {
+  hstatus "$HA" 200 "${AUTH[@]}" "$(module_base "$PA" "$NSA" "$PLAIN")/versions" &&
+    hstatus "$HA" 200 "${AUTH[@]}" "${PBASE}/versions" &&
+    hstatus "$HA" 200 "https://${HA}:${HOSTREG_PORT}$(hc "$HA" "${AUTH[@]}" "${PBASE}/${VER}/download/linux/amd64" | jq -r .shasums_url)" &&
+    hstatus "$HA" 200 "https://${HA}:${HOSTREG_PORT}$(hc "$HA" "${AUTH[@]}" "${PBASE}/${VER}/download/linux/amd64" | jq -r .shasums_signature_url)"
+}
+mx_check "delivery redirect: version lists, SHA256SUMS and its signature stream (200)" dl_streams
+mx_check "delivery redirect: the hosted module archive's bytes through the redirect are what was uploaded" dl_bytes "$HA" "$DLV_MOD_HOSTED" "$ORIG_SHA"
+mx_check "delivery redirect: the hosted provider zip's bytes through the redirect are what was uploaded" dl_bytes "$HA" "$DLV_PROV_HOSTED" "$DLV_PROV_HOSTED_SHA"
+mx_check "delivery redirect: the mirror's module archive bytes through the redirect are the upstream's" dl_bytes "$HM" "$DLV_MOD_MIRROR" "$DLV_MOD_MIRROR_SHA"
+mx_check "delivery redirect: the mirror's provider zip bytes through the redirect are the upstream's" dl_bytes "$HM" "$DLV_PROV_MIRROR" "$DLV_PROV_MIRROR_SHA"
+for c in tf tofu; do
+  mx_check "delivery redirect: ${c} installs a hosted module from storage (checksum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_module "$c" "${PA}/${NSA}/${PLAIN}/${SYS}"
+  mx_check "delivery redirect: ${c} installs a hosted provider from storage (signature and zip hash verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_provider "$c" "${PA}/${NSA}/${PPLAIN}"
+  mx_check "delivery redirect: ${c} installs a module through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_module "$c" "${PM}/${NSU}/${MODN}/${SYS}"
+  mx_check "delivery redirect: ${c} installs a provider through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_provider "$c" "${PM}/${NSU}/${PROVN}"
+done
 
 mx_finish

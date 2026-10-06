@@ -34,6 +34,11 @@
 #     not feed the deny list); a mirror takes no pushes
 #   conformance: the OCI Distribution v1.1 suite (pull, push, content discovery,
 #     content management) against a hosted registry
+#   delivery mode: crane, skopeo, oras, podman, ctr (containerd) and both
+#     Docker stores pull a hosted image and a mirrored one without touching
+#     storage in proxy mode; in redirect mode a blob GET answers 307 to a
+#     presigned URL (manifests and tags stream), the clients follow it with no
+#     Authorization and the blob hashes to its digest
 # The Docker daemons run in privileged containers (docker:dind) of their own;
 # every client runs in a container with the stack's wildcard certificate as its
 # trust root. The registries are removed on exit and the isolated stack
@@ -56,7 +61,7 @@ mx_init
 
 HOSTREG_PORT="${MX_PORT_HOSTREG:-18443}"
 HOSTREG_DOMAIN="kurra.test"
-CA="${MX_STATE}/registry-tls/cert.pem"
+CA="${MX_CA_BUNDLE}" # the registry listener's certificate and the storage proxy's
 if [ ! -f "$CA" ]; then
   echo "no registry certificate at ${CA}: run 'make test-clients-stack-up'" >&2
   exit 2
@@ -175,12 +180,13 @@ for h in "$HA" "$HB" "$HC" "$H1" "$H2" "$MIRROR_HOST"; do
   HOST_ARGS+=(--add-host "${h}:host-gateway")
 done
 # start_holder NAME: a container in whose network namespace every registry
-# hostname points at the host and localhost:9000 is forwarded to the bucket (the
-# mirrors redirect blob reads to presigned bucket URLs). Clients join it.
+# hostname points at the host and localhost:443 (storage.local.kurra.dev) is
+# forwarded to the storage proxy, where a registry in redirect delivery mode
+# sends blob reads. Clients join it.
 start_holder() {
   docker run -d --name "$1" --label "kurra-matrix=${MX_RUN}" "${HOST_ARGS[@]}" \
     --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
-      socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
+      socat TCP-LISTEN:443,fork,reuseaddr TCP:host.docker.internal:'"${MX_PORT_STORAGE}"' &
       wait' >/dev/null || fail_setup "could not start the network holder ${1}"
 }
 OCI_NS="kurra-matrix-ocins-${MX_RUN}"
@@ -487,7 +493,7 @@ start_daemon() { # MODE (classic|containerd)
   start_holder "$ns"
   if [ "$mode" = containerd ]; then snapshotter=true; fi
   docker run -d --privileged --name "$name" --label "kurra-matrix=${MX_RUN}" --network "container:${ns}" \
-    -e DOCKER_TLS_CERTDIR= -v "${CA}:/ca.pem:ro" "$DIND_IMG" --feature "containerd-snapshotter=${snapshotter}" >/dev/null || return 1
+    -e DOCKER_TLS_CERTDIR= -e SSL_CERT_FILE=/ca.pem -v "${CA}:/ca.pem:ro" "$DIND_IMG" --feature "containerd-snapshotter=${snapshotter}" >/dev/null || return 1
   # The removal carries -v so the daemon's anonymous volume goes too.
   mx_on_exit "docker rm -f -v '${name}'"
   local i
@@ -496,9 +502,10 @@ start_daemon() { # MODE (classic|containerd)
     sleep 1
   done
   docker exec "$name" docker info >/dev/null 2>&1 || return 1
-  for h in "$PA" "$PB" "$PC"; do
+  for h in "$PA" "$PB" "$PC" "$PM"; do
     docker exec "$name" sh -c "mkdir -p /etc/docker/certs.d/${h} && cp /ca.pem /etc/docker/certs.d/${h}/ca.crt"
   done
+  dk "$mode" login "$PM" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 || true
   dk "$mode" login "$PA" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 &&
     dk "$mode" login "$PC" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1
 }
@@ -699,5 +706,129 @@ conformance() {
 for cat in PULL PUSH CONTENT_DISCOVERY CONTENT_MANAGEMENT; do
   mx_check "the OCI Distribution conformance suite passes: ${cat}" conformance "$cat"
 done
+
+# ================================================================ delivery mode
+# Hosted registry A (an image the Docker daemon pushed under ${TP}/dl) and the
+# seeded matrix-registry mirror (hello-world, a real multi-platform image).
+# Every pull starts from nothing local: a tarball or directory of its own, or
+# a daemon whose copy of the image and its content was removed.
+REG_MR="$(mx_registry_id mirror docker matrix-registry)"
+mx_dlv_restore "$REG_A" "$REG_MR"
+ORAS_IMG="ghcr.io/oras-project/oras:v1.3.0"
+PODMAN_IMG="quay.io/podman/stable:latest"
+mx_pull "$ORAS_IMG"
+HOSTED_REF="${PA}/${TP}/dl:v1"
+MIRROR_REF="${PM}/library/hello-world:latest"
+DLV_DAEMON=classic
+dl_publish() { # an image no daemon holds a copy of, pushed to the hosted registry
+  local d
+  d="$(daemon_name "$DLV_DAEMON")"
+  printf 'delivery %s\n' "$RUNID" | docker exec -i "$d" sh -c 'cat >/tmp/dl.txt && tar -C /tmp -c dl.txt | docker import - kurra-matrix/dl:v1' >/dev/null || return 1
+  dk "$DLV_DAEMON" tag kurra-matrix/dl:v1 "$HOSTED_REF" && dk "$DLV_DAEMON" push "$HOSTED_REF" >/dev/null
+}
+mx_check "delivery: an image pushed to the hosted registry for the pulls below" dl_publish
+dl_layer() { crane_run a manifest "$1" | jq -r '.layers[0].digest'; }
+dl_mirror_layer() { crane_run a manifest --platform linux/amd64 "$MIRROR_REF" | jq -r '.layers[0].digest'; }
+DLV_HOSTED_LAYER="$(dl_layer "$HOSTED_REF" 2>/dev/null || true)"
+DLV_MIRROR_LAYER="$(dl_mirror_layer 2>/dev/null || true)"
+dl_known() { [ -n "$DLV_HOSTED_LAYER" ] && [ -n "$DLV_MIRROR_LAYER" ]; }
+mx_check "delivery: the layer digests of both images are known" dl_known
+
+dl_flush() { # MODE: the daemon forgets the image and its content
+  local m="$1" d
+  d="$(daemon_name "$m")"
+  dk "$m" rmi -f "$HOSTED_REF" "$MIRROR_REF" kurra-matrix/dl:v1 >/dev/null 2>&1 || true
+  dk "$m" builder prune -af >/dev/null 2>&1 || true
+  docker exec "$d" sh -c 'ctr -a /var/run/docker/containerd/containerd.sock -n moby content ls -q 2>/dev/null | xargs -r ctr -a /var/run/docker/containerd/containerd.sock -n moby content rm >/dev/null 2>&1' || true
+}
+dl_docker() { # MODE REF
+  dl_flush "$1"
+  dk "$1" pull "$2" >/dev/null || return 1
+  dk "$1" image inspect "$2" >/dev/null
+}
+dl_ctr() { # REF: containerd's own client, in the classic daemon's container
+  local d ns
+  d="$(daemon_name classic)"
+  # containerd shares content between namespaces, so a blob any earlier pull
+  # left in any namespace would not be downloaded again: empty them all.
+  dl_flush classic
+  docker exec "$d" sh -c 'a=/var/run/docker/containerd/containerd.sock
+    for n in $(ctr -a $a namespaces ls -q); do
+      ctr -a $a -n $n images ls -q | xargs -r ctr -a $a -n $n images rm >/dev/null 2>&1
+      ctr -a $a -n $n content ls -q | xargs -r ctr -a $a -n $n content rm >/dev/null 2>&1
+    done' || true
+  ns="dl$RANDOM$RANDOM"
+  docker exec -e SSL_CERT_FILE=/ca.pem "$d" ctr -a /var/run/docker/containerd/containerd.sock -n "$ns" \
+    images pull --user "matrix:${MX_TOKEN}" --platform linux/amd64 "$1" >/dev/null
+}
+dl_crane() { crane_run a pull "$1" "/work/dl-crane-$RANDOM$RANDOM.tar" >/dev/null; }
+dl_skopeo() { skopeo_run a copy "docker://$1" "dir:/work/dl-skopeo-$RANDOM$RANDOM" >/dev/null; }
+dl_oras() { run_in "$ORAS_IMG" "" "$(cfg a)" copy "$1" --to-oci-layout "/work/dl-oras-$RANDOM$RANDOM:t" ${2:+--platform "$2"} >/dev/null; }
+dl_podman() { # REF
+  docker run --rm --privileged --label "kurra-matrix=${MX_RUN}" --network "container:${OCI_NS}" -v "${CA}:/ca.pem:ro" \
+    -e SSL_CERT_FILE=/ca.pem "$PODMAN_IMG" podman --storage-driver=vfs pull --creds "matrix:${MX_TOKEN}" "$1" >/dev/null
+}
+mx_pull "$PODMAN_IMG" 2>/dev/null || true
+DLV_PODMAN=1
+docker image inspect "$PODMAN_IMG" >/dev/null 2>&1 || DLV_PODMAN=0
+DLV_DOCKERS=()
+for m in classic containerd; do
+  dk "$m" info >/dev/null 2>&1 && DLV_DOCKERS+=("$m") || mx_skip "delivery: docker (${m} image store)" "the daemon did not start"
+done
+
+# dl_clients REGISTRY-ID-VAR-NAME MODE-CHECKER: run every client, with the
+# given wrapper, against both images. Each client is "label|function|args".
+dl_run_all() { # WRAPPER REG REF PLATFORM
+  local wrapper="$1" reg="$2" ref="$3" platform="$4" what="hosted" m
+  [ "$reg" = "$REG_MR" ] && what="mirrored"
+  local mode="${wrapper#mx_dlv_}"
+  mx_check "delivery ${mode}: crane pulls a ${what} image" "$wrapper" "$reg" dl_crane "$ref"
+  mx_check "delivery ${mode}: skopeo copies a ${what} image" "$wrapper" "$reg" dl_skopeo "$ref"
+  mx_check "delivery ${mode}: oras copies a ${what} image" "$wrapper" "$reg" dl_oras "$ref" "$platform"
+  mx_check "delivery ${mode}: ctr (containerd) pulls a ${what} image" "$wrapper" "$reg" dl_ctr "$ref"
+  if [ "$DLV_PODMAN" = 1 ]; then
+    mx_check "delivery ${mode}: podman pulls a ${what} image" "$wrapper" "$reg" dl_podman "$ref"
+  else
+    mx_skip "delivery ${mode}: podman pulls a ${what} image" "${PODMAN_IMG} could not be pulled"
+  fi
+  for m in "${DLV_DOCKERS[@]}"; do
+    mx_check "delivery ${mode}: docker (${m} image store) pulls a ${what} image" "$wrapper" "$reg" dl_docker "$m" "$ref"
+  done
+}
+dl_run_all mx_dlv_proxy "$REG_A" "$HOSTED_REF" ""
+dl_run_all mx_dlv_proxy "$REG_MR" "$MIRROR_REF" linux/amd64
+
+dl_blob_url() { printf 'https://%s/v2/%s/blobs/%s' "$1" "$2" "$3"; } # HOSTPORT REPO DIGEST
+dl_hget() { # HOST ARGS...: through the listener, following to the storage proxy
+  local host="$1"
+  shift
+  hc "$host" -L --connect-to "${MX_STORAGE_HOST}:443:127.0.0.1:${MX_PORT_STORAGE}" "$@"
+}
+dl_307() { # REG HOST URL
+  local got
+  mx_delivery "$1" redirect || return 1
+  got="$(hc "$2" -o /dev/null -w '%{http_code} %{redirect_url}' "${AUTHH[@]}" "$3")"
+  case "$got" in
+    "307 https://${MX_STORAGE_HOST}/"*) ;;
+    *) echo "expected a 307 to https://${MX_STORAGE_HOST}/..., got: ${got%%\?*}"; return 1 ;;
+  esac
+}
+dl_bytes() { # HOST URL DIGEST
+  local got
+  got="$(dl_hget "$1" "${AUTHH[@]}" "$2" | sha256_stdin)"
+  [ "$got" = "$3" ] || { echo "bytes of $2 hash to ${got}, expected $3"; return 1; }
+}
+dl_streams() {
+  hstatus "$HA" 200 "${AUTHH[@]}" -H "Accept: ${ACCEPT}" "https://${PA}/v2/${TP}/dl/manifests/v1" &&
+    hstatus "$HA" 200 "${AUTHH[@]}" "https://${PA}/v2/${TP}/dl/tags/list" &&
+    hstatus "$HA" 401 "$(dl_blob_url "$PA" "${TP}/dl" "$DLV_HOSTED_LAYER")"
+}
+mx_check "delivery redirect: the hosted blob answers 307 to storage" dl_307 "$REG_A" "$HA" "$(dl_blob_url "$PA" "${TP}/dl" "$DLV_HOSTED_LAYER")"
+mx_check "delivery redirect: the mirror's blob answers 307 to storage" dl_307 "$REG_MR" "$MIRROR_HOST" "$(dl_blob_url "$PM" library/hello-world "$DLV_MIRROR_LAYER")"
+mx_check "delivery redirect: the manifest and the tag list stream (200) and an unauthenticated blob GET is 401" dl_streams
+mx_check "delivery redirect: the hosted blob's bytes through the redirect hash to its digest" dl_bytes "$HA" "$(dl_blob_url "$PA" "${TP}/dl" "$DLV_HOSTED_LAYER")" "$DLV_HOSTED_LAYER"
+mx_check "delivery redirect: the mirror's blob bytes through the redirect hash to its digest" dl_bytes "$MIRROR_HOST" "$(dl_blob_url "$PM" library/hello-world "$DLV_MIRROR_LAYER")" "$DLV_MIRROR_LAYER"
+dl_run_all mx_dlv_redirect "$REG_A" "$HOSTED_REF" ""
+dl_run_all mx_dlv_redirect "$REG_MR" "$MIRROR_REF" linux/amd64
 
 mx_finish

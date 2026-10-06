@@ -210,6 +210,64 @@ func TestBucketHandlers_RecordAudit(t *testing.T) {
 	})
 }
 
+type recordingBucketCache struct{ invalidated []string }
+
+func (r *recordingBucketCache) Invalidate(tenantID string) {
+	r.invalidated = append(r.invalidated, tenantID)
+}
+
+// Setting or deleting a bucket drops the request path's cached config for
+// that tenant, so the next download uses the new config.
+func TestBucketHandlers_InvalidateTheRequestPathCache(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin}
+	t.Run("set", func(t *testing.T) {
+		cache := &recordingBucketCache{}
+		deps := Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{}}, BucketCache: cache}
+		body, _ := json.Marshal(putBucketRequest{
+			Bucket: "acme-cache", Region: "us-east-1", AuthMode: bucket.AuthModeStatic,
+			AccessKeyID: "AKIA...", SecretAccessKey: "super-secret",
+		})
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/bucket", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, principal)
+
+		putBucketHandler(deps)(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(cache.invalidated) != 1 || cache.invalidated[0] != "t1" {
+			t.Fatalf("invalidated = %v, want [t1]", cache.invalidated)
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		cache := &recordingBucketCache{}
+		deps := Deps{
+			Buckets:       &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "b", Region: "us-east-1"}}},
+			TenantContent: fakeContentChecker{},
+			BucketCache:   cache,
+		}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/bucket", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, principal)
+
+		deleteBucketHandler(deps)(c)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(cache.invalidated) != 1 || cache.invalidated[0] != "t1" {
+			t.Fatalf("invalidated = %v, want [t1]", cache.invalidated)
+		}
+	})
+}
+
 // A publisher's role must not configure or remove the tenant bucket; an
 // admin may.
 func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {

@@ -23,6 +23,11 @@
 #     the 403 for a name a hosted registry ever published (index, file,
 #     .metadata, also for a copy cached before)
 #   limits: an oversize upload is 413
+#   delivery mode: pip, uv and Poetry install a hosted wheel and a mirrored
+#     file without touching storage in proxy mode; in redirect mode the files
+#     route answers 307 to a presigned URL (the index and .metadata still
+#     stream), the clients follow it with no Authorization and install the
+#     same bytes
 # Hosted versions cannot be deleted, so each run leaves uniquely named
 # projects on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -79,7 +84,7 @@ py() {
     -e POETRY_CERTIFICATES_KURRA_CERT=/kurra-cert.pem -e POETRY_HTTP_BASIC_KURRA_USERNAME=x
     -e "POETRY_HTTP_BASIC_KURRA_PASSWORD=${MX_TOKEN}"
     -e UV_INDEX_KURRA_USERNAME=x -e "UV_INDEX_KURRA_PASSWORD=${MX_TOKEN}"
-    -e UV_INSECURE_HOST=localhost:8080
+    -e "UV_INSECURE_HOST=localhost:8080 ${MX_STORAGE_HOST}"
     -e "TWINE_USERNAME=__token__" -e "TWINE_PASSWORD=${MX_TOKEN}")
   mx_client py "$PY_IMG" sh -c "mkdir -p /tmp/home && $1"
 }
@@ -128,7 +133,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
 # The seeded pypi mirror points at pypi.org, which the public-name guardrail
 # would probe on every first upload: point it at the fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="pypi" and .slug=="pypi") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="pypi" and .slug=="pypi") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded pypi mirror"
 REPOINT_BODY="{\"upstream_url\":\"${UPSTREAM_URL}\"}"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "$REPOINT_BODY" "${T}/registries/${SEED_ID}")" = 200 ] \
@@ -147,7 +152,7 @@ CRED="$(mx_api -X POST -d "{\"name\":\"mx-py-cred-${RUNID}\",\"scheme\":\"basic\
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"pypi\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"pypi\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"pypi\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"pypi\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}")"
 create_registry "{\"ecosystem\":\"pypi\",\"kind\":\"mirror\",\"slug\":\"${SC}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" >/dev/null
 
 reserve() { # REGISTRY PATTERN -> HTTP status
@@ -512,5 +517,71 @@ mx_check_fails "pip finds no version of that name on the mirror" 'No matching di
 build_proj p-big "$BIG" 1.0 1 blob
 mx_check_fails "twine upload of a ~2 MiB wheel is rejected with 413 (the stack sets 1 MiB)" '413' upload p-big "$URL_A" "" 'dist/*.whl'
 mx_check "the rejected oversize project was not stored (404)" http 404 "${URL_A}/simple/${BIG}/"
+
+# ================================================================ delivery mode
+# Hosted registry A (LIB 1.0 wheel) and the mirror (UPJ, cached above).
+mx_dlv_restore "$REG_A" "$REG_M"
+MIRROR_FILE_URL="$(index "$URL_M" "$UPJ" | jq -r '.files[0].url')"
+UPSTREAM_FILE_URL="http://localhost:${FILES_PORT}/packages/${MIRROR_FILE_URL#*/packages/}"
+UPSTREAM_FILE_SHA="$(curl -sf "$UPSTREAM_FILE_URL" | mx_sha256)"
+dl_known() { [ -n "$MIRROR_FILE_URL" ] && [ -n "$UPSTREAM_FILE_SHA" ]; }
+mx_check "delivery: the mirrored file URL and the upstream's hash are known" dl_known
+
+# dl_pip PIP SLUG SPEC MODULE EXPECTED: an install into a fresh target.
+dl_pip() {
+  local t="dl-$RANDOM$RANDOM"
+  pip_target "$1" "$t" "$2" "$3" || return 1
+  if [ "$4" = upstream ]; then has_upstream_module "$t" "$5"; else has_module "$t" "$4" "$5"; fi
+}
+dl_uv() { # SLUG SPEC MODULE EXPECTED-OUTPUT-REGEX
+  uv_install "$1" "$2" "$3" "$4"
+}
+dl_uv_mirror() {
+  py "uv pip install --python ${UVENV}/bin/python --reinstall --no-deps --index-url $(idx "$SM") ${UPJ}" \
+    && [ "$(py "${UVENV}/bin/python -c 'import $(mod "$UPJ"); print($(mod "$UPJ").VALUE)'")" = upstream ]
+}
+if [ "$HAVE_POETRY" = 1 ]; then
+  mkdir -p "$WORK/popr-m"
+  printf '[tool.poetry]\nname = "pomirror"\nversion = "0.1.0"\ndescription = ""\nauthors = ["m <m@example.com>"]\npackage-mode = false\n\n[tool.poetry.dependencies]\npython = ">=3.9,<4"\n%s = "1.0"\n\n[[tool.poetry.source]]\nname = "kurra"\nurl = "https://localhost:8080/pypi/%s/simple/"\npriority = "primary"\n' \
+    "$UPJ" "$SM" >"$WORK/popr-m/pyproject.toml"
+fi
+dl_poetry() { # DIR MODULE EXPECTED
+  py "cd $1 && rm -rf .venv poetry.lock && poetry install --no-root" || return 1
+  [ "$(py "cd $1 && .venv/bin/python -c 'import $2; print($2.VALUE)'")" = "$3" ]
+}
+
+mx_check "delivery proxy: pip installs a hosted wheel, storage untouched" mx_dlv_proxy "$REG_A" dl_pip pip "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery proxy: pip 22.1 installs a hosted wheel, storage untouched" mx_dlv_proxy "$REG_A" dl_pip "$PIP221" "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery proxy: uv installs a hosted wheel, storage untouched" mx_dlv_proxy "$REG_A" dl_uv "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery proxy: pip installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_pip pip "$SM" "$UPJ" upstream "$UPJ"
+mx_check "delivery proxy: uv installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_uv_mirror
+if [ "$HAVE_POETRY" = 1 ]; then
+  mx_check "delivery proxy: poetry installs a hosted wheel, storage untouched" mx_dlv_proxy "$REG_A" dl_poetry popr "$LIBMOD" 1
+  mx_check "delivery proxy: poetry installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_poetry popr-m "$(mod "$UPJ")" upstream
+else
+  mx_skip "delivery: poetry, proxy and redirect" "poetry not installed"
+fi
+
+mx_check "delivery redirect: the hosted wheel answers 307 to storage" mx_dlv_307 "$REG_A" -u "x:${MX_TOKEN}" "$FILE_URL"
+mx_check "delivery redirect: the mirror's file answers 307 to storage" mx_dlv_307 "$REG_M" -u "x:${MX_TOKEN}" "$MIRROR_FILE_URL"
+dl_streams() {
+  mx_expect_streamed -u "x:${MX_TOKEN}" -H 'Accept: application/vnd.pypi.simple.v1+json' "${URL_A}/simple/${LIB}/" \
+    && mx_expect_streamed -u "x:${MX_TOKEN}" "$meta_url" \
+    && mx_status 401 "$FILE_URL"
+}
+mx_check "delivery redirect: the index and .metadata stream (200) and an unauthenticated file GET is 401" dl_streams
+mx_check "delivery redirect: the hosted wheel's bytes through the redirect are what was uploaded" \
+  mx_dlv_bytes "$WHEEL_SHA" -u "x:${MX_TOKEN}" "$FILE_URL"
+mx_check "delivery redirect: the mirror's file bytes through the redirect are the upstream's" \
+  mx_dlv_bytes "$UPSTREAM_FILE_SHA" -u "x:${MX_TOKEN}" "$MIRROR_FILE_URL"
+mx_check "delivery redirect: pip installs a hosted wheel from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_pip pip "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery redirect: pip 22.1 installs a hosted wheel from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_pip "$PIP221" "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery redirect: uv installs a hosted wheel from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_uv "$SA" "${LIB}==1.0" "$LIBMOD" '1 1.0'
+mx_check "delivery redirect: pip installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_pip pip "$SM" "$UPJ" upstream "$UPJ"
+mx_check "delivery redirect: uv installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_uv_mirror
+if [ "$HAVE_POETRY" = 1 ]; then
+  mx_check "delivery redirect: poetry installs a hosted wheel from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_poetry popr "$LIBMOD" 1
+  mx_check "delivery redirect: poetry installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_poetry popr-m "$(mod "$UPJ")" upstream
+fi
 
 mx_finish
