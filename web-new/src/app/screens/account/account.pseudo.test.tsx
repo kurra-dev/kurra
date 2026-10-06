@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,6 +24,7 @@ const me: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: "owner",
   login: "ada",
   name: "Ada Lovelace",
   token_lifetime: { default_days: 30, max_days: 90 },
@@ -193,13 +194,13 @@ function AccountHarness({ initial }: { initial: AccountSearch }) {
   );
 }
 
-function renderAccount(initial: AccountSearch = {}) {
+function renderAccount(initial: AccountSearch = {}, current: Me = me) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
-      <AuthProvider me={me}>
+      <AuthProvider me={current}>
         <AccountHarness initial={initial} />
       </AuthProvider>
     </QueryClientProvider>,
@@ -225,6 +226,23 @@ describe("Account under the pseudo-locale", () => {
     await screen.findByText(/^Chrome .* macOS$/, {}, slow);
     await screen.findByText("resource-0", {}, slow);
     expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("translates both roles in the profile, with an organization role and without one", async () => {
+    stubApi();
+    for (const current of [me, { ...me, org_role: null }]) {
+      const { container, unmount } = renderAccount({}, current);
+      // The pseudo catalog loads asynchronously; the tree renders once it has.
+      const profile = await waitFor(() => {
+        const el = container.querySelector("[data-slot=account-profile]");
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      // Seven facts: name, username, user ID, organization, organization role, current tenant, tenant role.
+      expect(profile.querySelectorAll("dt")).toHaveLength(7);
+      expect(untranslatedText(profile, { allow })).toEqual([]);
+      unmount();
+    }
   });
 
   it("has no untranslated text on the create token page", async () => {

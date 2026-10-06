@@ -17,7 +17,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
 - **Publish and install routes**: path-addressed ecosystems are served at `<base>/<ecosystem>/<slug>/` on kurra's host; Docker, Terraform and OCI Helm
   (`settings.oci`) on their own host `https://<slug>.<registry base domain>` (the deployment needs `KURRA_REGISTRY_BASE_DOMAIN`, else `422` on `ecosystem`).
   Native client publish: npm, PyPI (`/legacy/`), Maven (PUT), NuGet (`/v3/push`), Cargo, RubyGems, Docker/OCI push, OCI Helm push, classic Helm (`POST
-  /helm/<slug>/api/charts`). Admin API upload (`POST /api/v1/tenants/{t}/registries/{id}/<kind>`, multipart): `go-modules`, `composer-packages`,
+/helm/<slug>/api/charts`). Admin API upload (`POST /api/v1/tenants/{t}/registries/{id}/<kind>`, multipart): `go-modules`, `composer-packages`,
   `terraform-modules`, `terraform-providers`, `apt-packages`, `rpm-packages`, `apk-packages`, `helm-charts`. Auth is a kurra token (Bearer, or Basic with the token as the password;
   Cargo and RubyGems send it raw) holding the ecosystem's publish permission, `<ecosystem>:publish` in every ecosystem (`npm:publish`, `pypi:publish`,
   `maven:publish`, `nuget:publish`, `cargo:publish`, `rubygems:publish`, `oci:publish`, `helm:publish`, and for the admin uploads `go:publish`, `composer:publish`,
@@ -105,8 +105,8 @@ marked), shared `Timestamp` for every time.
 
 - **Plan-locked is a state, not a hidden page.** The nav item is marked locked (entitlement `hosted_registry`), but the page opens: the API keeps reading, removing, restoring, purging and releasing
   names available when a plan lapses, so hiding the page would strand a downgraded organization's content. The entitlement is read from `GET /organizations/{o}/entitlements` (`hosted_registry`,
-  added to `Entitlements`); while it loads, and for a caller without an organization role (no `entitlements:read`, so it is
-  never requested), nothing is locked and the server decides.
+  added to `Entitlements`), or, for a caller without an organization role, from the tenant's view `GET /tenants/{t}/entitlements`
+  (`tenants:read`); while it loads, and when neither is readable, nothing is locked and the server decides.
 - **The bucket link needs an organization role.** The bucket is configured on the tenant's page under Organization
   (`org_tenants:read`), so without that key the no-bucket warning has no link and says an organization owner can set it.
 - **Strict mode is edited, not chosen at creation** because the API has no field for it on create (it defaults on). The create dialog says so, and the drawer says what an empty reservation list means.

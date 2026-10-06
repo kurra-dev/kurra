@@ -16,8 +16,8 @@ export interface OrgActivityEvent {
   organization_id?: string;
   created_at: string;
   /**
-   * Structured context the audit log records (`ci_actor` on a workload identity exchange, `service_principal_id`).
-   * The feed doesn't return it yet; read it when present.
+   * Structured context (`ci_actor` and `service_principal_id` on a workload identity exchange, for example). Keys vary by
+   * action; absent when the event has none. Never the request origin (`ip`, `user_agent`).
    */
   metadata?: Record<string, unknown>;
 }

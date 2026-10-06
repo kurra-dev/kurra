@@ -401,6 +401,41 @@ describe("Account: identity and sections", () => {
     }
   });
 
+  it("names your organization role beside the organization, and your tenant role beside the tenant", async () => {
+    stubApi();
+    renderAccount({ ...me, org_role: "auditor" });
+    const profile = screen.getByRole("region", { name: t.profileLabel });
+    const value = (term: string) =>
+      within(profile).getByText(term, { selector: "dt" }).nextElementSibling;
+    expect(value("Organization role")).toHaveTextContent("Auditor");
+    expect(value("Tenant role")).toHaveTextContent("publisher");
+    const terms = within(profile)
+      .getAllByRole("term")
+      .map((el) => el.textContent);
+    expect(terms.indexOf("Organization role")).toBe(
+      terms.indexOf("Organization") + 1,
+    );
+    expect(terms.indexOf("Tenant role")).toBe(
+      terms.indexOf("Current tenant") + 1,
+    );
+  });
+
+  it("says None without an organization role, and leaves the row out when the server doesn't send it", async () => {
+    stubApi();
+    const { unmount } = renderAccount({ ...me, org_role: null });
+    let profile = screen.getByRole("region", { name: t.profileLabel });
+    expect(
+      within(profile).getByText("Organization role", { selector: "dt" })
+        .nextElementSibling,
+    ).toHaveTextContent(/^None$/);
+    unmount();
+    renderAccount();
+    profile = screen.getByRole("region", { name: t.profileLabel });
+    expect(
+      within(profile).queryByText("Organization role", { selector: "dt" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("has no axe violations once everything has loaded", async () => {
     stubApi({
       tokens: [token("1")],

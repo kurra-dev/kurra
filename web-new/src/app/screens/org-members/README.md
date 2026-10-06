@@ -52,8 +52,11 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
 
 The same rule applies across the app: every organization route is called only when `/me` lists its key.
 
-- Shell: `useEntitlements` returns `null` without `entitlements:read` (nothing requested); `null` is an unknown plan, never a
-  locked one (`planAllows`, `planLacks` in `lib/queries/shell.ts`), so tenant pages load and the server decides. The tenants count
+- Shell: `useEntitlements` reads the organization's plan with `entitlements:read` (with seats and `max_tenants`), else the
+  tenant's view `GET /tenants/{t}/entitlements` with `tenants:read` (flags and `max_upstreams`, no seats), so plan-locked states
+  show for a tenant admin without an organization role. It returns `null` with neither key (nothing requested) or when the
+  tenant view answers `403` or `404`; `null` is an unknown plan, never a locked one (`planAllows`, `planLacks` in
+  `lib/queries/shell.ts`), so tenant pages load and the server decides. The tenants count
   and the scope switcher's Tenants link need `org_tenants:read`; `tenants/mine` needs nothing.
 - Menu: every Organization item has a key (Settings `org_memberships:write`, Organization members `org_memberships:read`, Tenants
   `org_tenants:read`, Activity `org_audit:read`, Usage and plan `entitlements:read`), so a tenant admin with no organization role
@@ -61,7 +64,9 @@ The same rule applies across the app: every organization route is called only wh
 - Pages: Activity and this page show the no-access state; Policies at organization level falls back to the tenant with an info
   alert; the hosted and cold-start bucket warnings link to the tenant's page only with `org_tenants:read`.
 
-`/me` doesn't return the caller's organization role (only the resolved keys), so the app shows it nowhere else.
+`/me` returns the caller's organization role as `org_role` (`owner`, `auditor`, `viewer` or null). Gates still use the resolved
+keys; the role is display only: the Account page's profile names it ("None" when null), in the same words as this page. This
+page's own row already shows it from the memberships, marked "You", so it doesn't read `org_role`.
 
 ## Tests
 

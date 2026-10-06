@@ -101,6 +101,8 @@ interface World {
   batch?: boolean;
   /** The batch route answers with this error (all or nothing: nothing is applied). */
   failBatch?: number;
+  /** The tenant's view of the plan answers with this status (404: an older server without the route). */
+  tenantPlanStatus?: number;
 }
 
 function stubApi(world: World = {}) {
@@ -109,6 +111,14 @@ function stubApi(world: World = {}) {
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
     const method = init?.method ?? "GET";
+    if (
+      url.pathname === "/api/v1/tenants/t1/entitlements" &&
+      world.tenantPlanStatus
+    )
+      return json(
+        { error: { code: "not_found", message: "not found" } },
+        world.tenantPlanStatus,
+      );
     if (url.pathname.endsWith("/entitlements"))
       return json({ artifact_governance: world.licensed ?? true });
     if (url.pathname.endsWith("/artifacts/governance/batch")) {
@@ -157,9 +167,9 @@ function stubApi(world: World = {}) {
         return json(
           world.batch
             ? {
-              data: list,
-              meta: { total: list.length, has_more: false, batch: true },
-            }
+                data: list,
+                meta: { total: list.length, has_more: false, batch: true },
+              }
             : { data: list },
         );
       }
@@ -791,6 +801,25 @@ describe("states", () => {
     expect(
       fn.mock.calls.some(([u]) => String(u).endsWith("/entitlements")),
     ).toBe(false);
+  });
+
+  it("a tenant admin without an organization role reads the tenant's view of the plan and sees the locked state", async () => {
+    const fn = stubApi({ licensed: false });
+    renderPage({}, { ...me, permissions: ["governance:read", "tenants:read"] });
+    expect(await screen.findByText(t.lockedTitle)).toBeInTheDocument();
+    const urls = fn.mock.calls.map(
+      ([u]) => new URL(String(u), "http://x").pathname,
+    );
+    expect(urls).toContain("/api/v1/tenants/t1/entitlements");
+    expect(urls).not.toContain("/api/v1/organizations/o1/entitlements");
+    expect(calls(fn, "GET")).toHaveLength(0);
+  });
+
+  it("a tenant view the server doesn't have (404) leaves the plan unknown: the queue loads", async () => {
+    stubApi({ licensed: false, tenantPlanStatus: 404 });
+    renderPage({}, { ...me, permissions: ["governance:read", "tenants:read"] });
+    expect(await screen.findByText("left-pad")).toBeInTheDocument();
+    expect(screen.queryByText(t.lockedTitle)).toBeNull();
   });
 
   it("treats a 404 list (no enterprise routes) as locked", async () => {

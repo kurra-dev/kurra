@@ -38,6 +38,7 @@ export const me = {
     max_upstreams: 10,
   },
   organization: { id: "o1", name: "Acme Corp" },
+  org_role: "owner" as "owner" | "auditor" | "viewer" | null,
   login: "ada",
   name: "Ada Lovelace",
 };
@@ -46,6 +47,7 @@ export const me = {
 export const viewerMe = {
   ...me,
   role: "viewer",
+  org_role: null,
   permissions: ["artifacts:read", "registries:read"],
 };
 
@@ -103,6 +105,15 @@ export const entitlementsCore = {
   custom_roles: false,
 };
 
+/** The tenant's view of an organization plan, as the server builds it: the flags and max_upstreams, no seats. */
+export function tenantView(plan: unknown): unknown {
+  const rest = { ...(plan as Record<string, unknown>) };
+  delete rest.max_tenants;
+  delete rest.max_members;
+  delete rest.member_count;
+  return rest;
+}
+
 const rows = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `id-${i}` }));
 
@@ -115,7 +126,10 @@ const override = (name: string, decision: "quarantine" | "block") => ({
 
 export interface ApiFixture {
   me?: unknown;
+  /** The organization's plan (GET /organizations/{o}/entitlements). */
   entitlements?: unknown;
+  /** The tenant's view (GET /tenants/{t}/entitlements); default: `entitlements` without seats and max_tenants. */
+  tenantEntitlements?: unknown;
   /** Cached packages the Search page lists (default: the Search page fixtures'\ small set). */
   packages?: Pkg[];
   /** Called for POST .../sessions; the tenant id is the argument. */
@@ -145,6 +159,12 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
       if (/\/organizations\/[^/]+\/entitlements$/.test(p)) {
         return json(fixture.entitlements ?? entitlementsAll);
+      }
+      if (/^\/api\/v1\/tenants\/[^/]+\/entitlements$/.test(p)) {
+        return json(
+          fixture.tenantEntitlements ??
+            tenantView(fixture.entitlements ?? entitlementsAll),
+        );
       }
       m = p.match(/^\/api\/v1\/tenants\/([^/]+)\/sessions$/);
       if (m && method === "POST") {
