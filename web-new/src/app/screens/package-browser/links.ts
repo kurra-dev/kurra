@@ -6,6 +6,6 @@ export const coldStartLinks = {
   // Mirrors is ported: this app's own page (still a full navigation from here).
   upstreams: "/dashboard-new/registry/mirrors",
   tokens: `${OLD_APP_BASE}/access/tokens`,
-  tenant: (tenantID: string) =>
-    `${OLD_APP_BASE}/organization/tenants/${tenantID}`,
+  // The tenant's object storage: this app's own page.
+  storage: "/dashboard-new/registry/storage",
 } as const;

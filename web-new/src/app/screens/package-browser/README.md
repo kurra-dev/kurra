@@ -48,8 +48,8 @@ button appears. Layout keys off the page's own container (`@cq-lg/x-package-brow
 
 Data: `GET /tenants/{id}/artifacts` (cursor, `limit`), plus for the cold start `/registries?kind=mirror`
 (the "add an upstream" step counts active mirrors, which every tenant starts with; needs `registries:read`, and the step is
-unavailable without `registries:admin`), `/tokens`, `/bucket` (404 = none; the warning links to the tenant's page under
-Organization only with `org_tenants:read`, an organization key, and otherwise says an organization owner can connect it). Queries live in `lib/queries/packages.ts` and
+unavailable without `registries:admin`), `/tokens`, `/bucket` (404 `bucket_not_configured` = none; the banner links to Registry > Object storage with `bucket:write`,
+and otherwise asks the reader to contact an admin). Queries live in `lib/queries/packages.ts` and
 `lib/queries/registries.ts`. The Add-upstream link goes to Registry > Mirrors in this app; the others still go to the existing
 app (`links.ts`) until the new app has those pages.
 

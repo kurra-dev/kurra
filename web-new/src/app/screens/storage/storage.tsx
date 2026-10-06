@@ -1,0 +1,220 @@
+import { useLayoutEffect, useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
+
+import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
+import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
+import type { NavigationBlocker } from "@/components/create-edit-form";
+import { resolveZone } from "@/components/datetime-picker";
+import { EmptyState } from "@/components/empty-state";
+import { InlineAlert } from "@/components/inline-alert";
+import { Spinner } from "@/components/loading-indicator";
+import {
+  PageHeader,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@/components/page-header";
+import {
+  Panel,
+  PanelActions,
+  PanelDescription,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/panel";
+import { StickyScope } from "@/components/sticky-regions";
+import { useToast } from "@/components/toast";
+
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useAuth } from "../../lib/auth";
+import {
+  storageStateOf,
+  useRemoveBucket,
+  useTenantBucket,
+} from "../../lib/queries/storage";
+import { useTimeZonePreference } from "../../lib/use-time-zone";
+import { StoragePolicies } from "./storage-policies";
+import { StorageForm } from "./storage-form";
+import { StorageTest } from "./storage-test";
+import { STORAGE_ROUTE_KEY, useStorageMessages } from "./storage.messages";
+
+export interface ObjectStorageProps {
+  /** The router's blocker for the form's unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker;
+}
+
+/**
+ * Registry > Object storage: the tenant's S3-compatible bucket. Reading needs bucket:read, changing and removing
+ * bucket:write, the connection test bucket:test. Nothing can be fetched or published until it is saved. See ./README.md.
+ */
+export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
+  const t = useStorageMessages();
+  const describe = useApiErrorCopy();
+  const { me } = useAuth();
+  const toast = useToast();
+  const has = (p: string) => me.permissions.includes(p);
+  const canRead = has("bucket:read");
+  const canWrite = has("bucket:write");
+  const canTest = has("bucket:test");
+  const tenantId = me.tenant.id;
+  const [zone] = useTimeZonePreference();
+  const iana = resolveZone(zone);
+  const bucket = useTenantBucket(tenantId, canRead);
+  const remove = useRemoveBucket(tenantId);
+  const state = storageStateOf(bucket);
+  const saved = bucket.data ?? null;
+  const name = saved?.bucket ?? "";
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<ReactNode>(null);
+
+  // Before the header's own effect checks the title (PGH-05).
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = t.documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, [t.documentTitle]);
+
+  let body: ReactNode;
+  if (!canRead) {
+    body = (
+      <EmptyState
+        variant="no-permission"
+        level={2}
+        title={t.noPermissionTitle}
+        description={t.noPermissionDescription}
+      />
+    );
+  } else if (bucket.isPending) {
+    body = (
+      <div className="flex min-h-40 items-center justify-center">
+        <Spinner label={t.loading} />
+      </div>
+    );
+  } else if (state === "unknown") {
+    body = (
+      <InlineAlert tone="error" insertion="dynamic">
+        <span>{t.loadError}</span> <span>{describe(bucket.error).reason}</span>{" "}
+        <Button onClick={() => void bucket.refetch()}>{t.retry}</Button>
+      </InlineAlert>
+    );
+  } else {
+    body = (
+      <StickyScope>
+        <div className="grid min-w-0 gap-6">
+          {saved ? (
+            <InlineAlert tone={saved.can_presign ? "info" : "warning"} insertion="static">
+              {saved.can_presign ? t.canPresign : t.cannotPresign}
+            </InlineAlert>
+          ) : (
+            <InlineAlert
+              tone="warning"
+              insertion="static"
+              title={t.noneTitle}
+            >
+              {canWrite ? t.noneBodyWrite : t.noneBodyReadOnly}
+            </InlineAlert>
+          )}
+
+          <StorageForm
+            bucket={saved}
+            tenantId={tenantId}
+            tenantName={me.tenant.name}
+            canWrite={canWrite}
+            navigationBlocker={navigationBlocker}
+            onSaved={() => undefined}
+          />
+
+          {saved?.auth_mode === "assume_role" ? (
+            <StoragePolicies bucket={saved} />
+          ) : null}
+
+          {saved ? (
+            <StorageTest tenantId={tenantId} canTest={canTest} zone={iana} />
+          ) : null}
+
+          {saved && canWrite ? (
+            <Panel aria-label={t.removeTitle} data-slot="storage-remove">
+              <PanelHeader>
+                <PanelTitle>{t.removeTitle}</PanelTitle>
+                <PanelDescription>
+                  {saved.has_content ? t.removeBlocked : t.removeDescription}
+                </PanelDescription>
+                <PanelActions>
+                  <Button
+                    variant="danger"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setRemoveError(null);
+                      setRemoving(true);
+                    }}
+                    {...(saved.has_content
+                      ? { unavailable: { reason: t.removeBlocked } }
+                      : {})}
+                  >
+                    {t.removeAction}
+                  </Button>
+                </PanelActions>
+              </PanelHeader>
+            </Panel>
+          ) : null}
+        </div>
+      </StickyScope>
+    );
+  }
+
+  return (
+    <div data-slot="object-storage" className="flex min-w-0 flex-col gap-4">
+      <PageHeader variant="object" routeKey={STORAGE_ROUTE_KEY}>
+        <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
+        <PageHeaderDescription>
+          {t.description(me.tenant.name)}
+        </PageHeaderDescription>
+      </PageHeader>
+      {body}
+
+      {removing && saved ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setRemoving(false);
+          }}
+          title={t.removeDialogTitle}
+          scope={<Chip>{t.scope(me.tenant.name)}</Chip>}
+          effect={
+            <Trans
+              id="object-storage.remove-effect"
+              comment="Effect line of the remove object storage confirmation. The placeholder is the bucket name, shown in bold."
+            >
+              This removes the object storage configuration that points to the
+              bucket{" "}
+              <ConfirmName className="font-semibold">{name}</ConfirmName>
+              .
+            </Trans>
+          }
+          consequences={[t.removeConsequenceStop, t.removeConsequenceKeep]}
+          confirmLabel={t.removeConfirm}
+          target={{ kind: "single", name: saved.bucket }}
+          impact={{
+            tenantCount: 1,
+            cachedItemCount: 0,
+            credentialLastUsedAt: null,
+          }}
+          error={
+            removeError ? (
+              <InlineAlert tone="error" insertion="dynamic">
+                {removeError}
+              </InlineAlert>
+            ) : null
+          }
+          onError={(error) => setRemoveError(t.removeFailed(describe(error).reason))}
+          onConfirm={async () => {
+            await remove.mutateAsync();
+            toast.success(t.removed);
+            setRemoving(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

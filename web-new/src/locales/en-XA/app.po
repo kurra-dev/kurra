@@ -1045,6 +1045,12 @@ msgstr ""
 msgid "activity.action.bucket-delete"
 msgstr ""
 
+#. Name of an event in the activity feed: a change to the tenant's storage bucket that kurra refused, for example a different bucket after content was stored.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.bucket-refused"
+msgstr ""
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1313,6 +1319,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.registry-delete"
+msgstr ""
+
+#. Name of an event in the activity feed: a registry's setting for streaming downloads through kurra or redirecting clients to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-delivery-mode"
 msgstr ""
 
 #. Name of an event in the activity feed: a Helm registry setting about merging versions that were pruned.
@@ -2078,6 +2090,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-request"
+msgstr ""
+
+#. Shown when a request needs the tenant's object storage and the tenant has none. Object storage is the tenant's S3-compatible bucket.
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bucket-not-configured"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4854,30 +4872,6 @@ msgstr ""
 msgid "hosted.storage-description"
 msgstr ""
 
-#. Link to the page where the tenant's storage bucket is set up.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-link"
-msgstr ""
-
-#. Shown after the no bucket warning to someone without an organization role. Organization is the name of a menu section. Owner is an organization role.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-no-bucket-ask-owner"
-msgstr ""
-
-#. The default bucket is the shared bucket a self-hosted install uses when a tenant has none of its own.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-no-bucket-description"
-msgstr ""
-
-#. Title of a warning: this tenant has not configured its own object storage bucket.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-no-bucket-title"
-msgstr ""
-
 #. Shown when the bucket name is not known. A prefix is the start of the storage path.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -6804,6 +6798,12 @@ msgstr ""
 msgid "navigation.item-settings"
 msgstr ""
 
+#. Menu link to the page where the tenant's S3-compatible bucket is set up. kurra keeps cached and published packages there.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-storage"
+msgstr ""
+
 #. Menu link to the list of tenants in the organization.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6898,6 +6898,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-settings"
+msgstr ""
+
+#. Words people may type in the command palette to find the Object storage page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-storage"
 msgstr ""
 
 #. Words people may type in the command palette to find the Usage and plan page. Comma separated. Not shown.
@@ -7000,6 +7006,660 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.theme-to-light"
+msgstr ""
+
+#. Helper text of the access key ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-help"
+msgstr ""
+
+#. Label of the field for the public identifier of an access key. ID stands for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-label"
+msgstr ""
+
+#. Validation error when the access key ID field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-required"
+msgstr ""
+
+#. Option of the authentication field: kurra assumes an IAM role in the tenant's own AWS account.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-assume-role"
+msgstr ""
+
+#. Helper text of the authentication field. AWS and S3 are product and protocol names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-help"
+msgstr ""
+
+#. Label of the field that picks how kurra signs in to the bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-label"
+msgstr ""
+
+#. Option of the authentication field: kurra signs in with a long-lived access key and secret.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-static"
+msgstr ""
+
+#. Helper text of the bucket field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-help"
+msgstr ""
+
+#. Label of the field for the name of the storage bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-label"
+msgstr ""
+
+#. Accessible name of the code block that holds the bucket policy. JSON is a data format and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-policy-label"
+msgstr ""
+
+#. Heading of the AWS policy that gives the tenant's role access to the bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-policy-title"
+msgstr ""
+
+#. Validation error when the bucket field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-required"
+msgstr ""
+
+#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs. Redirect delivery sends clients to download from storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.can-presign"
+msgstr ""
+
+#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cannot-presign"
+msgstr ""
+
+#. Helper text of the network ranges field. The range is an example in CIDR notation and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-field-help"
+msgstr ""
+
+#. Helper text of the network ranges switch. aws:SourceIp is an AWS condition key and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-help"
+msgstr ""
+
+#. Validation error when a network range isn't valid. The range is an example in CIDR notation and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-invalid"
+msgstr ""
+
+#. Label of the field for the network ranges that may use signed links.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-label"
+msgstr ""
+
+#. Validation error when the network ranges switch is on and the field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-required"
+msgstr ""
+
+#. Label of the switch that adds a network range rule for signed links to the bucket policy.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-switch"
+msgstr ""
+
+#. Note above the optional rules. Nothing is sent to AWS from this page.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.conditions-note"
+msgstr ""
+
+#. Heading of the group of optional rules that are added to the bucket policy shown on the page. A signed link is a short-lived download link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.conditions-title"
+msgstr ""
+
+#. Description under the Object storage heading. The placeholder is the tenant name. S3 is the storage protocol and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.description"
+msgstr ""
+
+#. Browser tab title of the Object storage page. Keep the vertical bar. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.document-title"
+msgstr ""
+
+#. Helper text of the endpoint field. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-help"
+msgstr ""
+
+#. Validation error when the endpoint is not a web address. The address is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-invalid"
+msgstr ""
+
+#. Label of the field for the address kurra uses to reach the storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-label"
+msgstr ""
+
+#. Helper text of the path-style switch.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.force-path-style-help"
+msgstr ""
+
+#. Label of the switch that puts the bucket name in the path of storage addresses, not in the host name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.force-path-style-label"
+msgstr ""
+
+#. Helper text under the bucket field once the tenant has stored packages. Stored content means cached or published packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.has-content"
+msgstr ""
+
+#. Error shown when reading the tenant's object storage fails.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.load-error"
+msgstr ""
+
+#. Accessible name of the spinner while object storage loads.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.loading"
+msgstr ""
+
+#. Helper text of the maximum age switch. s3:signatureAge is an AWS condition key and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-help"
+msgstr ""
+
+#. Validation error for the maximum age of a signed link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-invalid"
+msgstr ""
+
+#. Label of the field for the longest age of a signed link, in seconds.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-label"
+msgstr ""
+
+#. Label of the switch that adds a maximum age for signed links to the bucket policy.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-switch"
+msgstr ""
+
+#. Shown next to the test connection action when the person can't use it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.needs-test"
+msgstr ""
+
+#. Shown next to an action the person can't use. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.needs-write"
+msgstr ""
+
+#. Shown when the person lacks the permission to read object storage. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.no-permission-description"
+msgstr ""
+
+#. Heading shown when the person lacks the permission to read the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.no-permission-title"
+msgstr ""
+
+#. Body of the no object storage warning for someone who can't change it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-body-read-only"
+msgstr ""
+
+#. Body of the no object storage warning for someone who can change it. Fetched means a mirror downloaded from its upstream. Published means someone pushed a package to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-body-write"
+msgstr ""
+
+#. Title of a warning on the Object storage page when the tenant has none yet.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-title"
+msgstr ""
+
+#. Heading of the Object storage page. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.page-title"
+msgstr ""
+
+#. Description of the AWS policies panel. A trust policy says who may assume a role. A bucket policy says who may use a bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.policies-description"
+msgstr ""
+
+#. Heading of the panel that shows the policies to paste into the tenant's AWS account. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.policies-title"
+msgstr ""
+
+#. Validation error when the public endpoint carries a user name or password.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-credentials"
+msgstr ""
+
+#. Helper text of the public endpoint field. A load balancer spreads traffic across servers. A cluster is a group of servers that runs software together.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-help"
+msgstr ""
+
+#. Warning under the public endpoint field when the address starts with http. apt and go are tool names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-http"
+msgstr ""
+
+#. Validation error when the public endpoint is not an address. The address is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-invalid"
+msgstr ""
+
+#. Label of the field for the address that clients use to download from storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-label"
+msgstr ""
+
+#. Validation error when the public endpoint is the same host as this console, or a subdomain of it.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-own-host"
+msgstr ""
+
+#. Validation error when the public endpoint has more than a host. A fragment is the part of an address after a hash sign.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-path"
+msgstr ""
+
+#. Validation error when the public endpoint is not an http or https address.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-scheme"
+msgstr ""
+
+#. Helper text of the region field. us-east-1 is an example region name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-help"
+msgstr ""
+
+#. Label of the field for the storage region.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-label"
+msgstr ""
+
+#. Validation error when the region field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-required"
+msgstr ""
+
+#. Button that opens the dialog that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-action"
+msgstr ""
+
+#. Shown when removing object storage is refused because the tenant has stored packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-blocked"
+msgstr ""
+
+#. Button that confirms removing the object storage. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-confirm"
+msgstr ""
+
+#. Consequence line in the remove object storage dialog. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-consequence-keep"
+msgstr ""
+
+#. Consequence line in the remove object storage dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-consequence-stop"
+msgstr ""
+
+#. Description of the remove object storage panel.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-description"
+msgstr ""
+
+#. Heading of the dialog that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-dialog-title"
+msgstr ""
+
+#. Effect line of the remove object storage confirmation. The placeholder is the bucket name, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.tsx
+msgid "object-storage.remove-effect"
+msgstr ""
+
+#. Error in the remove dialog. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-failed"
+msgstr ""
+
+#. Heading of the panel that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-title"
+msgstr ""
+
+#. Notification after the object storage is removed.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.removed"
+msgstr ""
+
+#. Button that loads object storage again after an error.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.retry"
+msgstr ""
+
+#. Helper text of the role field. IAM is the AWS permission service. The ARN is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-help"
+msgstr ""
+
+#. Validation error when the role is not shaped like an AWS role ARN. The ARN is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-invalid"
+msgstr ""
+
+#. Label of the field for the AWS IAM role that kurra assumes. ARN stands for Amazon Resource Name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-label"
+msgstr ""
+
+#. Error above the form. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.save-failed"
+msgstr ""
+
+#. Notification after the object storage is saved.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.saved"
+msgstr ""
+
+#. Chip that names the tenant the object storage belongs to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.scope"
+msgstr ""
+
+#. Helper text of the secret access key field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-help"
+msgstr ""
+
+#. Label of the field for the secret half of an access key.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-label"
+msgstr ""
+
+#. Validation error when the secret access key field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-required"
+msgstr ""
+
+#. Validation error when the secret access key is empty while changing saved object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-required-again"
+msgstr ""
+
+#. Shown next to the secret access key field when one is already stored. The value itself is never shown.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-set"
+msgstr ""
+
+#. Button that saves the object storage for the first time.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.submit-create"
+msgstr ""
+
+#. Button that saves changes to the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.submit-edit"
+msgstr ""
+
+#. Button that tests the saved object storage. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-action"
+msgstr ""
+
+#. Line in the test result.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-can-presign"
+msgstr ""
+
+#. Line in the test result.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-cannot-presign"
+msgstr ""
+
+#. Note under the curl command about how long the link in it works.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-expires"
+msgstr ""
+
+#. Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage-test.tsx
+msgid "object-storage.test-curl-expires-at"
+msgstr ""
+
+#. Accessible name of the code block that holds a curl command. curl is a command line tool and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-label"
+msgstr ""
+
+#. Note under the curl command. 200 is an HTTP status code and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-note"
+msgstr ""
+
+#. Description of the test connection panel.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-description"
+msgstr ""
+
+#. Test result when kurra could not reach the bucket. A reason from the server follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-failed"
+msgstr ""
+
+#. Test result when kurra reached the bucket. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-ok"
+msgstr ""
+
+#. Heading of the first test result: whether kurra can reach its bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-title"
+msgstr ""
+
+#. Error when the test itself fails. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-failed"
+msgstr ""
+
+#. Line in the public endpoint test result. The placeholder is a host name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-public-host"
+msgstr ""
+
+#. Heading of the second test result: whether a signed link works for clients.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-public-title"
+msgstr ""
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-access-denied"
+msgstr ""
+
+#. Result of the public endpoint check: this storage can't create presigned URLs.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-cannot-presign"
+msgstr ""
+
+#. Result of the public endpoint check: the host name has no address from kurra's network.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-dns-error"
+msgstr ""
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-error"
+msgstr ""
+
+#. Result of the public endpoint check: it didn't run because the storage endpoint check failed first.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-not-checked"
+msgstr ""
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-ok"
+msgstr ""
+
+#. Result of the public endpoint check: storage refused the signature of the link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-signature-mismatch"
+msgstr ""
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-timeout"
+msgstr ""
+
+#. Result of the public endpoint check: the secure connection failed because of the certificate.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-tls-error"
+msgstr ""
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-unreachable"
+msgstr ""
+
+#. Heading of the panel that tests the saved object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-title"
+msgstr ""
+
+#. Accessible name of the code block that holds the trust policy. JSON is a data format and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.trust-policy-label"
+msgstr ""
+
+#. Heading of the AWS policy that lets kurra assume the tenant's role.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.trust-policy-title"
 msgstr ""
 
 #. Heading of the error shown when accepting the invitation fails.
@@ -7678,30 +8338,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.clear-search"
-msgstr ""
-
-#. Button that opens the tenant's bucket settings.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-action"
-msgstr ""
-
-#. Shown in the missing bucket warning to someone without an organization role, instead of the button. Organization is the name of a menu section. Owner is an organization role.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-ask-owner"
-msgstr ""
-
-#. Body of the missing bucket warning. kurra is the product name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-body"
-msgstr ""
-
-#. Title of a warning on the first-use page. A bucket is the object storage where cached packages are kept.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-title"
 msgstr ""
 
 #. Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.
@@ -9788,7 +10424,7 @@ msgstr ""
 
 #. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-dialog.tsx
+#: src/app/screens/registry-common/create-form.tsx
 msgid "registry-common.create.credential-hidden"
 msgstr ""
 
@@ -10086,6 +10722,48 @@ msgstr ""
 msgid "registry-common.credential-type-raw"
 msgstr ""
 
+#. Detail under the delivery fact: what actually happens to downloads.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-effective-proxy"
+msgstr ""
+
+#. Detail under the delivery fact: what actually happens to downloads.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-effective-redirect"
+msgstr ""
+
+#. Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-proxy"
+msgstr ""
+
+#. Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-redirect"
+msgstr ""
+
+#. Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-default"
+msgstr ""
+
+#. Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-registry"
+msgstr ""
+
+#. Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-tenant"
+msgstr ""
+
 #. Helper text of the upstream credential field in the edit dialog.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
@@ -10094,7 +10772,7 @@ msgstr ""
 
 #. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
-#: src/app/screens/registry-common/edit-dialog.tsx
+#: src/app/screens/registry-common/edit-form.tsx
 msgid "registry-common.edit.credential-hidden"
 msgstr ""
 
@@ -10222,6 +10900,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.upstream-url-label"
+msgstr ""
+
+#. Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.fact-delivery"
+msgstr ""
+
+#. Browser tab title of a page with a registry form. The first placeholder is the page heading. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.form-document-title"
 msgstr ""
 
 #. Consequence line in the purge dialog. The placeholder is the address clients use.
@@ -10408,6 +11098,72 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
+msgstr ""
+
+#. Helper text of the delivery mode setting. Storage means the tenant's object storage. Egress rules are the network rules that decide which outside addresses a client may reach.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-help"
+msgstr ""
+
+#. Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-inherit"
+msgstr ""
+
+#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through kurra or Redirect to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-inherit-current"
+msgstr ""
+
+#. Label of the setting that decides whether kurra streams downloads itself or redirects clients to the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-label"
+msgstr ""
+
+#. Helper text of the delivery mode setting. The placeholder is the general help sentence. A presigned URL is a short-lived download link that storage signs.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-no-presign"
+msgstr ""
+
+#. Helper text of the delivery mode setting. The placeholder is the general help sentence. Object storage is the tenant's S3-compatible bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-no-storage"
+msgstr ""
+
+#. Option of the delivery mode setting: kurra streams every download itself.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy"
+msgstr ""
+
+#. Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy-only"
+msgstr ""
+
+#. Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy-only-plain"
+msgstr ""
+
+#. Option of the delivery mode setting: clients download large files straight from the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-redirect"
+msgstr ""
+
+#. Link next to the delivery mode setting that opens the page where the tenant's object storage is set up.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-storage-link"
 msgstr ""
 
 #. Option of the fetch mode setting: store the layer before serving it.
@@ -10636,6 +11392,30 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/status-text.ts
 msgid "registry-common.status-removed-ended"
+msgstr ""
+
+#. Link in the no object storage warning that opens the page where storage is configured. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-action"
+msgstr ""
+
+#. Body of the no object storage warning. Fetched means a mirror downloaded from its upstream. Published means someone pushed a package to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-body"
+msgstr ""
+
+#. Second sentence of the no object storage warning for someone who can't change it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-no-write"
+msgstr ""
+
+#. Title of a warning on the Mirrors and Hosted pages. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-title"
 msgstr ""
 
 #. Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.

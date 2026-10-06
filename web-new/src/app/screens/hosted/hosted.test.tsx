@@ -133,6 +133,7 @@ function Harness({
     <AuthProvider me={me}>
       <Hosted
         search={search}
+        storageHref="/dashboard-new/registry/storage"
         onSearchChange={(patch) =>
           setSearch((prev) => {
             const next = { ...prev, ...patch };
@@ -246,15 +247,30 @@ describe("Hosted: list", () => {
     ).toBeInTheDocument();
   });
 
-  it("warns, with a way to fix it, when the tenant has no bucket of its own", async () => {
+  it("warns, with a link to Object storage for someone who can change it, when the tenant has no storage", async () => {
     stubRegistriesApi(world({ bucket: null }));
-    renderPage();
+    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read", "bucket:write"] });
     expect(
-      await screen.findByText("No storage bucket of its own"),
+      await screen.findByText("No object storage is configured"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Configure tenant bucket" }),
-    ).toHaveAttribute("href", "/dashboard/organization/tenants/t1");
+      screen.getByText(/Nothing can be fetched or published/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Set up object storage" }),
+    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+  });
+
+  it("gives someone without bucket:write a notice to ask an admin, and no link", async () => {
+    stubRegistriesApi(world({ bucket: null }));
+    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read"] });
+    expect(
+      await screen.findByText("No object storage is configured"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Ask a tenant admin to set it up/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Set up object storage" }),
+    ).toBeNull();
   });
 
   it("has one bounded, self-scrolling ledger on the registries tab", async () => {
@@ -822,7 +838,11 @@ describe("Hosted: edit", () => {
       }),
     );
     const { user } = renderPage(admin, { edit: "h-apt" });
-    const dialog = await screen.findByRole("dialog", { name: "Edit Corp apt" });
+    // An apt registry has six controls: a page, not a dialog.
+    await screen.findByRole("heading", { level: 1, name: "Edit Corp apt" });
+    const dialog = document.querySelector<HTMLElement>(
+      'form[data-variant="page"]',
+    )!;
     await user.click(
       within(dialog).getByRole("combobox", { name: /^Repository signing/ }),
     );
@@ -898,6 +918,149 @@ describe("Hosted: edit", () => {
     expect(
       await within(dialog).findByText(/Your plan doesn't include this/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: delivery mode", () => {
+  const control = (scope: HTMLElement) =>
+    within(scope).getByRole("combobox", { name: /^Delivery mode/ });
+  const formPage = async (name: string) => {
+    await screen.findByRole("heading", { level: 1, name });
+    return document.querySelector<HTMLElement>('form[data-variant="page"]')!;
+  };
+
+  it("is on the Create dialog (five controls), and sends the mode chosen", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Create hosted registry",
+    });
+    await waitFor(() =>
+      expect(control(dialog)).toHaveTextContent(
+        "Inherit from tenant (default)",
+      ),
+    );
+    await user.type(within(dialog).getByLabelText(/^Slug/), "web");
+    await user.click(control(dialog));
+    await user.click(
+      await screen.findByRole("option", { name: "Redirect to storage" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create registry" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")[0]).toMatchObject(
+        {
+          ecosystem: "npm",
+          kind: "hosted",
+          slug: "web",
+          settings: { delivery_mode: "redirect" },
+        },
+      ),
+    );
+  });
+
+  it("sends no settings for inherit", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "npm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Create hosted registry",
+    });
+    await user.type(within(dialog).getByLabelText(/^Slug/), "web");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create registry" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toHaveLength(1),
+    );
+    expect(
+      calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+    ).not.toHaveProperty("settings");
+  });
+
+  it("is unavailable for a classic Helm repository, with the server's reason", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { new: "helm" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Create hosted registry",
+    });
+    await waitFor(() => expect(control(dialog)).toBeDisabled());
+    expect(dialog).toHaveTextContent(
+      "This registry always streams through kurra. clients of this registry can't follow a redirect to storage.",
+    );
+  });
+
+  it("is on the Edit page of a registry with more settings, and removes the key for inherit", async () => {
+    const fn = stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-docker",
+            ecosystem: "docker",
+            display_name: "Images",
+            slug: "images",
+            settings: { delivery_mode: "redirect", gc_grace_hours: 48 },
+          }),
+        ],
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "h-docker" });
+    const page = await formPage("Edit Images");
+    expect(control(page)).toHaveTextContent("Redirect to storage");
+    await user.click(control(page));
+    await user.click(
+      await screen.findByRole("option", { name: /^Inherit from tenant/ }),
+    );
+    await user.click(within(page).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(
+        calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-docker"),
+      ).toEqual([{ settings: { gc_grace_hours: 48 } }]),
+    );
+  });
+
+  it("closes Redirect on the Edit page when the storage can't presign", async () => {
+    stubRegistriesApi(world({ bucketInfo: { can_presign: false } }));
+    const { user } = renderPage(admin, { edit: "h-docker" });
+    const page = await formPage("Edit Images");
+    await waitFor(() =>
+      expect(
+        within(page).getByRole("link", { name: "Open object storage" }),
+      ).toHaveAttribute("href", "/dashboard-new/registry/storage"),
+    );
+    await user.click(control(page));
+    expect(
+      await screen.findByRole("option", { name: "Redirect to storage" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows the mode, its source and the reason in the drawer", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-npm",
+            display_name: "Internal npm",
+            slug: "internal",
+            settings: { delivery_mode: "redirect" },
+            delivery: {
+              mode: "redirect",
+              source: "registry",
+              effective: "proxy",
+              reason: "This tenant has no storage configured.",
+            },
+          }),
+        ],
+      }),
+    );
+    renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    expect(drawer).toHaveTextContent(
+      "Redirect to storage (set on this registry)",
+    );
+    expect(drawer).toHaveTextContent(
+      "Downloads stream through kurra now. This tenant has no storage configured.",
+    );
   });
 });
 

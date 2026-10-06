@@ -24,6 +24,7 @@ import { EMPTY_VALUE } from "@/hooks";
 import { Timestamp } from "../../lib/timestamp";
 import type { Registry, UpstreamCredential } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
+import { DeliveryFact } from "../registry-common/delivery-fact";
 import {
   clientUrl,
   credentialLabel,
@@ -215,6 +216,7 @@ export function MirrorDrawer({
               <DescriptionListItem term={t.factRetention}>
                 {t.retentionValue(registry.retention_days)}
               </DescriptionListItem>
+              <DeliveryFact registry={registry} />
               <DescriptionListItem term={t.factSlug} mono>
                 <span className="flex flex-wrap items-center gap-2">
                   <span>{registry.slug}</span>

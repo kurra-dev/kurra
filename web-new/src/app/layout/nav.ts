@@ -151,6 +151,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     count: "credentials",
   },
   {
+    id: "registry.storage",
+    section: "registry",
+    label: msg({
+      id: "navigation.item-storage",
+      message: "Object storage",
+      comment:
+        "Menu link to the page where the tenant's S3-compatible bucket is set up. kurra keeps cached and published packages there.",
+    }),
+    path: "/registry/storage",
+    implemented: true,
+    permission: "bucket:read",
+    keywords: msg({
+      id: "navigation.keywords-storage",
+      message: "bucket, s3, presigned, redirect, delivery",
+      comment:
+        "Words people may type in the command palette to find the Object storage page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "registry.access",
     section: "registry",
     label: msg({

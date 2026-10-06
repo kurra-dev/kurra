@@ -176,6 +176,100 @@ export function useRegistryCommonMessages() {
         comment:
           "Reason a purge fails when the storage backend has no delete support.",
       }),
+
+      // The form page (six or more controls) and its browser tab.
+      formDocumentTitle: (page: string) =>
+        t({
+          id: "registry-common.form-document-title",
+          message: `${{ page }} | kurra`,
+          comment:
+            "Browser tab title of a page with a registry form. The first placeholder is the page heading. kurra is the product name and stays untranslated.",
+        }),
+
+      // The tenant has no object storage.
+      storageBannerTitle: t({
+        id: "registry-common.storage-banner-title",
+        message: "No object storage is configured",
+        comment:
+          "Title of a warning on the Mirrors and Hosted pages. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.",
+      }),
+      storageBannerBody: t({
+        id: "registry-common.storage-banner-body",
+        message:
+          "Nothing can be fetched or published until this tenant has object storage.",
+        comment:
+          "Body of the no object storage warning. Fetched means a mirror downloaded from its upstream. Published means someone pushed a package to a hosted registry.",
+      }),
+      storageBannerAction: t({
+        id: "registry-common.storage-banner-action",
+        message: "Set up object storage",
+        comment:
+          "Link in the no object storage warning that opens the page where storage is configured. Verb and object.",
+      }),
+      storageBannerNoWrite: t({
+        id: "registry-common.storage-banner-no-write",
+        message:
+          "Ask a tenant admin to set it up. Changing object storage requires the bucket:write permission.",
+        comment:
+          "Second sentence of the no object storage warning for someone who can't change it. The permission key is shown as written.",
+      }),
+
+      // Delivery mode, in a drawer.
+      factDelivery: t({
+        id: "registry-common.fact-delivery",
+        message: "Delivery",
+        comment:
+          "Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.",
+      }),
+      deliveryValue: (mode: "proxy" | "redirect", source: string) =>
+        mode === "redirect"
+          ? t({
+              id: "registry-common.delivery-redirect",
+              message: `Redirect to storage (${{ source }})`,
+              comment:
+                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+            })
+          : t({
+              id: "registry-common.delivery-proxy",
+              message: `Proxy through kurra (${{ source }})`,
+              comment:
+                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+            }),
+      deliverySource: (source: "registry" | "tenant" | "default") =>
+        source === "registry"
+          ? t({
+              id: "registry-common.delivery-source-registry",
+              message: "set on this registry",
+              comment:
+                "Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.",
+            })
+          : source === "tenant"
+            ? t({
+                id: "registry-common.delivery-source-tenant",
+                message: "inherited from the tenant",
+                comment:
+                  "Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.",
+              })
+            : t({
+                id: "registry-common.delivery-source-default",
+                message: "default",
+                comment:
+                  "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
+              }),
+      deliveryEffective: (mode: "proxy" | "redirect") =>
+        mode === "redirect"
+          ? t({
+              id: "registry-common.delivery-effective-redirect",
+              message: "Downloads redirect to storage now.",
+              comment:
+                "Detail under the delivery fact: what actually happens to downloads.",
+            })
+          : t({
+              id: "registry-common.delivery-effective-proxy",
+              message: "Downloads stream through kurra now.",
+              comment:
+                "Detail under the delivery fact: what actually happens to downloads.",
+            }),
     }),
     [t],
   );

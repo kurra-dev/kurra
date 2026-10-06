@@ -15,6 +15,8 @@ import { APIError, request } from "../api";
 import type {
   CreateRegistryInput,
   CredentialListMeta,
+  DeliveryCapabilityEntry,
+  DeliveryMode,
   Registry,
   RegistryKind,
   RegistryState,
@@ -58,9 +60,23 @@ export const registryKeys = {
   list: (tenantId: string, kind: RegistryKind, state: RegistryState) =>
     ["registries", tenantId, kind, state] as const,
   credentials: (tenantId: string) => ["credentials", tenantId] as const,
+  deliveryCapabilities: ["delivery-capabilities"] as const,
+  tenantSettings: (tenantId: string) => ["tenant-settings", tenantId] as const,
 };
 
 export const registriesApi = {
+  /** Whether redirect delivery works for each ecosystem, kind and addressing (any signed-in person). */
+  deliveryCapabilities: () =>
+    request<{ data: DeliveryCapabilityEntry[] }>(
+      "GET",
+      "/api/v1/delivery-capabilities",
+    ).then((r) => r.data),
+  /** The tenant's effective settings (its own merged with the organization's). Needs settings:read. */
+  tenantSettings: (tenantId: string) =>
+    request<Record<string, unknown>>(
+      "GET",
+      tenantPath(tenantId, "settings"),
+    ),
   list: (tenantId: string, kind: RegistryKind, state: RegistryState) =>
     readAll<Registry>(
       tenantPath(tenantId, `registries?kind=${kind}&state=${state}`),
@@ -197,6 +213,33 @@ export function useRegistries(
       for (const r of results) void r.refetch();
     },
   };
+}
+
+/** What redirect delivery can do per ecosystem, kind and addressing. Static for a deployment, so it is kept for the session. */
+export function useDeliveryCapabilities(enabled = true) {
+  return useQuery({
+    queryKey: registryKeys.deliveryCapabilities,
+    queryFn: registriesApi.deliveryCapabilities,
+    enabled,
+    staleTime: Infinity,
+    retry: retryServerError,
+  });
+}
+
+/**
+ * The delivery mode a registry without its own inherits (the tenant's effective setting): proxy when the tenant sets none.
+ * `undefined` while unknown, or when this person cannot read settings (settings:read).
+ */
+export function useInheritedDeliveryMode(tenantId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: registryKeys.tenantSettings(tenantId),
+    queryFn: () => registriesApi.tenantSettings(tenantId),
+    enabled,
+    staleTime: STALE,
+    retry: retryServerError,
+    select: (settings): DeliveryMode =>
+      settings.delivery_mode === "redirect" ? "redirect" : "proxy",
+  });
 }
 
 /** The named credentials a mirror can reference (credentials:read). */
