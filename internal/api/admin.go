@@ -1031,6 +1031,9 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) {
 			return
 		}
+		if !validateMinAgeSettings(c, deps, "", req.Settings) {
+			return
+		}
 		ctx := c.Request.Context()
 		if err := deps.Org.SetSettings(ctx, orgID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set organization settings")
@@ -1082,6 +1085,7 @@ type entitlementsResponse struct {
 	AuditExport             bool `json:"audit_export"`
 	WorkloadIdentity        bool `json:"workload_identity"`
 	HostedRegistry          bool `json:"hosted_registry"`
+	MinimumAge              bool `json:"minimum_age"`
 } //@name Entitlements
 
 // getEntitlementsHandler returns what organizationID is currently
@@ -1236,6 +1240,13 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.HostedRegistry = hostedRegistry
+
+			minimumAge, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureMinimumAge)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.MinimumAge = minimumAge
 		}
 		c.JSON(http.StatusOK, resp)
 	}
@@ -1334,6 +1345,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) {
+			return
+		}
+		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
