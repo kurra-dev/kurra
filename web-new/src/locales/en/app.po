@@ -6924,6 +6924,12 @@ msgstr "sso, network allowlist, workload identity"
 msgid "navigation.keywords-storage"
 msgstr "bucket, s3, presigned, redirect, delivery"
 
+#. Words people may type in the command palette to find the Tenants page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-tenants"
+msgstr "workspaces, teams, environments, switch"
+
 #. Words people may type in the command palette to find the Usage and plan page. Comma separated. Not shown.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -14170,6 +14176,660 @@ msgstr "Sign in to kurra"
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.try-again"
 msgstr "Try again"
+
+#. Button that opens the dialog to add a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-action"
+msgstr "Add tenant"
+
+#. Description in the add dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-description"
+msgstr "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty, and you aren't a member of it until you give yourself access."
+
+#. First sentence of the error in the add dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-failed"
+msgstr "Couldn't add the tenant."
+
+#. Button that creates the new tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-submit"
+msgstr "Add tenant"
+
+#. Title of the dialog that adds a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-title"
+msgstr "Add tenant"
+
+#. Notification after adding. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.added"
+msgstr "Tenant {name} added"
+
+#. Reason the add action is not available because the organization has as many tenants as its plan allows. The number is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.at-limit"
+msgstr "{max, plural, one {Your organization can have # tenant, and that limit is reached. Delete a tenant, or ask about your plan.} other {Your organization can have # tenants, and that limit is reached. Delete a tenant, or ask about your plan.}}"
+
+#. Column header of the row menu.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-actions"
+msgstr "Actions"
+
+#. Column header: when the tenant was created.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-created"
+msgstr "Created"
+
+#. Column header: how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-members"
+msgstr "Members"
+
+#. Column header: the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-name"
+msgstr "Name"
+
+#. Column header: the slug of the tenant, its short unique identifier that is set once and never changes.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-slug"
+msgstr "Slug"
+
+#. Notification after the slug of a tenant was copied.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copied-slug"
+msgstr "Slug copied"
+
+#. Notification when copying to the clipboard failed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-failed"
+msgstr "Couldn't copy the slug. Select it and copy it yourself."
+
+#. Accessible name of the button that copies a tenant's identifier. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-id"
+msgstr "Copy ID"
+
+#. Row menu item and accessible name of the button that copies the slug of a tenant. The slug is its short, unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-slug"
+msgstr "Copy slug"
+
+#. Value in the details panel for a tenant the person is not working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-no"
+msgstr "You're working in a different tenant."
+
+#. Tag next to the tenant the person is working in right now. It is the tenant their session is in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-tag"
+msgstr "Current"
+
+#. Value in the details panel for the tenant the person is in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-yes"
+msgstr "You're working in this tenant."
+
+#. Button and menu item that starts deleting a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-action"
+msgstr "Delete tenant"
+
+#. Impact on package clients, shown in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-client-impact"
+msgstr "Package managers and CI jobs that use this tenant's registries or tokens stop working."
+
+#. Button that deletes the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-confirm"
+msgstr "Delete tenant"
+
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-access"
+msgstr "Its sessions and API tokens stop working at once, and nobody can sign in to it."
+
+#. Consequence listed in the delete confirmation. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-data"
+msgstr "Its registries, upstream credentials and bucket settings become unreachable. kurra can't restore them."
+
+#. Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-members"
+msgstr "{n, plural, =0 {It has no members, so nobody loses access.} one {# person loses their account in it. Their accounts in other tenants stay.} other {# people lose their accounts in it. Their accounts in other tenants stay.}}"
+
+#. Consequence listed in the delete confirmation when the member count is not known.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-members-unknown"
+msgstr "Everyone with an account in it loses it. Their accounts in other tenants stay."
+
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-slug"
+msgstr "It stops counting toward your organization's tenant limit."
+
+#. Reason the delete action is not available for the tenant the person is working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-current"
+msgstr "You're working in this tenant. Switch to another tenant first, then delete this one."
+
+#. Effect line of the delete confirmation. The placeholder is the name of the tenant, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/delete-dialog.tsx
+msgid "tenants.delete-effect"
+msgstr "This permanently deletes the tenant <0>{name}</0> and removes it from the organization."
+
+#. First sentence of the error in the delete confirmation. The reason follows it. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-failed"
+msgstr "Couldn't delete {name}."
+
+#. Reason shown when deleting finds the tenant already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-gone"
+msgstr "That tenant was already deleted."
+
+#. Title of the delete confirmation. The placeholder is the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-title"
+msgstr "Delete {name}?"
+
+#. Notification after deleting. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.deleted"
+msgstr "{name} deleted"
+
+#. Page description under the Tenants heading. A tenant is a workspace with its own registries, credentials and members. The placeholder is the organization name, shown emphasized.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.tsx
+msgid "tenants.description"
+msgstr "Tenants are the workspaces of the <0>{orgName}</0> organization. Each has its own registries, credentials, members and bucket, and people switch between the ones they have an account in."
+
+#. Browser tab title of the tenants page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.document-title"
+msgstr "Tenants | kurra"
+
+#. Description under the name in the details panel of a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.drawer-description"
+msgstr "A tenant is a workspace with its own registries, credentials, members and bucket."
+
+#. Note in the details panel when the person has no account in the tenant, so they cannot switch into it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.drawer-no-account"
+msgstr "You don't have an account in this tenant yet. Give yourself access to work in it."
+
+#. Body of the first-use empty state, at most 140 characters in English.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.empty-description"
+msgstr "Add a tenant for each team or environment that needs its own registries, credentials and members."
+
+#. Title of the empty state before any tenant exists.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.empty-title"
+msgstr "No tenants yet"
+
+#. Label of the date the tenant was created.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-created"
+msgstr "Created"
+
+#. Label in the details panel for whether the person is working in this tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-current"
+msgstr "Your session"
+
+#. Label of the tenant's identifier in the details panel. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-id"
+msgstr "ID"
+
+#. Label in the details panel for how many tenants the organization uses out of its limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-limit"
+msgstr "Tenant limit"
+
+#. Label of how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-members"
+msgstr "Members"
+
+#. Label of the tenant's name in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-name"
+msgstr "Name"
+
+#. Label of the tenant's slug in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-slug"
+msgstr "Slug"
+
+#. Accessible name of the toolbar that narrows the list. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filters-label"
+msgstr "Filter tenants"
+
+#. Reason shown when the tenant was deleted while a dialog about it was open.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.gone"
+msgstr "That tenant no longer exists. Refresh the list."
+
+#. Button and menu item that opens the dialog to give a person an account and a role in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-action"
+msgstr "Give access"
+
+#. Field error when the server refuses the person's email.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-bad-email"
+msgstr "That person isn't in this organization."
+
+#. Field error when the server refuses the role.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-bad-role"
+msgstr "That role isn't available for this tenant."
+
+#. Description in the give access dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-description"
+msgstr "Choose someone who already has an account in this organization, and the role they get in this tenant."
+
+#. First sentence of the error in the give access dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-failed"
+msgstr "Couldn't give access."
+
+#. Reason the give access action is not available.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-needs-people"
+msgstr "The list of people couldn't be loaded, so there is no one to choose. Refresh to try again."
+
+#. Button that gives the chosen person a role in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-submit"
+msgstr "Give access"
+
+#. Title of the dialog that gives a person an account in a tenant. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-title"
+msgstr "Give access to {name}"
+
+#. Notification after giving access. The placeholders are the email, the role name and the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.granted"
+msgstr "{email} now has the {role} role in {tenant}"
+
+#. Message in the add dialog when the server refuses because the tenant limit is reached.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.limit-reached-server"
+msgstr "Your organization has reached its tenant limit. Delete a tenant, or ask about your plan."
+
+#. Bold title of the error above the table. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.load-error-title"
+msgstr "Couldn't load tenants"
+
+#. Status text while the list of people loads.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.loading-people"
+msgstr "Loading people"
+
+#. Note under the member count in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.members-note"
+msgstr "People with an account in this tenant, whatever their role."
+
+#. Hidden text for an empty Members cell when the list of people could not be loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.members-unknown"
+msgstr "Couldn't load members"
+
+#. Helper text under the name field. kurra is the product name. The slug is the tenant's short unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-help"
+msgstr "Shown in the tenant switcher. You can rename it later. kurra sets the slug from it, and the slug can't change."
+
+#. Form label for the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-label"
+msgstr "Name"
+
+#. Validation message for an empty name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-required"
+msgstr "Enter a name."
+
+#. Validation message for a name that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Reason an action is not available. org_tenants:write is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.needs-write"
+msgstr "Needs the org_tenants:write permission."
+
+#. Shown in the give access dialog and as the reason the action is not available when nobody is left to choose.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-candidates"
+msgstr "Everyone in the organization already has an account in this tenant."
+
+#. Title when the search matches nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-match-title"
+msgstr "No matching tenants"
+
+#. Body of the no-permission state. org_tenants:read is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-permission-description"
+msgstr "Viewing tenants needs the org_tenants:read permission. It comes from an organization role, which an organization owner can grant."
+
+#. Title shown when the signed-in person lacks the permission to read the tenants of the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-permission-title"
+msgstr "You can't view tenants"
+
+#. Button that closes the not found warning and returns to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-action"
+msgstr "Back to tenants"
+
+#. Body of the not found warning. It refers to the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-description"
+msgstr "It was deleted, or it belongs to another organization."
+
+#. Title of the warning when the requested tenant doesn't exist.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-title"
+msgstr "Tenant not found"
+
+#. Row menu item that opens the details panel of a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.open-details"
+msgstr "Open details"
+
+#. Heading of the page that lists the tenants of an organization. A tenant is a workspace with its own registries, credentials and members.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.page-title"
+msgstr "Tenants"
+
+#. Warning above the table when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.people-unavailable"
+msgstr "The member counts and the list of people to give access to couldn't be loaded. Refresh to try again."
+
+#. Helper text under the person field. Members is the name of a page.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-help"
+msgstr "People with an account in another tenant of this organization. To bring in someone new, invite them from the tenant's Members page."
+
+#. Form label for the person who gets access.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-label"
+msgstr "Person"
+
+#. Validation message when no person was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-required"
+msgstr "Choose a person."
+
+#. Last line of a confirmation: the action is audited.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.recorded-in-audit"
+msgstr "Recorded in the audit log."
+
+#. Button that reloads the list of tenants. Refresh is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.refresh-action"
+msgstr "Refresh"
+
+#. Button and menu item that opens the dialog to rename a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-action"
+msgstr "Rename tenant"
+
+#. Description in the rename dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-description"
+msgstr "The new name shows everywhere the tenant is listed. Its slug stays the same."
+
+#. First sentence of the error in the rename dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-failed"
+msgstr "Couldn't rename the tenant."
+
+#. Shown when saving in the rename dialog with the same name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-nothing"
+msgstr "You haven't changed the name."
+
+#. Button that saves the new name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-submit"
+msgstr "Save name"
+
+#. Title of the dialog that renames a tenant. The placeholder is its current name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-title"
+msgstr "Rename {name}"
+
+#. Notification after renaming. The placeholder is the new name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.renamed"
+msgstr "Renamed to {name}"
+
+#. Spoken after the search changes the list. The number is how many tenants match.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.result-announcement"
+msgstr "{n, plural, =0 {No tenants match} one {# tenant matches} other {# tenants match}}"
+
+#. Hidden heading above the table of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.results-heading"
+msgstr "Tenants"
+
+#. Button that repeats a request that failed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.retry"
+msgstr "Try again"
+
+#. Helper text under the role field. Members is a page name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-help"
+msgstr "What they can do in this tenant. You can change it later from the tenant's Members page."
+
+#. Form label for the role the person gets in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-label"
+msgstr "Role"
+
+#. Validation message when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-required"
+msgstr "Choose a role."
+
+#. Accessible name of a table row. The first placeholder is the name of the tenant, the second is its slug.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.row-label"
+msgstr "{name}, {slug}"
+
+#. Accessible name of the table row of the tenant the person is working in. The first placeholder is the name, the second is the slug.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.row-label-current"
+msgstr "{name}, {slug}, current tenant"
+
+#. Chip naming the organization that the tenants belong to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.scope"
+msgstr "Organization {organization}"
+
+#. Applied filter chip for the search text. The placeholder is what was typed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-chip"
+msgstr "Search: {q}"
+
+#. Accessible name of the search field above the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-label"
+msgstr "Search tenants"
+
+#. Placeholder of the search field above the list of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-placeholder"
+msgstr "Search name or slug"
+
+#. Note under the slug in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-note"
+msgstr "Set when the tenant was added. It can't change."
+
+#. Button and menu item that moves the person's session into the tenant, so they work in it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-action"
+msgstr "Switch to this tenant"
+
+#. Reason the switch action is not available for the tenant the person is working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-current"
+msgstr "You're already working in this tenant."
+
+#. Notification when switching tenants failed. The placeholder is the reason, a sentence.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-failed"
+msgstr "Couldn't switch tenants. {reason}"
+
+#. Reason the switch action is not available: the person has no account in that tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-no-account"
+msgstr "You don't have an account in this tenant. Give yourself access first, then switch."
+
+#. Accessible name of the table of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.table-label"
+msgstr "Tenants"
+
+#. Header chip: tenants in use out of the number the organization can have. The first placeholder is the tenants in use, the second the limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.tenants-chip"
+msgstr "{used} of {max, plural, one {# tenant} other {# tenants}}"
+
+#. Tooltip on the tenant count in the page header.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.tenants-chip-note"
+msgstr "The most tenants this organization can have."
 
 #. Says when the token is created and where to revoke it. Account and Personal tokens are names of console sections.
 #. js-lingui-explicit-id
