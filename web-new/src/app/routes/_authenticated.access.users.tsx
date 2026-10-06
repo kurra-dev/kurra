@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { NAV_ITEMS, hrefFor, linkForId } from "../layout/nav";
+import { APP_BASE } from "../lib/paths";
 import { Members, validateMembersSearch } from "../screens/members";
 
 // q, role, activity, sort and dir are the list's. `member` (a user id) opens that member's drawer, `edit` (a user id) the
@@ -12,7 +13,6 @@ export const Route = createFileRoute("/_authenticated/access/users")({
 });
 
 const rolesItem = NAV_ITEMS.find((i) => i.id === "access.roles");
-const tokensItem = NAV_ITEMS.find((i) => i.id === "access.tokens");
 
 // A thin wrapper handing plain props to Members. Filters, opening a member or a dialog push a history entry (Back undoes
 // it); typing in the search box and closing an overlay replace it.
@@ -23,9 +23,9 @@ function RouteComponent() {
     <Members
       search={search}
       rolesPath={
-        rolesItem ? hrefFor(rolesItem) : "/dashboard/access/rbac/roles"
+        rolesItem ? hrefFor(rolesItem) : `${APP_BASE}/access/rbac/roles`
       }
-      tokensPath={tokensItem ? hrefFor(tokensItem) : "/dashboard/access/tokens"}
+      tokensPath={linkForId("access.tokens")}
       onSearchChange={(patch, options) =>
         void navigate({
           search: (prev) => ({ ...prev, ...patch }),

@@ -12,24 +12,28 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestFromNewConsole(t *testing.T) {
+func TestFromConsole(t *testing.T) {
 	cases := []struct {
 		next string
 		want bool
 	}{
+		{"/dashboard/", true},
+		{"/dashboard/packages?q=x", true},
+		{"/dashboard", true},
+		{"/dashboard?x=1", true},
+		// The console's old address, still carried by sign-ins already under way.
 		{"/dashboard-new/", true},
 		{"/dashboard-new/packages?q=x", true},
 		{"/dashboard-new", true},
 		{"/dashboard-new?x=1", true},
-		{"/dashboard/", false},
-		{"/dashboard/access/tokens", false},
+		{"/dashboardx/", false},
 		{"/dashboard-newer/", false},
 		{"/oauth/terraform/authz?state=x", false},
 		{"", false},
 	}
 	for _, tc := range cases {
-		if got := fromNewConsole(tc.next); got != tc.want {
-			t.Errorf("fromNewConsole(%q) = %v, want %v", tc.next, got, tc.want)
+		if got := fromConsole(tc.next); got != tc.want {
+			t.Errorf("fromConsole(%q) = %v, want %v", tc.next, got, tc.want)
 		}
 	}
 }
@@ -88,12 +92,11 @@ func TestCallbackFailures_RedirectByConsole(t *testing.T) {
 		wantCode  string // "" means a plain (non-redirect) response
 		wantWant  int    // status when plain
 	}{
-		{"new console, bad state", "code=a&state=the-state", false, "/dashboard-new/packages", failInvalidState, 400},
-		{"new console, denied", "error=access_denied&state=the-state", true, "/dashboard-new/", failAccessDenied, 400},
-		{"new console, other provider error never echoed", "error=%3Cscript%3E&state=the-state", true, "/dashboard-new/", failProviderError, 400},
-		{"new console, exchange failure", "code=a&state=the-state", true, "/dashboard-new/x?y=1", failExchange, 400},
-		{"classic console, bad state", "code=a&state=the-state", false, "/dashboard/", "", 400},
-		{"classic console, denied", "error=access_denied&state=the-state", true, "/dashboard/x", "", 400},
+		{"console, bad state", "code=a&state=the-state", false, "/dashboard/packages", failInvalidState, 400},
+		{"console, denied", "error=access_denied&state=the-state", true, "/dashboard/", failAccessDenied, 400},
+		{"console, other provider error never echoed", "error=%3Cscript%3E&state=the-state", true, "/dashboard/", failProviderError, 400},
+		{"console, exchange failure", "code=a&state=the-state", true, "/dashboard/x?y=1", failExchange, 400},
+		{"old console address, denied", "error=access_denied&state=the-state", true, "/dashboard-new/", failAccessDenied, 400},
 		{"no next, denied", "error=access_denied&state=the-state", true, "", "", 400},
 		{"terraform bridge, denied", "error=access_denied&state=the-state", true, "/oauth/terraform/authz?state=s", "", 400},
 		{"unsafe next is ignored", "error=access_denied&state=the-state", true, "//evil.example/dashboard-new/", "", 400},
@@ -118,8 +121,8 @@ func TestCallbackFailures_RedirectByConsole(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if loc.Host != "" || loc.Scheme != "" || loc.Path != "/dashboard-new/sign-in" {
-				t.Fatalf("redirect = %q, want the new console's sign-in path only", loc.String())
+			if loc.Host != "" || loc.Scheme != "" || loc.Path != "/dashboard/sign-in" {
+				t.Fatalf("redirect = %q, want the console's sign-in path only", loc.String())
 			}
 			if got := loc.Query().Get("error"); got != tc.wantCode {
 				t.Errorf("error = %q, want %q", got, tc.wantCode)
@@ -151,22 +154,22 @@ func TestCallbackProvisioningFailure_RedirectsNewConsoleWithoutCause(t *testing.
 	h.Tenancy = erroringTenancy{}
 	h.httpClient = githubTestClient(github.URL)
 
-	rec := callback(t, h, "code=a&state=the-state", "/dashboard-new/packages", true)
+	rec := callback(t, h, "code=a&state=the-state", "/dashboard/packages", true)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302", rec.Code)
 	}
 	loc := rec.Header().Get("Location")
-	if !strings.HasPrefix(loc, "/dashboard-new/sign-in?error=internal") {
+	if !strings.HasPrefix(loc, "/dashboard/sign-in?error=internal") {
 		t.Fatalf("redirect = %q", loc)
 	}
 	if strings.Contains(loc, "SQLSTATE") || strings.Contains(loc, "fkey") {
 		t.Fatalf("cause leaked: %q", loc)
 	}
 
-	// The classic console still gets the fixed error page.
-	rec = callback(t, h, "code=a&state=the-state", "/dashboard/", true)
+	// A sign-in that did not start in the console still gets the fixed error page.
+	rec = callback(t, h, "code=a&state=the-state", "/oauth/terraform/authz?state=s", true)
 	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("classic status = %d, want 500", rec.Code)
+		t.Fatalf("non-console status = %d, want 500", rec.Code)
 	}
 }
 
@@ -186,13 +189,13 @@ func TestCallbackSuccess_ReturnsToNewConsolePath(t *testing.T) {
 	h := baseHandler()
 	h.httpClient = githubTestClient(github.URL)
 
-	for _, next := range []string{"/dashboard-new/packages?q=x", "/dashboard/access/tokens"} {
+	for _, next := range []string{"/dashboard/packages?q=x", "/dashboard-new/packages?q=x"} {
 		rec := callback(t, h, "code=a&state=the-state", next, true)
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != next {
 			t.Errorf("next %q: status %d, location %q", next, rec.Code, rec.Header().Get("Location"))
 		}
 	}
-	// An unsafe cookie falls back to the classic default, never to the value.
+	// An unsafe cookie falls back to the default, never to the value.
 	rec := callback(t, h, "code=a&state=the-state", "//evil.example", true)
 	if got := rec.Header().Get("Location"); got != "/dashboard/" {
 		t.Errorf("unsafe next redirected to %q, want /dashboard/", got)

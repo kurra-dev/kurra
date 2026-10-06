@@ -246,7 +246,7 @@ func terraformAuthzHandler(c *gin.Context) {
 
 // terraformAuthorizeScreenPath is the web console route that asks the person
 // to approve or deny the Terraform CLI.
-const terraformAuthorizeScreenPath = "/dashboard-new/terraform-authorize"
+const terraformAuthorizeScreenPath = "/dashboard/terraform-authorize"
 
 // terraformAuthorizeScreenURL builds the web console's "Authorize the
 // Terraform CLI" screen URL for req — reconstructed from req's

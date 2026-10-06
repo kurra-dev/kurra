@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/button";
+import { EcosystemTile, type Ecosystem } from "@/components/ecosystem-tile";
 import { InlineAlert } from "@/components/inline-alert";
 import { Spinner } from "@/components/loading-indicator";
 
@@ -13,6 +14,22 @@ import { useSignInMessages } from "./sign-in.messages";
 const DevSignInLogin = import.meta.env.DEV
   ? lazy(() => import("../../dev/sign-in-dev-login"))
   : null;
+
+// The registries kurra fronts, in the order the old sign-in page listed them.
+const SIGN_IN_ECOSYSTEMS: readonly Ecosystem[] = [
+  "cargo",
+  "composer",
+  "oci",
+  "go",
+  "helm",
+  "maven",
+  "npm",
+  "nuget",
+  "pypi",
+  "rpm",
+  "rubygems",
+  "terraform",
+];
 
 function GitHubMark() {
   return (
@@ -30,8 +47,9 @@ function GitHubMark() {
 }
 
 /**
- * Where a signed-out person starts: a bare canvas with the logo, one primary button that continues with
- * GitHub, and a plain note of what happens next. `next` is already validated by the route; `error` is the
+ * Where a signed-out person starts: a brand region (logo, tagline, ecosystems) beside the sign-in region
+ * (heading, one primary button that continues with GitHub, notes). Below the large breakpoint the brand
+ * region folds away and the logo sits above the sign-in region. `next` is already validated by the route; `error` is the
  * failure code the sign-in callback put in the address, shown as fixed copy and never as the raw value. See
  * ./README.md.
  */
@@ -55,88 +73,110 @@ export function SignIn({ next, error }: { next?: string; error?: string }) {
   const failure = error ? t.error(error) : undefined;
 
   return (
-    <div
-      data-slot="sign-in"
-      className="flex min-h-screen flex-col bg-bg-canvas"
-    >
-      <BareHeader />
-      <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-10 sm:px-6 sm:pt-20">
-        <div className="flex w-full max-w-form flex-col gap-3">
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            className="m-0 text-page text-fg-default outline-none"
-          >
-            {t.title}
-          </h1>
-          <p className="m-0 text-body text-fg-muted">{t.intro}</p>
-
-          {failure ? (
-            <InlineAlert
-              tone="error"
-              insertion="after-action"
-              title={failure.title}
+    <div data-slot="sign-in" className="flex min-h-screen bg-bg-canvas">
+      <aside
+        data-slot="sign-in-brand"
+        aria-label={t.brandRegionLabel}
+        className="hidden w-3/5 shrink-0 flex-col justify-between bg-bg-subtle p-14 min-[1024px]:flex"
+      >
+        <div>
+          <BareHeader className="p-0" />
+          <div className="mt-22 flex max-w-[460px] flex-col gap-5">
+            <p className="m-0 text-sub text-fg-muted">{t.tagline}</p>
+            <ul
+              aria-label={t.ecosystemsLabel}
+              className="m-0 flex list-none flex-wrap gap-2 p-0"
             >
-              {failure.body}
-            </InlineAlert>
-          ) : null}
-
-          {providers.isPending ? (
-            <div className="flex items-center gap-2 py-2 text-body text-fg-muted">
-              <Spinner size={20} label={t.loading} />
-            </div>
-          ) : providers.isError ? (
-            <InlineAlert
-              tone="error"
-              insertion="after-action"
-              title={t.loadFailedTitle}
-              action={{
-                label: t.tryAgain,
-                loading: providers.isFetching,
-                onClick: () => void providers.refetch(),
-              }}
-            >
-              {t.loadFailedBody}
-            </InlineAlert>
-          ) : providers.data.github ? (
-            <>
-              <div className="mt-2">
-                <Button asChild variant="primary" className="w-full">
-                  <a href={githubLoginHref(next)}>
-                    <GitHubMark />
-                    {t.continueWithGithub}
-                  </a>
-                </Button>
-              </div>
-              <p className="m-0 mt-2 text-small text-fg-muted">
-                {t.githubOnlyNote}
-              </p>
-              <p className="m-0 text-small text-fg-muted">{t.firstTimeNote}</p>
-            </>
-          ) : (
-            <InlineAlert
-              tone="warning"
-              insertion="static"
-              title={t.notConfiguredTitle}
-            >
-              {t.notConfiguredBody}
-            </InlineAlert>
-          )}
-
-          {DevSignInLogin ? (
-            <Suspense fallback={null}>
-              <DevSignInLogin
-                onSignedIn={() =>
-                  window.location.assign(next ?? `${APP_BASE}/`)
-                }
-              />
-            </Suspense>
-          ) : null}
+              {SIGN_IN_ECOSYSTEMS.map((ecosystem) => (
+                <li key={ecosystem}>
+                  <EcosystemTile ecosystem={ecosystem} size="sm" />
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      </main>
-      <footer className="px-6 pb-6 text-small text-fg-subtle">
-        {t.footer}
-      </footer>
+        <footer className="text-small text-fg-subtle">{t.footer}</footer>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <BareHeader className="min-[1024px]:hidden" />
+        <main className="flex flex-1 items-center justify-center px-4 pb-16 pt-6 min-[1024px]:py-0">
+          <div className="flex w-full max-w-[340px] flex-col gap-3">
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="m-0 text-page text-fg-default outline-none"
+            >
+              {t.title}
+            </h1>
+            <p className="m-0 text-body text-fg-muted">{t.intro}</p>
+
+            {failure ? (
+              <InlineAlert
+                tone="error"
+                insertion="after-action"
+                title={failure.title}
+              >
+                {failure.body}
+              </InlineAlert>
+            ) : null}
+
+            {providers.isPending ? (
+              <div className="flex items-center gap-2 py-2 text-body text-fg-muted">
+                <Spinner size={20} label={t.loading} />
+              </div>
+            ) : providers.isError ? (
+              <InlineAlert
+                tone="error"
+                insertion="after-action"
+                title={t.loadFailedTitle}
+                action={{
+                  label: t.tryAgain,
+                  loading: providers.isFetching,
+                  onClick: () => void providers.refetch(),
+                }}
+              >
+                {t.loadFailedBody}
+              </InlineAlert>
+            ) : providers.data.github ? (
+              <>
+                <div className="mt-2">
+                  <Button asChild variant="primary" className="w-full">
+                    <a href={githubLoginHref(next)}>
+                      <GitHubMark />
+                      {t.continueWithGithub}
+                    </a>
+                  </Button>
+                </div>
+                <p className="m-0 mt-2 text-small text-fg-muted">
+                  {t.githubOnlyNote}
+                </p>
+                <p className="m-0 text-small text-fg-muted">
+                  {t.firstTimeNote}
+                </p>
+              </>
+            ) : (
+              <InlineAlert
+                tone="warning"
+                insertion="static"
+                title={t.notConfiguredTitle}
+              >
+                {t.notConfiguredBody}
+              </InlineAlert>
+            )}
+
+            {DevSignInLogin ? (
+              <Suspense fallback={null}>
+                <DevSignInLogin
+                  onSignedIn={() =>
+                    window.location.assign(next ?? `${APP_BASE}/`)
+                  }
+                />
+              </Suspense>
+            ) : null}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

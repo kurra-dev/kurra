@@ -9,9 +9,8 @@ import {
   readOnlyMe,
   reg,
 } from "./fixtures/registries";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/registry/mirrors";
+const BASE = "/dashboard/registry/mirrors";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -45,13 +44,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRegistries(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Mirrors/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/registry\/mirrors$/);
+    await expect(page).toHaveURL(/\/dashboard\/registry\/mirrors$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Mirrors" }),
     ).toBeVisible();
@@ -70,7 +68,7 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRegistries(page, newWorld());
-    await page.goto("/dashboard-new/registry/upstreams?upstream=hub&q=docker");
+    await page.goto("/dashboard/registry/upstreams?upstream=hub&q=docker");
     await expect(page).toHaveURL(/\/registry\/mirrors\?/);
     await expect(page).toHaveURL(/mirror=hub/);
     await expect(page).toHaveURL(/q=docker/);
@@ -447,7 +445,9 @@ test.describe("delivery mode", () => {
     await form.getByLabel(/^Slug/).fill("corp-npm");
     await form.getByLabel(/^Upstream URL/).fill("https://npm.corp.example");
     await control(form).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await form.getByRole("button", { name: "Add mirror" }).click();
     await expect(page).toHaveURL(/mirror=new-1/);
     expect(world.posts[0]!.body).toMatchObject({
@@ -486,13 +486,16 @@ test.describe("delivery mode", () => {
   test("add: storage that can't presign closes Redirect and points at Object storage", async ({
     page,
   }) => {
-    await mockRegistries(page, newWorld({ bucketInfo: { can_presign: false } }));
+    await mockRegistries(
+      page,
+      newWorld({ bucketInfo: { can_presign: false } }),
+    );
     await page.goto(`${BASE}?new=npm`);
     const form = formOf(page, "Add mirror");
     await expect(form).toContainText("can't create presigned URLs");
     await expect(
       form.getByRole("link", { name: "Open object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
     await control(form).click();
     await expect(
       page.getByRole("option", { name: "Redirect to storage", exact: true }),
@@ -521,7 +524,9 @@ test.describe("delivery mode", () => {
     const form = formOf(page, "Edit npm");
     await expect(control(form)).toContainText("Inherit from tenant");
     await control(form).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(page).not.toHaveURL(/edit=/);
     expect(world.patches).toEqual([
@@ -572,7 +577,9 @@ test.describe("delivery mode", () => {
     await page.goto(`${BASE}?edit=alp`);
     const form = formOf(page, "Edit Alpine");
     await control(form).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(form).toContainText("can't be redirect");
     await expect(control(form)).toHaveAttribute("aria-invalid", "true");
@@ -603,13 +610,15 @@ test.describe("no object storage", () => {
   }) => {
     await mockRegistries(page, newWorld({ bucket: null }));
     await page.goto(BASE);
-    await expect(page.getByText("No object storage is configured")).toBeVisible();
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
     await expect(
       page.getByText(/Nothing can be fetched or published/),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Set up object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
   });
 
   test("tells everyone else to ask an admin, without a link", async ({
@@ -617,8 +626,12 @@ test.describe("no object storage", () => {
   }) => {
     await mockRegistries(page, newWorld({ bucket: null }), { me: readOnlyMe });
     await page.goto(BASE);
-    await expect(page.getByText("No object storage is configured")).toBeVisible();
-    await expect(page.getByText(/Ask a tenant admin to set it up/)).toBeVisible();
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Ask a tenant admin to set it up/),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Set up object storage" }),
     ).toHaveCount(0);
@@ -722,7 +735,9 @@ test.describe("states", () => {
     await expect(page.getByText(/^Couldn't load mirrors\. /)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByRole("button", { name: /Try again$/ })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Try again$/ }),
+    ).toBeVisible();
   });
 });
 

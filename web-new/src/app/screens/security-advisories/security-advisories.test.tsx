@@ -211,7 +211,7 @@ describe("table", () => {
       name: t.openPackageLabel("@scope/left-pad@1.0.0"),
     });
     expect(link.getAttribute("href")).toBe(
-      "/dashboard-new/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
+      "/dashboard/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
     );
     expect(within(table).getAllByText("Critical").length).toBeGreaterThan(0);
     expect(within(table).getAllByText(t.notEvaluated)).toHaveLength(3);
@@ -230,7 +230,7 @@ describe("table", () => {
       }),
     );
     expect(open).toHaveBeenCalledWith(
-      "/dashboard-new/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
+      "/dashboard/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
     );
   });
 

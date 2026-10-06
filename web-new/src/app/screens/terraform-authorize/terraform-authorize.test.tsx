@@ -168,7 +168,7 @@ beforeEach(() => {
   reload = vi.fn();
   location = {
     ...realLocation,
-    pathname: "/dashboard-new/terraform-authorize",
+    pathname: "/dashboard/terraform-authorize",
     search: "?redirect_uri=x",
     assign,
     reload,
@@ -320,9 +320,11 @@ describe("approve", () => {
     });
     const { user } = renderPage();
     await user.click(screen.getByRole("button", { name: t.authorize }));
-    await waitFor(() => expect(location.href).toContain("/dashboard-new/sign-in?next="));
+    await waitFor(() =>
+      expect(location.href).toContain("/dashboard/sign-in?next="),
+    );
     expect(decodeURIComponent(location.href)).toContain(
-      "/dashboard-new/terraform-authorize?redirect_uri=x",
+      "/dashboard/terraform-authorize?redirect_uri=x",
     );
     expect(assign).not.toHaveBeenCalled();
   });
@@ -463,7 +465,7 @@ describe("a request that cannot be used", () => {
     stubApi();
     const { user } = renderPage({ state: "" });
     await user.click(screen.getByRole("button", { name: "Open kurra" }));
-    expect(assign).toHaveBeenCalledWith("/dashboard-new/");
+    expect(assign).toHaveBeenCalledWith("/dashboard/");
   });
 
   it("has no axe violations", async () => {
@@ -509,7 +511,9 @@ describe("what the token is given", () => {
   it("offers never expires only when no maximum is set, and then sends it", async () => {
     const fn = stubApi();
     const first = renderPage();
-    expect(screen.queryByRole("checkbox", { name: "Never expires" })).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: "Never expires" }),
+    ).toBeNull();
     first.unmount();
 
     const { user } = renderPage({}, open);
@@ -601,10 +605,15 @@ describe("what the token is given", () => {
       const { user } = renderPage();
       await user.click(screen.getByRole("button", { name: t.authorize }));
       expect(
-        (await screen.findAllByText("Choose registries that exist in this tenant."))
-          .length,
+        (
+          await screen.findAllByText(
+            "Choose registries that exist in this tenant.",
+          )
+        ).length,
       ).toBeGreaterThan(0);
-      expect(screen.queryByRole("heading", { name: t.invalidTitle })).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: t.invalidTitle }),
+      ).toBeNull();
     });
   });
 
@@ -628,7 +637,9 @@ describe("what the token is given", () => {
     it("shows no such note when you hold it", () => {
       stubApi();
       renderPage();
-      expect(screen.queryByText(/doesn't have the permission this login needs/)).toBeNull();
+      expect(
+        screen.queryByText(/doesn't have the permission this login needs/),
+      ).toBeNull();
     });
 
     it("explains the server's refusal, and offers another try", async () => {
@@ -638,7 +649,8 @@ describe("what the token is given", () => {
             {
               error: {
                 code: "permission_escalation",
-                message: "you cannot grant a token permissions you do not hold yourself",
+                message:
+                  "you cannot grant a token permissions you do not hold yourself",
                 details: [{ field: "permissions", message: "terraform:pull" }],
               },
             },
@@ -679,7 +691,9 @@ describe("what the token is given", () => {
       stubApi({
         authorize: () =>
           json(
-            { error: { code: "forbidden", message: "insufficient permission" } },
+            {
+              error: { code: "forbidden", message: "insufficient permission" },
+            },
             403,
           ),
       });

@@ -68,6 +68,8 @@ export const listClass = "m-0 list-none p-0";
 
 export const subLinkClass = `flex h-menu-link items-center gap-2 rounded-control border border-solid border-transparent pr-2 pl-[calc(var(--space-2)*2+18px)] text-crumb whitespace-nowrap text-fg-muted no-underline transition-colors duration-fast ease-std [margin-top:2px] pointer-coarse:[margin-top:0] hover:not-aria-[current=page]:bg-bg-subtle hover:not-aria-[current=page]:text-fg-default aria-[current=page]:border-border-default aria-[current=page]:bg-bg-surface aria-[current=page]:text-fg-default aria-[current=page]:[font-weight:600] ${ring}`;
 export const flyoutLinkClass = "pl-8";
+// An entry for a page that does not exist yet: same box as a link, disabled colors, no hover.
+export const unavailableLinkClass = `flex h-menu-link cursor-not-allowed items-center gap-2 rounded-control border border-solid border-transparent pr-2 pl-[calc(var(--space-2)*2+18px)] text-crumb whitespace-nowrap text-fg-disabled [margin-top:2px] pointer-coarse:[margin-top:0] ${ring}`;
 
 // The count is plain text in the menu (contract 5.3: `--fg-subtle` on canvas), so the CountBadge fill, padding and pill
 // height are removed by className; the number, the glyph, the overflow and the screen reader text stay the badge's.

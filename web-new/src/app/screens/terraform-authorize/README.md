@@ -14,7 +14,7 @@ guard as `_authenticated` (and `AuthProvider`) and no `AppLayout`; any later she
    `ports` 10000 to 10010.
 2. The CLI opens `GET /oauth/terraform/authz?redirect_uri&state&client_id&code_challenge&code_challenge_method` in the browser.
    The server validates it (below) and redirects to this page with the same five parameters, rebuilt from the validated
-   values. The redirect always targets this console: `/dashboard-new/terraform-authorize`.
+   values. The redirect always targets this console: `/dashboard/terraform-authorize`.
 3. This page asks the person. Approve: `POST /oauth/terraform/authorize` (session cookie plus the `X-Kurra-Session` header)
    with the five parameters, plus the lifetime and, for a login that names no registry, the registries chosen on the page. The
    server validates again, checks the signed-in person's tenant owns the registry when the client id names one, checks the person
@@ -89,7 +89,7 @@ A code the CLI collects after five minutes, or twice, is refused by the token en
 ## Not signed in, and tenants
 
 Cold load of the deep link: the `_focused` guard calls `GET /me`; on failure it does a full navigation to
-`/dashboard-new/sign-in?next=<this address>` (this app's sign-in page), and the full query string survives
+`/dashboard/sign-in?next=<this address>` (this app's sign-in page), and the full query string survives
 because `next` carries the whole path and search. After sign-in the person lands back on the page.
 
 A person who belongs to several tenants of the organization gets a "Tenant for the token" chooser (`GET

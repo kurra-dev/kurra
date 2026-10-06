@@ -116,7 +116,7 @@ function Harness({ me, start }: { me: Me; start: CredentialsSearch }) {
     <AuthProvider me={me}>
       <Credentials
         search={search}
-        mirrorsPath="/dashboard-new/registry/mirrors"
+        mirrorsPath="/dashboard/registry/mirrors"
         onSearchChange={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
       />
     </AuthProvider>

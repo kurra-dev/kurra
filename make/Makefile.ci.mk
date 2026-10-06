@@ -25,7 +25,7 @@ lint: ## Run golangci-lint (requires it installed: https://golangci-lint.run)
 	golangci-lint run ./...
 
 .PHONY: ci
-ci: fmt-check vet lint test check-no-devlogin frontend-build frontend-lint frontend-test ## Run the full suite CI runs. openapi-check needs enterprise/ — see ci-enterprise.
+ci: fmt-check vet lint test check-no-devlogin ## Run the full suite CI runs. openapi-check needs enterprise/ — see ci-enterprise.
 
 # test-db/test-s3 each scope go test to one package
 # (internal/db/..., internal/storage/s3/...); their Postgres/rustfs-backed

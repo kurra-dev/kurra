@@ -91,7 +91,7 @@ describe("pickTenantForOrg", () => {
 describe("landingAfterSwitch (SHL-16)", () => {
   const base = {
     currentUrl: "/dashboard/compliance/governance?x=1",
-    searchUrl: "/dashboard-new/packages",
+    searchUrl: "/dashboard/packages",
   };
   it("stays on the page when the new scope's menu still has it", () => {
     expect(
@@ -102,7 +102,17 @@ describe("landingAfterSwitch (SHL-16)", () => {
       }),
     ).toBe(base.currentUrl);
   });
-  it("lands on the section's first sub-link when the page is gone", () => {
+  it("lands on the section's first sub-link that has a page when the page is gone", () => {
+    expect(
+      landingAfterSwitch({
+        ...base,
+        permissions: ["org_tenants:read", "org_memberships:read"],
+        currentId: "organization.settings",
+        currentUrl: "/dashboard/organization/settings",
+      }),
+    ).toBe("/dashboard/organization/members");
+  });
+  it("never lands on an entry that has no page yet", () => {
     expect(
       landingAfterSwitch({
         ...base,
@@ -110,7 +120,7 @@ describe("landingAfterSwitch (SHL-16)", () => {
         currentId: "organization.settings",
         currentUrl: "/dashboard/organization/settings",
       }),
-    ).toBe("/dashboard/organization/tenants");
+    ).toBe(base.searchUrl);
   });
   it("falls back to another section, then Search", () => {
     expect(
@@ -119,10 +129,10 @@ describe("landingAfterSwitch (SHL-16)", () => {
         permissions: ["registries:read"],
         currentId: "governance",
       }),
-    ).toBe("/dashboard-new/registry/mirrors");
+    ).toBe("/dashboard/registry/mirrors");
     expect(
       landingAfterSwitch({ ...base, permissions: [], currentId: "governance" }),
-    ).toBe("/dashboard-new/packages");
+    ).toBe("/dashboard/packages");
   });
   it("keeps Search (and unknown pages) where they are", () => {
     expect(
@@ -130,9 +140,9 @@ describe("landingAfterSwitch (SHL-16)", () => {
         ...base,
         permissions: [],
         currentId: "search",
-        currentUrl: "/dashboard-new/packages?q=x",
+        currentUrl: "/dashboard/packages?q=x",
       }),
-    ).toBe("/dashboard-new/packages?q=x");
+    ).toBe("/dashboard/packages?q=x");
     expect(
       landingAfterSwitch({ ...base, permissions: [], currentId: null }),
     ).toBe(base.currentUrl);

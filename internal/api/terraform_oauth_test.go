@@ -105,8 +105,8 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse Location: %v", err)
 	}
-	if loc.Path != "/dashboard-new/terraform-authorize" {
-		t.Fatalf("redirect path = %q, want /dashboard-new/terraform-authorize", loc.Path)
+	if loc.Path != "/dashboard/terraform-authorize" {
+		t.Fatalf("redirect path = %q, want /dashboard/terraform-authorize", loc.Path)
 	}
 	q := loc.Query()
 	if q.Get("state") != "xyz-state" {
@@ -123,7 +123,7 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	}
 }
 
-// The approval page lives in the web console at /dashboard-new/terraform-authorize
+// The approval page lives in the web console at /dashboard/terraform-authorize
 // and a bad request is refused with 400 and never redirected.
 func TestTerraformAuthzHandler_BadRequestIsNeverRedirected(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()

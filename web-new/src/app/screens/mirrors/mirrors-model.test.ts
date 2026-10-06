@@ -136,8 +136,6 @@ describe("list model", () => {
   });
 
   it("links a mirror to the list with its drawer open", () => {
-    expect(mirrorHref("a b")).toBe(
-      "/dashboard-new/registry/mirrors?mirror=a%20b",
-    );
+    expect(mirrorHref("a b")).toBe("/dashboard/registry/mirrors?mirror=a%20b");
   });
 });

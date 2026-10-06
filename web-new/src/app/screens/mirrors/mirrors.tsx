@@ -94,9 +94,9 @@ export interface MirrorsProps {
     patch: Partial<MirrorsSearch>,
     options?: { replace?: boolean },
   ) => void;
-  /** Where Credentials and organization settings live (this app once they are ported, else the old console). */
+  /** Where Credentials and organization settings live; settings is absent while that page is not built. */
   credentialsHref: string;
-  settingsHref: string;
+  settingsHref: string | undefined;
   /** Where the tenant's object storage is set up. */
   storageHref: string;
   /** The router's blocker for the Add and Edit pages' unsaved-changes guard. */
@@ -309,10 +309,7 @@ export function Mirrors({
     : undefined;
   // Six or more controls make the form a page that replaces the list (CEF-01).
   const createPage =
-    !forbidden &&
-    canAdmin &&
-    creating &&
-    usesPage(createFieldCount("mirror"));
+    !forbidden && canAdmin && creating && usesPage(createFieldCount("mirror"));
   const editPage =
     !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
   const formHeading = createPage

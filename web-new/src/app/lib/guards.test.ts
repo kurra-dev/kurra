@@ -78,9 +78,9 @@ describe("requirePermission", () => {
 });
 
 describe("sign-in hand-off", () => {
-  it("builds /dashboard-new/sign-in?next= with the encoded app path", () => {
-    expect(signInUrl("/dashboard-new/packages?q=lodash&ecosystem=npm")).toBe(
-      "/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
+  it("builds /dashboard/sign-in?next= with the encoded app path", () => {
+    expect(signInUrl("/dashboard/packages?q=lodash&ecosystem=npm")).toBe(
+      "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
     );
   });
 
@@ -91,10 +91,10 @@ describe("sign-in hand-off", () => {
     "javascript:alert(1)",
     "/oauth/github/login",
     "/api/v1/me",
-    "/dashboard-new/../oauth/logout",
-    "/dashboard-new/sign-in?next=/dashboard-new/",
+    "/dashboard/../oauth/logout",
+    "/dashboard/sign-in?next=/dashboard/",
   ])("drops an unsafe or out-of-console next: %s", (bad) => {
-    expect(signInUrl(bad)).toBe("/dashboard-new/sign-in");
+    expect(signInUrl(bad)).toBe("/dashboard/sign-in");
   });
 
   it("navigates the window to it, prefixing the base path", () => {
@@ -102,7 +102,7 @@ describe("sign-in hand-off", () => {
     vi.stubGlobal("location", loc);
     leaveToSignIn("/packages?q=x");
     expect(loc.href).toBe(
-      "/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dx",
+      "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dx",
     );
   });
 });
@@ -124,7 +124,7 @@ describe("leaveSignInIfSignedIn", () => {
       vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
     );
     await expect(
-      leaveSignInIfSignedIn(client(), "/dashboard-new/packages"),
+      leaveSignInIfSignedIn(client(), "/dashboard/packages"),
     ).resolves.toBeUndefined();
   });
 
@@ -139,9 +139,9 @@ describe("leaveSignInIfSignedIn", () => {
     signedIn();
     const replace = vi.fn();
     vi.stubGlobal("location", { replace });
-    void leaveSignInIfSignedIn(client(), "/dashboard-new/packages?q=x");
+    void leaveSignInIfSignedIn(client(), "/dashboard/packages?q=x");
     return vi.waitFor(() =>
-      expect(replace).toHaveBeenCalledWith("/dashboard-new/packages?q=x"),
+      expect(replace).toHaveBeenCalledWith("/dashboard/packages?q=x"),
     );
   });
 

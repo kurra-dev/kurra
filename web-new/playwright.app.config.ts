@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { APP_BASE } from "./src/app/lib/app-base";
+
 // The application (src/app), served by `npm run dev:app`. Separate from playwright.config.ts (the gallery
 // and pixel harness). The dev server uses HTTPS when deploy/dev-tls exists (see vite.app.config.ts).
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +26,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run dev:app",
-    url: `${baseURL}/dashboard-new/`,
+    url: `${baseURL}${APP_BASE}/`,
     ignoreHTTPSErrors: true,
     reuseExistingServer: !!process.env.KURRA_WEBNEW_REUSE,
     env: { KURRA_WEBNEW_APP_PORT: String(port) },

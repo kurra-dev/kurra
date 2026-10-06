@@ -617,7 +617,7 @@ func TestCallbackHandler_PendingInviteDoesNotAutoProvision(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if loc := rec.Result().Header.Get("Location"); !strings.HasPrefix(loc, "/dashboard-new/onboarding?token=") { //nolint:bodyclose
+	if loc := rec.Result().Header.Get("Location"); !strings.HasPrefix(loc, "/dashboard/onboarding?token=") { //nolint:bodyclose
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 	if sessions.gotTenantID != "" {

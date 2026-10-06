@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
-import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { NAV_ITEMS, hrefFor, linkForId } from "../layout/nav";
+import { APP_BASE } from "../lib/paths";
 import { Mirrors, validateMirrorsSearch } from "../screens/mirrors";
 
 // q, eco, state, sort and dir are the list's. `mirror` (an id) opens that mirror's drawer, `edit` (an id) its Edit form and
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/registry/mirrors")({
 
 const hrefOf = (id: string) => {
   const item = NAV_ITEMS.find((i) => i.id === id);
-  return item ? hrefFor(item) : "/dashboard";
+  return item ? hrefFor(item) : `${APP_BASE}/`;
 };
 
 // A thin wrapper handing plain props to Mirrors. Filters, opening a mirror or a form push a history entry (Back undoes it);
@@ -28,7 +29,7 @@ function RouteComponent() {
     <Mirrors
       search={search}
       credentialsHref={hrefOf("registry.credentials")}
-      settingsHref={hrefOf("organization.settings")}
+      settingsHref={linkForId("organization.settings")}
       storageHref={hrefOf("registry.storage")}
       navigationBlocker={navigationBlocker}
       onSearchChange={(patch, options) => {
